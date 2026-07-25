@@ -13,9 +13,9 @@ import type {
 } from "@/lib/types";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks } from "@/lib/metadata/store";
+import { CATALOG_CACHE_TTL_MS } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
-const CACHE_TTL_MS = 60_000;
 
 const cache = new Map<string, { catalog: ConnectionCatalog; at: number }>();
 
@@ -27,7 +27,7 @@ export async function getCatalog(refresh = false): Promise<Catalog> {
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
   const cached = cache.get(conn.id);
-  if (!refresh && cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.catalog;
+  if (!refresh && cached && Date.now() - cached.at < CATALOG_CACHE_TTL_MS) return cached.catalog;
   try {
     const catalog = await introspect(conn);
     cache.set(conn.id, { catalog, at: Date.now() });

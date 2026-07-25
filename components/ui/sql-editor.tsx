@@ -87,10 +87,25 @@ export function SqlEditor({
   );
 }
 
-export function SqlCode({ sql, className }: { sql: string; className?: string }) {
+export function SqlCode({
+  sql,
+  className,
+  singleLine,
+}: {
+  sql: string;
+  className?: string;
+  // Renders as one truncated, ellipsized line instead of the default
+  // wrapped multi-line view — for a collapsed preview. Implemented by
+  // swapping the whitespace class rather than layering `truncate` on top of
+  // the default `whitespace-pre-wrap`: tailwind-merge doesn't treat those as
+  // conflicting (both would stay in the class list), leaving which one wins
+  // up to Tailwind's generated stylesheet order rather than intent. Only
+  // ever emitting one of them sidesteps that ambiguity entirely.
+  singleLine?: boolean;
+}) {
   return (
     <pre
-      className={cn("code-highlight code whitespace-pre-wrap", className)}
+      className={cn("code-highlight code", singleLine ? "truncate" : "whitespace-pre-wrap", className)}
       // Prism.highlight escapes the input; the only HTML here is Prism's own
       // token <span>s.
       dangerouslySetInnerHTML={{ __html: highlightCode(sql, "sql") }}

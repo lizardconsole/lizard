@@ -1,25 +1,67 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import type { AiQueryPlan, QueryResult, SavedQuery } from "@/lib/types";
-import { ResultGrid } from "@/app/explore/ai/result-grid";
-import { VisualizeButton } from "@/components/charts/visualize-button";
+import type { AiQueryEvent, SavedQuery } from "@/lib/types";
+import { TurnView, type Turn } from "@/app/explore/ai/turn-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { useCatalog } from "@/components/browse/use-catalog";
 
-interface Turn {
-  question: string;
-  plan?: AiQueryPlan;
-  result?: QueryResult;
-  error?: string;
-  running?: boolean;
-  editedSql?: string;
-  editing?: boolean;
+// Example AI prompts shown as clickable chips on the empty state — spans the
+// range of what the planner can do: single-table lookups, aggregation,
+// trends, top-N, and cross-connection (federated) joins.
+const EXAMPLE_QUESTIONS = [
+  "how many customers per country?",
+  "revenue by month this year",
+  "top 10 customers by order count with their emails",
+  "average order value last 30 days",
+  "which products have never been ordered?",
+  "monthly active users trend for the last 6 months",
+  "orders that failed payment in the last week",
+  "top 5 countries by total revenue",
+  "customers who signed up but never placed an order",
+  "daily order count for the last 14 days",
+];
+
+const PHASE_LABEL: Record<string, string> = {
+  exploring: "Exploring schema…",
+  planning: "Writing SQL…",
+  executing: "Running query…",
+};
+
+function pushTrace(t: Turn, label: string): Turn {
+  // Collapse an immediate repeat (e.g. the turn is seeded with "Exploring
+  // schema…" before the server's own phase event for it arrives).
+  if (t.trace?.[t.trace.length - 1]?.label === label) return t;
+  return { ...t, trace: [...(t.trace ?? []), { label }] };
+}
+
+function isAbortError(e: unknown): boolean {
+  return e instanceof DOMException && e.name === "AbortError";
+}
+
+// Applies one SSE event (AiQueryEvent, shared verbatim with the server —
+// see lib/types/ai.ts) onto the turn it belongs to.
+function applyEvent(t: Turn, event: AiQueryEvent): Turn {
+  switch (event.type) {
+    case "phase":
+      return pushTrace(t, PHASE_LABEL[event.phase] ?? event.phase);
+    case "tool_call":
+      return pushTrace(t, event.label);
+    case "plan":
+      return { ...t, plan: event.plan };
+    case "result":
+      return { ...t, result: event.result, error: undefined };
+    case "error":
+      return { ...t, error: event.message };
+    case "done":
+      return { ...t, running: false };
+    default:
+      return t;
+  }
 }
 
 interface AiTabProps {
@@ -32,78 +74,98 @@ export function AiTab({ restoreSaved }: AiTabProps) {
   const qc = useQueryClient();
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<string[]>([]);
-  const [turns, setTurns] = useState<Turn[]>([]);
+  // One question, one answer on screen at a time — asking a new question
+  // replaces it rather than stacking a growing transcript. Past questions
+  // live in Explore's shared History/Saved drawer, not here.
+  const [turn, setTurn] = useState<Turn | null>(null);
   const [busy, setBusy] = useState(false);
-
+  // Shared by ask() and rerun() — only one of them is ever meaningfully in
+  // flight at a time for a given turn, so one Stop affordance (the input
+  // bar while asking, SqlPreview's Run button while rerunning) always maps
+  // to "the thing currently running."
+  const abortRef = useRef<AbortController | null>(null);
+  const stop = () => abortRef.current?.abort();
   const { data: catalog } = useCatalog();
 
   const connections = catalog?.connections.filter((c) => !c.error).map((c) => c.connectionName) ?? [];
 
-  const ask = async () => {
-    const q = question.trim();
+  const ask = async (text?: string) => {
+    const q = (text ?? question).trim();
     if (!q || busy) return;
     setQuestion("");
     setBusy(true);
-    setTurns((s) => [...s, { question: q, running: true }]);
+    setTurn({ question: q, running: true, trace: [{ label: PHASE_LABEL.exploring }] });
+    const applyToTurn = (event: AiQueryEvent) => setTurn((t) => (t ? applyEvent(t, event) : t));
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const history = turns
-        .filter((t) => t.plan)
-        .slice(-4)
-        .map((t) => ({ question: t.question, sql: t.plan!.sql }));
+      // Each question is independent — no prior turns are sent as context.
+      // This isn't a chat: every request re-explores the schema from
+      // scratch anyway, so replaying old Q&A would only add cost and risk
+      // the model conflating an unrelated earlier question.
       const res = await fetch("/api/ai/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, connections: scope.length ? scope : undefined, history }),
+        body: JSON.stringify({ question: q, connections: scope.length ? scope : undefined }),
+        signal: controller.signal,
       });
-      const body = await res.json();
-      setTurns((s) =>
-        s.map((t, i) =>
-          i === s.length - 1
-            ? {
-                question: q,
-                plan: body.plan,
-                result: body.result,
-                error: body.error ?? (!res.ok ? (body.error ?? "Request failed") : undefined),
-              }
-            : t,
-        ),
-      );
-      if (!res.ok) {
-        setTurns((s) =>
-          s.map((t, i) => (i === s.length - 1 ? { question: q, error: body.error ?? "Request failed" } : t)),
-        );
+      if (!res.ok || !res.body) {
+        const body = await res.json().catch(() => ({}));
+        applyToTurn({ type: "error", message: body.error ?? "Request failed" });
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let sep: number;
+        while ((sep = buf.indexOf("\n\n")) !== -1) {
+          const frame = buf.slice(0, sep);
+          buf = buf.slice(sep + 2);
+          const line = frame.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) continue;
+          applyToTurn(JSON.parse(line.slice(6)) as AiQueryEvent);
+        }
       }
     } catch (e) {
-      setTurns((s) => s.map((t, i) => (i === s.length - 1 ? { question: q, error: String(e) } : t)));
+      applyToTurn({ type: "error", message: isAbortError(e) ? "Stopped." : String(e) });
     } finally {
+      applyToTurn({ type: "done" });
       setBusy(false);
     }
   };
 
-  const rerun = async (idx: number, sql: string) => {
-    const t = turns[idx];
-    if (!t.plan) return;
-    setTurns((s) => s.map((x, i) => (i === idx ? { ...x, running: true } : x)));
-    const res = await fetch("/api/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: t.plan.target, connections: t.plan.connections, sql, dialect: t.plan.dialect }),
-    });
-    const body = await res.json();
-    setTurns((s) =>
-      s.map((x, i) =>
-        i === idx
+  const rerun = async (sql: string) => {
+    if (!turn?.plan) return;
+    const plan = turn.plan;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setTurn((t) => (t ? { ...t, running: true } : t));
+    try {
+      const res = await fetch("/api/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: plan.target, connections: plan.connections, sql, dialect: plan.dialect }),
+        signal: controller.signal,
+      });
+      const body = await res.json();
+      setTurn((t) =>
+        t
           ? {
-              ...x,
+              ...t,
               running: false,
-              editing: false,
-              plan: { ...x.plan!, sql },
+              plan: { ...plan, sql },
               result: res.ok ? body : undefined,
               error: res.ok ? undefined : body.error,
             }
-          : x,
-      ),
-    );
+          : t,
+      );
+    } catch (e) {
+      setTurn((t) => (t ? { ...t, running: false, error: isAbortError(e) ? "Stopped." : String(e) } : t));
+    }
   };
 
   const saveQuery = async (t: Turn) => {
@@ -126,31 +188,25 @@ export function AiTab({ restoreSaved }: AiTabProps) {
   };
 
   const runSaved = async (sq: SavedQuery) => {
-    setTurns((s) => [...s, { question: sq.nlPrompt ?? sq.name, running: true }]);
+    setTurn({ question: sq.nlPrompt ?? sq.name, running: true, trace: [] });
     const res = await fetch("/api/query", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: sq.target, connections: sq.connections, sql: sq.sql, dialect: sq.dialect }),
     });
     const body = await res.json();
-    setTurns((s) =>
-      s.map((t, i) =>
-        i === s.length - 1
-          ? {
-              question: sq.nlPrompt ?? sq.name,
-              plan: {
-                target: sq.target,
-                connections: sq.connections,
-                sql: sq.sql,
-                dialect: sq.dialect,
-                explanation: `Saved query “${sq.name}”.`,
-              },
-              result: res.ok ? body : undefined,
-              error: res.ok ? undefined : body.error,
-            }
-          : t,
-      ),
-    );
+    setTurn({
+      question: sq.nlPrompt ?? sq.name,
+      plan: {
+        target: sq.target,
+        connections: sq.connections,
+        sql: sq.sql,
+        dialect: sq.dialect,
+        explanation: `Saved query “${sq.name}”.`,
+      },
+      result: res.ok ? body : undefined,
+      error: res.ok ? undefined : body.error,
+    });
   };
 
   useEffect(() => {
@@ -189,121 +245,33 @@ export function AiTab({ restoreSaved }: AiTabProps) {
               onKeyDown={(e) => e.key === "Enter" && ask()}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton disabled={busy || !question.trim()} onClick={ask}>
+              <InputGroupButton disabled={!busy && !question.trim()} onClick={() => (busy ? stop() : ask())}>
                 {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                {busy ? "Thinking…" : "Ask"}
+                {busy ? "Stop" : "Ask"}
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </CardContent>
       </Card>
 
-      {turns.length === 0 && (
+      {!turn && (
         <Card>
           <CardContent>
-            <p className="px-2 py-6 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Try: “how many customers per country?” · “revenue by month this year” · “top customers by order count with
-              their emails” (spans both services)
+            <p className="px-2 pt-4 pb-2 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              Try one of these:
             </p>
+            <div className="flex flex-wrap gap-1.5 px-2 pb-4">
+              {EXAMPLE_QUESTIONS.map((example) => (
+                <Chip key={example} onClick={() => ask(example)}>
+                  {example}
+                </Chip>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}
 
-      {turns.map((t, i) => (
-        <div key={i}>
-          <div className="text-[14px] font-medium mb-2">
-            <span style={{ color: "var(--primary)" }}>›</span> {t.question}
-          </div>
-          {t.running && (
-            <p className="text-[13px] mb-2" style={{ color: "var(--muted-foreground)" }}>
-              Thinking…
-            </p>
-          )}
-          {t.plan && (
-            <>
-              <p className="text-[13px] mb-2" style={{ color: "var(--muted-foreground)" }}>
-                {t.plan.explanation}
-              </p>
-              <Card size="sm" className="mb-2">
-                <CardContent>
-                  <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-                    <span className="tag" style={{ color: "var(--info)" }}>
-                      {t.plan.target === "federated" ? "federated · duckdb" : "single · postgres"}
-                    </span>
-                    {t.plan.connections.map((c) => (
-                      <span key={c} className="tag" style={{ color: "var(--success)" }}>
-                        {c}
-                      </span>
-                    ))}
-                    <span className="flex-1" />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        setTurns((s) =>
-                          s.map((x, j) => (j === i ? { ...x, editing: !x.editing, editedSql: x.plan!.sql } : x)),
-                        )
-                      }
-                    >
-                      {t.editing ? "Cancel edit" : "Edit SQL"}
-                    </Button>
-                  </div>
-                  {t.editing ? (
-                    <>
-                      <SqlEditor
-                        minRows={6}
-                        value={t.editedSql ?? ""}
-                        onChange={(sql) => setTurns((s) => s.map((x, j) => (j === i ? { ...x, editedSql: sql } : x)))}
-                      />
-                      <Button size="sm" className="mt-2" onClick={() => rerun(i, t.editedSql!)}>
-                        Run edited SQL
-                      </Button>
-                    </>
-                  ) : (
-                    <SqlCode sql={t.plan.sql} className="text-[12.5px]" />
-                  )}
-                </CardContent>
-              </Card>
-            </>
-          )}
-          {t.error && (
-            <div
-              className="rounded-md border px-4 py-3 text-[13px] mb-2"
-              style={{
-                color: "var(--destructive)",
-                borderColor: "rgba(229,83,75,.4)",
-                background: "rgba(229,83,75,.06)",
-              }}
-            >
-              <strong>
-                {t.error.includes("Forbidden") || t.error.includes("Only SELECT") ? "Blocked by SQL Guard: " : ""}
-              </strong>
-              {t.error}
-            </div>
-          )}
-          {t.result && (
-            <>
-              <ResultGrid result={t.result} />
-              <div className="flex gap-2 mt-2">
-                <Button variant="secondary" size="sm" onClick={() => saveQuery(t)}>
-                  ☆ Save query
-                </Button>
-                {t.plan && (
-                  <VisualizeButton
-                    result={t.result}
-                    source={{
-                      target: t.plan.target,
-                      connections: t.plan.connections,
-                      sql: t.plan.sql,
-                      dialect: t.plan.dialect,
-                    }}
-                  />
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      ))}
+      {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={saveQuery} onStop={stop} />}
     </div>
   );
 }

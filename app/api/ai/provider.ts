@@ -14,7 +14,7 @@ const PROVIDERS: AiProvider[] = ["anthropic", "openai", "google"];
 const DEFAULT_MODEL: Record<AiProvider, string> = {
   anthropic: "claude-sonnet-5",
   openai: "gpt-5",
-  google: "gemini-2.5-pro",
+  google: "gemini-2.5-flash",
 };
 
 const API_KEY_ENV: Record<AiProvider, string> = {

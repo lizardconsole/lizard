@@ -5,6 +5,13 @@ import { Pool, types } from "pg";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
 import { getConnection } from "@/lib/metadata/store";
 import { logQuery, logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
+import {
+  POSTGRES_READ_STATEMENT_TIMEOUT_MS,
+  POSTGRES_WRITE_STATEMENT_TIMEOUT_MS,
+  POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  POSTGRES_CONNECT_TIMEOUT_MS,
+  DB_ACQUIRE_TIMEOUT_MS,
+} from "@/config";
 import { poolKey, type Role } from "../pools-helper";
 
 // Return timestamps as raw strings instead of JS Date objects so the
@@ -12,9 +19,6 @@ import { poolKey, type Role } from "../pools-helper";
 types.setTypeParser(1114, (v) => v); // timestamp without timezone
 types.setTypeParser(1184, (v) => v); // timestamp with timezone
 types.setTypeParser(1082, (v) => v); // date
-
-const READ_STATEMENT_TIMEOUT_MS = 10_000;
-const WRITE_STATEMENT_TIMEOUT_MS = 15_000;
 
 const pools = new Map<string, Pool>();
 
@@ -34,8 +38,8 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
       ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
       max: role === "read" ? 12 : 5,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 8_000,
-      options: `-c statement_timeout=${role === "read" ? READ_STATEMENT_TIMEOUT_MS : WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=15000`,
+      connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
+      options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
     });
     pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
     // Use UTC for every session so timestamp↔timestamptz comparisons are
@@ -76,6 +80,13 @@ export interface DbClient {
     insertId?: number;
   }>;
   release(): void;
+  // Abandons whatever query is currently in flight on this connection by
+  // destroying the underlying socket rather than gracefully finishing it —
+  // for a manual Stop button. The driver's pending query promise rejects as
+  // a result; callers should expect that instead of a normal result/error.
+  // Mutually exclusive with release(): whichever fires first wins, so a
+  // caller can always call release() in a `finally` without double-releasing.
+  cancel(): void;
   beginTransaction(): Promise<void>;
   commit(): Promise<void>;
   rollback(): Promise<void>;
@@ -100,8 +111,6 @@ function instrument(client: DbClient, ctx: QueryLogContext): DbClient {
     },
   };
 }
-
-const ACQUIRE_TIMEOUT_MS = 8_000;
 
 // pool.connect()/pool.getConnection() had no bound at all: a connection that
 // looks idle to the pool but is actually dead on the wire (dropped by a
@@ -148,14 +157,15 @@ export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbC
     try {
       client = await acquireWithTimeout(
         pool.connect(),
-        ACQUIRE_TIMEOUT_MS,
-        `Timed out acquiring a connection from "${conn.name}" (${role}) after ${ACQUIRE_TIMEOUT_MS}ms`,
+        DB_ACQUIRE_TIMEOUT_MS,
+        `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
       );
     } catch (e) {
       logAcquire(ctx, performance.now() - acquireStartedAt, e);
       throw e;
     }
     logAcquire(ctx, performance.now() - acquireStartedAt);
+    let released = false;
     return instrument(
       {
         async query(sql, params) {
@@ -167,7 +177,17 @@ export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbC
           };
         },
         release() {
+          if (released) return;
+          released = true;
           client.release();
+        },
+        cancel() {
+          if (released) return;
+          released = true;
+          // Destroy rather than gracefully release — the pool never sees a
+          // reusable connection back, and the dropped socket is what gets
+          // Postgres itself to notice and abort the in-flight query.
+          client.release(true);
         },
         async beginTransaction() {
           await client.query("BEGIN");
@@ -189,14 +209,15 @@ export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbC
     try {
       connection = await acquireWithTimeout(
         pool.getConnection(),
-        ACQUIRE_TIMEOUT_MS,
-        `Timed out acquiring a connection from "${conn.name}" (${role}) after ${ACQUIRE_TIMEOUT_MS}ms`,
+        DB_ACQUIRE_TIMEOUT_MS,
+        `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
       );
     } catch (e) {
       logAcquire(ctx, performance.now() - acquireStartedAt, e);
       throw e;
     }
     logAcquire(ctx, performance.now() - acquireStartedAt);
+    let released = false;
     return instrument(
       {
         async query(sql, params) {
@@ -210,7 +231,17 @@ export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbC
           };
         },
         release() {
+          if (released) return;
+          released = true;
           connection.release();
+        },
+        cancel() {
+          if (released) return;
+          released = true;
+          // mysql2 has no query-cancel call — forcibly closing the socket is
+          // what gets MySQL itself to notice and kill the in-flight query,
+          // same idea as the Postgres branch's release(true).
+          connection.destroy();
         },
         async beginTransaction() {
           await connection.beginTransaction();

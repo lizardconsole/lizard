@@ -11,16 +11,17 @@ import type { ConnectionConfig, QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { MAX_ROWS } from "@/lib/guard/guard";
+import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
 
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
-
-const FEDERATED_TIMEOUT_MS = 20_000;
 
 export async function runFederated(
   connections: ConnectionConfig[],
   wrappedSql: string,
   originalSql: string,
+  signal?: AbortSignal,
 ): Promise<QueryResult> {
+  if (signal?.aborted) throw new Error("Query cancelled");
   const started = Date.now();
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();
@@ -53,13 +54,15 @@ export async function runFederated(
     await db.run("SET disabled_filesystems='LocalFileSystem'");
     await db.run("SET lock_configuration=true");
 
-    const timer = setTimeout(() => {
+    const interrupt = () => {
       try {
         db.interrupt();
       } catch {
         /* already finished */
       }
-    }, FEDERATED_TIMEOUT_MS);
+    };
+    const timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
+    signal?.addEventListener("abort", interrupt);
 
     try {
       const reader = await db.runAndReadAll(wrappedSql);
@@ -79,6 +82,7 @@ export async function runFederated(
       };
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", interrupt);
     }
   } finally {
     try {

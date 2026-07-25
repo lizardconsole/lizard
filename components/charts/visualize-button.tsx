@@ -89,16 +89,19 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
       </Button>
       {open && spec && (
         <Dialog open onOpenChange={setOpen}>
-          <DialogContent showCloseButton className="w-220 max-w-[94vw] sm:max-w-[94vw] p-5">
+          <DialogContent
+            showCloseButton
+            className="w-220 max-w-[94vw] sm:max-w-[94vw] max-h-[90vh] overflow-y-auto p-5"
+          >
             <DialogHeader>
               <DialogTitle>Visualize result</DialogTitle>
             </DialogHeader>
-            <div className="flex gap-5">
+            <div className="flex gap-5 flex-col sm:flex-row">
               <div className="flex-1 min-w-0 panel p-3" style={{ background: "var(--background)" }}>
                 <div className="text-[13px] font-medium mb-2">{spec.title}</div>
                 <ChartRenderer spec={spec} result={result} height={320} />
               </div>
-              <div className="w-64 shrink-0">
+              <div className="w-64 shrink-0 sm:max-h-[calc(90vh-6rem)] sm:overflow-y-auto sm:pr-1">
                 <SpecControls spec={spec} result={result} onChange={setSpec} />
                 <div className="mt-5 pt-4 border-t">
                   <label className="label">Add to dashboard</label>

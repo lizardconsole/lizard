@@ -108,3 +108,21 @@ export function logAcquire(ctx: QueryLogContext, durationMs: number, error?: unk
 export function logPoolError(ctx: QueryLogContext, err: unknown): void {
   dbLog.error({ ...ctx, err: err instanceof Error ? err.message : String(err) }, "pool error");
 }
+
+const aiLog = logger.child({ component: "ai" });
+
+export interface AiUsageContext {
+  tool: string; // the terminal tool called (submit_plan / submit_chart_plan) — identifies which kind of plan this was
+  steps: number; // LLM round-trips in the tool loop (schema exploration + the final plan call)
+}
+
+export interface AiUsage {
+  inputTokens: number | undefined;
+  outputTokens: number | undefined;
+  totalTokens: number | undefined;
+}
+
+/** Record token usage for one planning-agent run, aggregated across its whole tool loop. Always on — this is cost visibility, not query tracing. */
+export function logAiUsage(ctx: AiUsageContext, usage: AiUsage): void {
+  aiLog.info({ ...ctx, ...usage }, "ai usage");
+}
