@@ -6,7 +6,7 @@ import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo }
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { findUpdatedAtColumn, effectiveKey } from "@/lib/introspect/heuristics";
-import { getClient, type DbClient } from "@/lib/db/pools";
+import { getClient, type DbClient } from "@/app/api/database/postgres/pool";
 import { getDialect } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import { getConnection, getColumnOverrides, listTableOverrides, listVirtualFks, logAudit } from "@/lib/metadata/store";
@@ -924,16 +924,23 @@ export async function referenceOptions(
       // caseInsensitiveLike already casts its expression to text/CHAR itself
       // (PG: `expr::text ILIKE`; MySQL: `LOWER(CAST(expr AS CHAR))`) — passing
       // an already-cast expression here would double it (`expr::text::text`).
-      const dispExpr = dialect.quoteIdent(display);
-      const refExpr = dialect.quoteIdent(refColumn);
       // Bind the term once per placeholder. MySQL's `?` is positional, so
       // reusing placeholder(1) for both predicates would leave the second one
       // unbound (Postgres's `$1` can repeat, MySQL's cannot).
+      const matches: string[] = [];
+      // The display column is only worth ILIKE-scanning when it's indexed —
+      // same guard the "is" autocomplete uses (indexedColumns in
+      // filter-builder.tsx) — otherwise this becomes an unindexed full-table
+      // scan on every keystroke of a reference search. The ref/pk column is
+      // always matched: it's the actual value being searched for and is
+      // indexed by definition (primary key / unique).
+      if (display !== refColumn && table.indexedColumns.includes(display)) {
+        params.push(`%${search}%`);
+        matches.push(dialect.caseInsensitiveLike(dialect.quoteIdent(display), dialect.placeholder(params.length)));
+      }
       params.push(`%${search}%`);
-      const matchDisp = dialect.caseInsensitiveLike(dispExpr, dialect.placeholder(params.length));
-      params.push(`%${search}%`);
-      const matchRef = dialect.caseInsensitiveLike(refExpr, dialect.placeholder(params.length));
-      where = `WHERE ${matchDisp} OR ${matchRef}`;
+      matches.push(dialect.caseInsensitiveLike(dialect.quoteIdent(refColumn), dialect.placeholder(params.length)));
+      where = `WHERE ${matches.join(" OR ")}`;
     }
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
