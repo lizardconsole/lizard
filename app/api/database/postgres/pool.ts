@@ -19,7 +19,7 @@ const WRITE_STATEMENT_TIMEOUT_MS = 15_000;
 const pools = new Map<string, Pool>();
 
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
-  if (role === "write" && (!conn.writeUser || !conn.writePassword)) {
+  if (role === "write" && conn.writeUser === null) {
     throw new Error(`Connection "${conn.name}" is read-only (no write credentials registered)`);
   }
   const key = poolKey(conn.id, role);
@@ -30,7 +30,7 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
       port: conn.port,
       database: conn.database,
       user: role === "read" ? conn.readUser : conn.writeUser!,
-      password: role === "read" ? conn.readPassword : conn.writePassword!,
+      password: role === "read" ? conn.readPassword : (conn.writePassword ?? ""),
       ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
       max: role === "read" ? 12 : 5,
       idleTimeoutMillis: 30_000,
@@ -236,9 +236,11 @@ export function getPoolByName(connectionName: string, role: Role): { conn: Conne
 }
 
 export function connectionUri(conn: ConnectionConfig, role: Role): string {
-  const user = role === "read" ? conn.readUser : conn.writeUser;
+  if (role === "write" && conn.writeUser === null) {
+    throw new Error(`Connection "${conn.name}" has no write credentials`);
+  }
+  const user = role === "read" ? conn.readUser : conn.writeUser!;
   const pass = role === "read" ? conn.readPassword : conn.writePassword;
-  if (!user) throw new Error(`Connection "${conn.name}" has no ${role} credentials`);
   if (conn.engine === "mysql") {
     return `host=${conn.host} port=${conn.port} user=${user} password=${pass ?? ""} db=${conn.database}`;
   }
@@ -328,7 +330,7 @@ export async function testConnection(conn: ConnectionConfig): Promise<{ read: st
   };
   const read = await probeCredentials({ ...base, user: conn.readUser, password: conn.readPassword });
   let write: string | null = null;
-  if (conn.writeUser) {
+  if (conn.writeUser !== null) {
     write = await probeCredentials({ ...base, user: conn.writeUser, password: conn.writePassword ?? "" });
   }
   return { read, write };

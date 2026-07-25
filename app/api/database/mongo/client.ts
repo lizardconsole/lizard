@@ -44,32 +44,28 @@ interface MongoCredentials {
   // readPreference, replicaSet, …), preserved from the registered connection.
   options?: string | null;
 }
-
-// Build a standard `mongodb://` connection URI. Credentials are percent-encoded
-// so passwords containing URI metacharacters (`@`, `/`, `:`) survive intact.
-// The connection's stored `options` (authSource, readPreference, replicaSet, …)
-// are merged in verbatim, and Lizard-owned defaults fill any gaps:
-//   - `directConnection=true` — a Lizard Mongo connection is always a single
-//     host:port, so direct-connect is correct; without it the driver attempts
-//     replica-set/SRV topology discovery and times out against a lone public
-//     node (exactly the "test connection hangs 8s then fails" symptom).
-//   - `serverSelectionTimeoutMS` — fail fast instead of the driver's 30s default.
-//   - `tls=true` — when the connection is marked SSL and options didn't set it.
 export function buildMongoUri(c: MongoCredentials): string {
   const auth = c.user ? `${encodeURIComponent(c.user)}:${encodeURIComponent(c.password)}@` : "";
+  const hostList = c.host
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean)
+    .map((h) => (h.includes(":") ? h : `${h}:${c.port}`))
+    .join(",");
+  const isMultiHost = hostList.includes(",");
   const params = new URLSearchParams(c.options ?? "");
-  if (!params.has("directConnection") && !params.has("replicaSet")) {
+  if (!isMultiHost && !params.has("directConnection") && !params.has("replicaSet")) {
     params.set("directConnection", "true");
   }
   if (!params.has("serverSelectionTimeoutMS")) params.set("serverSelectionTimeoutMS", "8000");
   if (c.ssl && !params.has("tls") && !params.has("ssl")) params.set("tls", "true");
   const qs = params.toString();
   const dbSeg = c.database ? `/${encodeURIComponent(c.database)}` : "";
-  return `mongodb://${auth}${c.host}:${c.port}${dbSeg}${qs ? `?${qs}` : ""}`;
+  return `mongodb://${auth}${hostList}${dbSeg}${qs ? `?${qs}` : ""}`;
 }
 
 function credsFor(conn: ConnectionConfig, role: Role): MongoCredentials {
-  if (role === "write" && (!conn.writeUser || !conn.writePassword)) {
+  if (role === "write" && conn.writeUser === null) {
     throw new Error(`Connection "${conn.name}" is read-only (no write credentials registered)`);
   }
   return {
@@ -77,7 +73,7 @@ function credsFor(conn: ConnectionConfig, role: Role): MongoCredentials {
     port: conn.port,
     database: conn.database,
     user: role === "read" ? conn.readUser : conn.writeUser!,
-    password: role === "read" ? conn.readPassword : conn.writePassword!,
+    password: role === "read" ? conn.readPassword : (conn.writePassword ?? ""),
     ssl: conn.ssl,
     options: conn.options,
   };

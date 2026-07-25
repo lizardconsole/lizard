@@ -273,11 +273,9 @@ function SearchTab({
 // /api/query runs raw SQL either against one relational connection in its
 // own dialect ("single") or across several via an embedded DuckDB that
 // ATTACHes each one read-only ("federated" — see lib/federation/duckdb.ts).
-// Federated mode can ATTACH postgres/mysql read-only or mongo (via DuckDB's
-// mongo community extension); single mode talks to one connection directly
-// in its own SQL dialect, which mongo doesn't have (registry.ts: dialect:
-// null), so it stays postgres/mysql only. Connections that failed to load
-// aren't offered either way.
+// Mongo has no native single-connection SQL dialect (registry.ts: dialect:
+// null), so selecting a Mongo connection always runs through the federated
+// DuckDB path under the hood, regardless of the mode toggle below.
 function SqlTab({
   onRun,
   restore,
@@ -287,13 +285,7 @@ function SqlTab({
 }) {
   const { data: catalog } = useCatalog();
   const [mode, setMode] = useState<SqlMode>("single");
-  const connections = (catalog?.connections ?? []).filter(
-    (c) =>
-      !c.error &&
-      (mode === "single"
-        ? c.engine === "postgres" || c.engine === "mysql"
-        : ["postgres", "mysql", "mongo"].includes(c.engine)),
-  );
+  const connections = (catalog?.connections ?? []).filter((c) => !c.error);
 
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [sql, setSql] = useState("");
@@ -337,6 +329,9 @@ function SqlTab({
 
   const selected = connections.find((c) => c.connectionName === selectedNames[0]) ?? null;
   const canRun = mode === "single" ? !!selected : selectedNames.length > 0;
+  const federated =
+    mode === "federated" ||
+    selectedNames.some((n) => connections.find((c) => c.connectionName === n)?.engine === "mongo");
 
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
@@ -352,10 +347,10 @@ function SqlTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          target: mode,
+          target: federated ? "federated" : "single",
           connections: selectedNames,
           sql,
-          dialect: mode === "single" ? selected!.engine : "duckdb",
+          dialect: federated ? "duckdb" : selected!.engine,
         }),
       });
       const body = await res.json();
@@ -394,7 +389,7 @@ function SqlTab({
               </Chip>
             ))}
           </div>
-          {mode === "federated" && (
+          {selectedNames.length > 1 && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
               Each connection is attached under its own name — address tables as{" "}
               <code className="code">connection.schema.table</code>.
@@ -404,7 +399,7 @@ function SqlTab({
             value={sql}
             onChange={setSql}
             placeholder={
-              mode === "federated"
+              selectedNames.length > 1
                 ? "select * from conn1.public.users u join conn2.public.orders o on …"
                 : "select * from …"
             }

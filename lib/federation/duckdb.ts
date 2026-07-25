@@ -42,6 +42,13 @@ export async function runFederated(
         `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`,
       );
     }
+    // With only one connection attached, default to it so unqualified table
+    // names work (e.g. `select * from users` instead of `conn1.test.users`)
+    // — qualification is only actually needed once there's more than one.
+    if (connections.length === 1) {
+      await db.run(`USE ${quoteIdentifier(connections[0].name)}`);
+    }
+
     // lock the sandbox: no filesystem, no further configuration changes
     await db.run("SET disabled_filesystems='LocalFileSystem'");
     await db.run("SET lock_configuration=true");
