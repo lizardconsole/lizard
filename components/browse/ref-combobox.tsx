@@ -4,9 +4,10 @@
 // lets a user resolve an id -> label against a real or virtual FK target
 // (filter values, row-editor FK cells) renders through this instead of
 // re-implementing the refs-search fetch + dropdown.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import { useDebounced } from "@/hooks/use-debounced";
 import { dataApiUrl } from "./data-api";
 import {
   Combobox,
@@ -59,61 +60,56 @@ function useRefOptions(target: RefTarget, q: string, enabled: boolean) {
   return useQuery<RefOption[]>(refOptionsQuery(target, q, enabled));
 }
 
-export function RefCombobox({
-  target,
-  value,
-  onSelect,
-  nullable = false,
-  placeholder,
-  className,
-}: {
+export interface RefComboboxProps {
   target: RefTarget;
   // the currently selected id ("" / null / undefined = nothing selected)
   value?: string | null;
   onSelect: (id: string, label: string | null) => void;
-  // adds a "∅ null" item so a nullable FK column can be cleared explicitly
+  // shows a clear button so a nullable FK column can be reset to null
   nullable?: boolean;
   placeholder?: string;
   className?: string;
-}) {
+}
+
+export function RefCombobox({ target, value, onSelect, nullable = false, placeholder, className }: RefComboboxProps) {
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
-  const { data: options, isFetching } = useRefOptions(target, search, open);
+  const { data: options, isFetching } = useRefOptions(target, debouncedSearch, open);
   // resolves the label of a pre-existing value the user never searched for
-  // (e.g. a row loaded with a value that isn't in the current result page)
+  // (e.g. a row loaded with a value that isn't in the current result page) —
+  // react-query keeps this cached by id, so it stays resolved even once a
+  // later search moves `options` on to a different set of rows.
   const { data: initial } = useRefOptions(target, value ?? "", !!value && !open);
 
-  const [labels, setLabels] = useState<Record<string, string>>({});
-  useEffect(() => {
-    const hits = [...(options ?? []), ...(initial ?? [])];
-    if (hits.length === 0) return;
-    setLabels((m) => {
-      let changed = false;
-      const next = { ...m };
-      for (const o of hits) {
-        if (next[o.id] !== o.label) {
-          next[o.id] = o.label;
-          changed = true;
-        }
-      }
-      return changed ? next : m;
-    });
-  }, [options, initial]);
+  const known = [...(options ?? []), ...(initial ?? [])];
+  const selected: RefOption | null = value ? (known.find((o) => o.id === value) ?? { id: value, label: value }) : null;
 
-  const items = [...(nullable ? [""] : []), ...(options ?? []).map((o) => o.id)];
+  // The typed search itself is always a pickable item — selecting it commits
+  // it as the raw value, so filtering still works when no related row
+  // matches at all.
+  const trimmedSearch = search.trim();
+  const items: RefOption[] = [
+    ...(trimmedSearch && !(options ?? []).some((o) => o.id === trimmedSearch)
+      ? [{ id: trimmedSearch, label: trimmedSearch }]
+      : []),
+    ...(options ?? []),
+  ];
 
   return (
-    <Combobox
+    <Combobox<RefOption>
       items={items}
-      value={value || null}
-      onValueChange={(id) => onSelect(id ?? "", id ? (labels[id] ?? null) : null)}
+      value={selected}
+      isItemEqualToValue={(a, b) => a.id === b.id}
+      onValueChange={(o) => onSelect(o?.id ?? "", o?.label ?? null)}
       onInputValueChange={setSearch}
       open={open}
       onOpenChange={setOpen}
       filter={null}
-      itemToStringLabel={(id) => (id ? (labels[id] ?? id) : nullable ? "∅ null" : "")}
+      autoHighlight
+      itemToStringLabel={(o) => o.label}
     >
-      <ComboboxInput placeholder={placeholder ?? `Search ${target.table}…`} className={className} showClear>
+      <ComboboxInput placeholder={placeholder ?? `Search ${target.table}…`} className={className} showClear={nullable}>
         {isFetching && (
           <InputGroupAddon align="inline-start">
             <Loader2 className="size-3.5 animate-spin" />
@@ -123,17 +119,12 @@ export function RefCombobox({
       <ComboboxContent>
         <ComboboxEmpty>No matches</ComboboxEmpty>
         <ComboboxList>
-          {(id: string) =>
-            id === "" ? (
-              <ComboboxItem key="__null" value="">
-                <span className="text-muted-foreground">∅ null</span>
-              </ComboboxItem>
-            ) : (
-              <ComboboxItem key={id} value={id}>
-                {labels[id] ?? id} <span className="text-muted-foreground">({id})</span>
-              </ComboboxItem>
-            )
-          }
+          {(o: RefOption) => (
+            <ComboboxItem key={o.id} value={o}>
+              {o.label}
+              {o.label !== o.id && <span className="text-muted-foreground"> ({o.id})</span>}
+            </ComboboxItem>
+          )}
         </ComboboxList>
       </ComboboxContent>
     </Combobox>
@@ -143,69 +134,46 @@ export function RefCombobox({
 // Multi-select variant for the filter panel's reference "in" list — same
 // search-and-pick backend as RefCombobox, rendered as removable chips
 // instead of swapping a single value in and out.
-export function RefMultiCombobox({
-  target,
-  value,
-  onChange,
-  placeholder,
-  className,
-}: {
+export interface RefMultiComboboxProps {
   target: RefTarget;
   value: string[];
   onChange: (ids: string[]) => void;
   placeholder?: string;
   className?: string;
-}) {
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const { data: options, isFetching } = useRefOptions(target, search, open);
+}
 
-  const [labels, setLabels] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!options || options.length === 0) return;
-    setLabels((m) => {
-      let changed = false;
-      const next = { ...m };
-      for (const o of options) {
-        if (next[o.id] !== o.label) {
-          next[o.id] = o.label;
-          changed = true;
-        }
-      }
-      return changed ? next : m;
-    });
-  }, [options]);
+export function RefMultiCombobox({ target, value, onChange, placeholder, className }: RefMultiComboboxProps) {
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search, 250);
+  const [open, setOpen] = useState(false);
+  const { data: options, isFetching } = useRefOptions(target, debouncedSearch, open);
 
   // Resolves labels for already-selected ids that never came up in a search
   // result on this page load (e.g. a saved filter reopened later) — same
-  // by-id-as-search-term trick RefCombobox's own `initial` query uses, just
-  // run per id (react-query dedupes/caches each by its own query key) since a
-  // chip list can hold more than one unresolved id at once. Read straight off
-  // the query results each render rather than folding into `labels` state —
-  // avoids a second effect just to synchronize what render can compute directly.
-  const unresolved = value.filter((id) => !(id in labels));
+  // by-id-as-search-term trick RefCombobox's own `initial` query uses, run
+  // per id since a chip list can hold more than one unresolved id at once.
+  const unresolvedIds = value.filter((id) => !(options ?? []).some((o) => o.id === id));
   const initialResults = useQueries({
-    queries: unresolved.map((id) => refOptionsQuery(target, id, !open)),
+    queries: unresolvedIds.map((id) => refOptionsQuery(target, id, !open)),
   });
-  const label = (id: string): string => {
-    if (labels[id]) return labels[id];
-    for (const r of initialResults) {
-      const hit = r.data?.find((o) => o.id === id);
-      if (hit) return hit.label;
-    }
-    return id;
+  const resolve = (id: string): RefOption => {
+    const hit =
+      (options ?? []).find((o) => o.id === id) ?? initialResults.flatMap((r) => r.data ?? []).find((o) => o.id === id);
+    return hit ?? { id, label: id };
   };
 
-  const items = (options ?? []).map((o) => o.id).filter((id) => !value.includes(id));
+  const selected = value.map(resolve);
+  const items = (options ?? []).filter((o) => !value.includes(o.id));
 
   return (
-    <Combobox<string, true>
+    <Combobox<RefOption, true>
       multiple
       autoHighlight
       items={items}
-      value={value}
+      value={selected}
+      isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={(next) => {
-        onChange(next);
+        onChange(next.map((o) => o.id));
         setSearch("");
       }}
       inputValue={search}
@@ -213,11 +181,11 @@ export function RefMultiCombobox({
       open={open}
       onOpenChange={setOpen}
       filter={null}
-      itemToStringLabel={label}
+      itemToStringLabel={(o) => o.label}
     >
       <ComboboxChips className={className}>
-        {value.map((id) => (
-          <ComboboxChip key={id}>{label(id)}</ComboboxChip>
+        {selected.map((o) => (
+          <ComboboxChip key={o.id}>{o.label}</ComboboxChip>
         ))}
         <ComboboxChipsInput placeholder={value.length ? "" : (placeholder ?? `Search ${target.table}…`)} />
         {isFetching && <Loader2 className="mr-1 size-3.5 shrink-0 animate-spin text-muted-foreground" />}
@@ -225,9 +193,10 @@ export function RefMultiCombobox({
       <ComboboxContent className="w-full min-w-55">
         <ComboboxEmpty className="py-2 text-center text-xs text-muted-foreground">No matches</ComboboxEmpty>
         <ComboboxList>
-          {(id: string) => (
-            <ComboboxItem key={id} value={id}>
-              {labels[id] ?? id} <span className="text-muted-foreground">({id})</span>
+          {(o: RefOption) => (
+            <ComboboxItem key={o.id} value={o}>
+              {o.label}
+              {o.label !== o.id && <span className="text-muted-foreground"> ({o.id})</span>}
             </ComboboxItem>
           )}
         </ComboboxList>
