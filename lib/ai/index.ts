@@ -1,22 +1,16 @@
 // AI text-to-SQL / text-to-chart planning. The model only ever produces a
 // structured plan (validated with zod); execution always goes through the SQL
 // Guard + read-only roles. The guard, not the prompt, is the security boundary.
-import Anthropic from "@anthropic-ai/sdk";
+//
+// Model calls go through the Vercel AI SDK's generateText + Output.object,
+// so the same prompting/validation logic works unchanged across providers —
+// see ./provider.ts for how the active provider/model is resolved.
+import { generateText, Output } from "ai";
 import { z } from "zod";
 import type { AiQueryPlan, Catalog, ChartSpec } from "@/lib/types";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
-
-const MODEL = () => process.env.LIZARD_AI_MODEL || "claude-sonnet-5";
-
-let client: Anthropic | null = null;
-function getClient(): Anthropic {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("Set ANTHROPIC_API_KEY in the environment to enable AI querying (see .env.example).");
-  }
-  if (!client) client = new Anthropic();
-  return client;
-}
+import { getAiModel } from "./provider";
 
 // ---------- compact catalog serialization ----------
 
@@ -123,50 +117,29 @@ export async function planQuery(
 ): Promise<AiQueryPlan> {
   const catalog = await getCatalog();
   const schemaText = serializeCatalog(catalog, scope);
-  const messages: Anthropic.MessageParam[] = [];
+  const messages: { role: "user" | "assistant"; content: string }[] = [];
   for (const h of history ?? []) {
     messages.push({ role: "user", content: h.question });
     messages.push({ role: "assistant", content: `Previous SQL:\n${h.sql}` });
   }
   messages.push({ role: "user", content: question });
 
-  const res = await getClient().messages.create({
-    model: MODEL(),
-    max_tokens: 1500,
+  const { output } = await generateText({
+    model: getAiModel(),
+    output: Output.object({ schema: planSchema }),
     system: systemPrompt(schemaText),
     messages,
-    tools: [
-      {
-        name: "sql_plan",
-        description: "Return the SQL plan answering the user's question.",
-        input_schema: {
-          type: "object" as const,
-          properties: {
-            target: { type: "string", enum: ["single", "federated"] },
-            connections: { type: "array", items: { type: "string" } },
-            sql: { type: "string" },
-            dialect: { type: "string", enum: ["postgres", "mysql", "duckdb"] },
-            explanation: { type: "string" },
-          },
-          required: ["target", "connections", "sql", "dialect", "explanation"],
-        },
-      },
-    ],
-    tool_choice: { type: "tool", name: "sql_plan" },
   });
-
-  const block = res.content.find((b) => b.type === "tool_use");
-  if (!block || block.type !== "tool_use") throw new Error("Model did not return a structured plan");
-  return planSchema.parse(block.input);
+  return output;
 }
 
 export async function planChart(prompt: string, scope?: string[]): Promise<ChartSpec> {
   const catalog = await getCatalog();
   const schemaText = serializeCatalog(catalog, scope);
 
-  const res = await getClient().messages.create({
-    model: MODEL(),
-    max_tokens: 1500,
+  const { output } = await generateText({
+    model: getAiModel(),
+    output: Output.object({ schema: chartSpecSchema }),
     system:
       systemPrompt(schemaText) +
       `\n\nYou are planning a CHART. Additional rules:
@@ -175,44 +148,8 @@ export async function planChart(prompt: string, scope?: string[]): Promise<Chart
 - seriesField: optional categorical output column that splits into multiple series.
 - Aggregate to a sensible grain (e.g. per month) and ORDER BY the x column.`,
     messages: [{ role: "user", content: prompt }],
-    tools: [
-      {
-        name: "chart_spec",
-        description: "Return the chart specification.",
-        input_schema: {
-          type: "object" as const,
-          properties: {
-            title: { type: "string" },
-            chartType: { type: "string", enum: ["line", "bar", "pie", "stat", "table", "area"] },
-            target: { type: "string", enum: ["single", "federated"] },
-            connections: { type: "array", items: { type: "string" } },
-            sql: { type: "string" },
-            dialect: { type: "string", enum: ["postgres", "mysql", "duckdb"] },
-            xField: { type: ["string", "null"] },
-            yFields: { type: "array", items: { type: "string" } },
-            seriesField: { type: ["string", "null"] },
-          },
-          required: [
-            "title",
-            "chartType",
-            "target",
-            "connections",
-            "sql",
-            "dialect",
-            "xField",
-            "yFields",
-            "seriesField",
-          ],
-        },
-      },
-    ],
-    tool_choice: { type: "tool", name: "chart_spec" },
   });
-
-  const block = res.content.find((b) => b.type === "tool_use");
-  if (!block || block.type !== "tool_use") throw new Error("Model did not return a chart spec");
-  const parsed = chartSpecSchema.parse(block.input);
   // linkTo/thresholds/cacheSeconds are user-configured in SpecControls after
   // the fact, not something worth asking the model to guess at — default null.
-  return { ...parsed, linkTo: null, thresholds: null, cacheSeconds: null };
+  return { ...output, linkTo: null, thresholds: null, cacheSeconds: null };
 }

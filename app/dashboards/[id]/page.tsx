@@ -11,7 +11,7 @@ import { Settings2, GripVertical, Pin, Download, Edit } from "lucide-react";
 import type { ChartSpec, Dashboard, DashboardVariable, Panel, QueryResult, SqlDialect } from "@/lib/types";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
-import { ResultGrid } from "@/components/ai/result-grid";
+import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/ui/button";

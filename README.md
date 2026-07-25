@@ -16,7 +16,7 @@ Lizard treats a fleet of Postgres databases (the microservices reality) as a sin
 ```bash
 npm install
 docker compose up -d        # two demo microservice DBs (users + orders)
-export ANTHROPIC_API_KEY=sk-ant-…   # enables AI querying & prompt charts
+export ANTHROPIC_API_KEY=sk-ant-…   # enables AI querying & prompt charts (or set LIZARD_AI_PROVIDER=openai/google — see Configuration)
 npm run dev                 # → http://localhost:3111
 ```
 
@@ -70,11 +70,14 @@ Since microservice databases have no real foreign keys between them, you can dec
 
 ## Configuration
 
-| Env var                | Purpose                                                   |
-| ---------------------- | --------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`    | enables AI querying and prompt-driven charts              |
-| `LIZARD_AI_MODEL`      | model for text-to-SQL (default `claude-sonnet-5`)         |
-| `LIZARD_METADATA_PATH` | metadata SQLite location (default `./data/lizard.sqlite`) |
+| Env var                        | Purpose                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `LIZARD_AI_PROVIDER`           | `anthropic` \| `openai` \| `google` for text-to-SQL (default `anthropic`)   |
+| `LIZARD_AI_MODEL`              | model id for the selected provider (default per provider, see `.env.example`) |
+| `ANTHROPIC_API_KEY`            | required when `LIZARD_AI_PROVIDER=anthropic`                               |
+| `OPENAI_API_KEY`               | required when `LIZARD_AI_PROVIDER=openai`                                  |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | required when `LIZARD_AI_PROVIDER=google`                                  |
+| `LIZARD_METADATA_PATH`         | metadata SQLite location (default `./data/lizard.sqlite`)                  |
 
 ## Development
 

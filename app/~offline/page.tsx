@@ -1,9 +1,5 @@
 "use client";
 
-// Served by the service worker (see app/sw.ts's `fallbacks` config) in place
-// of any navigation that fails with no network — precached at build time via
-// additionalPrecacheEntries in next.config.ts. Every real page needs a live
-// query, so there's nothing more useful to show than "try again."
 import { WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 

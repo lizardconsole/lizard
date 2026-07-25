@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartSpec, ChartThresholds, QueryResult } from "@/lib/types";
-import { ResultGrid } from "@/components/ai/result-grid";
+import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { recordHref } from "@/components/browse/use-schema-param";
 import { useTheme, type ThemeName } from "@/components/useTheme";
 

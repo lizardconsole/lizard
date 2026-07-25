@@ -15,12 +15,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { ResultGrid } from "@/components/ai/result-grid";
+import { ResultGrid } from "@/app/explore/ai/result-grid";
+import { AiTab, SavedQueriesPanel } from "@/app/explore/ai/ai-tab";
 import { NullValue } from "@/components/browse/null-value";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { recordHref } from "@/components/browse/use-schema-param";
 import type { GlobalSearchHit, GlobalSearchResult } from "@/lib/data/global-search";
-import type { QueryResult } from "@/lib/types";
+import type { QueryResult, SavedQuery } from "@/lib/types";
 
 const ALL_CONNECTIONS = "__all__";
 
@@ -464,16 +465,36 @@ function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect:
 }
 
 export default function ExplorePage() {
-  const [tab, setTab] = useState<"search" | "sql">("search");
+  const [tab, setTab] = useState<"search" | "sql" | "ai">("search");
+  // Read the initial tab from the URL client-side (e.g. the home page's "Ask
+  // AI" quick link goes to /explore?tab=ai) — plain history API rather than
+  // useSearchParams, which would force this static page into a Suspense
+  // boundary just to read one query param.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "sql" || t === "ai") setTab(t);
+  }, []);
+  const changeTab = (t: "search" | "sql" | "ai") => {
+    setTab(t);
+    window.history.replaceState(null, "", t === "search" ? "/explore" : `/explore?tab=${t}`);
+  };
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   useEffect(() => setHistory(loadHistory()), []);
 
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // Merged drawer: History (search/SQL) and Saved queries (AI) share one
+  // sheet, each as its own sub-tab, so there's a single trigger instead of
+  // two competing drawers.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<"history" | "saved">("history");
+  const openDrawer = (t: "history" | "saved") => {
+    setDrawerTab(t);
+    setDrawerOpen(true);
+  };
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "h") {
         e.preventDefault();
-        setHistoryOpen((o) => !o);
+        setDrawerOpen((o) => !o);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -483,6 +504,7 @@ export default function ExplorePage() {
   const [restore, setRestore] = useState<{ entry: HistoryEntry; nonce: number } | null>(null);
   const restoreSearch = restore && restore.entry.type === "search" ? { ...restore.entry, nonce: restore.nonce } : null;
   const restoreSql = restore && restore.entry.type === "sql" ? { ...restore.entry, nonce: restore.nonce } : null;
+  const [restoreSaved, setRestoreSaved] = useState<(SavedQuery & { nonce: number }) | null>(null);
 
   // Recorded on every submitted search / every executed SQL run — deduped by
   // (type, exact text), moving a repeat to the top instead of listing it twice.
@@ -500,47 +522,69 @@ export default function ExplorePage() {
   const restoreEntry = (entry: HistoryEntry) => {
     setTab(entry.type);
     setRestore({ entry, nonce: Date.now() });
-    setHistoryOpen(false);
+    setDrawerOpen(false);
+  };
+
+  const runSavedFromDrawer = (sq: SavedQuery) => {
+    changeTab("ai");
+    setRestoreSaved({ ...sq, nonce: Date.now() });
+    setDrawerOpen(false);
   };
 
   return (
     <div>
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Explore" }]} />
-      {/* History sits on the title's row, not the top corner — that corner is
-          the app shell's global search trigger (see components/app-shell.tsx). */}
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <h1 className="text-xl font-semibold">Explore</h1>
-        <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => setHistoryOpen(true)}>
-          <HistoryIcon className="size-3.5" />
-          History
-          <span className="text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            ⌘H
-          </span>
-        </Button>
-      </div>
+      <h1 className="text-xl font-semibold mb-4">Explore</h1>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "search" | "sql")}>
-        <TabsList className="mb-4">
-          <TabsTrigger value="search">Search</TabsTrigger>
-          <TabsTrigger value="sql">SQL query</TabsTrigger>
-        </TabsList>
+      <Tabs value={tab} onValueChange={(v) => changeTab(v as "search" | "sql" | "ai")}>
+        <div className="flex items-center gap-3 mb-4">
+          <TabsList>
+            <TabsTrigger value="search">Search</TabsTrigger>
+            <TabsTrigger value="sql">SQL query</TabsTrigger>
+            <TabsTrigger value="ai">Ask AI</TabsTrigger>
+          </TabsList>
+          <span className="flex-1" />
+          <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => openDrawer("history")}>
+            <HistoryIcon className="size-3.5" />
+            History
+            <span className="text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              ⌘H
+            </span>
+          </Button>
+        </div>
         <TabsContent value="search">
           <SearchTab onRun={recordHistory} restore={restoreSearch} />
         </TabsContent>
         <TabsContent value="sql">
           <SqlTab onRun={recordHistory} restore={restoreSql} />
         </TabsContent>
+        <TabsContent value="ai">
+          <AiTab restoreSaved={restoreSaved} />
+        </TabsContent>
       </Tabs>
 
-      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent className="flex flex-col">
           <SheetHeader>
             <SheetTitle>History</SheetTitle>
-            <SheetDescription>Every unique search or SQL query you&apos;ve run in Explore.</SheetDescription>
+            <SheetDescription>Past searches and queries, and questions you&apos;ve saved.</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4">
-            <HistoryList history={history} onSelect={restoreEntry} />
-          </div>
+          <Tabs
+            value={drawerTab}
+            onValueChange={(v) => setDrawerTab(v as "history" | "saved")}
+            className="flex-1 min-h-0 flex flex-col px-4"
+          >
+            <TabsList className="mb-2 self-start">
+              <TabsTrigger value="history">History</TabsTrigger>
+              <TabsTrigger value="saved">Saved queries</TabsTrigger>
+            </TabsList>
+            <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
+              <HistoryList history={history} onSelect={restoreEntry} />
+            </TabsContent>
+            <TabsContent value="saved" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
+              <SavedQueriesPanel onRun={runSavedFromDrawer} />
+            </TabsContent>
+          </Tabs>
         </SheetContent>
       </Sheet>
     </div>

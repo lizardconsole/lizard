@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
@@ -18,23 +18,30 @@ function greeting() {
   return "Good evening";
 }
 
-const QUICK_LINKS = [
-  { href: "/ai", icon: "✦", label: "Ask AI", desc: "Query in plain English" },
+interface QuickLink {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+  desc: string;
+}
+
+const QUICK_LINKS: QuickLink[] = [
+  { href: "/explore?tab=ai", icon: Sparkles, label: "Ask AI", desc: "Query in plain English" },
   {
     href: "/dashboards",
-    icon: "▦",
+    icon: LayoutDashboard,
     label: "Dashboards",
     desc: "Saved charts across databases",
   },
   {
     href: "/audit",
-    icon: "≡",
+    icon: ScrollText,
     label: "Audit log",
     desc: "Every query and write",
   },
   {
     href: "/settings",
-    icon: "⚙",
+    icon: Settings,
     label: "Settings",
     desc: "Connections and users",
   },
@@ -64,7 +71,7 @@ export default function HomePage() {
           <Link key={q.href} href={q.href} className="block">
             <Card className="p-0 hover:bg-accent/40 transition-colors">
               <div className="px-4 py-4">
-                <span className="text-xl leading-none">{q.icon}</span>
+                <q.icon className="size-5" style={{ color: "var(--muted-foreground)" }} />
                 <div className="text-[13px] font-medium mt-2">{q.label}</div>
                 <div className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
                   {q.desc}
