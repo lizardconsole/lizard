@@ -81,7 +81,9 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   if (result.rows.length === 1 && numeric.length === 1) {
     out.push({ chartType: "stat", xField: null, yFields: [numeric[0]], seriesField: null, reason: "single value" });
   }
-  if (temporal.length > 0 && numeric.length > 0) {
+
+  const pushTimeSeries = () => {
+    if (temporal.length === 0 || numeric.length === 0) return;
     out.push({
       chartType: "line",
       xField: temporal[0],
@@ -96,8 +98,9 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
       seriesField: null,
       reason: "time series (filled)",
     });
-  }
-  if (categorical.length > 0 && numeric.length > 0) {
+  };
+  const pushComparison = () => {
+    if (categorical.length === 0 || numeric.length === 0) return;
     out.push({
       chartType: "bar",
       xField: categorical[0],
@@ -115,7 +118,27 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
         reason: "few categories → share of whole",
       });
     }
+  };
+
+  // A categorical column that's ~unique per row (a name/title) identifies a
+  // distinct entity per row — e.g. a course listing that happens to have a
+  // start-date column isn't a trend over time just because one column is a
+  // date; it's "compare these named things," so bar/pie should outrank
+  // line/area. A genuine time series has few distinct x values relative to
+  // row count instead (one row per day/month, no per-row identity column).
+  const hasEntityColumn = categorical.some((c) => {
+    const distinct = new Set(result.rows.map((r) => String(r[c]))).size;
+    return distinct >= Math.max(2, result.rows.length * 0.8);
+  });
+
+  if (hasEntityColumn) {
+    pushComparison();
+    pushTimeSeries();
+  } else {
+    pushTimeSeries();
+    pushComparison();
   }
+
   out.push({
     chartType: "table",
     xField: null,

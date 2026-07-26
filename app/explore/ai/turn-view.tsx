@@ -3,15 +3,17 @@
 // state while it executes, and the result/chart once it lands. Pure
 // presentation — AiTab owns the turn's data and how it gets there (the SSE
 // stream, rerun, save).
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
-import type { AiQueryPlan, ChartSpec, QueryResult } from "@/lib/types";
-import { suggestCharts } from "@/lib/charts/suggest";
+import type { AiQueryPlan, ChartSpec, ChartType, QueryResult } from "@/lib/types";
+import { CHART_TYPES } from "@/lib/types/dashboard";
+import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
 import { ChartRenderer } from "@/components/charts/chart-renderer";
 import { VisualizeButton } from "@/components/charts/visualize-button";
 import { SqlPreview } from "@/app/explore/ai/sql-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 export interface TraceStep {
   label: string;
@@ -29,13 +31,12 @@ export interface Turn {
   trace?: TraceStep[];
 }
 
-// Picks a chart form from the result's own column shapes — same heuristic
-// the manual Visualize button uses (lib/charts/suggest.ts) — so a monthly
-// trend renders as a line chart automatically, with no extra AI call.
-// ChartRenderer falls back to a plain table itself when nothing chartable
-// is detected (suggestCharts' last-resort suggestion is always "table").
-function autoChartSpec(question: string, plan: AiQueryPlan, result: QueryResult): ChartSpec {
-  const suggestion = suggestCharts(result)[0];
+// Builds the chart spec ChartRenderer needs from one suggestCharts() entry —
+// same heuristic the manual Visualize button uses, so a monthly trend picks
+// a line chart automatically with no extra AI call. Which suggestion to use
+// is the caller's choice, so the result card can offer a type switcher
+// instead of always taking suggestCharts()[0].
+function chartSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): ChartSpec {
   return {
     title: question,
     chartType: suggestion.chartType,
@@ -50,6 +51,49 @@ function autoChartSpec(question: string, plan: AiQueryPlan, result: QueryResult)
     thresholds: null,
     cacheSeconds: null,
   };
+}
+
+// Result card: renders the auto-picked chart plus a type switcher so a
+// wrong guess (heuristic or AI hint alike) is a click to fix, not a trip
+// through the full Visualize dialog. Defaults to the model's chartTypeHint
+// when it matches one of suggestCharts()'s own suggestions, else its top
+// pick; a manual click overrides both until the SQL itself changes. Mount
+// with `key={plan.sql}` from the caller so editing+rerunning the query (a
+// genuinely different result shape) gets a fresh instance — otherwise a
+// manual pick from before the edit would keep winning forever, since
+// "table" (always a valid suggestion) matches on every subsequent render.
+function ResultChart({ question, plan, result }: { question: string; plan: AiQueryPlan; result: QueryResult }) {
+  const suggestions = useMemo(() => suggestCharts(result), [result]);
+  const hinted = plan.chartTypeHint ? suggestions.find((s) => s.chartType === plan.chartTypeHint) : undefined;
+  const [chartType, setChartType] = useState<ChartType | null>(null);
+  const active = suggestions.find((s) => s.chartType === chartType) ?? hinted ?? suggestions[0];
+
+  return (
+    <Card size="sm" className="mb-2">
+      <CardContent>
+        {suggestions.length > 1 && (
+          <div className="flex items-center gap-1 mb-2">
+            {suggestions.map((s) => (
+              <button
+                key={s.chartType}
+                type="button"
+                onClick={() => setChartType(s.chartType)}
+                className={cn(
+                  "px-2 py-0.5 rounded text-[12px] border transition-colors",
+                  active.chartType === s.chartType
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "border-border text-muted-foreground hover:bg-muted",
+                )}
+              >
+                {CHART_TYPES[s.chartType].label}
+              </button>
+            ))}
+          </div>
+        )}
+        <ChartRenderer spec={chartSpecFrom(question, plan, active)} result={result} height={340} />
+      </CardContent>
+    </Card>
+  );
 }
 
 export interface TurnViewProps {
@@ -129,16 +173,7 @@ export function TurnView({ turn, onRerun, onSave, onStop }: TurnViewProps) {
       )}
       {turn.result && turn.plan && (
         <>
-          {/* Auto-picks a chart form from the result's column shapes (same
-              heuristic the manual Visualize button uses) — a monthly trend
-              renders as a line chart, not a table, with no extra AI call.
-              ChartRenderer itself falls back to a plain table when nothing
-              chartable is detected. */}
-          <Card size="sm" className="mb-2">
-            <CardContent>
-              <ChartRenderer spec={autoChartSpec(turn.question, turn.plan, turn.result)} result={turn.result} height={340} />
-            </CardContent>
-          </Card>
+          <ResultChart key={turn.plan.sql} question={turn.question} plan={turn.plan} result={turn.result} />
           <div className="flex gap-2 mt-2">
             <Button variant="secondary" size="sm" onClick={() => onSave(turn)}>
               ☆ Save query

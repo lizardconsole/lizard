@@ -7,10 +7,13 @@
 //   LIZARD_LOG_QUERY_PARAMS true → include bound parameter values
 //   LIZARD_SLOW_QUERY_MS   warn on any query slower than this (default: 500)
 //   LIZARD_LOG_PRETTY      true → human-readable output instead of JSON lines
+//   LIZARD_LOG_AI_CALLS    true → log every LLM call's full input/output
 //
 // Bound parameters are withheld by default: they are row values, which for
 // this app means customer data. Turning LIZARD_LOG_QUERY_PARAMS on writes them
-// to your logs — do that deliberately, in development.
+// to your logs — do that deliberately, in development. Same reasoning for
+// LIZARD_LOG_AI_CALLS: the schema skeleton and tool results it logs can
+// include table/column comments and sniffed enum values from real rows.
 import pino from "pino";
 
 function envFlag(name: string, fallback = false): boolean {
@@ -125,4 +128,22 @@ export interface AiUsage {
 /** Record token usage for one planning-agent run, aggregated across its whole tool loop. Always on — this is cost visibility, not query tracing. */
 export function logAiUsage(ctx: AiUsageContext, usage: AiUsage): void {
   aiLog.info({ ...ctx, ...usage }, "ai usage");
+}
+
+export const logAiCalls = envFlag("LIZARD_LOG_AI_CALLS");
+
+export interface AiCallContext {
+  tool: string; // the terminal tool this run is working toward (submit_plan / submit_chart_plan)
+  step: number; // zero-based step index — one entry per actual LLM round trip in the tool loop
+}
+
+/**
+ * Record one step's full request/response messages — the system prompt,
+ * schema skeleton, tool calls/results, and the model's generated text —
+ * gated behind LIZARD_LOG_AI_CALLS since it's substantially more (and more
+ * sensitive) than the always-on token counts from logAiUsage above.
+ */
+export function logAiCall(ctx: AiCallContext, input: unknown, output: unknown): void {
+  if (!logAiCalls) return;
+  aiLog.debug({ ...ctx, input, output }, "ai call");
 }

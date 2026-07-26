@@ -85,6 +85,7 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `LIZARD_LOG_LEVEL`             | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)         |
 | `LIZARD_LOG_QUERIES`           | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)       |
 | `LIZARD_LOG_QUERY_PARAMS`      | include bound parameter values in those logs (off by default — row data)   |
+| `LIZARD_LOG_AI_CALLS`          | log every LLM call's full input/output — system prompt, tool calls/results, generated text (off by default, needs `LIZARD_LOG_LEVEL=debug`+) |
 | `LIZARD_SLOW_QUERY_MS`         | warn on any query slower than this many ms (default `500`), always active  |
 | `LIZARD_LOG_PRETTY`            | human-readable log output instead of JSON lines (default on outside prod)  |
 

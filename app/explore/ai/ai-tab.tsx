@@ -253,6 +253,7 @@ export function AiTab({ restoreSaved }: AiTabProps) {
         sql: sq.sql,
         dialect: sq.dialect,
         explanation: `Saved query “${sq.name}”.`,
+        chartTypeHint: null,
       },
       result: res.ok ? body : undefined,
       error: res.ok ? undefined : body.error,

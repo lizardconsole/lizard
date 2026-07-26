@@ -12,7 +12,7 @@ import type { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
-import { logAiUsage } from "@/lib/logger";
+import { logAiUsage, logAiCall } from "@/lib/logger";
 import { AI_MAX_EXPLORATION_STEPS } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
@@ -171,6 +171,7 @@ export async function* runPlanningAgent<
     tools,
     stopWhen: [hasToolCall(finalTool.name), stepCountIs(AI_MAX_EXPLORATION_STEPS)],
     onStepFinish: (step) => {
+      logAiCall({ tool: finalTool.name, step: step.stepNumber }, step.request.messages, step.response.messages);
       for (const call of step.toolCalls) {
         if (call.toolName === finalTool.name) continue;
         channel.push({

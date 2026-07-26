@@ -6,7 +6,7 @@
 // ./agent.ts for the tool-calling loop and ./tools/ for each tool's catalog
 // slicing.
 import { z } from "zod";
-import type { AiAgentEvent, AiQueryPlan, ChartSpec } from "@/lib/types";
+import { CHART_TYPE_HINTS, type AiAgentEvent, type AiQueryPlan, type ChartSpec } from "@/lib/types";
 import { runPlanningAgent, drainPlan } from "./agent";
 import { sqlRules, CHART_RULES } from "./prompts/query";
 
@@ -18,6 +18,7 @@ const planSchema = z.object({
   sql: z.string().min(1),
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
   explanation: z.string(),
+  chartTypeHint: z.enum(CHART_TYPE_HINTS).nullable(),
 });
 
 const chartSpecSchema = z.object({
@@ -47,7 +48,8 @@ export async function* planQuery(
   return yield* runPlanningAgent({
     question,
     scope,
-    buildExtraRules: (forced) => sqlRules(forced, autoDetectRelations),
+    buildExtraRules: (forced) =>
+      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHint: best-guess visualization (${CHART_TYPE_HINTS.join("/")}) if obvious from the question, else null.`,
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
   });

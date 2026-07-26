@@ -96,7 +96,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
             <DialogHeader>
               <DialogTitle>Visualize result</DialogTitle>
             </DialogHeader>
-            <div className="flex gap-5 flex-col sm:flex-row">
+            <div className="flex gap-5 flex-col sm:flex-row min-w-0">
               <div className="flex-1 min-w-0 panel p-3" style={{ background: "var(--background)" }}>
                 <div className="text-[13px] font-medium mb-2">{spec.title}</div>
                 <ChartRenderer spec={spec} result={result} height={320} />
