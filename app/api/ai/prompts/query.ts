@@ -2,6 +2,11 @@
 // how to pick a target/dialect, when joins are safe, and formatting
 // conventions. Split from the shared systemPrompt() wrapper (./system.ts)
 // since these are specific to what planQuery/planChart ask the model for.
+//
+// Style note: written tersely on purpose — this is model input, not prose
+// for a human to read. Drop linking verbs (is/are/am) and articles where
+// the meaning survives without them; every extra word is extra tokens on
+// every step of the tool loop.
 import type { ForcedConnection } from "../agent";
 
 // autoDetectRelations is a user opt-in (off by default — see the Ask AI
@@ -11,16 +16,15 @@ import type { ForcedConnection } from "../agent";
 // conventions etc.) freely, same as it would for any other SQL question.
 function joinRule(autoDetectRelations: boolean): string {
   if (autoDetectRelations) return "";
-  return "- Only join tables with a real FK or declared VIRTUAL FK (check describe_table's fk→ tags / get_relations) — never join on matching column names alone. No relation found → single table, or note it in explanation.";
+  return "- Joins: real FK or declared VIRTUAL FK only (fk→ tags / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
 }
 
 function sharedRules(autoDetectRelations: boolean): string {
   return [
     joinRule(autoDetectRelations),
-    "- Enum values exact as listed.",
-    "- LIMIT for top-N questions; keep results small, aggregate when sensible.",
-    "- *_cents columns are integer cents → divide by 100.0 for currency.",
-    "- explanation: 1-2 plain sentences — what the query does, which services it touches.",
+    "- Enum values: exact match, as listed.",
+    "- Top-N questions: explicit LIMIT. Keep result sets small, aggregate where sensible.",
+    "- explanation: 1-2 plain sentences — what the query does, which services touched.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -31,23 +35,26 @@ function sharedRules(autoDetectRelations: boolean): string {
 // and the (now-impossible, for non-mongo connections) federated case.
 export function sqlRules(forced: ForcedConnection | null, autoDetectRelations = false): string {
   if (forced) {
+    // Postgres schema.table is the obvious default — not worth a rule. MySQL
+    // and DuckDB aren't: a model left to guess might over-qualify MySQL with
+    // a db prefix (also valid MySQL), and Lizard's connection.schema.table
+    // federated-attach convention has no natural default to fall back on.
     const tableRef =
-      forced.dialect === "postgres"
-        ? `schema.table (e.g. "public.users")`
-        : forced.dialect === "mysql"
-          ? `table only (e.g. "users"), no schema/db prefix`
-          : `connection.schema.table (this connection has no native SQL dialect, so it always runs through the federated engine)`;
-    return `- This question is scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"]. Table references: ${tableRef}.
+      forced.dialect === "mysql"
+        ? "table only, no schema/db prefix"
+        : forced.dialect === "duckdb"
+          ? "connection.schema.table (no native dialect — via federated engine)"
+          : null;
+    return `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}
 ${sharedRules(autoDetectRelations)}`;
   }
-  return `- target="single" if all tables share one connection: dialect=that engine; postgres tables as schema.table; mysql as table only (no schema/db prefix).
-- target="federated" if tables span connections: dialect="duckdb"; every table as connection.schema.table (mysql db maps to a same-named schema).
-- DuckDB ≈ Postgres SQL (date_trunc, intervals, joins, CTEs). Prefer ANSI SQL valid in both.
-- Cross-connection joins have no real FKs — use VIRTUAL FK hints / get_relations for join columns.
+  return `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema).
+- DuckDB ≈ Postgres — date_trunc/intervals/joins/CTEs all work; prefer ANSI SQL valid in both.
+- Cross-connection joins: no real FKs — use VIRTUAL FK hints / get_relations for join columns.
 ${sharedRules(autoDetectRelations)}`;
 }
 
-export const CHART_RULES = `- xField/yFields must be output columns of your SQL.
-- chartType: line/area for time series, bar for categorical comparisons, pie only if ≤8 categories, stat for a single value, table otherwise.
-- seriesField: optional categorical column to split into series.
+export const CHART_RULES = `- xField/yFields: must be output columns of the SQL.
+- chartType: line/area for time series, bar for categorical comparisons, pie only ≤8 categories, stat for single value, table otherwise.
+- seriesField: optional categorical column, splits into series.
 - Aggregate to a sensible grain (e.g. monthly), ORDER BY x.`;

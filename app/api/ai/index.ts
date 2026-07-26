@@ -58,7 +58,7 @@ export async function planChart(prompt: string, scope?: string[]): Promise<Chart
     runPlanningAgent({
       question: prompt,
       scope,
-      buildExtraRules: (forced) => `${sqlRules(forced)}\n\nYou are planning a CHART. Additional rules:\n${CHART_RULES}`,
+      buildExtraRules: (forced) => `${sqlRules(forced)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}`,
       finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartSpecSchema },
     }),
   );

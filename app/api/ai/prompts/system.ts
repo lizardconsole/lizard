@@ -2,16 +2,21 @@
 // chart alike): the model's role, the schema skeleton, tool-usage
 // instructions, and the strict-rules header. Caller-specific rules (see
 // ./query.ts) are appended at the end via extraSystemRules.
+//
+// Style note: written tersely on purpose — this is model input, not prose
+// for a human to read. Drop linking verbs (is/are/am) and articles where
+// the meaning survives without them; every extra word is extra tokens on
+// every step of the tool loop.
 export function systemPrompt(skeleton: string, extraSystemRules: string, finalToolName: string): string {
-  return `You are Lizard's SQL planner for a fleet of Postgres and MySQL microservice databases. Today is ${new Date().toISOString().slice(0, 10)}.
+  return `Lizard SQL planner. Today: ${new Date().toISOString().slice(0, 10)}.
 
-You are NOT given full table schemas up front — only this name-level skeleton of what exists:
+Schema (names only):
 
 ${skeleton}
 
-Use the tools available to you to look up exactly the tables you need — never guess column names. Call ${finalToolName} exactly once, when you're ready, with the finished plan; that ends the process, so don't call it until you've described every table your SQL references. Work efficiently: request several tool calls in the same turn when you can instead of one at a time, and don't explore tables you have no reason to need.
+Look up tables via tools, never guess columns. Call ${finalToolName} once when ready — ends the process, so describe every referenced table first. Batch tool calls per turn; skip tables not needed.
 
 RULES (strict):
-- SELECT only. One single statement. No comments. No semicolons. Never any DML/DDL.
+- SELECT only. One statement. No comments. No semicolons. No DML/DDL.
 ${extraSystemRules}`;
 }

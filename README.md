@@ -1,40 +1,29 @@
 # 🦎 Lizard
 
-**AI-native, zero-config data console for your Postgres fleet.**
+**AI-native, zero-config data console for your Postgres, MySQL, and MongoDB fleet.**
 
-Point Lizard at one or many Postgres databases and get:
+Point Lizard at one or many databases — mix engines freely — and get:
 
 - **Auto-generated CRUD UI** — browse, filter, edit every table across every schema and database, derived entirely from schema introspection. Zero configuration.
-- **Natural-language querying** — ask "top 10 customers by orders last month" and get the answer as a table, with the generated SQL always shown. Works across databases.
-- **One-click & prompt-driven charts** — visualize any result, or describe a chart in words. A single chart can join data living in different microservice databases.
+- **Natural-language querying** — ask "top 10 customers by orders last month" and watch it work: an on-demand AI agent explores just the tables it needs (never a full schema dump), streams its progress live — which tables it's reading, the SQL it lands on — and can be stopped mid-run. The generated SQL is always shown and editable before/after it runs.
+- **One-click & prompt-driven charts** — visualize any result (auto-picked from the result's own shape — time series, comparison, single value, or a plain table when nothing's chartable), or describe a chart in words. A single chart can join data living in different microservice databases.
 - **Dashboards** — save charts as panels; each panel may pull from different databases.
 
-Lizard treats a fleet of Postgres databases (the microservices reality) as a single queryable surface: reads and analytics can span databases via an embedded read-only federation engine (DuckDB), while writes always target exactly one owning database.
+Lizard treats a fleet of databases (the microservices reality) as a single queryable surface: reads and analytics can span databases — and engines — via an embedded read-only federation engine (DuckDB), while writes always target exactly one owning database. Postgres and MySQL are queried natively; MongoDB (no SQL dialect of its own) always goes through the federation engine, even for a single connection.
 
-## Quickstart (demo)
+## Quickstart
 
 ```bash
 npm install
-docker compose up -d        # two demo microservice DBs (users + orders)
 export ANTHROPIC_API_KEY=sk-ant-…   # enables AI querying & prompt charts (or set LIZARD_AI_PROVIDER=openai/google — see Configuration)
-npm run dev                 # → http://localhost:3111
+npm run dev                         # → http://localhost:3111
 ```
 
-Then add the two demo connections in the UI (or against your own databases):
-
-| Field                 | users demo                      | orders demo                     |
-| --------------------- | ------------------------------- | ------------------------------- |
-| Name                  | `users_service`                 | `orders_service`                |
-| Host / Port           | `localhost` / `54321`           | `localhost` / `54322`           |
-| Database              | `users_service`                 | `orders_service`                |
-| Read user / password  | `lizard_read` / `lizard_read`   | `lizard_read` / `lizard_read`   |
-| Write user / password | `lizard_write` / `lizard_write` | `lizard_write` / `lizard_write` |
-
-The connection **name** doubles as the database alias in cross-database SQL (`users_service.public.customers`), so it must be a lowercase identifier.
+Then add your own connection(s) in the UI (Settings → Connections) — Postgres, MySQL, and MongoDB are all supported side by side. The connection **name** doubles as the database alias in cross-database SQL (`users_service.public.customers`), so it must be a lowercase identifier.
 
 ## Provisioning credentials on your own databases
 
-Lizard wants **two roles per database, least privilege** (a connection may register with only a read role → read-only mode):
+Lizard wants **two roles per database, least privilege** (a connection may register with only a read role → read-only mode). For Postgres:
 
 ```sql
 -- run as a superuser on each service database
@@ -50,7 +39,21 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lizard_write;
 ```
 
+MySQL and MongoDB follow the same shape — a read-only user/role for `lizard_read`, and (optionally) a read-write one for `lizard_write`; grant only what each needs.
+
 Lizard **never issues DDL against your databases** and never stores anything in them — all Lizard state (connections, overrides, virtual relationships, saved queries, dashboards, audit log) lives in its own local SQLite file (`./data/lizard.sqlite`, configurable via `LIZARD_METADATA_PATH`).
+
+## How AI querying works
+
+The model is never handed your whole schema. Instead it gets a cheap, name-only skeleton (every connection/schema/table, no columns) and a small set of tools it calls on demand:
+
+- `search_schema` — fuzzy-match table/column names and comments fleet-wide, for business language that doesn't literally match a table name. Takes multiple terms in one call.
+- `describe_table` — full column detail (types, PK/FK/enum/nullable) for exactly one table.
+- `get_relations` — real and virtual foreign keys touching one table, in either direction, so it can discover a related table it wasn't told about up front.
+
+It settles the plan by calling a terminal `submit_plan` tool, which is validated and then executed through the same Guard/read-only-role path as everything else (see Security model). Every step streams to the UI live — which tables it's reading, the SQL it lands on, then the result — and a **Stop** button cancels the request end to end: it aborts the in-flight LLM call immediately and cancels the database connection it's running against, rather than just abandoning the wait.
+
+By default, the AI only joins tables with a real foreign key or a declared virtual relationship (see below) — it won't guess a join from matching column names. If your schema doesn't have FK constraints declared, an opt-in **"Guess relations without a declared FK"** switch (remembered per connection) lets it infer a join from naming convention (`user_id` → `users`'s primary key) — but only within a single connection; a cross-database join always requires a declared virtual relationship, since there's no way to verify a guessed one across separate databases.
 
 ## Security model
 
@@ -58,33 +61,43 @@ The AI can _generate_ SQL but can never act outside the sandbox:
 
 1. **Read-only role**: AI/chart/browse queries run on the `lizard_read` role. Writes (CRUD forms only) use `lizard_write` with parameterized queries — model SQL never reaches a write-capable connection.
 2. **SQL Guard**: every AI/chart/federated query is parsed and validated — single `SELECT` only; multi-statements, DML/DDL, comments, `pg_sleep`, file/dblink/backend-control functions, sequence manipulation, row locking, `COPY`, and (on the federation path) `ATTACH`/`INSTALL`/file readers are all rejected. A hard `LIMIT` wrapper caps every result.
-3. **Belt and suspenders**: guarded queries additionally run inside `BEGIN TRANSACTION READ ONLY` with a 10s `statement_timeout`; federation attaches every database `READ_ONLY` and locks DuckDB's configuration + filesystem access before model SQL runs.
-4. **Transparency**: the generated SQL and the set of databases touched are always shown in the UI, and everything is recorded in the audit log.
+3. **Belt and suspenders**: guarded queries additionally run inside a read-only transaction with a statement timeout (30s for Postgres/MySQL, 45s for federated DuckDB queries — see `config/database.ts`); federation attaches every database `READ_ONLY` and locks DuckDB's configuration + filesystem access before model SQL runs. Cancelling a running query (client Stop button, or the request simply disconnecting) destroys the underlying connection rather than waiting it out, so the database stops working on it immediately instead of just being abandoned client-side.
+4. **Transparency**: the generated SQL and the set of databases touched are always shown in the UI, editable and re-runnable, and everything is recorded in the audit log.
 5. **Adversarial test suite**: `npm test` runs 30+ injection/escape vectors against the guard (`tests/guard/`).
 
 ## Cross-database queries (how federation works)
 
-Postgres can join across schemas natively but not across separate databases. For questions and charts that span connections, Lizard spins up an embedded DuckDB, `ATTACH`es each involved Postgres database read-only with its `lizard_read` credentials, runs one SQL statement across them (filters are pushed down), and returns the result. No `postgres_fdw`, no DDL, nothing installed on your databases.
+Postgres can join across schemas natively but not across separate databases, and MySQL/MongoDB never share a server with anything else. For questions and charts that span connections (or involve MongoDB at all), Lizard spins up an embedded DuckDB, `ATTACH`es each involved database read-only with its `lizard_read` credentials (Postgres and MySQL natively, MongoDB via DuckDB's community `mongo` extension), runs one SQL statement across them (filters are pushed down), and returns the result. No `postgres_fdw`, no DDL, nothing installed on your databases.
 
-Since microservice databases have no real foreign keys between them, you can declare **virtual relationships** (e.g. `orders.customer_id → users_service.public.customers.id`) in the table "Customize" panel. These power cross-database reference labels/pickers in the UI and are given to the AI as join hints.
+Since microservice databases have no real foreign keys between them, you can declare **virtual relationships** (e.g. `orders.customer_id → users_service.public.customers.id`) in the table "Customize" panel. These power cross-database reference labels/pickers in the UI and are the only way the AI is allowed to join tables across connections (see How AI querying works).
 
 ## Configuration
 
 | Env var                        | Purpose                                                                    |
-| ------------------------------ | --------------------------------------------------------------------------- |
+| ------------------------------- | --------------------------------------------------------------------------- |
 | `LIZARD_AI_PROVIDER`           | `anthropic` \| `openai` \| `google` for text-to-SQL (default `anthropic`)   |
 | `LIZARD_AI_MODEL`              | model id for the selected provider (default per provider, see `.env.example`) |
 | `ANTHROPIC_API_KEY`            | required when `LIZARD_AI_PROVIDER=anthropic`                               |
 | `OPENAI_API_KEY`               | required when `LIZARD_AI_PROVIDER=openai`                                  |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | required when `LIZARD_AI_PROVIDER=google`                                  |
 | `LIZARD_METADATA_PATH`         | metadata SQLite location (default `./data/lizard.sqlite`)                  |
+| `LIZARD_ADMIN_PASSWORD`        | optional single admin password; if set, the UI requires it to log in       |
+| `LIZARD_LOG_LEVEL`             | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)         |
+| `LIZARD_LOG_QUERIES`           | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)       |
+| `LIZARD_LOG_QUERY_PARAMS`      | include bound parameter values in those logs (off by default — row data)   |
+| `LIZARD_SLOW_QUERY_MS`         | warn on any query slower than this many ms (default `500`), always active  |
+| `LIZARD_LOG_PRETTY`            | human-readable log output instead of JSON lines (default on outside prod)  |
+
+Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's exploration step limit, catalog cache TTL) lives in `config/` — see `config/database.ts` and `config/ai.ts`.
 
 ## Development
 
 ```bash
-npm run dev      # dev server on :3111
-npm test         # guard adversarial suite + core integration tests (needs docker compose up -d)
-npm run build    # production build
+npm run dev              # dev server on :3111
+npm test                 # guard adversarial suite + database unit tests
+npm run test:integration # end-to-end test — needs two reachable Postgres databases
+                          # matching tests/integration/core.test.ts's connection details
+npm run build             # production build
 ```
 
 Architecture, subsystem design, and the phased plan live in [PLAN.md](PLAN.md).

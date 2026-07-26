@@ -5,6 +5,8 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/types";
+import { selectOptions } from "@/lib/introspect/heuristics";
+import { getColumnOverrides } from "@/lib/metadata/store";
 
 function findTable(
   catalog: Catalog,
@@ -20,13 +22,17 @@ function findTable(
   return { conn, table: t };
 }
 
-function formatColumn(c: ColumnInfo, t: TableInfo): string {
+function formatColumn(c: ColumnInfo, t: TableInfo, widget: string | null | undefined): string {
   const bits = [c.name, c.udtName];
   if (t.primaryKey.includes(c.name)) bits.push("pk");
   const fk = t.foreignKeys.find((f) => f.columns.length === 1 && f.columns[0] === c.name);
   if (fk) bits.push(`fk→${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns[0]}`);
-  if (c.enumValues?.length) bits.push(`enum:${c.enumValues.join("|")}`);
+  // Covers native enums AND check-constraint value lists (e.g. status IN
+  // ('active','inactive')) — previously only native enums showed up here.
+  const values = selectOptions(t, c);
+  if (values?.length) bits.push(`enum:${values.join("|")}`);
   if (!c.nullable) bits.push("nn");
+  if (widget) bits.push(`widget:${widget}`);
   return bits.join(" ");
 }
 
@@ -34,7 +40,8 @@ export function describeTable(catalog: Catalog, connection: string, schema: stri
   const found = findTable(catalog, connection, schema, table);
   if (!found) return `No such table: ${connection}.${schema}.${table}`;
   const { table: t } = found;
-  const cols = t.columns.map((c) => formatColumn(c, t)).join(", ");
+  const widgets = new Map(getColumnOverrides(found.conn.connectionId, schema, table).map((o) => [o.column, o.widget]));
+  const cols = t.columns.map((c) => formatColumn(c, t, widgets.get(c.name))).join(", ");
   const comment = t.comment ? ` — ${t.comment}` : "";
   return `${connection}.${schema}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}\ncolumns: ${cols}`;
 }
