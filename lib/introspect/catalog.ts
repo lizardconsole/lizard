@@ -11,26 +11,43 @@ import type {
   ForeignKeyInfo,
   CheckConstraintInfo,
 } from "@/lib/types";
+import { LRUCache } from "lru-cache";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks } from "@/lib/metadata/store";
 import { CATALOG_CACHE_TTL_MS } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
-const cache = new Map<string, { catalog: ConnectionCatalog; at: number }>();
+// In-memory, per-connection catalog cache — bounded by count (not just TTL)
+// via lru-cache, same convention as lib/query-cache.ts, so a registry
+// running into the hundreds of connections can't grow this unboundedly.
+const cache = new LRUCache<string, ConnectionCatalog>({
+  max: 500,
+  ttl: CATALOG_CACHE_TTL_MS,
+});
 
-export async function getCatalog(refresh = false): Promise<Catalog> {
-  const conns = listConnections().filter((c) => !c.disabled);
+// `scope` limits everything — the connections query and the introspection
+// that follows — to the named connections instead of the whole registry.
+// A registry of a few hundred connections would otherwise mean querying and
+// (absent a warm cache) fully introspecting all of them on every AI query,
+// even when the user has already scoped the question to one or two. Omit
+// it (or leave it empty) for callers that genuinely need the whole fleet
+// (global search, the browse UI).
+export async function getCatalog(opts: { scope?: string[]; refresh?: boolean } = {}): Promise<Catalog> {
+  const { scope, refresh = false } = opts;
+  const conns = listConnections(scope).filter((c) => !c.disabled);
   const results = await Promise.all(conns.map((c) => getConnectionCatalog(c, refresh)));
   return { connections: results, virtualFks: listVirtualFks() };
 }
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
-  const cached = cache.get(conn.id);
-  if (!refresh && cached && Date.now() - cached.at < CATALOG_CACHE_TTL_MS) return cached.catalog;
+  if (!refresh) {
+    const cached = cache.get(conn.id);
+    if (cached) return cached;
+  }
   try {
     const catalog = await introspect(conn);
-    cache.set(conn.id, { catalog, at: Date.now() });
+    cache.set(conn.id, catalog);
     return catalog;
   } catch (e) {
     const errCatalog: ConnectionCatalog = {

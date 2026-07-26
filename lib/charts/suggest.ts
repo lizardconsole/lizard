@@ -14,16 +14,32 @@ export interface Suggestion {
 
 const TEMPORAL_TYPES = /date|time/i;
 const NUMERIC_TYPES = /int|numeric|double|real|float|decimal|bigint|hugeint|smallint/i;
+// An identifier, not a measure: "id" or "customer_id" labels a row — it's
+// never worth plotting/averaging on a chart even when its SQL type is a
+// real integer. Excluded from the numeric role entirely; still eligible to
+// fall through to categorical/other below like any other column.
+const ID_COLUMN = /(^|_)id$/i;
+// Digit-looking but not a quantity — a phone number, fax, zip/postal code,
+// or SSN is still conceptually text even when every value happens to parse
+// as a number. Deliberately name-based, NOT a declared-SQL-type exclusion:
+// a federated (DuckDB) query widens a UNION of a numeric column from one
+// service with a text column from another to "varchar" too, and that
+// column's *content* is still a genuine numeric measure — excluding by
+// declared type would misclassify every federated measure that gets
+// widened this way, which is worse than the false positives a name list
+// might miss.
+const NON_MEASURE_COLUMN = /(^|_)(phone|fax|zip|zipcode|postal|postcode|ssn)(_|$)/i;
 
 export function classifyColumns(result: QueryResult): Record<string, ColumnRole> {
   const roles: Record<string, ColumnRole> = {};
   const sample = result.rows.slice(0, 200);
   for (const col of result.columns) {
-    if (TEMPORAL_TYPES.test(col.type)) {
+    const excludeFromNumeric = ID_COLUMN.test(col.name) || NON_MEASURE_COLUMN.test(col.name);
+    if (!excludeFromNumeric && TEMPORAL_TYPES.test(col.type)) {
       roles[col.name] = "temporal";
       continue;
     }
-    if (NUMERIC_TYPES.test(col.type)) {
+    if (!excludeFromNumeric && NUMERIC_TYPES.test(col.type)) {
       roles[col.name] = "numeric";
       continue;
     }
@@ -32,8 +48,12 @@ export function classifyColumns(result: QueryResult): Record<string, ColumnRole>
       roles[col.name] = "other";
       continue;
     }
-    // values may arrive as strings (bigint/numeric serialization) — sniff them
-    if (values.every((v) => typeof v === "number" || (typeof v === "string" && v !== "" && !isNaN(Number(v))))) {
+    // values may arrive as strings (bigint/numeric serialization, or a
+    // federated/DuckDB column widened from mixed source types) — sniff them.
+    if (
+      !excludeFromNumeric &&
+      values.every((v) => typeof v === "number" || (typeof v === "string" && v !== "" && !isNaN(Number(v))))
+    ) {
       roles[col.name] = "numeric";
       continue;
     }

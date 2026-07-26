@@ -70,7 +70,18 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   };
 }
 
-export function listConnections(): ConnectionConfig[] {
+// `names` pushes the filter into the query itself (WHERE name IN (...))
+// instead of fetching every registered connection and filtering in memory —
+// matters once the registry runs into the hundreds and a caller (the AI
+// planner, scoped to one or two connections) only needs a handful of them.
+export function listConnections(names?: string[]): ConnectionConfig[] {
+  if (names && names.length > 0) {
+    const placeholders = names.map(() => "?").join(", ");
+    const rows = getDb()
+      .prepare(`SELECT * FROM connections WHERE name IN (${placeholders}) ORDER BY created_at`)
+      .all(...names);
+    return rows.map((r) => rowToConnection(r as Record<string, unknown>));
+  }
   const rows = getDb().prepare("SELECT * FROM connections ORDER BY created_at").all();
   return rows.map((r) => rowToConnection(r as Record<string, unknown>));
 }

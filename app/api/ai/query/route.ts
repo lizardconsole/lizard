@@ -9,6 +9,7 @@ import { AI_ROUTE_MAX_DURATION_S } from "@/config";
 const bodySchema = z.object({
   question: z.string().min(1),
   connections: z.array(z.string()).optional(),
+  autoDetectRelations: z.boolean().optional(),
 });
 
 export const maxDuration = AI_ROUTE_MAX_DURATION_S;
@@ -23,7 +24,7 @@ async function* runQuery(
   userEmail: string,
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent> {
-  const plan = yield* planQuery(body.question, body.connections, signal);
+  const plan = yield* planQuery(body.question, body.connections, body.autoDetectRelations, signal);
   yield { type: "phase", phase: "executing" };
   try {
     await requireAllReadable(plan.connections);

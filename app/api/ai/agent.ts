@@ -9,13 +9,14 @@
 // want the finished plan (planChart) drain it with drainPlan below.
 import { generateText, tool, hasToolCall, stepCountIs } from "ai";
 import type { z } from "zod";
-import type { AiAgentEvent } from "@/lib/types";
+import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
 import { getCatalog } from "@/lib/introspect/catalog";
+import { vfkSummary } from "@/lib/introspect/virtual-fk";
 import { logAiUsage } from "@/lib/logger";
 import { AI_MAX_EXPLORATION_STEPS } from "@/config";
 import { getAiModel } from "./provider";
-import { buildSkeleton } from "./catalog-tools";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
+import { systemPrompt } from "./prompts/system";
 
 interface FinalTool<TPlan> {
   name: string;
@@ -23,30 +24,77 @@ interface FinalTool<TPlan> {
   schema: z.ZodType<TPlan>;
 }
 
+function inScope(name: string, scope?: string[]): boolean {
+  return !scope || scope.length === 0 || scope.includes(name);
+}
+
+function connectionNameResolver(catalog: Catalog): (id: string) => string {
+  const byId = new Map(catalog.connections.map((c) => [c.connectionId, c.connectionName]));
+  return (id) => byId.get(id) ?? id;
+}
+
+// The "ls -R" equivalent — names only, cheap enough to always include in
+// full so the model knows what exists and where to look before spending a
+// tool call (describe_table/get_relations, see ./tools) on the details.
+function buildSkeleton(catalog: Catalog, scope?: string[]): string {
+  const parts: string[] = [];
+  for (const conn of catalog.connections) {
+    if (!inScope(conn.connectionName, scope) || conn.error) continue;
+    parts.push(`connection ${conn.connectionName} (${conn.engine} database "${conn.database}")`);
+    for (const schema of conn.schemas) {
+      for (const t of schema.tables) {
+        const comment = t.comment ? ` — ${t.comment}` : "";
+        parts.push(
+          `  ${schema.name}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}`,
+        );
+      }
+    }
+  }
+  const resolveConnectionName = connectionNameResolver(catalog);
+  for (const v of catalog.virtualFks) {
+    if (!inScope(resolveConnectionName(v.fromConnection), scope) || !inScope(resolveConnectionName(v.toConnection), scope))
+      continue;
+    parts.push(
+      `VIRTUAL FK: ${resolveConnectionName(v.fromConnection)}.${v.fromSchema}.${v.fromTable} → ${vfkSummary(v, resolveConnectionName)}`,
+    );
+  }
+  return parts.join("\n");
+}
+
+// What target/dialect/connections must be when the UI scope has already
+// narrowed the question to exactly one connection — there's no ambiguity
+// left to ask the model to resolve. Mongo has no native SQL dialect, so a
+// mongo-only scope still has to go through the federated/duckdb engine (it
+// already handles a single attached connection fine); every other engine
+// maps straight to a "single" target in its own dialect.
+export interface ForcedConnection {
+  name: string;
+  target: QueryTarget;
+  dialect: SqlDialect;
+}
+
+function resolveForcedConnection(catalog: Catalog, scope?: string[]): ForcedConnection | null {
+  if (!scope || scope.length !== 1) return null;
+  const conn = catalog.connections.find((c) => c.connectionName === scope[0] && !c.error);
+  if (!conn) return null;
+  if (conn.engine === "mongo") return { name: conn.connectionName, target: "federated", dialect: "duckdb" };
+  return { name: conn.connectionName, target: "single", dialect: conn.engine };
+}
+
 interface RunPlanningAgentOptions<TPlan> {
   question: string;
   scope?: string[];
-  extraSystemRules: string;
+  // Rules text depends on whether the UI scope already pins the answer to
+  // one connection — called once resolveForcedConnection's result is known,
+  // so the caller (index.ts) can drop the whole target-decision explanation
+  // when there's nothing left to decide.
+  buildExtraRules: (forced: ForcedConnection | null) => string;
   finalTool: FinalTool<TPlan>;
   // Aborting stops the tool loop's LLM calls immediately (generateText's own
   // abortSignal support) — the caller wires this to the client's Stop button
   // via the HTTP request's own AbortSignal, so cost stops accruing the
   // moment they ask it to, not just when the client stops listening.
   signal?: AbortSignal;
-}
-
-function systemPrompt(skeleton: string, extraSystemRules: string, finalToolName: string): string {
-  return `You are Lizard's SQL planner for a fleet of Postgres and MySQL microservice databases. Today is ${new Date().toISOString().slice(0, 10)}.
-
-You are NOT given full table schemas up front — only this name-level skeleton of what exists:
-
-${skeleton}
-
-Use the tools available to you to look up exactly the tables you need — never guess column names. Call ${finalToolName} exactly once, when you're ready, with the finished plan; that ends the process, so don't call it until you've described every table your SQL references. Work efficiently: request several tool calls in the same turn when you can instead of one at a time, and don't explore tables you have no reason to need.
-
-RULES (strict):
-- SELECT only. One single statement. No comments. No semicolons. Never any DML/DDL.
-${extraSystemRules}`;
 }
 
 // Minimal push/pull bridge from generateText's synchronous onStepFinish
@@ -77,12 +125,16 @@ function createChannel<T>() {
   };
 }
 
-export async function* runPlanningAgent<TPlan>(
+export async function* runPlanningAgent<
+  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
+>(
   opts: RunPlanningAgentOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, TPlan> {
-  const { question, scope, extraSystemRules, finalTool, signal } = opts;
-  const catalog = await getCatalog();
+  const { question, scope, buildExtraRules, finalTool, signal } = opts;
+  const catalog = await getCatalog({ scope });
   const skeleton = buildSkeleton(catalog, scope);
+  const forcedConnection = resolveForcedConnection(catalog, scope);
+  const extraSystemRules = buildExtraRules(forcedConnection);
 
   // Each question is independent — no prior turns are replayed into the
   // prompt. This isn't a chat: every request re-explores the schema from
@@ -162,6 +214,29 @@ export async function* runPlanningAgent<TPlan>(
   }
   yield { type: "phase", phase: "planning" };
   const plan = finalTool.schema.parse(finalCall.input);
+  // Belt and suspenders: when the UI scope already pins this to one
+  // connection, don't trust the model to have gotten target/dialect right
+  // even though the prompt told it there was nothing to decide — enforce it.
+  if (forcedConnection) {
+    plan.target = forcedConnection.target;
+    plan.dialect = forcedConnection.dialect;
+    plan.connections = [forcedConnection.name];
+    // The prompt for this case is deliberately terser (no single-vs-
+    // federated bifurcation to explain) — if the model still wrote
+    // federated-style connection-qualified table refs out of habit, the SQL
+    // itself is now inconsistent with the target enforced above. Catch that
+    // here with a clear error instead of letting it fail confusingly against
+    // the real database (a qualified name that's syntactically valid SQL,
+    // just wrong, sails through the guard and only breaks at execution).
+    if (
+      forcedConnection.target === "single" &&
+      plan.sql.toLowerCase().includes(`${forcedConnection.name.toLowerCase()}.`)
+    ) {
+      throw new Error(
+        `AI generated federated-style table qualification ("${forcedConnection.name}.schema.table") for a single-connection query — try rephrasing the question.`,
+      );
+    }
+  }
   yield { type: "plan", plan };
   return plan;
 }

@@ -3,8 +3,9 @@
 // two independent controls: collapse/expand (a long generated query would
 // otherwise push the result/chart below the fold — so only the first line
 // shows by default) and an inline editor to tweak and re-run it.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import type { AiQueryPlan } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +19,21 @@ export interface SqlPreviewProps {
   running?: boolean;
   onRun: (sql: string) => Promise<void>;
   onStop: () => void;
+}
+
+const DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
+
+// The AI hands back one long unbroken line — reformat it for display so it
+// reads like SQL a person wrote, not a wire payload. Display-only: never
+// changes what actually runs, and formatting never affects semantics (pure
+// whitespace/indentation), so it's just as safe to seed the editor with
+// this as with the raw string.
+function formatSql(sql: string, dialect: AiQueryPlan["dialect"]): string {
+  try {
+    return formatDialect(sql, { dialect: DIALECTS[dialect] });
+  } catch {
+    return sql;
+  }
 }
 
 // Most generated SQL comes back as one long single-line string (no "\n" at
@@ -35,6 +51,7 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
   const [editing, setEditing] = useState(false);
   const [editedSql, setEditedSql] = useState(plan.sql);
   const [expanded, setExpanded] = useState(false);
+  const formatted = useMemo(() => formatSql(plan.sql, plan.dialect), [plan.sql, plan.dialect]);
 
   const handleRun = async () => {
     await onRun(editedSql);
@@ -54,11 +71,16 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
             </span>
           ))}
           <span className="flex-1" />
+          {!editing && looksLong(plan.sql) && (
+            <Button variant="ghost" size="sm" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? "Show less" : "Show full query"}
+            </Button>
+          )}
           <Button
             variant="secondary"
             size="sm"
             onClick={() => {
-              setEditedSql(plan.sql);
+              setEditedSql(formatted);
               setEditing((v) => !v);
             }}
           >
@@ -81,14 +103,7 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
             </div>
           </>
         ) : (
-          <>
-            <SqlCode sql={plan.sql} className="text-[12.5px]" singleLine={!expanded} />
-            {looksLong(plan.sql) && (
-              <Button variant="ghost" size="sm" className="mt-1" onClick={() => setExpanded((v) => !v)}>
-                {expanded ? "Show less" : "Show full query"}
-              </Button>
-            )}
-          </>
+          <SqlCode sql={formatted} className="text-[12.5px]" singleLine={!expanded} />
         )}
       </CardContent>
     </Card>

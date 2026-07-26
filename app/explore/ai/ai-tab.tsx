@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCatalog } from "@/components/browse/use-catalog";
 
 // Example AI prompts shown as clickable chips on the empty state — spans the
@@ -25,6 +27,12 @@ const EXAMPLE_QUESTIONS = [
   "customers who signed up but never placed an order",
   "daily order count for the last 14 days",
 ];
+
+// Same per-connection localStorage-key convention as components/sidebar.tsx's
+// loadedSchemasKey — client-only preference, no server-side concept of it.
+function autoDetectRelationsKey(connection: string): string {
+  return `lizard.ai.autoDetectRelations.${connection}`;
+}
 
 const PHASE_LABEL: Record<string, string> = {
   exploring: "Exploring schema…",
@@ -74,6 +82,12 @@ export function AiTab({ restoreSaved }: AiTabProps) {
   const qc = useQueryClient();
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<string[]>([]);
+  // Off by default: normally a join needs a real FK or a declared virtual
+  // FK. On, the model may also infer a join within a SINGLE connection from
+  // column-naming convention when neither exists — never across
+  // connections, where there's no way to verify a guessed relation (see
+  // prompts/query.ts's joinRule doc comment for the full reasoning).
+  const [autoDetectRelations, setAutoDetectRelations] = useState(false);
   // One question, one answer on screen at a time — asking a new question
   // replaces it rather than stacking a growing transcript. Past questions
   // live in Explore's shared History/Saved drawer, not here.
@@ -88,6 +102,33 @@ export function AiTab({ restoreSaved }: AiTabProps) {
   const { data: catalog } = useCatalog();
 
   const connections = catalog?.connections.filter((c) => !c.error).map((c) => c.connectionName) ?? [];
+  // The switch (below) only ever applies/shows for exactly one selected
+  // connection — this is that connection, or null while scope is "All
+  // connections"/multiple.
+  const singleConnection = scope.length === 1 ? scope[0] : null;
+
+  // Defaults to the first connection rather than "All connections" — once,
+  // the first time the list loads, so it doesn't clobber a user's later
+  // choice to broaden scope (e.g. clicking "All connections" themselves).
+  const didDefaultScope = useRef(false);
+  useEffect(() => {
+    if (!didDefaultScope.current && connections.length > 0) {
+      didDefaultScope.current = true;
+      setScope([connections[0]]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connections.length]);
+
+  // Restores the "guess relations" toggle per connection whenever the
+  // single-connection scope changes (including the initial default above).
+  useEffect(() => {
+    if (!singleConnection) return;
+    try {
+      setAutoDetectRelations(localStorage.getItem(autoDetectRelationsKey(singleConnection)) === "1");
+    } catch {
+      /* ignore (private browsing, quota, etc.) */
+    }
+  }, [singleConnection]);
 
   const ask = async (text?: string) => {
     const q = (text ?? question).trim();
@@ -106,7 +147,11 @@ export function AiTab({ restoreSaved }: AiTabProps) {
       const res = await fetch("/api/ai/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, connections: scope.length ? scope : undefined }),
+        body: JSON.stringify({
+          question: q,
+          connections: scope.length ? scope : undefined,
+          autoDetectRelations,
+        }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {
@@ -172,7 +217,7 @@ export function AiTab({ restoreSaved }: AiTabProps) {
     if (!t.plan) return;
     const name = prompt("Name this query:", t.question.slice(0, 60));
     if (!name) return;
-    await fetch("/api/saved-queries", {
+    const res = await fetch("/api/saved-queries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -184,6 +229,11 @@ export function AiTab({ restoreSaved }: AiTabProps) {
         dialect: t.plan.dialect,
       }),
     });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      alert(`Couldn't save query: ${body.error ?? "Request failed"}`);
+      return;
+    }
     qc.invalidateQueries({ queryKey: ["saved-queries"] });
   };
 
@@ -234,6 +284,27 @@ export function AiTab({ restoreSaved }: AiTabProps) {
                 {c}
               </Chip>
             ))}
+            <span className="flex-1" />
+            {singleConnection && (
+              <label
+                className="flex items-center gap-1.5 text-[12.5px] cursor-pointer"
+                style={{ color: "var(--muted-foreground)" }}
+              >
+                <Switch
+                  size="sm"
+                  checked={autoDetectRelations}
+                  onCheckedChange={(checked) => {
+                    setAutoDetectRelations(checked);
+                    try {
+                      localStorage.setItem(autoDetectRelationsKey(singleConnection), checked ? "1" : "0");
+                    } catch {
+                      /* ignore (private browsing, quota, etc.) */
+                    }
+                  }}
+                />
+                Guess relations without a declared FK
+              </label>
+            )}
           </div>
 
           <InputGroup className="w-full">
@@ -262,9 +333,16 @@ export function AiTab({ restoreSaved }: AiTabProps) {
             </p>
             <div className="flex flex-wrap gap-1.5 px-2 pb-4">
               {EXAMPLE_QUESTIONS.map((example) => (
-                <Chip key={example} onClick={() => ask(example)}>
-                  {example}
-                </Chip>
+                <Tooltip key={example}>
+                  <TooltipTrigger
+                    render={
+                      <Chip className="hover:bg-muted" onClick={() => ask(example)}>
+                        {example}
+                      </Chip>
+                    }
+                  />
+                  <TooltipContent>{example}</TooltipContent>
+                </Tooltip>
               ))}
             </div>
           </CardContent>

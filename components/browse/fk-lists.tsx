@@ -6,6 +6,7 @@
 // (fully read-only, so it omits onDeleteVirtualFk).
 import type { TableInfo, VirtualFk } from "@/lib/types";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
+import { incomingForeignKeys } from "@/lib/introspect/foreign-keys";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -45,13 +46,7 @@ export function ForeignKeyLists({
   // Real FKs on *other* tables in this schema that point back at this table —
   // read-only, same reasoning as the outgoing native FK list below (DB-enforced,
   // not editable here).
-  const incomingFks = schemaTables
-    .filter((t) => t.name !== table.name)
-    .flatMap((t) =>
-      t.foreignKeys
-        .filter((fk) => fk.referencedSchema === table.schema && fk.referencedTable === table.name)
-        .map((fk) => ({ fromTable: t.name, fk })),
-    );
+  const incomingFks = incomingForeignKeys(table, schemaTables);
 
   return (
     <div>
