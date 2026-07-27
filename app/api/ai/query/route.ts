@@ -4,7 +4,6 @@ import { planQuery } from "@/app/api/ai";
 import type { AiQueryEvent } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
-import { AI_ROUTE_MAX_DURATION_S } from "@/config";
 
 const bodySchema = z.object({
   question: z.string().min(1),
@@ -12,7 +11,10 @@ const bodySchema = z.object({
   autoDetectRelations: z.boolean().optional(),
 });
 
-export const maxDuration = AI_ROUTE_MAX_DURATION_S;
+// Covers the full tool-loop (several sequential LLM calls) plus the guarded
+// query execution that follows it. Next only accepts a literal here — route
+// segment config is read statically, so it can't come from @/config.
+export const maxDuration = 120;
 
 // Planning + execution as one async-generator pipeline, yielding SSE events
 // (AiQueryEvent, shared verbatim with the client — see lib/types/ai.ts) as

@@ -3,14 +3,16 @@ import { ok, fail } from "@/lib/api";
 import { planChart } from "@/app/api/ai";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
-import { AI_ROUTE_MAX_DURATION_S } from "@/config";
 
 const bodySchema = z.object({
   prompt: z.string().min(1),
   connections: z.array(z.string()).optional(),
 });
 
-export const maxDuration = AI_ROUTE_MAX_DURATION_S;
+// Covers the full tool-loop (several sequential LLM calls) plus the guarded
+// query execution that follows it. Next only accepts a literal here — route
+// segment config is read statically, so it can't come from @/config.
+export const maxDuration = 120;
 
 export async function POST(req: Request) {
   let spec;
