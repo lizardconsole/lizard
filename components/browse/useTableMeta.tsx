@@ -5,7 +5,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
-import type { TableInfo, VirtualFk, TableOverride, ColumnInfo, CatalogResponse, SchemaDetail } from "@/lib/types";
+import type { TableInfo, VirtualFk, TableOverride, ColumnInfo, CatalogResponse, SchemaDetail, DbEngine } from "@/lib/types";
 import {
   findUpdatedAtColumn,
   guessWidget,
@@ -71,6 +71,7 @@ export interface ColumnMeta {
 export interface TableMeta {
   connection: string;
   connectionId: string;
+  engine: DbEngine;
   // The schema as the user sees it: a real Postgres schema, or undefined for
   // MySQL/Mongo, where a connection maps to exactly one database and there's
   // nothing worth naming (see supportsSchemas). Use this for URLs, `?schema=`
@@ -191,6 +192,7 @@ export function buildTableMeta(
   return {
     connection,
     connectionId: conn.connectionId,
+    engine: conn.engine,
     schema: hasSchema ? schema : undefined,
     resolvedSchema: schema,
     table: effectiveTable,

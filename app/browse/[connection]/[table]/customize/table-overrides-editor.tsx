@@ -12,7 +12,7 @@ import { selectOptions } from "@/lib/introspect/heuristics";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/dialog";
 import { Chip } from "@/components/ui/chip";
 import { TabsContent } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
@@ -539,61 +539,54 @@ export function TableOverridesEditor({
         <SaveButton save={save} saved={saved} />
       </TabsContent>
 
-      <Dialog open={!!dialogCol} onOpenChange={(o) => !o && setOptionsDialogFor(null)}>
-        <DialogContent
-          showCloseButton
-          className="top-[5vh] translate-y-0 resize overflow-auto"
-          style={{
-            width: "min(90vw, 32rem)",
-            height: "min(70vh, 28rem)",
-            minWidth: 320,
-            minHeight: 220,
-            maxWidth: "95vw",
-            maxHeight: "90vh",
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{dialogCol?.name} — options &amp; labels</DialogTitle>
-          </DialogHeader>
-          {dialogCol && (
-            <OptionsEditor
-              options={dialogCol.nativeOptions ?? dialogCol.customOptions}
-              optionLabels={dialogCol.optionLabels}
-              editable={dialogCol.nativeOptions === null}
-              onChange={(options, optionLabels) =>
-                setCols((s) =>
-                  s.map((x) =>
-                    x.name === dialogCol.name
-                      ? { ...x, customOptions: x.nativeOptions ? x.customOptions : options, optionLabels }
-                      : x,
-                  ),
-                )
-              }
-              onAutoFill={
-                dialogCol.nativeOptions === null
-                  ? async () => {
-                      const res = await fetch(
-                        dataApiUrl({
-                          connection: meta.connection,
-                          table: meta.table.name,
-                          path: "suggest",
-                          schema: meta.schema,
-                          params: { column: dialogCol.name, limit: String(AUTO_FILL_LIMIT) },
-                        }),
-                      );
-                      if (!res.ok) return [];
-                      return res.json();
-                    }
-                  : undefined
-              }
-            />
-          )}
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setOptionsDialogFor(null)}>
-              Done
-            </Button>
-          </div>
-        </DialogContent>
+      <Dialog
+        open={!!dialogCol}
+        onOpenChange={(o) => !o && setOptionsDialogFor(null)}
+        title={dialogCol ? `${dialogCol.name} — options & labels` : undefined}
+        resizable
+        width="min(90vw, 32rem)"
+        height="min(70vh, 28rem)"
+        minWidth={320}
+        minHeight={220}
+        footer={
+          <Button size="sm" onClick={() => setOptionsDialogFor(null)}>
+            Done
+          </Button>
+        }
+      >
+        {dialogCol && (
+          <OptionsEditor
+            options={dialogCol.nativeOptions ?? dialogCol.customOptions}
+            optionLabels={dialogCol.optionLabels}
+            editable={dialogCol.nativeOptions === null}
+            onChange={(options, optionLabels) =>
+              setCols((s) =>
+                s.map((x) =>
+                  x.name === dialogCol.name
+                    ? { ...x, customOptions: x.nativeOptions ? x.customOptions : options, optionLabels }
+                    : x,
+                ),
+              )
+            }
+            onAutoFill={
+              dialogCol.nativeOptions === null
+                ? async () => {
+                    const res = await fetch(
+                      dataApiUrl({
+                        connection: meta.connection,
+                        table: meta.table.name,
+                        path: "suggest",
+                        schema: meta.schema,
+                        params: { column: dialogCol.name, limit: String(AUTO_FILL_LIMIT) },
+                      }),
+                    );
+                    if (!res.ok) return [];
+                    return res.json();
+                  }
+                : undefined
+            }
+          />
+        )}
       </Dialog>
     </>
   );

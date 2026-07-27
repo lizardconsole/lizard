@@ -28,7 +28,7 @@ import { Card } from "@/components/ui/card";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
 import { Check, CalendarDays, Link2, Copy, Maximize2 } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 
 function RelatedCard({
@@ -116,17 +116,13 @@ function RelatedCard({
       {children}
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent
-          showCloseButton
-          className="top-[5vh] translate-y-0 flex flex-col resize overflow-auto gap-0 rounded-xl"
-          style={{
-            background: "var(--card)",
-            width: "min(90vw, 1100px)",
-            height: "min(60vh, 640px)",
-            minWidth: 360,
-            minHeight: 200,
-            maxWidth: "95vw",
-            maxHeight: "90vh",
-          }}
+          resizable
+          width="min(90vw, 1100px)"
+          height="min(60vh, 640px)"
+          minWidth={360}
+          minHeight={200}
+          className="flex flex-col gap-0 rounded-xl"
+          style={{ background: "var(--card)" }}
         >
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{title}</DialogTitle>
@@ -205,17 +201,13 @@ function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; val
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          showCloseButton
-          className="top-[5vh] translate-y-0 flex flex-col resize overflow-auto gap-0 rounded-xl"
-          style={{
-            background: "var(--card)",
-            width: "min(90vw, 1100px)",
-            height: "min(60vh, 640px)",
-            minWidth: 360,
-            minHeight: 200,
-            maxWidth: "95vw",
-            maxHeight: "90vh",
-          }}
+          resizable
+          width="min(90vw, 1100px)"
+          height="min(60vh, 640px)"
+          minWidth={360}
+          minHeight={200}
+          className="flex flex-col gap-0 rounded-xl"
+          style={{ background: "var(--card)" }}
         >
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>

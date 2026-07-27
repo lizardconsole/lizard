@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { DataSelect } from "@/components/ui/data-select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog as ResizableDialog } from "@/components/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Rating } from "@/components/ui/rating";
 import { marked } from "marked";
@@ -444,35 +445,37 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && close()}>
-      <DialogContent
-        className="top-[5vh] translate-y-0 flex flex-col gap-3 resize overflow-auto rounded-xl"
-        style={{
-          width: 880,
-          height: "min(85vh, 900px)",
-          minWidth: 480,
-          minHeight: 320,
-          maxWidth: "95vw",
-          maxHeight: "95vh",
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {isCreate ? `New ${meta.label} row` : `Edit ${meta.label}`}
-            {refetchOnOpen && freshRowLoading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
-          </DialogTitle>
-        </DialogHeader>
-
-        <Tabs value={editorMode} onValueChange={(v) => setEditorMode(v as "fields" | "json")}>
-          <TabsList className="w-full border-b border-border flex justify-start">
-            <TabsTrigger value="fields" className="px-4 py-2">
-              Fields
-            </TabsTrigger>
-            <TabsTrigger value="json" className="px-4 py-2">
-              JSON
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+    <ResizableDialog
+      open={open}
+      onOpenChange={(v) => !v && close()}
+      title={
+        <span className="flex items-center gap-2">
+          {isCreate ? `New ${meta.label} row` : `Edit ${meta.label}`}
+          {refetchOnOpen && freshRowLoading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+        </span>
+      }
+      resizable
+      width={880}
+      height="min(85vh, 900px)"
+      minWidth={480}
+      minHeight={320}
+      className="flex flex-col gap-3 rounded-xl"
+    >
+        {/* JSON edit/create only makes sense against a schemaless document
+            store — a Postgres/MySQL row's shape is fixed by its columns, so
+            there's nothing for a raw-JSON editor to add over the Fields form. */}
+        {meta.engine === "mongo" && (
+          <Tabs value={editorMode} onValueChange={(v) => setEditorMode(v as "fields" | "json")}>
+            <TabsList className="w-full border-b border-border flex justify-start">
+              <TabsTrigger value="fields" className="px-4 py-2">
+                Fields
+              </TabsTrigger>
+              <TabsTrigger value="json" className="px-4 py-2">
+                JSON
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
 
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-1 -mx-1">
           {editorMode === "json" ? (
@@ -788,7 +791,6 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
             </Button>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+    </ResizableDialog>
   );
 }

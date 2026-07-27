@@ -359,10 +359,12 @@ function AddPanelModal({
         className="w-[95vw] max-w-7xl sm:max-w-7xl p-5 max-h-[95vh] overflow-y-auto scrollbar-thin"
       >
         <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="mb-4 pr-8 min-w-0">
-          <TabsList className="mb-4">
-            {aiEnabled && <TabsTrigger value="ai">✦ Describe it</TabsTrigger>}
-            <TabsTrigger value="sql">From SQL</TabsTrigger>
-          </TabsList>
+          {aiEnabled && (
+            <TabsList className="mb-4">
+              <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
+              <TabsTrigger value="sql">From SQL</TabsTrigger>
+            </TabsList>
+          )}
 
           <TabsContent value="ai">
             <div className="flex gap-1.5 mb-2 flex-wrap">
