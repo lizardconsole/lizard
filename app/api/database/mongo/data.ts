@@ -244,6 +244,7 @@ export async function mongoColumnSuggestions(
   column: string,
   search: string,
   mode: "contains" | "prefix" = "contains",
+  limit = 20,
 ): Promise<string[]> {
   assertColumn(table, column);
   const db = await getMongoDb(conn, "read");
@@ -257,7 +258,7 @@ export async function mongoColumnSuggestions(
   return values
     .filter((v) => typeof v === "string" || typeof v === "number")
     .map((v) => String(v))
-    .slice(0, 20);
+    .slice(0, limit);
 }
 
 // Tag-widget distinct values: flatten array-valued fields across documents.

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
+import { useAiEnabled } from "@/components/use-ai-enabled";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
@@ -49,8 +50,10 @@ const QUICK_LINKS: QuickLink[] = [
 
 export default function HomePage() {
   const { user } = useAuth();
+  const aiEnabled = useAiEnabled();
   const { data: catalog, isLoading } = useCatalog();
   const connections = catalog?.connections ?? [];
+  const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore?tab=ai");
 
   return (
     <div className="container mx-auto">
@@ -67,7 +70,7 @@ export default function HomePage() {
       </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
-        {QUICK_LINKS.map((q) => (
+        {quickLinks.map((q) => (
           <Link key={q.href} href={q.href} className="block">
             <Card className="p-0 hover:bg-accent/40 transition-colors">
               <div className="px-4 py-4">

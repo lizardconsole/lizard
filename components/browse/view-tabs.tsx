@@ -2,18 +2,16 @@
 
 // Unified view switcher: built-in view types (table/kanban/gallery/...) and
 // saved views (named filter+sort+column bundles, see lib/types/views.ts) in
-// one tab row, replacing the old split between a Tabs row for types and a
-// separate "▤ Views" dropdown for saved ones. Exactly one tab is ever
-// active — clicking a built-in type switches render mode only (filters
-// untouched) and deselects any saved view; clicking a saved view applies its
-// full config and becomes the active tab. Saved views beyond a small inline
-// count fold into a "More" dropdown, and a trailing "+" saves the current
-// state as a new one — so this never renders "100s of tabs." Deleting a
-// saved view lives on its own dedicated page (views/page.tsx), not as an
-// inline "✕" on every tab — reached via the small settings icon here.
+// one tab row. Exactly one tab is ever active — clicking a built-in type
+// switches render mode only (filters untouched) and deselects any saved
+// view; clicking a saved view applies its full config and becomes the active
+// tab. Everything beyond the table's configured inline count (see
+// use-saved-views.ts's maxInlineViews, default DEFAULT_MAX_INLINE_VIEWS)
+// folds into a single caret-down dropdown: whatever overflowed, a divider,
+// "Add new view", and "Settings" (hide/unhide built-ins and saved views,
+// delete a saved view, set the inline count — views/page.tsx).
 import { useState } from "react";
-import Link from "next/link";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, ChevronDown, Settings } from "lucide-react";
 import type { SavedView, SavedViewConfig } from "@/lib/types";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,14 +20,19 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverTrigger, PopoverContent, PopoverHeader, PopoverTitle } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { viewsHref } from "@/components/browse/use-schema-param";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
+import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
 
-const MAX_INLINE_SAVED_VIEWS = 4;
+// One entry in the unified switcher — a built-in type or a real saved view,
+// so inline/overflow slicing and rendering can treat both uniformly.
+type SwitchItem = { kind: "builtin"; viewType: ViewType } | { kind: "saved"; view: SavedView };
 
 export function ViewTabs({
   connectionId,
@@ -55,7 +58,6 @@ export function ViewTabs({
   onApplySavedView: (config: SavedViewConfig) => void;
 }) {
   const qc = useQueryClient();
-  const key = ["views", connectionId, schema, table];
   // Which saved view (if any) is the active tab — a saved view is a whole
   // scene (viewType + filters + sort + ...), so it's tracked separately from
   // `viewType`, which a direct built-in-tab click can change on its own
@@ -64,16 +66,11 @@ export function ViewTabs({
   const [saveOpen, setSaveOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
 
-  const { data: views } = useQuery<SavedView[]>({
-    queryKey: key,
-    queryFn: async () => {
-      const qs = new URLSearchParams({ connectionId, schema, table });
-      const res = await fetch(`/api/views?${qs}`);
-      if (!res.ok) throw new Error("failed to load views");
-      return res.json();
-    },
-    enabled: !!connectionId,
-  });
+  const { data: rawViews } = useSavedViews(connectionId, schema, table);
+  const allViews = rawViews ?? [];
+  // Hidden custom views are only reachable from the settings page (that's
+  // the whole point of hiding one) — never shown inline or in overflow.
+  const visibleCustom = customSavedViews(allViews).filter((v) => !v.config.hidden);
 
   const save = useMutation({
     mutationFn: async (name: string): Promise<SavedView> => {
@@ -86,7 +83,7 @@ export function ViewTabs({
       return res.json();
     },
     onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: key });
+      useSavedViews.invalidate(qc, connectionId, schema, table);
       setActiveViewId(created.id);
       setSaveOpen(false);
       setNewViewName("");
@@ -103,10 +100,27 @@ export function ViewTabs({
     setActiveViewId(v.id);
   }
 
-  const savedViews = views ?? [];
-  const inline = savedViews.slice(0, MAX_INLINE_SAVED_VIEWS);
-  const overflow = savedViews.slice(MAX_INLINE_SAVED_VIEWS);
+  function selectItem(item: SwitchItem) {
+    if (item.kind === "builtin") {
+      onSelectBuiltIn(item.viewType);
+      setActiveViewId(null);
+    } else {
+      selectSavedView(item.view);
+    }
+  }
+
+  const combined: SwitchItem[] = [
+    ...builtInTypes.map((v): SwitchItem => ({ kind: "builtin", viewType: v })),
+    ...visibleCustom.map((v): SwitchItem => ({ kind: "saved", view: v })),
+  ];
+  const maxInline = maxInlineViews(allViews);
+  const inline = combined.slice(0, maxInline);
+  const overflow = combined.slice(maxInline);
   const activeValue = activeViewId ? `view:${activeViewId}` : viewType;
+
+  function itemValue(item: SwitchItem): string {
+    return item.kind === "builtin" ? item.viewType : `view:${item.view.id}`;
+  }
 
   return (
     <Tabs
@@ -114,7 +128,7 @@ export function ViewTabs({
       onValueChange={(v) => {
         const value = v as string;
         if (value.startsWith("view:")) {
-          const savedView = savedViews.find((x) => x.id === value.slice("view:".length));
+          const savedView = visibleCustom.find((x) => x.id === value.slice("view:".length));
           if (savedView) selectSavedView(savedView);
         } else {
           onSelectBuiltIn(value as ViewType);
@@ -123,87 +137,90 @@ export function ViewTabs({
       }}
     >
       <TabsList>
-        {builtInTypes.length > 1 &&
-          builtInTypes.map((v) => {
-            const Icon = VIEW_ICONS[v];
+        {inline.map((item) => {
+          if (item.kind === "builtin") {
+            const Icon = VIEW_ICONS[item.viewType];
             return (
-              <TabsTrigger key={v} value={v} className="gap-1.5">
+              <TabsTrigger key={item.viewType} value={item.viewType} className="gap-1.5">
                 <Icon className="size-3.5" />
-                {VIEW_LABELS[v]}
+                {VIEW_LABELS[item.viewType]}
               </TabsTrigger>
             );
-          })}
-        {inline.map((v) => (
-          <TabsTrigger key={v.id} value={`view:${v.id}`}>
-            <span className="truncate max-w-24">{v.name}</span>
-          </TabsTrigger>
-        ))}
-        {overflow.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <button className="inline-flex items-center gap-1 px-2 h-[calc(100%-1px)] rounded-md text-sm font-medium text-foreground/60 hover:text-foreground">
-                  <ChevronDown className="size-3.5" /> More ({overflow.length})
-                </button>
-              }
-            />
-            <DropdownMenuContent align="start">
-              {overflow.map((v) => (
-                <DropdownMenuItem key={v.id} onClick={() => selectSavedView(v)}>
-                  <span className="truncate">{v.name}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        <Popover
-          open={saveOpen}
-          onOpenChange={(o) => {
-            setSaveOpen(o);
-            if (!o) setNewViewName("");
-          }}
-        >
-          <PopoverTrigger
+          }
+          return (
+            <TabsTrigger key={item.view.id} value={`view:${item.view.id}`}>
+              <span className="truncate max-w-24">{item.view.name}</span>
+            </TabsTrigger>
+          );
+        })}
+        <DropdownMenu>
+          <DropdownMenuTrigger
             render={
               <button
                 className="inline-flex ml-1 items-center justify-center size-6 rounded-md text-foreground/60 hover:text-foreground hover:bg-background"
-                title="Save current view"
+                title="More"
               >
-                <Plus className="size-3.5" />
+                <ChevronDown className="size-3.5" />
               </button>
             }
           />
-          <PopoverContent align="start">
-            <PopoverHeader>
-              <PopoverTitle>Save current view</PopoverTitle>
-            </PopoverHeader>
-            <Input
-              autoFocus
-              placeholder="View name"
-              value={newViewName}
-              onChange={(e) => setNewViewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitSave();
-              }}
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setSaveOpen(false)}>
-                Cancel
-              </Button>
-              <Button size="sm" disabled={!newViewName.trim() || save.isPending} onClick={submitSave}>
-                {save.isPending ? "Saving…" : "Save"}
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
-        <Link
-          href={viewsHref({ connection: connectionName, schema, table })}
-          className="inline-flex items-center justify-center size-6 rounded-md text-foreground/60 hover:text-foreground hover:bg-background"
-          title="Manage saved views"
-        >
-          <Settings className="size-3.5" />
-        </Link>
+          <DropdownMenuContent align="end" className="w-56">
+            {overflow.map((item) => (
+              <DropdownMenuItem key={itemValue(item)} onClick={() => selectItem(item)}>
+                {item.kind === "builtin" ? (
+                  <>
+                    {(() => {
+                      const Icon = VIEW_ICONS[item.viewType];
+                      return <Icon className="size-3.5" />;
+                    })()}
+                    {VIEW_LABELS[item.viewType]}
+                  </>
+                ) : (
+                  <span className="truncate">{item.view.name}</span>
+                )}
+              </DropdownMenuItem>
+            ))}
+            {overflow.length > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem onClick={() => setSaveOpen(true)}>
+              <Plus className="size-3.5" /> Add new view
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href={viewsHref({ connection: connectionName, schema, table })} />}>
+              <Settings className="size-3.5" /> Settings
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </TabsList>
+
+      <Dialog
+        open={saveOpen}
+        onOpenChange={(o) => {
+          setSaveOpen(o);
+          if (!o) setNewViewName("");
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Save current view</DialogTitle>
+          </DialogHeader>
+          <Input
+            autoFocus
+            placeholder="View name"
+            value={newViewName}
+            onChange={(e) => setNewViewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submitSave();
+            }}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setSaveOpen(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" disabled={!newViewName.trim() || save.isPending} onClick={submitSave}>
+              {save.isPending ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Tabs>
   );
 }

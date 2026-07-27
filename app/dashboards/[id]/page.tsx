@@ -24,6 +24,7 @@ import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
+import { useAiEnabled } from "@/components/use-ai-enabled";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -229,11 +230,6 @@ function PanelCard({
   );
 }
 
-// AI panel authoring ("Describe it") is parked until the dashboard work ships
-// — flip this to true to launch it. The tab/content code below stays compiled
-// so it can't rot in the meantime.
-const AI_PANEL_ENABLED = false;
-
 function AddPanelModal({
   dashboardId,
   variables,
@@ -244,7 +240,8 @@ function AddPanelModal({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"ai" | "sql">(AI_PANEL_ENABLED ? "ai" : "sql");
+  const aiEnabled = useAiEnabled();
+  const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState<string[]>([]);
   const [sql, setSql] = useState("");
@@ -363,7 +360,7 @@ function AddPanelModal({
       >
         <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="mb-4 pr-8 min-w-0">
           <TabsList className="mb-4">
-            {AI_PANEL_ENABLED && <TabsTrigger value="ai">✦ Describe it</TabsTrigger>}
+            {aiEnabled && <TabsTrigger value="ai">✦ Describe it</TabsTrigger>}
             <TabsTrigger value="sql">From SQL</TabsTrigger>
           </TabsList>
 

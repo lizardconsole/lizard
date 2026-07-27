@@ -35,6 +35,7 @@ import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
 import { useSchemaParam, recordHref, customizeHref, infoHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
+import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { FkLabels, SavedViewConfig } from "@/lib/types";
 import type { FilterSet } from "@/lib/data/filters";
@@ -68,6 +69,10 @@ export default function TablePage() {
     isLoading: catalogLoading,
     error: catalogError,
   } = useTableMeta(params.connection, schema, params.table);
+  // Shared with ViewTabs/the view settings page — see use-saved-views.ts's
+  // doc comment for why this same fetch also carries built-in-view
+  // hide/show overrides and the per-table max-inline-views setting.
+  const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
   const gridKey = `${params.connection}|${schema ?? ""}|${params.table}`;
   const { page, sort, sortDir, filterSet, search, setPage, setSort, setSortDir, setFilterSet, setSearch } =
@@ -92,15 +97,15 @@ export default function TablePage() {
   );
   // apply the persisted view type / group-by / date-field once, after they
   // load — a ref (not state) so this never re-fires and clobbers a manual
-  // change made afterward. Gated on tablePrefsLoaded, not just `meta`: the
-  // prefs fetch is async, so checking only `meta` would fire (and
-  // permanently mark itself done) on the render before the real values ever
-  // arrive.
+  // change made afterward. Gated on tablePrefsLoaded (and savedViews having
+  // arrived, since availableViews needs it too), not just `meta`: the prefs
+  // fetch is async, so checking only `meta` would fire (and permanently mark
+  // itself done) on the render before the real values ever arrive.
   const appliedSavedPrefs = useRef(false);
   useEffect(() => {
-    if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded) return;
+    if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded || !savedViews) return;
     const savedViewType = tablePrefs.viewType;
-    if (typeof savedViewType === "string" && availableViews(meta).includes(savedViewType as ViewType)) {
+    if (typeof savedViewType === "string" && availableViews(meta, savedViews).includes(savedViewType as ViewType)) {
       setViewType(savedViewType as ViewType);
     }
     const savedGroupBy = tablePrefs.groupBy;
@@ -112,7 +117,7 @@ export default function TablePage() {
       setDateField(savedDateField);
     }
     appliedSavedPrefs.current = true;
-  }, [meta, tablePrefsLoaded, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
+  }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
   const [selectedRows, setSelectedRows] = useState<Record<string, unknown>[]>([]);
   const [clearSelectionSignal, setClearSelectionSignal] = useState(0);
   const clearSelection = () => {
@@ -204,7 +209,7 @@ export default function TablePage() {
   const visibleCols = meta.columns.filter((c) => !c.hidden && !c.hiddenInGrid);
 
   // Phase 8.4 — alternate view types this table supports + group/date pickers.
-  const views = availableViews(meta);
+  const views = availableViews(meta, savedViews ?? []);
   const parentField = selfRefColumn(meta);
   // ColumnsSelect keys items by `.name` — adapt ColumnMeta (label lives at
   // `.label`, the real column name at `.col.name`) into that shape so the

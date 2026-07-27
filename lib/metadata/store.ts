@@ -555,7 +555,23 @@ export function addSavedView(v: Omit<SavedView, "id" | "createdAt">): SavedView 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(id, v.ownerId, v.shared ? 1 : 0, v.connectionId, v.schema, v.table, v.name, JSON.stringify(v.config));
-  return getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as unknown as SavedView;
+  return rowToSavedView(getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
+}
+
+// Merges `patch` into the row's existing config rather than replacing it
+// outright — callers (toggling `hidden`, setting `maxInlineViews`) only ever
+// want to touch one key at a time without having to re-send the rest.
+export function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): SavedView | null {
+  const row = getDb().prepare("SELECT config FROM saved_views WHERE id=?").get(id) as { config: string } | undefined;
+  if (!row) return null;
+  const merged = { ...JSON.parse(row.config || "{}"), ...patch };
+  getDb().prepare("UPDATE saved_views SET config=? WHERE id=?").run(JSON.stringify(merged), id);
+  return rowToSavedView(getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
+}
+
+export function getSavedView(id: string): SavedView | null {
+  const row = getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown> | undefined;
+  return row ? rowToSavedView(row) : null;
 }
 
 export function getSavedViewOwner(id: string): string | null {

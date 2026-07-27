@@ -980,11 +980,17 @@ export async function columnSuggestions(
   // (assuming a byte/C-locale-comparable collation) — the whole point of
   // offering it is to avoid a full scan on a large indexed column.
   mode: "contains" | "prefix" = "contains",
+  // 20 fits the autocomplete-as-you-type callers; the customize page's
+  // "auto-fill options from data" button (which wants every distinct value
+  // it can reasonably get, not just the first page) passes a much higher
+  // cap explicitly. Clamped so a bad query param can't force an unbounded scan.
+  limit = 20,
 ) {
+  const cappedLimit = Math.min(Math.max(1, Math.trunc(limit) || 20), 1000);
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoColumnSuggestions(conn, table, column, search, mode);
+    return m.mongoColumnSuggestions(conn, table, column, search, mode, cappedLimit);
   }
   assertColumn(table, column);
   const dialect = getDialect(conn.engine);
@@ -1010,7 +1016,7 @@ export async function columnSuggestions(
       : dialect.quoteIdent(tableName);
 
     const res = await client.query(
-      `SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT 20`,
+      `SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`,
       params,
     );
     return (res.rows as { value: string }[]).map((r) => r.value);

@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { AiTab, SavedQueriesPanel } from "@/app/explore/ai/ai-tab";
 import { NullValue } from "@/components/browse/null-value";
+import { useAiEnabled } from "@/components/use-ai-enabled";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { recordHref } from "@/components/browse/use-schema-param";
 import type { GlobalSearchHit, GlobalSearchResult } from "@/lib/data/global-search";
@@ -465,6 +466,7 @@ function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect:
 }
 
 export default function ExplorePage() {
+  const aiEnabled = useAiEnabled();
   const [tab, setTab] = useState<"search" | "sql" | "ai">("search");
   // Read the initial tab from the URL client-side (e.g. the home page's "Ask
   // AI" quick link goes to /explore?tab=ai) — plain history API rather than
@@ -472,9 +474,11 @@ export default function ExplorePage() {
   // boundary just to read one query param.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "sql" || t === "ai") setTab(t);
-  }, []);
-  const changeTab = (t: "search" | "sql" | "ai") => {
+    if (t === "sql" || (t === "ai" && aiEnabled)) setTab(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiEnabled]);
+  const changeTab = (requested: "search" | "sql" | "ai") => {
+    const t = requested === "ai" && !aiEnabled ? "search" : requested;
     setTab(t);
     window.history.replaceState(null, "", t === "search" ? "/explore" : `/explore?tab=${t}`);
   };
@@ -541,7 +545,7 @@ export default function ExplorePage() {
           <TabsList>
             <TabsTrigger value="search">Search</TabsTrigger>
             <TabsTrigger value="sql">SQL query</TabsTrigger>
-            <TabsTrigger value="ai">Ask AI</TabsTrigger>
+            {aiEnabled && <TabsTrigger value="ai">Ask AI</TabsTrigger>}
           </TabsList>
           <span className="flex-1" />
           <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => openDrawer("history")}>
@@ -558,9 +562,11 @@ export default function ExplorePage() {
         <TabsContent value="sql">
           <SqlTab onRun={recordHistory} restore={restoreSql} />
         </TabsContent>
-        <TabsContent value="ai">
-          <AiTab restoreSaved={restoreSaved} />
-        </TabsContent>
+        {aiEnabled && (
+          <TabsContent value="ai">
+            <AiTab restoreSaved={restoreSaved} />
+          </TabsContent>
+        )}
       </Tabs>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>

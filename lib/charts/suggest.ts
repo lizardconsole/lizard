@@ -30,6 +30,16 @@ const ID_COLUMN = /(^|_)id$/i;
 // might miss.
 const NON_MEASURE_COLUMN = /(^|_)(phone|fax|zip|zipcode|postal|postcode|ssn)(_|$)/i;
 
+// True for a string shaped like a real calendar date — year-month or a full
+// date, optionally with a time suffix. Stricter than a bare Date.parse()
+// success (which also accepts a plain year, or other coincidentally
+// parseable numeric strings), while still accepting a monthly aggregation
+// grouped by date_trunc('month', ...) that comes back as "2024-01" rather
+// than "2024-01-01" — especially once federation widens it to varchar.
+function looksLikeDate(v: unknown): boolean {
+  return typeof v === "string" && /^\d{4}-\d{2}(-\d{2})?/.test(v);
+}
+
 export function classifyColumns(result: QueryResult): Record<string, ColumnRole> {
   const roles: Record<string, ColumnRole> = {};
   const sample = result.rows.slice(0, 200);
@@ -58,8 +68,8 @@ export function classifyColumns(result: QueryResult): Record<string, ColumnRole>
       continue;
     }
     if (
-      values.every((v) => typeof v === "string" && (/^\d{4}-\d{2}-\d{2}/.test(v) || !isNaN(Date.parse(v)))) &&
-      values.some((v) => /^\d{4}-\d{2}-\d{2}/.test(String(v)))
+      values.every((v) => looksLikeDate(v) || (typeof v === "string" && !isNaN(Date.parse(v)))) &&
+      values.some(looksLikeDate)
     ) {
       roles[col.name] = "temporal";
       continue;

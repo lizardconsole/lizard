@@ -16,11 +16,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Chip } from "@/components/ui/chip";
 import { TabsContent } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
+import { dataApiUrl } from "@/components/browse/data-api";
 import { WidgetSelect, type WidgetOption } from "@/components/browse/widget-select";
 import type { TableMeta } from "@/components/browse/useTableMeta";
 import type { ColumnOverride, TableOverride } from "@/lib/types";
 import { widgets, widgetIcons } from "@/lib/data/widgets";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
+
+// Generous vs. the 20-value default the same endpoint uses for
+// autocomplete-as-you-type — this is a deliberate "get me everything you
+// reasonably can" bulk load, capped server-side (see columnSuggestions in
+// app/api/data/crud.ts) regardless of what's requested here.
+const AUTO_FILL_LIMIT = 500;
 
 const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
   const Icon = widgetIcons[x];
@@ -42,15 +49,42 @@ function OptionsEditor({
   optionLabels,
   editable,
   onChange,
+  onAutoFill,
 }: {
   options: string[];
   optionLabels: Record<string, string>;
   editable: boolean;
   onChange: (options: string[], optionLabels: Record<string, string>) => void;
+  // Only offered when editable (no native enum/check constraint to already
+  // fully know the value set) — loads the column's actual distinct values
+  // from the data instead of typing each one by hand, for a column treated
+  // as a select with no DB-enforced list (e.g. a free-text "status" column
+  // that already has a hundred distinct real-world values in it).
+  onAutoFill?: () => Promise<string[]>;
 }) {
   const [draft, setDraft] = useState("");
+  const [filling, setFilling] = useState(false);
   return (
     <div className="space-y-2">
+      {editable && onAutoFill && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={filling}
+          onClick={async () => {
+            setFilling(true);
+            try {
+              const values = await onAutoFill();
+              onChange([...options, ...values.filter((v) => !options.includes(v))], optionLabels);
+            } finally {
+              setFilling(false);
+            }
+          }}
+        >
+          {filling ? "Loading…" : "⟳ Auto-fill from data"}
+        </Button>
+      )}
       {options.length > 0 && (
         <div className="space-y-1.5">
           {options.map((o) => (
@@ -521,6 +555,23 @@ export function TableOverridesEditor({
                       : x,
                   ),
                 )
+              }
+              onAutoFill={
+                dialogCol.nativeOptions === null
+                  ? async () => {
+                      const res = await fetch(
+                        dataApiUrl({
+                          connection: meta.connection,
+                          table: meta.table.name,
+                          path: "suggest",
+                          schema: meta.schema,
+                          params: { column: dialogCol.name, limit: String(AUTO_FILL_LIMIT) },
+                        }),
+                      );
+                      if (!res.ok) return [];
+                      return res.json();
+                    }
+                  : undefined
               }
             />
           )}
