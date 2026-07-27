@@ -62,7 +62,6 @@ import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 
 const NAV = [
-  // { href: "/ai", label: "Ask AI", icon: "✦" },
   { href: "/dashboards", label: "Dashboards", icon: "▦" },
   // Audit log lives in Settings (admin-only tab) — it's requireAdmin
   // server-side, so a global nav item was a dead link for non-admins.

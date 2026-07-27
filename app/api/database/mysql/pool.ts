@@ -5,20 +5,19 @@
 import { createPool, type Pool } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
 import { logPoolError } from "@/lib/logger";
+import { MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S } from "@/config";
 import { poolKey, type Role } from "../pools-helper";
 
 // Postgres enforces a statement_timeout at the connection level (see
-// READ_STATEMENT_TIMEOUT_MS in lib/db/pools.ts) so a slow/unindexed query
-// gets killed by the server itself — the query stops consuming CPU/locks/
-// memory there, not just abandoned client-side — instead of hanging the pool
-// (and eventually the target database) for however long a full scan takes.
-// MySQL has no equivalent startup parameter, so it's set per connection here.
-// MAX_EXECUTION_TIME only bounds read-only SELECTs, which is exactly what the
-// read pool runs (listRows/listGroupedRows/export/introspection); the write
-// pool's risk is lock contention rather than a runaway scan, so it gets a
-// lock-wait cap instead.
-const READ_MAX_EXECUTION_TIME_MS = 10_000;
-const WRITE_LOCK_WAIT_TIMEOUT_S = 15;
+// POSTGRES_READ_STATEMENT_TIMEOUT_MS in lib/config/database.ts) so a
+// slow/unindexed query gets killed by the server itself — the query stops
+// consuming CPU/locks/memory there, not just abandoned client-side — instead
+// of hanging the pool (and eventually the target database) for however long
+// a full scan takes. MySQL has no equivalent startup parameter, so it's set
+// per connection here. MAX_EXECUTION_TIME only bounds read-only SELECTs,
+// which is exactly what the read pool runs (listRows/listGroupedRows/
+// export/introspection); the write pool's risk is lock contention rather
+// than a runaway scan, so it gets a lock-wait cap instead.
 
 const pools = new Map<string, Pool>();
 
@@ -39,7 +38,7 @@ export function closePools(connectionId: string): void {
 }
 
 export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
-  if (role === "write" && (!conn.writeUser || !conn.writePassword)) {
+  if (role === "write" && conn.writeUser === null) {
     throw new Error(`Connection "${conn.name}" is read-only (no write credentials registered)`);
   }
   const key = poolKey(conn.id, role);
@@ -50,7 +49,7 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
       port: conn.port,
       database: conn.database,
       user: role === "read" ? conn.readUser : conn.writeUser!,
-      password: role === "read" ? conn.readPassword : conn.writePassword!,
+      password: role === "read" ? conn.readPassword : (conn.writePassword ?? ""),
       ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
       connectionLimit: 5,
       connectTimeout: 8_000,
@@ -84,9 +83,9 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
       // no log line was ever produced for it.
       connection.on("error", (err) => logPoolError(ctx, err));
       if (role === "read") {
-        connection.query(`SET SESSION MAX_EXECUTION_TIME=${READ_MAX_EXECUTION_TIME_MS}`);
+        connection.query(`SET SESSION MAX_EXECUTION_TIME=${MYSQL_READ_MAX_EXECUTION_TIME_MS}`);
       } else {
-        connection.query(`SET SESSION innodb_lock_wait_timeout=${WRITE_LOCK_WAIT_TIMEOUT_S}`);
+        connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S}`);
       }
     });
     pools.set(key, pool);

@@ -1,0 +1,70 @@
+// AI text-to-SQL / text-to-chart planning. The model only ever produces a
+// structured plan (validated with zod); execution always goes through the SQL
+// Guard + read-only roles. The guard, not the prompt, is the security boundary.
+//
+// Schema exploration is on-demand rather than a full catalog dump — see
+// ./agent.ts for the tool-calling loop and ./tools/ for each tool's catalog
+// slicing.
+import { z } from "zod";
+import { CHART_TYPE_HINTS, type AiAgentEvent, type AiQueryPlan, type ChartSpec } from "@/lib/types";
+import { runPlanningAgent, drainPlan } from "./agent";
+import { sqlRules, CHART_RULES } from "./prompts/query";
+
+// ---------- plans & validation ----------
+
+const planSchema = z.object({
+  target: z.enum(["single", "federated"]),
+  connections: z.array(z.string()).min(1),
+  sql: z.string().min(1),
+  dialect: z.enum(["postgres", "mysql", "duckdb"]),
+  explanation: z.string(),
+  chartTypeHint: z.enum(CHART_TYPE_HINTS).nullable(),
+});
+
+const chartSpecSchema = z.object({
+  title: z.string(),
+  chartType: z.enum(["line", "bar", "pie", "stat", "table", "area"]),
+  target: z.enum(["single", "federated"]),
+  connections: z.array(z.string()).min(1),
+  sql: z.string().min(1),
+  dialect: z.enum(["postgres", "mysql", "duckdb"]),
+  xField: z.string().nullable(),
+  yFields: z.array(z.string()),
+  seriesField: z.string().nullable(),
+});
+
+// An async generator: yields progress (AiAgentEvent) as the model explores
+// the catalog, then returns the finished plan once it calls submit_plan.
+// `for await`/`yield*` (see /api/ai/query's route) gets both live.
+export async function* planQuery(
+  question: string,
+  scope?: string[],
+  // Opt-in relaxation of the join rule for same-connection tables with no
+  // declared relation — see prompts/query.ts's joinRule doc comment. Never
+  // extends to federated (cross-connection) joins regardless of this flag.
+  autoDetectRelations = false,
+  signal?: AbortSignal,
+): AsyncGenerator<AiAgentEvent<AiQueryPlan>, AiQueryPlan> {
+  return yield* runPlanningAgent({
+    question,
+    scope,
+    buildExtraRules: (forced) =>
+      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHint: best-guess visualization (${CHART_TYPE_HINTS.join("/")}) if obvious from the question, else null.`,
+    finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
+    signal,
+  });
+}
+
+export async function planChart(prompt: string, scope?: string[]): Promise<ChartSpec> {
+  const spec = await drainPlan(
+    runPlanningAgent({
+      question: prompt,
+      scope,
+      buildExtraRules: (forced) => `${sqlRules(forced)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}`,
+      finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartSpecSchema },
+    }),
+  );
+  // linkTo/thresholds/cacheSeconds are user-configured in SpecControls after
+  // the fact, not something worth asking the model to guess at — default null.
+  return { ...spec, linkTo: null, thresholds: null, cacheSeconds: null };
+}

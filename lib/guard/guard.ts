@@ -5,8 +5,9 @@
 // READ ONLY transactions, statement timeouts, and READ_ONLY DuckDB attaches.
 import { parse } from "pgsql-ast-parser";
 import type { SqlDialect } from "@/lib/types";
+import { MAX_RESULT_ROWS } from "@/config";
 
-export const MAX_ROWS = 1000;
+export const MAX_ROWS = MAX_RESULT_ROWS;
 
 export class GuardError extends Error {
   constructor(message: string) {

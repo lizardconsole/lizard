@@ -48,7 +48,11 @@ const MYSQL_TYPES: Record<number, string> = {
 
 export { GuardError };
 
-export async function runGuardedQuery(req: QueryRequest, actor = "admin"): Promise<QueryResult> {
+export async function runGuardedQuery(
+  req: QueryRequest,
+  actor = "admin",
+  signal?: AbortSignal,
+): Promise<QueryResult> {
   if (!Array.isArray(req.connections) || req.connections.length === 0) {
     throw new GuardError("At least one connection is required");
   }
@@ -88,8 +92,8 @@ export async function runGuardedQuery(req: QueryRequest, actor = "admin"): Promi
   try {
     const result =
       req.target === "single"
-        ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql)
-        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql);
+        ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal)
+        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal);
     logAudit({
       actor,
       action: req.target === "single" ? "query" : "federated_query",
@@ -117,10 +121,17 @@ async function runSingle(
   conn: NonNullable<ReturnType<typeof getConnection>>,
   wrappedSql: string,
   originalSql: string,
+  signal?: AbortSignal,
 ): Promise<QueryResult> {
+  if (signal?.aborted) throw new Error("Query cancelled");
   const started = Date.now();
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read");
+  // Destroys the connection instead of waiting for the query to finish
+  // gracefully — see DbClient.cancel's doc comment (postgres/pool.ts) for
+  // why that's what actually gets the database to stop working on it.
+  const onAbort = () => client.cancel();
+  signal?.addEventListener("abort", onAbort);
   try {
     const statements = dialect.beginReadOnly();
     for (const stmt of statements) {
@@ -148,6 +159,7 @@ async function runSingle(
     await client.rollback().catch(() => {});
     throw e;
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     client.release();
   }
 }

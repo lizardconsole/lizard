@@ -47,9 +47,9 @@ export async function POST(req: Request) {
         port = b.port ?? source.port;
         database = b.database ?? source.database;
         readUser = b.readUser ?? source.readUser;
-        readPassword = b.readPassword || source.readPassword;
+        readPassword = b.readPassword !== undefined ? b.readPassword : source.readPassword;
         writeUser = b.writeUser !== undefined ? b.writeUser : source.writeUser;
-        writePassword = b.writePassword || source.writePassword || "";
+        writePassword = (b.writePassword !== undefined ? b.writePassword : source.writePassword) ?? "";
         ssl = b.ssl ?? source.ssl;
         options = b.options !== undefined ? b.options : source.options;
       }
@@ -68,8 +68,8 @@ export async function POST(req: Request) {
       options = p.options;
     }
 
-    if (!host || !database || !readUser) {
-      return fail(new Error("host, database and read user are required to test"));
+    if (!host || !database) {
+      return fail(new Error("host and database are required to test"));
     }
 
     const read = await probeCredentials({
@@ -77,13 +77,13 @@ export async function POST(req: Request) {
       host,
       port,
       database,
-      user: readUser,
+      user: readUser ?? "",
       password: readPassword,
       ssl,
       options,
     });
     let write: string | null = null;
-    if (writeUser) {
+    if (writeUser !== undefined && writeUser !== null) {
       write = await probeCredentials({
         engine,
         host,

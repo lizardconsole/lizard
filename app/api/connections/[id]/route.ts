@@ -18,8 +18,8 @@ export async function PATCH(req: Request, { params }: Params) {
     const body = connectionBaseSchema.partial().parse(await req.json());
     const updated = updateConnection(id, {
       ...body,
-      writeUser: body.writeUser === undefined ? undefined : body.writeUser || null,
-      writePassword: body.writePassword === undefined ? undefined : body.writePassword || null,
+      writeUser: body.writeUser === undefined ? undefined : body.writeUser,
+      writePassword: body.writePassword === undefined ? undefined : body.writePassword,
       allowedSchemas:
         body.allowedSchemas === undefined ? undefined : body.allowedSchemas?.length ? body.allowedSchemas : null,
     });

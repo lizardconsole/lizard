@@ -14,7 +14,9 @@ export const connectionBaseSchema = z.object({
   // optional on input — defaulted from the engine on create (see connectionSchema)
   port: z.coerce.number().int().min(1).max(65535).optional(),
   database: z.string().min(1),
-  readUser: z.string().min(1),
+  // Not every server requires auth (e.g. a local Mongo/Postgres with trust
+  // auth) — optional here, defaulted to "" on create like readPassword.
+  readUser: z.string().optional(),
   // optional on input — defaulted on create (see connectionSchema) and left
   // unchanged on partial PATCH updates when omitted (e.g. toggling `disabled`
   // alone). A z.default() here would fill in "" for *any* PATCH that doesn't
@@ -39,10 +41,11 @@ export const connectionBaseSchema = z.object({
 export const connectionSchema = connectionBaseSchema.transform((c) => ({
   ...c,
   port: c.port ?? DEFAULT_PORTS[c.engine],
+  readUser: c.readUser ?? "",
   readPassword: c.readPassword ?? "",
   ssl: c.ssl ?? false,
 }));
 
 export function redact(c: ConnectionConfig) {
-  return { ...c, readPassword: undefined, writePassword: undefined, hasWrite: !!c.writeUser };
+  return { ...c, readPassword: undefined, writePassword: undefined, hasWrite: c.writeUser !== null };
 }

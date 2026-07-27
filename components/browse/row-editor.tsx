@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { DataSelect } from "@/components/ui/data-select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Rating } from "@/components/ui/rating";
 import { marked } from "marked";
 import { Loader2 } from "lucide-react";
@@ -200,6 +201,8 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [jsonErrors, setJsonErrors] = useState<Record<string, string>>({});
+  const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
+  const [jsonText, setJsonText] = useState("");
 
   // Lets the seeding effect below see the latest `touched` without also
   // re-running every time the user types (it only depends on `row`).
@@ -222,6 +225,7 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
       init[cm.col.name] = source && !clear ? toInputValue(cm, source[cm.col.name]) : cm.widget === "tag" ? [] : "";
     }
     setValues(init);
+    setJsonText(JSON.stringify(source ?? {}, null, 2));
     // duplicated fields count as user-entered so create sends them all
     setTouched(duplicateFrom && !row ? new Set(Object.keys(init)) : new Set());
     setError(null);
@@ -237,6 +241,10 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
   }, [row, rowKey]);
 
   const buildPayload = () => {
+    if (editorMode === "json") {
+      if (jsonModeError) return null;
+      return JSON.parse(jsonText) as Record<string, unknown>;
+    }
     const data: Record<string, unknown> = {};
     const errs: Record<string, string> = {};
     for (const cm of editable) {
@@ -399,6 +407,19 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
   };
   const hasInvalidJson = editable.some((cm) => cm.widget === "json" && jsonErrors[cm.col.name] === "Invalid JSON");
 
+  const jsonModeError = ((): string | null => {
+    const trimmed = jsonText.trim();
+    if (trimmed === "") return "Required";
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return "Invalid JSON";
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return "Must be a JSON object";
+    return null;
+  })();
+
   const [mdPreviewActive, setMdPreviewActive] = useState<Record<string, boolean>>({});
 
   const [open, setOpen] = useState(true);
@@ -442,281 +463,303 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
           </DialogTitle>
         </DialogHeader>
 
+        <Tabs value={editorMode} onValueChange={(v) => setEditorMode(v as "fields" | "json")}>
+          <TabsList className="w-full border-b border-border flex justify-start">
+            <TabsTrigger value="fields" className="px-4 py-2">
+              Fields
+            </TabsTrigger>
+            <TabsTrigger value="json" className="px-4 py-2">
+              JSON
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-1 -mx-1">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-            {editable.map((cm) => {
-              const name = cm.col.name;
-              const raw = values[name] ?? "";
-              const v = typeof raw === "string" ? raw : "";
-              const disabled = cm.readonly;
-              return (
-                <div key={name} className={WIDE_WIDGETS.has(cm.widget) ? "col-span-2" : undefined}>
-                  <label className="label">
-                    {cm.label}
-                    {cm.required && !disabled && <span style={{ color: "var(--destructive)" }}> *</span>}
-                    <span className="ml-2 code" style={{ color: "var(--muted-foreground-faint)", fontSize: 10.5 }}>
-                      {cm.col.udtName}
-                    </span>
-                  </label>
-                  {disabled ? (
-                    <div className="code flex min-h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-60">
-                      {cm.redacted ? (
-                        <RedactedValue value={row?.[name]} />
-                      ) : row ? (
-                        toInputValue(cm, row[name]) || "∅"
-                      ) : (
-                        "(assigned by database)"
-                      )}
-                    </div>
-                  ) : cm.ref ? (
-                    <ReferenceInput cm={cm} value={v} onChange={(nv) => setVal(name, nv)} />
-                  ) : cm.widget === "select" && cm.options ? (
-                    <DataSelect
-                      items={cm.options}
-                      value={v || null}
-                      onChange={(o) => setVal(name, o ?? "")}
-                      getValue={(o) => o}
-                      getLabel={(o) => cm.optionLabels?.[o] ?? o}
-                      clearable
-                      clearLabel={cm.col.nullable ? "∅ null" : "— pick —"}
-                      className="w-full"
-                    />
-                  ) : cm.widget === "toggle" ? (
-                    <ToggleInput
-                      value={v === "true" ? true : v === "false" ? false : null}
-                      onChange={(value) => setVal(name, value === null ? "" : String(value))}
-                      clearable={cm.col.nullable}
-                      clearLabel="∅ null"
-                      className="w-full"
-                    />
-                  ) : cm.widget === "array" ? (
-                    <ChipInput value={v} onChange={(nv) => setVal(name, nv)} />
-                  ) : cm.widget === "uuid" ? (
-                    <div className="flex gap-1.5">
-                      <Input
-                        className="code"
-                        value={v}
-                        placeholder="uuid"
-                        onChange={(e) => setVal(name, e.target.value)}
-                      />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        title="Generate a random UUID"
-                        onClick={() => setVal(name, crypto.randomUUID())}
-                      >
-                        ⟳
-                      </Button>
-                    </div>
-                  ) : cm.widget === "bytea" ? (
-                    <div className="code flex min-h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-70">
-                      {row ? toInputValue(cm, row[name]) || "∅" : "∅"}
-                      <span className="ml-2" style={{ color: "var(--muted-foreground-faint)", fontSize: 11 }}>
-                        binary — not editable here
+          {editorMode === "json" ? (
+            <div className="flex flex-col gap-1.5 h-full">
+              <JsonEditor value={jsonText} onChange={setJsonText} minRows={18} className="h-full" />
+              {jsonModeError && (
+                <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                  {jsonModeError}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+              {editable.map((cm) => {
+                const name = cm.col.name;
+                const raw = values[name] ?? "";
+                const v = typeof raw === "string" ? raw : "";
+                const disabled = cm.readonly;
+                return (
+                  <div key={name} className={WIDE_WIDGETS.has(cm.widget) ? "col-span-2" : undefined}>
+                    <label className="label">
+                      {cm.label}
+                      {cm.required && !disabled && <span style={{ color: "var(--destructive)" }}> *</span>}
+                      <span className="ml-2 code" style={{ color: "var(--muted-foreground-faint)", fontSize: 10.5 }}>
+                        {cm.col.udtName}
                       </span>
-                    </div>
-                  ) : cm.widget === "json" ? (
-                    <JsonEditor
-                      value={v}
-                      onChange={(next) => {
-                        setVal(name, next);
-                        setJsonValidity(name, next);
-                      }}
-                      minRows={5}
-                    />
-                  ) : cm.widget === "textarea" || cm.widget === "html" ? (
-                    <Textarea
-                      className={cm.widget === "html" ? "code" : undefined}
-                      rows={cm.widget === "textarea" ? 3 : 8}
-                      value={v}
-                      onChange={(e) => setVal(name, e.target.value)}
-                    />
-                  ) : cm.widget === "image" || cm.widget === "video" || cm.widget === "audio" ? (
-                    <div>
-                      <Input placeholder="URL" value={v} onChange={(e) => setVal(name, e.target.value)} />
-                      {v && (
-                        <MediaPreview
-                          kind={cm.widget as MediaKind}
-                          value={v}
-                          className="mt-2 max-h-40 rounded border"
-                        />
-                      )}
-                    </div>
-                  ) : cm.widget === "number" && !cm.redacted ? (
-                    <NumberInput
-                      numeric={cm.col.numeric}
-                      value={v === "" ? "" : Number(v)}
-                      onChange={(value) => setVal(name, String(value))}
-                    />
-                  ) : cm.widget === "color" ? (
-                    <div className="flex gap-2 items-center">
-                      <Input
-                        type="color"
-                        className="w-10 h-10 p-0 border rounded cursor-pointer shrink-0"
-                        value={v || "#000000"}
-                        onChange={(e) => setVal(name, e.target.value)}
-                      />
-                      <Input
-                        placeholder="#000000"
-                        value={v}
-                        onChange={(e) => setVal(name, e.target.value)}
-                        className="font-mono flex-1"
-                      />
-                    </div>
-                  ) : cm.widget === "percent" ? (
-                    <div className="flex gap-3 items-center">
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        className="flex-1 cursor-pointer accent-primary h-2 bg-muted rounded-lg appearance-none"
-                        value={Number(v) || 0}
-                        onChange={(e) => setVal(name, e.target.value)}
-                      />
-                      <div className="flex items-center gap-1 shrink-0 w-20">
-                        <Input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={v}
-                          onChange={(e) => setVal(name, e.target.value)}
-                          className="w-16 text-right"
-                        />
-                        <span className="text-sm font-medium text-muted-foreground">%</span>
+                    </label>
+                    {disabled ? (
+                      <div className="code flex min-h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-60">
+                        {cm.redacted ? (
+                          <RedactedValue value={row?.[name]} />
+                        ) : row ? (
+                          toInputValue(cm, row[name]) || "∅"
+                        ) : (
+                          "(assigned by database)"
+                        )}
                       </div>
-                    </div>
-                  ) : cm.widget === "rating" ? (
-                    <div className="flex items-center gap-2 py-1">
-                      <Rating value={Number(v) || 0} onChange={(starValue) => setVal(name, String(starValue))} />
-                      {(Number(v) || 0) > 0 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground"
-                          onClick={() => setVal(name, "")}
-                        >
-                          Clear
-                        </Button>
-                      )}
-                    </div>
-                  ) : cm.widget === "currency" ? (
-                    <div className="relative flex items-center">
-                      <span className="absolute left-3 text-muted-foreground select-none">
-                        {getCurrencySymbol(getLocalCurrency())}
-                      </span>
-                      <Input
-                        type="number"
-                        className="pl-7"
-                        placeholder="0.00"
-                        value={v}
-                        onChange={(e) => setVal(name, e.target.value)}
+                    ) : cm.ref ? (
+                      <ReferenceInput cm={cm} value={v} onChange={(nv) => setVal(name, nv)} />
+                    ) : cm.widget === "select" && cm.options ? (
+                      <DataSelect
+                        items={cm.options}
+                        value={v || null}
+                        onChange={(o) => setVal(name, o ?? "")}
+                        getValue={(o) => o}
+                        getLabel={(o) => cm.optionLabels?.[o] ?? o}
+                        clearable
+                        clearLabel={cm.col.nullable ? "∅ null" : "— pick —"}
+                        className="w-full"
                       />
-                    </div>
-                  ) : cm.widget === "markdown" ? (
-                    <div className="space-y-1.5 w-full">
-                      <div className="flex items-center justify-between border-b pb-1 mb-1">
-                        <span className="text-[10px] text-muted-foreground uppercase font-semibold">Markdown</span>
+                    ) : cm.widget === "toggle" ? (
+                      <ToggleInput
+                        value={v === "true" ? true : v === "false" ? false : null}
+                        onChange={(value) => setVal(name, value === null ? "" : String(value))}
+                        clearable={cm.col.nullable}
+                        clearLabel="∅ null"
+                        className="w-full"
+                      />
+                    ) : cm.widget === "array" ? (
+                      <ChipInput value={v} onChange={(nv) => setVal(name, nv)} />
+                    ) : cm.widget === "uuid" ? (
+                      <div className="flex gap-1.5">
+                        <Input
+                          className="code"
+                          value={v}
+                          placeholder="uuid"
+                          onChange={(e) => setVal(name, e.target.value)}
+                        />
                         <Button
                           type="button"
                           variant="secondary"
-                          size="xs"
-                          onClick={() => setMdPreviewActive((s) => ({ ...s, [name]: !s[name] }))}
+                          title="Generate a random UUID"
+                          onClick={() => setVal(name, crypto.randomUUID())}
                         >
-                          {mdPreviewActive[name] ? "Edit" : "Preview"}
+                          ⟳
                         </Button>
                       </div>
-                      {mdPreviewActive[name] ? (
-                        <div
-                          className="p-2.5 rounded-lg border bg-muted/30 max-h-48 overflow-y-auto"
-                          style={{ fontSize: "13px" }}
-                          dangerouslySetInnerHTML={{
-                            __html: String(marked.parse(v || "", { async: false })),
-                          }}
+                    ) : cm.widget === "bytea" ? (
+                      <div className="code flex min-h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-70">
+                        {row ? toInputValue(cm, row[name]) || "∅" : "∅"}
+                        <span className="ml-2" style={{ color: "var(--muted-foreground-faint)", fontSize: 11 }}>
+                          binary — not editable here
+                        </span>
+                      </div>
+                    ) : cm.widget === "json" ? (
+                      <JsonEditor
+                        value={v}
+                        onChange={(next) => {
+                          setVal(name, next);
+                          setJsonValidity(name, next);
+                        }}
+                        minRows={5}
+                      />
+                    ) : cm.widget === "textarea" || cm.widget === "html" ? (
+                      <Textarea
+                        className={cm.widget === "html" ? "code" : undefined}
+                        rows={cm.widget === "textarea" ? 3 : 8}
+                        value={v}
+                        onChange={(e) => setVal(name, e.target.value)}
+                      />
+                    ) : cm.widget === "image" || cm.widget === "video" || cm.widget === "audio" ? (
+                      <div>
+                        <Input placeholder="URL" value={v} onChange={(e) => setVal(name, e.target.value)} />
+                        {v && (
+                          <MediaPreview
+                            kind={cm.widget as MediaKind}
+                            value={v}
+                            className="mt-2 max-h-40 rounded border"
+                          />
+                        )}
+                      </div>
+                    ) : cm.widget === "number" && !cm.redacted ? (
+                      <NumberInput
+                        numeric={cm.col.numeric}
+                        value={v === "" ? "" : Number(v)}
+                        onChange={(value) => setVal(name, String(value))}
+                      />
+                    ) : cm.widget === "color" ? (
+                      <div className="flex gap-2 items-center">
+                        <Input
+                          type="color"
+                          className="w-10 h-10 p-0 border rounded cursor-pointer shrink-0"
+                          value={v || "#000000"}
+                          onChange={(e) => setVal(name, e.target.value)}
                         />
-                      ) : (
-                        <Textarea
-                          rows={4}
-                          placeholder="Type markdown here..."
+                        <Input
+                          placeholder="#000000"
+                          value={v}
+                          onChange={(e) => setVal(name, e.target.value)}
+                          className="font-mono flex-1"
+                        />
+                      </div>
+                    ) : cm.widget === "percent" ? (
+                      <div className="flex gap-3 items-center">
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          className="flex-1 cursor-pointer accent-primary h-2 bg-muted rounded-lg appearance-none"
+                          value={Number(v) || 0}
+                          onChange={(e) => setVal(name, e.target.value)}
+                        />
+                        <div className="flex items-center gap-1 shrink-0 w-20">
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={v}
+                            onChange={(e) => setVal(name, e.target.value)}
+                            className="w-16 text-right"
+                          />
+                          <span className="text-sm font-medium text-muted-foreground">%</span>
+                        </div>
+                      </div>
+                    ) : cm.widget === "rating" ? (
+                      <div className="flex items-center gap-2 py-1">
+                        <Rating value={Number(v) || 0} onChange={(starValue) => setVal(name, String(starValue))} />
+                        {(Number(v) || 0) > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground"
+                            onClick={() => setVal(name, "")}
+                          >
+                            Clear
+                          </Button>
+                        )}
+                      </div>
+                    ) : cm.widget === "currency" ? (
+                      <div className="relative flex items-center">
+                        <span className="absolute left-3 text-muted-foreground select-none">
+                          {getCurrencySymbol(getLocalCurrency())}
+                        </span>
+                        <Input
+                          type="number"
+                          className="pl-7"
+                          placeholder="0.00"
                           value={v}
                           onChange={(e) => setVal(name, e.target.value)}
                         />
-                      )}
-                    </div>
-                  ) : cm.widget === "avatar" ? (
-                    <div className="flex items-center gap-3 w-full">
-                      <AvatarCell value={v} size="md" className="shrink-0 border shadow-sm" />
+                      </div>
+                    ) : cm.widget === "markdown" ? (
+                      <div className="space-y-1.5 w-full">
+                        <div className="flex items-center justify-between border-b pb-1 mb-1">
+                          <span className="text-[10px] text-muted-foreground uppercase font-semibold">Markdown</span>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => setMdPreviewActive((s) => ({ ...s, [name]: !s[name] }))}
+                          >
+                            {mdPreviewActive[name] ? "Edit" : "Preview"}
+                          </Button>
+                        </div>
+                        {mdPreviewActive[name] ? (
+                          <div
+                            className="p-2.5 rounded-lg border bg-muted/30 max-h-48 overflow-y-auto"
+                            style={{ fontSize: "13px" }}
+                            dangerouslySetInnerHTML={{
+                              __html: String(marked.parse(v || "", { async: false })),
+                            }}
+                          />
+                        ) : (
+                          <Textarea
+                            rows={4}
+                            placeholder="Type markdown here..."
+                            value={v}
+                            onChange={(e) => setVal(name, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    ) : cm.widget === "avatar" ? (
+                      <div className="flex items-center gap-3 w-full">
+                        <AvatarCell value={v} size="md" className="shrink-0 border shadow-sm" />
+                        <Input
+                          placeholder="e.g. Image URL or user name/initials"
+                          value={v}
+                          onChange={(e) => setVal(name, e.target.value)}
+                          className="flex-1"
+                        />
+                      </div>
+                    ) : cm.widget === "timezone" ? (
+                      <DataSelect
+                        items={tzOptions}
+                        value={tzOptions.find((o) => o.value === v) || null}
+                        onChange={(opt) => setVal(name, opt?.value || "")}
+                        placeholder="Select timezone..."
+                        className="w-full"
+                      />
+                    ) : cm.widget === "tag" ? (
+                      <TagInput
+                        connection={meta.connection}
+                        schema={meta.resolvedSchema}
+                        table={meta.table.name}
+                        column={name}
+                        value={Array.isArray(raw) ? raw : []}
+                        onChange={(arr) => setVal(name, arr)}
+                      />
+                    ) : cm.widget === "autocomplete" ? (
+                      <AutocompleteInput
+                        target={{
+                          connection: meta.connection,
+                          schema: meta.resolvedSchema,
+                          table: meta.table.name,
+                          column: name,
+                        }}
+                        value={v}
+                        onChange={(val) => setVal(name, val)}
+                      />
+                    ) : cm.redacted ? (
+                      <RedactedInput value={v} onChange={(nv) => setVal(name, nv)} />
+                    ) : (
                       <Input
-                        placeholder="e.g. Image URL or user name/initials"
+                        type={
+                          cm.widget === "date"
+                            ? "date"
+                            : cm.widget === "datetime"
+                              ? "datetime-local"
+                              : cm.widget === "email"
+                                ? "email"
+                                : cm.widget === "url"
+                                  ? "url"
+                                  : "text"
+                        }
+                        placeholder={
+                          cm.widget === "email" ? "user@example.com" : cm.widget === "url" ? "https://" : undefined
+                        }
                         value={v}
                         onChange={(e) => setVal(name, e.target.value)}
-                        className="flex-1"
                       />
-                    </div>
-                  ) : cm.widget === "timezone" ? (
-                    <DataSelect
-                      items={tzOptions}
-                      value={tzOptions.find((o) => o.value === v) || null}
-                      onChange={(opt) => setVal(name, opt?.value || "")}
-                      placeholder="Select timezone..."
-                      className="w-full"
-                    />
-                  ) : cm.widget === "tag" ? (
-                    <TagInput
-                      connection={meta.connection}
-                      schema={meta.resolvedSchema}
-                      table={meta.table.name}
-                      column={name}
-                      value={Array.isArray(raw) ? raw : []}
-                      onChange={(arr) => setVal(name, arr)}
-                    />
-                  ) : cm.widget === "autocomplete" ? (
-                    <AutocompleteInput
-                      target={{
-                        connection: meta.connection,
-                        schema: meta.resolvedSchema,
-                        table: meta.table.name,
-                        column: name,
-                      }}
-                      value={v}
-                      onChange={(val) => setVal(name, val)}
-                    />
-                  ) : cm.redacted ? (
-                    <RedactedInput value={v} onChange={(nv) => setVal(name, nv)} />
-                  ) : (
-                    <Input
-                      type={
-                        cm.widget === "date"
-                          ? "date"
-                          : cm.widget === "datetime"
-                            ? "datetime-local"
-                            : cm.widget === "email"
-                              ? "email"
-                              : cm.widget === "url"
-                                ? "url"
-                                : "text"
-                      }
-                      placeholder={
-                        cm.widget === "email" ? "user@example.com" : cm.widget === "url" ? "https://" : undefined
-                      }
-                      value={v}
-                      onChange={(e) => setVal(name, e.target.value)}
-                    />
-                  )}
-                  {jsonErrors[name] && (
-                    <p className="text-[12px] mt-1" style={{ color: "var(--destructive)" }}>
-                      {jsonErrors[name]}
-                    </p>
-                  )}
-                  {cm.help && !jsonErrors[name] && (
-                    <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-                      {cm.help}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                    )}
+                    {jsonErrors[name] && (
+                      <p className="text-[12px] mt-1" style={{ color: "var(--destructive)" }}>
+                        {jsonErrors[name]}
+                      </p>
+                    )}
+                    {cm.help && !jsonErrors[name] && (
+                      <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+                        {cm.help}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {error && (
@@ -729,7 +772,10 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
         )}
 
         <div className="mt-6 flex items-center gap-2">
-          <Button disabled={save.isPending || hasInvalidJson} onClick={() => save.mutate()}>
+          <Button
+            disabled={save.isPending || (editorMode === "json" ? !!jsonModeError : hasInvalidJson)}
+            onClick={() => save.mutate()}
+          >
             {save.isPending ? "Saving…" : isCreate ? "Create row" : "Save changes"}
           </Button>
           {!isCreate && (

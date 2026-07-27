@@ -109,7 +109,7 @@ export function ConnectionForm({
   // also becomes the write role or the connection is saved read-only.
   const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
   const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(
-    initial ? !!initial.writeUser && initial.writeUser !== initial.readUser : false,
+    initial ? initial.writeUser !== null && initial.writeUser !== initial.readUser : false,
   );
   const isDuplicate = mode === "create" && !!initial;
   const passwordPlaceholder =
@@ -122,20 +122,18 @@ export function ConnectionForm({
   const wUser = isUriTab
     ? uriAccess === "readonly"
       ? null
-      : form.writeUser || null
+      : form.writeUser
     : useSeparateReadWrite
       ? form.writeUser || null
       : form.readUser;
   const wPass = isUriTab
     ? uriAccess === "readonly"
       ? null
-      : form.writePassword || null
+      : form.writePassword
     : useSeparateReadWrite
       ? form.writePassword || null
       : form.readPassword;
-  const willTestWrite = isUriTab
-    ? uriAccess === "readwrite"
-    : !!(useSeparateReadWrite ? form.writeUser : form.readUser);
+  const willTestWrite = isUriTab ? uriAccess === "readwrite" : useSeparateReadWrite ? !!form.writeUser : true;
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({
@@ -373,12 +371,22 @@ export function ConnectionForm({
             </div>
             <div>
               <label className="label">Host</label>
-              <Input value={form.host} onChange={set("host")} />
+              <Input
+                value={form.host}
+                onChange={set("host")}
+                placeholder={form.engine === "mongo" ? "host or host1,host2,host3 (replica set)" : undefined}
+              />
             </div>
             <div>
               <label className="label">Port</label>
               <Input value={form.port} onChange={set("port")} />
             </div>
+            {form.engine === "mongo" && (
+              <p className="col-span-2 text-[12px] -mt-2" style={{ color: "var(--muted-foreground)" }}>
+                For a replica set, use comma-separated hosts, e.g. <code>host1:27017,host2:27017,host3</code> — Port
+                above is used for any host that doesn&apos;t specify its own.
+              </p>
+            )}
           </div>
         )}
 
@@ -388,11 +396,11 @@ export function ConnectionForm({
             {!useSeparateReadWrite ? (
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="label">Username</label>
+                  <label className="label">Username (optional)</label>
                   <Input value={form.readUser} onChange={set("readUser")} placeholder="db_user" />
                 </div>
                 <div>
-                  <label className="label">Password</label>
+                  <label className="label">Password (optional)</label>
                   <Input
                     type="password"
                     value={form.readPassword}
@@ -404,7 +412,7 @@ export function ConnectionForm({
             ) : (
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="label">Read user (SELECT-only role)</label>
+                  <label className="label">Read user (SELECT-only role, optional)</label>
                   <Input value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
                 </div>
                 <div>
@@ -480,7 +488,8 @@ export function ConnectionForm({
                 <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
                   Extra MongoDB driver options as URL query params, appended to the connection string (e.g.{" "}
                   <code>authSource</code>, <code>replicaSet</code>, <code>readPreference</code>). Lizard defaults to{" "}
-                  <code>directConnection=true</code> for a single host.
+                  <code>directConnection=true</code> for a single host, and omits it automatically when Host lists more
+                  than one.
                 </p>
               </div>
             )}
@@ -507,7 +516,7 @@ export function ConnectionForm({
         <div className="flex items-center gap-2 mt-4">
           <Button
             variant="secondary"
-            disabled={testMutation.isPending || !form.host || !form.database || !form.readUser}
+            disabled={testMutation.isPending || !form.host || !form.database}
             onClick={() => testMutation.mutate()}
           >
             {testMutation.isPending ? "Testing…" : "Test connection"}

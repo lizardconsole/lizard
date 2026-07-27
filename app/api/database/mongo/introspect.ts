@@ -161,7 +161,7 @@ function inferColumns(docs: Document[]): ColumnInfo[] {
       default: null,
       // _id is auto-assigned by the server when omitted — treat like a
       // generated column so the create form doesn't require it.
-      isGenerated: false,
+      isGenerated: name === "_id",
       ordinal: acc.firstOrdinal,
       comment: null,
       enumValues: null,
@@ -188,7 +188,7 @@ function inferColumns(docs: Document[]): ColumnInfo[] {
       udtName: "objectid",
       nullable: false,
       default: null,
-      isGenerated: false,
+      isGenerated: true,
       ordinal: 0,
       comment: null,
       enumValues: null,

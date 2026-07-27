@@ -60,8 +60,8 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
     database: r.database as string,
     readUser: r.read_user as string,
     readPassword: r.read_password as string,
-    writeUser: (r.write_user as string) || null,
-    writePassword: (r.write_password as string) || null,
+    writeUser: (r.write_user as string | null) ?? null,
+    writePassword: (r.write_password as string | null) ?? null,
     ssl: !!r.ssl,
     allowedSchemas: r.allowed_schemas ? JSON.parse(r.allowed_schemas as string) : null,
     options: (r.options as string) || null,
@@ -70,7 +70,18 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   };
 }
 
-export function listConnections(): ConnectionConfig[] {
+// `names` pushes the filter into the query itself (WHERE name IN (...))
+// instead of fetching every registered connection and filtering in memory —
+// matters once the registry runs into the hundreds and a caller (the AI
+// planner, scoped to one or two connections) only needs a handful of them.
+export function listConnections(names?: string[]): ConnectionConfig[] {
+  if (names && names.length > 0) {
+    const placeholders = names.map(() => "?").join(", ");
+    const rows = getDb()
+      .prepare(`SELECT * FROM connections WHERE name IN (${placeholders}) ORDER BY created_at`)
+      .all(...names);
+    return rows.map((r) => rowToConnection(r as Record<string, unknown>));
+  }
   const rows = getDb().prepare("SELECT * FROM connections ORDER BY created_at").all();
   return rows.map((r) => rowToConnection(r as Record<string, unknown>));
 }

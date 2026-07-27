@@ -104,6 +104,9 @@ export function selectOptions(table: TableInfo, col: ColumnInfo): string[] | nul
 
 // Humanize a snake_case identifier into a label.
 export function humanize(identifier: string): string {
+  // Mongo's own primary key: the "_id" suffix-stripping below would
+  // otherwise consume the entire name and leave an empty label.
+  if (identifier === "_id") return "ID";
   return identifier
     .replace(/_id$/, "")
     .replace(/[_-]+/g, " ")

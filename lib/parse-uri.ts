@@ -30,12 +30,37 @@ const SCHEME_ENGINE: Record<string, DbEngine> = {
   "mongodb+srv:": "mongo",
 };
 
+// `new URL()` can't parse a replica-set URI's comma-separated host list
+// (mongodb://h1:27017,h2:27017,h3/db) — this pulls it out first so the rest
+// can still go through the normal parser.
+function extractMongoHostList(s: string): { hostList: string; start: number } | null {
+  if (!/^mongodb:\/\//i.test(s)) return null;
+  const authorityStart = s.indexOf("//") + 2;
+  const rest = s.slice(authorityStart);
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
+  const atIdx = authority.lastIndexOf("@");
+  const hostList = atIdx === -1 ? authority : authority.slice(atIdx + 1);
+  if (!hostList.includes(",")) return null;
+  return { hostList, start: authorityStart + (atIdx === -1 ? 0 : atIdx + 1) };
+}
+
 export function parseConnectionUri(raw: string): ParsedUri | null {
   const s = raw.trim();
   if (!s) return null;
+
+  let multiHost: string | null = null;
+  let parseable = s;
+  const found = extractMongoHostList(s);
+  if (found) {
+    multiHost = found.hostList;
+    const firstHost = multiHost.split(",")[0];
+    parseable = s.slice(0, found.start) + firstHost + s.slice(found.start + multiHost.length);
+  }
+
   let u: URL;
   try {
-    u = new URL(s);
+    u = new URL(parseable);
   } catch {
     return null;
   }
@@ -61,7 +86,7 @@ export function parseConnectionUri(raw: string): ParsedUri | null {
   const options = extra.toString() || null;
   return {
     engine,
-    host: u.hostname || "localhost",
+    host: multiHost ?? (u.hostname || "localhost"),
     port: u.port ? Number(u.port) : DEFAULT_PORTS[engine],
     database,
     user: decodeURIComponent(u.username || ""),

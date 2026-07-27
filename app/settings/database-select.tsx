@@ -40,7 +40,7 @@ export function DatabaseSelect({
   const [discovering, setDiscovering] = useState(false);
 
   const scan = async () => {
-    if (!host || !readUser) return;
+    if (!host) return;
     setDiscovering(true);
     try {
       const res = await fetch("/api/connections/databases", {

@@ -1,42 +1,91 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { planQuery } from "@/lib/ai";
+import { fail } from "@/lib/api";
+import { planQuery } from "@/app/api/ai";
+import type { AiQueryEvent } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
+import { AI_ROUTE_MAX_DURATION_S } from "@/config";
 
 const bodySchema = z.object({
   question: z.string().min(1),
   connections: z.array(z.string()).optional(),
-  history: z.array(z.object({ question: z.string(), sql: z.string() })).optional(),
+  autoDetectRelations: z.boolean().optional(),
 });
 
-export const maxDuration = 60;
+export const maxDuration = AI_ROUTE_MAX_DURATION_S;
+
+// Planning + execution as one async-generator pipeline, yielding SSE events
+// (AiQueryEvent, shared verbatim with the client — see lib/types/ai.ts) as
+// they happen: which tables the AI is reading, the SQL it lands on, then the
+// result. `yield*` on planQuery both forwards its progress events and
+// captures its return value (the finished plan) in one step.
+async function* runQuery(
+  body: z.infer<typeof bodySchema>,
+  userEmail: string,
+  signal: AbortSignal,
+): AsyncGenerator<AiQueryEvent> {
+  const plan = yield* planQuery(body.question, body.connections, body.autoDetectRelations, signal);
+  yield { type: "phase", phase: "executing" };
+  try {
+    await requireAllReadable(plan.connections);
+    const result = await runGuardedQuery(
+      { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect },
+      userEmail,
+      signal,
+    );
+    yield { type: "result", result };
+  } catch (e) {
+    yield { type: "error", message: e instanceof AuthError ? e.message : e instanceof Error ? e.message : String(e) };
+  }
+}
 
 export async function POST(req: Request) {
-  let plan;
   let user;
+  let body;
   try {
     user = await requireUser();
-    const body = bodySchema.parse(await req.json());
-    plan = await planQuery(body.question, body.connections, body.history);
+    body = bodySchema.parse(await req.json());
   } catch (e) {
     if (e instanceof z.ZodError) {
       return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
     }
     return fail(e);
   }
-  // Execution failures still return the plan (200) so the UI can show the SQL
-  // and let the user edit/re-run — transparency over opacity.
-  try {
-    // the model may name any connection; enforce the actor can read each one
-    await requireAllReadable(plan.connections);
-    const result = await runGuardedQuery(
-      { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect },
-      user.email,
-    );
-    return ok({ plan, result });
-  } catch (e) {
-    if (e instanceof AuthError) return ok({ plan, error: e.message });
-    return ok({ plan, error: e instanceof Error ? e.message : String(e) });
-  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      // A client-initiated Stop closes the connection, which is exactly what
+      // trips req.signal — by the time these fire the stream's consumer is
+      // already gone, so enqueue/close on it are expected to fail; swallow
+      // that instead of surfacing an unhandled rejection for a Stop click.
+      const send = (e: AiQueryEvent) => {
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
+        } catch {
+          /* client already gone */
+        }
+      };
+      try {
+        for await (const event of runQuery(body, user.email, req.signal)) send(event);
+      } catch (e) {
+        send({ type: "error", message: e instanceof Error ? e.message : String(e) });
+      } finally {
+        send({ type: "done" });
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    },
+  });
 }
