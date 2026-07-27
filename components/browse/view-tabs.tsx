@@ -43,6 +43,7 @@ export function ViewTabs({
   viewType,
   onSelectBuiltIn,
   currentConfig,
+  activeViewId,
   onApplySavedView,
 }: {
   connectionId: string;
@@ -55,14 +56,15 @@ export function ViewTabs({
   viewType: ViewType;
   onSelectBuiltIn: (v: ViewType) => void;
   currentConfig: SavedViewConfig;
-  onApplySavedView: (config: SavedViewConfig) => void;
+  // Which saved view (if any) is the active tab — a saved view is a whole
+  // scene (viewType + filters + sort + ...), so the parent tracks it
+  // separately from `viewType` (a direct built-in-tab click changes that on
+  // its own without counting as "still viewing" the saved view) and reflects
+  // it in the URL (?view=) so reloading/sharing preserves it.
+  activeViewId: string | null;
+  onApplySavedView: (view: SavedView) => void;
 }) {
   const qc = useQueryClient();
-  // Which saved view (if any) is the active tab — a saved view is a whole
-  // scene (viewType + filters + sort + ...), so it's tracked separately from
-  // `viewType`, which a direct built-in-tab click can change on its own
-  // without that counting as "still viewing" the saved view.
-  const [activeViewId, setActiveViewId] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
 
@@ -84,7 +86,7 @@ export function ViewTabs({
     },
     onSuccess: (created) => {
       useSavedViews.invalidate(qc, connectionId, schema, table);
-      setActiveViewId(created.id);
+      onApplySavedView(created);
       setSaveOpen(false);
       setNewViewName("");
     },
@@ -95,17 +97,11 @@ export function ViewTabs({
     if (name) save.mutate(name);
   }
 
-  function selectSavedView(v: SavedView) {
-    onApplySavedView(v.config);
-    setActiveViewId(v.id);
-  }
-
   function selectItem(item: SwitchItem) {
     if (item.kind === "builtin") {
       onSelectBuiltIn(item.viewType);
-      setActiveViewId(null);
     } else {
-      selectSavedView(item.view);
+      onApplySavedView(item.view);
     }
   }
 
@@ -129,10 +125,9 @@ export function ViewTabs({
         const value = v as string;
         if (value.startsWith("view:")) {
           const savedView = visibleCustom.find((x) => x.id === value.slice("view:".length));
-          if (savedView) selectSavedView(savedView);
+          if (savedView) onApplySavedView(savedView);
         } else {
           onSelectBuiltIn(value as ViewType);
-          setActiveViewId(null);
         }
       }}
     >

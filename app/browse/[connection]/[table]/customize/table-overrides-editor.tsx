@@ -5,7 +5,7 @@
 // widget, order, hidden/readonly/redacted, enum options + per-value
 // labels). Saved under `saveSchema`, which the page resolves from its
 // source-scope tabs (a concrete schema, or a glob pattern for multi-tenant).
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { resolveColumnOverrides, resolveTableOverride } from "@/lib/introspect/overrides";
 import { selectOptions } from "@/lib/introspect/heuristics";
@@ -86,14 +86,16 @@ function OptionsEditor({
         </Button>
       )}
       {options.length > 0 && (
-        <div className="space-y-1.5">
+        // One shared grid (not a grid per row) so the first column sizes to
+        // the widest option value across every row and stays aligned,
+        // instead of each row negotiating its own independent column widths.
+        <div className="grid grid-cols-[max-content_1fr_auto] items-center gap-x-2 gap-y-1.5">
           {options.map((o) => (
-            <div key={o} className="flex items-center gap-2">
-              <span className="code text-[12px] w-28 truncate" title={o}>
+            <Fragment key={o}>
+              <span className="code text-[12px] truncate max-w-52" title={o}>
                 {o}
               </span>
               <Input
-                className="flex-1"
                 placeholder="label"
                 value={optionLabels[o] ?? ""}
                 onChange={(e) => {
@@ -119,7 +121,7 @@ function OptionsEditor({
                   ✕
                 </Button>
               )}
-            </div>
+            </Fragment>
           ))}
         </div>
       )}
@@ -538,7 +540,18 @@ export function TableOverridesEditor({
       </TabsContent>
 
       <Dialog open={!!dialogCol} onOpenChange={(o) => !o && setOptionsDialogFor(null)}>
-        <DialogContent>
+        <DialogContent
+          showCloseButton
+          className="top-[5vh] translate-y-0 resize overflow-auto"
+          style={{
+            width: "min(90vw, 32rem)",
+            height: "min(70vh, 28rem)",
+            minWidth: 320,
+            minHeight: 220,
+            maxWidth: "95vw",
+            maxHeight: "90vh",
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{dialogCol?.name} — options &amp; labels</DialogTitle>
           </DialogHeader>
@@ -575,6 +588,11 @@ export function TableOverridesEditor({
               }
             />
           )}
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setOptionsDialogFor(null)}>
+              Done
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </>
