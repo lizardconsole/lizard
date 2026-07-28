@@ -48,7 +48,15 @@ export function BooleanValue({
         className={className ?? "tag"}
         style={{ color: truthy ? "var(--success)" : "var(--muted-foreground)", fontSize: 11 }}
       >
-        {truthy ? "✓ true" : "✗ false"}
+        {truthy ? (
+          <>
+            <Check className="size-3.5" /> true
+          </>
+        ) : (
+          <>
+            <X className="size-3.5" /> false
+          </>
+        )}
       </span>
     );
   }

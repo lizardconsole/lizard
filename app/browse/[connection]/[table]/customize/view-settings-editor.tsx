@@ -1,17 +1,10 @@
 "use client";
 
-// View settings: which built-in view types (Table/Gallery/Kanban/Calendar/
-// Tree) this table's switcher offers, how many views (built-in + saved) show
-// inline before overflowing to the dropdown, and management (hide/unhide,
-// delete) of saved views. Reached via the "Settings" item in the view
-// switcher's caret dropdown (components/browse/view-tabs.tsx).
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SavedView, SavedViewConfig } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
-import { useTableMeta } from "@/components/browse/useTableMeta";
-import { useSchemaParam, tableHref } from "@/components/browse/use-schema-param";
+import type { TableMeta } from "@/components/browse/useTableMeta";
 import { VIEW_LABELS, VIEW_ICONS, candidateViews, type ViewType } from "@/components/browse/view-types";
 import {
   useSavedViews,
@@ -21,7 +14,6 @@ import {
   maxInlineViews,
   DEFAULT_MAX_INLINE_VIEWS,
 } from "@/components/browse/use-saved-views";
-import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,18 +35,15 @@ import {
 // the baseline view, always shown), so it's excluded here on purpose.
 const TOGGLEABLE_VIEW_TYPES: Exclude<ViewType, "table">[] = ["gallery", "kanban", "calendar", "tree"];
 
-export default function TableViewsPage() {
-  const params = useParams<{ connection: string; table: string }>();
-  const schema = useSchemaParam();
-  const { meta, isLoading: metaLoading } = useTableMeta(params.connection, schema, params.table);
+export function ViewSettingsEditor({ meta }: { meta: TableMeta }) {
   const { user, isAdmin } = useAuth();
   const qc = useQueryClient();
 
-  const { data: rawViews, isLoading } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
+  const { data: rawViews, isLoading } = useSavedViews(meta.connectionId, meta.resolvedSchema, meta.table.name);
   const allViews = rawViews ?? [];
   const savedViews = customSavedViews(allViews);
 
-  const invalidate = () => useSavedViews.invalidate(qc, meta?.connectionId, meta?.resolvedSchema, params.table);
+  const invalidate = () => useSavedViews.invalidate(qc, meta.connectionId, meta.resolvedSchema, meta.table.name);
 
   // Upserts, not updates: an untouched built-in view (or the settings row)
   // has no saved_views row at all yet — see use-saved-views.ts's doc comment.
@@ -71,9 +60,9 @@ export default function TableViewsPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            connectionId: meta!.connectionId,
-            schema: meta!.resolvedSchema,
-            table: params.table,
+            connectionId: meta.connectionId,
+            schema: meta.resolvedSchema,
+            table: meta.table.name,
             name,
             shared: true,
             config: { builtIn: true, ...config },
@@ -109,32 +98,10 @@ export default function TableViewsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsRow?.config.maxInlineViews]);
 
-  const backHref = tableHref({ connection: params.connection, schema: meta?.schema ?? schema, table: params.table });
-
-  if (metaLoading || !meta) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-7 w-64" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
-  }
-
   const applicableViews = new Set(candidateViews(meta));
 
   return (
-    <div className="container mx-auto">
-      <Breadcrumbs
-        className="mb-4"
-        items={[
-          { label: "Home", link: "/" },
-          { label: params.connection, link: `/browse/${params.connection}` },
-          { label: meta.label, link: backHref },
-          { label: "View settings" },
-        ]}
-      />
-      <h1 className="text-lg font-semibold mb-5">View settings</h1>
-
+    <div>
       <div className="grid grid-cols-3 gap-3 mb-6 items-start">
         <Card className="p-4 gap-0 col-span-2">
           <label className="label">Built-in views</label>

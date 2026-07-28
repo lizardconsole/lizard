@@ -1,27 +1,31 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { Pin } from "lucide-react";
+import { Pin, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { Dashboard } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-
-const UNDO_DELAY_MS = 5000;
-// Keyed by dashboard id. Deliberately module-level, not component state: a
-// setTimeout survives unmount, but if the id→timeout mapping lived in
-// useState/useRef, navigating away from this page before the undo window
-// closes would lose the ability to know the delete is still pending.
-const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>();
 
 export default function DashboardsPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const { data, isLoading } = useDashboards();
+  const [removing, setRemoving] = useState<Dashboard | null>(null);
 
   // Creating lands straight on the new dashboard in edit mode (rename, add
   // panels there) instead of leaving an empty card in this list.
@@ -55,32 +59,13 @@ export default function DashboardsPage() {
     useDashboards.invalidate(qc);
   };
 
-  const deleteWithUndo = (d: Dashboard, index: number) => {
-    qc.setQueryData<Dashboard[]>(useDashboards.key, (old) => old?.filter((x) => x.id !== d.id));
-    const timeout = setTimeout(async () => {
-      pendingDeletes.delete(d.id);
-      await fetch(`/api/dashboards/${d.id}`, { method: "DELETE" });
-    }, UNDO_DELAY_MS);
-    pendingDeletes.set(d.id, timeout);
-    toast(`Deleted "${d.name}"`, {
-      duration: UNDO_DELAY_MS,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          const pending = pendingDeletes.get(d.id);
-          if (pending) clearTimeout(pending);
-          pendingDeletes.delete(d.id);
-          // Never actually left the server — restore from cache, no refetch.
-          qc.setQueryData<Dashboard[]>(useDashboards.key, (old) => {
-            if (old?.some((x) => x.id === d.id)) return old;
-            const next = [...(old ?? [])];
-            next.splice(index, 0, d);
-            return next;
-          });
-        },
-      },
-    });
-  };
+  const deleteDashboard = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/dashboards/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete dashboard");
+    },
+    onSuccess: () => useDashboards.invalidate(qc),
+  });
 
   return (
     <div className="container mx-auto">
@@ -93,7 +78,14 @@ export default function DashboardsPage() {
           </p>
         </div>
         <Button onClick={() => create.mutate()} disabled={create.isPending}>
-          {create.isPending ? "Creating…" : "＋ New dashboard"}
+          {create.isPending ? (
+            "Creating…"
+          ) : (
+            <>
+              <Plus className="size-3.5" />
+              New dashboard
+            </>
+          )}
         </Button>
       </div>
 
@@ -105,12 +97,22 @@ export default function DashboardsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {data?.map((d, i) => (
-            <Link
+          {data?.map((d) => (
+            // The action buttons must not be descendants of the Link: some
+            // navigation tooling (this app's top-loading-bar included) detects
+            // an in-flight navigation by walking a clicked element's ancestors
+            // for an <a> tag, not by whether the click actually navigated —
+            // preventDefault/stopPropagation on a nested button doesn't stop
+            // that, and it starts a progress bar that never finishes since no
+            // navigation follows. Structuring the Link as an absolutely
+            // positioned sibling overlay (not a wrapper) keeps full native
+            // anchor behavior — cmd/ctrl/middle-click to open in a new tab —
+            // for the card itself, while the buttons sit outside it entirely.
+            <div
               key={d.id}
-              href={`/dashboards/${d.id}`}
-              className="panel px-5 py-4 flex items-center justify-between cursor-pointer transition-shadow hover:ring-2 hover:ring-[var(--primary)]"
+              className="relative panel px-5 py-4 flex items-center justify-between transition-shadow hover:ring-2 hover:ring-[var(--primary)]"
             >
+              <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
               <div className="min-w-0">
                 <div className="font-semibold text-[14px] truncate">{d.name}</div>
                 <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
@@ -118,18 +120,13 @@ export default function DashboardsPage() {
                   {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="relative z-10 flex items-center gap-1 shrink-0">
                 <Button
                   variant="secondary"
                   size="sm"
                   aria-label={d.pinned ? `Unpin "${d.name}" from sidebar` : `Pin "${d.name}" to sidebar`}
                   title={d.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-                  onClick={(e) => {
-                    // inside the card link — pin must not also navigate
-                    e.preventDefault();
-                    e.stopPropagation();
-                    togglePin(d);
-                  }}
+                  onClick={() => togglePin(d)}
                 >
                   <Pin className={d.pinned ? "size-3.5 fill-current" : "size-3.5"} />
                 </Button>
@@ -137,17 +134,12 @@ export default function DashboardsPage() {
                   variant="destructive"
                   size="sm"
                   aria-label={`Delete dashboard "${d.name}"`}
-                  onClick={(e) => {
-                    // inside the card link — delete must not also navigate
-                    e.preventDefault();
-                    e.stopPropagation();
-                    deleteWithUndo(d, i);
-                  }}
+                  onClick={() => setRemoving(d)}
                 >
-                  ✕
+                  <X className="size-3.5" />
                 </Button>
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       )}
@@ -156,6 +148,30 @@ export default function DashboardsPage() {
           No dashboards yet. Create one here, or hit “Visualize” on any query result.
         </div>
       )}
+
+      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete &ldquo;{removing?.name}&rdquo;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the dashboard and all {removing?.panels.length ?? 0} of its panels. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleteDashboard.isPending}
+              onClick={() => {
+                if (removing) deleteDashboard.mutate(removing.id);
+                setRemoving(null);
+              }}
+            >
+              {deleteDashboard.isPending ? "Deleting…" : "Delete dashboard"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

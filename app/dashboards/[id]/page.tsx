@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import Link from "next/link";
-import { Settings2, GripVertical, Pin, Download, Edit } from "lucide-react";
+import { Settings2, GripVertical, Pin, Download, Edit, MoreVertical, Pencil, Plus } from "lucide-react";
 import type { ChartSpec, Dashboard, DashboardVariable, Panel, QueryResult, SqlDialect } from "@/lib/types";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
@@ -176,10 +176,12 @@ function PanelCard({
         {editable && (
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="secondary" size="sm" aria-label="Panel options" />}>
-              ⋮
+              <MoreVertical className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onClick={onEdit}>✎ Edit panel</DropdownMenuItem>
+              <DropdownMenuItem onClick={onEdit}>
+                <Pencil className="size-3.5" /> Edit panel
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={onDuplicate}>⧉ Duplicate</DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>⧉ Copy to dashboard</DropdownMenuSubTrigger>
@@ -942,7 +944,7 @@ export default function DashboardPage() {
           </Button>
           {editMode && (
             <Button variant="secondary" onClick={() => setAdding(true)}>
-              ＋ Add panel
+              <Plus className="size-3.5" /> Add panel
             </Button>
           )}
           <Button variant={editMode ? "default" : "secondary"} onClick={() => setEditMode(!editMode)}>

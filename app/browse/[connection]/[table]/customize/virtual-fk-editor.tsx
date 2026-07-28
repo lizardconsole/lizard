@@ -5,6 +5,7 @@
 // asks for the target and the join. Composite keys and constant filters are
 // always available.
 import { useState, useMemo } from "react";
+import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
 import { effectiveKey } from "@/lib/introspect/heuristics";
@@ -317,7 +318,7 @@ export function VirtualFkEditor({
                   disabled={pairs.length === 1}
                   onClick={() => setPairs((s) => s.filter((_, idx) => idx !== i))}
                 >
-                  ✕
+                  <X />
                 </Button>
               </div>
             ))}
@@ -403,7 +404,7 @@ export function VirtualFkEditor({
                     className="shrink-0"
                     onClick={() => setConstants((s) => s.filter((_, idx) => idx !== i))}
                   >
-                    ✕
+                    <X />
                   </Button>
                 </div>
               );

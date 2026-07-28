@@ -2,7 +2,8 @@
 
 // Kanban board: dropping a card issues an UPDATE of the group column, backed
 // by the grouped fetch (use-grouped-rows.ts) rather than the table's flat page.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { undoableAction } from "@/lib/undoable-action";
 import {
   DndContext,
   DragOverlay,
@@ -90,6 +91,33 @@ export function KanbanView({
   const nullable = cm?.col.nullable ?? true;
   const canWrite = !meta.isView && effectiveKey(meta.table).length > 0;
 
+  // A card mid-undo-window: shown in its new column locally while the real
+  // PATCH is still deferred (see move() below). Keyed by the row's pk so it
+  // survives the row object itself changing identity across refetches.
+  const [pendingMoves, setPendingMoves] = useState<Record<string, unknown>>({});
+  const pkKey = (row: Row) => JSON.stringify(rowPk(meta, row));
+
+  // Once a refetch brings back a row whose real value matches a pending
+  // override, the override has served its purpose (the move committed) and
+  // can be dropped — otherwise it would linger forever, keyed against a pk
+  // that may no longer even resolve to the same object identity.
+  useEffect(() => {
+    setPendingMoves((s) => {
+      if (Object.keys(s).length === 0) return s;
+      let changed = false;
+      const next = { ...s };
+      for (const row of rows) {
+        const key = pkKey(row);
+        if (key in next && (row[groupBy] ?? null) === next[key]) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : s;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, groupBy]);
+
   // column order: explicit options (enum / check-IN), else booleans, else the
   // distinct values present in the loaded rows.
   const NULL_KEY = "∅";
@@ -125,7 +153,8 @@ export function KanbanView({
     return String(v);
   };
   const groupOf = (row: Row) => {
-    const v = row[groupBy];
+    const key = pkKey(row);
+    const v = key in pendingMoves ? pendingMoves[key] : row[groupBy];
     if (v == null) return NULL_KEY;
     if (isBool) return normalizeBool(v);
     return String(v);
@@ -144,16 +173,42 @@ export function KanbanView({
     return groupCounts[key];
   };
 
-  async function move(row: Row, toKey: string) {
+  function move(row: Row, toKey: string) {
     if (!canWrite) return;
-    const value = toKey === NULL_KEY ? null : toKey;
     if (groupOf(row) === toKey) return;
-    await fetch(dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }), {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pk: rowPk(meta, row), data: { [groupBy]: value } }),
+    const value = toKey === NULL_KEY ? null : toKey;
+    const key = pkKey(row);
+
+    undoableAction({
+      id: `kanban-move:${meta.connection}:${meta.schema ?? ""}:${meta.table.name}:${key}`,
+      message: `Moved to ${labelFor(toKey)}`,
+      apply: () => setPendingMoves((s) => ({ ...s, [key]: value })),
+      revert: () =>
+        setPendingMoves((s) => {
+          if (!(key in s)) return s;
+          const { [key]: _removed, ...rest } = s;
+          return rest;
+        }),
+      commit: async () => {
+        const res = await fetch(
+          dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pk: rowPk(meta, row),
+              data: { [groupBy]: value },
+              expectedUpdatedAt: meta.updatedAtColumn ? row[meta.updatedAtColumn] : undefined,
+            }),
+          },
+        );
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error ?? "Failed to move card");
+        }
+        onChanged();
+      },
     });
-    onChanged();
   }
 
   const [activeIdx, setActiveIdx] = useState<number | null>(null);

@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import type { ChartSpec, QueryRequest, QueryResult } from "@/lib/types";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { ChartRenderer } from "./chart-renderer";
@@ -28,7 +29,14 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
   const { data: dashboards } = useDashboards({ enabled: open });
   const dashboardOptions = useMemo(
     () => [
-      { value: "new", label: "＋ New dashboard…" },
+      {
+        value: "new",
+        label: (
+          <span className="flex items-center gap-1">
+            <Plus className="size-3.5" /> New dashboard…
+          </span>
+        ),
+      },
       ...(dashboards?.map((d) => ({ value: d.id, label: d.name })) ?? []),
     ],
     [dashboards],

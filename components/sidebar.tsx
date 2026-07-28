@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   ChevronRight,
@@ -12,6 +12,8 @@ import {
   Download,
   Info,
   MoreHorizontal,
+  Pencil,
+  Plus,
   Search,
   Settings as SettingsIcon,
   Settings2,
@@ -20,7 +22,8 @@ import {
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { useAuth } from "@/components/auth-context";
-import { tableHref, customizeHref, infoHref, viewsHref } from "@/components/browse/use-schema-param";
+import { savedQueryHref } from "@/app/explore/ai/ai-tab";
+import { tableHref, customizeHref, infoHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -60,6 +63,7 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
+import type { SavedQuery } from "@/lib/types";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: "▦" },
@@ -68,8 +72,8 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
-// Pinned dashboards shown under the Dashboards nav item — capped so pins
-// can't crowd out the schema/table browser below.
+// Pinned dashboards/saved-queries shown under their nav item — capped so
+// pins can't crowd out the schema/table browser below.
 const MAX_PINNED = 5;
 
 function loadedSchemasKey(conn: string) {
@@ -105,6 +109,7 @@ const CUSTOMIZE_TABS = [
   ["grid", "Grid"],
   ["columns", "Columns"],
   ["relationships", "Relationships"],
+  ["views", "Views"],
 ] as const;
 
 // Everything reachable for one table. Navigation + export only: the row-level
@@ -172,10 +177,6 @@ function TableMenu({
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-
-        <DropdownMenuItem render={<Link href={viewsHref(target)} />}>
-          <SettingsIcon className="size-3.5" /> Saved views
-        </DropdownMenuItem>
       </DropdownMenuGroup>
 
       <DropdownMenuSeparator />
@@ -365,8 +366,16 @@ export function Sidebar() {
   // toggles invalidate it there, so the pinned list here stays fresh.
   const { data: dashboards } = useDashboards();
   const pinnedDashboards = useMemo(() => dashboards?.filter((d) => d.pinned) ?? [], [dashboards]);
+  // Same ["saved-queries"] cache as /queries and Explore's History drawer —
+  // pin/unpin toggles there invalidate it, so the pinned list here stays fresh.
+  const { data: savedQueries } = useQuery<SavedQuery[]>({
+    queryKey: ["saved-queries"],
+    queryFn: async () => (await fetch("/api/saved-queries")).json(),
+  });
+  const pinnedQueries = useMemo(() => savedQueries?.filter((q) => q.pinned) ?? [], [savedQueries]);
   // In-memory is enough: the sidebar never unmounts across navigation.
   const [pinsOpen, setPinsOpen] = useState(true);
+  const [queryPinsOpen, setQueryPinsOpen] = useState(true);
 
   const connections = useMemo(() => data?.connections ?? [], [data]);
   const [selected, setSelected] = useState<string>("");
@@ -477,6 +486,34 @@ export function Sidebar() {
                   ⌘E
                 </span>
               </SidebarMenuButton>
+              {pinnedQueries.length > 0 && (
+                <SidebarMenuAction
+                  aria-label={queryPinsOpen ? "Collapse pinned queries" : "Expand pinned queries"}
+                  onClick={() => setQueryPinsOpen((o) => !o)}
+                >
+                  <ChevronRight className={`transition-transform ${queryPinsOpen ? "rotate-90" : ""}`} />
+                </SidebarMenuAction>
+              )}
+              {queryPinsOpen && pinnedQueries.length > 0 && (
+                <SidebarMenuSub>
+                  {pinnedQueries.slice(0, MAX_PINNED).map((q) => (
+                    <SidebarMenuSubItem key={q.id}>
+                      <SidebarMenuSubButton size="sm" render={<Link href={savedQueryHref(q)} />}>
+                        <span>{q.name}</span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                  {pinnedQueries.length > MAX_PINNED && (
+                    <SidebarMenuSubItem>
+                      <SidebarMenuSubButton size="sm" render={<Link href="/explore/saved" />}>
+                        <span style={{ color: "var(--muted-foreground-faint)" }}>
+                          +{pinnedQueries.length - MAX_PINNED} more
+                        </span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  )}
+                </SidebarMenuSub>
+              )}
             </SidebarMenuItem>
             {NAV.map((item) => {
               const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -579,7 +616,7 @@ export function Sidebar() {
                   title="Load another schema"
                   onClick={() => setAddingSchema((s) => !s)}
                 >
-                  ＋
+                  <Plus className="size-3.5" />
                 </Button>
               )}
             </div>
@@ -651,7 +688,7 @@ export function Sidebar() {
                               setSchemaSearch("");
                             }}
                           >
-                            ＋ {s}
+                            <Plus className="size-3.5" /> {s}
                           </Button>
                         ))}
                         {matches.length > 50 && (
@@ -772,7 +809,7 @@ export function Sidebar() {
             nativeButton={false}
             render={<Link href="/profile" />}
           >
-            ✎
+            <Pencil className="size-3.5" />
           </Button>
           <Button
             variant="secondary"

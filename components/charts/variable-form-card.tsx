@@ -8,6 +8,7 @@
 // it's a built-in feature on every dashboard (see app/dashboards/[id]/page.tsx),
 // not something managed here.
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import type { ChartSpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -77,7 +78,7 @@ function OptionsEditor({
         </div>
       ))}
       <Button variant="secondary" size="sm" onClick={addOption}>
-        ＋ Add option
+        <Plus className="size-3.5" /> Add option
       </Button>
     </div>
   );

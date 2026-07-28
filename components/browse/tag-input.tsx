@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { dataApiUrl } from "./data-api";
 import {
   Combobox,
@@ -88,7 +89,7 @@ export function TagInput({
           {(v: string) =>
             v.startsWith(CREATE_PREFIX) ? (
               <ComboboxItem key={v} value={v} className="text-primary font-medium">
-                ＋ Use "{v.slice(CREATE_PREFIX.length)}"
+                <Plus className="size-3.5" /> Use "{v.slice(CREATE_PREFIX.length)}"
               </ComboboxItem>
             ) : (
               <ComboboxItem key={v} value={v}>

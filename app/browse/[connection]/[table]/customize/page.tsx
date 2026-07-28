@@ -18,10 +18,11 @@ import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
 import { TableOverridesEditor } from "./table-overrides-editor";
 import { VirtualFkEditor } from "./virtual-fk-editor";
+import { ViewSettingsEditor } from "./view-settings-editor";
 import { useSchemaParam, tableHref } from "@/components/browse/use-schema-param";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 
-type CustomizeTab = "settings" | "grid" | "columns" | "relationships";
+type CustomizeTab = "settings" | "grid" | "columns" | "relationships" | "views";
 
 export default function CustomizePage() {
   const params = useParams<{
@@ -143,6 +144,7 @@ export default function CustomizePage() {
           <TabsTrigger value="grid">Grid</TabsTrigger>
           <TabsTrigger value="columns">Columns</TabsTrigger>
           <TabsTrigger value="relationships">Relationships</TabsTrigger>
+          <TabsTrigger value="views">Views</TabsTrigger>
         </TabsList>
 
         <TableOverridesEditor
@@ -168,6 +170,10 @@ export default function CustomizePage() {
             defaultToSchema={scope === "pattern" ? SAME_SCHEMA : meta.resolvedSchema}
             onSaved={invalidate}
           />
+        </TabsContent>
+
+        <TabsContent value="views">
+          <ViewSettingsEditor meta={meta} />
         </TabsContent>
       </Tabs>
     </div>

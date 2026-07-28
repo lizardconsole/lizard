@@ -5,7 +5,15 @@
 import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
-import type { TableInfo, VirtualFk, TableOverride, ColumnInfo, CatalogResponse, SchemaDetail, DbEngine } from "@/lib/types";
+import type {
+  TableInfo,
+  VirtualFk,
+  TableOverride,
+  ColumnInfo,
+  CatalogResponse,
+  SchemaDetail,
+  DbEngine,
+} from "@/lib/types";
 import {
   findUpdatedAtColumn,
   guessWidget,
@@ -49,6 +57,8 @@ export interface ColumnMeta {
   // Hides from the grid/kanban/gallery cards only — record view/edit still
   // show it (see ColumnOverride.hiddenInGrid).
   hiddenInGrid: boolean;
+  // Explicit opt-in for kanban/gallery cards (see ColumnOverride.showOnCard).
+  showOnCard: boolean;
   readonly: boolean;
   redacted: boolean;
   help: string | null;
@@ -162,6 +172,7 @@ export function buildTableMeta(
       widget,
       hidden: o?.hidden ?? false,
       hiddenInGrid: o?.hiddenInGrid ?? false,
+      showOnCard: o?.showOnCard ?? false,
       readonly: o?.readonly ?? guessReadonly(table, col),
       redacted: o?.redacted ?? guessRedacted(col),
       help: o?.help ?? col.comment,

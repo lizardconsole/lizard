@@ -27,7 +27,7 @@ interface QuickLink {
 }
 
 const QUICK_LINKS: QuickLink[] = [
-  { href: "/explore?tab=ai", icon: Sparkles, label: "Ask AI", desc: "Query in plain English" },
+  { href: "/explore/ai", icon: Sparkles, label: "Ask AI", desc: "Query in plain English" },
   {
     href: "/dashboards",
     icon: LayoutDashboard,
@@ -53,7 +53,7 @@ export default function HomePage() {
   const aiEnabled = useAiEnabled();
   const { data: catalog, isLoading } = useCatalog();
   const connections = catalog?.connections ?? [];
-  const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore?tab=ai");
+  const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore/ai");
 
   return (
     <div className="container mx-auto">

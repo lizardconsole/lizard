@@ -6,6 +6,7 @@
 // the one that mutates: dropping a card issues an UPDATE of the group column.
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { TableMeta } from "./useTableMeta";
 import { formatCell } from "./useTableMeta";
 import { dataApiUrl } from "./data-api";
@@ -51,11 +52,15 @@ function imageUrl(row: Row, meta: TableMeta): string | null {
   return null;
 }
 
-// A few key/value lines for a card face (skips the display column + hidden).
+// A few key/value lines for a card face. Explicit showOnCard picks (customize
+// page) win outright, in their existing column order; otherwise falls back to
+// the first 4 non-hidden columns, skipping the display column + hidden ones.
 export function CardFields({ meta, row }: { meta: TableMeta; row: Row }) {
-  const cols = meta.columns
-    .filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn)
-    .slice(0, 4);
+  const chosen = meta.columns.filter((c) => c.showOnCard && !c.hidden);
+  const cols =
+    chosen.length > 0
+      ? chosen
+      : meta.columns.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
   return (
     <div className="space-y-0.5 mt-1">
       {cols.map((cm) => {
@@ -392,11 +397,11 @@ function TreeNode({
     <div>
       <div className="flex items-center gap-1 rounded px-1 py-1 hoverable" style={{ paddingLeft: 4 + depth * 16 }}>
         <button
-          className="w-4 text-center shrink-0"
+          className="w-4 flex items-center justify-center shrink-0"
           style={{ color: "var(--muted-foreground-faint)", visibility: kids.length ? "visible" : "hidden" }}
           onClick={() => setOpen((o) => !o)}
         >
-          {open ? "▾" : "▸"}
+          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
         <button className="flex-1 min-w-0 truncate text-left" onClick={() => onOpen(row)}>
           {displayValue(meta, row)}

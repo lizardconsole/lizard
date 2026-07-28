@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tableHref } from "@/components/browse/use-schema-param";
-import { Search, X } from "lucide-react";
+import { MoreHorizontal, Search, X } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
 function TableCard({ connection, schema, table }: { connection: string; schema?: string; table: TableInfo }) {
@@ -42,7 +42,9 @@ function TableCard({ connection, schema, table }: { connection: string; schema?:
       </Link>
       <div className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>⋯</DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
+            <MoreHorizontal />
+          </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem render={<Link href={href} />}>Open table</DropdownMenuItem>
             <DropdownMenuItem render={<a href={href} target="_blank" rel="noreferrer" />}>

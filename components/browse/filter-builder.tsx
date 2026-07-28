@@ -16,7 +16,7 @@ import { ToggleInput } from "@/components/ui/toggle-input";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { Filter } from "lucide-react";
+import { Filter, Maximize2, X } from "lucide-react";
 
 type Kind = "text" | "number" | "date" | "boolean" | "enum" | "reference" | "array" | "jsonb";
 
@@ -248,7 +248,7 @@ function ConditionRow({
               onChange={(ids) => onChange({ ...cond, values: ids })}
             />
             <Button variant="secondary" size="sm" type="button" title="Browse" onClick={() => setBrowsing(true)}>
-              ⤢
+              <Maximize2 />
             </Button>
           </div>
         );
@@ -333,7 +333,7 @@ function ConditionRow({
           />
           {cond.value && (
             <Button variant="ghost" title="Clear" onClick={() => onChange({ ...cond, value: "" })}>
-              ✕
+              <X />
             </Button>
           )}
           <Button
@@ -344,7 +344,7 @@ function ConditionRow({
             title="Browse"
             onClick={() => setBrowsing(true)}
           >
-            ⤢
+            <Maximize2 />
           </Button>
         </div>
       );
@@ -432,7 +432,7 @@ function ConditionRow({
         onClick={onRemove}
         title="Remove condition"
       >
-        ✕
+        <X />
       </Button>
     </div>
   );

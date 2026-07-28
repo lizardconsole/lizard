@@ -74,6 +74,10 @@ export interface ColumnOverride {
   // widgets (html/markdown/longtext) that clutter a grid row but are still
   // worth reading/editing on the record itself.
   hiddenInGrid: boolean;
+  // Explicit opt-in for kanban/gallery cards (customize page) — when no
+  // column in a table has this set, CardFields falls back to the first 4
+  // non-hidden columns instead.
+  showOnCard: boolean;
   readonly: boolean;
   redacted: boolean;
   sortOrder: number | null;

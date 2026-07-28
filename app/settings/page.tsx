@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const initialTab = useSearchParams().get("tab") ?? "connections";
 
   return (
-    <div className="container">
+    <div className="container mx-auto">
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Settings" }]} />
       <h1 className="text-xl font-semibold mb-6">Settings</h1>
 

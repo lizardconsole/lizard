@@ -110,7 +110,13 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
       }
     : { width, height, minWidth, minHeight };
   const style: Record<string, string> = {};
-  const classes: string[] = ["max-w-[95vw] max-h-[95vh] overflow-y-auto scrollbar-thin"];
+  // BaseDialogContent's own default className carries a hardcoded
+  // `sm:max-w-sm` (its plain, non-custom-box cap) that a custom box must
+  // override too, not just the unprefixed max-w below — otherwise it wins at
+  // the sm breakpoint and up (later in Tailwind's generated stylesheet than
+  // an unprefixed utility), silently capping width to 24rem while height,
+  // with no competing `sm:max-h-*` rule, resizes freely.
+  const classes: string[] = ["max-w-[95vw] sm:max-w-[95vw] max-h-[95vh] overflow-y-auto scrollbar-thin"];
   if (box.width !== undefined) {
     style[BOX_VARS.width] = toCssValue(box.width);
     classes.push(`w-[var(${BOX_VARS.width})]`);

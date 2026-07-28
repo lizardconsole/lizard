@@ -9,7 +9,8 @@
 // use-saved-views.ts's maxInlineViews, default DEFAULT_MAX_INLINE_VIEWS)
 // folds into a single caret-down dropdown: whatever overflowed, a divider,
 // "Add new view", and "Settings" (hide/unhide built-ins and saved views,
-// delete a saved view, set the inline count — views/page.tsx).
+// delete a saved view, set the inline count — customize/view-settings-editor.tsx,
+// the "Views" tab of the customize page).
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, ChevronDown, Settings } from "lucide-react";
@@ -26,7 +27,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { viewsHref } from "@/components/browse/use-schema-param";
+import { customizeHref } from "@/components/browse/use-schema-param";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
 import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
 
@@ -179,7 +180,9 @@ export function ViewTabs({
             <DropdownMenuItem onClick={() => setSaveOpen(true)}>
               <Plus className="size-3.5" /> Add new view
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href={viewsHref({ connection: connectionName, schema, table })} />}>
+            <DropdownMenuItem
+              render={<Link href={customizeHref({ connection: connectionName, schema, table, tab: "views" })} />}
+            >
               <Settings className="size-3.5" /> Settings
             </DropdownMenuItem>
           </DropdownMenuContent>

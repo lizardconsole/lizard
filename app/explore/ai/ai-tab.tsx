@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import type { AiQueryEvent, SavedQuery } from "@/lib/types";
 import { TurnView, type Turn } from "@/app/explore/ai/turn-view";
+import { SaveQueryDialog } from "@/app/explore/save-query-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -73,12 +75,13 @@ function applyEvent(t: Turn, event: AiQueryEvent): Turn {
 }
 
 interface AiTabProps {
-  // Set (with a fresh nonce) when a saved query is picked from Explore's
-  // shared History/Saved drawer — mirrors SearchTab/SqlTab's `restore` prop.
-  restoreSaved: (SavedQuery & { nonce: number }) | null;
+  // Route-driven saved-query replay (/explore/ai/[savedQueryId]) — fetching
+  // by id (rather than trusting anything passed through client state) is
+  // what makes this survive a reload/bookmark/back-navigation.
+  savedQueryId?: string;
 }
 
-export function AiTab({ restoreSaved }: AiTabProps) {
+export function AiTab({ savedQueryId }: AiTabProps) {
   const qc = useQueryClient();
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<string[]>([]);
@@ -213,28 +216,10 @@ export function AiTab({ restoreSaved }: AiTabProps) {
     }
   };
 
-  const saveQuery = async (t: Turn) => {
+  const [savingTurn, setSavingTurn] = useState<Turn | null>(null);
+  const saveQuery = (t: Turn) => {
     if (!t.plan) return;
-    const name = prompt("Name this query:", t.question.slice(0, 60));
-    if (!name) return;
-    const res = await fetch("/api/saved-queries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        nlPrompt: t.question,
-        target: t.plan.target,
-        connections: t.plan.connections,
-        sql: t.plan.sql,
-        dialect: t.plan.dialect,
-      }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      alert(`Couldn't save query: ${body.error ?? "Request failed"}`);
-      return;
-    }
-    qc.invalidateQueries({ queryKey: ["saved-queries"] });
+    setSavingTurn(t);
   };
 
   const runSaved = async (sq: SavedQuery) => {
@@ -260,13 +245,22 @@ export function AiTab({ restoreSaved }: AiTabProps) {
     });
   };
 
+  const { data: savedQuery } = useQuery<SavedQuery | null>({
+    queryKey: ["saved-query", savedQueryId],
+    queryFn: async () => {
+      const res = await fetch(`/api/saved-queries/${savedQueryId}`);
+      return res.ok ? res.json() : null;
+    },
+    enabled: !!savedQueryId,
+  });
+  const autoRanId = useRef<string | null>(null);
   useEffect(() => {
-    if (!restoreSaved) return;
-    runSaved(restoreSaved);
-    // nonce alone identifies a restore event — read once from the same
-    // object, not an independent reactive dep (matches SearchTab/SqlTab).
+    if (!savedQuery) return;
+    if (autoRanId.current === savedQuery.id) return;
+    autoRanId.current = savedQuery.id;
+    runSaved(savedQuery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restoreSaved?.nonce]);
+  }, [savedQuery]);
 
   return (
     <div className="space-y-3">
@@ -351,33 +345,75 @@ export function AiTab({ restoreSaved }: AiTabProps) {
       )}
 
       {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={saveQuery} onStop={stop} />}
+      <SaveQueryDialog
+        open={!!savingTurn}
+        onOpenChange={(open) => !open && setSavingTurn(null)}
+        defaultName={savingTurn?.question.slice(0, 60) ?? ""}
+        onSave={async ({ name, shared, tags }) => {
+          const plan = savingTurn!.plan!;
+          const res = await fetch("/api/saved-queries", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              nlPrompt: savingTurn!.question,
+              target: plan.target,
+              connections: plan.connections,
+              sql: plan.sql,
+              dialect: plan.dialect,
+              shared,
+              tags,
+            }),
+          });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body.error ?? "Couldn't save query");
+          }
+          qc.invalidateQueries({ queryKey: ["saved-queries"] });
+        }}
+      />
     </div>
   );
 }
 
 // Rendered inside Explore's shared History drawer (see app/explore/page.tsx)
 // as the "Saved queries" tab — kept separate from AiTab since it's reachable
-// from the drawer regardless of which Explore tab is active.
-export function SavedQueriesPanel({ onRun }: { onRun: (sq: SavedQuery) => void }) {
-  const qc = useQueryClient();
+// from the drawer regardless of which Explore tab is active. Shows pinned
+// favorites only (not the whole library): at real scale — hundreds of
+// connections, hundreds of saved queries — a flat list stuffed into this
+// narrow drawer stops being usable, so the full searchable/tag-filterable
+// library lives at /queries and this is just a shortcut to it.
+// A query saved from the AI tab (has an nlPrompt) replays there, showing the
+// original question/explanation; one saved from the SQL tab (no nlPrompt —
+// just SQL text) replays in the SQL tab instead, rather than forcing every
+// saved query through the AI tab's chat-style framing regardless of origin.
+export function savedQueryHref(sq: SavedQuery): string {
+  return sq.nlPrompt ? `/explore/ai/${sq.id}` : `/explore/sql/${sq.id}`;
+}
+
+export function SavedQueriesPanel() {
   const { data: saved } = useQuery<SavedQuery[]>({
     queryKey: ["saved-queries"],
     queryFn: async () => (await fetch("/api/saved-queries")).json(),
   });
+  const pinned = (saved ?? []).filter((sq) => sq.pinned);
 
   return (
     <>
-      {saved?.length === 0 && (
+      {pinned.length === 0 && (
         <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
-          Ask something on the Ask AI tab, then hit “Save query”.
+          {saved?.length
+            ? "Pin a saved query to see it here."
+            : "Ask something on the Ask AI tab, then hit “Save query”."}
         </p>
       )}
-      {saved?.map((sq) => (
+      {pinned.map((sq) => (
         <div key={sq.id} className="panel px-3 py-2 mb-2">
           <Button
             variant="ghost"
+            nativeButton={false}
+            render={<Link href={savedQueryHref(sq)} />}
             className="text-left text-[13px] font-medium w-full justify-start"
-            onClick={() => onRun(sq)}
           >
             {sq.name}
           </Button>
@@ -394,21 +430,12 @@ export function SavedQueriesPanel({ onRun }: { onRun: (sq: SavedQuery) => void }
             <span className="tag" style={{ fontSize: 10 }}>
               {sq.target}
             </span>
-            <span className="flex-1" />
-            <Button
-              variant="destructive"
-              size="sm"
-              style={{ padding: "0 6px", fontSize: 11 }}
-              onClick={async () => {
-                await fetch(`/api/saved-queries/${sq.id}`, { method: "DELETE" });
-                qc.invalidateQueries({ queryKey: ["saved-queries"] });
-              }}
-            >
-              ✕
-            </Button>
           </div>
         </div>
       ))}
+      <Link href="/explore/saved" className="block text-center text-[12.5px] py-2" style={{ color: "var(--primary)" }}>
+        View all saved queries →
+      </Link>
     </>
   );
 }

@@ -7,6 +7,7 @@
 // source-scope tabs (a concrete schema, or a glob pattern for multi-tenant).
 import { Fragment, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { Check, X } from "lucide-react";
 import { resolveColumnOverrides, resolveTableOverride } from "@/lib/introspect/overrides";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { Button } from "@/components/ui/button";
@@ -118,7 +119,7 @@ function OptionsEditor({
                     );
                   }}
                 >
-                  ✕
+                  <X />
                 </Button>
               )}
             </Fragment>
@@ -151,7 +152,15 @@ function SaveButton({ save, saved }: { save: { isPending: boolean; mutate: () =>
   return (
     <div className="flex items-center gap-3 mt-2">
       <Button disabled={save.isPending} onClick={() => save.mutate()}>
-        {save.isPending ? "Saving…" : saved ? "Saved ✓" : "Save customizations"}
+        {save.isPending ? (
+          "Saving…"
+        ) : saved ? (
+          <>
+            <Check className="size-3.5" /> Saved
+          </>
+        ) : (
+          "Save customizations"
+        )}
       </Button>
     </div>
   );
@@ -193,6 +202,7 @@ export function TableOverridesEditor({
       widget: findOv(cm.col.name)?.widget ?? "",
       hidden: findOv(cm.col.name)?.hidden ?? false,
       hiddenInGrid: findOv(cm.col.name)?.hiddenInGrid ?? false,
+      showOnCard: findOv(cm.col.name)?.showOnCard ?? false,
       readonly: findOv(cm.col.name)?.readonly ?? false,
       redacted: findOv(cm.col.name)?.redacted ?? cm.redacted,
       // fixed by the DB schema — value set can't be added to/removed here
@@ -275,6 +285,7 @@ export function TableOverridesEditor({
             widget: c.widget || null,
             hidden: c.hidden,
             hiddenInGrid: c.hiddenInGrid,
+            showOnCard: c.showOnCard,
             readonly: c.readonly,
             redacted: c.redacted,
             sortOrder: c.order,
@@ -374,7 +385,7 @@ export function TableOverridesEditor({
             </Chip>
             {defaultSort && (
               <Button variant="ghost" size="sm" onClick={() => setDefaultSort("")}>
-                ✕ Clear
+                <X className="size-3.5" /> Clear
               </Button>
             )}
           </div>
@@ -499,6 +510,19 @@ export function TableOverridesEditor({
                         }
                       />
                       hidden in grid
+                    </label>
+                    <label
+                      className="flex items-center gap-1"
+                      title="Shown as a field on this table's kanban/gallery cards. If no column has this set, cards fall back to the first 4 visible columns."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={c.showOnCard}
+                        onChange={(e) =>
+                          setCols((s) => s.map((x, j) => (j === i ? { ...x, showOnCard: e.target.checked } : x)))
+                        }
+                      />
+                      show on card
                     </label>
                     <label className="flex items-center gap-1">
                       <input

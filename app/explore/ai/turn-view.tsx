@@ -4,7 +4,7 @@
 // presentation — AiTab owns the turn's data and how it gets there (the SSE
 // stream, rerun, save).
 import { useMemo, useState } from "react";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, Star } from "lucide-react";
 import type { AiQueryPlan, ChartSpec, ChartType, QueryResult } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
@@ -150,7 +150,10 @@ export function TurnView({ turn, onRerun, onSave, onStop }: TurnViewProps) {
         </>
       )}
       {turn.running && turn.plan && !turn.result && !turn.error && (
-        <div className="flex items-center gap-2 py-6 justify-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <div
+          className="flex items-center gap-2 py-6 justify-center text-[13px]"
+          style={{ color: "var(--muted-foreground)" }}
+        >
           <Loader2 className="size-4 animate-spin" />
           Running query…
           <Button variant="ghost" size="sm" onClick={onStop}>
@@ -167,7 +170,9 @@ export function TurnView({ turn, onRerun, onSave, onStop }: TurnViewProps) {
             background: "rgba(229,83,75,.06)",
           }}
         >
-          <strong>{turn.error.includes("Forbidden") || turn.error.includes("Only SELECT") ? "Blocked by SQL Guard: " : ""}</strong>
+          <strong>
+            {turn.error.includes("Forbidden") || turn.error.includes("Only SELECT") ? "Blocked by SQL Guard: " : ""}
+          </strong>
           {turn.error}
         </div>
       )}
@@ -176,7 +181,7 @@ export function TurnView({ turn, onRerun, onSave, onStop }: TurnViewProps) {
           <ResultChart key={turn.plan.sql} question={turn.question} plan={turn.plan} result={turn.result} />
           <div className="flex gap-2 mt-2">
             <Button variant="secondary" size="sm" onClick={() => onSave(turn)}>
-              ☆ Save query
+              <Star className="size-3.5" /> Save query
             </Button>
             <VisualizeButton
               result={turn.result}
