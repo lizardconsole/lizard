@@ -34,5 +34,17 @@ export interface SavedQuery {
   connections: string[];
   sql: string;
   dialect: SqlDialect;
+  ownerId: string;
+  // Visible to everyone when true (default); otherwise only its owner (or an
+  // admin) can see/run/delete it — mirrors SavedView's owner+shared model.
+  shared: boolean;
+  // Freeform, user-typed labels for grouping — a federated query can touch
+  // several connections at once, so it has no single natural "home" the way
+  // a per-table SavedView does; tags are how a large query library stays
+  // browsable instead of one flat pile.
+  tags: string[];
   createdAt: string;
+  // Per-requesting-user pin state (saved_query_pins table) — stamped onto
+  // API responses by the saved-queries routes, absent in raw store reads.
+  pinned?: boolean;
 }

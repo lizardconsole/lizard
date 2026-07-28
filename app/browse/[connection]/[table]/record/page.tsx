@@ -27,8 +27,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
-import { Check, CalendarDays, Link2, Copy, Maximize2 } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Check, CalendarDays, Link2, Copy, Maximize2, MoreHorizontal, Pencil } from "lucide-react";
+import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 
 function RelatedCard({
@@ -41,6 +41,7 @@ function RelatedCard({
   subtitle?: string;
   menu?: {
     label: string;
+    icon?: React.ReactNode;
     onClick?: () => void;
     href?: string;
     danger?: boolean;
@@ -60,12 +61,12 @@ function RelatedCard({
         )}
         <span className="flex-1" />
         <Button variant="secondary" size="sm" title="Enlarge" onClick={() => setExpanded(true)}>
-          ⤢
+          <Maximize2 className="size-3.5" />
         </Button>
         {menu && menu.length > 0 && (
           <div className="relative">
             <Button variant="secondary" size="sm" onClick={() => setOpen((s) => !s)}>
-              ⋯
+              <MoreHorizontal className="size-3.5" />
             </Button>
             {open && (
               <>
@@ -82,18 +83,19 @@ function RelatedCard({
                       <Link
                         key={m.label}
                         href={m.href}
-                        className="block px-3 py-1.5 text-[12.5px] hoverable"
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] hoverable"
                         style={{
                           color: m.danger ? "var(--destructive)" : "var(--foreground)",
                         }}
                         onClick={() => setOpen(false)}
                       >
+                        {m.icon}
                         {m.label}
                       </Link>
                     ) : (
                       <Button
                         variant="ghost"
-                        className="block w-full text-left px-3 py-1.5 text-[12.5px] hoverable"
+                        className="flex w-full items-center gap-1.5 text-left px-3 py-1.5 text-[12.5px] hoverable"
                         key={m.label}
                         style={{
                           color: m.danger ? "var(--destructive)" : "var(--foreground)",
@@ -103,6 +105,7 @@ function RelatedCard({
                           m.onClick?.();
                         }}
                       >
+                        {m.icon}
                         {m.label}
                       </Button>
                     ),
@@ -116,17 +119,13 @@ function RelatedCard({
       {children}
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent
-          showCloseButton
-          className="top-[5vh] translate-y-0 flex flex-col resize overflow-auto gap-0 rounded-xl"
-          style={{
-            background: "var(--card)",
-            width: "min(90vw, 1100px)",
-            height: "min(60vh, 640px)",
-            minWidth: 360,
-            minHeight: 200,
-            maxWidth: "95vw",
-            maxHeight: "90vh",
-          }}
+          resizable
+          width="min(90vw, 1100px)"
+          height="min(60vh, 640px)"
+          minWidth={360}
+          minHeight={200}
+          className="flex flex-col gap-0 rounded-xl"
+          style={{ background: "var(--card)" }}
         >
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{title}</DialogTitle>
@@ -205,17 +204,13 @@ function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; val
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          showCloseButton
-          className="top-[5vh] translate-y-0 flex flex-col resize overflow-auto gap-0 rounded-xl"
-          style={{
-            background: "var(--card)",
-            width: "min(90vw, 1100px)",
-            height: "min(60vh, 640px)",
-            minWidth: 360,
-            minHeight: 200,
-            maxWidth: "95vw",
-            maxHeight: "90vh",
-          }}
+          resizable
+          width="min(90vw, 1100px)"
+          height="min(60vh, 640px)"
+          minWidth={360}
+          minHeight={200}
+          className="flex flex-col gap-0 rounded-xl"
+          style={{ background: "var(--card)" }}
         >
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>
@@ -499,7 +494,8 @@ function HtmlCard({
                     },
                   }
                 : {
-                    label: "✎ Edit HTML",
+                    label: "Edit HTML",
+                    icon: <Pencil className="size-3.5" />,
                     onClick: () => {
                       setText(value);
                       setEditing(true);
@@ -588,7 +584,7 @@ function BelongsToCard({
       subtitle={[target.connection, target.schema, target.table].filter(Boolean).join(".")}
       menu={[
         ...(data && targetMeta && !targetMeta.isView
-          ? [{ label: "✎ Edit record", onClick: () => setEditing(true) }]
+          ? [{ label: "Edit record", icon: <Pencil className="size-3.5" />, onClick: () => setEditing(true) }]
           : []),
         { label: "Open record →", href },
         {
@@ -933,7 +929,7 @@ function RecordView() {
   const pkValue = recordKey.length === 1 ? pk[recordKey[0]] : null;
 
   return (
-    <div className="max-w-6xl">
+    <div className="container">
       <Breadcrumbs
         className="mb-4"
         items={[
@@ -956,7 +952,7 @@ function RecordView() {
         {!meta.isView && (
           <>
             <Button variant="secondary" onClick={() => setEditing(true)}>
-              ✎ Edit
+              <Pencil className="size-3.5" /> Edit
             </Button>
             <Button
               variant="destructive"
@@ -1034,7 +1030,8 @@ function RecordView() {
                   ? []
                   : [
                       {
-                        label: "✎ Edit record",
+                        label: "Edit record",
+                        icon: <Pencil className="size-3.5" />,
                         onClick: () => setEditing(true),
                       },
                       {

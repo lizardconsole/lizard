@@ -1,5 +1,6 @@
 // UI heuristics derived from the schema model (§5.1). Overrides refine these;
 // nothing here is mandatory config.
+import { search } from "fast-fuzzy";
 import type { ColumnInfo, TableInfo } from "@/lib/types";
 import { Widget } from "../data/widgets";
 export type { Widget };
@@ -122,3 +123,79 @@ const TIMESTAMP_TYPES = new Set(["timestamp", "timestamptz"]);
 export function findUpdatedAtColumn(columns: ColumnInfo[]): string | null {
   return columns.find((c) => TIMESTAMP_TYPES.has(c.udtName) && UPDATED_AT_RE.test(c.name))?.name ?? null;
 }
+
+/**
+ * Fuzzy-matches source and target columns when a table is selected for a virtual relationship.
+ */
+export function guessRelationshipColumns(
+  sourceColumnNames: string[],
+  targetColumnNames: string[],
+  targetTableName: string,
+  targetPk: string
+): { from: string; to: string } {
+  const singularT = targetTableName.endsWith("s") ? targetTableName.slice(0, -1) : targetTableName;
+
+  // Fuzzy search source columns for a column matching the target table
+  const sourceQuery = `${singularT}_id`;
+  const sourceMatches = search(sourceQuery, sourceColumnNames, {
+    returnMatchData: true,
+    threshold: 0,
+  });
+
+  const scoredSourceMatches = sourceMatches.map((m) => {
+    let score = m.score;
+    const colName = m.item.toLowerCase();
+    // Heuristic: boost columns ending with _id or id
+    if (colName.endsWith("_id") || colName.endsWith("id")) {
+      score += 0.2;
+    }
+    // Heuristic: penalize columns that are likely not foreign keys
+    if (
+      colName.includes("name") ||
+      colName.includes("title") ||
+      colName.includes("date") ||
+      colName.includes("time") ||
+      colName === "id"
+    ) {
+      score -= 0.3;
+    }
+    return { item: m.item, score };
+  });
+
+  scoredSourceMatches.sort((a, b) => b.score - a.score);
+  const bestSourceCol = scoredSourceMatches[0]?.score > 0.3 ? scoredSourceMatches[0].item : "";
+
+  const fallbackFrom =
+    sourceColumnNames.find((name) => name === `${targetTableName}_id`) ??
+    sourceColumnNames.find((name) => name === `${singularT}_id`) ??
+    "";
+
+  const guessFrom = bestSourceCol || fallbackFrom;
+
+  // Fuzzy search target columns matching guessFrom
+  const targetQuery = guessFrom || `${singularT}_id`;
+  const targetMatches = search(targetQuery, targetColumnNames, {
+    returnMatchData: true,
+    threshold: 0,
+  });
+
+  const scoredTargetMatches = targetMatches.map((m) => {
+    let score = m.score;
+    const colName = m.item;
+    // Heuristic: boost the primary key
+    if (colName === targetPk) {
+      score += 0.3;
+    }
+    // Heuristic: boost columns ending with _id or id
+    if (colName.toLowerCase().endsWith("_id") || colName.toLowerCase().endsWith("id")) {
+      score += 0.1;
+    }
+    return { item: colName, score };
+  });
+
+  scoredTargetMatches.sort((a, b) => b.score - a.score);
+  const guessTo = scoredTargetMatches[0]?.score > 0.3 ? scoredTargetMatches[0].item : targetPk;
+
+  return { from: guessFrom, to: guessTo };
+}
+

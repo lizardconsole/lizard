@@ -5,22 +5,30 @@
 // widget, order, hidden/readonly/redacted, enum options + per-value
 // labels). Saved under `saveSchema`, which the page resolves from its
 // source-scope tabs (a concrete schema, or a glob pattern for multi-tenant).
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { Check, X } from "lucide-react";
 import { resolveColumnOverrides, resolveTableOverride } from "@/lib/introspect/overrides";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/dialog";
 import { Chip } from "@/components/ui/chip";
 import { TabsContent } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
+import { dataApiUrl } from "@/components/browse/data-api";
 import { WidgetSelect, type WidgetOption } from "@/components/browse/widget-select";
 import type { TableMeta } from "@/components/browse/useTableMeta";
 import type { ColumnOverride, TableOverride } from "@/lib/types";
 import { widgets, widgetIcons } from "@/lib/data/widgets";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
+
+// Generous vs. the 20-value default the same endpoint uses for
+// autocomplete-as-you-type — this is a deliberate "get me everything you
+// reasonably can" bulk load, capped server-side (see columnSuggestions in
+// app/api/data/crud.ts) regardless of what's requested here.
+const AUTO_FILL_LIMIT = 500;
 
 const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
   const Icon = widgetIcons[x];
@@ -42,24 +50,53 @@ function OptionsEditor({
   optionLabels,
   editable,
   onChange,
+  onAutoFill,
 }: {
   options: string[];
   optionLabels: Record<string, string>;
   editable: boolean;
   onChange: (options: string[], optionLabels: Record<string, string>) => void;
+  // Only offered when editable (no native enum/check constraint to already
+  // fully know the value set) — loads the column's actual distinct values
+  // from the data instead of typing each one by hand, for a column treated
+  // as a select with no DB-enforced list (e.g. a free-text "status" column
+  // that already has a hundred distinct real-world values in it).
+  onAutoFill?: () => Promise<string[]>;
 }) {
   const [draft, setDraft] = useState("");
+  const [filling, setFilling] = useState(false);
   return (
     <div className="space-y-2">
+      {editable && onAutoFill && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={filling}
+          onClick={async () => {
+            setFilling(true);
+            try {
+              const values = await onAutoFill();
+              onChange([...options, ...values.filter((v) => !options.includes(v))], optionLabels);
+            } finally {
+              setFilling(false);
+            }
+          }}
+        >
+          {filling ? "Loading…" : "⟳ Auto-fill from data"}
+        </Button>
+      )}
       {options.length > 0 && (
-        <div className="space-y-1.5">
+        // One shared grid (not a grid per row) so the first column sizes to
+        // the widest option value across every row and stays aligned,
+        // instead of each row negotiating its own independent column widths.
+        <div className="grid grid-cols-[max-content_1fr_auto] items-center gap-x-2 gap-y-1.5">
           {options.map((o) => (
-            <div key={o} className="flex items-center gap-2">
-              <span className="code text-[12px] w-28 truncate" title={o}>
+            <Fragment key={o}>
+              <span className="code text-[12px] truncate max-w-52" title={o}>
                 {o}
               </span>
               <Input
-                className="flex-1"
                 placeholder="label"
                 value={optionLabels[o] ?? ""}
                 onChange={(e) => {
@@ -82,10 +119,10 @@ function OptionsEditor({
                     );
                   }}
                 >
-                  ✕
+                  <X />
                 </Button>
               )}
-            </div>
+            </Fragment>
           ))}
         </div>
       )}
@@ -115,7 +152,15 @@ function SaveButton({ save, saved }: { save: { isPending: boolean; mutate: () =>
   return (
     <div className="flex items-center gap-3 mt-2">
       <Button disabled={save.isPending} onClick={() => save.mutate()}>
-        {save.isPending ? "Saving…" : saved ? "Saved ✓" : "Save customizations"}
+        {save.isPending ? (
+          "Saving…"
+        ) : saved ? (
+          <>
+            <Check className="size-3.5" /> Saved
+          </>
+        ) : (
+          "Save customizations"
+        )}
       </Button>
     </div>
   );
@@ -157,6 +202,7 @@ export function TableOverridesEditor({
       widget: findOv(cm.col.name)?.widget ?? "",
       hidden: findOv(cm.col.name)?.hidden ?? false,
       hiddenInGrid: findOv(cm.col.name)?.hiddenInGrid ?? false,
+      showOnCard: findOv(cm.col.name)?.showOnCard ?? false,
       readonly: findOv(cm.col.name)?.readonly ?? false,
       redacted: findOv(cm.col.name)?.redacted ?? cm.redacted,
       // fixed by the DB schema — value set can't be added to/removed here
@@ -239,6 +285,7 @@ export function TableOverridesEditor({
             widget: c.widget || null,
             hidden: c.hidden,
             hiddenInGrid: c.hiddenInGrid,
+            showOnCard: c.showOnCard,
             readonly: c.readonly,
             redacted: c.redacted,
             sortOrder: c.order,
@@ -338,7 +385,7 @@ export function TableOverridesEditor({
             </Chip>
             {defaultSort && (
               <Button variant="ghost" size="sm" onClick={() => setDefaultSort("")}>
-                ✕ Clear
+                <X className="size-3.5" /> Clear
               </Button>
             )}
           </div>
@@ -464,6 +511,19 @@ export function TableOverridesEditor({
                       />
                       hidden in grid
                     </label>
+                    <label
+                      className="flex items-center gap-1"
+                      title="Shown as a field on this table's kanban/gallery cards. If no column has this set, cards fall back to the first 4 visible columns."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={c.showOnCard}
+                        onChange={(e) =>
+                          setCols((s) => s.map((x, j) => (j === i ? { ...x, showOnCard: e.target.checked } : x)))
+                        }
+                      />
+                      show on card
+                    </label>
                     <label className="flex items-center gap-1">
                       <input
                         type="checkbox"
@@ -503,28 +563,54 @@ export function TableOverridesEditor({
         <SaveButton save={save} saved={saved} />
       </TabsContent>
 
-      <Dialog open={!!dialogCol} onOpenChange={(o) => !o && setOptionsDialogFor(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{dialogCol?.name} — options &amp; labels</DialogTitle>
-          </DialogHeader>
-          {dialogCol && (
-            <OptionsEditor
-              options={dialogCol.nativeOptions ?? dialogCol.customOptions}
-              optionLabels={dialogCol.optionLabels}
-              editable={dialogCol.nativeOptions === null}
-              onChange={(options, optionLabels) =>
-                setCols((s) =>
-                  s.map((x) =>
-                    x.name === dialogCol.name
-                      ? { ...x, customOptions: x.nativeOptions ? x.customOptions : options, optionLabels }
-                      : x,
-                  ),
-                )
-              }
-            />
-          )}
-        </DialogContent>
+      <Dialog
+        open={!!dialogCol}
+        onOpenChange={(o) => !o && setOptionsDialogFor(null)}
+        title={dialogCol ? `${dialogCol.name} — options & labels` : undefined}
+        resizable
+        width="min(90vw, 32rem)"
+        height="min(70vh, 28rem)"
+        minWidth={320}
+        minHeight={220}
+        footer={
+          <Button size="sm" onClick={() => setOptionsDialogFor(null)}>
+            Done
+          </Button>
+        }
+      >
+        {dialogCol && (
+          <OptionsEditor
+            options={dialogCol.nativeOptions ?? dialogCol.customOptions}
+            optionLabels={dialogCol.optionLabels}
+            editable={dialogCol.nativeOptions === null}
+            onChange={(options, optionLabels) =>
+              setCols((s) =>
+                s.map((x) =>
+                  x.name === dialogCol.name
+                    ? { ...x, customOptions: x.nativeOptions ? x.customOptions : options, optionLabels }
+                    : x,
+                ),
+              )
+            }
+            onAutoFill={
+              dialogCol.nativeOptions === null
+                ? async () => {
+                    const res = await fetch(
+                      dataApiUrl({
+                        connection: meta.connection,
+                        table: meta.table.name,
+                        path: "suggest",
+                        schema: meta.schema,
+                        params: { column: dialogCol.name, limit: String(AUTO_FILL_LIMIT) },
+                      }),
+                    );
+                    if (!res.ok) return [];
+                    return res.json();
+                  }
+                : undefined
+            }
+          />
+        )}
       </Dialog>
     </>
   );

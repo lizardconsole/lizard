@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { listSavedViews, addSavedView } from "@/lib/metadata/store";
-import { requireUser } from "@/lib/auth/session";
+import { requireUser, requireEditor } from "@/lib/auth/session";
 
 // Saved views (Phase 8.3): named filter/sort/columns/view-type per table.
 // Lizard-side only. A view is visible if shared or owned by the requester.
@@ -21,7 +21,10 @@ export async function GET(req: Request) {
   }
 }
 
-const configSchema = z.object({
+// Exported for app/api/views/[id]/route.ts's PATCH — it only ever wants to
+// merge a subset of keys (hidden, maxInlineViews) into an existing row, so
+// it validates against `.partial()` of this same shape.
+export const configSchema = z.object({
   filterSet: z.unknown().optional(),
   sort: z.string().optional(),
   sortDir: z.enum(["asc", "desc"]).optional(),
@@ -30,6 +33,13 @@ const configSchema = z.object({
   viewType: z.enum(["table", "kanban", "gallery", "calendar", "tree"]).optional(),
   groupBy: z.string().nullable().optional(),
   refreshMs: z.number().optional(),
+  // View-visibility system (see lib/types/views.ts's SavedViewConfig) —
+  // reuses this same saved_views row/config mechanism for built-in view
+  // hide/show overrides and one per-table settings row, not just real
+  // user-created saved views.
+  builtIn: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  maxInlineViews: z.number().int().min(1).optional(),
 });
 
 const postSchema = z.object({
@@ -43,8 +53,12 @@ const postSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser();
     const b = postSchema.parse(await req.json());
+    // A built-in-view override or the per-table settings row is shared,
+    // table-wide configuration (like table_overrides) — any editor may
+    // create/touch one, not just whoever gets there first. A real personal
+    // saved view only needs to be logged in (it can be private to its owner).
+    const user = b.config.builtIn ? await requireEditor() : await requireUser();
     const created = addSavedView({
       ownerId: user.id,
       shared: b.shared,

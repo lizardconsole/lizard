@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { X } from "lucide-react";
 
 export function ForeignKeyLists({
   table,
@@ -83,7 +84,7 @@ export function ForeignKeyLists({
                 <AlertDialogTrigger
                   render={
                     <Button variant="secondary" size="icon-sm" className="shrink-0" disabled={deletingId !== null}>
-                      ✕
+                      <X />
                     </Button>
                   }
                 />

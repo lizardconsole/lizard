@@ -11,6 +11,7 @@ import { dataApiUrl } from "./data-api";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import { Button } from "@/components/ui/button";
 import { effectiveKey } from "@/lib/introspect/heuristics";
+import { X } from "lucide-react";
 
 // junctionSchema/otherSchema are undefined when this connection has no real
 // schema (see supportsSchemas) — junction and "other" are always the same
@@ -135,7 +136,7 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
                   title="Unlink"
                   onClick={() => unlink(r)}
                 >
-                  ✕
+                  <X />
                 </Button>
               </span>
             ))}

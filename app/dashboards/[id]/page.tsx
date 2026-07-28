@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import Link from "next/link";
-import { Settings2, GripVertical, Pin, Download, Edit } from "lucide-react";
+import { Settings2, GripVertical, Pin, Download, Edit, MoreVertical, Pencil, Plus } from "lucide-react";
 import type { ChartSpec, Dashboard, DashboardVariable, Panel, QueryResult, SqlDialect } from "@/lib/types";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
@@ -24,6 +24,7 @@ import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
+import { useAiEnabled } from "@/components/use-ai-enabled";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -175,10 +176,12 @@ function PanelCard({
         {editable && (
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="secondary" size="sm" aria-label="Panel options" />}>
-              ⋮
+              <MoreVertical className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onClick={onEdit}>✎ Edit panel</DropdownMenuItem>
+              <DropdownMenuItem onClick={onEdit}>
+                <Pencil className="size-3.5" /> Edit panel
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={onDuplicate}>⧉ Duplicate</DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>⧉ Copy to dashboard</DropdownMenuSubTrigger>
@@ -229,11 +232,6 @@ function PanelCard({
   );
 }
 
-// AI panel authoring ("Describe it") is parked until the dashboard work ships
-// — flip this to true to launch it. The tab/content code below stays compiled
-// so it can't rot in the meantime.
-const AI_PANEL_ENABLED = false;
-
 function AddPanelModal({
   dashboardId,
   variables,
@@ -244,7 +242,8 @@ function AddPanelModal({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"ai" | "sql">(AI_PANEL_ENABLED ? "ai" : "sql");
+  const aiEnabled = useAiEnabled();
+  const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState<string[]>([]);
   const [sql, setSql] = useState("");
@@ -362,10 +361,12 @@ function AddPanelModal({
         className="w-[95vw] max-w-7xl sm:max-w-7xl p-5 max-h-[95vh] overflow-y-auto scrollbar-thin"
       >
         <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="mb-4 pr-8 min-w-0">
-          <TabsList className="mb-4">
-            {AI_PANEL_ENABLED && <TabsTrigger value="ai">✦ Describe it</TabsTrigger>}
-            <TabsTrigger value="sql">From SQL</TabsTrigger>
-          </TabsList>
+          {aiEnabled && (
+            <TabsList className="mb-4">
+              <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
+              <TabsTrigger value="sql">From SQL</TabsTrigger>
+            </TabsList>
+          )}
 
           <TabsContent value="ai">
             <div className="flex gap-1.5 mb-2 flex-wrap">
@@ -943,7 +944,7 @@ export default function DashboardPage() {
           </Button>
           {editMode && (
             <Button variant="secondary" onClick={() => setAdding(true)}>
-              ＋ Add panel
+              <Plus className="size-3.5" /> Add panel
             </Button>
           )}
           <Button variant={editMode ? "default" : "secondary"} onClick={() => setEditMode(!editMode)}>

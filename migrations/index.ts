@@ -10,10 +10,26 @@ import { migration as m0008 } from "./0008_connection_options";
 import { migration as m0009 } from "./0009_connection_disabled";
 import { migration as m0010 } from "./0010_dashboard_pins";
 import { migration as m0011 } from "./0011_dashboard_variables";
+import { migration as m0012 } from "./0012_card_fields";
+import { migration as m0013 } from "./0013_saved_query_scoping";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
 
 // Applied in order; add new migrations by appending, never reordering or
 // editing an already-shipped one.
-export const MIGRATIONS: Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009, m0010, m0011];
+export const MIGRATIONS: Migration[] = [
+  m0001,
+  m0002,
+  m0003,
+  m0004,
+  m0005,
+  m0006,
+  m0007,
+  m0008,
+  m0009,
+  m0010,
+  m0011,
+  m0012,
+  m0013,
+];

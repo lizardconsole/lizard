@@ -316,6 +316,7 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
     widget: (r.widget as string) || null,
     hidden: !!r.hidden,
     hiddenInGrid: !!r.hidden_in_grid,
+    showOnCard: !!r.show_on_card,
     readonly: !!r.readonly,
     redacted: !!r.redacted,
     sortOrder: r.sort_order as number | null,
@@ -348,10 +349,11 @@ export function getColumnOverrides(connectionId: string, schema: string, table: 
 export function setColumnOverride(o: ColumnOverride): void {
   getDb()
     .prepare(
-      `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, readonly, redacted, sort_order, help, options, option_labels)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name, column_name)
        DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
+                     show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
                      options=excluded.options, option_labels=excluded.option_labels`,
     )
@@ -364,6 +366,7 @@ export function setColumnOverride(o: ColumnOverride): void {
       o.widget,
       o.hidden ? 1 : 0,
       o.hiddenInGrid ? 1 : 0,
+      o.showOnCard ? 1 : 0,
       o.readonly ? 1 : 0,
       o.redacted ? 1 : 0,
       o.sortOrder,
@@ -555,7 +558,23 @@ export function addSavedView(v: Omit<SavedView, "id" | "createdAt">): SavedView 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(id, v.ownerId, v.shared ? 1 : 0, v.connectionId, v.schema, v.table, v.name, JSON.stringify(v.config));
-  return getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as unknown as SavedView;
+  return rowToSavedView(getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
+}
+
+// Merges `patch` into the row's existing config rather than replacing it
+// outright — callers (toggling `hidden`, setting `maxInlineViews`) only ever
+// want to touch one key at a time without having to re-send the rest.
+export function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): SavedView | null {
+  const row = getDb().prepare("SELECT config FROM saved_views WHERE id=?").get(id) as { config: string } | undefined;
+  if (!row) return null;
+  const merged = { ...JSON.parse(row.config || "{}"), ...patch };
+  getDb().prepare("UPDATE saved_views SET config=? WHERE id=?").run(JSON.stringify(merged), id);
+  return rowToSavedView(getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
+}
+
+export function getSavedView(id: string): SavedView | null {
+  const row = getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown> | undefined;
+  return row ? rowToSavedView(row) : null;
 }
 
 export function getSavedViewOwner(id: string): string | null {
@@ -569,12 +588,8 @@ export function deleteSavedView(id: string): void {
 
 // ---------- saved queries ----------
 
-export function listSavedQueries(): SavedQuery[] {
-  const rows = getDb().prepare("SELECT * FROM saved_queries ORDER BY created_at DESC").all() as Record<
-    string,
-    unknown
-  >[];
-  return rows.map((r) => ({
+function rowToSavedQuery(r: Record<string, unknown>): SavedQuery {
+  return {
     id: r.id as string,
     name: r.name as string,
     nlPrompt: (r.nl_prompt as string) || null,
@@ -582,22 +597,84 @@ export function listSavedQueries(): SavedQuery[] {
     connections: JSON.parse(r.connections as string),
     sql: r.sql as string,
     dialect: r.dialect as SavedQuery["dialect"],
+    ownerId: (r.owner_id as string) || "",
+    shared: !!r.shared,
+    tags: r.tags ? JSON.parse(r.tags as string) : [],
     createdAt: r.created_at as string,
-  }));
+  };
 }
 
-export function addSavedQuery(q: Omit<SavedQuery, "id" | "createdAt">): SavedQuery {
+// A query is visible if shared or owned by the requester — same rule as
+// listSavedViews, minus any table/schema scoping (a saved query is
+// inherently cross-connection, so it has no per-table home to filter by).
+export function listSavedQueries(userId: string): SavedQuery[] {
+  const rows = getDb()
+    .prepare("SELECT * FROM saved_queries WHERE shared=1 OR owner_id=? ORDER BY created_at DESC")
+    .all(userId) as Record<string, unknown>[];
+  return rows.map(rowToSavedQuery);
+}
+
+// Same visibility rule as listSavedQueries, scoped to one row — used to
+// replay a specific saved query (e.g. Explore's ?savedQuery=<id> deep link)
+// without fetching the whole list just to find one.
+export function getSavedQuery(userId: string, id: string): SavedQuery | null {
+  const r = getDb().prepare("SELECT * FROM saved_queries WHERE id=? AND (shared=1 OR owner_id=?)").get(id, userId) as
+    | Record<string, unknown>
+    | undefined;
+  return r ? rowToSavedQuery(r) : null;
+}
+
+export function getSavedQueryOwner(id: string): string | null {
+  const r = getDb().prepare("SELECT owner_id FROM saved_queries WHERE id=?").get(id) as
+    | { owner_id?: string }
+    | undefined;
+  return r?.owner_id || null;
+}
+
+export function addSavedQuery(q: Omit<SavedQuery, "id" | "createdAt" | "pinned">): SavedQuery {
   const id = randomUUID();
   getDb()
     .prepare(
-      "INSERT INTO saved_queries (id, name, nl_prompt, target, connections, sql, dialect) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO saved_queries (id, name, nl_prompt, target, connections, sql, dialect, owner_id, shared, tags)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(id, q.name, q.nlPrompt, q.target, JSON.stringify(q.connections), q.sql, q.dialect);
-  return listSavedQueries().find((s) => s.id === id)!;
+    .run(
+      id,
+      q.name,
+      q.nlPrompt,
+      q.target,
+      JSON.stringify(q.connections),
+      q.sql,
+      q.dialect,
+      q.ownerId,
+      q.shared ? 1 : 0,
+      q.tags.length ? JSON.stringify(q.tags) : null,
+    );
+  return rowToSavedQuery(getDb().prepare("SELECT * FROM saved_queries WHERE id=?").get(id) as Record<string, unknown>);
 }
 
 export function deleteSavedQuery(id: string): void {
+  getDb().prepare("DELETE FROM saved_query_pins WHERE saved_query_id = ?").run(id);
   getDb().prepare("DELETE FROM saved_queries WHERE id = ?").run(id);
+}
+
+export function listPinnedSavedQueryIds(userId: string): Set<string> {
+  const rows = getDb().prepare("SELECT saved_query_id FROM saved_query_pins WHERE user_id = ?").all(userId) as {
+    saved_query_id: string;
+  }[];
+  return new Set(rows.map((r) => r.saved_query_id));
+}
+
+export function setSavedQueryPinned(userId: string, savedQueryId: string, pinned: boolean): void {
+  if (pinned) {
+    getDb()
+      .prepare("INSERT OR IGNORE INTO saved_query_pins (user_id, saved_query_id) VALUES (?, ?)")
+      .run(userId, savedQueryId);
+  } else {
+    getDb()
+      .prepare("DELETE FROM saved_query_pins WHERE user_id = ? AND saved_query_id = ?")
+      .run(userId, savedQueryId);
+  }
 }
 
 // ---------- dashboards & panels ----------

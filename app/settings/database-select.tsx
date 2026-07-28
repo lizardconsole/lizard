@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
+import { Check } from "lucide-react";
 import {
   Combobox,
   ComboboxInput,
@@ -80,8 +81,8 @@ export function DatabaseSelect({
       <div className="flex items-center justify-between mb-1.5">
         <label className="label mb-0">Database</label>
         {dbOptions.length > 0 ? (
-          <span className="text-[12px] text-emerald-600 dark:text-emerald-400 font-medium">
-            ✓ {dbOptions.length} databases found
+          <span className="text-[12px] text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
+            <Check className="size-3.5" /> {dbOptions.length} databases found
           </span>
         ) : discovering ? (
           <span className="text-[12px] text-muted-foreground animate-pulse font-medium">

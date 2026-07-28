@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
@@ -123,8 +124,8 @@ export default function ProfilePage() {
                 {nameMutation.isPending ? "Saving…" : "Save name"}
               </Button>
               {nameSuccess && (
-                <span className="text-[12px]" style={{ color: "var(--success)" }}>
-                  Saved ✓
+                <span className="text-[12px] inline-flex items-center gap-1" style={{ color: "var(--success)" }}>
+                  Saved <Check className="size-3.5" />
                 </span>
               )}
             </div>
@@ -186,8 +187,8 @@ export default function ProfilePage() {
                 {passwordMutation.isPending ? "Updating…" : "Update password"}
               </Button>
               {passwordSuccess && (
-                <span className="text-[12px]" style={{ color: "var(--success)" }}>
-                  Password updated ✓
+                <span className="text-[12px] inline-flex items-center gap-1" style={{ color: "var(--success)" }}>
+                  Password updated <Check className="size-3.5" />
                 </span>
               )}
             </div>

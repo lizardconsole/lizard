@@ -5,7 +5,15 @@
 import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
-import type { TableInfo, VirtualFk, TableOverride, ColumnInfo, CatalogResponse, SchemaDetail } from "@/lib/types";
+import type {
+  TableInfo,
+  VirtualFk,
+  TableOverride,
+  ColumnInfo,
+  CatalogResponse,
+  SchemaDetail,
+  DbEngine,
+} from "@/lib/types";
 import {
   findUpdatedAtColumn,
   guessWidget,
@@ -49,6 +57,8 @@ export interface ColumnMeta {
   // Hides from the grid/kanban/gallery cards only — record view/edit still
   // show it (see ColumnOverride.hiddenInGrid).
   hiddenInGrid: boolean;
+  // Explicit opt-in for kanban/gallery cards (see ColumnOverride.showOnCard).
+  showOnCard: boolean;
   readonly: boolean;
   redacted: boolean;
   help: string | null;
@@ -71,6 +81,7 @@ export interface ColumnMeta {
 export interface TableMeta {
   connection: string;
   connectionId: string;
+  engine: DbEngine;
   // The schema as the user sees it: a real Postgres schema, or undefined for
   // MySQL/Mongo, where a connection maps to exactly one database and there's
   // nothing worth naming (see supportsSchemas). Use this for URLs, `?schema=`
@@ -161,6 +172,7 @@ export function buildTableMeta(
       widget,
       hidden: o?.hidden ?? false,
       hiddenInGrid: o?.hiddenInGrid ?? false,
+      showOnCard: o?.showOnCard ?? false,
       readonly: o?.readonly ?? guessReadonly(table, col),
       redacted: o?.redacted ?? guessRedacted(col),
       help: o?.help ?? col.comment,
@@ -191,6 +203,7 @@ export function buildTableMeta(
   return {
     connection,
     connectionId: conn.connectionId,
+    engine: conn.engine,
     schema: hasSchema ? schema : undefined,
     resolvedSchema: schema,
     table: effectiveTable,

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Maximize2 } from "lucide-react";
 import type { QueryResult } from "@/lib/types";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { formatCell } from "@/components/browse/useTableMeta";
@@ -110,17 +110,13 @@ function RowDetailDialog({ row, onClose }: { row: Record<string, unknown> | null
   return (
     <Dialog open={!!row} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        showCloseButton
-        className="top-[5vh] translate-y-0 flex flex-col resize overflow-auto gap-0 rounded-xl"
-        style={{
-          background: "var(--card)",
-          width: "min(90vw, 1100px)",
-          height: "min(60vh, 640px)",
-          minWidth: 360,
-          minHeight: 200,
-          maxWidth: "95vw",
-          maxHeight: "90vh",
-        }}
+        resizable
+        width="min(90vw, 1100px)"
+        height="min(60vh, 640px)"
+        minWidth={360}
+        minHeight={200}
+        className="flex flex-col gap-0 rounded-xl"
+        style={{ background: "var(--card)" }}
       >
         <div className="flex items-center gap-2 mb-4 pr-6">
           <DialogTitle className="text-[16px] font-semibold">Row details</DialogTitle>

@@ -4,6 +4,7 @@
 // (postgres://, mysql://, mongodb://), and a "Test connection" probe that runs
 // before saving.
 import { useState, useEffect } from "react";
+import { Check } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
@@ -164,7 +165,7 @@ export function ConnectionForm({
       setUriMsg("Not a valid postgres://, mysql:// or mongodb:// URI");
       return;
     }
-    setUriMsg(`Parsed ✓ ${ENGINE_LABELS[p.engine]} — credentials filled`);
+    setUriMsg(`Parsed ${ENGINE_LABELS[p.engine]} — credentials filled`);
     setForm((f) => ({
       ...f,
       engine: p.engine,
@@ -322,11 +323,12 @@ export function ConnectionForm({
               />
               {uriMsg && (
                 <p
-                  className="text-[12px] mt-1"
+                  className="text-[12px] mt-1 flex items-center gap-1"
                   style={{
                     color: uriMsg.startsWith("Parsed") ? "var(--success)" : "var(--warning)",
                   }}
                 >
+                  {uriMsg.startsWith("Parsed") && <Check className="size-3.5" />}
                   {uriMsg}
                 </p>
               )}

@@ -8,6 +8,7 @@ import type { RecordComment } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { X } from "lucide-react";
 
 export function RecordComments({
   connectionId,
@@ -90,7 +91,7 @@ export function RecordComments({
                     title="Delete comment"
                     onClick={() => remove.mutate(c.id)}
                   >
-                    ✕
+                    <X />
                   </Button>
                 )}
               </div>

@@ -1,8 +1,3 @@
-// Lets you see exactly what the search_schema tool returns to the model —
-// calls the same pure function (../../search-schema.ts) the AI agent's tool
-// wrapper (../../search-schema.ts) does, so the output here is identical to
-// what actually lands in the model's context. Requires login like every
-// other route; this exposes real schema data.
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";

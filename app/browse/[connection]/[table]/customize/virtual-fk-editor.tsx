@@ -5,9 +5,10 @@
 // asks for the target and the join. Composite keys and constant filters are
 // always available.
 import { useState, useMemo } from "react";
+import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
-import { effectiveKey } from "@/lib/introspect/heuristics";
+import { effectiveKey, guessRelationshipColumns } from "@/lib/introspect/heuristics";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -130,12 +131,19 @@ export function VirtualFkEditor({
     setToTable(t);
     const target = targetSchemaMeta?.tables.find((x) => x.name === t);
     if (!target) return;
+
     const pk = effectiveKey(target)[0] ?? target.columns[0]?.name ?? "";
-    const guessFrom =
-      meta.table.columns.find((c) => c.name === `${t}_id`)?.name ??
-      meta.table.columns.find((c) => c.name === `${t.replace(/s$/, "")}_id`)?.name ??
-      "";
-    setPairs((s) => (s.length === 1 && !s[0].from && !s[0].to ? [{ from: guessFrom, to: pk }] : s));
+    const sourceCols = meta.table.columns.map((c) => c.name);
+    const targetCols = target.columns.map((c) => c.name);
+
+    const { from: guessFrom, to: guessTo } = guessRelationshipColumns(
+      sourceCols,
+      targetCols,
+      t,
+      pk
+    );
+
+    setPairs([{ from: guessFrom, to: guessTo }]);
   }
 
   async function submit() {
@@ -317,7 +325,7 @@ export function VirtualFkEditor({
                   disabled={pairs.length === 1}
                   onClick={() => setPairs((s) => s.filter((_, idx) => idx !== i))}
                 >
-                  ✕
+                  <X />
                 </Button>
               </div>
             ))}
@@ -403,7 +411,7 @@ export function VirtualFkEditor({
                     className="shrink-0"
                     onClick={() => setConstants((s) => s.filter((_, idx) => idx !== i))}
                   >
-                    ✕
+                    <X />
                   </Button>
                 </div>
               );

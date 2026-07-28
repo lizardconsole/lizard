@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
+import { guessRelationshipColumns } from "@/lib/introspect/heuristics";
 import type { VirtualFk } from "@/lib/types";
 
 describe("Virtual FK summary and formatting", () => {
@@ -27,3 +28,35 @@ describe("Virtual FK summary and formatting", () => {
     expect(summary).toContain("local.public.posts ON commentable_id = id");
   });
 });
+
+describe("guessRelationshipColumns with fuzzy matching", () => {
+  it("autodetects matching columns when table is selected", () => {
+    // Case 1: Simple exact match fallback or close match
+    const res1 = guessRelationshipColumns(
+      ["id", "user_id", "email"],
+      ["id", "name", "email"],
+      "users",
+      "id"
+    );
+    expect(res1).toEqual({ from: "user_id", to: "id" });
+
+    // Case 2: Fuzzy matching for abbreviations (e.g. cust_id to customers table)
+    const res2 = guessRelationshipColumns(
+      ["id", "client_id", "cust_id", "customer_name", "date"],
+      ["id", "name", "email"],
+      "customers",
+      "id"
+    );
+    expect(res2).toEqual({ from: "cust_id", to: "id" });
+
+    // Case 3: Fuzzy matching target column as well (e.g. target has customer_id as PK)
+    const res3 = guessRelationshipColumns(
+      ["id", "customer_id", "order_date"],
+      ["customer_id", "name", "email"],
+      "customers",
+      "customer_id"
+    );
+    expect(res3).toEqual({ from: "customer_id", to: "customer_id" });
+  });
+});
+

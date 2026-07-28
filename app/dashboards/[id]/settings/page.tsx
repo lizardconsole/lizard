@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, Upload } from "lucide-react";
+import { Download, Pencil, Plus, Upload, X } from "lucide-react";
 import type { Dashboard, DashboardVariable } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -259,10 +259,10 @@ export default function DashboardSettingsPage() {
                 )}
                 <span className="flex-1" />
                 <Button variant="secondary" size="sm" onClick={() => setEditing({ variable: v, index: i })}>
-                  ✎ Edit
+                  <Pencil className="size-3.5" /> Edit
                 </Button>
                 <Button variant="secondary" size="sm" aria-label="Remove variable" onClick={() => removeVariable(i)}>
-                  ✕
+                  <X className="size-3.5" />
                 </Button>
               </Card>
             ),
@@ -272,7 +272,7 @@ export default function DashboardSettingsPage() {
           )}
           {editing === null && (
             <Button variant="secondary" onClick={() => setEditing("new")}>
-              ＋ Add variable
+              <Plus className="size-3.5" /> Add variable
             </Button>
           )}
         </TabsContent>

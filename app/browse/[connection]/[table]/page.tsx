@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/useTableMeta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
@@ -35,6 +35,7 @@ import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
 import { useSchemaParam, recordHref, customizeHref, infoHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
+import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { FkLabels, SavedViewConfig } from "@/lib/types";
 import type { FilterSet } from "@/lib/data/filters";
@@ -61,13 +62,15 @@ export default function TablePage() {
     table: string;
   }>();
   const router = useRouter();
-  // schema is a query param now (?schema=) — absent for engines without schemas.
+  const searchParams = useSearchParams();
   const schema = useSchemaParam();
   const {
     meta,
     isLoading: catalogLoading,
     error: catalogError,
   } = useTableMeta(params.connection, schema, params.table);
+
+  const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
   const gridKey = `${params.connection}|${schema ?? ""}|${params.table}`;
   const { page, sort, sortDir, filterSet, search, setPage, setSort, setSortDir, setFilterSet, setSearch } =
@@ -90,29 +93,6 @@ export default function TablePage() {
     meta?.resolvedSchema,
     params.table,
   );
-  // apply the persisted view type / group-by / date-field once, after they
-  // load — a ref (not state) so this never re-fires and clobbers a manual
-  // change made afterward. Gated on tablePrefsLoaded, not just `meta`: the
-  // prefs fetch is async, so checking only `meta` would fire (and
-  // permanently mark itself done) on the render before the real values ever
-  // arrive.
-  const appliedSavedPrefs = useRef(false);
-  useEffect(() => {
-    if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded) return;
-    const savedViewType = tablePrefs.viewType;
-    if (typeof savedViewType === "string" && availableViews(meta).includes(savedViewType as ViewType)) {
-      setViewType(savedViewType as ViewType);
-    }
-    const savedGroupBy = tablePrefs.groupBy;
-    if (typeof savedGroupBy === "string" && kanbanGroupColumns(meta).some((c) => c.col.name === savedGroupBy)) {
-      setGroupBy(savedGroupBy);
-    }
-    const savedDateField = tablePrefs.dateField;
-    if (typeof savedDateField === "string" && dateColumns(meta).some((c) => c.col.name === savedDateField)) {
-      setDateField(savedDateField);
-    }
-    appliedSavedPrefs.current = true;
-  }, [meta, tablePrefsLoaded, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
   const [selectedRows, setSelectedRows] = useState<Record<string, unknown>[]>([]);
   const [clearSelectionSignal, setClearSelectionSignal] = useState(0);
   const clearSelection = () => {
@@ -132,6 +112,85 @@ export default function TablePage() {
   const dateCols = meta ? dateColumns(meta) : [];
   const activeGroupBy = groupBy ?? groupCols[0]?.col.name;
   const activeDateField = dateField ?? dateCols[0]?.col.name;
+  // Phase 8.4 — alternate view types this table supports + group/date pickers.
+  const views = meta ? availableViews(meta, savedViews ?? []) : [];
+
+  // Which saved view (if any) is currently applied — hoisted above the early
+  // returns (with everything below it) since the URL-restore effect further
+  // down needs to call applyView/setActiveViewId, and hooks can't follow a
+  // conditional return.
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+
+  // saved-views (Phase 8.3): capture / restore the browsing state
+  const viewConfig: SavedViewConfig = {
+    filterSet,
+    sort,
+    sortDir,
+    search,
+    columnVisibility,
+    viewType,
+    groupBy: activeGroupBy ?? null,
+    refreshMs,
+  };
+  const applyView = (c: SavedViewConfig) => {
+    setFilterSet((c.filterSet as FilterSet) ?? { combinator: "and", conditions: [] });
+    setSort(c.sort);
+    setSortDir(c.sortDir ?? "asc");
+    setSearch(c.search ?? "");
+    if (c.columnVisibility) setColumnVisibility(c.columnVisibility);
+    if (c.viewType && views.includes(c.viewType)) setViewType(c.viewType);
+    if (c.groupBy) setGroupBy(c.groupBy);
+    setRefreshMs(c.refreshMs ?? 0);
+    setPage(0);
+  };
+
+  // Reflects the active view in the URL (?view=) so reload/share/back-forward
+  // preserve it — a built-in type's own name, or a saved view's id. Omitted
+  // entirely for the default "table" view with no saved view active, so a
+  // plain browse URL stays clean. Same router.replace(..., { scroll: false })
+  // shallow-update pattern the info/customize pages use for their own tab= param.
+  function setUrlView(value: string | null) {
+    const q = new URLSearchParams(searchParams);
+    if (value) q.set("view", value);
+    else q.delete("view");
+    router.replace(`?${q.toString()}`, { scroll: false });
+  }
+
+  // Apply the active view once, after everything needed to validate it has
+  // loaded — a ref (not state) so this never re-fires and clobbers a manual
+  // change made afterward. Gated on tablePrefsLoaded/savedViews (not just
+  // `meta`): both fetches are async, so checking only `meta` would fire (and
+  // permanently mark itself done) on the render before the real values ever
+  // arrive. A URL ?view= (a shared/bookmarked link) takes priority over the
+  // user's own last-used preference; falls through to that preference when
+  // there's no ?view= or it doesn't resolve to anything real.
+  const appliedSavedPrefs = useRef(false);
+  useEffect(() => {
+    if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded || !savedViews) return;
+    const urlView = searchParams.get("view");
+    const urlSavedView = urlView ? savedViews.find((v) => v.id === urlView && !v.config.builtIn) : undefined;
+    if (urlView && views.includes(urlView as ViewType)) {
+      setViewType(urlView as ViewType);
+    } else if (urlSavedView) {
+      applyView(urlSavedView.config);
+      setActiveViewId(urlSavedView.id);
+    } else {
+      const savedViewType = tablePrefs.viewType;
+      if (typeof savedViewType === "string" && views.includes(savedViewType as ViewType)) {
+        setViewType(savedViewType as ViewType);
+      }
+      const savedGroupBy = tablePrefs.groupBy;
+      if (typeof savedGroupBy === "string" && kanbanGroupColumns(meta).some((c) => c.col.name === savedGroupBy)) {
+        setGroupBy(savedGroupBy);
+      }
+      const savedDateField = tablePrefs.dateField;
+      if (typeof savedDateField === "string" && dateColumns(meta).some((c) => c.col.name === savedDateField)) {
+        setDateField(savedDateField);
+      }
+    }
+    appliedSavedPrefs.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
 
   const pageSize = 50;
   const { data, isLoading, isFetching, error, refetch } = useQuery<ListResponse>({
@@ -203,8 +262,6 @@ export default function TablePage() {
 
   const visibleCols = meta.columns.filter((c) => !c.hidden && !c.hiddenInGrid);
 
-  // Phase 8.4 — alternate view types this table supports + group/date pickers.
-  const views = availableViews(meta);
   const parentField = selfRefColumn(meta);
   // ColumnsSelect keys items by `.name` — adapt ColumnMeta (label lives at
   // `.label`, the real column name at `.col.name`) into that shape so the
@@ -280,29 +337,6 @@ export default function TablePage() {
     schema: meta.schema,
     params: Object.fromEntries(exportQs),
   });
-
-  // saved-views (Phase 8.3): capture / restore the browsing state
-  const viewConfig: SavedViewConfig = {
-    filterSet,
-    sort,
-    sortDir,
-    search,
-    columnVisibility,
-    viewType,
-    groupBy: activeGroupBy ?? null,
-    refreshMs,
-  };
-  const applyView = (c: SavedViewConfig) => {
-    setFilterSet((c.filterSet as FilterSet) ?? { combinator: "and", conditions: [] });
-    setSort(c.sort);
-    setSortDir(c.sortDir ?? "asc");
-    setSearch(c.search ?? "");
-    if (c.columnVisibility) setColumnVisibility(c.columnVisibility);
-    if (c.viewType && views.includes(c.viewType)) setViewType(c.viewType);
-    if (c.groupBy) setGroupBy(c.groupBy);
-    setRefreshMs(c.refreshMs ?? 0);
-    setPage(0);
-  };
 
   const toggleSort = (col: string) => {
     if (sort === col) {
@@ -427,9 +461,16 @@ export default function TablePage() {
           onSelectBuiltIn={(v) => {
             setViewType(v);
             setTablePref("viewType", v);
+            setActiveViewId(null);
+            setUrlView(v === "table" ? null : v);
           }}
           currentConfig={viewConfig}
-          onApplySavedView={applyView}
+          activeViewId={activeViewId}
+          onApplySavedView={(v) => {
+            applyView(v.config);
+            setActiveViewId(v.id);
+            setUrlView(v.id);
+          }}
         />
         {viewType === "kanban" && groupCols.length > 1 && (
           <div className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">

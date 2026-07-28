@@ -19,9 +19,6 @@ export async function GET(req: Request) {
   try {
     await requireUser();
     const { searchParams } = new URL(req.url);
-    // Repeatable, like the other previews' ?query=: ?connection=a&connection=b
-    // scopes getCatalog to both, but the lookup itself — like the real
-    // describe_table tool — only ever targets one connection, the first.
     const { connections, schema, table } = querySchema.parse({
       connections: searchParams.getAll("connection"),
       schema: searchParams.get("schema") ?? "",

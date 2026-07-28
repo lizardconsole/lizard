@@ -36,6 +36,17 @@ function resolveProvider(): AiProvider {
   throw new AiConfigError(`Unknown LIZARD_AI_PROVIDER "${raw}". Use one of: ${PROVIDERS.join(", ")}.`);
 }
 
+// Cheap enough to call per-request (env var reads only) — backs the
+// /api/ai/status route the client uses to decide whether to render any AI
+// entry point at all, instead of showing one that's guaranteed to error.
+export function isAiConfigured(): boolean {
+  try {
+    return !!process.env[API_KEY_ENV[resolveProvider()]];
+  } catch {
+    return false; // unknown LIZARD_AI_PROVIDER value
+  }
+}
+
 export function getAiModel(): LanguageModel {
   const provider = resolveProvider();
   const apiKeyEnv = API_KEY_ENV[provider];
