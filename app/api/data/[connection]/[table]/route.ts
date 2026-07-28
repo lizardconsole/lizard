@@ -63,11 +63,11 @@ export async function GET(req: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "write");
+    const user = await requireConnectionAccess(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const data = await req.json();
-    const row = await createRow(connection, schema, table, data);
+    const row = await createRow(connection, schema, table, data, user.id);
     return ok({ row }, { status: 201 });
   } catch (e) {
     return fail(e);

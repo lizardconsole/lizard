@@ -22,11 +22,11 @@ export async function GET(req: Request, { params }: Params) {
 export async function PATCH(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "write");
+    const user = await requireConnectionAccess(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const body = await req.json();
-    const row = await updateRow(connection, schema, table, body.pk, body.data, body.expectedUpdatedAt);
+    const row = await updateRow(connection, schema, table, body.pk, body.data, body.expectedUpdatedAt, user.id);
     return ok({ row });
   } catch (e) {
     return fail(e);
@@ -36,11 +36,11 @@ export async function PATCH(req: Request, { params }: Params) {
 export async function DELETE(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "write");
+    const user = await requireConnectionAccess(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const body = await req.json();
-    const result = await deleteRow(connection, schema, table, body.pk);
+    const result = await deleteRow(connection, schema, table, body.pk, user.id);
     return ok(result);
   } catch (e) {
     return fail(e);

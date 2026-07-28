@@ -45,6 +45,19 @@ describe("SQL Guard — legitimate queries pass", () => {
   it("trailing semicolon is tolerated", () => {
     allowed("SELECT 1;");
   });
+
+  // Statement keywords double as perfectly ordinary column names. They can only
+  // start a statement, and a statement can only begin at the start (already
+  // required to be SELECT/WITH) or after an opening paren — so scanning for
+  // them everywhere just rejected real queries.
+  it("columns named after statement keywords", () => {
+    allowed("SELECT id, comment FROM posts");
+    allowed("SELECT id FROM posts ORDER BY comment");
+    allowed("SELECT copy, lock, security FROM t");
+    allowed("SELECT * FROM t WHERE lock = 1 AND reset > 0");
+    allowed("SELECT TRUNCATE(1.234, 2) AS rounded", "mysql");
+    allowed("WITH c AS (SELECT comment FROM posts) SELECT * FROM c");
+  });
 });
 
 describe("SQL Guard — writes & DDL are blocked", () => {
@@ -66,6 +79,14 @@ describe("SQL Guard — writes & DDL are blocked", () => {
 
   it("SELECT INTO (creates a table)", () => {
     blocked("SELECT * INTO evil_copy FROM users");
+  });
+
+  it("data-modifying and statement-starting CTEs", () => {
+    blocked("WITH x AS (INSERT INTO users (name) VALUES ('x') RETURNING id) SELECT * FROM x");
+    blocked("WITH x AS (DELETE FROM users RETURNING id) SELECT * FROM x");
+    blocked("WITH x AS (UPDATE users SET name = 'x' RETURNING id) SELECT * FROM x");
+    blocked("WITH x AS (COPY users TO '/tmp/dump.csv') SELECT 1");
+    blocked("SELECT * FROM (TRUNCATE users) q");
   });
 
   it("row locking", () => {

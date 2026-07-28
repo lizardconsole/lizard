@@ -12,3 +12,13 @@ export function quoteIdentifier(str: string): string {
 export function quoteLiteral(str: string): string {
   return `'${str.replace(/'/g, "''")}'`;
 }
+
+// The wire form of a MongoDB ObjectId: 24 hex characters. Lives here rather
+// than next to the driver because the shared search/matching code needs it too
+// (lib/data/search-match.ts), and that path must stay importable without
+// pulling the `mongodb` package into the module graph.
+const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
+
+export function isMongoId(value: unknown): value is string {
+  return typeof value === "string" && OBJECT_ID_RE.test(value);
+}

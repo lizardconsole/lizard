@@ -8,6 +8,7 @@ import type { ColumnInfo, TableInfo } from "@/lib/types";
 import { NUMERIC_UDTS, TEXT_UDTS } from "@/lib/introspect/heuristics";
 import type { Dialect } from "@/app/api/database/driver";
 import { escapeLike } from "@/lib/data/filters";
+import { isMongoId } from "@/lib/utils";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INT_RE = /^\d+$/;
@@ -44,6 +45,7 @@ export function buildEnumSets(table: TableInfo): EnumSets {
 function isCastCompatible(udtName: string, term: string): boolean {
   if (NUMERIC_UDTS.has(udtName)) return INT_RE.test(term);
   if (udtName === "uuid") return UUID_RE.test(term);
+  if (udtName === "objectid") return isMongoId(term);
   return true; // text-like types accept any string as a candidate value
 }
 
@@ -119,9 +121,25 @@ export function matchTargetFor(
     defaultMode = "wordstart";
   }
 
+  // A pasted ObjectId is the document-store's pasted-id case, and it's always
+  // an equality lookup. It's added on top of whatever the branches above chose
+  // rather than being a branch of its own, because a 24-character *all-digit*
+  // term is a legitimate ObjectId and a legitimate number — neither reading
+  // should shut the other out. Nothing outside Mongo has an "objectid" column,
+  // so this is inert for the relational engines. Without it, an `_id` column is
+  // neither text-like nor numeric and so reached no branch at all: searching a
+  // collection by its own id quietly matched nothing.
+  if (isMongoId(term)) {
+    const objectIdColumns = table.columns.filter(
+      (c) => c.udtName === "objectid" && indexed.has(c.name) && !shapeColumns.includes(c),
+    );
+    shapeColumns = [...objectIdColumns, ...shapeColumns];
+  }
+
   const columns = shapeColumns.map((c) => {
     const exact =
       defaultMode === "exact" ||
+      c.udtName === "objectid" ||
       (pk.has(c.name) && isCastCompatible(c.udtName, term)) ||
       (!!c.enumValues?.length && isEnumMatch(c, term, enumSets));
     return { col: c, mode: exact ? ("exact" as const) : ("wordstart" as const) };

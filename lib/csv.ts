@@ -22,6 +22,11 @@ export function downloadBlob(content: string, mimeType: string, filename: string
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  // Firefox only honors a click on an anchor that's actually in the document,
+  // and revoking the URL in the same tick cancels the download it just
+  // started — both browsers need the object URL to outlive the click.
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

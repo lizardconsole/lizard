@@ -36,7 +36,7 @@ export async function POST(req: Request) {
         sql: spec.sql,
         dialect: spec.dialect,
       },
-      user.email,
+      user.id,
     );
     return ok({ spec, result });
   } catch (e) {

@@ -7,8 +7,7 @@
 // write, keyed off the sampled udtName.
 import { ObjectId, Decimal128, Long, Binary, type Document } from "mongodb";
 
-// A 24-char hex string is the wire form of an ObjectId.
-const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
+import { isMongoId } from "@/lib/utils";
 
 // Deep-convert a value read from MongoDB into JSON-friendly output. Scalars the
 // UI understands (string/number/boolean/null) pass through; BSON wrappers
@@ -41,7 +40,7 @@ export function serializeDoc(doc: Document): Record<string, unknown> {
 // a value that isn't a 24-char hex string is used as-is.
 export function coerceId(value: unknown): unknown {
   if (value instanceof ObjectId) return value;
-  if (typeof value === "string" && OBJECT_ID_RE.test(value)) return new ObjectId(value);
+  if (isMongoId(value)) return new ObjectId(value);
   return value;
 }
 

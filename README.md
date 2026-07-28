@@ -73,23 +73,44 @@ Since microservice databases have no real foreign keys between them, you can dec
 
 ## Configuration
 
-| Env var                        | Purpose                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------- |
-| `LIZARD_AI_PROVIDER`           | `anthropic` \| `openai` \| `google` for text-to-SQL (default `anthropic`)   |
-| `LIZARD_AI_MODEL`              | model id for the selected provider (default per provider, see `.env.example`) |
-| `ANTHROPIC_API_KEY`            | required when `LIZARD_AI_PROVIDER=anthropic`                               |
-| `OPENAI_API_KEY`               | required when `LIZARD_AI_PROVIDER=openai`                                  |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | required when `LIZARD_AI_PROVIDER=google`                                  |
-| `LIZARD_METADATA_PATH`         | metadata SQLite location (default `./data/lizard.sqlite`)                  |
-| `LIZARD_ADMIN_PASSWORD`        | optional single admin password; if set, the UI requires it to log in       |
-| `LIZARD_LOG_LEVEL`             | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)         |
-| `LIZARD_LOG_QUERIES`           | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)       |
-| `LIZARD_LOG_QUERY_PARAMS`      | include bound parameter values in those logs (off by default — row data)   |
-| `LIZARD_LOG_AI_CALLS`          | log every LLM call's full input/output — system prompt, tool calls/results, generated text (off by default, needs `LIZARD_LOG_LEVEL=debug`+) |
-| `LIZARD_SLOW_QUERY_MS`         | warn on any query slower than this many ms (default `500`), always active  |
-| `LIZARD_LOG_PRETTY`            | human-readable log output instead of JSON lines (default on outside prod)  |
+| Env var                             | Purpose                                                                                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIZARD_AI_PROVIDER`                | `anthropic` \| `openai` \| `google` for text-to-SQL (default `anthropic`)                                                                    |
+| `LIZARD_AI_MODEL`                   | model id for the selected provider (default per provider, see `.env.example`)                                                                |
+| `ANTHROPIC_API_KEY`                 | required when `LIZARD_AI_PROVIDER=anthropic`                                                                                                 |
+| `OPENAI_API_KEY`                    | required when `LIZARD_AI_PROVIDER=openai`                                                                                                    |
+| `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                    |
+| `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                    |
+| `LIZARD_ADMIN_PASSWORD`             | optional single admin password; if set, the UI requires it to log in                                                                         |
+| `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)                                                                          |
+| `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                        |
+| `LIZARD_LOG_QUERY_PARAMS`           | include bound parameter values in those logs (off by default — row data)                                                                     |
+| `LIZARD_LOG_AI_CALLS`               | log every LLM call's full input/output — system prompt, tool calls/results, generated text (off by default, needs `LIZARD_LOG_LEVEL=debug`+) |
+| `LIZARD_SLOW_QUERY_MS`              | warn on any query slower than this many ms (default `500`), always active                                                                    |
+| `LIZARD_LOG_PRETTY`                 | human-readable log output instead of JSON lines (default on outside prod)                                                                    |
+| `LIZARD_AUDIT_READ_RETENTION_DAYS`  | days to keep successful query entries in the audit log (default `30`, `0` = keep until the row cap evicts them)                              |
+| `LIZARD_AUDIT_WRITE_RETENTION_DAYS` | days to keep writes and anything that errored (default `365`, `0` = never prune by age)                                                      |
+| `LIZARD_AUDIT_MAX_ROWS`             | hard ceiling on audit rows, applied on top of the windows above (default `1000000`, `0` = no cap)                                            |
+| `LIZARD_AUDIT_PRUNE_EVERY_N_WRITES` | how often pruning runs, in audit writes (default `500`, `0` = disable pruning)                                                               |
 
-Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's exploration step limit, catalog cache TTL) lives in `config/` — see `config/database.ts` and `config/ai.ts`.
+Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's exploration step limit, catalog cache TTL) lives in `config/` — see `config/database.ts`, `config/ai.ts` and `config/audit.ts`.
+
+### Audit log retention
+
+Every query and every write goes into the audit log, so it grows with **usage, not data size** — a dashboard with auto-refresh on keeps writing entries with nobody watching (ten panels at 30s is roughly 28,800 rows/day, ~18MB, from one browser tab). Left unbounded that's hundreds of MB a month in the same SQLite file as the rest of Lizard's state.
+
+Retention is therefore tiered, because the log holds two different things:
+
+- **Reads** (`query`, `query_cached`, `federated_query`) are machine-driven telemetry — high volume, useful briefly. Default: **30 days**.
+- **Writes** (`create`, `update`, `delete`, `import`) plus **anything that errored** are the audit trail proper — who changed what. Human-driven, so a year of them costs on the order of 100MB. Default: **365 days**.
+
+A row cap (`LIZARD_AUDIT_MAX_ROWS`) applies on top, since age alone doesn't bound disk if traffic spikes inside the window; whichever limit is stricter wins. Pruning runs opportunistically as entries are written and once at startup — there's no scheduler to configure, and no separate maintenance command to remember.
+
+Audit rows are **buffered and written in batches**, because `node:sqlite` is synchronous and every unbatched insert blocks the event loop for the whole request — measured at 40µs each versus 3µs batched 50 to a transaction. Reads of the log flush first, so the audit tab never misses an action that just happened, and graceful shutdowns flush too. The trade-off is that entries still in the buffer are lost if the process is killed uncleanly; that window is bounded by `LIZARD_AUDIT_FLUSH_MS`, and `LIZARD_AUDIT_BATCH_SIZE=1` disables buffering entirely.
+
+Every entry records **who** performed the action as the acting user's id, which the audit view joins back to their email for display. Filtering by a person is therefore an exact, indexed match rather than a text search, and stays correct if their email ever changes. An entry whose user has since been deleted falls back to showing the raw id — an audit trail should still say _something_ about who acted.
+
+Retention is a security control here, not just disk hygiene: entries store the full SQL text, which routinely embeds literal values (`WHERE email = '...'`). The log is therefore a copy of sensitive data living outside the database it came from, and the read window bounds how long that copy survives. Shorten it if that matters more to you than query history.
 
 ## Development
 

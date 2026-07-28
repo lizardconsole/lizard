@@ -55,19 +55,31 @@ const PG_DENYLIST = [
   "txid_current", // harmless but pointless; keep AI honest
 ];
 
-// Statement-level keywords that must never appear (checked with word
-// boundaries after string literals are removed).
+// Keywords that must never appear anywhere in the statement: each one is
+// dangerous mid-query, not just at the start. INSERT/UPDATE/DELETE and the DDL
+// verbs are reserved words in both engines, so they can't be a bare column
+// name — anything that looks like one really is the keyword.
 const WRITE_KEYWORDS = [
   "insert",
   "update",
   "delete",
-  "merge",
-  "truncate",
   "drop",
   "alter",
   "create",
   "grant",
   "revoke",
+  "into", // SELECT INTO creates a table
+];
+
+// Statement-*initial* keywords. These can only do damage where a statement can
+// begin, which — since `;` is rejected outright and the whole thing must start
+// with SELECT/WITH — is either the very start or just after an opening paren
+// (`WITH x AS (COPY ...)`). Scanning for them everywhere instead rejected
+// perfectly ordinary queries: a `comment`, `copy` or `lock` column is common
+// enough, and MySQL's TRUNCATE() is a plain numeric function.
+const STATEMENT_KEYWORDS = [
+  "merge",
+  "truncate",
   "vacuum",
   "analyze",
   "reindex",
@@ -89,7 +101,6 @@ const WRITE_KEYWORDS = [
   "reset",
   "discard",
   "security",
-  "into", // SELECT INTO creates a table
 ];
 
 // DuckDB-specific: Lizard controls attachments; the model must never manage
@@ -188,9 +199,15 @@ function lexicalChecks(sql: string, dialect: SqlDialect): string {
 
   const lower = noStrings.toLowerCase();
   const hasWord = (w: string) => new RegExp(`(^|[^a-z0-9_."])${w}([^a-z0-9_.]|$)`).test(lower);
+  // Same word boundary on the right, but only in statement position: at the
+  // start of the text, or after an opening paren.
+  const startsStatement = (w: string) => new RegExp(`(^|\\()\\s*${w}([^a-z0-9_.]|$)`).test(lower);
 
   for (const kw of WRITE_KEYWORDS) {
     if (hasWord(kw)) throw new GuardError(`Forbidden keyword in query: ${kw.toUpperCase()}`);
+  }
+  for (const kw of STATEMENT_KEYWORDS) {
+    if (startsStatement(kw)) throw new GuardError(`Forbidden keyword in query: ${kw.toUpperCase()}`);
   }
   for (const fn of PG_DENYLIST) {
     if (hasWord(fn)) throw new GuardError(`Forbidden function in query: ${fn}`);

@@ -679,7 +679,14 @@ export function Sidebar() {
                         {matches.slice(0, 50).map((s) => (
                           <Button
                             variant="ghost"
-                            className="block w-full text-left rounded px-2 py-1 text-[13px] hoverable truncate"
+                            // Not `block`: that overrides the button's own
+                            // inline-flex layout, which drops the icon onto its
+                            // own line above the label — two lines inside a
+                            // fixed h-8 box, so every row clipped and ran into
+                            // the next. Flex row + a truncating label instead
+                            // (`truncate` on the flex container never applied to
+                            // the text child either).
+                            className="w-full justify-start rounded px-2 text-[13px] hoverable"
                             key={s}
                             style={{ color: "var(--muted-foreground)" }}
                             onClick={() => {
@@ -688,7 +695,8 @@ export function Sidebar() {
                               setSchemaSearch("");
                             }}
                           >
-                            <Plus className="size-3.5" /> {s}
+                            <Plus className="size-3.5" />
+                            <span className="truncate">{s}</span>
                           </Button>
                         ))}
                         {matches.length > 50 && (
