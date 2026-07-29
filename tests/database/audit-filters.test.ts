@@ -8,6 +8,9 @@ process.env.LIZARD_AUDIT_PRUNE_EVERY_N_WRITES = "0";
 // Exercise the batched path — listAudit has to flush before reading, or the
 // log would omit whatever just happened.
 process.env.LIZARD_AUDIT_BATCH_SIZE = "50";
+// One test registers a connection to check the id→name join, and storing one
+// encrypts its password — there is no keyless mode.
+process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 
@@ -63,6 +66,43 @@ describe("audit filters", () => {
     store.logAudit({ actor: "svcXbot", action: "query", sql: "d2", connections: ["c-prod"] });
     expect(sqls(store.listAudit(50, 0, { actor: "svc_bot" }))).toEqual(["d1"]);
     expect(sqls(store.listAudit(50, 0, { actor: "%" }))).toEqual([]);
+  });
+
+  it("resolves connection ids to names in the query itself", () => {
+    // The row carries its own labels — the client holds neither the registry
+    // nor a lookup map (see listAudit's json_each join).
+    const conn = store.addConnection({
+      name: "billing-db",
+      engine: "postgres",
+      host: "h",
+      port: 5432,
+      database: "d",
+      readUser: "u",
+      readPassword: "p",
+      writeUser: null,
+      writePassword: null,
+      ssl: false,
+      allowedSchemas: null,
+      options: null,
+      disabled: false,
+    });
+    store.logAudit({ action: "query", sql: "named", connections: [conn.id, "c-deleted"] });
+
+    const [row] = store.listAudit(50).filter((r) => r.sql === "named");
+    // A connection that no longer exists keeps its id rather than vanishing —
+    // an audit entry must not lose what it touched.
+    expect(JSON.parse(row.connection_names as string)).toEqual(["billing-db", "c-deleted"]);
+
+    store.deleteConnection(conn.id);
+    // And once it's gone, the entry falls back to the id for that one too.
+    const [after] = store.listAudit(50).filter((r) => r.sql === "named");
+    expect(JSON.parse(after.connection_names as string)).toEqual([conn.id, "c-deleted"]);
+  });
+
+  it("returns an empty name list for an entry with no connections", () => {
+    store.logAudit({ action: "query", sql: "no-conns" });
+    const [row] = store.listAudit(50).filter((r) => r.sql === "no-conns");
+    expect(JSON.parse(row.connection_names as string)).toEqual([]);
   });
 
   it("filters to errors only", () => {

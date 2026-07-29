@@ -4,20 +4,19 @@
 // presentation — AiTab owns the turn's data and how it gets there (the SSE
 // stream, rerun, save).
 import { useMemo, useState } from "react";
-import { ChevronRight, Loader2, Star } from "lucide-react";
+import { Loader2, Star } from "lucide-react";
 import type { AiQueryPlan, ChartSpec, ChartType, QueryResult } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
 import { ChartRenderer } from "@/components/charts/chart-renderer";
 import { VisualizeButton } from "@/components/charts/visualize-button";
 import { SqlPreview } from "@/app/explore/ai/sql-preview";
+import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-export interface TraceStep {
-  label: string;
-}
+export type { TraceStep };
 
 export interface Turn {
   question: string;
@@ -110,37 +109,12 @@ export interface TurnViewProps {
 // fresh instance — resets the trace-expanded toggle (and SqlPreview's own
 // expand/edit state) without AiTab needing to manage any of that itself.
 export function TurnView({ turn, onRerun, onSave, onStop }: TurnViewProps) {
-  // Collapsed by default — the trace timeline shows only its last line
-  // until expanded, like Claude Code's collapsible thinking trace.
-  const [traceExpanded, setTraceExpanded] = useState(false);
-
   return (
     <div>
       <div className="text-[14px] font-medium mb-2">
         <span style={{ color: "var(--primary)" }}>›</span> {turn.question}
       </div>
-      {turn.trace && turn.trace.length > 0 && (
-        <div className="mb-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-          <button
-            type="button"
-            className="flex items-center gap-1.5 opacity-80 hover:opacity-100"
-            onClick={() => setTraceExpanded((v) => !v)}
-          >
-            <ChevronRight className={`size-3 shrink-0 transition-transform ${traceExpanded ? "rotate-90" : ""}`} />
-            {turn.running && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
-            <span className="truncate">{turn.trace[turn.trace.length - 1].label}</span>
-          </button>
-          {traceExpanded && (
-            <ul className="space-y-0.5 pl-4 mt-1" style={{ borderLeft: "2px solid var(--border)" }}>
-              {turn.trace.map((step, j) => (
-                <li key={j} className="opacity-80">
-                  · {step.label}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <AgentTrace steps={turn.trace} running={turn.running} className="mb-2" />
       {turn.plan && (
         <>
           <p className="text-[13px] mb-2" style={{ color: "var(--muted-foreground)" }}>

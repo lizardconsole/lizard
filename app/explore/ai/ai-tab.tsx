@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import type { AiQueryEvent, SavedQuery } from "@/lib/types";
+import type { AiQueryEvent, AiQueryPlan, SavedQuery } from "@/lib/types";
 import { TurnView, type Turn } from "@/app/explore/ai/turn-view";
+import { INITIAL_TRACE, appendTraceStep, traceLabelFor } from "@/components/ai/agent-trace";
+import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
 import { SaveQueryDialog } from "@/app/explore/save-query-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -36,31 +38,12 @@ function autoDetectRelationsKey(connection: string): string {
   return `lizard.ai.autoDetectRelations.${connection}`;
 }
 
-const PHASE_LABEL: Record<string, string> = {
-  exploring: "Exploring schema…",
-  planning: "Writing SQL…",
-  executing: "Running query…",
-};
-
-function pushTrace(t: Turn, label: string): Turn {
-  // Collapse an immediate repeat (e.g. the turn is seeded with "Exploring
-  // schema…" before the server's own phase event for it arrives).
-  if (t.trace?.[t.trace.length - 1]?.label === label) return t;
-  return { ...t, trace: [...(t.trace ?? []), { label }] };
-}
-
-function isAbortError(e: unknown): boolean {
-  return e instanceof DOMException && e.name === "AbortError";
-}
-
 // Applies one SSE event (AiQueryEvent, shared verbatim with the server —
 // see lib/types/ai.ts) onto the turn it belongs to.
 function applyEvent(t: Turn, event: AiQueryEvent): Turn {
+  const label = traceLabelFor(event);
+  if (label) return { ...t, trace: appendTraceStep(t.trace, label) };
   switch (event.type) {
-    case "phase":
-      return pushTrace(t, PHASE_LABEL[event.phase] ?? event.phase);
-    case "tool_call":
-      return pushTrace(t, event.label);
     case "plan":
       return { ...t, plan: event.plan };
     case "result":
@@ -138,7 +121,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
     if (!q || busy) return;
     setQuestion("");
     setBusy(true);
-    setTurn({ question: q, running: true, trace: [{ label: PHASE_LABEL.exploring }] });
+    setTurn({ question: q, running: true, trace: INITIAL_TRACE });
     const applyToTurn = (event: AiQueryEvent) => setTurn((t) => (t ? applyEvent(t, event) : t));
     const controller = new AbortController();
     abortRef.current = controller;
@@ -147,36 +130,16 @@ export function AiTab({ savedQueryId }: AiTabProps) {
       // This isn't a chat: every request re-explores the schema from
       // scratch anyway, so replaying old Q&A would only add cost and risk
       // the model conflating an unrelated earlier question.
-      const res = await fetch("/api/ai/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      for await (const event of streamAiEvents<AiQueryPlan>(
+        "/api/ai/query",
+        {
           question: q,
           connections: scope.length ? scope : undefined,
           autoDetectRelations,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => ({}));
-        applyToTurn({ type: "error", message: body.error ?? "Request failed" });
-        return;
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        let sep: number;
-        while ((sep = buf.indexOf("\n\n")) !== -1) {
-          const frame = buf.slice(0, sep);
-          buf = buf.slice(sep + 2);
-          const line = frame.split("\n").find((l) => l.startsWith("data: "));
-          if (!line) continue;
-          applyToTurn(JSON.parse(line.slice(6)) as AiQueryEvent);
-        }
+        },
+        controller.signal,
+      )) {
+        applyToTurn(event);
       }
     } catch (e) {
       applyToTurn({ type: "error", message: isAbortError(e) ? "Stopped." : String(e) });

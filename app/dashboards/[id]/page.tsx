@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -255,6 +257,12 @@ function AddPanelModal({
     result?: QueryResult;
     error?: string;
   } | null>(null);
+  // The planning agent's live progress, same stream and same renderer as Ask AI
+  // (see components/ai/agent-trace.tsx). Generating a chart runs the identical
+  // tool loop, which can spend a minute exploring the schema — this used to be
+  // a bare "Generating…" button label for the whole of it.
+  const [trace, setTrace] = useState<TraceStep[] | undefined>();
+  const generateAbort = useRef<AbortController | null>(null);
 
   const { data: catalog } = useCatalog();
   const catalogConnections = catalog?.connections.filter((c) => !c.error) ?? [];
@@ -273,22 +281,35 @@ function AddPanelModal({
   };
 
   const generate = async () => {
+    const controller = new AbortController();
+    generateAbort.current = controller;
     setBusy(true);
     setPreview(null);
+    setTrace(INITIAL_TRACE);
+    // Built up across events: the plan arrives before the result, and an error
+    // after a plan still leaves a spec worth showing (the SQL is editable in
+    // the panel editor).
+    let spec: ChartSpec | null = null;
     try {
-      const res = await fetch("/api/ai/chart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt,
-          connections: scope.length ? scope : undefined,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) setPreview({ spec: emptySpec(), error: body.error });
-      else setPreview(body);
+      for await (const event of streamAiEvents<ChartSpec>(
+        "/api/ai/chart",
+        { prompt, connections: scope.length ? scope : undefined },
+        controller.signal,
+      )) {
+        const label = traceLabelFor(event);
+        if (label) {
+          setTrace((t) => appendTraceStep(t, label));
+        } else if (event.type === "plan") {
+          spec = event.plan;
+          setPreview({ spec: event.plan });
+        } else if (event.type === "result") {
+          setPreview({ spec: spec ?? emptySpec(), result: event.result });
+        } else if (event.type === "error") {
+          setPreview({ spec: spec ?? emptySpec(), error: event.message });
+        }
+      }
     } catch (e) {
-      setPreview({ spec: emptySpec(), error: String(e) });
+      setPreview({ spec: spec ?? emptySpec(), error: isAbortError(e) ? "Stopped." : String(e) });
     } finally {
       setBusy(false);
     }
@@ -400,10 +421,17 @@ function AddPanelModal({
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && generate()}
               />
-              <Button disabled={busy || !prompt.trim()} onClick={generate}>
-                {busy ? "Generating…" : "Generate"}
-              </Button>
+              {busy ? (
+                <Button variant="secondary" onClick={() => generateAbort.current?.abort()}>
+                  Stop
+                </Button>
+              ) : (
+                <Button disabled={!prompt.trim()} onClick={generate}>
+                  Generate
+                </Button>
+              )}
             </div>
+            <AgentTrace steps={trace} running={busy} />
           </TabsContent>
 
           <TabsContent value="sql" className="min-w-0 space-y-4">

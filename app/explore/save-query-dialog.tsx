@@ -8,84 +8,22 @@
 // target/connections/sql/dialect/nlPrompt).
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import type { SavedQuery } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import {
-  Combobox,
-  ComboboxChips,
-  ComboboxChip,
-  ComboboxChipsInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
-
-const CREATE_PREFIX = "__create__:";
+import { TagsInput } from "@/components/ui/tags-input";
 
 // Suggestions are every tag already used across saved queries this user can
-// see — there's no per-column distinct-values endpoint to reuse here (unlike
-// components/browse/tag-input.tsx, which is scoped to one table's column),
-// since a saved query's tags have no backing table at all.
-function TagsInput({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+// see — a saved query's tags have no backing table to draw distinct values
+// from, unlike a row's tag column.
+function useSavedQueryTags(): string[] {
   const { data: saved } = useQuery<SavedQuery[]>({
     queryKey: ["saved-queries"],
     queryFn: async () => (await fetch("/api/saved-queries")).json(),
   });
-  const allTags = [...new Set((saved ?? []).flatMap((q) => q.tags))].sort();
-
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const suggestionItems = allTags.filter((t) => !value.includes(t) && t.toLowerCase().includes(search.toLowerCase()));
-  const trimmedSearch = search.trim();
-  const showCreate = trimmedSearch !== "" && !value.includes(trimmedSearch) && !suggestionItems.includes(trimmedSearch);
-  const listItems = showCreate ? [CREATE_PREFIX + trimmedSearch, ...suggestionItems] : suggestionItems;
-
-  return (
-    <Combobox<string, true>
-      multiple
-      autoHighlight
-      items={listItems}
-      value={value}
-      onValueChange={(next) => {
-        const cleaned = next.map((v) => (v.startsWith(CREATE_PREFIX) ? v.slice(CREATE_PREFIX.length) : v));
-        onChange([...new Set(cleaned)]);
-        setSearch("");
-      }}
-      inputValue={search}
-      onInputValueChange={setSearch}
-      open={open}
-      onOpenChange={setOpen}
-      filter={null}
-    >
-      <ComboboxChips>
-        {value.map((tag) => (
-          <ComboboxChip key={tag}>{tag}</ComboboxChip>
-        ))}
-        <ComboboxChipsInput placeholder={value.length ? "" : "e.g. billing, on-call…"} />
-      </ComboboxChips>
-      <ComboboxContent className="w-full min-w-55">
-        <ComboboxEmpty className="py-2 text-xs text-muted-foreground text-center">No matching tags</ComboboxEmpty>
-        <ComboboxList>
-          {(v: string) =>
-            v.startsWith(CREATE_PREFIX) ? (
-              <ComboboxItem key={v} value={v} className="text-primary font-medium">
-                <Plus className="size-3.5" /> Use "{v.slice(CREATE_PREFIX.length)}"
-              </ComboboxItem>
-            ) : (
-              <ComboboxItem key={v} value={v}>
-                {v}
-              </ComboboxItem>
-            )
-          }
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  );
+  return [...new Set((saved ?? []).flatMap((q) => q.tags))].sort();
 }
 
 export function SaveQueryDialog({
@@ -101,6 +39,7 @@ export function SaveQueryDialog({
 }) {
   const [name, setName] = useState(defaultName);
   const [tags, setTags] = useState<string[]>([]);
+  const savedQueryTags = useSavedQueryTags();
   const [shared, setShared] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +88,7 @@ export function SaveQueryDialog({
           </div>
           <div>
             <label className="label">Tags</label>
-            <TagsInput value={tags} onChange={setTags} />
+            <TagsInput value={tags} onChange={setTags} suggestions={savedQueryTags} />
           </div>
           <label className="flex items-center justify-between text-[13px] cursor-pointer">
             <span>

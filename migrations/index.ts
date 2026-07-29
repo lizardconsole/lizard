@@ -14,6 +14,7 @@ import { migration as m0012 } from "./0012_card_fields";
 import { migration as m0013 } from "./0013_saved_query_scoping";
 import { migration as m0014 } from "./0014_audit_retention";
 import { migration as m0015 } from "./0015_audit_filter_indexes";
+import { migration as m0016 } from "./0016_connection_tags";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -36,4 +37,5 @@ export const MIGRATIONS: Migration[] = [
   m0013,
   m0014,
   m0015,
+  m0016,
 ];

@@ -34,6 +34,9 @@ export const connectionBaseSchema = z.object({
   // Admin-only toggle to take a connection offline without deleting it —
   // only ever set via PATCH (see connections/[id]/route.ts), never on create.
   disabled: z.boolean().optional(),
+  // Freeform grouping labels. Optional on input, same reasoning as the fields
+  // above: a partial PATCH that doesn't resend them must not wipe them.
+  tags: z.array(z.string()).optional(),
 });
 
 // Create schema: fills the engine's default port, and the readPassword/ssl
@@ -44,6 +47,7 @@ export const connectionSchema = connectionBaseSchema.transform((c) => ({
   readUser: c.readUser ?? "",
   readPassword: c.readPassword ?? "",
   ssl: c.ssl ?? false,
+  tags: c.tags ?? [],
 }));
 
 export function redact(c: ConnectionConfig) {

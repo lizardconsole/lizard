@@ -24,6 +24,7 @@ export async function GET() {
         connectionName: c.name,
         database: c.database,
         engine: c.engine,
+        tags: c.tags,
         schemas: [],
       })),
     };

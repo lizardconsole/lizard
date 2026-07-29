@@ -16,6 +16,8 @@ import { Switch } from "@/components/ui/switch";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DatabaseSelect } from "./database-select";
+import { TagsInput } from "@/components/ui/tags-input";
+import { useConnectionTags } from "@/app/settings/use-connection-tags";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "@/app/settings/use-connections";
@@ -33,6 +35,7 @@ export interface ConnectionRow {
   ssl: boolean;
   options?: string | null;
   disabled: boolean;
+  tags: string[];
 }
 
 interface FormState {
@@ -47,6 +50,7 @@ interface FormState {
   writePassword: string;
   ssl: boolean;
   options: string;
+  tags: string[];
 }
 
 const BLANK: FormState = {
@@ -61,6 +65,7 @@ const BLANK: FormState = {
   writePassword: "",
   ssl: false,
   options: "",
+  tags: [],
 };
 
 // URI placeholder per engine, so the field shows a relevant example.
@@ -80,6 +85,7 @@ export function ConnectionForm({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const knownTags = useConnectionTags();
   const [form, setForm] = useState<FormState>(
     initial
       ? {
@@ -94,6 +100,7 @@ export function ConnectionForm({
           writePassword: "",
           ssl: initial.ssl,
           options: initial.options ?? "",
+          tags: initial.tags ?? [],
         }
       : BLANK,
   );
@@ -224,6 +231,7 @@ export function ConnectionForm({
         readUser: form.readUser,
         ssl: form.ssl,
         options: form.options || null,
+        tags: form.tags,
       };
       if (mode === "create") {
         const res = await fetch("/api/connections", {
@@ -461,6 +469,21 @@ export function ConnectionForm({
               >
                 <input type="checkbox" checked={form.ssl} onChange={set("ssl")} /> Use SSL
               </label>
+
+              <div>
+                <label className="text-[13px] block mb-1.5">
+                  Tags
+                  <span className="ml-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                    group this connection — filter by them on the connections list
+                  </span>
+                </label>
+                <TagsInput
+                  value={form.tags}
+                  onChange={(tags) => setForm((f) => ({ ...f, tags }))}
+                  suggestions={knownTags}
+                  placeholder="e.g. billing, prod, pci…"
+                />
+              </div>
             </div>
 
             <div className="border-t border-border pt-4 mt-4">

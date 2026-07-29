@@ -24,6 +24,8 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "@/app/settings/use-connections";
+import { useConnectionTags } from "@/app/settings/use-connection-tags";
+import { Chip } from "@/components/ui/chip";
 
 interface ConnectionStatus {
   read: string | null;
@@ -97,6 +99,15 @@ export function ConnectionsTab() {
   const [removing, setRemoving] = useState<ConnectionRow | null>(null);
 
   const { data: connections, isLoading } = useConnections();
+  // Filter facets come from the server's tag index, not from the loaded
+  // connections: a tag that currently matches nothing visible should still be
+  // offered, otherwise the facet list flickers as you narrow.
+  const allTags = useConnectionTags();
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  // Narrowing, matching the server's listConnectionsByTags: each tag added
+  // shrinks the list. Done client-side because this page already holds every
+  // connection — the endpoint's `tags` param is for callers that don't.
+  const visible = connections?.filter((c) => tagFilter.every((t) => c.tags?.includes(t)));
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -143,6 +154,32 @@ export function ConnectionsTab() {
         queryable.
       </p>
 
+      {allTags.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap mb-4">
+          <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+            Filter by tag
+          </span>
+          {allTags.map((tag) => {
+            const active = tagFilter.includes(tag);
+            return (
+              <Chip
+                key={tag}
+                active={active}
+                title={active ? `Stop filtering by ${tag}` : `Filter to ${tag}`}
+                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
+              >
+                {tag}
+              </Chip>
+            );
+          })}
+          {tagFilter.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+
       {isLoading && (
         <div className="space-y-3" aria-hidden>
           {Array.from({ length: 3 }, (_, i) => (
@@ -164,7 +201,7 @@ export function ConnectionsTab() {
       )}
 
       <div className="space-y-3">
-        {connections?.map((c) => {
+        {visible?.map((c) => {
           return (
             <Card key={c.id} className="px-5 py-4 gap-3">
               <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
@@ -206,6 +243,15 @@ export function ConnectionsTab() {
                     <div className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
                       {c.host}:{c.port}/{c.database}
                     </div>
+                    {c.tags?.length > 0 && (
+                      <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                        {c.tags.map((tag) => (
+                          <Badge key={tag} variant="secondary" className="shrink-0">
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                     {!c.disabled && <ConnectionStatusFailure id={c.id} />}
                   </div>
                 </Link>

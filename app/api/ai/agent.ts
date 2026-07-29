@@ -4,9 +4,9 @@
 // calling a caller-supplied terminal tool whose input *is* the structured
 // plan being asked for (no separate structured-output pass needed).
 //
-// Exposed as an async generator: callers that want live progress (the
-// /api/ai/query route) drive it with `for await`/`yield*`; callers that just
-// want the finished plan (planChart) drain it with drainPlan below.
+// Exposed as an async generator so every caller can surface live progress:
+// both AI routes drive it with `yield*`, forwarding the events to one shared
+// client renderer (components/ai/agent-trace.tsx).
 import { generateText, tool, hasToolCall, stepCountIs } from "ai";
 import type { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
@@ -44,15 +44,16 @@ function buildSkeleton(catalog: Catalog, scope?: string[]): string {
     for (const schema of conn.schemas) {
       for (const t of schema.tables) {
         const comment = t.comment ? ` — ${t.comment}` : "";
-        parts.push(
-          `  ${schema.name}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}`,
-        );
+        parts.push(`  ${schema.name}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}`);
       }
     }
   }
   const resolveConnectionName = connectionNameResolver(catalog);
   for (const v of catalog.virtualFks) {
-    if (!inScope(resolveConnectionName(v.fromConnection), scope) || !inScope(resolveConnectionName(v.toConnection), scope))
+    if (
+      !inScope(resolveConnectionName(v.fromConnection), scope) ||
+      !inScope(resolveConnectionName(v.toConnection), scope)
+    )
       continue;
     parts.push(
       `VIRTUAL FK: ${resolveConnectionName(v.fromConnection)}.${v.fromSchema}.${v.fromTable} → ${vfkSummary(v, resolveConnectionName)}`,
@@ -127,9 +128,7 @@ function createChannel<T>() {
 
 export async function* runPlanningAgent<
   TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
->(
-  opts: RunPlanningAgentOptions<TPlan>,
-): AsyncGenerator<AiAgentEvent<TPlan>, TPlan> {
+>(opts: RunPlanningAgentOptions<TPlan>): AsyncGenerator<AiAgentEvent<TPlan>, TPlan> {
   const { question, scope, buildExtraRules, finalTool, signal } = opts;
   const catalog = await getCatalog({ scope });
   const skeleton = buildSkeleton(catalog, scope);
@@ -240,13 +239,4 @@ export async function* runPlanningAgent<
   }
   yield { type: "plan", plan };
   return plan;
-}
-
-// For callers that only want the finished plan and don't care about
-// intermediate progress (planChart) — drains the generator, discarding
-// yielded events, and returns its final `return` value.
-export async function drainPlan<TPlan>(gen: AsyncGenerator<unknown, TPlan>): Promise<TPlan> {
-  let step = await gen.next();
-  while (!step.done) step = await gen.next();
-  return step.value;
 }

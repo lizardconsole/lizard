@@ -106,6 +106,10 @@ export interface LightConnectionCatalog {
   connectionName: string;
   database: string;
   engine: DbEngine;
+  // Freeform grouping labels (ConnectionConfig.tags), carried here so the home
+  // page can show and filter by them without a second fetch — the catalog is
+  // already the one query every page shares.
+  tags: string[];
   error?: string;
   schemas: LightSchemaCatalog[];
 }
