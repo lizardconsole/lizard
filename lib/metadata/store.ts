@@ -29,6 +29,7 @@ import {
   AUDIT_FLUSH_MS,
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
+import { encrypt, decrypt } from "@/lib/crypto";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
@@ -87,9 +88,11 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
     port: r.port as number,
     database: r.database as string,
     readUser: r.read_user as string,
-    readPassword: r.read_password as string,
+    // Stored encrypted when LIZARD_ENCRYPTION_KEY is set; values written before
+    // that pass straight through and are upgraded on the next save.
+    readPassword: decrypt(r.read_password as string),
     writeUser: (r.write_user as string | null) ?? null,
-    writePassword: (r.write_password as string | null) ?? null,
+    writePassword: decrypt(r.write_password as string | null),
     ssl: !!r.ssl,
     allowedSchemas: r.allowed_schemas ? JSON.parse(r.allowed_schemas as string) : null,
     options: (r.options as string) || null,
@@ -151,9 +154,9 @@ export function addConnection(input: ConnectionInput): ConnectionConfig {
     input.port,
     input.database,
     input.readUser,
-    input.readPassword,
+    encrypt(input.readPassword),
     input.writeUser,
-    input.writePassword,
+    encrypt(input.writePassword),
     input.ssl ? 1 : 0,
     input.allowedSchemas ? JSON.stringify(input.allowedSchemas) : null,
     input.options || null,
@@ -182,9 +185,11 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
     merged.port,
     merged.database,
     merged.readUser,
-    merged.readPassword,
+    // `merged` holds decrypted values (rowToConnection above), so re-encrypting
+    // here is also what upgrades a pre-encryption row the first time it's saved.
+    encrypt(merged.readPassword),
     merged.writeUser,
-    merged.writePassword,
+    encrypt(merged.writePassword),
     merged.ssl ? 1 : 0,
     merged.allowedSchemas ? JSON.stringify(merged.allowedSchemas) : null,
     merged.options || null,
@@ -928,7 +933,7 @@ export function flushAudit(): void {
 export interface AuditFilters {
   actor?: string; // exact — a user id (see the actor column), served by idx_audit_log_actor
   action?: string; // exact
-  connection?: string; // one name out of the JSON array in `connections`
+  connection?: string; // one connection id out of the JSON array in `connections`
   errorsOnly?: boolean;
 }
 
@@ -948,9 +953,9 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
     params.push(filters.action);
   }
   if (filters.connection) {
-    // `connections` is a JSON array of names ('["prod","billing"]'). Matching
-    // the quoted element rather than a bare substring keeps "prod" from also
-    // matching "prod_replica".
+    // `connections` is a JSON array of connection ids. Matching the quoted
+    // element rather than a bare substring keeps one id from matching another
+    // that merely contains it.
     where.push(`a.connections LIKE ? ESCAPE '\\'`);
     params.push(`%"${escapeSqliteLike(filters.connection)}"%`);
   }

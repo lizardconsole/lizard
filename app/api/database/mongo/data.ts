@@ -365,7 +365,7 @@ export async function mongoCreateRow(
       actor,
       action: "create",
       sql: `insertOne ${table.schema}.${table.name}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: 1,
     });
     const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS });
@@ -410,7 +410,7 @@ export async function mongoBulkInsert(
     actor,
     action: "import",
     sql: `insertMany ${table.schema}.${table.name} (${inserted} rows)`,
-    connections: [conn.name],
+    connections: [conn.id],
     rowCount: inserted,
   });
   return { inserted, errors };
@@ -457,7 +457,7 @@ export async function mongoUpdateRow(
       actor,
       action: "update",
       sql: `updateOne ${table.schema}.${table.name}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: 1,
     });
     // Read back by key alone: the write may well have just changed the very
@@ -488,7 +488,7 @@ export async function mongoDeleteRow(
       actor,
       action: "delete",
       sql: `deleteOne ${table.schema}.${table.name}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: res.deletedCount,
     });
     return { deleted: res.deletedCount };

@@ -5,4 +5,5 @@
 export * from "./database";
 export * from "./ai";
 export * from "./audit";
+export * from "./security";
 export * from "./env";

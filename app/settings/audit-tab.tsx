@@ -58,6 +58,19 @@ function actorLabel(row: AuditRow): string {
   return row.actor_email ?? row.actor;
 }
 
+// `connections` stores ids, for the same reason `actor` does: a connection can
+// be renamed, and an entry has to keep pointing at the connection it touched.
+// The registry is small and already loaded for the filter, so resolving names
+// here costs nothing. An id with no connection left falls back to itself.
+function connectionLabels(raw: string | null, connections: { id: string; name: string }[] | undefined): string {
+  if (!raw) return "";
+  try {
+    return (JSON.parse(raw) as string[]).map((id) => connections?.find((c) => c.id === id)?.name ?? id).join(", ");
+  } catch {
+    return raw;
+  }
+}
+
 // The fixed vocabulary logAudit writes (lib/execute.ts and the CRUD services) —
 // a select, not free text, since a typo would silently return nothing. Grouped
 // so the reads/writes split the retention policy uses is visible here too.
@@ -141,9 +154,9 @@ export function AuditTab() {
 
         <DataSelect
           items={connections ?? []}
-          value={connections?.find((c) => c.name === connection) ?? null}
-          onChange={(c) => setConnection(c?.name ?? null)}
-          getValue={(c) => c.name}
+          value={connections?.find((c) => c.id === connection) ?? null}
+          onChange={(c) => setConnection(c?.id ?? null)}
+          getValue={(c) => c.id}
           getLabel={(c) => c.name}
           placeholder="Any connection"
           clearable
@@ -234,7 +247,7 @@ export function AuditTab() {
                 <TableCell>
                   <span className="tag">{r.action}</span>
                 </TableCell>
-                <TableCell className="code">{r.connections ? JSON.parse(r.connections).join(", ") : ""}</TableCell>
+                <TableCell className="code">{connectionLabels(r.connections, connections)}</TableCell>
                 <TableCell className="code max-w-md truncate" title={r.sql ?? ""}>
                   {r.sql}
                 </TableCell>

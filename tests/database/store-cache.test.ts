@@ -8,6 +8,9 @@ import { join } from "node:path";
 import type { ConnectionInput } from "@/lib/types";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
+// Storing a connection encrypts its password, and there is no keyless mode —
+// the server won't start without this, so tests shouldn't pretend otherwise.
+process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 

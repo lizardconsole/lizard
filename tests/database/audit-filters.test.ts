@@ -20,11 +20,11 @@ describe("audit filters", () => {
 
   beforeEach(() => {
     store.getMetaDb().exec("DELETE FROM audit_log");
-    store.logAudit({ actor: "u-ana", action: "query", sql: "a1", connections: ["prod"] });
-    store.logAudit({ actor: "u-ana", action: "update", sql: "a2", connections: ["prod"] });
-    store.logAudit({ actor: "u-bob", action: "query", sql: "b1", connections: ["billing"] });
-    store.logAudit({ actor: "u-bob", action: "query", sql: "b2", connections: ["prod", "billing"] });
-    store.logAudit({ actor: "u-bob", action: "delete", sql: "b3", connections: ["billing"], error: "denied" });
+    store.logAudit({ actor: "u-ana", action: "query", sql: "a1", connections: ["c-prod"] });
+    store.logAudit({ actor: "u-ana", action: "update", sql: "a2", connections: ["c-prod"] });
+    store.logAudit({ actor: "u-bob", action: "query", sql: "b1", connections: ["c-billing"] });
+    store.logAudit({ actor: "u-bob", action: "query", sql: "b2", connections: ["c-prod", "c-billing"] });
+    store.logAudit({ actor: "u-bob", action: "delete", sql: "b3", connections: ["c-billing"], error: "denied" });
   });
 
   it("returns everything with no filters", () => {
@@ -44,23 +44,23 @@ describe("audit filters", () => {
   });
 
   it("filters by connection, including multi-connection entries", () => {
-    expect(sqls(store.listAudit(50, 0, { connection: "prod" }))).toEqual(["a1", "a2", "b2"]);
-    expect(sqls(store.listAudit(50, 0, { connection: "billing" }))).toEqual(["b1", "b2", "b3"]);
+    expect(sqls(store.listAudit(50, 0, { connection: "c-prod" }))).toEqual(["a1", "a2", "b2"]);
+    expect(sqls(store.listAudit(50, 0, { connection: "c-billing" }))).toEqual(["b1", "b2", "b3"]);
   });
 
-  it("does not match a connection whose name is a prefix of another", () => {
-    // Matching the quoted JSON element, not a bare substring: "prod" must not
-    // pull in "prod_replica".
-    store.logAudit({ action: "query", sql: "c1", connections: ["prod_replica"] });
-    expect(sqls(store.listAudit(50, 0, { connection: "prod" }))).toEqual(["a1", "a2", "b2"]);
-    expect(sqls(store.listAudit(50, 0, { connection: "prod_replica" }))).toEqual(["c1"]);
+  it("does not match a connection id that another id merely contains", () => {
+    // Matching the quoted JSON element, not a bare substring: "c-prod" must not
+    // pull in "c-prod-replica".
+    store.logAudit({ action: "query", sql: "c1", connections: ["c-prod-replica"] });
+    expect(sqls(store.listAudit(50, 0, { connection: "c-prod" }))).toEqual(["a1", "a2", "b2"]);
+    expect(sqls(store.listAudit(50, 0, { connection: "c-prod-replica" }))).toEqual(["c1"]);
   });
 
   it("does not treat filter text as a pattern", () => {
     // Now that the column holds an id the filter is an exact match, so LIKE
     // metacharacters carry no special meaning that could widen a search.
-    store.logAudit({ actor: "svc_bot", action: "query", sql: "d1", connections: ["prod"] });
-    store.logAudit({ actor: "svcXbot", action: "query", sql: "d2", connections: ["prod"] });
+    store.logAudit({ actor: "svc_bot", action: "query", sql: "d1", connections: ["c-prod"] });
+    store.logAudit({ actor: "svcXbot", action: "query", sql: "d2", connections: ["c-prod"] });
     expect(sqls(store.listAudit(50, 0, { actor: "svc_bot" }))).toEqual(["d1"]);
     expect(sqls(store.listAudit(50, 0, { actor: "%" }))).toEqual([]);
   });
@@ -90,7 +90,7 @@ describe("audit filters", () => {
 
   it("combines filters with AND", () => {
     expect(sqls(store.listAudit(50, 0, { actor: "u-bob", action: "query" }))).toEqual(["b1", "b2"]);
-    expect(sqls(store.listAudit(50, 0, { actor: "u-bob", connection: "prod" }))).toEqual(["b2"]);
+    expect(sqls(store.listAudit(50, 0, { actor: "u-bob", connection: "c-prod" }))).toEqual(["b2"]);
     expect(sqls(store.listAudit(50, 0, { actor: "u-ana", errorsOnly: true }))).toEqual([]);
   });
 

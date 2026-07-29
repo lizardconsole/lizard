@@ -3,6 +3,20 @@
 // up front instead of lazily on the first call to getDb().
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Refuse to start without an encryption key. Lizard holds the credentials
+    // to every database in the fleet, so storing them in the clear has to be a
+    // decision someone makes deliberately — not something discovered from a
+    // leaked backup. Checked before anything opens the metadata file, so a
+    // misconfigured deployment fails immediately and visibly.
+    const { isEncryptionEnabled } = await import("@/lib/crypto");
+    if (!isEncryptionEnabled()) {
+      throw new Error(
+        "LIZARD_ENCRYPTION_KEY is not set. It encrypts stored database passwords at rest and is required to start.\n" +
+          "Generate one with:  openssl rand -base64 32\n" +
+          "Keep it with the rest of your deployment secrets — losing it means every connection password must be re-entered.",
+      );
+    }
+
     const { initMetadataDb, pruneAudit } = await import("@/lib/metadata/store");
     initMetadataDb();
     // Audit retention otherwise only advances as new entries arrive (see
