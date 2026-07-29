@@ -9,7 +9,13 @@ import { findUpdatedAtColumn, effectiveKey } from "@/lib/introspect/heuristics";
 import { getClient, type DbClient } from "@/app/api/database/postgres/pool";
 import { getDialect } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
-import { getConnection, getColumnOverrides, listTableOverrides, listVirtualFks, logAudit } from "@/lib/metadata/store";
+import {
+  getConnection,
+  getColumnOverrides,
+  listTableOverridesForConnection,
+  listVirtualFks,
+  logAudit,
+} from "@/lib/metadata/store";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
@@ -86,7 +92,7 @@ function assertColumn(table: TableInfo, column: string): void {
 }
 
 export function displayColumnFor(conn: ConnectionConfig, table: TableInfo): string | null {
-  const override = resolveTableOverride(listTableOverrides(), conn.id, table.schema, table.name);
+  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
     return override.displayColumn;
   }
@@ -99,7 +105,7 @@ export function displayColumnFor(conn: ConnectionConfig, table: TableInfo): stri
 // treats either as a whole-value identifier: see matchTargetFor.
 export function primaryKeyColumnsFor(conn: ConnectionConfig, table: TableInfo): string[] {
   if (table.primaryKey.length > 0) return table.primaryKey;
-  const override = resolveTableOverride(listTableOverrides(), conn.id, table.schema, table.name);
+  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   return override?.primaryKey ?? [];
 }
 
@@ -132,7 +138,7 @@ function isTextLikeUdt(udtName: string): boolean {
 // admin-configured override above isn't gated on this — that's a deliberate
 // per-table choice, not a blanket heuristic applied everywhere.)
 function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: string; dir: "asc" | "desc" } | null {
-  const override = resolveTableOverride(listTableOverrides(), conn.id, table.schema, table.name);
+  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.defaultSort && table.columns.some((c) => c.name === override.defaultSort)) {
     return { column: override.defaultSort, dir: override.defaultSortDir ?? "asc" };
   }
@@ -934,11 +940,16 @@ export async function referenceOptions(
       // scan on every keystroke of a reference search. The ref/pk column is
       // always matched: it's the actual value being searched for and is
       // indexed by definition (primary key / unique).
+      // Escaped like every other LIKE pattern in the app (see escapeLike): a
+      // term containing `%`/`_` is a value the user typed, not a wildcard they
+      // asked for, and a trailing backslash would otherwise start an escape
+      // sequence the engine rejects as a malformed pattern.
+      const pattern = `%${escapeLike(search, dialect.likeEscapeChar)}%`;
       if (display !== refColumn && table.indexedColumns.includes(display)) {
-        params.push(`%${search}%`);
+        params.push(pattern);
         matches.push(dialect.caseInsensitiveLike(dialect.quoteIdent(display), dialect.placeholder(params.length)));
       }
-      params.push(`%${search}%`);
+      params.push(pattern);
       matches.push(dialect.caseInsensitiveLike(dialect.quoteIdent(refColumn), dialect.placeholder(params.length)));
       where = `WHERE ${matches.join(" OR ")}`;
     }
@@ -1005,7 +1016,9 @@ export async function columnSuggestions(
       params.push(`${escapeLike(search, dialect.likeEscapeChar)}%`);
       where += ` AND ${colExpr} LIKE ${dialect.placeholder(params.length)}`;
     } else if (search) {
-      params.push(`%${search}%`);
+      // escaped for the same reason as the prefix branch above — `%`/`_` in the
+      // term are literal characters the user typed, not wildcards.
+      params.push(`%${escapeLike(search, dialect.likeEscapeChar)}%`);
       // caseInsensitiveLike casts to text/CHAR itself — pass the bare column,
       // not colExpr (already cast for the SELECT/prefix-LIKE uses below), or
       // a non-text column would get cast twice (`col::text::text ILIKE`).
@@ -1110,11 +1123,12 @@ export async function createRow(
   schema: string | undefined,
   tableName: string,
   data: Record<string, unknown>,
+  actor?: string,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoCreateRow(conn, table, data);
+    return m.mongoCreateRow(conn, table, data, actor);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1140,6 +1154,7 @@ export async function createRow(
     const res = await client.query(sql, values);
     await client.commit();
     logAudit({
+      actor,
       action: "create",
       sql: `INSERT INTO ${table.schema}.${tableName}`,
       connections: [conn.name],
@@ -1188,6 +1203,7 @@ export async function bulkInsertRows(
   schema: string | undefined,
   tableName: string,
   rows: Record<string, unknown>[],
+  actor?: string,
 ): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) {
@@ -1196,7 +1212,7 @@ export async function bulkInsertRows(
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoBulkInsert(conn, table, rows);
+    return m.mongoBulkInsert(conn, table, rows, actor);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1237,6 +1253,7 @@ export async function bulkInsertRows(
     }
     await client.commit();
     logAudit({
+      actor,
       action: "import",
       sql: `INSERT INTO ${table.schema}.${tableName} (bulk, ${inserted} rows)`,
       connections: [conn.name],
@@ -1258,11 +1275,15 @@ export async function updateRow(
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
   expectedUpdatedAt?: string,
+  actor?: string,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoUpdateRow(conn, table, pk, data);
+    // expectedUpdatedAt has to travel here too — dropping it silently turned
+    // the concurrency check off for Mongo while the client still believed it
+    // ran, so a concurrent edit overwrote the other one with no 409.
+    return m.mongoUpdateRow(conn, table, pk, data, expectedUpdatedAt, actor);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1307,6 +1328,7 @@ export async function updateRow(
       );
     }
     logAudit({
+      actor,
       action: "update",
       sql: `UPDATE ${table.schema}.${tableName}`,
       connections: [conn.name],
@@ -1332,11 +1354,12 @@ export async function deleteRow(
   schema: string | undefined,
   tableName: string,
   pk: Record<string, unknown>,
+  actor?: string,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoDeleteRow(conn, table, pk);
+    return m.mongoDeleteRow(conn, table, pk, actor);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1354,6 +1377,7 @@ export async function deleteRow(
     await client.commit();
     if (res.rowCount === 0) throw new CrudError("Row not found", 404);
     logAudit({
+      actor,
       action: "delete",
       sql: `DELETE FROM ${table.schema}.${tableName}`,
       connections: [conn.name],

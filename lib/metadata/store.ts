@@ -19,6 +19,17 @@ import type {
   ChartSpec,
 } from "@/lib/types";
 import { MIGRATIONS, runMigrations } from "@/migrations";
+import {
+  AUDIT_READ_RETENTION_DAYS,
+  AUDIT_WRITE_RETENTION_DAYS,
+  AUDIT_MAX_ROWS,
+  AUDIT_PRUNE_EVERY_N_WRITES,
+  AUDIT_VACUUM_THRESHOLD,
+  AUDIT_BATCH_SIZE,
+  AUDIT_FLUSH_MS,
+} from "@/config";
+import { createBatcher } from "@/lib/batcher";
+import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
 
@@ -46,6 +57,23 @@ export function getMetaDb(): DatabaseSync {
 export function initMetadataDb(): void {
   const db = getDb();
   runMigrations(db, MIGRATIONS);
+  // A migration can rewrite a table under any statement compiled beforehand,
+  // and this may run after the module has already served a read (tests,
+  // scripts, a second call).
+  resetMetadataCaches();
+}
+
+// Compiled-statement cache, shared with lib/auth/store.ts so both halves of the
+// metadata DB reuse one set of statements. See ./cache for why this is a plain
+// Map rather than an LRU.
+const { prepared, clear: clearStatements } = createStatementCache(getDb);
+export { prepared };
+
+// Drops every compiled statement and cached result set. Normal writes
+// invalidate themselves; this is for tests and migrations.
+export function resetMetadataCaches(): void {
+  clearStatements();
+  invalidateAllMemos();
 }
 
 // ---------- connections ----------
@@ -70,50 +98,68 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   };
 }
 
-// `names` pushes the filter into the query itself (WHERE name IN (...))
-// instead of fetching every registered connection and filtering in memory —
-// matters once the registry runs into the hundreds and a caller (the AI
-// planner, scoped to one or two connections) only needs a handful of them.
+// The whole registry, cached. It's read a dozen-plus times per request —
+// resolveTable, every fetchFkLabels job, filterReadablePanels per panel — and
+// only an admin action changes it, so re-querying per call was pure overhead.
+// Scoping now filters in memory, which beats the old `WHERE name IN (...)`
+// query outright: no SQL round trip at all, at any registry size.
+const allConnections = memo<ConnectionConfig[]>(() =>
+  prepared("SELECT * FROM connections ORDER BY created_at")
+    .all()
+    .map((r) => rowToConnection(r as Record<string, unknown>)),
+);
+
+// id → connection and name → connection in one map, so getConnection stays O(1)
+// as the registry grows. Ids are inserted last so an id always wins a collision
+// with someone else's name — the old `WHERE id = ? OR name = ?` left that to
+// row order.
+const connectionsByKey = memo<Map<string, ConnectionConfig>>(() => {
+  const byKey = new Map<string, ConnectionConfig>();
+  for (const c of allConnections()) byKey.set(c.name, c);
+  for (const c of allConnections()) byKey.set(c.id, c);
+  return byKey;
+});
+
+function invalidateConnections(): void {
+  allConnections.invalidate();
+  connectionsByKey.invalidate();
+}
+
 export function listConnections(names?: string[]): ConnectionConfig[] {
+  const all = allConnections();
   if (names && names.length > 0) {
-    const placeholders = names.map(() => "?").join(", ");
-    const rows = getDb()
-      .prepare(`SELECT * FROM connections WHERE name IN (${placeholders}) ORDER BY created_at`)
-      .all(...names);
-    return rows.map((r) => rowToConnection(r as Record<string, unknown>));
+    const wanted = new Set(names);
+    return all.filter((c) => wanted.has(c.name));
   }
-  const rows = getDb().prepare("SELECT * FROM connections ORDER BY created_at").all();
-  return rows.map((r) => rowToConnection(r as Record<string, unknown>));
+  return all;
 }
 
 export function getConnection(idOrName: string): ConnectionConfig | null {
-  const r = getDb().prepare("SELECT * FROM connections WHERE id = ? OR name = ?").get(idOrName, idOrName);
-  return r ? rowToConnection(r as Record<string, unknown>) : null;
+  return connectionsByKey().get(idOrName) ?? null;
 }
 
 export function addConnection(input: ConnectionInput): ConnectionConfig {
   const id = randomUUID();
-  getDb()
-    .prepare(
-      `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled)
+  prepared(
+    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      id,
-      input.name,
-      input.engine,
-      input.host,
-      input.port,
-      input.database,
-      input.readUser,
-      input.readPassword,
-      input.writeUser,
-      input.writePassword,
-      input.ssl ? 1 : 0,
-      input.allowedSchemas ? JSON.stringify(input.allowedSchemas) : null,
-      input.options || null,
-      input.disabled ? 1 : 0,
-    );
+  ).run(
+    id,
+    input.name,
+    input.engine,
+    input.host,
+    input.port,
+    input.database,
+    input.readUser,
+    input.readPassword,
+    input.writeUser,
+    input.writePassword,
+    input.ssl ? 1 : 0,
+    input.allowedSchemas ? JSON.stringify(input.allowedSchemas) : null,
+    input.options || null,
+    input.disabled ? 1 : 0,
+  );
+  invalidateConnections();
   return getConnection(id)!;
 }
 
@@ -127,31 +173,31 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
   // `undefined`, so the UPDATE would throw "cannot be bound to parameter".
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
-  getDb()
-    .prepare(
-      `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=? WHERE id=?`,
-    )
-    .run(
-      merged.name,
-      merged.engine,
-      merged.host,
-      merged.port,
-      merged.database,
-      merged.readUser,
-      merged.readPassword,
-      merged.writeUser,
-      merged.writePassword,
-      merged.ssl ? 1 : 0,
-      merged.allowedSchemas ? JSON.stringify(merged.allowedSchemas) : null,
-      merged.options || null,
-      merged.disabled ? 1 : 0,
-      id,
-    );
+  prepared(
+    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=? WHERE id=?`,
+  ).run(
+    merged.name,
+    merged.engine,
+    merged.host,
+    merged.port,
+    merged.database,
+    merged.readUser,
+    merged.readPassword,
+    merged.writeUser,
+    merged.writePassword,
+    merged.ssl ? 1 : 0,
+    merged.allowedSchemas ? JSON.stringify(merged.allowedSchemas) : null,
+    merged.options || null,
+    merged.disabled ? 1 : 0,
+    id,
+  );
+  invalidateConnections();
   return getConnection(id);
 }
 
 export function deleteConnection(id: string): void {
-  getDb().prepare("DELETE FROM connections WHERE id = ?").run(id);
+  prepared("DELETE FROM connections WHERE id = ?").run(id);
+  invalidateConnections();
 }
 
 // ---------- virtual FKs ----------
@@ -173,7 +219,7 @@ function mapVirtualFkRow(r: Record<string, unknown>): VirtualFk {
 }
 
 export function listVirtualFks(): VirtualFk[] {
-  const rows = getDb().prepare("SELECT * FROM virtual_fks").all() as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM virtual_fks").all() as Record<string, unknown>[];
   return rows.map(mapVirtualFkRow);
 }
 
@@ -185,37 +231,36 @@ export function listVirtualFks(): VirtualFk[] {
 // connection's stable id (not its mutable name) — renaming a connection must
 // not orphan the relationships pointing at it.
 export function listVirtualFksForConnection(connectionId: string): VirtualFk[] {
-  const rows = getDb()
-    .prepare("SELECT * FROM virtual_fks WHERE from_connection = ? OR to_connection = ?")
-    .all(connectionId, connectionId) as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM virtual_fks WHERE from_connection = ? OR to_connection = ?").all(
+    connectionId,
+    connectionId,
+  ) as Record<string, unknown>[];
   return rows.map(mapVirtualFkRow);
 }
 
 export function addVirtualFk(fk: Omit<VirtualFk, "id">): VirtualFk {
   const id = randomUUID();
-  getDb()
-    .prepare(
-      `INSERT INTO virtual_fks (id, from_connection, from_schema, from_table, to_connection, to_schema, to_table, pairs, constants, label, join_hint)
+  prepared(
+    `INSERT INTO virtual_fks (id, from_connection, from_schema, from_table, to_connection, to_schema, to_table, pairs, constants, label, join_hint)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      id,
-      fk.fromConnection,
-      fk.fromSchema,
-      fk.fromTable,
-      fk.toConnection,
-      fk.toSchema,
-      fk.toTable,
-      JSON.stringify(fk.pairs),
-      JSON.stringify(fk.constants),
-      fk.label,
-      fk.joinHint,
-    );
+  ).run(
+    id,
+    fk.fromConnection,
+    fk.fromSchema,
+    fk.fromTable,
+    fk.toConnection,
+    fk.toSchema,
+    fk.toTable,
+    JSON.stringify(fk.pairs),
+    JSON.stringify(fk.constants),
+    fk.label,
+    fk.joinHint,
+  );
   return { ...fk, id };
 }
 
 export function deleteVirtualFk(id: string): void {
-  getDb().prepare("DELETE FROM virtual_fks WHERE id = ?").run(id);
+  prepared("DELETE FROM virtual_fks WHERE id = ?").run(id);
 }
 
 // ---------- overrides ----------
@@ -233,9 +278,11 @@ function parseJsonColumn<T>(raw: unknown): T | null {
 }
 
 export function getTableOverride(connectionId: string, schema: string, table: string): TableOverride | null {
-  const r = getDb()
-    .prepare("SELECT * FROM table_overrides WHERE connection_id=? AND schema_name=? AND table_name=?")
-    .get(connectionId, schema, table) as Record<string, unknown> | undefined;
+  const r = prepared("SELECT * FROM table_overrides WHERE connection_id=? AND schema_name=? AND table_name=?").get(
+    connectionId,
+    schema,
+    table,
+  ) as Record<string, unknown> | undefined;
   if (!r) return null;
   return {
     connectionId,
@@ -266,44 +313,55 @@ function mapTableOverrideRow(r: Record<string, unknown>): TableOverride {
   };
 }
 
+// Every override row, for the admin overrides API. Deliberately uncached: it's
+// a once-per-page-load read, and holding every connection's rows in memory
+// would only serve requests that want a single connection's anyway. The hot
+// path is the scoped accessor below.
 export function listTableOverrides(): TableOverride[] {
-  const rows = getDb().prepare("SELECT * FROM table_overrides").all() as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM table_overrides").all() as Record<string, unknown>[];
   return rows.map(mapTableOverrideRow);
 }
 
 // Scoped to one connection — `schema` on a row may be a glob pattern (e.g.
 // multi-tenant "org_*"), so callers still resolve the winning override for a
 // concrete schema themselves (see resolveTableOverride).
-export function listTableOverridesForConnection(connectionId: string): TableOverride[] {
-  const rows = getDb().prepare("SELECT * FROM table_overrides WHERE connection_id = ?").all(connectionId) as Record<
+//
+// Cached per connection id, which is the hottest read in the app:
+// resolveTableOverride is called from displayColumnFor, primaryKeyColumnsFor
+// and defaultSortFor — plus once per FK job inside fetchFkLabels — so a single
+// listRows request ran a dozen scans of the override table. At 400 rows that
+// measured ~2.4ms of *blocking* CPU per request (node:sqlite is synchronous, so
+// it stalls the event loop for every other request in flight); at 3000 rows,
+// ~17ms. Cached, it's ~7µs. Entry count is bounded by the connection registry.
+export const listTableOverridesForConnection = memo((connectionId: string): TableOverride[] => {
+  const rows = prepared("SELECT * FROM table_overrides WHERE connection_id = ?").all(connectionId) as Record<
     string,
     unknown
   >[];
   return rows.map(mapTableOverrideRow);
-}
+});
 
 export function setTableOverride(o: TableOverride): void {
-  getDb()
-    .prepare(
-      `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir)
+  prepared(
+    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name)
        DO UPDATE SET hidden=excluded.hidden, display_column=excluded.display_column, label=excluded.label,
                      primary_key=excluded.primary_key, searchable=excluded.searchable,
                      default_sort=excluded.default_sort, default_sort_dir=excluded.default_sort_dir`,
-    )
-    .run(
-      o.connectionId,
-      o.schema,
-      o.table,
-      o.hidden ? 1 : 0,
-      o.displayColumn,
-      o.label,
-      o.primaryKey ? JSON.stringify(o.primaryKey) : null,
-      o.searchable ? 1 : 0,
-      o.defaultSort,
-      o.defaultSortDir,
-    );
+  ).run(
+    o.connectionId,
+    o.schema,
+    o.table,
+    o.hidden ? 1 : 0,
+    o.displayColumn,
+    o.label,
+    o.primaryKey ? JSON.stringify(o.primaryKey) : null,
+    o.searchable ? 1 : 0,
+    o.defaultSort,
+    o.defaultSortDir,
+  );
+  listTableOverridesForConnection.invalidate(o.connectionId);
 }
 
 function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
@@ -326,54 +384,57 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
   };
 }
 
+// Uncached, like listTableOverrides — admin API only.
 export function listColumnOverrides(): ColumnOverride[] {
-  const rows = getDb().prepare("SELECT * FROM column_overrides").all() as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM column_overrides").all() as Record<string, unknown>[];
   return rows.map(mapColumnOverrideRow);
 }
 
 // Scoped to one connection — `schema`/`table` on a row may be glob patterns,
 // so callers still resolve the winning override for a concrete schema/table
-// themselves (see resolveColumnOverrides).
-export function listColumnOverridesForConnection(connectionId: string): ColumnOverride[] {
-  const rows = getDb().prepare("SELECT * FROM column_overrides WHERE connection_id = ?").all(connectionId) as Record<
+// themselves (see resolveColumnOverrides). Cached per connection id for the
+// same reason as the table overrides above: getColumnOverrides runs twice per
+// listRows (selectColumnsFor and widgetOverrideColumns) and again on every
+// row-editor load.
+export const listColumnOverridesForConnection = memo((connectionId: string): ColumnOverride[] => {
+  const rows = prepared("SELECT * FROM column_overrides WHERE connection_id = ?").all(connectionId) as Record<
     string,
     unknown
   >[];
   return rows.map(mapColumnOverrideRow);
-}
+});
 
 export function getColumnOverrides(connectionId: string, schema: string, table: string): ColumnOverride[] {
   return listColumnOverridesForConnection(connectionId).filter((o) => o.schema === schema && o.table === table);
 }
 
 export function setColumnOverride(o: ColumnOverride): void {
-  getDb()
-    .prepare(
-      `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels)
+  prepared(
+    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name, column_name)
        DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
                      show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
                      options=excluded.options, option_labels=excluded.option_labels`,
-    )
-    .run(
-      o.connectionId,
-      o.schema,
-      o.table,
-      o.column,
-      o.label,
-      o.widget,
-      o.hidden ? 1 : 0,
-      o.hiddenInGrid ? 1 : 0,
-      o.showOnCard ? 1 : 0,
-      o.readonly ? 1 : 0,
-      o.redacted ? 1 : 0,
-      o.sortOrder,
-      o.help,
-      o.options ? JSON.stringify(o.options) : null,
-      o.optionLabels ? JSON.stringify(o.optionLabels) : null,
-    );
+  ).run(
+    o.connectionId,
+    o.schema,
+    o.table,
+    o.column,
+    o.label,
+    o.widget,
+    o.hidden ? 1 : 0,
+    o.hiddenInGrid ? 1 : 0,
+    o.showOnCard ? 1 : 0,
+    o.readonly ? 1 : 0,
+    o.redacted ? 1 : 0,
+    o.sortOrder,
+    o.help,
+    o.options ? JSON.stringify(o.options) : null,
+    o.optionLabels ? JSON.stringify(o.optionLabels) : null,
+  );
+  listColumnOverridesForConnection.invalidate(o.connectionId);
 }
 
 // ---------- per-user grid column visibility ----------
@@ -385,12 +446,10 @@ export function getUserColumnPrefs(
   schema: string,
   table: string,
 ): Record<string, boolean> {
-  const rows = getDb()
-    .prepare(
-      `SELECT column_name, hidden FROM user_column_prefs
+  const rows = prepared(
+    `SELECT column_name, hidden FROM user_column_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
-    )
-    .all(userId, connectionId, schema, table) as Record<string, unknown>[];
+  ).all(userId, connectionId, schema, table) as Record<string, unknown>[];
   const out: Record<string, boolean> = {};
   for (const r of rows) out[r.column_name as string] = !!r.hidden;
   return out;
@@ -404,14 +463,12 @@ export function setUserColumnPref(
   column: string,
   hidden: boolean,
 ): void {
-  getDb()
-    .prepare(
-      `INSERT INTO user_column_prefs (user_id, connection_id, schema_name, table_name, column_name, hidden)
+  prepared(
+    `INSERT INTO user_column_prefs (user_id, connection_id, schema_name, table_name, column_name, hidden)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, connection_id, schema_name, table_name, column_name)
        DO UPDATE SET hidden=excluded.hidden`,
-    )
-    .run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
+  ).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
 }
 
 // ---------- per-user, per-table generic preferences ----------
@@ -426,12 +483,10 @@ export function getUserTablePrefs(
   schema: string,
   table: string,
 ): Record<string, unknown> {
-  const row = getDb()
-    .prepare(
-      `SELECT prefs FROM user_table_prefs
+  const row = prepared(
+    `SELECT prefs FROM user_table_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
-    )
-    .get(userId, connectionId, schema, table) as { prefs: string } | undefined;
+  ).get(userId, connectionId, schema, table) as { prefs: string } | undefined;
   if (!row) return {};
   try {
     return JSON.parse(row.prefs);
@@ -450,14 +505,12 @@ export function setUserTablePref(
 ): void {
   const current = getUserTablePrefs(userId, connectionId, schema, table);
   current[key] = value;
-  getDb()
-    .prepare(
-      `INSERT INTO user_table_prefs (user_id, connection_id, schema_name, table_name, prefs)
+  prepared(
+    `INSERT INTO user_table_prefs (user_id, connection_id, schema_name, table_name, prefs)
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (user_id, connection_id, schema_name, table_name)
        DO UPDATE SET prefs=excluded.prefs`,
-    )
-    .run(userId, connectionId, schema, table, JSON.stringify(current));
+  ).run(userId, connectionId, schema, table, JSON.stringify(current));
 }
 
 // ---------- record comments (Phase 8.9) ----------
@@ -489,36 +542,31 @@ export function listRecordComments(
   table: string,
   pkKey: string,
 ): RecordComment[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT * FROM record_comments
+  const rows = prepared(
+    `SELECT * FROM record_comments
        WHERE connection_id=? AND schema_name=? AND table_name=? AND pk_key=?
        ORDER BY created_at`,
-    )
-    .all(connectionId, schema, table, pkKey) as Record<string, unknown>[];
+  ).all(connectionId, schema, table, pkKey) as Record<string, unknown>[];
   return rows.map(rowToComment);
 }
 
 export function addRecordComment(c: Omit<RecordComment, "id" | "createdAt">): RecordComment {
   const id = randomUUID();
-  getDb()
-    .prepare(
-      `INSERT INTO record_comments (id, author_id, author_name, connection_id, schema_name, table_name, pk_key, body)
+  prepared(
+    `INSERT INTO record_comments (id, author_id, author_name, connection_id, schema_name, table_name, pk_key, body)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(id, c.authorId, c.authorName, c.connectionId, c.schema, c.table, c.pkKey, c.body);
-  return getDb().prepare("SELECT * FROM record_comments WHERE id=?").get(id) as unknown as RecordComment;
+  ).run(id, c.authorId, c.authorName, c.connectionId, c.schema, c.table, c.pkKey, c.body);
+  return prepared("SELECT * FROM record_comments WHERE id=?").get(id) as unknown as RecordComment;
 }
 
 // Returns the comment's author_id so the route can enforce author-or-admin.
 export function getRecordCommentAuthor(id: string): string | null {
-  const r = getDb().prepare("SELECT author_id FROM record_comments WHERE id=?").get(id) as
-    { author_id?: string } | undefined;
+  const r = prepared("SELECT author_id FROM record_comments WHERE id=?").get(id) as { author_id?: string } | undefined;
   return r?.author_id ?? null;
 }
 
 export function deleteRecordComment(id: string): void {
-  getDb().prepare("DELETE FROM record_comments WHERE id=?").run(id);
+  prepared("DELETE FROM record_comments WHERE id=?").run(id);
 }
 
 // ---------- saved views (Phase 8.3) ----------
@@ -539,51 +587,47 @@ function rowToSavedView(r: Record<string, unknown>): SavedView {
 
 // Views visible to a user: shared ones + their own private ones.
 export function listSavedViews(userId: string, connectionId: string, schema: string, table: string): SavedView[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT * FROM saved_views
+  const rows = prepared(
+    `SELECT * FROM saved_views
        WHERE connection_id=? AND schema_name=? AND table_name=?
          AND (shared=1 OR owner_id=?)
        ORDER BY name`,
-    )
-    .all(connectionId, schema, table, userId) as Record<string, unknown>[];
+  ).all(connectionId, schema, table, userId) as Record<string, unknown>[];
   return rows.map(rowToSavedView);
 }
 
 export function addSavedView(v: Omit<SavedView, "id" | "createdAt">): SavedView {
   const id = randomUUID();
-  getDb()
-    .prepare(
-      `INSERT INTO saved_views (id, owner_id, shared, connection_id, schema_name, table_name, name, config)
+  prepared(
+    `INSERT INTO saved_views (id, owner_id, shared, connection_id, schema_name, table_name, name, config)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(id, v.ownerId, v.shared ? 1 : 0, v.connectionId, v.schema, v.table, v.name, JSON.stringify(v.config));
-  return rowToSavedView(getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
+  ).run(id, v.ownerId, v.shared ? 1 : 0, v.connectionId, v.schema, v.table, v.name, JSON.stringify(v.config));
+  return rowToSavedView(prepared("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
 }
 
 // Merges `patch` into the row's existing config rather than replacing it
 // outright — callers (toggling `hidden`, setting `maxInlineViews`) only ever
 // want to touch one key at a time without having to re-send the rest.
 export function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): SavedView | null {
-  const row = getDb().prepare("SELECT config FROM saved_views WHERE id=?").get(id) as { config: string } | undefined;
+  const row = prepared("SELECT config FROM saved_views WHERE id=?").get(id) as { config: string } | undefined;
   if (!row) return null;
   const merged = { ...JSON.parse(row.config || "{}"), ...patch };
-  getDb().prepare("UPDATE saved_views SET config=? WHERE id=?").run(JSON.stringify(merged), id);
-  return rowToSavedView(getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
+  prepared("UPDATE saved_views SET config=? WHERE id=?").run(JSON.stringify(merged), id);
+  return rowToSavedView(prepared("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
 }
 
 export function getSavedView(id: string): SavedView | null {
-  const row = getDb().prepare("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown> | undefined;
+  const row = prepared("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown> | undefined;
   return row ? rowToSavedView(row) : null;
 }
 
 export function getSavedViewOwner(id: string): string | null {
-  const r = getDb().prepare("SELECT owner_id FROM saved_views WHERE id=?").get(id) as { owner_id?: string } | undefined;
+  const r = prepared("SELECT owner_id FROM saved_views WHERE id=?").get(id) as { owner_id?: string } | undefined;
   return r?.owner_id ?? null;
 }
 
 export function deleteSavedView(id: string): void {
-  getDb().prepare("DELETE FROM saved_views WHERE id=?").run(id);
+  prepared("DELETE FROM saved_views WHERE id=?").run(id);
 }
 
 // ---------- saved queries ----------
@@ -608,9 +652,9 @@ function rowToSavedQuery(r: Record<string, unknown>): SavedQuery {
 // listSavedViews, minus any table/schema scoping (a saved query is
 // inherently cross-connection, so it has no per-table home to filter by).
 export function listSavedQueries(userId: string): SavedQuery[] {
-  const rows = getDb()
-    .prepare("SELECT * FROM saved_queries WHERE shared=1 OR owner_id=? ORDER BY created_at DESC")
-    .all(userId) as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM saved_queries WHERE shared=1 OR owner_id=? ORDER BY created_at DESC").all(
+    userId,
+  ) as Record<string, unknown>[];
   return rows.map(rowToSavedQuery);
 }
 
@@ -618,48 +662,43 @@ export function listSavedQueries(userId: string): SavedQuery[] {
 // replay a specific saved query (e.g. Explore's ?savedQuery=<id> deep link)
 // without fetching the whole list just to find one.
 export function getSavedQuery(userId: string, id: string): SavedQuery | null {
-  const r = getDb().prepare("SELECT * FROM saved_queries WHERE id=? AND (shared=1 OR owner_id=?)").get(id, userId) as
-    | Record<string, unknown>
-    | undefined;
+  const r = prepared("SELECT * FROM saved_queries WHERE id=? AND (shared=1 OR owner_id=?)").get(id, userId) as
+    Record<string, unknown> | undefined;
   return r ? rowToSavedQuery(r) : null;
 }
 
 export function getSavedQueryOwner(id: string): string | null {
-  const r = getDb().prepare("SELECT owner_id FROM saved_queries WHERE id=?").get(id) as
-    | { owner_id?: string }
-    | undefined;
+  const r = prepared("SELECT owner_id FROM saved_queries WHERE id=?").get(id) as { owner_id?: string } | undefined;
   return r?.owner_id || null;
 }
 
 export function addSavedQuery(q: Omit<SavedQuery, "id" | "createdAt" | "pinned">): SavedQuery {
   const id = randomUUID();
-  getDb()
-    .prepare(
-      `INSERT INTO saved_queries (id, name, nl_prompt, target, connections, sql, dialect, owner_id, shared, tags)
+  prepared(
+    `INSERT INTO saved_queries (id, name, nl_prompt, target, connections, sql, dialect, owner_id, shared, tags)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      id,
-      q.name,
-      q.nlPrompt,
-      q.target,
-      JSON.stringify(q.connections),
-      q.sql,
-      q.dialect,
-      q.ownerId,
-      q.shared ? 1 : 0,
-      q.tags.length ? JSON.stringify(q.tags) : null,
-    );
-  return rowToSavedQuery(getDb().prepare("SELECT * FROM saved_queries WHERE id=?").get(id) as Record<string, unknown>);
+  ).run(
+    id,
+    q.name,
+    q.nlPrompt,
+    q.target,
+    JSON.stringify(q.connections),
+    q.sql,
+    q.dialect,
+    q.ownerId,
+    q.shared ? 1 : 0,
+    q.tags.length ? JSON.stringify(q.tags) : null,
+  );
+  return rowToSavedQuery(prepared("SELECT * FROM saved_queries WHERE id=?").get(id) as Record<string, unknown>);
 }
 
 export function deleteSavedQuery(id: string): void {
-  getDb().prepare("DELETE FROM saved_query_pins WHERE saved_query_id = ?").run(id);
-  getDb().prepare("DELETE FROM saved_queries WHERE id = ?").run(id);
+  prepared("DELETE FROM saved_query_pins WHERE saved_query_id = ?").run(id);
+  prepared("DELETE FROM saved_queries WHERE id = ?").run(id);
 }
 
 export function listPinnedSavedQueryIds(userId: string): Set<string> {
-  const rows = getDb().prepare("SELECT saved_query_id FROM saved_query_pins WHERE user_id = ?").all(userId) as {
+  const rows = prepared("SELECT saved_query_id FROM saved_query_pins WHERE user_id = ?").all(userId) as {
     saved_query_id: string;
   }[];
   return new Set(rows.map((r) => r.saved_query_id));
@@ -667,13 +706,12 @@ export function listPinnedSavedQueryIds(userId: string): Set<string> {
 
 export function setSavedQueryPinned(userId: string, savedQueryId: string, pinned: boolean): void {
   if (pinned) {
-    getDb()
-      .prepare("INSERT OR IGNORE INTO saved_query_pins (user_id, saved_query_id) VALUES (?, ?)")
-      .run(userId, savedQueryId);
+    prepared("INSERT OR IGNORE INTO saved_query_pins (user_id, saved_query_id) VALUES (?, ?)").run(
+      userId,
+      savedQueryId,
+    );
   } else {
-    getDb()
-      .prepare("DELETE FROM saved_query_pins WHERE user_id = ? AND saved_query_id = ?")
-      .run(userId, savedQueryId);
+    prepared("DELETE FROM saved_query_pins WHERE user_id = ? AND saved_query_id = ?").run(userId, savedQueryId);
   }
 }
 
@@ -692,8 +730,7 @@ function rowToPanel(r: Record<string, unknown>): Panel {
 }
 
 export function listDashboards(): Dashboard[] {
-  const d = getDb();
-  const rows = d.prepare("SELECT * FROM dashboards ORDER BY created_at").all() as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM dashboards ORDER BY created_at").all() as Record<string, unknown>[];
   return rows.map((r) => ({
     id: r.id as string,
     name: r.name as string,
@@ -701,7 +738,7 @@ export function listDashboards(): Dashboard[] {
     createdAt: r.created_at as string,
     variables: JSON.parse((r.variables as string) || "[]") as Dashboard["variables"],
     panels: (
-      d.prepare("SELECT * FROM panels WHERE dashboard_id = ?").all(r.id as string) as Record<string, unknown>[]
+      prepared("SELECT * FROM panels WHERE dashboard_id = ?").all(r.id as string) as Record<string, unknown>[]
     ).map(rowToPanel),
   }));
 }
@@ -712,7 +749,7 @@ export function getDashboard(id: string): Dashboard | null {
 
 export function addDashboard(name: string, refreshSeconds: number | null = null): Dashboard {
   const id = randomUUID();
-  getDb().prepare("INSERT INTO dashboards (id, name, refresh_seconds) VALUES (?, ?, ?)").run(id, name, refreshSeconds);
+  prepared("INSERT INTO dashboards (id, name, refresh_seconds) VALUES (?, ?, ?)").run(id, name, refreshSeconds);
   return getDashboard(id)!;
 }
 
@@ -722,25 +759,22 @@ export function updateDashboard(
 ): void {
   const existing = getDashboard(id);
   if (!existing) return;
-  getDb()
-    .prepare("UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ? WHERE id = ?")
-    .run(
-      fields.name ?? existing.name,
-      fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
-      JSON.stringify(fields.variables ?? existing.variables),
-      id,
-    );
+  prepared("UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ? WHERE id = ?").run(
+    fields.name ?? existing.name,
+    fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
+    JSON.stringify(fields.variables ?? existing.variables),
+    id,
+  );
 }
 
 export function deleteDashboard(id: string): void {
-  const d = getDb();
-  d.prepare("DELETE FROM panels WHERE dashboard_id = ?").run(id);
-  d.prepare("DELETE FROM dashboard_pins WHERE dashboard_id = ?").run(id);
-  d.prepare("DELETE FROM dashboards WHERE id = ?").run(id);
+  prepared("DELETE FROM panels WHERE dashboard_id = ?").run(id);
+  prepared("DELETE FROM dashboard_pins WHERE dashboard_id = ?").run(id);
+  prepared("DELETE FROM dashboards WHERE id = ?").run(id);
 }
 
 export function listPinnedDashboardIds(userId: string): Set<string> {
-  const rows = getDb().prepare("SELECT dashboard_id FROM dashboard_pins WHERE user_id = ?").all(userId) as {
+  const rows = prepared("SELECT dashboard_id FROM dashboard_pins WHERE user_id = ?").all(userId) as {
     dashboard_id: string;
   }[];
   return new Set(rows.map((r) => r.dashboard_id));
@@ -748,11 +782,9 @@ export function listPinnedDashboardIds(userId: string): Set<string> {
 
 export function setDashboardPinned(userId: string, dashboardId: string, pinned: boolean): void {
   if (pinned) {
-    getDb()
-      .prepare("INSERT OR IGNORE INTO dashboard_pins (user_id, dashboard_id) VALUES (?, ?)")
-      .run(userId, dashboardId);
+    prepared("INSERT OR IGNORE INTO dashboard_pins (user_id, dashboard_id) VALUES (?, ?)").run(userId, dashboardId);
   } else {
-    getDb().prepare("DELETE FROM dashboard_pins WHERE user_id = ? AND dashboard_id = ?").run(userId, dashboardId);
+    prepared("DELETE FROM dashboard_pins WHERE user_id = ? AND dashboard_id = ?").run(userId, dashboardId);
   }
 }
 
@@ -763,9 +795,15 @@ export function addPanel(
 ): Panel {
   const id = randomUUID();
   const p = pos ?? { x: 0, y: 0, w: 6, h: 8 };
-  getDb()
-    .prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(id, dashboardId, JSON.stringify(spec), p.x, p.y, p.w, p.h);
+  prepared("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    id,
+    dashboardId,
+    JSON.stringify(spec),
+    p.x,
+    p.y,
+    p.w,
+    p.h,
+  );
   return { id, dashboardId, spec, ...p };
 }
 
@@ -773,23 +811,21 @@ export function updatePanel(
   id: string,
   fields: { spec?: ChartSpec; x?: number; y?: number; w?: number; h?: number },
 ): void {
-  const r = getDb().prepare("SELECT * FROM panels WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  const r = prepared("SELECT * FROM panels WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!r) return;
   const cur = rowToPanel(r);
-  getDb()
-    .prepare("UPDATE panels SET chart_spec=?, x=?, y=?, w=?, h=? WHERE id=?")
-    .run(
-      JSON.stringify(fields.spec ?? cur.spec),
-      fields.x ?? cur.x,
-      fields.y ?? cur.y,
-      fields.w ?? cur.w,
-      fields.h ?? cur.h,
-      id,
-    );
+  prepared("UPDATE panels SET chart_spec=?, x=?, y=?, w=?, h=? WHERE id=?").run(
+    JSON.stringify(fields.spec ?? cur.spec),
+    fields.x ?? cur.x,
+    fields.y ?? cur.y,
+    fields.w ?? cur.w,
+    fields.h ?? cur.h,
+    id,
+  );
 }
 
 export function deletePanel(id: string): void {
-  getDb().prepare("DELETE FROM panels WHERE id = ?").run(id);
+  prepared("DELETE FROM panels WHERE id = ?").run(id);
 }
 
 // Bulk grid-layout persistence: one drag/resize in the dashboard grid moves
@@ -815,7 +851,53 @@ export function updatePanelLayout(
 
 // ---------- audit ----------
 
+// `actor` holds the user's id — the stable identity, so filtering by a person
+// is an exact match against an index and stays correct if their email ever
+// changes. The UI resolves it back to an email for display (see audit-tab.tsx).
+// Entries with no authenticated user behind them are recorded as "system".
+const SYSTEM_ACTOR = "system";
+
+const AUDIT_INSERT =
+  "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+// One row's bound parameters, held until its batch is written.
+type AuditRow = [
+  actor: string,
+  action: string,
+  sql: string | null,
+  connections: string | null,
+  rowCount: number | null,
+  durationMs: number | null,
+  error: string | null,
+];
+
+// Audit writes are buffered and committed in groups — see lib/batcher.ts for
+// the measurements and the durability trade-off. This is the one place in the
+// store that batches: everything else here is an admin action, written once.
+const auditBatch = createBatcher<AuditRow>({
+  size: AUDIT_BATCH_SIZE,
+  intervalMs: AUDIT_FLUSH_MS,
+  flush: writeAuditRows,
+});
+
+function writeAuditRows(rows: AuditRow[]): void {
+  const db = getDb();
+  const stmt = prepared(AUDIT_INSERT);
+  db.exec("BEGIN");
+  try {
+    for (const row of rows) stmt.run(...row);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+  // Only after COMMIT — pruning may VACUUM, which SQLite refuses to run inside
+  // a transaction.
+  maybePruneAudit(rows.length);
+}
+
 export function logAudit(entry: {
+  /** The acting user's id, or omitted for anything the system did itself. */
   actor?: string;
   action: string;
   sql?: string | null;
@@ -824,28 +906,171 @@ export function logAudit(entry: {
   durationMs?: number | null;
   error?: string | null;
 }): void {
-  getDb()
-    .prepare(
-      "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-    .run(
-      entry.actor ?? "admin",
-      entry.action,
-      entry.sql ?? null,
-      entry.connections ? JSON.stringify(entry.connections) : null,
-      entry.rowCount ?? null,
-      entry.durationMs ?? null,
-      entry.error ?? null,
-    );
+  auditBatch.add([
+    entry.actor || SYSTEM_ACTOR,
+    entry.action,
+    entry.sql ?? null,
+    entry.connections ? JSON.stringify(entry.connections) : null,
+    entry.rowCount ?? null,
+    entry.durationMs ?? null,
+    entry.error ?? null,
+  ]);
 }
 
-export function listAudit(limit = 200, offset = 0): Record<string, unknown>[] {
-  return getDb().prepare("SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?").all(limit, offset) as Record<
-    string,
-    unknown
-  >[];
+/**
+ * Writes any buffered audit entries immediately. Reads of the log call this so
+ * a just-performed action is never missing from the page that follows it.
+ */
+export function flushAudit(): void {
+  auditBatch.flush();
+}
+
+export interface AuditFilters {
+  actor?: string; // exact — a user id (see the actor column), served by idx_audit_log_actor
+  action?: string; // exact
+  connection?: string; // one name out of the JSON array in `connections`
+  errorsOnly?: boolean;
+}
+
+export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): Record<string, unknown>[] {
+  // Read-your-writes: an action performed a moment ago may still be buffered,
+  // and an audit log that doesn't show what just happened is worse than a slow
+  // one.
+  flushAudit();
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  if (filters.actor) {
+    where.push("a.actor = ?");
+    params.push(filters.actor);
+  }
+  if (filters.action) {
+    where.push("a.action = ?");
+    params.push(filters.action);
+  }
+  if (filters.connection) {
+    // `connections` is a JSON array of names ('["prod","billing"]'). Matching
+    // the quoted element rather than a bare substring keeps "prod" from also
+    // matching "prod_replica".
+    where.push(`a.connections LIKE ? ESCAPE '\\'`);
+    params.push(`%"${escapeSqliteLike(filters.connection)}"%`);
+  }
+  if (filters.errorsOnly) {
+    where.push("a.error IS NOT NULL");
+  }
+  // Built by concatenation, but only from fixed fragments — every value is
+  // bound. That also keeps the statement cache finite: there are 16 possible
+  // filter combinations, so at most 16 compiled statements.
+  const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  // The actor column stores a user id; joining the email on here means the UI
+  // can label the row without holding every user in memory (which stops being
+  // an option once a deployment has thousands). It's a primary-key lookup per
+  // row, over a page of 50. A deleted user simply yields null, and the caller
+  // falls back to showing the raw id — an audit entry has to keep saying
+  // *something* about who acted.
+  return prepared(
+    `SELECT a.*, u.email AS actor_email FROM audit_log a
+     LEFT JOIN users u ON u.id = a.actor
+     ${clause}
+     ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+  ).all(...params, limit, offset) as Record<string, unknown>[];
+}
+
+// SQLite's LIKE has no default escape character, so the queries above declare
+// one and this escapes it along with the two metacharacters. `_` matters more
+// than it looks here: connection names are lowercase identifiers and emails are
+// full of underscores, so treating it as a wildcard would quietly match the
+// wrong rows. Same rule as escapeLike in lib/data/filters.ts, kept local so the
+// metadata store doesn't take a dependency on the data-browser layer.
+function escapeSqliteLike(s: string): string {
+  return s.replace(/[\\%_]/g, (m) => `\\${m}`);
+}
+
+// ---------- audit retention ----------
+
+// Actions that are machine-driven reads rather than changes to anything. They
+// carry the short retention window; everything else — creates, updates,
+// deletes, imports, and any entry with an error — is the audit trail proper and
+// is kept far longer. See config/audit.ts.
+const AUDIT_READ_ACTIONS = ["query", "query_cached", "federated_query"];
+
+let writesSincePrune = 0;
+
+// Pruning has no scheduler behind it: it piggybacks on the writes it is meant
+// to bound, which means it works identically whether the app runs as a
+// long-lived server or is restarted constantly. instrumentation.ts also calls
+// pruneAudit() once at boot so a deployment that has been idle (or was updated
+// with a tighter policy) is tidied without waiting for traffic.
+function maybePruneAudit(writes: number): void {
+  if (AUDIT_PRUNE_EVERY_N_WRITES <= 0) return;
+  writesSincePrune += writes;
+  if (writesSincePrune < AUDIT_PRUNE_EVERY_N_WRITES) return;
+  writesSincePrune = 0;
+  try {
+    pruneAudit();
+  } catch {
+    // Retention is housekeeping — never fail the request that happened to be
+    // the one that tripped the counter.
+  }
+}
+
+function cutoff(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().replace("T", " ").slice(0, 19);
+}
+
+/**
+ * Applies the retention policy: the per-tier age windows, then the hard row
+ * cap. Returns how many rows were removed. Safe to call at any time — it's
+ * driven entirely by config, holds no state, and is idempotent once the log is
+ * already inside the policy.
+ */
+export function pruneAudit(): number {
+  // Buffered entries are part of the log for retention purposes; counting
+  // without them would misjudge both the row cap and the VACUUM threshold.
+  flushAudit();
+  const before = countAudit();
+  if (before === 0) return 0;
+  const reads = AUDIT_READ_ACTIONS.map(() => "?").join(", ");
+
+  let removed = 0;
+  if (AUDIT_READ_RETENTION_DAYS > 0) {
+    // Reads only — and only those that succeeded. A failed query is kept on the
+    // long schedule below along with the writes.
+    removed += prepared(`DELETE FROM audit_log WHERE created_at < ? AND error IS NULL AND action IN (${reads})`).run(
+      cutoff(AUDIT_READ_RETENTION_DAYS),
+      ...AUDIT_READ_ACTIONS,
+    ).changes as number;
+  }
+  if (AUDIT_WRITE_RETENTION_DAYS > 0) {
+    // Everything else, including reads that errored.
+    removed += prepared(
+      `DELETE FROM audit_log WHERE created_at < ? AND (error IS NOT NULL OR action NOT IN (${reads}))`,
+    ).run(cutoff(AUDIT_WRITE_RETENTION_DAYS), ...AUDIT_READ_ACTIONS).changes as number;
+  }
+
+  // The cap is last, so it acts as the backstop when traffic inside the window
+  // alone would blow past it. `id` is AUTOINCREMENT and therefore monotonic
+  // with time, so "oldest" is just "lowest id" and this rides the primary key —
+  // no scan, and no dependence on created_at's format.
+  if (AUDIT_MAX_ROWS > 0) {
+    const remaining = before - removed;
+    if (remaining > AUDIT_MAX_ROWS) {
+      const maxId = (prepared("SELECT MAX(id) AS m FROM audit_log").get() as { m: number | null }).m;
+      if (maxId !== null) {
+        removed += prepared("DELETE FROM audit_log WHERE id <= ?").run(maxId - AUDIT_MAX_ROWS).changes as number;
+      }
+    }
+  }
+
+  // Freed pages get reused by later inserts, so the file plateaus at the size
+  // of the window on its own — VACUUM is only worth its exclusive-lock rewrite
+  // when a prune released a large share of the table, i.e. the first run or
+  // just after the policy was tightened.
+  if (removed > 0 && removed / before >= AUDIT_VACUUM_THRESHOLD) {
+    getDb().exec("VACUUM");
+  }
+  return removed;
 }
 
 export function countAudit(): number {
-  return (getDb().prepare("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n;
+  return (prepared("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n;
 }

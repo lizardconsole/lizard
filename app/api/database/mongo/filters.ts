@@ -25,7 +25,14 @@ export function escapeRegex(s: string): string {
 export function coerceValue(table: TableInfo, column: string, value: unknown): unknown {
   const col = table.columns.find((c) => c.name === column);
   const udt = col?.udtName;
-  if (column === "_id" || udt === "objectid") return coerceId(value);
+  if (udt === "objectid") return coerceId(value);
+  // An `_id` the sampler saw as something else (a string hash, a slug, a
+  // number) must be matched as *that*, not blind-converted on shape. Coercing
+  // every `_id` through coerceId meant a collection keyed by a 24-char hex
+  // *string* could never be fetched, edited or deleted — the filter looked for
+  // an ObjectId the collection doesn't contain, so every write reported
+  // "Row not found". Only an unsampled/unknown column falls back to the guess.
+  if (column === "_id" && !col) return coerceId(value);
   if (udt === "timestamp" || udt === "date") {
     return typeof value === "string" || typeof value === "number" ? new Date(value) : value;
   }
@@ -72,7 +79,9 @@ function conditionToMongo(table: TableInfo, f: FilterCondition): MongoFilter | n
     case "contains":
       return { [col]: { $regex: escapeRegex(String(f.value)), $options: "i" } };
     case "ncontains":
-      return { [col]: { $not: { $regex: escapeRegex(String(f.value)), $options: "i" } } };
+      // $not takes a regex *object*, not a { $regex, $options } operator
+      // expression — MongoDB rejects the latter outright.
+      return { [col]: { $not: new RegExp(escapeRegex(String(f.value)), "i") } };
     case "startswith":
       return { [col]: { $regex: `^${escapeRegex(String(f.value))}`, $options: "i" } };
     case "endswith":

@@ -192,14 +192,21 @@ async function runWithBudget<T>(
       }
       const task = tasks[i++];
       const remaining = deadline - Date.now();
+      // Cleared whichever way the race settles: left running, every scanned
+      // table would hold a live timer until the full budget elapsed.
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const r = await Promise.race([
           task(),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("search timeout")), remaining)),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("search timeout")), remaining);
+          }),
         ]);
         results.push(...r);
       } catch {
         skipped++;
+      } finally {
+        clearTimeout(timer);
       }
     }
   }

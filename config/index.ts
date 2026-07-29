@@ -4,3 +4,5 @@
 // Mirrors the lib/types barrel pattern.
 export * from "./database";
 export * from "./ai";
+export * from "./audit";
+export * from "./env";

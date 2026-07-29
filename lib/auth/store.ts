@@ -2,7 +2,7 @@
 // with scrypt (node:crypto, no external deps). Sessions are opaque random
 // tokens stored server-side.
 import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
-import { getMetaDb } from "@/lib/metadata/store";
+import { prepared } from "@/lib/metadata/store";
 
 export type Role = "admin" | "editor" | "viewer";
 export type Access = "read" | "write";
@@ -49,30 +49,48 @@ function rowToUser(r: Record<string, unknown>): User {
 }
 
 export function userCount(): number {
-  return (getMetaDb().prepare("SELECT count(*) AS n FROM users").get() as { n: number }).n;
+  return (prepared("SELECT count(*) AS n FROM users").get() as { n: number }).n;
 }
 
 export function listUsers(): User[] {
-  const rows = getMetaDb().prepare("SELECT * FROM users ORDER BY created_at").all() as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM users ORDER BY created_at").all() as Record<string, unknown>[];
+  return rows.map(rowToUser);
+}
+
+// Name/email search for pickers, so a deployment with thousands of users never
+// ships the whole table to the client. `_` and `%` are escaped: an email is
+// full of the former, and treating it as a wildcard would quietly widen the
+// search.
+export function searchUsers(q: string, limit = 20): User[] {
+  const term = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const rows = prepared(
+    `SELECT * FROM users
+     WHERE email LIKE ? ESCAPE '\\' OR COALESCE(name, '') LIKE ? ESCAPE '\\'
+     ORDER BY email LIMIT ?`,
+  ).all(term, term, limit) as Record<string, unknown>[];
   return rows.map(rowToUser);
 }
 
 export function getUserById(id: string): User | null {
-  const r = getMetaDb().prepare("SELECT * FROM users WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  const r = prepared("SELECT * FROM users WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   return r ? rowToUser(r) : null;
 }
 
 export function getUserByEmail(email: string): (User & { passwordHash: string }) | null {
-  const r = getMetaDb().prepare("SELECT * FROM users WHERE email = ?").get(email.toLowerCase()) as
+  const r = prepared("SELECT * FROM users WHERE email = ?").get(email.toLowerCase()) as
     Record<string, unknown> | undefined;
   return r ? { ...rowToUser(r), passwordHash: r.password_hash as string } : null;
 }
 
 export function createUser(input: { email: string; password: string; name?: string | null; role: Role }): User {
   const id = randomUUID();
-  getMetaDb()
-    .prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, ?)")
-    .run(id, input.email.toLowerCase(), input.name ?? null, hashPassword(input.password), input.role);
+  prepared("INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, ?)").run(
+    id,
+    input.email.toLowerCase(),
+    input.name ?? null,
+    hashPassword(input.password),
+    input.role,
+  );
   return getUserById(id)!;
 }
 
@@ -82,21 +100,19 @@ export function updateUser(
 ): User | null {
   const u = getUserById(id);
   if (!u) return null;
-  const db = getMetaDb();
-  if (fields.name !== undefined) db.prepare("UPDATE users SET name = ? WHERE id = ?").run(fields.name, id);
-  if (fields.role !== undefined) db.prepare("UPDATE users SET role = ? WHERE id = ?").run(fields.role, id);
+  if (fields.name !== undefined) prepared("UPDATE users SET name = ? WHERE id = ?").run(fields.name, id);
+  if (fields.role !== undefined) prepared("UPDATE users SET role = ? WHERE id = ?").run(fields.role, id);
   if (fields.disabled !== undefined)
-    db.prepare("UPDATE users SET disabled = ? WHERE id = ?").run(fields.disabled ? 1 : 0, id);
+    prepared("UPDATE users SET disabled = ? WHERE id = ?").run(fields.disabled ? 1 : 0, id);
   if (fields.password)
-    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(fields.password), id);
+    prepared("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(fields.password), id);
   return getUserById(id);
 }
 
 export function deleteUser(id: string): void {
-  const db = getMetaDb();
-  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
-  db.prepare("DELETE FROM connection_grants WHERE user_id = ?").run(id);
-  db.prepare("DELETE FROM users WHERE id = ?").run(id);
+  prepared("DELETE FROM sessions WHERE user_id = ?").run(id);
+  prepared("DELETE FROM connection_grants WHERE user_id = ?").run(id);
+  prepared("DELETE FROM users WHERE id = ?").run(id);
 }
 
 // ---------- sessions ----------
@@ -104,15 +120,13 @@ export function deleteUser(id: string): void {
 export function createSession(userId: string): { token: string; expiresAt: string } {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
-  getMetaDb()
-    .prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
-    .run(token, userId, expiresAt);
+  prepared("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
   return { token, expiresAt };
 }
 
 export function getSessionUser(token: string | undefined): User | null {
   if (!token) return null;
-  const row = getMetaDb().prepare("SELECT user_id, expires_at FROM sessions WHERE token = ?").get(token) as
+  const row = prepared("SELECT user_id, expires_at FROM sessions WHERE token = ?").get(token) as
     { user_id: string; expires_at: string } | undefined;
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
@@ -125,25 +139,25 @@ export function getSessionUser(token: string | undefined): User | null {
 }
 
 export function deleteSession(token: string): void {
-  getMetaDb().prepare("DELETE FROM sessions WHERE token = ?").run(token);
+  prepared("DELETE FROM sessions WHERE token = ?").run(token);
 }
 
 // ---------- grants ----------
 
 export function listGrants(userId: string): { connectionId: string; access: Access }[] {
-  const rows = getMetaDb()
-    .prepare("SELECT connection_id, access FROM connection_grants WHERE user_id = ?")
-    .all(userId) as { connection_id: string; access: Access }[];
+  const rows = prepared("SELECT connection_id, access FROM connection_grants WHERE user_id = ?").all(userId) as {
+    connection_id: string;
+    access: Access;
+  }[];
   return rows.map((r) => ({ connectionId: r.connection_id, access: r.access }));
 }
 
 export function setGrant(userId: string, connectionId: string, access: Access | null): void {
-  const db = getMetaDb();
   if (access === null) {
-    db.prepare("DELETE FROM connection_grants WHERE user_id = ? AND connection_id = ?").run(userId, connectionId);
+    prepared("DELETE FROM connection_grants WHERE user_id = ? AND connection_id = ?").run(userId, connectionId);
     return;
   }
-  db.prepare(
+  prepared(
     `INSERT INTO connection_grants (user_id, connection_id, access) VALUES (?, ?, ?)
      ON CONFLICT (user_id, connection_id) DO UPDATE SET access = excluded.access`,
   ).run(userId, connectionId, access);

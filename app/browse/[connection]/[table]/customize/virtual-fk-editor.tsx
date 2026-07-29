@@ -4,7 +4,7 @@
 // the source side (schema/table) is governed by the page's scope, so this only
 // asks for the target and the join. Composite keys and constant filters are
 // always available.
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
@@ -69,6 +69,9 @@ export function VirtualFkEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // The last auto-filled pair, so re-picking the target table can refresh its
+  // own guess without clobbering anything the user typed (see pickTable).
+  const lastGuess = useRef<VfkPair | null>(null);
 
   const toConn = catalog.connections.find((c) => c.connectionName === toConnection);
   // The target is user-picked, so it may be a different connection (and
@@ -120,13 +123,18 @@ export function VirtualFkEditor({
     setToSchema(defaultToSchema);
     setToTable("");
     setPairs([{ from: "", to: "" }]);
+    lastGuess.current = null;
     setConstants([]);
     setLabel("");
     setJoinHint("");
     setError(null);
   }
 
-  // When a target table is picked, guess a sensible first pair.
+  // When a target table is picked, guess a sensible first pair — but only over
+  // pairs the user hasn't touched. Overwriting unconditionally discards a
+  // composite join (or a hand-picked column) the moment the target table is
+  // re-picked, which is exactly when someone is still setting the thing up.
+  // A previous guess is fair game to replace: it was never user input.
   function pickTable(t: string) {
     setToTable(t);
     const target = targetSchemaMeta?.tables.find((x) => x.name === t);
@@ -136,14 +144,16 @@ export function VirtualFkEditor({
     const sourceCols = meta.table.columns.map((c) => c.name);
     const targetCols = target.columns.map((c) => c.name);
 
-    const { from: guessFrom, to: guessTo } = guessRelationshipColumns(
-      sourceCols,
-      targetCols,
-      t,
-      pk
-    );
+    const guess = guessRelationshipColumns(sourceCols, targetCols, t, pk);
+    const prev = lastGuess.current;
 
-    setPairs([{ from: guessFrom, to: guessTo }]);
+    setPairs((s) => {
+      const untouched =
+        s.length === 1 && ((!s[0].from && !s[0].to) || (s[0].from === prev?.from && s[0].to === prev?.to));
+      if (!untouched) return s;
+      return [guess];
+    });
+    lastGuess.current = guess;
   }
 
   async function submit() {

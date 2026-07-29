@@ -32,12 +32,7 @@ describe("Virtual FK summary and formatting", () => {
 describe("guessRelationshipColumns with fuzzy matching", () => {
   it("autodetects matching columns when table is selected", () => {
     // Case 1: Simple exact match fallback or close match
-    const res1 = guessRelationshipColumns(
-      ["id", "user_id", "email"],
-      ["id", "name", "email"],
-      "users",
-      "id"
-    );
+    const res1 = guessRelationshipColumns(["id", "user_id", "email"], ["id", "name", "email"], "users", "id");
     expect(res1).toEqual({ from: "user_id", to: "id" });
 
     // Case 2: Fuzzy matching for abbreviations (e.g. cust_id to customers table)
@@ -45,7 +40,7 @@ describe("guessRelationshipColumns with fuzzy matching", () => {
       ["id", "client_id", "cust_id", "customer_name", "date"],
       ["id", "name", "email"],
       "customers",
-      "id"
+      "id",
     );
     expect(res2).toEqual({ from: "cust_id", to: "id" });
 
@@ -54,9 +49,30 @@ describe("guessRelationshipColumns with fuzzy matching", () => {
       ["id", "customer_id", "order_date"],
       ["customer_id", "name", "email"],
       "customers",
-      "customer_id"
+      "customer_id",
     );
     expect(res3).toEqual({ from: "customer_id", to: "customer_id" });
   });
-});
 
+  it("returns no source column when nothing looks like a reference", () => {
+    // Neither `uuid` nor `created_at` has anything to do with `users` — a
+    // wrong pre-filled guess is worse than an empty picker.
+    expect(guessRelationshipColumns(["id", "uuid", "created_at", "title"], ["id", "name"], "users", "id")).toEqual({
+      from: "",
+      to: "id",
+    });
+    expect(guessRelationshipColumns(["id", "name", "created_at"], ["id", "name"], "users", "id")).toEqual({
+      from: "",
+      to: "id",
+    });
+    // An id-suffixed column whose stem names a different entity isn't a match.
+    expect(guessRelationshipColumns(["id", "client_id"], ["id"], "orders", "id")).toEqual({ from: "", to: "id" });
+  });
+
+  it("singularizes table names beyond stripping a trailing s", () => {
+    expect(guessRelationshipColumns(["id", "address_id"], ["id"], "addresses", "id").from).toBe("address_id");
+    expect(guessRelationshipColumns(["id", "company_id"], ["id"], "companies", "id").from).toBe("company_id");
+    expect(guessRelationshipColumns(["id", "status_id"], ["id"], "status", "id").from).toBe("status_id");
+    expect(guessRelationshipColumns(["id", "userId"], ["id"], "users", "id").from).toBe("userId");
+  });
+});

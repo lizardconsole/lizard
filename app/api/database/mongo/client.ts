@@ -15,7 +15,13 @@ import { logPoolError } from "@/lib/logger";
 export const READ_MAX_TIME_MS = 10_000;
 export const WRITE_MAX_TIME_MS = 15_000;
 
-const clients = new Map<string, MongoClient>();
+// Keyed on the *pending* client, not the connected one. Connecting is async, so
+// caching only the resolved client let every caller that arrived during the
+// first connect start its own — and the losers of the Map race were then
+// unreachable, holding their sockets open forever. A cold Mongo connection sees
+// exactly that: global search fans out 24 tables at once, introspection fans out
+// per collection.
+const clients = new Map<string, Promise<MongoClient>>();
 
 // Same leak as the relational pools (app/api/database/pools.ts): without this,
 // editing a connection's host/port/database/credentials would keep serving
@@ -25,10 +31,11 @@ const clients = new Map<string, MongoClient>();
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {
     const key = poolKey(connectionId, role);
-    const client = clients.get(key);
-    if (client) {
+    const pending = clients.get(key);
+    if (pending) {
       clients.delete(key);
-      client.close().catch(() => {});
+      // A client still mid-connect has to be closed once it lands, not skipped.
+      pending.then((c) => c.close()).catch(() => {});
     }
   }
 }
@@ -92,14 +99,20 @@ export function mongoConnectionUri(conn: ConnectionConfig, role: Role): string {
 // documented reuse model (unlike pg/mysql where we cache a pool).
 export async function getMongoClient(conn: ConnectionConfig, role: Role): Promise<MongoClient> {
   const key = poolKey(conn.id, role);
-  let client = clients.get(key);
-  if (!client) {
-    client = new MongoClient(buildMongoUri(credsFor(conn, role)), { maxPoolSize: 5 });
+  let pending = clients.get(key);
+  if (!pending) {
+    const client = new MongoClient(buildMongoUri(credsFor(conn, role)), { maxPoolSize: 5 });
     client.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    await client.connect();
-    clients.set(key, client);
+    // Cached before the await, so concurrent callers share this one connect
+    // instead of racing to create clients that then leak. A failed connect
+    // evicts itself so the next call retries rather than replaying the error.
+    pending = client.connect().catch((e) => {
+      if (clients.get(key) === pending) clients.delete(key);
+      throw e;
+    });
+    clients.set(key, pending);
   }
-  return client;
+  return pending;
 }
 
 // The Db handle for a connection/role. Mongo has no schema namespace, so — like

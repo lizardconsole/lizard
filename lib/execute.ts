@@ -50,7 +50,8 @@ export { GuardError };
 
 export async function runGuardedQuery(
   req: QueryRequest,
-  actor = "admin",
+  // The acting user's id — see the `actor` column in lib/metadata/store.
+  actor?: string,
   signal?: AbortSignal,
 ): Promise<QueryResult> {
   if (!Array.isArray(req.connections) || req.connections.length === 0) {

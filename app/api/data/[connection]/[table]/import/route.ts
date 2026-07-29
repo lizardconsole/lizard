@@ -16,11 +16,11 @@ const bodySchema = z.object({
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "write");
+    const user = await requireConnectionAccess(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const { rows } = bodySchema.parse(await req.json());
-    const result = await bulkInsertRows(connection, schema, table, rows);
+    const result = await bulkInsertRows(connection, schema, table, rows, user.id);
     return ok(result);
   } catch (e) {
     if (e instanceof z.ZodError) {

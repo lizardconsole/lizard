@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
-import { listUsers, createUser, getUserByEmail, listGrants } from "@/lib/auth/store";
+import { listUsers, searchUsers, createUser, getUserByEmail, listGrants } from "@/lib/auth/store";
 
 const createSchema = z.object({
   email: z.string().email(),
@@ -10,10 +10,17 @@ const createSchema = z.object({
   role: z.enum(["admin", "editor", "viewer"]),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await requireAdmin();
-    const users = listUsers().map((u) => ({ ...u, grants: listGrants(u.id) }));
+    // `q` backs the user pickers (see UserCombobox): they search rather than
+    // load the whole table, so a large deployment doesn't ship every user to
+    // the browser to fill a dropdown. Without it the behaviour is unchanged —
+    // the Users tab still lists everyone.
+    const q = new URL(req.url).searchParams.get("q");
+    const limit = Math.min(50, Math.max(1, Number(new URL(req.url).searchParams.get("limit")) || 20));
+    const found = q === null ? listUsers() : searchUsers(q, limit);
+    const users = found.map((u) => ({ ...u, grants: listGrants(u.id) }));
     return ok(users);
   } catch (e) {
     return fail(e);

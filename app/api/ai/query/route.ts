@@ -23,7 +23,7 @@ export const maxDuration = 120;
 // captures its return value (the finished plan) in one step.
 async function* runQuery(
   body: z.infer<typeof bodySchema>,
-  userEmail: string,
+  actorId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent> {
   const plan = yield* planQuery(body.question, body.connections, body.autoDetectRelations, signal);
@@ -32,7 +32,7 @@ async function* runQuery(
     await requireAllReadable(plan.connections);
     const result = await runGuardedQuery(
       { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect },
-      userEmail,
+      actorId,
       signal,
     );
     yield { type: "result", result };
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
         }
       };
       try {
-        for await (const event of runQuery(body, user.email, req.signal)) send(event);
+        for await (const event of runQuery(body, user.id, req.signal)) send(event);
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : String(e) });
       } finally {

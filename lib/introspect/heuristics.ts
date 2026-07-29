@@ -124,78 +124,72 @@ export function findUpdatedAtColumn(columns: ColumnInfo[]): string | null {
   return columns.find((c) => TIMESTAMP_TYPES.has(c.udtName) && UPDATED_AT_RE.test(c.name))?.name ?? null;
 }
 
+// Singular form of a table name, for matching it against an FK column name
+// (`customers` → `customer_id`). Only the English patterns that actually show
+// up in table names — a naive `s`-strip mangles `addresses` into `addresse`
+// and `status` into `statu`.
+function singularize(name: string): string {
+  if (/[^aeiou]ies$/i.test(name)) return name.slice(0, -3) + "y";
+  if (/(ss|us|is)$/i.test(name)) return name; // status, address, analysis — already singular-ish
+  if (/(ch|sh|ss|x|z|s)es$/i.test(name)) return name.slice(0, -2);
+  if (/s$/i.test(name)) return name.slice(0, -1);
+  return name;
+}
+
+// A column only qualifies as an FK candidate if it's *named* like one: an
+// `_id`/`Id` suffix. Fuzzy-matching every column instead (the previous
+// approach) reliably produced nonsense — `uuid` and even `created_at` scored
+// above the cutoff against a query of `user_id`, so picking a target table
+// pre-filled the join with a column that has nothing to do with it.
+const FK_SUFFIX_RE = /[_-]?[iI][dD]$/;
+
+// How close a candidate's stem has to be to the target table's singular name
+// before it's offered. Tuned against the abbreviation case that motivates
+// fuzzy matching at all (`cust_id` → `customers`) while still rejecting a
+// merely-adjacent name (`client_id` → `customers`).
+const FUZZY_MIN_SCORE = 0.5;
+
 /**
- * Fuzzy-matches source and target columns when a table is selected for a virtual relationship.
+ * Guesses the join columns when a target table is picked for a virtual
+ * relationship. Returns `from: ""` when no source column plausibly references
+ * the target — an empty picker the user fills in is the honest answer, and far
+ * cheaper to correct than a confidently wrong pre-filled one.
  */
 export function guessRelationshipColumns(
   sourceColumnNames: string[],
   targetColumnNames: string[],
   targetTableName: string,
-  targetPk: string
+  targetPk: string,
 ): { from: string; to: string } {
-  const singularT = targetTableName.endsWith("s") ? targetTableName.slice(0, -1) : targetTableName;
+  const singularT = singularize(targetTableName);
 
-  // Fuzzy search source columns for a column matching the target table
-  const sourceQuery = `${singularT}_id`;
-  const sourceMatches = search(sourceQuery, sourceColumnNames, {
-    returnMatchData: true,
-    threshold: 0,
-  });
-
-  const scoredSourceMatches = sourceMatches.map((m) => {
-    let score = m.score;
-    const colName = m.item.toLowerCase();
-    // Heuristic: boost columns ending with _id or id
-    if (colName.endsWith("_id") || colName.endsWith("id")) {
-      score += 0.2;
-    }
-    // Heuristic: penalize columns that are likely not foreign keys
-    if (
-      colName.includes("name") ||
-      colName.includes("title") ||
-      colName.includes("date") ||
-      colName.includes("time") ||
-      colName === "id"
-    ) {
-      score -= 0.3;
-    }
-    return { item: m.item, score };
-  });
-
-  scoredSourceMatches.sort((a, b) => b.score - a.score);
-  const bestSourceCol = scoredSourceMatches[0]?.score > 0.3 ? scoredSourceMatches[0].item : "";
-
-  const fallbackFrom =
-    sourceColumnNames.find((name) => name === `${targetTableName}_id`) ??
-    sourceColumnNames.find((name) => name === `${singularT}_id`) ??
+  // Exact conventional names first — no fuzziness needed, and a `<table>_id`
+  // present in the source table is never the wrong answer.
+  const exactFrom =
+    sourceColumnNames.find((n) => n.toLowerCase() === `${singularT.toLowerCase()}_id`) ??
+    sourceColumnNames.find((n) => n.toLowerCase() === `${targetTableName.toLowerCase()}_id`) ??
+    sourceColumnNames.find((n) => n.toLowerCase() === `${singularT.toLowerCase()}id`) ??
     "";
 
-  const guessFrom = bestSourceCol || fallbackFrom;
+  let guessFrom = exactFrom;
+  if (!guessFrom) {
+    // Fuzzy-match only the id-suffixed columns, and only on their stem
+    // (`cust_id` → `cust`), so the shared `_id` suffix can't inflate the score
+    // of a column whose stem is unrelated.
+    const candidates = sourceColumnNames.filter((n) => FK_SUFFIX_RE.test(n) && !/^[_-]?[iI][dD]$/.test(n));
+    const stems = candidates.map((n) => n.replace(FK_SUFFIX_RE, ""));
+    const [best] = search(singularT, stems, { returnMatchData: true, threshold: FUZZY_MIN_SCORE });
+    if (best) guessFrom = candidates[stems.indexOf(best.item)] ?? "";
+  }
 
-  // Fuzzy search target columns matching guessFrom
-  const targetQuery = guessFrom || `${singularT}_id`;
-  const targetMatches = search(targetQuery, targetColumnNames, {
-    returnMatchData: true,
-    threshold: 0,
-  });
-
-  const scoredTargetMatches = targetMatches.map((m) => {
-    let score = m.score;
-    const colName = m.item;
-    // Heuristic: boost the primary key
-    if (colName === targetPk) {
-      score += 0.3;
-    }
-    // Heuristic: boost columns ending with _id or id
-    if (colName.toLowerCase().endsWith("_id") || colName.toLowerCase().endsWith("id")) {
-      score += 0.1;
-    }
-    return { item: colName, score };
-  });
-
-  scoredTargetMatches.sort((a, b) => b.score - a.score);
-  const guessTo = scoredTargetMatches[0]?.score > 0.3 ? scoredTargetMatches[0].item : targetPk;
+  // The target side is the referenced key, not a fuzzy match: a virtual FK
+  // points at the target's primary key in all but a handful of cases, and when
+  // it doesn't, the source column's own name matching a target column is the
+  // only other signal worth acting on.
+  const guessTo =
+    (targetPk && targetColumnNames.includes(targetPk) ? targetPk : "") ||
+    (guessFrom && targetColumnNames.includes(guessFrom) ? guessFrom : "") ||
+    targetPk;
 
   return { from: guessFrom, to: guessTo };
 }
-

@@ -11,12 +11,12 @@
 import type { ConnectionConfig, FkLabels, TableInfo } from "@/lib/types";
 import type { ListParams, GroupedListParams } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
-import { effectiveKey, guessDisplayColumn } from "@/lib/introspect/heuristics";
+import { effectiveKey, findUpdatedAtColumn, guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
-import { getColumnOverrides, listTableOverrides, logAudit } from "@/lib/metadata/store";
+import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
-import { serializeDoc, coerceId, coerceWriteValue } from "./bson";
-import { buildMongoFilter, andFilters } from "./filters";
+import { serializeDoc, coerceWriteValue } from "./bson";
+import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filters";
 import { buildMongoSearchFilter } from "./search";
 // crud.ts imports this module only via a runtime dynamic import (never at its
 // top level), so this static import back into it is fully evaluated by the time
@@ -31,7 +31,7 @@ function assertColumn(table: TableInfo, column: string): void {
 }
 
 export function mongoDisplayColumn(conn: ConnectionConfig, table: TableInfo): string | null {
-  const override = resolveTableOverride(listTableOverrides(), conn.id, table.schema, table.name);
+  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
     return override.displayColumn;
   }
@@ -102,11 +102,16 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   const hasMore = docs.length > pageSize;
   const rows = (hasMore ? docs.slice(0, pageSize) : docs).map(serializeDoc);
 
-  // Exact count for modest collections; skip for large unfiltered ones.
+  // Exact count for modest collections, the cheap estimate for large unfiltered
+  // ones, and no count at all for a large *filtered* browse — same rule as the
+  // relational path (listRows in crud.ts). Counting there anyway was the
+  // expensive case: countDocuments has to walk every matching document, on
+  // every page, and blowing the maxTimeMS budget failed the whole browse
+  // instead of just leaving the total unknown, which the UI already handles.
   let total: number | null = null;
-  if (table.rowEstimate < 100_000 || Object.keys(where).length > 0) {
+  if (table.rowEstimate < 100_000) {
     total = await coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS });
-  } else {
+  } else if (Object.keys(where).length === 0) {
     total = table.rowEstimate;
   }
 
@@ -145,7 +150,13 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
       .toArray();
     const days = grouped.filter((g) => g._id instanceof Date) as { _id: Date; count: number }[];
     const groupCounts: Record<string, number> = {};
-    for (const g of days) groupCounts[g._id.toISOString()] = g.count;
+    // Keyed exactly like the relational path's day key ("YYYY-MM-DD 00:00:00",
+    // what date_trunc/DATE() produce), because the client parses these with
+    // `new Date(key)` and reads local calendar parts off it (table-views.tsx).
+    // A bare toISOString() carries a Z, so its midnight-UTC key landed on the
+    // previous day for every viewer west of UTC and the day's count went to a
+    // cell that isn't the one $dateTrunc grouped it into.
+    for (const g of days) groupCounts[`${g._id.toISOString().slice(0, 10)} 00:00:00`] = g.count;
 
     const perDay = await Promise.all(
       days.map(async (g) => {
@@ -167,6 +178,11 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
         { $match: where },
         { $sort: sort },
         { $group: { _id: `$${params.groupBy}`, docs: { $push: "$$ROOT" }, count: { $sum: 1 } } },
+        // $group emits groups in no defined order, so capping straight after it
+        // showed an arbitrary — and unstable between refreshes — subset of
+        // kanban columns. Order by group key first, matching the relational
+        // path's `ORDER BY <groupExpr> LIMIT maxGroups`.
+        { $sort: { _id: 1 } },
         { $limit: maxGroups },
         { $project: { docs: { $slice: ["$docs", perGroup] }, count: 1 } },
       ],
@@ -222,7 +238,12 @@ function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<strin
   const filter: Record<string, unknown> = {};
   for (const col of cols) {
     assertColumn(table, col);
-    filter[col] = col === "_id" ? coerceId(key[col]) : key[col];
+    // Every key part goes through the same BSON coercion the filter path uses.
+    // Passing non-_id parts through raw meant a lookup on any other typed
+    // column — an ObjectId-valued reference, a date, a number arriving as a
+    // JSON string — silently matched nothing. getRow accepts any validated
+    // column as a key (see lookupWhere in crud.ts), so that's a real shape.
+    filter[col] = coerceValue(table, col, key[col]);
   }
   return filter;
 }
@@ -251,14 +272,25 @@ export async function mongoColumnSuggestions(
   const coll = db.collection(table.name);
   const match: Record<string, unknown> = { [column]: { $ne: null } };
   if (search) {
-    const esc = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const esc = escapeRegex(search);
     match[column] = { $ne: null, $regex: mode === "prefix" ? `^${esc}` : esc, $options: "i" };
   }
-  const values = await coll.distinct(column, match, { maxTimeMS: READ_MAX_TIME_MS });
-  return values
+  // Grouped, sorted and limited server-side — the twin of the relational
+  // `SELECT DISTINCT ... ORDER BY 1 LIMIT n`. `distinct` returned *every*
+  // distinct value in the collection before slicing 20 off the front: no
+  // ordering at all (so the same prefix suggested different values run to run),
+  // and on a high-cardinality field the reply blows the 16MB BSON limit and
+  // throws rather than degrading.
+  const groups = await coll
+    .aggregate<{ _id: unknown }>(
+      [{ $match: match }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
+      { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
+    )
+    .toArray();
+  return groups
+    .map((g) => g._id)
     .filter((v) => typeof v === "string" || typeof v === "number")
-    .map((v) => String(v))
-    .slice(0, limit);
+    .map((v) => String(v));
 }
 
 // Tag-widget distinct values: flatten array-valued fields across documents.
@@ -271,8 +303,22 @@ export async function mongoDistinctColumnValues(
   assertColumn(table, column);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
-  // `distinct` already unwinds array-valued fields to their elements.
-  const values = await coll.distinct(column, { [column]: { $ne: null } }, { maxTimeMS: READ_MAX_TIME_MS });
+  // Bounded to a 500-document sample, like the relational twin
+  // (distinctColumnValues in crud.ts) — an unbounded `distinct` over a large
+  // collection has no limit to give it and can exceed the 16MB reply cap.
+  // $unwind flattens array-valued tag fields and passes scalars through.
+  const sampled = await coll
+    .aggregate<{ _id: unknown }>(
+      [
+        { $match: { [column]: { $ne: null } } },
+        { $limit: 500 },
+        { $unwind: `$${column}` },
+        { $group: { _id: `$${column}` } },
+      ],
+      { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
+    )
+    .toArray();
+  const values = sampled.map((g) => g._id);
   const q = search.toLowerCase();
   const flat = new Set<string>();
   for (const v of values) {
@@ -298,16 +344,25 @@ function coercePayload(table: TableInfo, data: Record<string, unknown>): Record<
   return out;
 }
 
-export async function mongoCreateRow(conn: ConnectionConfig, table: TableInfo, data: Record<string, unknown>) {
+export async function mongoCreateRow(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  data: Record<string, unknown>,
+  actor?: string,
+) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const doc = coercePayload(table, data);
   // Let the server assign _id when it's absent or blank.
   if (doc._id == null || doc._id === "") delete doc._id;
+  // Same guard the relational createRow applies, instead of quietly inserting
+  // an empty document.
+  if (Object.keys(doc).length === 0) throw new CrudError("No writable columns in payload");
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   try {
     const res = await coll.insertOne(doc, { maxTimeMS: WRITE_MAX_TIME_MS });
     logAudit({
+      actor,
       action: "create",
       sql: `insertOne ${table.schema}.${table.name}`,
       connections: [conn.name],
@@ -326,6 +381,7 @@ export async function mongoBulkInsert(
   conn: ConnectionConfig,
   table: TableInfo,
   rows: Record<string, unknown>[],
+  actor?: string,
 ): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
@@ -351,6 +407,7 @@ export async function mongoBulkInsert(
     if (!err.writeErrors) throw friendlyError(e);
   }
   logAudit({
+    actor,
     action: "import",
     sql: `insertMany ${table.schema}.${table.name} (${inserted} rows)`,
     connections: [conn.name],
@@ -364,24 +421,48 @@ export async function mongoUpdateRow(
   table: TableInfo,
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
+  expectedUpdatedAt?: string,
+  actor?: string,
 ) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
-  const filter = keyFilter(table, pk);
+  const keyOnly = keyFilter(table, pk);
   const payload = coercePayload(table, data);
   // Never rewrite _id.
   delete payload._id;
+  // `$set: {}` is a server-side parse error ("'$set' is empty"), which surfaced
+  // as a cryptic 400. The relational path rejects this payload up front.
+  if (Object.keys(payload).length === 0) throw new CrudError("No writable columns in payload");
+  // Optimistic concurrency, the document-store twin of updateRow's WHERE-clause
+  // timestamp comparison (app/api/data/crud.ts): fold the expected value into
+  // the filter so a row someone else has since touched simply doesn't match.
+  // A Date compares at millisecond precision, the same granularity the SQL path
+  // truncates to, and the sampler records Mongo date fields as "timestamp" so
+  // findUpdatedAtColumn recognizes them.
+  const updatedAtCol = findUpdatedAtColumn(table.columns);
+  const expected = expectedUpdatedAt && updatedAtCol ? new Date(expectedUpdatedAt) : null;
+  const filter = expected && !isNaN(expected.getTime()) ? { ...keyOnly, [updatedAtCol!]: expected } : keyOnly;
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   try {
     const res = await coll.updateOne(filter, { $set: payload }, { maxTimeMS: WRITE_MAX_TIME_MS });
-    if (res.matchedCount === 0) throw new CrudError("Row not found", 404);
+    if (res.matchedCount === 0) {
+      // Tell "someone else changed it" apart from "it's gone" — only the key
+      // half of the filter distinguishes them.
+      if (filter !== keyOnly && (await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS }))) {
+        throw new CrudError("Row was modified by someone else since you loaded it (or no longer exists)", 409);
+      }
+      throw new CrudError("Row not found", 404);
+    }
     logAudit({
+      actor,
       action: "update",
       sql: `updateOne ${table.schema}.${table.name}`,
       connections: [conn.name],
       rowCount: 1,
     });
-    const updated = await coll.findOne(filter, { maxTimeMS: READ_MAX_TIME_MS });
+    // Read back by key alone: the write may well have just changed the very
+    // timestamp the concurrency filter matched on.
+    const updated = await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS });
     if (!updated) throw new CrudError("Row not found", 404);
     return serializeDoc(updated);
   } catch (e) {
@@ -390,7 +471,12 @@ export async function mongoUpdateRow(
   }
 }
 
-export async function mongoDeleteRow(conn: ConnectionConfig, table: TableInfo, pk: Record<string, unknown>) {
+export async function mongoDeleteRow(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  pk: Record<string, unknown>,
+  actor?: string,
+) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const filter = keyFilter(table, pk);
   const db = await getMongoDb(conn, "write");
@@ -399,6 +485,7 @@ export async function mongoDeleteRow(conn: ConnectionConfig, table: TableInfo, p
     const res = await coll.deleteOne(filter, { maxTimeMS: WRITE_MAX_TIME_MS });
     if (res.deletedCount === 0) throw new CrudError("Row not found", 404);
     logAudit({
+      actor,
       action: "delete",
       sql: `deleteOne ${table.schema}.${table.name}`,
       connections: [conn.name],
