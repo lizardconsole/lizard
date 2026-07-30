@@ -59,7 +59,7 @@ export async function mongoFkLookup(
   for (const doc of docs) {
     const label = doc[display];
     if (label == null) continue;
-    const key = pairs.map((p) => String(doc[p.to])).join(keySep);
+    const key = pairs.map((p) => String(serializeValue(doc[p.to]) ?? "")).join(keySep);
     keyToLabel.set(key, String(serializeValue(label)));
   }
   return keyToLabel;

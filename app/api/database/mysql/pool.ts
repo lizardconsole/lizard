@@ -38,18 +38,20 @@ export function closePools(connectionId: string): void {
 }
 
 export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
-  if (role === "write" && conn.writeUser === null) {
-    throw new Error(`Connection "${conn.name}" is read-only (no write credentials registered)`);
+  if (role === "write" && conn.readOnly) {
+    throw new Error(`Connection "${conn.name}" is read-only`);
   }
   const key = poolKey(conn.id, role);
   let pool = pools.get(key);
   if (!pool) {
+    const user = role === "read" ? conn.readUser : (conn.writeUser || conn.readUser);
+    const password = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? "");
     pool = createPool({
       host: conn.host,
       port: conn.port,
       database: conn.database,
-      user: role === "read" ? conn.readUser : conn.writeUser!,
-      password: role === "read" ? conn.readPassword : (conn.writePassword ?? ""),
+      user,
+      password,
       ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
       connectionLimit: 5,
       connectTimeout: 8_000,

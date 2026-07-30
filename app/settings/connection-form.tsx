@@ -35,6 +35,7 @@ export interface ConnectionRow {
   ssl: boolean;
   options?: string | null;
   disabled: boolean;
+  readOnly: boolean;
   tags: string[];
 }
 
@@ -49,6 +50,7 @@ interface FormState {
   writeUser: string;
   writePassword: string;
   ssl: boolean;
+  readOnly: boolean;
   options: string;
   tags: string[];
 }
@@ -64,6 +66,7 @@ const BLANK: FormState = {
   writeUser: "",
   writePassword: "",
   ssl: false,
+  readOnly: false,
   options: "",
   tags: [],
 };
@@ -99,6 +102,7 @@ export function ConnectionForm({
           writeUser: initial.writeUser ?? "",
           writePassword: "",
           ssl: initial.ssl,
+          readOnly: initial.readOnly ?? false,
           options: initial.options ?? "",
           tags: initial.tags ?? [],
         }
@@ -141,7 +145,7 @@ export function ConnectionForm({
     : useSeparateReadWrite
       ? form.writePassword || null
       : form.readPassword;
-  const willTestWrite = isUriTab ? uriAccess === "readwrite" : useSeparateReadWrite ? !!form.writeUser : true;
+  const willTestWrite = isUriTab ? uriAccess === "readwrite" : !form.readOnly;
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({
@@ -205,6 +209,7 @@ export function ConnectionForm({
           writeUser: wUser,
           writePassword: wPass,
           ssl: form.ssl,
+          readOnly: isUriTab ? uriAccess === "readonly" : form.readOnly,
           options: form.options || null,
         }),
       });
@@ -230,6 +235,7 @@ export function ConnectionForm({
         database: form.database,
         readUser: form.readUser,
         ssl: form.ssl,
+        readOnly: isUriTab ? uriAccess === "readonly" : form.readOnly,
         options: form.options || null,
         tags: form.tags,
       };

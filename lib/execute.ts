@@ -78,7 +78,7 @@ export async function runGuardedQuery(
   // virtual FKs key on the id.
   const connectionIds = conns.map((c) => c.id);
 
-  const cacheKey = req.cacheSeconds ? cacheKeyFor(req) : null;
+  const cacheKey = req.cacheSeconds ? cacheKeyFor(req, connectionIds) : null;
   if (cacheKey) {
     const cached = getCached(cacheKey);
     if (cached) {

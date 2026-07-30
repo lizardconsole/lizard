@@ -11,8 +11,16 @@ const cache = new LRUCache<string, QueryResult>({
   ttl: 60 * 60_000, // per-entry ttl is set explicitly on each `set` call below; this is just a backstop ceiling
 });
 
-export function cacheKeyFor(req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect">): string {
-  return JSON.stringify({ target: req.target, connections: req.connections, sql: req.sql, dialect: req.dialect });
+export function cacheKeyFor(
+  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect">,
+  connectionIds?: string[],
+): string {
+  return JSON.stringify({
+    target: req.target,
+    connections: connectionIds ?? req.connections,
+    sql: req.sql,
+    dialect: req.dialect,
+  });
 }
 
 export function getCached(key: string): QueryResult | null {

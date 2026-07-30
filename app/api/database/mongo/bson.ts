@@ -49,8 +49,9 @@ export function coerceId(value: unknown): unknown {
 // so free-form document fields aren't lost. An empty string clears the field
 // to null (matching the relational CRUD path's coerceValue).
 export function coerceWriteValue(value: unknown, udtName: string | undefined): unknown {
-  if (value === "" || value === undefined) return null;
-  if (value === null) return null;
+  if (value === undefined || value === null) return null;
+  const isTextLike = !udtName || ["text", "varchar", "char", "jsonb", "json"].includes(udtName);
+  if (value === "" && !isTextLike) return null;
   switch (udtName) {
     case "objectid":
       return coerceId(value);

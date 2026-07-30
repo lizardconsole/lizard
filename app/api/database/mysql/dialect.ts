@@ -43,11 +43,11 @@ export const mysqlDialect: Dialect = {
   },
 
   caseInsensitiveLike(expr, placeholder) {
-    return `LOWER(CAST(${expr} AS CHAR)) LIKE LOWER(${placeholder})`;
+    return `LOWER(${expr}) LIKE LOWER(${placeholder})`;
   },
 
   regexMatch(expr, placeholder) {
-    return `CAST(${expr} AS CHAR) REGEXP ${placeholder}`;
+    return `${expr} REGEXP ${placeholder}`;
   },
 
   dateTrunc(expr) {

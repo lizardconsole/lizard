@@ -61,10 +61,11 @@ export function buildMongoUri(c: MongoCredentials): string {
     .join(",");
   const isMultiHost = hostList.includes(",");
   const params = new URLSearchParams(c.options ?? "");
-  if (!isMultiHost && !params.has("directConnection") && !params.has("replicaSet")) {
+  if (!isMultiHost && !params.has("directConnection") && !params.has("replicaSet") && !params.has("readPreference")) {
     params.set("directConnection", "true");
   }
   if (!params.has("serverSelectionTimeoutMS")) params.set("serverSelectionTimeoutMS", "8000");
+  if (!params.has("retryWrites")) params.set("retryWrites", "true");
   if (c.ssl && !params.has("tls") && !params.has("ssl")) params.set("tls", "true");
   const qs = params.toString();
   const dbSeg = c.database ? `/${encodeURIComponent(c.database)}` : "";
@@ -72,15 +73,15 @@ export function buildMongoUri(c: MongoCredentials): string {
 }
 
 function credsFor(conn: ConnectionConfig, role: Role): MongoCredentials {
-  if (role === "write" && conn.writeUser === null) {
-    throw new Error(`Connection "${conn.name}" is read-only (no write credentials registered)`);
+  if (role === "write" && conn.readOnly) {
+    throw new Error(`Connection "${conn.name}" is read-only`);
   }
   return {
     host: conn.host,
     port: conn.port,
     database: conn.database,
-    user: role === "read" ? conn.readUser : conn.writeUser!,
-    password: role === "read" ? conn.readPassword : (conn.writePassword ?? ""),
+    user: role === "read" ? conn.readUser : (conn.writeUser || conn.readUser),
+    password: role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? ""),
     ssl: conn.ssl,
     options: conn.options,
   };

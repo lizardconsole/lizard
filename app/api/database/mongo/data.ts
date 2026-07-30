@@ -283,7 +283,7 @@ export async function mongoColumnSuggestions(
   // throws rather than degrading.
   const groups = await coll
     .aggregate<{ _id: unknown }>(
-      [{ $match: match }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
+      [{ $match: match }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();
@@ -503,5 +503,11 @@ function friendlyError(e: unknown): CrudError {
   if (e instanceof CrudError) return e;
   const err = e as { code?: number; message?: string };
   if (err.code === 11000) return new CrudError("A record with these values already exists (duplicate key)", 409);
+  if (err.message && /not primary/i.test(err.message)) {
+    return new CrudError(
+      "MongoDB connected host is a secondary node and cannot accept writes. Connect to the primary node or specify replicaSet in options.",
+      400,
+    );
+  }
   return new CrudError(err.message ?? String(e), 400);
 }

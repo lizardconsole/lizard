@@ -97,6 +97,7 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
     allowedSchemas: r.allowed_schemas ? JSON.parse(r.allowed_schemas as string) : null,
     options: (r.options as string) || null,
     disabled: !!r.disabled,
+    readOnly: !!r.read_only,
     tags: r.tags ? JSON.parse(r.tags as string) : [],
     createdAt: r.created_at as string,
   };
@@ -178,8 +179,8 @@ export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
 export function addConnection(input: ConnectionInput): ConnectionConfig {
   const id = randomUUID();
   prepared(
-    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, tags)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, tags, read_only)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name,
@@ -196,6 +197,7 @@ export function addConnection(input: ConnectionInput): ConnectionConfig {
     input.options || null,
     input.disabled ? 1 : 0,
     input.tags?.length ? JSON.stringify(input.tags) : null,
+    input.readOnly ? 1 : 0,
   );
   invalidateConnections();
   return getConnection(id)!;
@@ -212,7 +214,7 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
   prepared(
-    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, tags=? WHERE id=?`,
+    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, tags=?, read_only=? WHERE id=?`,
   ).run(
     merged.name,
     merged.engine,
@@ -230,6 +232,7 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
     merged.options || null,
     merged.disabled ? 1 : 0,
     merged.tags?.length ? JSON.stringify(merged.tags) : null,
+    merged.readOnly ? 1 : 0,
     id,
   );
   invalidateConnections();
