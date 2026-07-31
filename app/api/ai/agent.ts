@@ -163,7 +163,10 @@ export async function* runPlanningAgent<
       {
         role: "system",
         content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
-        providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+        providerOptions: {
+          anthropic: { cacheControl: { type: "ephemeral" } },
+          google: { thinking: { type: "disabled" } },
+        },
       },
     ],
     messages,

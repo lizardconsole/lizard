@@ -14,7 +14,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { DataSelect } from "@/components/ui/data-select";
 import { Switch } from "@/components/ui/switch";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DatabaseSelect } from "./database-select";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useConnectionTags } from "@/app/settings/use-connection-tags";
@@ -300,26 +299,23 @@ export function ConnectionForm({
         showCloseButton
         className="w-160 max-w-[94vw] sm:max-w-160 max-h-[90vh] overflow-y-auto scrollbar-thin"
       >
-        <DialogHeader>
+        <DialogHeader className="flex flex-row items-center justify-between pr-8">
           <DialogTitle className="flex items-center gap-2">
             <EngineIcon engine={form.engine} className="size-5" />
             {mode === "create" ? "Add connection" : `Edit “${initial?.name}”`}
           </DialogTitle>
+          {mode === "create" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="text-xs h-8 px-3 font-medium transition-colors"
+              onClick={() => setActiveTab(activeTab === "uri" ? "manual" : "uri")}
+            >
+              {activeTab === "uri" ? "Fill Manual Fields" : "Paste Connection URI"}
+            </Button>
+          )}
         </DialogHeader>
-
-        {/* Tab Switcher */}
-        {mode === "create" && (
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "uri" | "manual")} className="mb-4">
-            <TabsList className="w-full border-b border-border flex justify-start">
-              <TabsTrigger value="uri" className="px-4 py-2">
-                Connection URI
-              </TabsTrigger>
-              <TabsTrigger value="manual" className="px-4 py-2">
-                Manual Fields
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
 
         {activeTab === "uri" ? (
           <div className="flex flex-col gap-4">
@@ -364,53 +360,58 @@ export function ConnectionForm({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-3">
             <div>
-              <label className="label">Engine</label>
-              <DataSelect
-                items={DB_ENGINES}
-                value={form.engine}
-                onChange={(e) => e && setEngine(e)}
-                getValue={(e) => e}
-                getLabel={(e) => (
-                  <>
-                    <EngineIcon engine={e} className="size-4" />
-                    {ENGINE_LABELS[e]}
-                  </>
-                )}
-                className="w-full"
-              />
+              <label className="label">Connection Name (identifier, e.g. users_service)</label>
+              <Input value={form.name} onChange={set("name")} placeholder="users_service" className="w-full" />
             </div>
-            <div>
-              <label className="label">Name (identifier, e.g. users_service)</label>
-              <Input value={form.name} onChange={set("name")} placeholder="users_service" />
+
+            <div className="grid grid-cols-12 gap-3">
+              <div className="col-span-4">
+                <label className="label">Engine</label>
+                <DataSelect
+                  items={DB_ENGINES}
+                  value={form.engine}
+                  onChange={(e) => e && setEngine(e)}
+                  getValue={(e) => e}
+                  getLabel={(e) => (
+                    <>
+                      <EngineIcon engine={e} className="size-4" />
+                      {ENGINE_LABELS[e]}
+                    </>
+                  )}
+                  className="w-full"
+                />
+              </div>
+              <div className="col-span-5">
+                <label className="label">Host</label>
+                <Input
+                  value={form.host}
+                  onChange={set("host")}
+                  placeholder={form.engine === "mongo" ? "host or host1,host2" : "localhost"}
+                />
+              </div>
+              <div className="col-span-3">
+                <label className="label">Port</label>
+                <Input value={form.port} onChange={set("port")} />
+              </div>
             </div>
-            <div>
-              <label className="label">Host</label>
-              <Input
-                value={form.host}
-                onChange={set("host")}
-                placeholder={form.engine === "mongo" ? "host or host1,host2,host3 (replica set)" : undefined}
-              />
-            </div>
-            <div>
-              <label className="label">Port</label>
-              <Input value={form.port} onChange={set("port")} />
-            </div>
+
             {form.engine === "mongo" && (
-              <p className="col-span-2 text-[12px] -mt-2" style={{ color: "var(--muted-foreground)" }}>
-                For a replica set, use comma-separated hosts, e.g. <code>host1:27017,host2:27017,host3</code> — Port
-                above is used for any host that doesn&apos;t specify its own.
+              <p className="text-[12px] -mt-1 text-muted-foreground">
+                For a replica set, use comma-separated hosts, e.g. <code>host1:27017,host2:27017</code>.
               </p>
             )}
           </div>
         )}
 
         {activeTab === "manual" && (
-          <div className="border-t border-border pt-4 mt-2">
-            <h3 className="text-sm font-semibold mb-3">Database Credentials</h3>
+          <div className="border-t border-border pt-3 mt-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+              Database Credentials
+            </h3>
             {!useSeparateReadWrite ? (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label">Username (optional)</label>
                   <Input value={form.readUser} onChange={set("readUser")} placeholder="db_user" />
@@ -426,9 +427,9 @@ export function ConnectionForm({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="label">Read user (SELECT-only role, optional)</label>
+                  <label className="label">Read user (SELECT role)</label>
                   <Input value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
                 </div>
                 <div>
@@ -441,7 +442,7 @@ export function ConnectionForm({
                   />
                 </div>
                 <div>
-                  <label className="label">Write user (optional — enables CRUD)</label>
+                  <label className="label">Write user (CRUD role)</label>
                   <Input value={form.writeUser} onChange={set("writeUser")} placeholder="lizard_write" />
                 </div>
                 <div>
@@ -456,43 +457,30 @@ export function ConnectionForm({
               </div>
             )}
 
-            <div className="mt-4 flex flex-col gap-2">
-              <label
-                className="flex items-center gap-2 text-[13px] select-none cursor-pointer"
-                style={{ color: "var(--muted-foreground)" }}
-              >
+            <div className="mt-3 flex flex-col gap-2">
+              <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={form.readOnly}
+                  onChange={(e) => setForm((f) => ({ ...f, readOnly: e.target.checked }))}
+                />
+                Mark as Read-only connection (blocks write operations in Lizard)
+              </label>
+
+              <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={useSeparateReadWrite}
                   onChange={(e) => setUseSeparateReadWrite(e.target.checked)}
-                />{" "}
-                Use separate read-only user (recommended for production)
-              </label>
-
-              <label
-                className="flex items-center gap-2 text-[13px] select-none cursor-pointer"
-                style={{ color: "var(--muted-foreground)" }}
-              >
-                <input type="checkbox" checked={form.ssl} onChange={set("ssl")} /> Use SSL
-              </label>
-
-              <div>
-                <label className="text-[13px] block mb-1.5">
-                  Tags
-                  <span className="ml-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                    group this connection — filter by them on the connections list
-                  </span>
-                </label>
-                <TagsInput
-                  value={form.tags}
-                  onChange={(tags) => setForm((f) => ({ ...f, tags }))}
-                  suggestions={knownTags}
-                  placeholder="e.g. billing, prod, pci…"
                 />
-              </div>
+                Use separate write credentials
+              </label>
             </div>
 
-            <div className="border-t border-border pt-4 mt-4">
+            <div className="border-t border-border pt-3 mt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                Target Database
+              </h3>
               <DatabaseSelect
                 value={form.database}
                 onChange={(val) => setForm((f) => ({ ...f, database: val }))}
@@ -507,23 +495,41 @@ export function ConnectionForm({
               />
             </div>
 
-            {form.engine === "mongo" && (
-              <div className="border-t border-border pt-4 mt-4">
-                <label className="label">Advanced options</label>
-                <Input
-                  className="code w-full"
-                  placeholder="authSource=admin&directConnection=true&readPreference=secondary"
-                  value={form.options}
-                  onChange={set("options")}
+            <div className="border-t border-border pt-3 mt-4 flex flex-col gap-3">
+              <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+                <input type="checkbox" checked={form.ssl} onChange={set("ssl")} /> Use SSL connection
+              </label>
+
+              <div>
+                <label className="text-[13px] font-medium block mb-1">
+                  Tags
+                  <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">
+                    group this connection — filter by them on the connections list
+                  </span>
+                </label>
+                <TagsInput
+                  value={form.tags}
+                  onChange={(tags) => setForm((f) => ({ ...f, tags }))}
+                  suggestions={knownTags}
+                  placeholder="e.g. billing, prod, pci…"
                 />
-                <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
-                  Extra MongoDB driver options as URL query params, appended to the connection string (e.g.{" "}
-                  <code>authSource</code>, <code>replicaSet</code>, <code>readPreference</code>). Lizard defaults to{" "}
-                  <code>directConnection=true</code> for a single host, and omits it automatically when Host lists more
-                  than one.
-                </p>
               </div>
-            )}
+
+              {form.engine === "mongo" && (
+                <div>
+                  <label className="label">Driver Options</label>
+                  <Input
+                    className="code w-full"
+                    placeholder="authSource=admin&replicaSet=rs0&readPreference=secondary"
+                    value={form.options}
+                    onChange={set("options")}
+                  />
+                  <p className="text-[12px] mt-1 text-muted-foreground">
+                    Extra MongoDB query parameters (e.g. <code>authSource</code>, <code>replicaSet</code>).
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -547,7 +553,7 @@ export function ConnectionForm({
         <div className="flex items-center gap-2 mt-4">
           <Button
             variant="secondary"
-            disabled={testMutation.isPending || !form.host || !form.database}
+            disabled={testMutation.isPending || !form.host}
             onClick={() => testMutation.mutate()}
           >
             {testMutation.isPending ? "Testing…" : "Test connection"}

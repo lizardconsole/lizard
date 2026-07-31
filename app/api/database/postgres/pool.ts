@@ -422,7 +422,7 @@ export async function discoverDatabases(cfg: {
     const pool = new Pool({
       host: cfg.host,
       port: cfg.port,
-      database: cfg.database,
+      database: cfg.database || "postgres",
       user: cfg.user,
       password: cfg.password || "",
       ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,

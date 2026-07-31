@@ -5,9 +5,20 @@ import type { AiChartEvent } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
 
+const variableSchema = z.object({
+  name: z.string(),
+  label: z.string(),
+  type: z.string(),
+  value: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+
 const bodySchema = z.object({
   prompt: z.string().min(1),
   connections: z.array(z.string()).optional(),
+  variables: z.array(variableSchema).optional(),
+  autoDetectRelations: z.boolean().optional(),
 });
 
 // Covers the full tool-loop (several sequential LLM calls) plus the guarded
@@ -26,7 +37,13 @@ async function* runChart(
   actorId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AiChartEvent> {
-  const spec = yield* planChart(body.prompt, body.connections, signal);
+  const spec = yield* planChart(
+    body.prompt,
+    body.connections,
+    body.variables as any,
+    body.autoDetectRelations ?? false,
+    signal,
+  );
   yield { type: "phase", phase: "executing" };
   try {
     await requireAllReadable(spec.connections);
