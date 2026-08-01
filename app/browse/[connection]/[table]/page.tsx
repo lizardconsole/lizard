@@ -32,7 +32,7 @@ import {
 } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
-import { useSchemaParam, recordHref, customizeHref, infoHref } from "@/components/browse/use-schema-param";
+import { useSchemaParam, recordHref, schemaHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
@@ -42,7 +42,7 @@ import type { FilterSet } from "@/lib/data/filters";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
-import { Loader2, RefreshCw, Info, Settings2, Download, Upload, Plus } from "lucide-react";
+import { Loader2, RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { useInterval } from "@/hooks/use-interval";
 import { Card } from "@/components/ui/card";
 
@@ -148,7 +148,7 @@ export default function TablePage() {
   // preserve it — a built-in type's own name, or a saved view's id. Omitted
   // entirely for the default "table" view with no saved view active, so a
   // plain browse URL stays clean. Same router.replace(..., { scroll: false })
-  // shallow-update pattern the info/customize pages use for their own tab= param.
+  // shallow-update pattern used for other URL-backed UI state.
   function setUrlView(value: string | null) {
     const q = new URLSearchParams(searchParams);
     if (value) q.set("view", value);
@@ -289,7 +289,7 @@ export default function TablePage() {
 
   // Phase 8.2 — bulk delete needs a real, writable key (primary key or first
   // unique constraint) to target rows.
-  const canBulkDelete = !meta.isView && rowKey.length > 0;
+  const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
     if (
       !window.confirm(
@@ -379,39 +379,28 @@ export default function TablePage() {
           )}
         </div>
         <div className="flex gap-1">
-          <ButtonGroup>
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={
-                <Link href={infoHref({ connection: params.connection, schema: meta.schema, table: params.table })} />
-              }
-            >
-              <Info className="size-3.5" /> Info
-            </Button>
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={
-                <Link
-                  href={customizeHref({ connection: params.connection, schema: meta.schema, table: params.table })}
-                />
-              }
-            >
-              <Settings2 className="size-3.5" /> Customize
-            </Button>
-          </ButtonGroup>
+          {/* Info and Customize were the same page in two states — one button
+              now, opening the schema page in its read mode. */}
+          <Button
+            variant="secondary"
+            nativeButton={false}
+            render={
+              <Link href={schemaHref({ connection: params.connection, schema: meta.schema, table: params.table })} />
+            }
+          >
+            <Columns3 className="size-3.5" /> Schema
+          </Button>
           <ButtonGroup>
             <Button variant="secondary" nativeButton={false} render={<a href={exportHref} download />}>
               <Download className="size-3.5" /> Export CSV
             </Button>
-            {!meta.isView && (
+            {meta.writable && (
               <Button variant="secondary" onClick={() => setImporting(true)}>
                 <Upload className="size-3.5" /> Import CSV
               </Button>
             )}
           </ButtonGroup>
-          {!meta.isView && (
+          {meta.writable && (
             <Button onClick={() => setEditing("new")}>
               <Plus className="size-3.5" /> New row
             </Button>
@@ -553,7 +542,7 @@ export default function TablePage() {
           columnSizing={columnSizing}
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
-          onEdit={rowKey.length > 0 && !meta.isView ? (row) => setEditing(row) : undefined}
+          onEdit={rowKey.length > 0 && meta.writable ? (row) => setEditing(row) : undefined}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}

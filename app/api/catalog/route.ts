@@ -25,6 +25,7 @@ export async function GET() {
         database: c.database,
         engine: c.engine,
         tags: c.tags,
+        readOnly: c.readOnly,
         schemas: [],
       })),
     };

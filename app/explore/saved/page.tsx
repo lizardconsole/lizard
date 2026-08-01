@@ -16,7 +16,7 @@ import type { SavedQuery } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
 import { savedQueryHref } from "@/app/explore/ai/ai-tab";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Chip } from "@/components/ui/chip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -175,8 +175,7 @@ export default function ExploreSavedPage() {
                     size="sm"
                     aria-label={q.pinned ? "Unpin" : "Pin to sidebar"}
                     title={q.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-                    disabled={pin.isPending}
-                    onClick={() => pin.mutate({ id: q.id, pinned: !q.pinned })}
+                    onClick={() => pin.mutateAsync({ id: q.id, pinned: !q.pinned })}
                   >
                     <Pin className={q.pinned ? "size-3.5 fill-current" : "size-3.5"} />
                   </Button>

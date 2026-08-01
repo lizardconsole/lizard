@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ForeignKeyLists } from "@/components/browse/fk-lists";
+import { ForeignKeyLists } from "../fk-lists";
 import {
   useSchemaMeta,
   connectionSupportsSchemas,
@@ -31,7 +31,6 @@ import {
   ComboboxItem,
   ComboboxGroup,
   ComboboxLabel,
-  ComboboxSeparator,
   ComboboxEmpty,
   ComboboxCollection,
 } from "@/components/ui/combobox";
@@ -349,28 +348,38 @@ export function VirtualFkEditor({
           <label className="label">Constant filters (optional)</label>
           <div className="space-y-2">
             {constants.map((c, i) => {
-              const sourceColItems = meta.table.columns.map((sc) => ({
-                id: `source::${sc.name}`,
-                label: sc.name,
-              }));
-              const targetColItems = targetColumns.map((tc) => ({
-                id: `target::${tc.name}`,
-                label: tc.name,
-              }));
-              const allConstantItems = [...sourceColItems, ...targetColItems];
+              // Groups must reach the Root: Base UI filters the `items` it is
+              // given and feeds the filtered result to Collection. Per-group
+              // arrays render everything, so typing filters nothing.
+              const constantGroups = [
+                {
+                  label: `Source: ${fromTable}`,
+                  items: meta.table.columns.map((sc) => ({ value: `source::${sc.name}`, label: sc.name })),
+                },
+                ...(targetTable
+                  ? [
+                      {
+                        label: `Target: ${toTable}`,
+                        items: targetColumns.map((tc) => ({ value: `target::${tc.name}`, label: tc.name })),
+                      },
+                    ]
+                  : []),
+              ];
+              const selectedValue = c.toColumn ? `${c.side || "target"}::${c.toColumn}` : "";
+              const selected = constantGroups.flatMap((g) => g.items).find((it) => it.value === selectedValue) ?? null;
 
               return (
                 <div key={i} className="flex items-center gap-2">
                   <Combobox
-                    items={allConstantItems}
-                    value={c.toColumn ? `${c.side || "target"}::${c.toColumn}` : ""}
-                    onValueChange={(val: any) => {
-                      if (!val) {
+                    items={constantGroups}
+                    value={selected}
+                    onValueChange={(item: { value: string; label: string } | null) => {
+                      if (!item) {
                         setConst(i, { toColumn: "", side: "target" });
-                      } else {
-                        const [side, col] = val.split("::");
-                        setConst(i, { toColumn: col, side: side as "source" | "target" });
+                        return;
                       }
+                      const [side, col] = item.value.split("::");
+                      setConst(i, { toColumn: col, side: side as "source" | "target" });
                     }}
                     disabled={!targetTable}
                   >
@@ -378,31 +387,20 @@ export function VirtualFkEditor({
                     <ComboboxContent>
                       <ComboboxEmpty>No columns found</ComboboxEmpty>
                       <ComboboxList>
-                        <ComboboxGroup items={sourceColItems}>
-                          <ComboboxLabel>Source: {fromTable}</ComboboxLabel>
-                          <ComboboxCollection>
-                            {(item: any) => (
-                              <ComboboxItem key={item.id} value={item.id}>
-                                {item.label}
-                              </ComboboxItem>
-                            )}
-                          </ComboboxCollection>
-                        </ComboboxGroup>
-                        {targetTable && (
-                          <>
-                            <ComboboxSeparator />
-                            <ComboboxGroup items={targetColItems}>
-                              <ComboboxLabel>Target: {toTable}</ComboboxLabel>
+                        <ComboboxCollection>
+                          {(group: { label: string; items: { value: string; label: string }[] }) => (
+                            <ComboboxGroup key={group.label} items={group.items}>
+                              <ComboboxLabel>{group.label}</ComboboxLabel>
                               <ComboboxCollection>
-                                {(item: any) => (
-                                  <ComboboxItem key={item.id} value={item.id}>
+                                {(item: { value: string; label: string }) => (
+                                  <ComboboxItem key={item.value} value={item}>
                                     {item.label}
                                   </ComboboxItem>
                                 )}
                               </ComboboxCollection>
                             </ComboboxGroup>
-                          </>
-                        )}
+                          )}
+                        </ComboboxCollection>
                       </ComboboxList>
                     </ComboboxContent>
                   </Combobox>
@@ -476,6 +474,7 @@ export function VirtualFkEditor({
           schemaTables={schemaTables}
           virtualFks={meta.virtualFks}
           resolveConnectionName={resolveConnectionName}
+          connection={meta.connection}
           deletingId={deletingId}
           onDeleteVirtualFk={remove}
           saving={saving}

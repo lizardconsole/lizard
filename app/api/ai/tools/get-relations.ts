@@ -44,7 +44,7 @@ export function getRelations(catalog: Catalog, connection: string, schema: strin
     }
     // The table's own foreignKeys only cover the outgoing direction — the
     // same incoming-FK scan the browse UI's relationship list uses (see
-    // components/browse/fk-lists.tsx) surfaces the other tables that point
+    // the schema page's Relationships tab) surfaces the other tables that point
     // back at this one.
     const schemaTables = found.conn.schemas.find((s) => s.name === schema)?.tables ?? [];
     for (const { fromTable, fk } of incomingForeignKeys(found.table, schemaTables)) {

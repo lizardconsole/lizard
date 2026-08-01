@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pin, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -77,15 +77,11 @@ export default function DashboardsPage() {
             Grids of saved charts. Each panel can pull from a different database — or several at once.
           </p>
         </div>
-        <Button onClick={() => create.mutate()} disabled={create.isPending}>
-          {create.isPending ? (
-            "Creating…"
-          ) : (
-            <>
-              <Plus className="size-3.5" />
-              New dashboard
-            </>
-          )}
+        {/* The async Button owns the spinner and the failure toast — before,
+            a failed create threw into nothing and the page just sat there. */}
+        <Button onClick={() => create.mutateAsync()}>
+          <Plus className="size-3.5" />
+          New dashboard
         </Button>
       </div>
 

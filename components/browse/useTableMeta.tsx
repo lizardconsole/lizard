@@ -96,6 +96,11 @@ export interface TableMeta {
   table: TableInfo;
   label: string;
   isView: boolean;
+  // The connection is registered read-only (or this is a DB view): every write
+  // the UI could offer would be rejected server-side, so no screen should show
+  // an edit/new/delete affordance. `isView` is the per-table version of the
+  // same rule; `writable` is the one flag screens should test.
+  writable: boolean;
   columns: ColumnMeta[]; // ordered, includes hidden (filter where needed)
   displayColumn: string | null;
   tableOverride: TableOverride | null;
@@ -209,6 +214,7 @@ export function buildTableMeta(
     table: effectiveTable,
     label: tOverride?.label || humanize(tableName),
     isView: table.kind === "view",
+    writable: !conn.readOnly && table.kind !== "view",
     columns,
     hasRealKey,
     displayColumn: tOverride?.displayColumn || guessDisplayColumn(table),

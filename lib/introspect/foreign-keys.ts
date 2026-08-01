@@ -1,5 +1,5 @@
 // Pure helpers for real (DB-declared) foreign keys — shared by the browse
-// UI's relationship lists (components/browse/fk-lists.tsx) and the AI
+// UI's relationship lists (schema/relationships/fk-lists.tsx) and the AI
 // planning agent's get_relations tool (app/api/ai/tools/get-relations.ts),
 // so both answer "what points at this table" the same way instead of drifting.
 import type { ForeignKeyInfo, TableInfo } from "@/lib/types";

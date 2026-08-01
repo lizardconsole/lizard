@@ -89,7 +89,7 @@ export function KanbanView({
   const cm = meta.columns.find((c) => c.col.name === groupBy);
   const isBool = cm?.col.udtName === "bool";
   const nullable = cm?.col.nullable ?? true;
-  const canWrite = !meta.isView && effectiveKey(meta.table).length > 0;
+  const canWrite = meta.writable && effectiveKey(meta.table).length > 0;
 
   // A card mid-undo-window: shown in its new column locally while the real
   // PATCH is still deferred (see move() below). Keyed by the row's pk so it
