@@ -481,9 +481,8 @@ function HtmlCard({
       subtitle="html"
       menu={[
         ...(value ? [{ label: raw ? "Show rendered" : "Show HTML source", onClick: () => setRaw((r) => !r) }] : []),
-        ...(meta.isView
-          ? []
-          : [
+        ...(meta.writable
+          ? [
               editing
                 ? {
                     label: "Cancel editing",
@@ -501,7 +500,8 @@ function HtmlCard({
                       setEditing(true);
                     },
                   },
-            ]),
+            ]
+          : []),
       ]}
     >
       {editing ? (
@@ -583,7 +583,7 @@ function BelongsToCard({
       title={title}
       subtitle={[target.connection, target.schema, target.table].filter(Boolean).join(".")}
       menu={[
-        ...(data && targetMeta && !targetMeta.isView
+        ...(data && targetMeta && targetMeta.writable
           ? [{ label: "Edit record", icon: <Pencil className="size-3.5" />, onClick: () => setEditing(true) }]
           : []),
         { label: "Open record →", href },
@@ -712,9 +712,9 @@ function HasManyCard({
                 setSortDir("asc");
               }
             }}
-            rowClickable={!meta.isView}
+            rowClickable={meta.writable}
             onRowClick={(row) => {
-              if (meta.isView) return;
+              if (!meta.writable) return;
               const pkObj: Record<string, unknown> = {};
               for (const k of effectiveKey(meta.table)) pkObj[k] = row[k];
               router.push(
@@ -949,7 +949,7 @@ function RecordView() {
         </h1>
         <span className="tag code">{pkText}</span>
         <span className="flex-1" />
-        {!meta.isView && (
+        {meta.writable && (
           <>
             <Button variant="secondary" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" /> Edit
@@ -1026,9 +1026,8 @@ function RecordView() {
               title="Details"
               subtitle={[params.connection, schema, params.table].filter(Boolean).join(".")}
               menu={
-                meta.isView
-                  ? []
-                  : [
+                meta.writable
+                  ? [
                       {
                         label: "Edit record",
                         icon: <Pencil className="size-3.5" />,
@@ -1039,6 +1038,7 @@ function RecordView() {
                         onClick: () => setDuplicating(true),
                       },
                     ]
+                  : []
               }
             >
               <FieldList meta={meta} row={row} fkLabels={data!.fkLabels} />

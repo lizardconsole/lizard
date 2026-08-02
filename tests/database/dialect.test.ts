@@ -58,8 +58,8 @@ describe("mysql dialect", () => {
   it("casts and builds case-insensitive predicates the MySQL way", () => {
     expect(mysql.castToText("`c`")).toBe("CAST(`c` AS CHAR)");
     expect(mysql.cast("`c`", "int4")).toBe("CAST(`c` AS SIGNED)");
-    expect(mysql.caseInsensitiveLike("`c`", "?")).toBe("LOWER(CAST(`c` AS CHAR)) LIKE LOWER(?)");
-    expect(mysql.regexMatch("`c`", "?")).toBe("CAST(`c` AS CHAR) REGEXP ?");
+    expect(mysql.caseInsensitiveLike("`c`", "?")).toBe("LOWER(`c`) LIKE LOWER(?)");
+    expect(mysql.regexMatch("`c`", "?")).toBe("`c` REGEXP ?");
   });
 
   it("declares its capabilities", () => {

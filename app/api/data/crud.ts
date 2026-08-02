@@ -1157,7 +1157,7 @@ export async function createRow(
       actor,
       action: "create",
       sql: `INSERT INTO ${table.schema}.${tableName}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: 1,
     });
     if (dialect.supportsReturning) {
@@ -1256,7 +1256,7 @@ export async function bulkInsertRows(
       actor,
       action: "import",
       sql: `INSERT INTO ${table.schema}.${tableName} (bulk, ${inserted} rows)`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: inserted,
     });
     return { inserted, errors };
@@ -1331,7 +1331,7 @@ export async function updateRow(
       actor,
       action: "update",
       sql: `UPDATE ${table.schema}.${tableName}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: 1,
     });
     if (dialect.supportsReturning) {
@@ -1380,7 +1380,7 @@ export async function deleteRow(
       actor,
       action: "delete",
       sql: `DELETE FROM ${table.schema}.${tableName}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: res.rowCount,
     });
     return { deleted: res.rowCount };
@@ -1393,13 +1393,6 @@ export async function deleteRow(
   }
 }
 
-// Unique tag values for the "tag" widget, whose column stores a JSON array
-// per row (row A: '["red","blue"]', row B: '["blue","green"]'). A plain
-// `SELECT DISTINCT` would only dedupe whole-array strings, not the
-// individual tags within them, so this flattens every row's array and
-// dedupes across rows in code instead — sidesteps needing per-engine
-// JSON-unnesting SQL (Postgres jsonb_array_elements_text vs MySQL
-// JSON_TABLE) for what's fundamentally a small autocomplete list.
 export async function distinctColumnValues(
   connection: string,
   schema: string | undefined,

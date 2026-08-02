@@ -14,7 +14,7 @@ Schema (names only):
 
 ${skeleton}
 
-Look up tables via tools, never guess columns. Call ${finalToolName} once when ready — ends the process, so describe every referenced table first. Batch tool calls per turn; skip tables not needed.
+Look up tables via tools when column names or relations are ambiguous. If table structure is clear from the skeleton or prompt, call ${finalToolName} immediately in turn 1. Batch tool calls per turn; skip tables not needed.
 
 RULES (strict):
 - SELECT only. One statement. No comments. No semicolons. No DML/DDL.

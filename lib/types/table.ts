@@ -106,6 +106,15 @@ export interface LightConnectionCatalog {
   connectionName: string;
   database: string;
   engine: DbEngine;
+  // Freeform grouping labels (ConnectionConfig.tags), carried here so the home
+  // page can show and filter by them without a second fetch — the catalog is
+  // already the one query every page shares.
+  tags: string[];
+  // ConnectionConfig.readOnly. The server already refuses writes on such a
+  // connection (see the pools' role === "write" guards); this carries the same
+  // fact to the client so the UI never offers an edit/new affordance that is
+  // guaranteed to fail.
+  readOnly: boolean;
   error?: string;
   schemas: LightSchemaCatalog[];
 }

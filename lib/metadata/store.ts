@@ -29,6 +29,7 @@ import {
   AUDIT_FLUSH_MS,
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
+import { encrypt, decrypt } from "@/lib/crypto";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
@@ -87,13 +88,17 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
     port: r.port as number,
     database: r.database as string,
     readUser: r.read_user as string,
-    readPassword: r.read_password as string,
+    // Stored encrypted when LIZARD_ENCRYPTION_KEY is set; values written before
+    // that pass straight through and are upgraded on the next save.
+    readPassword: decrypt(r.read_password as string),
     writeUser: (r.write_user as string | null) ?? null,
-    writePassword: (r.write_password as string | null) ?? null,
+    writePassword: decrypt(r.write_password as string | null),
     ssl: !!r.ssl,
     allowedSchemas: r.allowed_schemas ? JSON.parse(r.allowed_schemas as string) : null,
     options: (r.options as string) || null,
     disabled: !!r.disabled,
+    readOnly: !!r.read_only,
+    tags: r.tags ? JSON.parse(r.tags as string) : [],
     createdAt: r.created_at as string,
   };
 }
@@ -138,11 +143,44 @@ export function getConnection(idOrName: string): ConnectionConfig | null {
   return connectionsByKey().get(idOrName) ?? null;
 }
 
+// Tags are a JSON array in one column, so both queries below go through
+// SQLite's JSON functions: json_each expands the array into rows that can be
+// matched and grouped like any other table.
+
+/** Every tag in use, sorted — the suggestion list for tag pickers. */
+export function listConnectionTags(): string[] {
+  // json_each simply yields nothing for a NULL or empty array, so untagged
+  // connections drop out without needing a guard.
+  const rows = prepared(
+    `SELECT DISTINCT je.value AS tag FROM connections c, json_each(c.tags) je ORDER BY tag`,
+  ).all() as { tag: string }[];
+  return rows.map((r) => r.tag);
+}
+
+/**
+ * Connections carrying *every* one of `tags`. Narrowing, not widening: picking
+ * a second tag should shrink the list, which is what someone clicking through a
+ * fleet expects. An empty `tags` matches everything.
+ *
+ * One EXISTS per tag — the SQL shape varies only with how many tags are
+ * selected, so the statement cache stays small however large the vocabulary
+ * grows.
+ */
+export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
+  if (tags.length === 0) return allConnections();
+  const where = tags.map(() => `EXISTS (SELECT 1 FROM json_each(c.tags) WHERE value = ?)`).join(" AND ");
+  const rows = prepared(`SELECT * FROM connections c WHERE ${where} ORDER BY created_at`).all(...tags) as Record<
+    string,
+    unknown
+  >[];
+  return rows.map(rowToConnection);
+}
+
 export function addConnection(input: ConnectionInput): ConnectionConfig {
   const id = randomUUID();
   prepared(
-    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, tags, read_only)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name,
@@ -151,13 +189,15 @@ export function addConnection(input: ConnectionInput): ConnectionConfig {
     input.port,
     input.database,
     input.readUser,
-    input.readPassword,
+    encrypt(input.readPassword),
     input.writeUser,
-    input.writePassword,
+    encrypt(input.writePassword),
     input.ssl ? 1 : 0,
     input.allowedSchemas ? JSON.stringify(input.allowedSchemas) : null,
     input.options || null,
     input.disabled ? 1 : 0,
+    input.tags?.length ? JSON.stringify(input.tags) : null,
+    input.readOnly ? 1 : 0,
   );
   invalidateConnections();
   return getConnection(id)!;
@@ -174,7 +214,7 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
   prepared(
-    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=? WHERE id=?`,
+    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, tags=?, read_only=? WHERE id=?`,
   ).run(
     merged.name,
     merged.engine,
@@ -182,13 +222,17 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
     merged.port,
     merged.database,
     merged.readUser,
-    merged.readPassword,
+    // `merged` holds decrypted values (rowToConnection above), so re-encrypting
+    // here is also what upgrades a pre-encryption row the first time it's saved.
+    encrypt(merged.readPassword),
     merged.writeUser,
-    merged.writePassword,
+    encrypt(merged.writePassword),
     merged.ssl ? 1 : 0,
     merged.allowedSchemas ? JSON.stringify(merged.allowedSchemas) : null,
     merged.options || null,
     merged.disabled ? 1 : 0,
+    merged.tags?.length ? JSON.stringify(merged.tags) : null,
+    merged.readOnly ? 1 : 0,
     id,
   );
   invalidateConnections();
@@ -928,7 +972,7 @@ export function flushAudit(): void {
 export interface AuditFilters {
   actor?: string; // exact — a user id (see the actor column), served by idx_audit_log_actor
   action?: string; // exact
-  connection?: string; // one name out of the JSON array in `connections`
+  connection?: string; // one connection id out of the JSON array in `connections`
   errorsOnly?: boolean;
 }
 
@@ -948,9 +992,9 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
     params.push(filters.action);
   }
   if (filters.connection) {
-    // `connections` is a JSON array of names ('["prod","billing"]'). Matching
-    // the quoted element rather than a bare substring keeps "prod" from also
-    // matching "prod_replica".
+    // `connections` is a JSON array of connection ids. Matching the quoted
+    // element rather than a bare substring keeps one id from matching another
+    // that merely contains it.
     where.push(`a.connections LIKE ? ESCAPE '\\'`);
     params.push(`%"${escapeSqliteLike(filters.connection)}"%`);
   }
@@ -961,14 +1005,24 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
   // bound. That also keeps the statement cache finite: there are 16 possible
   // filter combinations, so at most 16 compiled statements.
   const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-  // The actor column stores a user id; joining the email on here means the UI
-  // can label the row without holding every user in memory (which stops being
-  // an option once a deployment has thousands). It's a primary-key lookup per
-  // row, over a page of 50. A deleted user simply yields null, and the caller
-  // falls back to showing the raw id — an audit entry has to keep saying
-  // *something* about who acted.
+  // Both id columns are resolved to their labels here rather than by the
+  // client, which would otherwise need the whole user table and the whole
+  // connection registry in memory just to caption 50 rows.
+  //
+  //  - actor is a plain user id, so an ordinary LEFT JOIN does it.
+  //  - connections is a JSON array of connection ids, so json_each expands it
+  //    into rows to join against, and json_group_array folds the names back
+  //    into one array per entry.
+  //
+  // COALESCE keeps the raw id when the row it points at is gone: a deleted user
+  // or connection must not erase the record of who acted or what was touched.
   return prepared(
-    `SELECT a.*, u.email AS actor_email FROM audit_log a
+    `SELECT a.*,
+            u.email AS actor_email,
+            (SELECT json_group_array(COALESCE(c.name, je.value))
+               FROM json_each(a.connections) je
+               LEFT JOIN connections c ON c.id = je.value) AS connection_names
+     FROM audit_log a
      LEFT JOIN users u ON u.id = a.actor
      ${clause}
      ORDER BY a.id DESC LIMIT ? OFFSET ?`,

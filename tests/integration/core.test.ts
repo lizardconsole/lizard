@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
+process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection, addVirtualFk } = await import("@/lib/metadata/store");
 const { getCatalog } = await import("@/lib/introspect/catalog");

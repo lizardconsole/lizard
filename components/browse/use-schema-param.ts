@@ -36,23 +36,22 @@ export function recordHref(args: {
   return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record${qs ? `?${qs}` : ""}`;
 }
 
-// `tab` opens directly to a specific tab (e.g. "columns") — same deal as
-// infoHref below, so a menu can link straight at one section.
-export function customizeHref(args: { connection: string; schema?: string; table: string; tab?: string }): string {
-  const search = new URLSearchParams();
-  if (args.schema) search.set("schema", args.schema);
-  if (args.tab) search.set("tab", args.tab);
-  const qs = search.toString();
-  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/customize${qs ? `?${qs}` : ""}`;
-}
+// Everything about a table's schema — reading it and customizing it — lives
+// under one route whose tabs are real nested segments (…/schema/columns), so a
+// link can open straight at one section and the browser's back button walks
+// tabs. `edit` opens that tab in edit mode (was the separate /customize page).
+export type SchemaTab = "columns" | "relationships" | "constraints" | "settings" | "views" | "graph";
 
-// `tab` opens directly to a specific tab (e.g. "graph") — used when linking
-// from one table's graph to a neighboring table's, so the destination lands
-// on the same tab rather than resetting to the default.
-export function infoHref(args: { connection: string; schema?: string; table: string; tab?: string }): string {
-  const search = new URLSearchParams();
-  if (args.schema) search.set("schema", args.schema);
-  if (args.tab) search.set("tab", args.tab);
-  const qs = search.toString();
-  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/info${qs ? `?${qs}` : ""}`;
+export function schemaHref(args: {
+  connection: string;
+  schema?: string;
+  table: string;
+  tab?: SchemaTab;
+  edit?: boolean;
+}): string {
+  const q = schemaQuery(args.schema);
+  const tab = args.tab ?? "columns";
+  // Edit mode is a nested segment too (…/schema/columns/edit), not a query
+  // flag — nothing that decides *what page you're on* lives in the query.
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/schema/${tab}${args.edit ? "/edit" : ""}${q ? `?${q}` : ""}`;
 }

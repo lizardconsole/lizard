@@ -99,7 +99,10 @@ export function logQuery(
 export function logAcquire(ctx: QueryLogContext, durationMs: number, error?: unknown): void {
   const fields = { ...ctx, durationMs: Math.round(durationMs) };
   if (error) {
-    dbLog.error({ ...fields, err: error instanceof Error ? error.message : String(error) }, "connection acquire failed");
+    dbLog.error(
+      { ...fields, err: error instanceof Error ? error.message : String(error) },
+      "connection acquire failed",
+    );
   } else if (durationMs >= slowQueryMs) {
     dbLog.warn(fields, "slow connection acquire");
   } else if (logQueries) {

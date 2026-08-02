@@ -10,21 +10,19 @@ import {
   Compass,
   Copy,
   Download,
-  Info,
   MoreHorizontal,
   Pencil,
   Plus,
   Search,
   Settings as SettingsIcon,
-  Settings2,
-  Table2,
   X,
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { useAuth } from "@/components/auth-context";
 import { savedQueryHref } from "@/app/explore/ai/ai-tab";
-import { tableHref, customizeHref, infoHref } from "@/components/browse/use-schema-param";
+import { tableHref, schemaHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
+import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { DataSelect } from "@/components/ui/data-select";
@@ -36,9 +34,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar as SidebarShell,
@@ -96,22 +91,6 @@ function ThemeToggle() {
   );
 }
 
-// Both destinations keep their active tab in the URL (`?tab=`), so the menu can
-// link straight at one section instead of always landing on the first tab.
-const INFO_TABS = [
-  ["columns", "Columns"],
-  ["constraints", "Constraints"],
-  ["relationships", "Relationships"],
-  ["graph", "Graph"],
-] as const;
-const CUSTOMIZE_TABS = [
-  ["settings", "Settings"],
-  ["grid", "Grid"],
-  ["columns", "Columns"],
-  ["relationships", "Relationships"],
-  ["views", "Views"],
-] as const;
-
 // Everything reachable for one table. Navigation + export only: the row-level
 // mutations (import, new row) live on the table page because they're driven by
 // dialog state there, not by a link.
@@ -143,40 +122,14 @@ function TableMenu({
           {isView && <span style={{ color: "var(--muted-foreground-faint)" }}> · view</span>}
         </DropdownMenuLabel>
 
-        {/* Icons mirror the buttons these same destinations have elsewhere —
-            Info/Customize on the table page, the gear on the saved-views tab. */}
-        <DropdownMenuItem render={<Link href={tableHref(target)} />}>
-          <Table2 className="size-3.5" /> Open
-        </DropdownMenuItem>
-
-        {/* Pure submenu triggers, deliberately not links: tapping is the only
-            way to open a submenu on touch, and each submenu's first entry
-            (Columns / Settings) is already the page's default tab anyway. */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Info className="size-3.5" /> Info
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-44">
-            {INFO_TABS.map(([tab, label]) => (
-              <DropdownMenuItem key={tab} render={<Link href={infoHref({ ...target, tab })} />}>
-                {label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Settings2 className="size-3.5" /> Customize
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-44">
-            {CUSTOMIZE_TABS.map(([tab, label]) => (
-              <DropdownMenuItem key={tab} render={<Link href={customizeHref({ ...target, tab })} />}>
-                {label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        {/* Schema sections listed flat (no "Schema ›" submenu, which cost a
+            hover — a tap, on touch — to reach six short entries), and no
+            "Open": clicking the table row this menu hangs off already does. */}
+        {SCHEMA_TABS.map(({ seg, label, icon: Icon }) => (
+          <DropdownMenuItem key={seg} render={<Link href={schemaHref({ ...target, tab: seg })} />}>
+            <Icon className="size-3.5" /> {label}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuGroup>
 
       <DropdownMenuSeparator />

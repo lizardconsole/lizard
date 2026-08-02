@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { customizeHref } from "@/components/browse/use-schema-param";
+import { schemaHref } from "@/components/browse/use-schema-param";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
 import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
 
@@ -181,7 +181,7 @@ export function ViewTabs({
               <Plus className="size-3.5" /> Add new view
             </DropdownMenuItem>
             <DropdownMenuItem
-              render={<Link href={customizeHref({ connection: connectionName, schema, table, tab: "views" })} />}
+              render={<Link href={schemaHref({ connection: connectionName, schema, table, tab: "views" })} />}
             >
               <Settings className="size-3.5" /> Settings
             </DropdownMenuItem>

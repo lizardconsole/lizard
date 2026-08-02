@@ -20,6 +20,7 @@ const schema = z.object({
   writeUser: z.string().nullish(),
   writePassword: z.string().nullish(),
   ssl: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
   options: z.string().nullish(),
 });
 
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
     let writeUser = b.writeUser;
     let writePassword = b.writePassword ?? "";
     let ssl = b.ssl ?? false;
+    let readOnly = b.readOnly ?? false;
     let options: string | null = b.options ?? null;
 
     const connId = b.connectionId || b.cloneFrom;
@@ -47,10 +49,11 @@ export async function POST(req: Request) {
         port = b.port ?? source.port;
         database = b.database ?? source.database;
         readUser = b.readUser ?? source.readUser;
-        readPassword = b.readPassword !== undefined ? b.readPassword : source.readPassword;
+        readPassword = (b.readPassword !== undefined && b.readPassword !== "") ? b.readPassword : source.readPassword;
         writeUser = b.writeUser !== undefined ? b.writeUser : source.writeUser;
-        writePassword = (b.writePassword !== undefined ? b.writePassword : source.writePassword) ?? "";
+        writePassword = (b.writePassword !== undefined && b.writePassword !== "" && b.writePassword !== null) ? b.writePassword : (source.writePassword ?? "");
         ssl = b.ssl ?? source.ssl;
+        readOnly = b.readOnly ?? source.readOnly;
         options = b.options !== undefined ? b.options : source.options;
       }
     }
@@ -83,14 +86,16 @@ export async function POST(req: Request) {
       options,
     });
     let write: string | null = null;
-    if (writeUser !== undefined && writeUser !== null) {
+    if (!readOnly) {
+      const wUser = writeUser || readUser || "";
+      const wPass = writePassword || readPassword;
       write = await probeCredentials({
         engine,
         host,
         port,
         database,
-        user: writeUser,
-        password: writePassword,
+        user: wUser,
+        password: wPass,
         ssl,
         options,
       });

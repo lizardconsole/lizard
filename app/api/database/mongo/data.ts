@@ -283,7 +283,7 @@ export async function mongoColumnSuggestions(
   // throws rather than degrading.
   const groups = await coll
     .aggregate<{ _id: unknown }>(
-      [{ $match: match }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
+      [{ $match: match }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();
@@ -365,7 +365,7 @@ export async function mongoCreateRow(
       actor,
       action: "create",
       sql: `insertOne ${table.schema}.${table.name}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: 1,
     });
     const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS });
@@ -410,7 +410,7 @@ export async function mongoBulkInsert(
     actor,
     action: "import",
     sql: `insertMany ${table.schema}.${table.name} (${inserted} rows)`,
-    connections: [conn.name],
+    connections: [conn.id],
     rowCount: inserted,
   });
   return { inserted, errors };
@@ -457,7 +457,7 @@ export async function mongoUpdateRow(
       actor,
       action: "update",
       sql: `updateOne ${table.schema}.${table.name}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: 1,
     });
     // Read back by key alone: the write may well have just changed the very
@@ -488,7 +488,7 @@ export async function mongoDeleteRow(
       actor,
       action: "delete",
       sql: `deleteOne ${table.schema}.${table.name}`,
-      connections: [conn.name],
+      connections: [conn.id],
       rowCount: res.deletedCount,
     });
     return { deleted: res.deletedCount };
@@ -503,5 +503,11 @@ function friendlyError(e: unknown): CrudError {
   if (e instanceof CrudError) return e;
   const err = e as { code?: number; message?: string };
   if (err.code === 11000) return new CrudError("A record with these values already exists (duplicate key)", 409);
+  if (err.message && /not primary/i.test(err.message)) {
+    return new CrudError(
+      "MongoDB connected host is a secondary node and cannot accept writes. Connect to the primary node or specify replicaSet in options.",
+      400,
+    );
+  }
   return new CrudError(err.message ?? String(e), 400);
 }

@@ -23,8 +23,10 @@ export async function GET(req: Request) {
       errorsOnly: url.searchParams.get("errorsOnly") === "true",
     });
     const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+
     return ok({
-      rows: hasMore ? rows.slice(0, pageSize) : rows,
+      rows: pageRows,
       hasMore,
       // Surfaced so the tab can say what the log does *not* contain — an
       // absence of old entries must not read as an absence of activity.

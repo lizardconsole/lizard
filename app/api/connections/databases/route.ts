@@ -42,13 +42,13 @@ export async function POST(req: Request) {
       ssl = conn.ssl;
       options = conn.options;
     } else {
-      if (!b.engine || !b.host || !b.database) {
-        return fail(new Error("Missing required connection parameters"));
+      if (!b.engine || !b.host) {
+        return fail(new Error("Missing required connection parameters: engine and host are required"));
       }
       engine = b.engine;
       host = b.host;
       port = b.port ?? DEFAULT_PORTS[engine];
-      database = b.database;
+      database = b.database || (engine === "postgres" ? "postgres" : engine === "mongo" ? "admin" : "");
       user = b.user ?? "";
       password = b.password ?? "";
       ssl = b.ssl ?? false;

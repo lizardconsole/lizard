@@ -8,6 +8,9 @@ process.env.LIZARD_AUDIT_PRUNE_EVERY_N_WRITES = "0";
 // Exercise the batched path — listAudit has to flush before reading, or the
 // log would omit whatever just happened.
 process.env.LIZARD_AUDIT_BATCH_SIZE = "50";
+// One test registers a connection to check the id→name join, and storing one
+// encrypts its password — there is no keyless mode.
+process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 
@@ -20,11 +23,11 @@ describe("audit filters", () => {
 
   beforeEach(() => {
     store.getMetaDb().exec("DELETE FROM audit_log");
-    store.logAudit({ actor: "u-ana", action: "query", sql: "a1", connections: ["prod"] });
-    store.logAudit({ actor: "u-ana", action: "update", sql: "a2", connections: ["prod"] });
-    store.logAudit({ actor: "u-bob", action: "query", sql: "b1", connections: ["billing"] });
-    store.logAudit({ actor: "u-bob", action: "query", sql: "b2", connections: ["prod", "billing"] });
-    store.logAudit({ actor: "u-bob", action: "delete", sql: "b3", connections: ["billing"], error: "denied" });
+    store.logAudit({ actor: "u-ana", action: "query", sql: "a1", connections: ["c-prod"] });
+    store.logAudit({ actor: "u-ana", action: "update", sql: "a2", connections: ["c-prod"] });
+    store.logAudit({ actor: "u-bob", action: "query", sql: "b1", connections: ["c-billing"] });
+    store.logAudit({ actor: "u-bob", action: "query", sql: "b2", connections: ["c-prod", "c-billing"] });
+    store.logAudit({ actor: "u-bob", action: "delete", sql: "b3", connections: ["c-billing"], error: "denied" });
   });
 
   it("returns everything with no filters", () => {
@@ -44,25 +47,62 @@ describe("audit filters", () => {
   });
 
   it("filters by connection, including multi-connection entries", () => {
-    expect(sqls(store.listAudit(50, 0, { connection: "prod" }))).toEqual(["a1", "a2", "b2"]);
-    expect(sqls(store.listAudit(50, 0, { connection: "billing" }))).toEqual(["b1", "b2", "b3"]);
+    expect(sqls(store.listAudit(50, 0, { connection: "c-prod" }))).toEqual(["a1", "a2", "b2"]);
+    expect(sqls(store.listAudit(50, 0, { connection: "c-billing" }))).toEqual(["b1", "b2", "b3"]);
   });
 
-  it("does not match a connection whose name is a prefix of another", () => {
-    // Matching the quoted JSON element, not a bare substring: "prod" must not
-    // pull in "prod_replica".
-    store.logAudit({ action: "query", sql: "c1", connections: ["prod_replica"] });
-    expect(sqls(store.listAudit(50, 0, { connection: "prod" }))).toEqual(["a1", "a2", "b2"]);
-    expect(sqls(store.listAudit(50, 0, { connection: "prod_replica" }))).toEqual(["c1"]);
+  it("does not match a connection id that another id merely contains", () => {
+    // Matching the quoted JSON element, not a bare substring: "c-prod" must not
+    // pull in "c-prod-replica".
+    store.logAudit({ action: "query", sql: "c1", connections: ["c-prod-replica"] });
+    expect(sqls(store.listAudit(50, 0, { connection: "c-prod" }))).toEqual(["a1", "a2", "b2"]);
+    expect(sqls(store.listAudit(50, 0, { connection: "c-prod-replica" }))).toEqual(["c1"]);
   });
 
   it("does not treat filter text as a pattern", () => {
     // Now that the column holds an id the filter is an exact match, so LIKE
     // metacharacters carry no special meaning that could widen a search.
-    store.logAudit({ actor: "svc_bot", action: "query", sql: "d1", connections: ["prod"] });
-    store.logAudit({ actor: "svcXbot", action: "query", sql: "d2", connections: ["prod"] });
+    store.logAudit({ actor: "svc_bot", action: "query", sql: "d1", connections: ["c-prod"] });
+    store.logAudit({ actor: "svcXbot", action: "query", sql: "d2", connections: ["c-prod"] });
     expect(sqls(store.listAudit(50, 0, { actor: "svc_bot" }))).toEqual(["d1"]);
     expect(sqls(store.listAudit(50, 0, { actor: "%" }))).toEqual([]);
+  });
+
+  it("resolves connection ids to names in the query itself", () => {
+    // The row carries its own labels — the client holds neither the registry
+    // nor a lookup map (see listAudit's json_each join).
+    const conn = store.addConnection({
+      name: "billing-db",
+      engine: "postgres",
+      host: "h",
+      port: 5432,
+      database: "d",
+      readUser: "u",
+      readPassword: "p",
+      writeUser: null,
+      writePassword: null,
+      ssl: false,
+      allowedSchemas: null,
+      options: null,
+      disabled: false,
+    });
+    store.logAudit({ action: "query", sql: "named", connections: [conn.id, "c-deleted"] });
+
+    const [row] = store.listAudit(50).filter((r) => r.sql === "named");
+    // A connection that no longer exists keeps its id rather than vanishing —
+    // an audit entry must not lose what it touched.
+    expect(JSON.parse(row.connection_names as string)).toEqual(["billing-db", "c-deleted"]);
+
+    store.deleteConnection(conn.id);
+    // And once it's gone, the entry falls back to the id for that one too.
+    const [after] = store.listAudit(50).filter((r) => r.sql === "named");
+    expect(JSON.parse(after.connection_names as string)).toEqual([conn.id, "c-deleted"]);
+  });
+
+  it("returns an empty name list for an entry with no connections", () => {
+    store.logAudit({ action: "query", sql: "no-conns" });
+    const [row] = store.listAudit(50).filter((r) => r.sql === "no-conns");
+    expect(JSON.parse(row.connection_names as string)).toEqual([]);
   });
 
   it("filters to errors only", () => {
@@ -90,7 +130,7 @@ describe("audit filters", () => {
 
   it("combines filters with AND", () => {
     expect(sqls(store.listAudit(50, 0, { actor: "u-bob", action: "query" }))).toEqual(["b1", "b2"]);
-    expect(sqls(store.listAudit(50, 0, { actor: "u-bob", connection: "prod" }))).toEqual(["b2"]);
+    expect(sqls(store.listAudit(50, 0, { actor: "u-bob", connection: "c-prod" }))).toEqual(["b2"]);
     expect(sqls(store.listAudit(50, 0, { actor: "u-ana", errorsOnly: true }))).toEqual([]);
   });
 

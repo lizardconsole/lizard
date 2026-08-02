@@ -1,4 +1,5 @@
 import type { QueryResult, QueryTarget, SqlDialect } from "./query";
+import type { ChartSpec } from "./dashboard";
 
 // Chart forms suggestCharts() (lib/charts/suggest.ts) can actually produce —
 // what chartTypeHint below is allowed to pick from. Single source of truth:
@@ -34,10 +35,19 @@ export type AiAgentEvent<TPlan> =
   | { type: "plan"; plan: TPlan }
   | { type: "error"; message: string };
 
-// The full event stream /api/ai/query sends: the agent's own events plus the
-// route's post-plan execution events (also SSE, also consumed by AiTab).
-export type AiQueryEvent =
-  | AiAgentEvent<AiQueryPlan>
+// What an AI route sends over SSE: the planning agent's own progress, plus the
+// execution events the route adds once the plan is settled. Both AI entry
+// points — Ask AI and prompt-to-chart — emit this same envelope, differing only
+// in what their plan is, so one client renderer (components/ai/agent-trace.tsx)
+// and one stream reader (components/ai/ai-stream.ts) serve both.
+export type AiStreamEvent<TPlan> =
+  | AiAgentEvent<TPlan>
   | { type: "phase"; phase: "executing" }
   | { type: "result"; result: QueryResult }
   | { type: "done" };
+
+/** /api/ai/query — plans a SQL query, then runs it. */
+export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
+
+/** /api/ai/chart — plans a chart spec, then runs its query for the preview. */
+export type AiChartEvent = AiStreamEvent<ChartSpec>;

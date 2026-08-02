@@ -23,18 +23,20 @@ types.setTypeParser(1082, (v) => v); // date
 const pools = new Map<string, Pool>();
 
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
-  if (role === "write" && conn.writeUser === null) {
-    throw new Error(`Connection "${conn.name}" is read-only (no write credentials registered)`);
+  if (role === "write" && conn.readOnly) {
+    throw new Error(`Connection "${conn.name}" is read-only`);
   }
   const key = poolKey(conn.id, role);
   let pool = pools.get(key);
   if (!pool) {
+    const user = role === "read" ? conn.readUser : (conn.writeUser || conn.readUser);
+    const password = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? "");
     pool = new Pool({
       host: conn.host,
       port: conn.port,
       database: conn.database,
-      user: role === "read" ? conn.readUser : conn.writeUser!,
-      password: role === "read" ? conn.readPassword : (conn.writePassword ?? ""),
+      user,
+      password,
       ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
       max: role === "read" ? 12 : 5,
       idleTimeoutMillis: 30_000,
@@ -267,11 +269,11 @@ export function getPoolByName(connectionName: string, role: Role): { conn: Conne
 }
 
 export function connectionUri(conn: ConnectionConfig, role: Role): string {
-  if (role === "write" && conn.writeUser === null) {
-    throw new Error(`Connection "${conn.name}" has no write credentials`);
+  if (role === "write" && conn.readOnly) {
+    throw new Error(`Connection "${conn.name}" is read-only`);
   }
-  const user = role === "read" ? conn.readUser : conn.writeUser!;
-  const pass = role === "read" ? conn.readPassword : conn.writePassword;
+  const user = role === "read" ? conn.readUser : (conn.writeUser || conn.readUser);
+  const pass = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword);
   if (conn.engine === "mysql") {
     return `host=${conn.host} port=${conn.port} user=${user} password=${pass ?? ""} db=${conn.database}`;
   }
@@ -361,8 +363,10 @@ export async function testConnection(conn: ConnectionConfig): Promise<{ read: st
   };
   const read = await probeCredentials({ ...base, user: conn.readUser, password: conn.readPassword });
   let write: string | null = null;
-  if (conn.writeUser !== null) {
-    write = await probeCredentials({ ...base, user: conn.writeUser, password: conn.writePassword ?? "" });
+  if (!conn.readOnly) {
+    const wUser = conn.writeUser || conn.readUser;
+    const wPass = conn.writePassword ?? conn.readPassword;
+    write = await probeCredentials({ ...base, user: wUser, password: wPass ?? "" });
   }
   return { read, write };
 }
@@ -418,7 +422,7 @@ export async function discoverDatabases(cfg: {
     const pool = new Pool({
       host: cfg.host,
       port: cfg.port,
-      database: cfg.database,
+      database: cfg.database || "postgres",
       user: cfg.user,
       password: cfg.password || "",
       ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,

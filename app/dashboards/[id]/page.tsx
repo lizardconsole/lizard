@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -18,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { DataSelect } from "@/components/ui/data-select";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
@@ -244,6 +247,7 @@ function AddPanelModal({
   const qc = useQueryClient();
   const aiEnabled = useAiEnabled();
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
+  const [autoDetectRelations, setAutoDetectRelations] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState<string[]>([]);
   const [sql, setSql] = useState("");
@@ -255,6 +259,12 @@ function AddPanelModal({
     result?: QueryResult;
     error?: string;
   } | null>(null);
+  // The planning agent's live progress, same stream and same renderer as Ask AI
+  // (see components/ai/agent-trace.tsx). Generating a chart runs the identical
+  // tool loop, which can spend a minute exploring the schema — this used to be
+  // a bare "Generating…" button label for the whole of it.
+  const [trace, setTrace] = useState<TraceStep[] | undefined>();
+  const generateAbort = useRef<AbortController | null>(null);
 
   const { data: catalog } = useCatalog();
   const catalogConnections = catalog?.connections.filter((c) => !c.error) ?? [];
@@ -273,22 +283,43 @@ function AddPanelModal({
   };
 
   const generate = async () => {
+    const controller = new AbortController();
+    generateAbort.current = controller;
     setBusy(true);
     setPreview(null);
+    setTrace(INITIAL_TRACE);
+    // Built up across events: the plan arrives before the result, and an error
+    // after a plan still leaves a spec worth showing (the SQL is editable in
+    // the panel editor).
+    let spec: ChartSpec | null = null;
     try {
-      const res = await fetch("/api/ai/chart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      for await (const event of streamAiEvents<ChartSpec>(
+        "/api/ai/chart",
+        {
           prompt,
           connections: scope.length ? scope : undefined,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) setPreview({ spec: emptySpec(), error: body.error });
-      else setPreview(body);
+          variables: variables.length ? variables : undefined,
+          autoDetectRelations,
+        },
+        controller.signal,
+      )) {
+        const label = traceLabelFor(event);
+        if (label) {
+          setTrace((t) => appendTraceStep(t, label));
+        } else if (event.type === "plan") {
+          spec = event.plan;
+          setPreview({ spec: event.plan });
+          setSql(event.plan.sql);
+          setSqlTarget(event.plan.target);
+          setSqlConns(event.plan.connections);
+        } else if (event.type === "result") {
+          setPreview({ spec: spec ?? emptySpec(), result: event.result });
+        } else if (event.type === "error") {
+          setPreview({ spec: spec ?? emptySpec(), error: event.message });
+        }
+      }
     } catch (e) {
-      setPreview({ spec: emptySpec(), error: String(e) });
+      setPreview({ spec: spec ?? emptySpec(), error: isAbortError(e) ? "Stopped." : String(e) });
     } finally {
       setBusy(false);
     }
@@ -369,29 +400,35 @@ function AddPanelModal({
           )}
 
           <TabsContent value="ai">
-            <div className="flex gap-1.5 mb-2 flex-wrap">
-              <Badge
-                variant={scope.length === 0 ? "default" : "outline"}
-                className={scope.length === 0 ? undefined : "bg-muted"}
-                render={<button onClick={() => setScope([])} />}
-              >
-                all connections
-              </Badge>
-              {connections.map((c) => {
-                const active = scope.includes(c);
-                return (
-                  <Badge
-                    key={c}
-                    variant={active ? "default" : "outline"}
-                    className={active ? undefined : "bg-muted"}
-                    render={
-                      <button onClick={() => setScope((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]))} />
-                    }
-                  >
-                    {c}
-                  </Badge>
-                );
-              })}
+            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+              <div className="flex gap-1.5 flex-wrap items-center">
+                <Badge
+                  variant={scope.length === 0 ? "default" : "outline"}
+                  className={scope.length === 0 ? undefined : "bg-muted"}
+                  render={<button onClick={() => setScope([])} />}
+                >
+                  all connections
+                </Badge>
+                {connections.map((c) => {
+                  const active = scope.includes(c);
+                  return (
+                    <Badge
+                      key={c}
+                      variant={active ? "default" : "outline"}
+                      className={active ? undefined : "bg-muted"}
+                      render={
+                        <button onClick={() => setScope((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]))} />
+                      }
+                    >
+                      {c}
+                    </Badge>
+                  );
+                })}
+              </div>
+              <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
+                <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
+                Guess relations
+              </label>
             </div>
             <div className="flex gap-2">
               <Input
@@ -400,10 +437,84 @@ function AddPanelModal({
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && generate()}
               />
-              <Button disabled={busy || !prompt.trim()} onClick={generate}>
-                {busy ? "Generating…" : "Generate"}
-              </Button>
+              {busy ? (
+                <Button variant="secondary" onClick={() => generateAbort.current?.abort()}>
+                  Stop
+                </Button>
+              ) : (
+                <Button disabled={!prompt.trim()} onClick={generate}>
+                  Generate
+                </Button>
+              )}
             </div>
+            <AgentTrace steps={trace} running={busy} />
+
+            {preview && (
+              <div className="border-t border-border pt-4 mt-4 space-y-4">
+                {preview.error ? (
+                  <div
+                    className="rounded-md border px-3 py-2.5 text-[13px]"
+                    style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                  >
+                    {preview.error}
+                    {preview.spec.sql && <SqlCode sql={preview.spec.sql} className="mt-2 text-[12px]" />}
+                  </div>
+                ) : (
+                  <div className="flex gap-5 items-start">
+                    <div className="flex-1 min-w-0 space-y-4">
+                      {preview.spec.sql && (
+                        <div className="space-y-1.5">
+                          <div
+                            className="text-[11px] font-semibold tracking-wide uppercase"
+                            style={{ color: "var(--muted-foreground-faint)" }}
+                          >
+                            Generated SQL
+                          </div>
+                          <SqlCode sql={preview.spec.sql} className="text-[12px]" />
+                        </div>
+                      )}
+
+                      {preview.result && (
+                        <div className="space-y-2">
+                          <div
+                            className="text-[11px] font-semibold tracking-wide uppercase"
+                            style={{ color: "var(--muted-foreground-faint)" }}
+                          >
+                            Chart Preview
+                          </div>
+                          <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
+                            <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
+                            <ChartRenderer spec={preview.spec} result={preview.result} height={280} />
+                            <details className="mt-2">
+                              <summary
+                                className="text-[12px] cursor-pointer"
+                                style={{ color: "var(--muted-foreground-faint)" }}
+                              >
+                                Result Data
+                              </summary>
+                              <ResultGrid result={preview.result} maxRows={20} />
+                            </details>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="w-72 shrink-0 space-y-3 sticky top-0">
+                      {preview.result && (
+                        <SpecControls
+                          spec={preview.spec}
+                          result={preview.result}
+                          onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
+                        />
+                      )}
+                      <Button className="w-full justify-center" disabled={!preview.result} onClick={save}>
+                        Add panel
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="sql" className="min-w-0 space-y-4">

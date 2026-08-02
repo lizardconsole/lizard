@@ -11,8 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { useConnections } from "@/app/settings/use-connections";
 import { UserCombobox, type UserOption } from "@/app/settings/user-combobox";
+import { ConnectionsCombobox, type ConnectionOption } from "@/app/settings/connections-combobox";
 
 interface AuditRow {
   id: number;
@@ -20,7 +20,8 @@ interface AuditRow {
   actor_email: string | null; // joined from users; null once that account is gone
   action: string;
   sql: string | null;
-  connections: string | null;
+  connections: string | null; // JSON array of connection ids
+  connection_names: string | null; // the same array resolved to names, server-side
   row_count: number | null;
   duration_ms: number | null;
   error: string | null;
@@ -58,6 +59,20 @@ function actorLabel(row: AuditRow): string {
   return row.actor_email ?? row.actor;
 }
 
+// `connections` stores ids, for the same reason `actor` does: a connection can
+// be renamed, and an entry has to keep pointing at the connection it touched.
+// The names are resolved in the query that fetched the row (json_each joined
+// against the registry — see listAudit), so there is nothing to look up here;
+// an id whose connection is gone comes back as the id itself.
+function connectionLabels(raw: string | null): string {
+  if (!raw) return "";
+  try {
+    return (JSON.parse(raw) as string[]).join(", ");
+  } catch {
+    return raw;
+  }
+}
+
 // The fixed vocabulary logAudit writes (lib/execute.ts and the CRUD services) —
 // a select, not free text, since a typo would silently return nothing. Grouped
 // so the reads/writes split the retention policy uses is visible here too.
@@ -76,9 +91,9 @@ export function AuditTab() {
   const [actorUser, setActorUser] = useState<UserOption | null>(null);
   const actor = actorUser?.id ?? null;
   const [action, setAction] = useState<string | null>(null);
-  const [connection, setConnection] = useState<string | null>(null);
+  const [connectionOption, setConnectionOption] = useState<ConnectionOption | null>(null);
+  const connection = connectionOption?.id ?? null;
   const [errorsOnly, setErrorsOnly] = useState(false);
-  const { data: connections } = useConnections();
 
   // The column stores a user id, so the filter is an exact match on it — the
   // picker hands over the id directly rather than resolving anything by name.
@@ -111,7 +126,7 @@ export function AuditTab() {
   function clearFilters() {
     setActorUser(null);
     setAction(null);
-    setConnection(null);
+    setConnectionOption(null);
     setErrorsOnly(false);
   }
 
@@ -139,17 +154,11 @@ export function AuditTab() {
           className="w-40"
         />
 
-        <DataSelect
-          items={connections ?? []}
-          value={connections?.find((c) => c.name === connection) ?? null}
-          onChange={(c) => setConnection(c?.name ?? null)}
-          getValue={(c) => c.name}
-          getLabel={(c) => c.name}
-          placeholder="Any connection"
-          clearable
-          clearLabel="Any connection"
-          size="sm"
-          className="w-44"
+        <ConnectionsCombobox
+          value={connectionOption}
+          onChange={setConnectionOption}
+          placeholder="Any connection…"
+          className="w-56"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
@@ -234,7 +243,7 @@ export function AuditTab() {
                 <TableCell>
                   <span className="tag">{r.action}</span>
                 </TableCell>
-                <TableCell className="code">{r.connections ? JSON.parse(r.connections).join(", ") : ""}</TableCell>
+                <TableCell className="code">{connectionLabels(r.connection_names)}</TableCell>
                 <TableCell className="code max-w-md truncate" title={r.sql ?? ""}>
                   {r.sql}
                 </TableCell>

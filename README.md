@@ -15,6 +15,7 @@ Lizard treats a fleet of databases (the microservices reality) as a single query
 
 ```bash
 npm install
+export LIZARD_ENCRYPTION_KEY=$(openssl rand -base64 32)   # required — encrypts stored database passwords at rest
 export ANTHROPIC_API_KEY=sk-ant-…   # enables AI querying & prompt charts (or set LIZARD_AI_PROVIDER=openai/google — see Configuration)
 npm run dev                         # → http://localhost:3111
 ```
@@ -63,7 +64,18 @@ The AI can _generate_ SQL but can never act outside the sandbox:
 2. **SQL Guard**: every AI/chart/federated query is parsed and validated — single `SELECT` only; multi-statements, DML/DDL, comments, `pg_sleep`, file/dblink/backend-control functions, sequence manipulation, row locking, `COPY`, and (on the federation path) `ATTACH`/`INSTALL`/file readers are all rejected. A hard `LIMIT` wrapper caps every result.
 3. **Belt and suspenders**: guarded queries additionally run inside a read-only transaction with a statement timeout (30s for Postgres/MySQL, 45s for federated DuckDB queries — see `config/database.ts`); federation attaches every database `READ_ONLY` and locks DuckDB's configuration + filesystem access before model SQL runs. Cancelling a running query (client Stop button, or the request simply disconnecting) destroys the underlying connection rather than waiting it out, so the database stops working on it immediately instead of just being abandoned client-side.
 4. **Transparency**: the generated SQL and the set of databases touched are always shown in the UI, editable and re-runnable, and everything is recorded in the audit log.
-5. **Adversarial test suite**: `npm test` runs 30+ injection/escape vectors against the guard (`tests/guard/`).
+5. **Credentials encrypted at rest**: the database passwords Lizard stores are encrypted with AES-256-GCM under `LIZARD_ENCRYPTION_KEY`, so the metadata file is useless on its own — see below.
+6. **Adversarial test suite**: `npm test` runs 30+ injection/escape vectors against the guard (`tests/guard/`).
+
+### Credential storage
+
+Lizard has to be able to _replay_ your database passwords to open a connection, so unlike user passwords (hashed with scrypt, verify-only) they can't be one-way hashed. They're encrypted instead, with AES-256-GCM under a key derived from `LIZARD_ENCRYPTION_KEY`, and the server refuses to start without one.
+
+Be clear about what that buys. It protects the **file escaping**: a backup, a volume snapshot, a copy of `data/` pulled for debugging, or anyone with read access to the disk but not the process environment. It does **not** protect against a compromised host or code execution inside Lizard — either can read the key or simply ask the app to decrypt. That's worth having anyway, because the blast radius of this one file is every database in your fleet.
+
+Passwords never leave the API (they're stripped from every connection response) and never reach the query logs. A database using trust auth has no password to protect, and empty values are stored as-is rather than as ciphertext.
+
+**Losing the key means every stored password must be re-entered** — keep it wherever the rest of your deployment secrets live. Connections saved before the key existed keep working and are encrypted the next time each is saved.
 
 ## Cross-database queries (how federation works)
 
@@ -73,25 +85,26 @@ Since microservice databases have no real foreign keys between them, you can dec
 
 ## Configuration
 
-| Env var                             | Purpose                                                                                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LIZARD_AI_PROVIDER`                | `anthropic` \| `openai` \| `google` for text-to-SQL (default `anthropic`)                                                                    |
-| `LIZARD_AI_MODEL`                   | model id for the selected provider (default per provider, see `.env.example`)                                                                |
-| `ANTHROPIC_API_KEY`                 | required when `LIZARD_AI_PROVIDER=anthropic`                                                                                                 |
-| `OPENAI_API_KEY`                    | required when `LIZARD_AI_PROVIDER=openai`                                                                                                    |
-| `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                    |
-| `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                    |
-| `LIZARD_ADMIN_PASSWORD`             | optional single admin password; if set, the UI requires it to log in                                                                         |
-| `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)                                                                          |
-| `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                        |
-| `LIZARD_LOG_QUERY_PARAMS`           | include bound parameter values in those logs (off by default — row data)                                                                     |
-| `LIZARD_LOG_AI_CALLS`               | log every LLM call's full input/output — system prompt, tool calls/results, generated text (off by default, needs `LIZARD_LOG_LEVEL=debug`+) |
-| `LIZARD_SLOW_QUERY_MS`              | warn on any query slower than this many ms (default `500`), always active                                                                    |
-| `LIZARD_LOG_PRETTY`                 | human-readable log output instead of JSON lines (default on outside prod)                                                                    |
-| `LIZARD_AUDIT_READ_RETENTION_DAYS`  | days to keep successful query entries in the audit log (default `30`, `0` = keep until the row cap evicts them)                              |
-| `LIZARD_AUDIT_WRITE_RETENTION_DAYS` | days to keep writes and anything that errored (default `365`, `0` = never prune by age)                                                      |
-| `LIZARD_AUDIT_MAX_ROWS`             | hard ceiling on audit rows, applied on top of the windows above (default `1000000`, `0` = no cap)                                            |
-| `LIZARD_AUDIT_PRUNE_EVERY_N_WRITES` | how often pruning runs, in audit writes (default `500`, `0` = disable pruning)                                                               |
+| Env var                             | Purpose                                                                                                                                         |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIZARD_AI_PROVIDER`                | `anthropic` \| `openai` \| `google` for text-to-SQL (default `anthropic`)                                                                       |
+| `LIZARD_AI_MODEL`                   | model id for the selected provider (default per provider, see `.env.example`)                                                                   |
+| `ANTHROPIC_API_KEY`                 | required when `LIZARD_AI_PROVIDER=anthropic`                                                                                                    |
+| `OPENAI_API_KEY`                    | required when `LIZARD_AI_PROVIDER=openai`                                                                                                       |
+| `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                       |
+| `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it |
+| `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                       |
+| `LIZARD_ADMIN_PASSWORD`             | optional single admin password; if set, the UI requires it to log in                                                                            |
+| `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)                                                                             |
+| `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                           |
+| `LIZARD_LOG_QUERY_PARAMS`           | include bound parameter values in those logs (off by default — row data)                                                                        |
+| `LIZARD_LOG_AI_CALLS`               | log every LLM call's full input/output — system prompt, tool calls/results, generated text (off by default, needs `LIZARD_LOG_LEVEL=debug`+)    |
+| `LIZARD_SLOW_QUERY_MS`              | warn on any query slower than this many ms (default `500`), always active                                                                       |
+| `LIZARD_LOG_PRETTY`                 | human-readable log output instead of JSON lines (default on outside prod)                                                                       |
+| `LIZARD_AUDIT_READ_RETENTION_DAYS`  | days to keep successful query entries in the audit log (default `30`, `0` = keep until the row cap evicts them)                                 |
+| `LIZARD_AUDIT_WRITE_RETENTION_DAYS` | days to keep writes and anything that errored (default `365`, `0` = never prune by age)                                                         |
+| `LIZARD_AUDIT_MAX_ROWS`             | hard ceiling on audit rows, applied on top of the windows above (default `1000000`, `0` = no cap)                                               |
+| `LIZARD_AUDIT_PRUNE_EVERY_N_WRITES` | how often pruning runs, in audit writes (default `500`, `0` = disable pruning)                                                                  |
 
 Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's exploration step limit, catalog cache TTL) lives in `config/` — see `config/database.ts`, `config/ai.ts` and `config/audit.ts`.
 

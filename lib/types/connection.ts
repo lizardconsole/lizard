@@ -45,10 +45,21 @@ export interface ConnectionConfig {
   // Taken offline by an admin — hidden from Browse/the catalog and rejected by
   // the query layer, but kept (and its customizations) for later re-enabling.
   disabled: boolean;
+  readOnly: boolean;
+  // Freeform labels for grouping — a fleet is a flat list of hundreds of
+  // microservice databases with nothing but engine and name to go on, so tags
+  // are what make "everything billing owns" a filter rather than a memory
+  // exercise. Same model as SavedQuery.tags. Empty array = untagged.
+  tags: string[];
   createdAt: string;
 }
 
-// disabled defaults to false (the DB column has DEFAULT 0) so callers that
-// only ever create enabled connections — like most call sites — don't need
-// to know about the flag.
-export type ConnectionInput = Omit<ConnectionConfig, "id" | "createdAt" | "disabled"> & { disabled?: boolean };
+// disabled/readOnly default to false (the DB columns have DEFAULT 0) so callers
+// that create standard connections don't need to know about the flags.
+export type ConnectionInput = Omit<ConnectionConfig, "id" | "createdAt" | "disabled" | "readOnly" | "tags"> & {
+  disabled?: boolean;
+  readOnly?: boolean;
+  // Optional on input so a partial update that omits them leaves them alone —
+  // same reasoning as `disabled`.
+  tags?: string[];
+};

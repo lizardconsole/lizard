@@ -72,7 +72,13 @@ export async function runGuardedQuery(
     throw new GuardError("Federated queries must use the duckdb dialect");
   }
 
-  const cacheKey = req.cacheSeconds ? cacheKeyFor(req) : null;
+  // The request names connections; the audit log records their ids. A name is
+  // editable (updateConnection), so storing it would detach every past entry
+  // from the connection the moment someone renames it — the same reason
+  // virtual FKs key on the id.
+  const connectionIds = conns.map((c) => c.id);
+
+  const cacheKey = req.cacheSeconds ? cacheKeyFor(req, connectionIds) : null;
   if (cacheKey) {
     const cached = getCached(cacheKey);
     if (cached) {
@@ -80,7 +86,7 @@ export async function runGuardedQuery(
         actor,
         action: "query_cached",
         sql: req.sql,
-        connections: req.connections,
+        connections: connectionIds,
         rowCount: cached.rowCount,
         durationMs: 0,
       });
@@ -99,7 +105,7 @@ export async function runGuardedQuery(
       actor,
       action: req.target === "single" ? "query" : "federated_query",
       sql: guarded.cleanSql,
-      connections: req.connections,
+      connections: connectionIds,
       rowCount: result.rowCount,
       durationMs: result.durationMs,
     });
@@ -110,7 +116,7 @@ export async function runGuardedQuery(
       actor,
       action: req.target === "single" ? "query" : "federated_query",
       sql: guarded.cleanSql,
-      connections: req.connections,
+      connections: connectionIds,
       durationMs: Date.now() - started,
       error: e instanceof Error ? e.message : String(e),
     });

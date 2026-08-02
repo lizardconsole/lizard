@@ -41,7 +41,7 @@ const TOTAL_HIT_LIMIT = 50;
 // connection (lib/db/pools.ts), not by this number, so it's safe to keep
 // well above that: extra workers beyond the pool's capacity just queue
 // inside pg.Pool instead of idling here between batches.
-const CONCURRENCY = 24;
+const CONCURRENCY = 8;
 
 // A searchable-table target, resolved independently of any search term — the
 // expensive part of a search (resolveTableOverride against every table of

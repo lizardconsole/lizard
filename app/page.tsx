@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
@@ -9,6 +10,7 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Chip } from "@/components/ui/chip";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LightConnectionCatalog } from "@/lib/types";
 
@@ -53,6 +55,14 @@ export default function HomePage() {
   const aiEnabled = useAiEnabled();
   const { data: catalog, isLoading } = useCatalog();
   const connections = catalog?.connections ?? [];
+  // Facets from what's actually on this page, not the whole registry: the home
+  // page shows the connections you can read, and offering a tag that filters it
+  // to nothing would be a dead end.
+  const allTags = [...new Set(connections.flatMap((c) => c.tags ?? []))].sort();
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  // Narrowing, matching listConnectionsByTags server-side: each tag added
+  // shrinks the list.
+  const visible = connections.filter((c) => tagFilter.every((t) => c.tags?.includes(t)));
   const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore/ai");
 
   return (
@@ -129,11 +139,39 @@ export default function HomePage() {
         </Card>
       )}
 
+      {allTags.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap mb-3">
+          {allTags.map((tag) => {
+            const active = tagFilter.includes(tag);
+            return (
+              <Chip
+                key={tag}
+                active={active}
+                title={active ? `Stop filtering by ${tag}` : `Filter to ${tag}`}
+                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
+              >
+                {tag}
+              </Chip>
+            );
+          })}
+          {tagFilter.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {connections.map((c) => (
+        {visible.map((c) => (
           <ConnectionCard key={c.connectionId} connection={c} />
         ))}
       </div>
+      {visible.length === 0 && connections.length > 0 && (
+        <p className="text-[13px] py-6 text-center" style={{ color: "var(--muted-foreground)" }}>
+          No connections with {tagFilter.map((t) => `"${t}"`).join(" and ")}.
+        </p>
+      )}
     </div>
   );
 }
@@ -164,6 +202,15 @@ function ConnectionCard({ connection: c }: { connection: LightConnectionCatalog 
             <div className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
               {c.database}
             </div>
+            {c.tags?.length > 0 && (
+              <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                {c.tags.map((tag) => (
+                  <Badge key={tag} variant="secondary" className="shrink-0">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
 
           <ChevronRight
