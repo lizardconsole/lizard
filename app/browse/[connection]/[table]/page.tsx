@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/useTableMeta";
@@ -82,7 +82,7 @@ export default function TablePage() {
   const [calendarCursor, setCalendarCursor] = useState<CalendarCursor>(currentCalendarCursor);
   // Phase 8.8 — Grafana-style auto-refresh, default off (ms; 0 = off).
   const [refreshMs, setRefreshMs] = useState(0);
-  const [columnVisibility, setColumnVisibility] = useColumnVisibility(
+  const [columnVisibility, setColumnVisibility, columnPrefsLoaded] = useColumnVisibility(
     meta?.connectionId,
     meta?.resolvedSchema,
     params.table,
@@ -193,10 +193,40 @@ export default function TablePage() {
   }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
 
   const pageSize = 50;
-  const { data, isLoading, isFetching, error, refetch } = useQuery<ListResponse>({
-    queryKey: ["rows", params.connection, schema, params.table, page, sort, sortDir, filterSet, search],
+  // Only the table view fetches a narrowed set: gallery, tree and calendar read
+  // these same rows for their card, parent and date fields, which the grid's
+  // toggles know nothing about. Undefined means "everything not hidden by an
+  // override", exactly as before. The server adds back what it structurally
+  // needs (key, sort, FK label inputs) — see selectColumnsFor.
+  const visibleColumns = useMemo(() => {
+    if (!meta || viewType !== "table") return undefined;
+    const hidden = Object.entries(columnVisibility).filter(([, visible]) => !visible);
+    if (hidden.length === 0) return undefined;
+    const hiddenNames = new Set(hidden.map(([col]) => col));
+    return meta.columns.map((cm) => cm.col.name).filter((name) => !hiddenNames.has(name));
+  }, [meta, viewType, columnVisibility]);
+
+  const {
+    data,
+    isLoading: rowsPending,
+    isFetching,
+    error,
+    refetch,
+  } = useQuery<ListResponse>({
+    queryKey: [
+      "rows",
+      params.connection,
+      schema,
+      params.table,
+      page,
+      sort,
+      sortDir,
+      filterSet,
+      search,
+      visibleColumns?.join(","),
+    ],
     queryFn: async () => {
-      const qs = new URLSearchParams({
+      const qs: Record<string, string | string[] | undefined> = {
         page: String(page),
         pageSize: String(pageSize),
         ...(sort ? { sort, sortDir } : {}),
@@ -207,13 +237,14 @@ export default function TablePage() {
             }
           : {}),
         ...(search ? { search } : {}),
-      });
+        ...(visibleColumns ? { columns: visibleColumns } : {}),
+      };
       const res = await fetch(
         dataApiUrl({
           connection: params.connection,
           table: params.table,
           schema: meta!.schema,
-          params: Object.fromEntries(qs),
+          params: qs,
         }),
       );
       const body = await res.json();
@@ -221,8 +252,16 @@ export default function TablePage() {
       return body;
     },
     placeholderData: keepPreviousData,
-    enabled: !!meta,
+    // Both preferences are inputs to this query — the column selection, and the
+    // view type that decides whether a selection is sent at all. Firing before
+    // they land means one wide request against the defaults, then a second when
+    // they arrive.
+    enabled: !!meta && columnPrefsLoaded && tablePrefsLoaded,
   });
+
+  // A disabled query reports as idle, not loading — but as far as the grid is
+  // concerned, waiting on the preferences that shape the request is loading.
+  const isLoading = rowsPending || !columnPrefsLoaded || !tablePrefsLoaded;
 
   const {
     data: groupedData,

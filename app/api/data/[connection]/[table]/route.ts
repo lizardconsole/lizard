@@ -20,6 +20,11 @@ export async function GET(req: Request, { params }: Params) {
     const sortDir = (url.searchParams.get("sortDir") as "asc" | "desc") ?? undefined;
     const combinator = (url.searchParams.get("combinator") as Combinator) ?? "and";
     const search = url.searchParams.get("search") ?? undefined;
+    // What the grid is showing, as repeated `columns=` keys. Empty means
+    // "everything not hidden by an override" — the grouped fetch below never
+    // sends it, since kanban and calendar cards read columns the grid may have
+    // toggled off.
+    const columns = url.searchParams.getAll("columns");
 
     // Kanban/Calendar ask for a fair top-N per distinct group (column value,
     // or calendar day) instead of one flat page — see listGroupedRows.
@@ -53,6 +58,7 @@ export async function GET(req: Request, { params }: Params) {
       filters,
       combinator,
       search,
+      columns,
     });
     return ok(result);
   } catch (e) {

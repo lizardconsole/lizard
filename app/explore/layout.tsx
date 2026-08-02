@@ -76,18 +76,18 @@ function ExploreChrome({ children }: { children: ReactNode }) {
       <Tabs value={activeTab}>
         <div className="flex items-center gap-3 mb-4">
           <TabsList>
-            <TabsTrigger value="search" render={<Link href="/explore" />}>
+            <TabsTrigger value="search" nativeButton={false} render={<Link href="/explore" />}>
               Search
             </TabsTrigger>
-            <TabsTrigger value="sql" render={<Link href="/explore/sql" />}>
+            <TabsTrigger value="sql" nativeButton={false} render={<Link href="/explore/sql" />}>
               SQL query
             </TabsTrigger>
             {aiEnabled && (
-              <TabsTrigger value="ai" render={<Link href="/explore/ai" />}>
+              <TabsTrigger value="ai" nativeButton={false} render={<Link href="/explore/ai" />}>
                 Ask AI
               </TabsTrigger>
             )}
-            <TabsTrigger value="saved" render={<Link href="/explore/saved" />}>
+            <TabsTrigger value="saved" nativeButton={false} render={<Link href="/explore/saved" />}>
               Saved
             </TabsTrigger>
           </TabsList>

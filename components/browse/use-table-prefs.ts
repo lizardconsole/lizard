@@ -11,7 +11,7 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
   const enabled = !!connectionId && !!schema && !!table;
   const key = ["table-prefs", connectionId, schema, table];
 
-  const { data } = useQuery<Record<string, unknown>>({
+  const { data, isError } = useQuery<Record<string, unknown>>({
     queryKey: key,
     queryFn: async () => {
       const qs = new URLSearchParams({ connectionId: connectionId!, schema: schema!, table });
@@ -44,5 +44,7 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
   // a saved value exactly once on load need to wait for this instead of just
   // checking the defaulted `{}`, or they race the fetch and misfire before
   // the real value ever arrives.
-  return [data ?? {}, setPref, data !== undefined] as const;
+  // `isError` counts as settled too: a caller gating a fetch on this must not
+  // wait forever because a preference failed to load.
+  return [data ?? {}, setPref, data !== undefined || isError] as const;
 }

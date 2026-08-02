@@ -108,6 +108,36 @@ describe("CRUD", () => {
     expect(filtered.rows.every((r) => r.country === "DE")).toBe(true);
   });
 
+  it("narrows the SELECT to requested columns, keeping what the response needs", async () => {
+    const all = await listRows({
+      connection: "orders_service",
+      schema: "public",
+      table: "order_items",
+      page: 0,
+      pageSize: 5,
+    });
+    expect(Object.keys(all.rows[0])).toContain("unit_price_cents");
+
+    // Ask for one column that is neither the key nor an FK.
+    const narrowed = await listRows({
+      connection: "orders_service",
+      schema: "public",
+      table: "order_items",
+      page: 0,
+      pageSize: 5,
+      columns: ["qty"],
+    });
+    const returned = Object.keys(narrowed.rows[0]);
+    expect(returned).toContain("qty");
+    // The point of the exercise: what wasn't asked for isn't read.
+    expect(returned).not.toContain("unit_price_cents");
+    // The key comes back regardless — the grid needs it to open or delete a row.
+    expect(returned).toContain("id");
+    // And so does the FK column, or its labels could not be resolved.
+    expect(returned).toContain("product_id");
+    expect(Object.keys(narrowed.fkLabels)).toContain("product_id");
+  });
+
   it("resolves cross-connection labels via virtual FKs", async () => {
     const res = await listRows({
       connection: "orders_service",

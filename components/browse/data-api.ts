@@ -14,12 +14,17 @@ export function dataApiUrl(args: {
   // Omit when the connection has no schema — never pass a synthetic one.
   schema?: string;
   // `undefined` entries are dropped rather than serialized as "undefined".
-  params?: Record<string, string | undefined>;
+  // An array becomes repeated keys (`?columns=a&columns=b`), which the server
+  // reads with getAll — no delimiter to escape, so a value containing a comma
+  // survives intact.
+  params?: Record<string, string | string[] | undefined>;
 }): string {
   const qs = new URLSearchParams();
   if (args.schema) qs.set("schema", args.schema);
   for (const [key, value] of Object.entries(args.params ?? {})) {
-    if (value !== undefined) qs.set(key, value);
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) qs.append(key, v);
+    else qs.set(key, value);
   }
   const base = `/api/data/${encodeURIComponent(args.connection)}/${encodeURIComponent(args.table)}`;
   const suffix = args.path ? `/${args.path}` : "";

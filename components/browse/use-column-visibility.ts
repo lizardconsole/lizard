@@ -18,7 +18,7 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
   const enabled = !!connectionId && !!schema && !!table;
   const key = ["column-prefs", connectionId, schema, table];
 
-  const { data } = useQuery<Record<string, boolean>>({
+  const { data, isPending, isError } = useQuery<Record<string, boolean>>({
     queryKey: key,
     queryFn: async () => {
       const qs = new URLSearchParams({
@@ -62,5 +62,10 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
     }
   }
 
-  return [columnVisibility, setColumnVisibility] as const;
+  // Settled, not "succeeded": a caller gating a fetch on this must proceed
+  // when the prefs endpoint fails, or the grid waits forever on a preference.
+  // Disabled counts as settled — there is nothing to wait for.
+  const loaded = !enabled || !isPending || isError;
+
+  return [columnVisibility, setColumnVisibility, loaded] as const;
 }
