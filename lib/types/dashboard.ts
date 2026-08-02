@@ -20,7 +20,6 @@ export const CHART_TYPES = {
   heatmap: { label: "Heatmap", needsXField: true, singleValueField: true },
   gauge: { label: "Gauge", needsXField: false, singleValueField: true },
   stat: { label: "Stat", needsXField: false, singleValueField: true },
-  table: { label: "Table", needsXField: false, singleValueField: false },
 } as const satisfies Record<string, { label: string; needsXField: boolean; singleValueField: boolean }>;
 
 export type ChartType = keyof typeof CHART_TYPES;
@@ -45,28 +44,112 @@ export interface ChartThresholds {
   highIsBad: boolean;
 }
 
-export interface ChartSpec {
-  title: string;
-  chartType: ChartType;
+/** What a block runs. Exactly the fields runGuardedQuery executes on. */
+export interface QuerySpec {
   target: QueryTarget;
   connections: string[];
   sql: string;
   dialect: SqlDialect;
+}
+
+/**
+ * How a block renders its result.
+ *
+ * A discriminated union rather than one flat object with a nullable field per
+ * view type: chart config (axes, series, thresholds) means nothing to a table,
+ * and the kanban/gallery views still to come need their own config again.
+ * Flattening them all together would make every field optional and leave
+ * nothing able to state which combinations are actually valid.
+ *
+ * `table` is deliberately NOT a ChartType. It was one, and every consumer had
+ * to special-case it — chart-renderer bailed out before building an ECharts
+ * option, spec-controls hid the axis pickers, suggest.ts emitted it as a
+ * pseudo-suggestion. It renders rows, not a chart; the union says so.
+ */
+export interface ChartView {
+  kind: "chart";
+  chartType: ChartType;
   xField: string | null;
   yFields: string[];
   seriesField: string | null; // categorical column that splits into series
-  linkTo: ChartLinkTarget | null;
   thresholds: ChartThresholds | null;
+}
+
+export interface TableView {
+  kind: "table";
+  /** Result columns to show, in order; null means all of them. */
+  columns: string[] | null;
+}
+
+/**
+ * Rows grouped into columns by one field's value.
+ *
+ * Deliberately NOT the browse UI's kanban. That one pushes grouping into SQL
+ * against a real table (listGroupedRows resolves a connection/schema/table and
+ * fetches per group), which needs a primary key for row identity and an index
+ * on the grouping column to be affordable. A block renders an arbitrary query
+ * result: no PK, no indexes, and already capped at MAX_RESULT_ROWS. So this
+ * groups client-side over the rows that came back, which means it shows "the
+ * first N rows, grouped" whenever the result was truncated — the renderer says
+ * so rather than implying it grouped everything.
+ */
+export interface KanbanView {
+  kind: "kanban";
+  /** Result column whose values become the columns. */
+  groupBy: string;
+  /** Result column shown as each card's heading; null uses the first column. */
+  titleField: string | null;
+}
+
+/** Rows as cards. Same client-side, capped-result caveat as KanbanView. */
+export interface GalleryView {
+  kind: "gallery";
+  titleField: string | null;
+  /** Column holding an image URL, rendered as the card's thumbnail. */
+  imageField: string | null;
+  /** Additional columns listed on each card; empty means the first few. */
+  fields: string[];
+}
+
+export type BlockView = ChartView | TableView | KanbanView | GalleryView;
+
+/**
+ * Stable identifier for a view: its chart type, or "table".
+ *
+ * One string covers what several call sites each need — a React key, a lookup
+ * into CHART_TYPES, and matching the AI's chartTypeHint (which is drawn from
+ * the same vocabulary, table included).
+ */
+export function blockViewKey(view: BlockView): string {
+  return view.kind === "chart" ? view.chartType : view.kind;
+}
+
+const VIEW_KIND_LABELS: Record<Exclude<BlockView["kind"], "chart">, string> = {
+  table: "Table",
+  kanban: "Kanban",
+  gallery: "Gallery",
+};
+
+export function blockViewLabel(view: BlockView): string {
+  return view.kind === "chart" ? CHART_TYPES[view.chartType].label : VIEW_KIND_LABELS[view.kind];
+}
+
+/** One block of a page: a query, and how to render what it returns. */
+export interface BlockSpec {
+  title: string;
+  query: QuerySpec;
+  view: BlockView;
+  linkTo: ChartLinkTarget | null;
   // Server-side query-result cache TTL in seconds — null/0 means always
-  // re-execute (today's behavior). Distinct from the dashboard's
-  // refreshSeconds, which only controls how often the browser re-asks.
+  // re-execute. Distinct from the dashboard's refreshSeconds, which only
+  // controls how often the browser re-asks.
   cacheSeconds: number | null;
 }
 
 export interface Panel {
   id: string;
   dashboardId: string;
-  spec: ChartSpec;
+  spec: BlockSpec;
   // Real grid coordinates in a 12-column react-grid-layout: x/y is the cell
   // position, w/h the span (rowHeight 40px). Persisted in bulk after each
   // drag/resize via updatePanelLayout (lib/metadata/store.ts).
@@ -123,6 +206,25 @@ export interface Dashboard {
   createdAt: string;
   panels: Panel[];
   variables: DashboardVariable[];
+  ownerId: string;
+  // Whether this page offers the built-in date-range picker.
+  //
+  // Off by default, and that's the point: pages are generic now — most are one
+  // saved result with no time dimension — so a range control pinned to every
+  // toolbar would do nothing on the majority of them. Turned on explicitly in
+  // Settings › Variables. A page whose SQL references ${datetime} shows the
+  // control regardless, so the token can never be left without a way to set it.
+  showDatetime: boolean;
+  // Visible to everyone when true (default); otherwise only its owner (or an
+  // admin) can see/run/delete it. Mirrors SavedView's owner+shared model —
+  // dashboards absorb saved queries, so they inherit the sharing rules saved
+  // queries already had.
+  shared: boolean;
+  // Freeform labels for grouping. A page can touch several connections at
+  // once, so it has no single natural "home" the way a per-table SavedView
+  // does; tags are how a large library stays browsable instead of one flat
+  // pile.
+  tags: string[];
   // Per-requesting-user pin state (dashboard_pins table) — stamped onto API
   // responses by the dashboards routes, absent in raw store reads.
   pinned?: boolean;

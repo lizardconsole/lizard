@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deletePanel, updatePanel } from "@/lib/metadata/store";
-import type { ChartSpec } from "@/lib/types";
+import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireEditor } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
@@ -10,7 +10,17 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     await requireEditor();
     const { id } = await params;
-    const body = (await req.json()) as { spec?: ChartSpec; x?: number; y?: number; w?: number; h?: number };
+    // Validated rather than cast: this writes straight into stored panel
+    // JSON, so an unchecked body could persist a spec no renderer understands.
+    const body = z
+      .object({
+        spec: blockSpecSchema.optional(),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        w: z.number().optional(),
+        h: z.number().optional(),
+      })
+      .parse(await req.json());
     updatePanel(id, body);
     return ok({ updated: true });
   } catch (e) {

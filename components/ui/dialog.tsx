@@ -36,21 +36,39 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   );
 }
 
+export interface DialogContentProps extends DialogPrimitive.Popup.Props {
+  showCloseButton?: boolean;
+  /**
+   * Fills the viewport instead of sitting as a centered card.
+   *
+   * For dialogs that are really a workspace rather than a prompt — the panel
+   * editor has a SQL editor, an AI prompt, a result preview and a field rail,
+   * and at card size they all share one scrollbar, so the rail scrolls out of
+   * reach while you're editing the query it configures. Full screen lets the
+   * body lay out its own independently scrolling panes.
+   *
+   * The content is a flex column with no padding of its own — a full-screen
+   * dialog owns its header/body/footer structure.
+   */
+  fullScreen?: boolean;
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  fullScreen = false,
   ...props
-}: DialogPrimitive.Popup.Props & {
-  showCloseButton?: boolean;
-}) {
+}: DialogContentProps) {
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-full-screen={fullScreen || undefined}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          fullScreen && "flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 ring-0 sm:max-w-none",
           className,
         )}
         {...props}

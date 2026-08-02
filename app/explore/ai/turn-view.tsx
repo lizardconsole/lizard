@@ -5,10 +5,10 @@
 // stream, rerun, save).
 import { useMemo, useState } from "react";
 import { Loader2, Star } from "lucide-react";
-import type { AiQueryPlan, ChartSpec, ChartType, QueryResult } from "@/lib/types";
-import { CHART_TYPES } from "@/lib/types/dashboard";
+import type { AiQueryPlan, BlockSpec, QueryResult } from "@/lib/types";
+import { blockViewKey, blockViewLabel } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
-import { ChartRenderer } from "@/components/charts/chart-renderer";
+import { BlockRenderer } from "@/components/charts/block-renderer";
 import { VisualizeButton } from "@/components/charts/visualize-button";
 import { SqlPreview } from "@/app/explore/ai/sql-preview";
 import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
@@ -35,19 +35,17 @@ export interface Turn {
 // a line chart automatically with no extra AI call. Which suggestion to use
 // is the caller's choice, so the result card can offer a type switcher
 // instead of always taking suggestCharts()[0].
-function chartSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): ChartSpec {
+function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): BlockSpec {
   return {
     title: question,
-    chartType: suggestion.chartType,
-    target: plan.target,
-    connections: plan.connections,
-    sql: plan.sql,
-    dialect: plan.dialect,
-    xField: suggestion.xField,
-    yFields: suggestion.yFields,
-    seriesField: suggestion.seriesField,
+    query: {
+      target: plan.target,
+      connections: plan.connections,
+      sql: plan.sql,
+      dialect: plan.dialect,
+    },
+    view: suggestion.view,
     linkTo: null,
-    thresholds: null,
     cacheSeconds: null,
   };
 }
@@ -63,33 +61,38 @@ function chartSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggesti
 // "table" (always a valid suggestion) matches on every subsequent render.
 function ResultChart({ question, plan, result }: { question: string; plan: AiQueryPlan; result: QueryResult }) {
   const suggestions = useMemo(() => suggestCharts(result), [result]);
-  const hinted = plan.chartTypeHint ? suggestions.find((s) => s.chartType === plan.chartTypeHint) : undefined;
-  const [chartType, setChartType] = useState<ChartType | null>(null);
-  const active = suggestions.find((s) => s.chartType === chartType) ?? hinted ?? suggestions[0];
+  // Suggestions are identified by their view key ("bar", "table", …) rather
+  // than by a chart type, since a table is now a view kind and not a chart.
+  const hinted = plan.chartTypeHint ? suggestions.find((s) => blockViewKey(s.view) === plan.chartTypeHint) : undefined;
+  const [picked, setPicked] = useState<string | null>(null);
+  const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? hinted ?? suggestions[0];
 
   return (
     <Card size="sm" className="mb-2">
       <CardContent>
         {suggestions.length > 1 && (
           <div className="flex items-center gap-1 mb-2">
-            {suggestions.map((s) => (
-              <button
-                key={s.chartType}
-                type="button"
-                onClick={() => setChartType(s.chartType)}
-                className={cn(
-                  "px-2 py-0.5 rounded text-[12px] border transition-colors",
-                  active.chartType === s.chartType
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "border-border text-muted-foreground hover:bg-muted",
-                )}
-              >
-                {CHART_TYPES[s.chartType].label}
-              </button>
-            ))}
+            {suggestions.map((s) => {
+              const key = blockViewKey(s.view);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPicked(key)}
+                  className={cn(
+                    "px-2 py-0.5 rounded text-[12px] border transition-colors",
+                    blockViewKey(active.view) === key
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "border-border text-muted-foreground hover:bg-muted",
+                  )}
+                >
+                  {blockViewLabel(s.view)}
+                </button>
+              );
+            })}
           </div>
         )}
-        <ChartRenderer spec={chartSpecFrom(question, plan, active)} result={result} height={340} />
+        <BlockRenderer spec={blockSpecFrom(question, plan, active)} result={result} height={340} />
       </CardContent>
     </Card>
   );

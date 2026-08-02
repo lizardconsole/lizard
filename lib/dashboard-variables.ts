@@ -56,6 +56,18 @@ export function withDatetimeInSearchParams(
 // for a date range) — Grafana's own templating syntax, so panel SQL reads the same way a
 // Grafana user would already expect. Unknown tokens are left untouched rather than blanked, so
 // a typo in the SQL surfaces as a SQL error instead of a silently empty predicate.
+/**
+ * Does `sql` reference `${name}` (or `${name.from}` / `${name.to}`)?
+ *
+ * Lets a page show a variable's control only when something actually uses it.
+ * That matters most for the built-in date range: pages are now generic — most
+ * are a saved result with no time dimension at all — so a range picker pinned
+ * to every page toolbar is a control that does nothing on the majority of them.
+ */
+export function referencesVariable(sql: string, name: string): boolean {
+  return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
+}
+
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
   return sql.replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
     const v = variables.find((x) => x.name === name);

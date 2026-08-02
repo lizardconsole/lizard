@@ -66,6 +66,9 @@ export async function PATCH(req: Request, { params }: Params) {
             ]),
           )
           .optional(),
+        shared: z.boolean().optional(),
+        tags: z.array(z.string()).optional(),
+        showDatetime: z.boolean().optional(),
       })
       .parse(await req.json());
     updateDashboard(id, body);

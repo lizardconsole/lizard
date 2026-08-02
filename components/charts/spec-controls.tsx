@@ -1,13 +1,14 @@
 "use client";
 
-// Field controls to shape a ChartSpec against a known QueryResult. Rendered
+// Field controls to shape a BlockSpec against a known QueryResult. Rendered
 // as a narrow, full-height rail (Grafana's panel-options sidebar) — grouped
 // into labeled sections rather than one flat stack.
 import { useMemo } from "react";
-import type { ChartSpec, ChartType, QueryResult } from "@/lib/types";
+import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Chip } from "@/components/ui/chip";
 import { Switch } from "@/components/ui/switch";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { ChartTypeSelect } from "@/components/charts/chart-type-select";
@@ -44,22 +45,71 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function SpecControls({
-  spec,
-  result,
-  onChange,
-}: {
-  spec: ChartSpec;
+// What a block gets when switched to a chart — bar is the least
+// assumption-laden default, and the field pickers open empty rather than
+// guessing which columns were meant.
+const DEFAULT_CHART_VIEW: ChartView = {
+  kind: "chart",
+  chartType: "bar",
+  xField: null,
+  yFields: [],
+  seriesField: null,
+  thresholds: null,
+};
+
+const DEFAULT_TABLE_VIEW: TableView = { kind: "table", columns: null };
+
+// Kanban needs a column to group by, so it can only be offered once the
+// result has one worth grouping on — see groupableColumns below.
+function defaultKanbanView(groupBy: string): KanbanView {
+  return { kind: "kanban", groupBy, titleField: null };
+}
+
+const DEFAULT_GALLERY_VIEW: GalleryView = { kind: "gallery", titleField: null, imageField: null, fields: [] };
+
+// Columns whose values make sensible kanban columns: low cardinality relative
+// to the row count. There are no indexes or declared enums to consult — this
+// is an arbitrary result set — so cardinality is measured from the rows that
+// actually came back, which is also all the grouping will ever see.
+const MAX_KANBAN_GROUPS = 12;
+
+export function groupableColumns(result: QueryResult): string[] {
+  return result.columns
+    .map((c) => c.name)
+    .filter((name) => {
+      const distinct = new Set(result.rows.map((r) => String(r[name] ?? ""))).size;
+      return distinct > 1 && distinct <= MAX_KANBAN_GROUPS && distinct < result.rows.length;
+    });
+}
+
+export interface SpecControlsProps {
+  spec: BlockSpec;
   result: QueryResult;
-  onChange: (spec: ChartSpec) => void;
-}) {
+  onChange: (spec: BlockSpec) => void;
+}
+
+export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const cols = result.columns.map((c) => c.name);
   const columnsByName = useMemo(() => new Map(result.columns.map((c) => [c.name, c])), [result.columns]);
 
+  // Narrowed once here so the chart section below doesn't re-test the union
+  // on every field it touches.
+  const chart = spec.view.kind === "chart" ? spec.view : null;
+  const setChart = (patch: Partial<ChartView>) => {
+    if (!chart) return;
+    onChange({ ...spec, view: { ...chart, ...patch } });
+  };
+  const kanban = spec.view.kind === "kanban" ? spec.view : null;
+  const gallery = spec.view.kind === "gallery" ? spec.view : null;
+
+  // Kanban is only offered when some column actually groups — with no schema
+  // to consult, that's decided from the returned rows.
+  const groupable = useMemo(() => groupableColumns(result), [result]);
+
   // "Details link" (row click → record page) state, driven off spec.linkTo —
   // picking a connection seeds a linkTo object with the rest blank; clearing
-  // the connection drops it back to null. ChartRenderer only wires the click
-  // once connection/table/keyField/keyColumn are all non-empty.
+  // the connection drops it back to null. Row clicks only wire up once
+  // connection/table/keyField/keyColumn are all non-empty.
   const link = spec.linkTo;
   const { data: catalog } = useCatalog();
   const linkConnections = (catalog?.connections ?? []).filter((c) => !c.error);
@@ -74,7 +124,7 @@ export function SpecControls({
   const linkTables = linkSchemaMeta?.tables ?? [];
   const linkTableInfo = linkTables.find((t) => t.name === link?.table);
 
-  function setLink(patch: Partial<NonNullable<ChartSpec["linkTo"]>>) {
+  function setLink(patch: Partial<NonNullable<BlockSpec["linkTo"]>>) {
     const merged = {
       connection: link?.connection ?? "",
       schema: link?.schema ?? null,
@@ -94,33 +144,72 @@ export function SpecControls({
           <Input value={spec.title} onChange={(e) => onChange({ ...spec, title: e.target.value })} />
         </div>
         <div>
-          <label className="label">Chart type</label>
-          <ChartTypeSelect value={spec.chartType} onChange={(chartType) => onChange({ ...spec, chartType })} />
+          <label className="label">View</label>
+          {/* A table isn't a chart type, so it isn't in the chart picker —
+              picking between the two kinds comes first, and the chart-specific
+              controls only exist once "Chart" is the kind. */}
+          <div className="flex gap-1.5 flex-wrap">
+            <Chip
+              active={spec.view.kind === "table"}
+              onClick={() => spec.view.kind !== "table" && onChange({ ...spec, view: DEFAULT_TABLE_VIEW })}
+            >
+              Table
+            </Chip>
+            <Chip
+              active={spec.view.kind === "chart"}
+              onClick={() => spec.view.kind !== "chart" && onChange({ ...spec, view: DEFAULT_CHART_VIEW })}
+            >
+              Chart
+            </Chip>
+            {/* Only offered when the result has a column worth grouping on —
+                otherwise picking it produces one column per row. */}
+            {groupable.length > 0 && (
+              <Chip
+                active={spec.view.kind === "kanban"}
+                onClick={() =>
+                  spec.view.kind !== "kanban" && onChange({ ...spec, view: defaultKanbanView(groupable[0]) })
+                }
+              >
+                Kanban
+              </Chip>
+            )}
+            <Chip
+              active={spec.view.kind === "gallery"}
+              onClick={() => spec.view.kind !== "gallery" && onChange({ ...spec, view: DEFAULT_GALLERY_VIEW })}
+            >
+              Gallery
+            </Chip>
+          </div>
         </div>
+        {chart && (
+          <div>
+            <label className="label">Chart type</label>
+            <ChartTypeSelect value={chart.chartType} onChange={(chartType) => setChart({ chartType })} />
+          </div>
+        )}
       </Section>
 
-      {/* "table" has no configurable fields — X field is hidden and Y fields
-          only render for non-table types, so the whole section would just be
-          an empty box for it. */}
-      {spec.chartType !== "table" && (
+      {chart && (
         <Section title="Fields">
-          {CHART_TYPES[spec.chartType].needsXField && (
+          {CHART_TYPES[chart.chartType].needsXField && (
             <div>
               <label className="label">X field</label>
               <ColumnsSelect
                 items={result.columns}
-                value={(spec.xField ? columnsByName.get(spec.xField) : null) ?? null}
-                onChange={(col) => onChange({ ...spec, xField: col?.name ?? null })}
+                value={(chart.xField ? columnsByName.get(chart.xField) : null) ?? null}
+                onChange={(col) => setChart({ xField: col?.name ?? null })}
                 placeholder="—"
                 className="w-full"
               />
             </div>
           )}
           <div>
-            <label className="label">{CHART_TYPES[spec.chartType].singleValueField ? "Value field" : "Y fields"}</label>
+            <label className="label">
+              {CHART_TYPES[chart.chartType].singleValueField ? "Value field" : "Y fields"}
+            </label>
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
-                const active = spec.yFields.includes(c);
+                const active = chart.yFields.includes(c);
                 return (
                   <Badge
                     key={c}
@@ -129,9 +218,8 @@ export function SpecControls({
                     render={
                       <button
                         onClick={() =>
-                          onChange({
-                            ...spec,
-                            yFields: active ? spec.yFields.filter((y) => y !== c) : [...spec.yFields, c].slice(0, 6),
+                          setChart({
+                            yFields: active ? chart.yFields.filter((y) => y !== c) : [...chart.yFields, c].slice(0, 6),
                           })
                         }
                       />
@@ -143,17 +231,17 @@ export function SpecControls({
               })}
             </div>
           </div>
-          {(spec.chartType === "heatmap" ||
-            (["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal"].includes(spec.chartType) &&
-              spec.yFields.length === 1)) && (
+          {(chart.chartType === "heatmap" ||
+            (["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal"].includes(chart.chartType) &&
+              chart.yFields.length === 1)) && (
             <div>
               <label className="label">
-                {spec.chartType === "heatmap" ? "Y field (rows)" : "Split into series by (optional)"}
+                {chart.chartType === "heatmap" ? "Y field (rows)" : "Split into series by (optional)"}
               </label>
               <ColumnsSelect
-                items={result.columns.filter((c) => !spec.yFields.includes(c.name) && c.name !== spec.xField)}
-                value={(spec.seriesField ? columnsByName.get(spec.seriesField) : null) ?? null}
-                onChange={(col) => onChange({ ...spec, seriesField: col?.name ?? null })}
+                items={result.columns.filter((c) => !chart.yFields.includes(c.name) && c.name !== chart.xField)}
+                value={(chart.seriesField ? columnsByName.get(chart.seriesField) : null) ?? null}
+                onChange={(col) => setChart({ seriesField: col?.name ?? null })}
                 placeholder="—"
                 className="w-full"
               />
@@ -162,7 +250,88 @@ export function SpecControls({
         </Section>
       )}
 
-      {spec.chartType === "table" && (
+      {kanban && (
+        <Section title="Fields">
+          <div>
+            <label className="label">Group by</label>
+            <ColumnsSelect
+              items={result.columns.filter((c) => groupable.includes(c.name))}
+              value={columnsByName.get(kanban.groupBy) ?? null}
+              onChange={(col) => col && onChange({ ...spec, view: { ...kanban, groupBy: col.name } })}
+              placeholder="—"
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="label">Card title</label>
+            <ColumnsSelect
+              items={result.columns}
+              value={(kanban.titleField ? columnsByName.get(kanban.titleField) : null) ?? null}
+              onChange={(col) => onChange({ ...spec, view: { ...kanban, titleField: col?.name ?? null } })}
+              placeholder="— first column —"
+              className="w-full"
+            />
+          </div>
+        </Section>
+      )}
+
+      {gallery && (
+        <Section title="Fields">
+          <div>
+            <label className="label">Card title</label>
+            <ColumnsSelect
+              items={result.columns}
+              value={(gallery.titleField ? columnsByName.get(gallery.titleField) : null) ?? null}
+              onChange={(col) => onChange({ ...spec, view: { ...gallery, titleField: col?.name ?? null } })}
+              placeholder="— first column —"
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="label">Image URL column</label>
+            <ColumnsSelect
+              items={result.columns}
+              value={(gallery.imageField ? columnsByName.get(gallery.imageField) : null) ?? null}
+              onChange={(col) => onChange({ ...spec, view: { ...gallery, imageField: col?.name ?? null } })}
+              placeholder="— none —"
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="label">Fields on each card</label>
+            <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
+              {cols.map((c) => {
+                const active = gallery.fields.includes(c);
+                return (
+                  <Badge
+                    key={c}
+                    variant={active ? "default" : "outline"}
+                    className={active ? undefined : "bg-muted"}
+                    render={
+                      <button
+                        onClick={() =>
+                          onChange({
+                            ...spec,
+                            view: {
+                              ...gallery,
+                              fields: active ? gallery.fields.filter((f) => f !== c) : [...gallery.fields, c],
+                            },
+                          })
+                        }
+                      />
+                    }
+                  >
+                    {c}
+                  </Badge>
+                );
+              })}
+            </div>
+          </div>
+        </Section>
+      )}
+
+      {/* Row-click navigation applies to any view that shows rows. */}
+      {spec.view.kind !== "chart" && (
         <Section title="Details link">
           <div>
             <label className="label">Connection</label>
@@ -244,21 +413,20 @@ export function SpecControls({
         </Section>
       )}
 
-      {(spec.chartType === "stat" || spec.chartType === "gauge") && (
+      {chart && (chart.chartType === "stat" || chart.chartType === "gauge") && (
         <Section title="Thresholds">
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="label">Warn at</label>
               <Input
                 type="number"
-                value={spec.thresholds?.warn ?? ""}
+                value={chart!.thresholds?.warn ?? ""}
                 onChange={(e) =>
-                  onChange({
-                    ...spec,
+                  setChart({
                     thresholds: {
                       warn: e.target.value === "" ? null : Number(e.target.value),
-                      crit: spec.thresholds?.crit ?? null,
-                      highIsBad: spec.thresholds?.highIsBad ?? true,
+                      crit: chart!.thresholds?.crit ?? null,
+                      highIsBad: chart!.thresholds?.highIsBad ?? true,
                     },
                   })
                 }
@@ -269,14 +437,13 @@ export function SpecControls({
               <label className="label">Crit at</label>
               <Input
                 type="number"
-                value={spec.thresholds?.crit ?? ""}
+                value={chart!.thresholds?.crit ?? ""}
                 onChange={(e) =>
-                  onChange({
-                    ...spec,
+                  setChart({
                     thresholds: {
                       crit: e.target.value === "" ? null : Number(e.target.value),
-                      warn: spec.thresholds?.warn ?? null,
-                      highIsBad: spec.thresholds?.highIsBad ?? true,
+                      warn: chart!.thresholds?.warn ?? null,
+                      highIsBad: chart!.thresholds?.highIsBad ?? true,
                     },
                   })
                 }
@@ -287,13 +454,12 @@ export function SpecControls({
           <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
             <Switch
               size="sm"
-              checked={spec.thresholds?.highIsBad ?? true}
+              checked={chart!.thresholds?.highIsBad ?? true}
               onCheckedChange={(checked) =>
-                onChange({
-                  ...spec,
+                setChart({
                   thresholds: {
-                    warn: spec.thresholds?.warn ?? null,
-                    crit: spec.thresholds?.crit ?? null,
+                    warn: chart!.thresholds?.warn ?? null,
+                    crit: chart!.thresholds?.crit ?? null,
                     highIsBad: checked,
                   },
                 })

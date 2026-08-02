@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { useAuth } from "@/components/auth-context";
-import { savedQueryHref } from "@/app/explore/ai/ai-tab";
 import { tableHref, schemaHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
@@ -58,7 +57,6 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import type { SavedQuery } from "@/lib/types";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
@@ -314,20 +312,16 @@ export function Sidebar() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router]);
-  // Shares the ["dashboards"] cache with the list page — renames/deletes/pin
-  // toggles invalidate it there, so the pinned list here stays fresh.
-  const { data: dashboards } = useDashboards();
-  const pinnedDashboards = useMemo(() => dashboards?.filter((d) => d.pinned) ?? [], [dashboards]);
-  // Same ["saved-queries"] cache as /queries and Explore's History drawer —
-  // pin/unpin toggles there invalidate it, so the pinned list here stays fresh.
-  const { data: savedQueries } = useQuery<SavedQuery[]>({
-    queryKey: ["saved-queries"],
-    queryFn: async () => (await fetch("/api/saved-queries")).json(),
-  });
-  const pinnedQueries = useMemo(() => savedQueries?.filter((q) => q.pinned) ?? [], [savedQueries]);
+  // Pins are resolved server-side and capped. This used to fetch every
+  // dashboard and filter to the pinned few in the browser — the sidebar
+  // renders on every page, so at fleet scale that was the whole library
+  // downloaded on every navigation to show at most five links.
+  // Shares the ["dashboards"] cache with the list page, so renames/deletes/pin
+  // toggles there invalidate this too.
+  const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED + 1 });
+  const pinnedDashboards = pinnedDashboardsData ?? [];
   // In-memory is enough: the sidebar never unmounts across navigation.
   const [pinsOpen, setPinsOpen] = useState(true);
-  const [queryPinsOpen, setQueryPinsOpen] = useState(true);
 
   const [selected, setSelected] = useState<string>("");
   const [loaded, setLoaded] = useState<string[]>([]);
@@ -452,34 +446,9 @@ export function Sidebar() {
                   ⌘E
                 </span>
               </SidebarMenuButton>
-              {pinnedQueries.length > 0 && (
-                <SidebarMenuAction
-                  aria-label={queryPinsOpen ? "Collapse pinned queries" : "Expand pinned queries"}
-                  onClick={() => setQueryPinsOpen((o) => !o)}
-                >
-                  <ChevronRight className={`transition-transform ${queryPinsOpen ? "rotate-90" : ""}`} />
-                </SidebarMenuAction>
-              )}
-              {queryPinsOpen && pinnedQueries.length > 0 && (
-                <SidebarMenuSub>
-                  {pinnedQueries.slice(0, MAX_PINNED).map((q) => (
-                    <SidebarMenuSubItem key={q.id}>
-                      <SidebarMenuSubButton size="sm" render={<Link href={savedQueryHref(q)} />}>
-                        <span>{q.name}</span>
-                      </SidebarMenuSubButton>
-                    </SidebarMenuSubItem>
-                  ))}
-                  {pinnedQueries.length > MAX_PINNED && (
-                    <SidebarMenuSubItem>
-                      <SidebarMenuSubButton size="sm" render={<Link href="/explore/saved" />}>
-                        <span style={{ color: "var(--muted-foreground-faint)" }}>
-                          +{pinnedQueries.length - MAX_PINNED} more
-                        </span>
-                      </SidebarMenuSubButton>
-                    </SidebarMenuSubItem>
-                  )}
-                </SidebarMenuSub>
-              )}
+              {/* No pinned list here any more: saving from Explore now creates
+                  a page, and pinned pages already hang off the Dashboards nav
+                  item below. */}
             </SidebarMenuItem>
             {NAV.map((item) => {
               const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

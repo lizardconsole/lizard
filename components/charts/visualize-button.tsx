@@ -6,9 +6,9 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import type { ChartSpec, QueryRequest, QueryResult } from "@/lib/types";
+import type { BlockSpec, QueryRequest, QueryResult } from "@/lib/types";
 import { suggestCharts } from "@/lib/charts/suggest";
-import { ChartRenderer } from "./chart-renderer";
+import { BlockRenderer } from "./block-renderer";
 import { SpecControls } from "./spec-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const suggestions = useMemo(() => suggestCharts(result), [result]);
-  const [spec, setSpec] = useState<ChartSpec | null>(null);
+  const [spec, setSpec] = useState<BlockSpec | null>(null);
   const [dashboardId, setDashboardId] = useState("");
   const [newDashName, setNewDashName] = useState("");
   const [savedTo, setSavedTo] = useState<{ id: string; name: string } | null>(null);
@@ -46,16 +46,14 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
     const best = suggestions[0];
     setSpec({
       title: "New chart",
-      chartType: best.chartType,
-      target: source.target,
-      connections: source.connections,
-      sql: source.sql,
-      dialect: source.dialect,
-      xField: best.xField,
-      yFields: best.yFields,
-      seriesField: best.seriesField,
+      query: {
+        target: source.target,
+        connections: source.connections,
+        sql: source.sql,
+        dialect: source.dialect,
+      },
+      view: best.view,
       linkTo: null,
-      thresholds: null,
       cacheSeconds: null,
     });
     setSavedTo(null);
@@ -107,7 +105,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
             <div className="flex gap-5 flex-col sm:flex-row min-w-0">
               <div className="flex-1 min-w-0 panel p-3" style={{ background: "var(--background)" }}>
                 <div className="text-[13px] font-medium mb-2">{spec.title}</div>
-                <ChartRenderer spec={spec} result={result} height={320} />
+                <BlockRenderer spec={spec} result={result} height={320} />
               </div>
               <div className="w-64 shrink-0 sm:max-h-[calc(90vh-6rem)] sm:overflow-y-auto sm:pr-1">
                 <SpecControls spec={spec} result={result} onChange={setSpec} />

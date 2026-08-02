@@ -9,7 +9,7 @@
 // not something managed here.
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import type { ChartSpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
+import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -43,10 +43,10 @@ function defaultStaticSource(): SelectSource {
 function defaultQuerySource(): SelectSource {
   return {
     kind: "query",
-    target: "single" as ChartSpec["target"],
+    target: "single" as QuerySpec["target"],
     connections: [],
     sql: "",
-    dialect: "postgres" as ChartSpec["dialect"],
+    dialect: "postgres" as QuerySpec["dialect"],
     valueField: null,
     labelField: null,
   };

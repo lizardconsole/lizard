@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { ok, fail } from "@/lib/api";
+import { addDashboard, addPanel } from "@/lib/metadata/store";
+import { blockSpecSchema } from "@/lib/schemas/block-spec";
+import { requireEditor, requireAllReadable } from "@/lib/auth/session";
+import { DEFAULT_PAGE_BLOCK_HEIGHT, DEFAULT_PAGE_BLOCK_WIDTH } from "@/config";
+
+// Saving from Explore creates a *page*, not a saved query: one dashboard with
+// one block. That's what makes a saved result open as something you read
+// rather than a query you re-run — it inherits layout, variables, refresh,
+// result caching, sharing, and pinning from dashboards, none of which a
+// SavedQuery row ever had.
+//
+// The block is created wide and tall on purpose: a page that exists to show
+// one result should fill the grid, not sit in a quarter of it.
+const bodySchema = z.object({
+  name: z.string().min(1),
+  spec: blockSpecSchema,
+  shared: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+export async function POST(req: Request) {
+  try {
+    const user = await requireEditor();
+    const body = bodySchema.parse(await req.json());
+    // The spec carries connection names straight from the client, so authorize
+    // them before persisting anything that would later be executed.
+    await requireAllReadable(body.spec.query.connections);
+
+    const dashboard = addDashboard({
+      name: body.name,
+      ownerId: user.id,
+      shared: body.shared,
+      tags: body.tags,
+    });
+    addPanel(dashboard.id, body.spec, {
+      x: 0,
+      y: 0,
+      w: DEFAULT_PAGE_BLOCK_WIDTH,
+      h: DEFAULT_PAGE_BLOCK_HEIGHT,
+    });
+    return ok({ id: dashboard.id }, { status: 201 });
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
+    }
+    return fail(e);
+  }
+}

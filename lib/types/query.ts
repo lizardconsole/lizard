@@ -26,25 +26,8 @@ export interface QueryResult {
   sql: string; // the SQL actually executed (pre-wrap)
 }
 
-export interface SavedQuery {
-  id: string;
-  name: string;
-  nlPrompt: string | null;
-  target: QueryTarget;
-  connections: string[];
-  sql: string;
-  dialect: SqlDialect;
-  ownerId: string;
-  // Visible to everyone when true (default); otherwise only its owner (or an
-  // admin) can see/run/delete it — mirrors SavedView's owner+shared model.
-  shared: boolean;
-  // Freeform, user-typed labels for grouping — a federated query can touch
-  // several connections at once, so it has no single natural "home" the way
-  // a per-table SavedView does; tags are how a large query library stays
-  // browsable instead of one flat pile.
-  tags: string[];
-  createdAt: string;
-  // Per-requesting-user pin state (saved_query_pins table) — stamped onto
-  // API responses by the saved-queries routes, absent in raw store reads.
-  pinned?: boolean;
-}
+// SavedQuery is gone. Saving a result from Explore now creates a *page* — a
+// one-block Dashboard (see lib/types/dashboard.ts) — so that a saved result
+// opens as something you read rather than a query you replay. Pages already
+// carry everything SavedQuery had (owner, shared, tags, pins) plus layout,
+// variables, refresh and result caching.

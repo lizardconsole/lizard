@@ -9,9 +9,10 @@ import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import Link from "next/link";
-import { Settings2, GripVertical, Pin, Download, Edit, MoreVertical, Pencil, Plus } from "lucide-react";
-import type { ChartSpec, Dashboard, DashboardVariable, Panel, QueryResult, SqlDialect } from "@/lib/types";
-import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
+import { Settings2, GripVertical, Pin, Copy, Download, Edit, MoreVertical, Pencil, Plus } from "lucide-react";
+import type { BlockSpec, Dashboard, DashboardVariable, Panel, QueryResult, SqlDialect } from "@/lib/types";
+import { BlockRenderer } from "@/components/charts/block-renderer";
+import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { VariableValueControl } from "@/components/charts/variable-controls";
@@ -49,6 +50,8 @@ import {
   applySearchParamsToDatetime,
   withDatetimeInSearchParams,
   defaultDatetimeVariable,
+  referencesVariable,
+  DATETIME_VARIABLE_NAME,
 } from "@/lib/dashboard-variables";
 import { resultToCsv, downloadBlob } from "@/lib/csv";
 
@@ -63,6 +66,15 @@ const UNDO_DELAY_MS = 5000;
 // the undo window closes would lose the ability to know the delete is still
 // pending (see the same pattern in app/dashboards/page.tsx for dashboards).
 const pendingPanelDeletes = new Map<string, ReturnType<typeof setTimeout>>();
+
+// A generated block plus whatever running it produced. The plan arrives before
+// the result, and an error after a plan still leaves a spec worth showing, so
+// all three states coexist.
+interface BlockPreview {
+  spec: BlockSpec;
+  result?: QueryResult;
+  error?: string;
+}
 
 function PanelCard({
   panel,
@@ -100,16 +112,16 @@ function PanelCard({
   const { spec } = panel;
   const chartRef = useRef<EchartsExportHandle | null>(null);
   const { data, error, isLoading } = useQuery<QueryResult>({
-    queryKey: ["panel", panel.id, spec.sql, spec.connections, spec.cacheSeconds, variables],
+    queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
     queryFn: async () => {
       const res = await fetch("/api/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          target: spec.target,
-          connections: spec.connections,
-          sql: substituteVariables(spec.sql, variables),
-          dialect: spec.dialect,
+          target: spec.query.target,
+          connections: spec.query.connections,
+          sql: substituteVariables(spec.query.sql, variables),
+          dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? undefined,
         }),
       });
@@ -121,9 +133,9 @@ function PanelCard({
     refetchInterval: refreshSeconds ? refreshSeconds * 1000 : false,
   });
 
-  // PNG export only makes sense for the ECharts-backed types — table/stat
-  // render through ResultGrid/plain markup, not an echarts instance.
-  const canExportImage = spec.chartType !== "table" && spec.chartType !== "stat";
+  // PNG export only makes sense for the ECharts-backed views — a table view
+  // and a stat render as markup, not an echarts instance.
+  const canExportImage = spec.view.kind === "chart" && spec.view.chartType !== "stat";
   const exportCsv = () => {
     if (!data) return;
     downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${spec.title || "panel"}.csv`);
@@ -152,7 +164,7 @@ function PanelCard({
           </span>
         )}
         <span className="text-[13px] font-medium truncate">{spec.title}</span>
-        {spec.connections.map((c) => (
+        {spec.query.connections.map((c) => (
           <span key={c} className="tag" style={{ fontSize: 10 }}>
             {c}
           </span>
@@ -220,7 +232,7 @@ function PanelCard({
             (40/12, see gridConfig) — minus card padding + header ≈ 76px. The
             old h*40-60 under-sized content more the taller the panel got. */}
         {data && (
-          <ChartRenderer
+          <BlockRenderer
             spec={spec}
             result={data}
             height={panel.h * 52 - 76}
@@ -255,11 +267,7 @@ function AddPanelModal({
   const [sqlTarget, setSqlTarget] = useState<"single" | "federated">("single");
   const [sqlConns, setSqlConns] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<{
-    spec: ChartSpec;
-    result?: QueryResult;
-    error?: string;
-  } | null>(null);
+  const [preview, setPreview] = useState<BlockPreview | null>(null);
   // The planning agent's live progress, same stream and same renderer as Ask AI
   // (see components/ai/agent-trace.tsx). Generating a chart runs the identical
   // tool loop, which can spend a minute exploring the schema — this used to be
@@ -304,9 +312,9 @@ function AddPanelModal({
     // Built up across events: the plan arrives before the result, and an error
     // after a plan still leaves a spec worth showing (the SQL is editable in
     // the panel editor).
-    let spec: ChartSpec | null = null;
+    let spec: BlockSpec | null = null;
     try {
-      for await (const event of streamAiEvents<ChartSpec>(
+      for await (const event of streamAiEvents<BlockSpec>(
         "/api/ai/chart",
         {
           prompt,
@@ -322,9 +330,9 @@ function AddPanelModal({
         } else if (event.type === "plan") {
           spec = event.plan;
           setPreview({ spec: event.plan });
-          setSql(event.plan.sql);
-          setSqlTarget(event.plan.target);
-          setSqlConns(event.plan.connections);
+          setSql(event.plan.query.sql);
+          setSqlTarget(event.plan.query.target);
+          setSqlConns(event.plan.query.connections);
         } else if (event.type === "result") {
           setPreview({ spec: spec ?? emptySpec(), result: event.result });
         } else if (event.type === "error") {
@@ -338,20 +346,18 @@ function AddPanelModal({
     }
   };
 
-  const emptySpec = (): ChartSpec => {
+  const emptySpec = (): BlockSpec => {
     const conns = sqlConns.length ? sqlConns : sqlConnections.slice(0, 1);
     return {
       title: "New panel",
-      chartType: "table",
-      target: sqlTarget,
-      connections: conns,
-      sql,
-      dialect: dialectFor(sqlTarget, conns),
-      xField: null,
-      yFields: [],
-      seriesField: null,
+      view: { kind: "table", columns: null },
+      query: {
+        target: sqlTarget,
+        connections: conns,
+        sql,
+        dialect: dialectFor(sqlTarget, conns),
+      },
       linkTo: null,
-      thresholds: null,
       cacheSeconds: null,
     };
   };
@@ -373,10 +379,10 @@ function AddPanelModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          target: spec.target,
-          connections: spec.connections,
-          sql: substituteVariables(spec.sql, variables),
-          dialect: spec.dialect,
+          target: spec.query.target,
+          connections: spec.query.connections,
+          sql: substituteVariables(spec.query.sql, variables),
+          dialect: spec.query.dialect,
         }),
       });
       const body = await res.json();
@@ -400,234 +406,239 @@ function AddPanelModal({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        showCloseButton
-        className="w-[95vw] max-w-7xl sm:max-w-7xl p-5 max-h-[95vh] overflow-y-auto scrollbar-thin"
-      >
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="mb-4 pr-8 min-w-0">
-          {aiEnabled && (
-            <TabsList className="mb-4">
-              <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
-              <TabsTrigger value="sql">From SQL</TabsTrigger>
-            </TabsList>
-          )}
+      {/* Full screen: building a panel means a prompt or a SQL editor, a
+          result preview, and the field rail, and at card size they shared one
+          scrollbar — the rail scrolled out of reach while you edited the query
+          it configures. The body below owns its own scrolling. */}
+      <DialogContent showCloseButton fullScreen>
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin p-5">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="mb-4 pr-8 min-w-0">
+            {aiEnabled && (
+              <TabsList className="mb-4">
+                <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
+                <TabsTrigger value="sql">From SQL</TabsTrigger>
+              </TabsList>
+            )}
 
-          <TabsContent value="ai">
-            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-              <div className="min-w-64 flex-1">
-                <ConnectionScopeCombobox value={scope} onChange={setScope} />
+            <TabsContent value="ai">
+              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                <div className="min-w-64 flex-1">
+                  <ConnectionScopeCombobox value={scope} onChange={setScope} />
+                </div>
+                <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
+                  <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
+                  Guess relations
+                </label>
               </div>
-              <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
-                <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
-                Guess relations
-              </label>
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder='e.g. "revenue by month, split by order status" or "orders per customer country" (cross-DB)'
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && generate()}
-              />
-              {busy ? (
-                <Button variant="secondary" onClick={() => generateAbort.current?.abort()}>
-                  Stop
-                </Button>
-              ) : (
-                <Button disabled={!prompt.trim() || scope.length === 0} onClick={generate}>
-                  Generate
-                </Button>
-              )}
-            </div>
-            <AgentTrace steps={trace} running={busy} />
-
-            {preview && (
-              <div className="border-t border-border pt-4 mt-4 space-y-4">
-                {preview.error ? (
-                  <div
-                    className="rounded-md border px-3 py-2.5 text-[13px]"
-                    style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                  >
-                    {preview.error}
-                    {preview.spec.sql && <SqlCode sql={preview.spec.sql} className="mt-2 text-[12px]" />}
-                  </div>
+              <div className="flex gap-2">
+                <Input
+                  placeholder='e.g. "revenue by month, split by order status" or "orders per customer country" (cross-DB)'
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && generate()}
+                />
+                {busy ? (
+                  <Button variant="secondary" onClick={() => generateAbort.current?.abort()}>
+                    Stop
+                  </Button>
                 ) : (
-                  <div className="flex gap-5 items-start">
-                    <div className="flex-1 min-w-0 space-y-4">
-                      {preview.spec.sql && (
-                        <div className="space-y-1.5">
-                          <div
-                            className="text-[11px] font-semibold tracking-wide uppercase"
-                            style={{ color: "var(--muted-foreground-faint)" }}
-                          >
-                            Generated SQL
-                          </div>
-                          <SqlCode sql={preview.spec.sql} className="text-[12px]" />
-                        </div>
-                      )}
-
-                      {preview.result && (
-                        <div className="space-y-2">
-                          <div
-                            className="text-[11px] font-semibold tracking-wide uppercase"
-                            style={{ color: "var(--muted-foreground-faint)" }}
-                          >
-                            Chart Preview
-                          </div>
-                          <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
-                            <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
-                            <ChartRenderer spec={preview.spec} result={preview.result} height={280} />
-                            <details className="mt-2">
-                              <summary
-                                className="text-[12px] cursor-pointer"
-                                style={{ color: "var(--muted-foreground-faint)" }}
-                              >
-                                Result Data
-                              </summary>
-                              <ResultGrid result={preview.result} maxRows={20} />
-                            </details>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="w-72 shrink-0 space-y-3 sticky top-0">
-                      {preview.result && (
-                        <SpecControls
-                          spec={preview.spec}
-                          result={preview.result}
-                          onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
-                        />
-                      )}
-                      <Button className="w-full justify-center" disabled={!preview.result} onClick={save}>
-                        Add panel
-                      </Button>
-                    </div>
-                  </div>
+                  <Button disabled={!prompt.trim() || scope.length === 0} onClick={generate}>
+                    Generate
+                  </Button>
                 )}
               </div>
-            )}
-          </TabsContent>
+              <AgentTrace steps={trace} running={busy} />
 
-          <TabsContent value="sql" className="min-w-0 space-y-4">
-            <div className="space-y-2">
-              <div
-                className="text-[11px] font-semibold tracking-wide uppercase"
-                style={{ color: "var(--muted-foreground-faint)" }}
-              >
-                Data source
-              </div>
-              <div className="flex gap-2 items-center flex-wrap">
-                <DataSelect
-                  items={SQL_TARGET_OPTIONS}
-                  value={SQL_TARGET_OPTIONS.find((o) => o.value === sqlTarget) ?? null}
-                  onChange={(o) => o && setSqlTarget(o.value)}
-                  size="sm"
-                  className="w-32"
-                />
-                {sqlConnections.map((c) => {
-                  const active = sqlConns.includes(c);
-                  return (
-                    <Badge
-                      key={c}
-                      variant={active ? "default" : "outline"}
-                      className={active ? undefined : "bg-muted"}
-                      render={
-                        <button
-                          onClick={() =>
-                            setSqlConns((s) =>
-                              sqlTarget === "single" ? [c] : s.includes(c) ? s.filter((x) => x !== c) : [...s, c],
-                            )
-                          }
-                        />
-                      }
+              {preview && (
+                <div className="border-t border-border pt-4 mt-4 space-y-4">
+                  {preview.error ? (
+                    <div
+                      className="rounded-md border px-3 py-2.5 text-[13px]"
+                      style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
                     >
-                      {c}
-                    </Badge>
-                  );
-                })}
-              </div>
-            </div>
+                      {preview.error}
+                      {preview.spec.query.sql && <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />}
+                    </div>
+                  ) : (
+                    <div className="flex gap-5 items-start">
+                      <div className="flex-1 min-w-0 space-y-4">
+                        {preview.spec.query.sql && (
+                          <div className="space-y-1.5">
+                            <div
+                              className="text-[11px] font-semibold tracking-wide uppercase"
+                              style={{ color: "var(--muted-foreground-faint)" }}
+                            >
+                              Generated SQL
+                            </div>
+                            <SqlCode sql={preview.spec.query.sql} className="text-[12px]" />
+                          </div>
+                        )}
 
-            <div className="flex gap-5 items-start">
-              <div className="flex-1 min-w-0 space-y-4">
-                <div className="space-y-2">
-                  <div
-                    className="text-[11px] font-semibold tracking-wide uppercase"
-                    style={{ color: "var(--muted-foreground-faint)" }}
-                  >
-                    Preview
-                  </div>
-                  <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
-                    {preview?.error ? (
-                      <div
-                        className="rounded-md border px-3 py-2.5 text-[13px]"
-                        style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                        {preview.result && (
+                          <div className="space-y-2">
+                            <div
+                              className="text-[11px] font-semibold tracking-wide uppercase"
+                              style={{ color: "var(--muted-foreground-faint)" }}
+                            >
+                              Chart Preview
+                            </div>
+                            <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
+                              <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
+                              <BlockRenderer spec={preview.spec} result={preview.result} height={280} />
+                              <details className="mt-2">
+                                <summary
+                                  className="text-[12px] cursor-pointer"
+                                  style={{ color: "var(--muted-foreground-faint)" }}
+                                >
+                                  Result Data
+                                </summary>
+                                <ResultGrid result={preview.result} maxRows={20} />
+                              </details>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="w-72 shrink-0 space-y-3 sticky top-0">
+                        {preview.result && (
+                          <SpecControls
+                            spec={preview.spec}
+                            result={preview.result}
+                            onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
+                          />
+                        )}
+                        <Button className="w-full justify-center" disabled={!preview.result} onClick={save}>
+                          Add panel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="sql" className="min-w-0 space-y-4">
+              <div className="space-y-2">
+                <div
+                  className="text-[11px] font-semibold tracking-wide uppercase"
+                  style={{ color: "var(--muted-foreground-faint)" }}
+                >
+                  Data source
+                </div>
+                <div className="flex gap-2 items-center flex-wrap">
+                  <DataSelect
+                    items={SQL_TARGET_OPTIONS}
+                    value={SQL_TARGET_OPTIONS.find((o) => o.value === sqlTarget) ?? null}
+                    onChange={(o) => o && setSqlTarget(o.value)}
+                    size="sm"
+                    className="w-32"
+                  />
+                  {sqlConnections.map((c) => {
+                    const active = sqlConns.includes(c);
+                    return (
+                      <Badge
+                        key={c}
+                        variant={active ? "default" : "outline"}
+                        className={active ? undefined : "bg-muted"}
+                        render={
+                          <button
+                            onClick={() =>
+                              setSqlConns((s) =>
+                                sqlTarget === "single" ? [c] : s.includes(c) ? s.filter((x) => x !== c) : [...s, c],
+                              )
+                            }
+                          />
+                        }
                       >
-                        {preview.error}
-                        {preview.spec.sql && <SqlCode sql={preview.spec.sql} className="mt-2 text-[12px]" />}
-                      </div>
-                    ) : preview?.result ? (
-                      <>
-                        <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
-                        <ChartRenderer spec={preview.spec} result={preview.result} height={280} />
-                        <details className="mt-2">
-                          <summary
-                            className="text-[12px] cursor-pointer"
-                            style={{ color: "var(--muted-foreground-faint)" }}
-                          >
-                            SQL & data
-                          </summary>
-                          <SqlCode sql={preview.spec.sql} className="mt-1 text-[12px]" />
-                          <ResultGrid result={preview.result} maxRows={20} />
-                        </details>
-                      </>
-                    ) : (
-                      <div className="text-[13px] text-center py-10" style={{ color: "var(--muted-foreground)" }}>
-                        Run a preview to see your chart here.
-                      </div>
-                    )}
+                        {c}
+                      </Badge>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex gap-5 items-start">
+                <div className="flex-1 min-w-0 space-y-4">
+                  <div className="space-y-2">
+                    <div
+                      className="text-[11px] font-semibold tracking-wide uppercase"
+                      style={{ color: "var(--muted-foreground-faint)" }}
+                    >
+                      Preview
+                    </div>
+                    <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
+                      {preview?.error ? (
+                        <div
+                          className="rounded-md border px-3 py-2.5 text-[13px]"
+                          style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                        >
+                          {preview.error}
+                          {preview.spec.query.sql && (
+                            <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />
+                          )}
+                        </div>
+                      ) : preview?.result ? (
+                        <>
+                          <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
+                          <BlockRenderer spec={preview.spec} result={preview.result} height={280} />
+                          <details className="mt-2">
+                            <summary
+                              className="text-[12px] cursor-pointer"
+                              style={{ color: "var(--muted-foreground-faint)" }}
+                            >
+                              SQL & data
+                            </summary>
+                            <SqlCode sql={preview.spec.query.sql} className="mt-1 text-[12px]" />
+                            <ResultGrid result={preview.result} maxRows={20} />
+                          </details>
+                        </>
+                      ) : (
+                        <div className="text-[13px] text-center py-10" style={{ color: "var(--muted-foreground)" }}>
+                          Run a preview to see your chart here.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <SqlEditor
+                      placeholder={
+                        sqlTarget === "federated"
+                          ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …"
+                          : "SELECT … FROM schema.table …"
+                      }
+                      value={sql}
+                      onChange={setSql}
+                    />
+                    <Button disabled={busy || !sql.trim() || sqlConns.length === 0} onClick={runSql}>
+                      {busy ? "Running…" : "Run preview"}
+                    </Button>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <SqlEditor
-                    placeholder={
-                      sqlTarget === "federated"
-                        ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …"
-                        : "SELECT … FROM schema.table …"
-                    }
-                    value={sql}
-                    onChange={setSql}
-                  />
-                  <Button disabled={busy || !sql.trim() || sqlConns.length === 0} onClick={runSql}>
-                    {busy ? "Running…" : "Run preview"}
+                <div className="w-72 shrink-0 space-y-3 sticky top-0">
+                  {preview?.result ? (
+                    <SpecControls
+                      spec={preview.spec}
+                      result={preview.result}
+                      onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
+                    />
+                  ) : (
+                    <div
+                      className="panel p-3 text-[12px] text-center py-4"
+                      style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
+                    >
+                      Options appear here once a preview has run.
+                    </div>
+                  )}
+                  <Button className="w-full justify-center" disabled={!preview?.result} onClick={save}>
+                    Add panel
                   </Button>
                 </div>
               </div>
-
-              <div className="w-72 shrink-0 space-y-3 sticky top-0">
-                {preview?.result ? (
-                  <SpecControls
-                    spec={preview.spec}
-                    result={preview.result}
-                    onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
-                  />
-                ) : (
-                  <div
-                    className="panel p-3 text-[12px] text-center py-4"
-                    style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
-                  >
-                    Options appear here once a preview has run.
-                  </div>
-                )}
-                <Button className="w-full justify-center" disabled={!preview?.result} onClick={save}>
-                  Add panel
-                </Button>
-              </div>
-            </div>
-          </TabsContent>
-        </Tabs>
+            </TabsContent>
+          </Tabs>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -644,14 +655,14 @@ function EditPanelModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [spec, setSpec] = useState<ChartSpec>(panel.spec);
-  const [sql, setSql] = useState(panel.spec.sql);
+  const [spec, setSpec] = useState<BlockSpec>(panel.spec);
+  const [sql, setSql] = useState(panel.spec.query.sql);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const run = async (s: ChartSpec) => {
+  const run = async (s: BlockSpec) => {
     setBusy(true);
     setQueryError(null);
     try {
@@ -659,10 +670,10 @@ function EditPanelModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          target: s.target,
-          connections: s.connections,
-          sql: substituteVariables(s.sql, variables),
-          dialect: s.dialect,
+          target: s.query.target,
+          connections: s.query.connections,
+          sql: substituteVariables(s.query.sql, variables),
+          dialect: s.query.dialect,
         }),
       });
       const body = await res.json();
@@ -680,9 +691,9 @@ function EditPanelModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sqlDirty = sql !== spec.sql;
+  const sqlDirty = sql !== spec.query.sql;
   const runEdited = () => {
-    const next = { ...spec, sql };
+    const next = { ...spec, query: { ...spec.query, sql } };
     setSpec(next);
     run(next);
   };
@@ -704,63 +715,63 @@ function EditPanelModal({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        showCloseButton
-        className="w-[95vw] max-w-7xl sm:max-w-7xl p-5 max-h-[95vh] overflow-y-auto scrollbar-thin"
-      >
-        <div className="text-[14px] font-semibold mb-4 pr-8">Edit panel</div>
-        <div className="flex gap-5 items-start min-w-0">
-          <div className="flex-1 min-w-0 space-y-4">
-            <div className="space-y-2">
-              <div
-                className="text-[11px] font-semibold tracking-wide uppercase"
-                style={{ color: "var(--muted-foreground-faint)" }}
-              >
-                Preview
+      {/* Full screen for the same reason as AddPanelModal — see there. */}
+      <DialogContent showCloseButton fullScreen>
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin p-5">
+          <div className="text-[14px] font-semibold mb-4 pr-8">Edit panel</div>
+          <div className="flex gap-5 items-start min-w-0">
+            <div className="flex-1 min-w-0 space-y-4">
+              <div className="space-y-2">
+                <div
+                  className="text-[11px] font-semibold tracking-wide uppercase"
+                  style={{ color: "var(--muted-foreground-faint)" }}
+                >
+                  Preview
+                </div>
+                <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
+                  <div className="text-[13px] font-medium mb-2">{spec.title}</div>
+                  {queryError ? (
+                    <div
+                      className="rounded-md border px-4 py-3 text-[13px]"
+                      style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                    >
+                      {queryError}
+                    </div>
+                  ) : result ? (
+                    <BlockRenderer spec={spec} result={result} height={280} />
+                  ) : (
+                    <Skeleton className="h-72 w-full" />
+                  )}
+                </div>
               </div>
-              <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
-                <div className="text-[13px] font-medium mb-2">{spec.title}</div>
-                {queryError ? (
-                  <div
-                    className="rounded-md border px-4 py-3 text-[13px]"
-                    style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                  >
-                    {queryError}
-                  </div>
-                ) : result ? (
-                  <ChartRenderer spec={spec} result={result} height={280} />
-                ) : (
-                  <Skeleton className="h-72 w-full" />
-                )}
+
+              <div className="space-y-2">
+                <SqlEditor value={sql} onChange={setSql} />
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" disabled={busy || !sql.trim()} onClick={runEdited}>
+                    {busy ? "Running…" : "Run preview"}
+                  </Button>
+                  {sqlDirty && (
+                    <span className="text-[12px]" style={{ color: "var(--warning)" }}>
+                      SQL changed — run preview before saving
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <SqlEditor value={sql} onChange={setSql} />
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" disabled={busy || !sql.trim()} onClick={runEdited}>
-                  {busy ? "Running…" : "Run preview"}
-                </Button>
-                {sqlDirty && (
-                  <span className="text-[12px]" style={{ color: "var(--warning)" }}>
-                    SQL changed — run preview before saving
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="w-72 shrink-0 space-y-3 sticky top-0">
-            {result ? (
-              <SpecControls spec={spec} result={result} onChange={setSpec} />
-            ) : (
-              <Skeleton className="h-24 w-full" />
-            )}
-            {/* sqlDirty gate: saving un-previewed SQL could persist a spec whose
+            <div className="w-72 shrink-0 space-y-3 sticky top-0">
+              {result ? (
+                <SpecControls spec={spec} result={result} onChange={setSpec} />
+              ) : (
+                <Skeleton className="h-24 w-full" />
+              )}
+              {/* sqlDirty gate: saving un-previewed SQL could persist a spec whose
                 x/y fields no longer exist in the new query's columns. */}
-            <Button className="w-full justify-center" disabled={saving || busy || sqlDirty} onClick={save}>
-              {saving ? "Saving…" : "Save changes"}
-            </Button>
+              <Button className="w-full justify-center" disabled={saving || busy || sqlDirty} onClick={save}>
+                {saving ? "Saving…" : "Save changes"}
+              </Button>
+            </div>
           </div>
         </div>
       </DialogContent>
@@ -813,6 +824,14 @@ export default function DashboardPage() {
       return body;
     },
   });
+
+  // Whether any block's SQL actually reads the built-in range. Derived rather
+  // than stored: a page that stops referencing it stops showing the control,
+  // with nothing to keep in sync.
+  const usesDatetimeToken = useMemo(
+    () => (dash?.panels ?? []).some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
+    [dash?.panels],
+  );
 
   useEffect(() => {
     if (dash && varsInitializedFor.current !== dash.id) {
@@ -1009,7 +1028,14 @@ export default function DashboardPage() {
       <div className="flex items-center gap-1 mb-5">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
         <span className="flex-1" />
-        <VariableValueControl variable={datetime} onChange={updateDatetime} />
+        {/* Shown only where it does something. A page is now generic — most
+            are one saved result with no time dimension — so a date range
+            pinned to every toolbar would be a dead control on the majority.
+            Also shown while editing, so a range can be set before any SQL
+            references it. */}
+        {(dash.showDatetime || usesDatetimeToken) && (
+          <VariableValueControl variable={datetime} onChange={updateDatetime} />
+        )}
         <AutoRefreshSelect
           value={(dash.refreshSeconds ?? 0) * 1000}
           onChange={(ms) => patch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
@@ -1038,17 +1064,40 @@ export default function DashboardPage() {
               here — this page is purely for viewing/arranging panels. */}
           <Button
             variant="secondary"
-            aria-label="Dashboard settings"
-            title="Dashboard settings"
+            aria-label="Page settings"
+            title="Page settings"
             nativeButton={false}
             render={<Link href={`/dashboards/${id}/settings`} />}
           >
             <Settings2 className="size-3.5" />
           </Button>
           {editMode && (
-            <Button variant="secondary" onClick={() => setAdding(true)}>
-              <Plus className="size-3.5" /> Add panel
-            </Button>
+            <>
+              <Button variant="secondary" onClick={() => setAdding(true)}>
+                <Plus className="size-3.5" /> Add panel
+              </Button>
+              {/* Duplicating is an editing action, so it lives with the other
+                  ones rather than taking permanent toolbar space in view mode.
+                  One click — the copy opens in edit mode, where renaming it is
+                  the next thing you'd do anyway. */}
+              <Button
+                variant="secondary"
+                aria-label="Duplicate this page"
+                title="Duplicate this page"
+                onClick={async () => {
+                  const res = await fetch(`/api/dashboards/${id}/duplicate`, { method: "POST" });
+                  const body = await res.json();
+                  if (!res.ok) {
+                    toast(body.error ?? "Couldn't copy this page");
+                    return;
+                  }
+                  useDashboards.invalidate(qc);
+                  router.push(`/dashboards/${body.id}?edit=1`);
+                }}
+              >
+                <Copy className="size-3.5" />
+              </Button>
+            </>
           )}
           <Button variant={editMode ? "default" : "secondary"} onClick={() => setEditMode(!editMode)}>
             {editMode ? "Done" : <Edit />}
@@ -1096,6 +1145,16 @@ export default function DashboardPage() {
               />
             </ErrorBoundary>
           );
+          // A single-block page is a saved result, not a dashboard, and it
+          // reads better without grid machinery: no drag/resize, no 12-column
+          // arithmetic, just the result filling the page. This is the shape
+          // every page saved from Explore starts in, so it's the common case
+          // rather than a special one. Adding a second block turns it back
+          // into a grid on its own — nothing to configure.
+          if (sortedPanels.length === 1 && !editMode) {
+            // card() already wraps in an ErrorBoundary.
+            return <div className="min-h-112 h-[calc(100dvh-16rem)]">{card(sortedPanels[0], 0)}</div>;
+          }
           // Below tablet width, free-form grid placement stops making sense —
           // stack panels full-width in y/x order instead (drag disabled).
           const stacked = mounted && width < 768;

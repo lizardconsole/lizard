@@ -74,7 +74,7 @@ export function filterReadablePanels(user: User, dashboard: Dashboard): Dashboar
   return {
     ...dashboard,
     panels: dashboard.panels.filter((p) =>
-      p.spec.connections.every((name) => {
+      p.spec.query.connections.every((name) => {
         const conn = getConnection(name);
         return !!conn && readable.has(conn.id);
       }),

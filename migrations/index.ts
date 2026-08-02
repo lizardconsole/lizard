@@ -11,11 +11,12 @@ import { migration as m0009 } from "./0009_connection_disabled";
 import { migration as m0010 } from "./0010_dashboard_pins";
 import { migration as m0011 } from "./0011_dashboard_variables";
 import { migration as m0012 } from "./0012_card_fields";
-import { migration as m0013 } from "./0013_saved_query_scoping";
 import { migration as m0014 } from "./0014_audit_retention";
 import { migration as m0015 } from "./0015_audit_filter_indexes";
 import { migration as m0016 } from "./0016_connection_tags";
 import { migration as m0017 } from "./0017_connection_read_only";
+import { migration as m0018 } from "./0018_dashboard_ownership";
+import { migration as m0019 } from "./0019_dashboard_show_datetime";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -35,9 +36,10 @@ export const MIGRATIONS: Migration[] = [
   m0010,
   m0011,
   m0012,
-  m0013,
   m0014,
   m0015,
   m0016,
   m0017,
+  m0018,
+  m0019,
 ];

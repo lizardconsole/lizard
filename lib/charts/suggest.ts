@@ -1,15 +1,27 @@
 // Chart-type suggestion engine: inspect a query result's columns (types,
 // cardinality) and rank sensible chart forms (one-click "Visualize").
-import type { ChartType, QueryResult } from "@/lib/types";
+import type { BlockView, ChartType, QueryResult } from "@/lib/types";
 
 export type ColumnRole = "temporal" | "numeric" | "categorical" | "other";
 
 export interface Suggestion {
-  chartType: ChartType;
-  xField: string | null;
-  yFields: string[];
-  seriesField: string | null;
+  // A ready-to-use BlockView, not loose chart fields: the fallback suggestion
+  // is a *table*, which is no longer a chart type, so a suggestion has to be
+  // able to express either kind.
+  view: BlockView;
   reason: string;
+}
+
+// Every chart suggestion below shares these defaults; only the fields that
+// distinguish one form from another are passed in.
+function chartSuggestion(
+  chartType: ChartType,
+  xField: string | null,
+  yFields: string[],
+  seriesField: string | null,
+  reason: string,
+): Suggestion {
+  return { view: { kind: "chart", chartType, xField, yFields, seriesField, thresholds: null }, reason };
 }
 
 const TEMPORAL_TYPES = /date|time/i;
@@ -89,44 +101,28 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   const out: Suggestion[] = [];
 
   if (result.rows.length === 1 && numeric.length === 1) {
-    out.push({ chartType: "stat", xField: null, yFields: [numeric[0]], seriesField: null, reason: "single value" });
+    out.push(chartSuggestion("stat", null, [numeric[0]], null, "single value"));
   }
 
   const pushTimeSeries = () => {
     if (temporal.length === 0 || numeric.length === 0) return;
-    out.push({
-      chartType: "line",
-      xField: temporal[0],
-      yFields: numeric.slice(0, 4),
-      seriesField: categorical[0] && numeric.length === 1 ? categorical[0] : null,
-      reason: "time + numeric → time series",
-    });
-    out.push({
-      chartType: "area",
-      xField: temporal[0],
-      yFields: numeric.slice(0, 2),
-      seriesField: null,
-      reason: "time series (filled)",
-    });
+    out.push(
+      chartSuggestion(
+        "line",
+        temporal[0],
+        numeric.slice(0, 4),
+        categorical[0] && numeric.length === 1 ? categorical[0] : null,
+        "time + numeric → time series",
+      ),
+    );
+    out.push(chartSuggestion("area", temporal[0], numeric.slice(0, 2), null, "time series (filled)"));
   };
   const pushComparison = () => {
     if (categorical.length === 0 || numeric.length === 0) return;
-    out.push({
-      chartType: "bar",
-      xField: categorical[0],
-      yFields: numeric.slice(0, 3),
-      seriesField: null,
-      reason: "categorical + numeric → comparison",
-    });
+    out.push(chartSuggestion("bar", categorical[0], numeric.slice(0, 3), null, "categorical + numeric → comparison"));
     const distinct = new Set(result.rows.map((r) => String(r[categorical[0]]))).size;
     if (distinct <= 8 && numeric.length >= 1) {
-      out.push({
-        chartType: "pie",
-        xField: categorical[0],
-        yFields: [numeric[0]],
-        seriesField: null,
-        reason: "few categories → share of whole",
-      });
+      out.push(chartSuggestion("pie", categorical[0], [numeric[0]], null, "few categories → share of whole"));
     }
   };
 
@@ -149,12 +145,7 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     pushComparison();
   }
 
-  out.push({
-    chartType: "table",
-    xField: null,
-    yFields: [],
-    seriesField: null,
-    reason: "fallback",
-  });
+  // Always last, always present: any result can be shown as its own rows.
+  out.push({ view: { kind: "table", columns: null }, reason: "fallback" });
   return out;
 }

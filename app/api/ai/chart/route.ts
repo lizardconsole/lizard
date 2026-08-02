@@ -48,7 +48,7 @@ async function* runChart(
     body.autoDetectRelations ?? false,
     signal,
   );
-  yield* executePlan(spec, actorId, signal);
+  yield* executePlan(spec.query, actorId, signal);
 }
 
 export async function POST(req: Request) {
