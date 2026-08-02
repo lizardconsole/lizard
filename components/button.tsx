@@ -10,14 +10,12 @@ import { Button as BaseButton } from "@/components/ui/button";
 
 type BaseProps = React.ComponentProps<typeof BaseButton>;
 
-export function Button({
-  onClick,
-  disabled,
-  children,
-  ...props
-}: Omit<BaseProps, "onClick"> & {
+interface ButtonProps extends Omit<BaseProps, "onClick"> {
+  // Return a promise and the button handles the pending state and the toast.
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown;
-}) {
+}
+
+export function Button({ onClick, disabled, children, ...props }: ButtonProps) {
   const [pending, setPending] = useState(false);
   // A click can outlive its button (a save that navigates away).
   const alive = useRef(true);

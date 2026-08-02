@@ -3,6 +3,16 @@
 // Edit mode of the Columns tab. Header and facts come from column-facts.tsx,
 // the same components the view mode renders — only the controls are added.
 import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { selectOptions } from "@/lib/introspect/heuristics";
@@ -18,6 +28,8 @@ import type { TableMeta } from "@/components/browse/useTableMeta";
 import type { ColumnOverride } from "@/lib/types";
 import { widgets, widgetIcons } from "@/lib/data/widgets";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
+import { useFilterQuery, matchesFilter } from "../../filter-input";
+import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
 
 // Generous vs. the 20-value default the same endpoint uses for
 // autocomplete-as-you-type — this is a deliberate "get me everything you
@@ -36,20 +48,16 @@ const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
 // A column's allowed values, each with an optional display label ("m" → "Male").
 // `editable` is false for a native enum/check-IN constraint: the DB owns that
 // value set, so only its labels can change here.
-function OptionsEditor({
-  options,
-  optionLabels,
-  editable,
-  onChange,
-  onAutoFill,
-}: {
+interface OptionsEditorProps {
   options: string[];
   optionLabels: Record<string, string>;
   editable: boolean;
   onChange: (options: string[], optionLabels: Record<string, string>) => void;
   // Loads the column's actual distinct values instead of typing each by hand.
   onAutoFill?: () => Promise<string[]>;
-}) {
+}
+
+function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }: OptionsEditorProps) {
   const [draft, setDraft] = useState("");
   return (
     <div className="space-y-2">
@@ -123,14 +131,7 @@ function OptionsEditor({
   );
 }
 
-export function ColumnOverridesEditor({
-  meta,
-  columnOverrides,
-  scope,
-  saveSchema,
-  onSaved,
-  onDone,
-}: {
+interface ColumnOverridesEditorProps {
   meta: TableMeta;
   columnOverrides: ColumnOverride[];
   // Resync trigger only. NOT the pattern text: that changes on every keystroke,
@@ -142,7 +143,16 @@ export function ColumnOverridesEditor({
   onSaved: () => void;
   // Leave edit mode — after a save, or on cancel, discarding the draft.
   onDone: () => void;
-}) {
+}
+
+export function ColumnOverridesEditor({
+  meta,
+  columnOverrides,
+  scope,
+  saveSchema,
+  onSaved,
+  onDone,
+}: ColumnOverridesEditorProps) {
   const colOv = resolveColumnOverrides(columnOverrides, meta.connectionId, saveSchema, meta.table.name);
   const findOv = (name: string) => colOv.find((o) => o.column === name);
 
@@ -166,7 +176,7 @@ export function ColumnOverridesEditor({
 
   const [cols, setCols] = useState(columnsInit);
   const [optionsDialogFor, setOptionsDialogFor] = useState<string | null>(null);
-  const [colFilter, setColFilter] = useState("");
+  const [colFilter, setColFilter] = useFilterQuery();
   // What's saved, to diff the draft against in save().
   const initial = useRef(cols);
 
@@ -177,13 +187,23 @@ export function ColumnOverridesEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
-  function move(i: number, dir: -1 | 1) {
+  // Pointer drags start after a few pixels so a click on the card's own inputs
+  // isn't swallowed; the keyboard sensor makes the handle work without a mouse.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  function onDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
     setCols((s) => {
-      const next = [...s];
-      const j = i + dir;
-      if (j < 0 || j >= next.length) return s;
-      [next[i], next[j]] = [next[j], next[i]];
-      return next.map((c, idx) => ({ ...c, order: idx }));
+      // Indices in the full list, not the filtered view: dropping A onto B means
+      // "A now comes before B" even when hidden columns sit between them.
+      const from = s.findIndex((c) => c.name === active.id);
+      const to = s.findIndex((c) => c.name === over.id);
+      if (from < 0 || to < 0) return s;
+      return arrayMove(s, from, to).map((c, idx) => ({ ...c, order: idx }));
     });
   }
 
@@ -220,151 +240,154 @@ export function ColumnOverridesEditor({
 
   const dialogCol = cols.find((c) => c.name === optionsDialogFor) ?? null;
 
+  // Same predicate and fields as the view mode, so a query carried in from
+  // `?q=` matches the same columns here.
+  // Looked up by name, not by index: dragging reorders `cols` while
+  // `meta.columns` stays in saved order, so an index would read another
+  // column's type and comment.
+  const visible = cols
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => {
+      const col = meta.columns.find((x) => x.col.name === c.name)?.col;
+      return matchesFilter(colFilter, c.name, c.label, col?.dataType, col?.comment);
+    });
+
   return (
     <>
-      <div className="flex items-center justify-between mb-3">
-        <Input
-          placeholder="Filter columns…"
-          value={colFilter}
-          onChange={(e) => setColFilter(e.target.value)}
-          className="max-w-56"
-        />
-        <WidgetsHelpDialog />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2 mb-6">
-        {cols
-          .map((c, i) => ({ c, i }))
-          .filter(
-            ({ c }) =>
-              !colFilter ||
-              c.name.toLowerCase().includes(colFilter.toLowerCase()) ||
-              c.label.toLowerCase().includes(colFilter.toLowerCase()),
-          )
-          .map(({ c, i }) => {
-            const options = c.nativeOptions ?? c.customOptions;
-            const isEnum = c.nativeOptions !== null || c.widget === "select" || c.customOptions.length > 0;
-            const nativeMeta = meta.columns.find((x) => x.col.name === c.name);
-            const nativeCol = nativeMeta?.col;
-            const isUnique = meta.table.uniqueConstraints.some((uc) => uc.includes(c.name));
-            return (
-              <Card key={c.name} size="sm" className="px-3 py-2.5 gap-2">
-                {nativeCol && (
-                  <div title={nativeCol.comment ?? undefined}>
-                    <ColumnHeader
-                      col={nativeCol}
-                      isPk={meta.table.primaryKey.includes(c.name)}
-                      label={c.label}
-                      actions={
-                        <>
-                          <Button variant="secondary" size="icon-sm" onClick={() => move(i, -1)}>
-                            ↑
-                          </Button>
-                          <Button variant="secondary" size="icon-sm" onClick={() => move(i, 1)}>
-                            ↓
-                          </Button>
-                        </>
-                      }
-                    />
-                    <div className="mt-1.5">
-                      <ColumnFacts
-                        col={nativeCol}
-                        isUnique={isUnique}
-                        reference={nativeMeta?.ref}
-                        showComment={false}
-                      />
-                    </div>
-                  </div>
-                )}
-                <div className="flex gap-1">
-                  <Input
-                    placeholder="Label"
-                    value={c.label}
-                    onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
-                  />
-                  <WidgetSelect
-                    items={WIDGETS}
-                    value={WIDGETS.find((w) => w.value === c.widget) ?? WIDGETS[0]}
-                    onChange={(w) => setCols((s) => s.map((x, j) => (j === i ? { ...x, widget: w.value } : x)))}
-                    className="w-full"
-                  />
-                </div>
-                <div
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]"
-                  style={{ color: "var(--muted-foreground)" }}
-                >
-                  <label
-                    className="flex items-center gap-1"
-                    title="Hidden everywhere — grid, kanban/gallery, and the record view/edit pages"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={c.hidden}
-                      onChange={(e) =>
-                        setCols((s) => s.map((x, j) => (j === i ? { ...x, hidden: e.target.checked } : x)))
-                      }
-                    />
-                    hidden
-                  </label>
-                  <label
-                    className="flex items-center gap-1"
-                    title="Hidden from the grid/kanban/gallery only — still shown on the record view/edit pages"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={c.hiddenInGrid}
-                      onChange={(e) =>
-                        setCols((s) => s.map((x, j) => (j === i ? { ...x, hiddenInGrid: e.target.checked } : x)))
-                      }
-                    />
-                    hidden in grid
-                  </label>
-                  <label
-                    className="flex items-center gap-1"
-                    title="Shown as a field on this table's kanban/gallery cards. If no column has this set, cards fall back to the first 4 visible columns."
-                  >
-                    <input
-                      type="checkbox"
-                      checked={c.showOnCard}
-                      onChange={(e) =>
-                        setCols((s) => s.map((x, j) => (j === i ? { ...x, showOnCard: e.target.checked } : x)))
-                      }
-                    />
-                    show on card
-                  </label>
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={c.readonly}
-                      onChange={(e) =>
-                        setCols((s) => s.map((x, j) => (j === i ? { ...x, readonly: e.target.checked } : x)))
-                      }
-                    />
-                    readonly
-                  </label>
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={c.redacted}
-                      onChange={(e) =>
-                        setCols((s) => s.map((x, j) => (j === i ? { ...x, redacted: e.target.checked } : x)))
-                      }
-                    />
-                    redacted
-                  </label>
-                  {isEnum && (
-                    <button
-                      type="button"
-                      className="hoverable"
-                      style={{ color: "var(--primary)" }}
-                      onClick={() => setOptionsDialogFor(c.name)}
-                    >
-                      Options{options.length ? ` (${options.length})` : ""}…
-                    </button>
+      <div className="mb-6">
+        <CardList
+          count={cols.length}
+          noun="columns"
+          search={colFilter}
+          onSearch={setColFilter}
+          toolbar={<WidgetsHelpDialog />}
+          empty={visible.length === 0 ? <NoMatch noun="columns" query={colFilter} /> : null}
+        >
+          <SortableCards items={visible.map(({ c }) => c.name)} sensors={sensors} onDragEnd={onDragEnd}>
+            {visible.map(({ c, i }) => {
+              const options = c.nativeOptions ?? c.customOptions;
+              const isEnum = c.nativeOptions !== null || c.widget === "select" || c.customOptions.length > 0;
+              const nativeMeta = meta.columns.find((x) => x.col.name === c.name);
+              const nativeCol = nativeMeta?.col;
+              const isUnique = meta.table.uniqueConstraints.some((uc) => uc.includes(c.name));
+              return (
+                <SortableCard key={c.name} id={c.name}>
+                  {(handle) => (
+                    <>
+                      {nativeCol && (
+                        <div title={nativeCol.comment ?? undefined}>
+                          <ColumnHeader
+                            col={nativeCol}
+                            isPk={meta.table.primaryKey.includes(c.name)}
+                            label={c.label}
+                            actions={handle}
+                          />
+                          <div className="mt-1.5">
+                            <ColumnFacts
+                              col={nativeCol}
+                              isUnique={isUnique}
+                              reference={nativeMeta?.ref}
+                              showComment={false}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex gap-1">
+                        <Input
+                          placeholder="Label"
+                          value={c.label}
+                          onChange={(e) =>
+                            setCols((s) => s.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))
+                          }
+                        />
+                        <WidgetSelect
+                          items={WIDGETS}
+                          value={WIDGETS.find((w) => w.value === c.widget) ?? WIDGETS[0]}
+                          onChange={(w) => setCols((s) => s.map((x, j) => (j === i ? { ...x, widget: w.value } : x)))}
+                          className="w-full"
+                        />
+                      </div>
+                      <div
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        <label
+                          className="flex items-center gap-1"
+                          title="Hidden everywhere — grid, kanban/gallery, and the record view/edit pages"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={c.hidden}
+                            onChange={(e) =>
+                              setCols((s) => s.map((x, j) => (j === i ? { ...x, hidden: e.target.checked } : x)))
+                            }
+                          />
+                          hidden
+                        </label>
+                        <label
+                          className="flex items-center gap-1"
+                          title="Hidden from the grid/kanban/gallery only — still shown on the record view/edit pages"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={c.hiddenInGrid}
+                            onChange={(e) =>
+                              setCols((s) => s.map((x, j) => (j === i ? { ...x, hiddenInGrid: e.target.checked } : x)))
+                            }
+                          />
+                          hidden in grid
+                        </label>
+                        <label
+                          className="flex items-center gap-1"
+                          title="Shown as a field on this table's kanban/gallery cards. If no column has this set, cards fall back to the first 4 visible columns."
+                        >
+                          <input
+                            type="checkbox"
+                            checked={c.showOnCard}
+                            onChange={(e) =>
+                              setCols((s) => s.map((x, j) => (j === i ? { ...x, showOnCard: e.target.checked } : x)))
+                            }
+                          />
+                          show on card
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={c.readonly}
+                            onChange={(e) =>
+                              setCols((s) => s.map((x, j) => (j === i ? { ...x, readonly: e.target.checked } : x)))
+                            }
+                          />
+                          readonly
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={c.redacted}
+                            onChange={(e) =>
+                              setCols((s) => s.map((x, j) => (j === i ? { ...x, redacted: e.target.checked } : x)))
+                            }
+                          />
+                          redacted
+                        </label>
+                        {isEnum && (
+                          <button
+                            type="button"
+                            className="hoverable"
+                            style={{ color: "var(--primary)" }}
+                            onClick={() => setOptionsDialogFor(c.name)}
+                          >
+                            Options{options.length ? ` (${options.length})` : ""}…
+                          </button>
+                        )}
+                      </div>
+                    </>
                   )}
-                </div>
-              </Card>
-            );
-          })}
+                </SortableCard>
+              );
+            })}
+          </SortableCards>
+        </CardList>
       </div>
 
       {/* Both exits live together, at the end of the thing being edited. The

@@ -303,6 +303,34 @@ export function addVirtualFk(fk: Omit<VirtualFk, "id">): VirtualFk {
   return { ...fk, id };
 }
 
+// Replaces every field but the id, so an edit can move a relationship to a
+// different target as freely as creating one could.
+export function updateVirtualFk(id: string, fk: Omit<VirtualFk, "id">): VirtualFk {
+  const res = prepared(
+    `UPDATE virtual_fks
+        SET from_connection = ?, from_schema = ?, from_table = ?,
+            to_connection = ?, to_schema = ?, to_table = ?,
+            pairs = ?, constants = ?, label = ?, join_hint = ?
+      WHERE id = ?`,
+  ).run(
+    fk.fromConnection,
+    fk.fromSchema,
+    fk.fromTable,
+    fk.toConnection,
+    fk.toSchema,
+    fk.toTable,
+    JSON.stringify(fk.pairs),
+    JSON.stringify(fk.constants),
+    fk.label,
+    fk.joinHint,
+    id,
+  );
+  // A stale id (deleted in another tab) would otherwise report a save that
+  // wrote nothing.
+  if (res.changes === 0) throw new Error("That relationship no longer exists");
+  return { ...fk, id };
+}
+
 export function deleteVirtualFk(id: string): void {
   prepared("DELETE FROM virtual_fks WHERE id = ?").run(id);
 }

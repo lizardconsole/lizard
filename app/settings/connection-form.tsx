@@ -367,7 +367,7 @@ export function ConnectionForm({
             </div>
 
             <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-4">
+              <div className="col-span-3">
                 <label className="label">Engine</label>
                 <DataSelect
                   items={DB_ENGINES}
@@ -383,7 +383,7 @@ export function ConnectionForm({
                   className="w-full"
                 />
               </div>
-              <div className="col-span-5">
+              <div className="col-span-6">
                 <label className="label">Host</label>
                 <Input
                   value={form.host}

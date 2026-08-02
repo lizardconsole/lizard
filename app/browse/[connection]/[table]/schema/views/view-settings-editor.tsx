@@ -35,7 +35,17 @@ import {
 // the baseline view, always shown), so it's excluded here on purpose.
 const TOGGLEABLE_VIEW_TYPES: Exclude<ViewType, "table">[] = ["gallery", "kanban", "calendar", "tree"];
 
-export function ViewSettingsEditor({ meta }: { meta: TableMeta }) {
+interface SaveViewVars {
+  existing?: SavedView;
+  name: string;
+  config: SavedViewConfig;
+}
+
+interface ViewSettingsEditorProps {
+  meta: TableMeta;
+}
+
+export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
   const { user, isAdmin } = useAuth();
   const qc = useQueryClient();
 
@@ -48,7 +58,7 @@ export function ViewSettingsEditor({ meta }: { meta: TableMeta }) {
   // Upserts, not updates: an untouched built-in view (or the settings row)
   // has no saved_views row at all yet — see use-saved-views.ts's doc comment.
   const upsertConfig = useMutation({
-    mutationFn: async ({ existing, name, config }: { existing?: SavedView; name: string; config: SavedViewConfig }) => {
+    mutationFn: async ({ existing, name, config }: SaveViewVars) => {
       if (existing) {
         await fetch(`/api/views/${existing.id}`, {
           method: "PATCH",

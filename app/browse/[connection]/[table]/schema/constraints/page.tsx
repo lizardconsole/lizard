@@ -65,7 +65,12 @@ export default function ConstraintsTab() {
   );
 }
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
+interface SectionProps {
+  label: string;
+  children: React.ReactNode;
+}
+
+function Section({ label, children }: SectionProps) {
   return (
     <div>
       <div
@@ -79,7 +84,11 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+interface EmptyProps {
+  children: React.ReactNode;
+}
+
+function Empty({ children }: EmptyProps) {
   return (
     <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
       {children}
