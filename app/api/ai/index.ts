@@ -6,7 +6,13 @@
 // ./agent.ts for the tool-calling loop and ./tools/ for each tool's catalog
 // slicing.
 import { z } from "zod";
-import { CHART_TYPE_HINTS, type AiAgentEvent, type AiQueryPlan, type ChartSpec, type DashboardVariable } from "@/lib/types";
+import {
+  CHART_TYPE_HINTS,
+  type AiAgentEvent,
+  type AiQueryPlan,
+  type ChartSpec,
+  type DashboardVariable,
+} from "@/lib/types";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES } from "./prompts/query";
 
@@ -38,7 +44,8 @@ const chartSpecSchema = z.object({
 // `for await`/`yield*` (see /api/ai/query's route) gets both live.
 export async function* planQuery(
   question: string,
-  scope?: string[],
+  // The connections to plan against — required and non-empty; see getCatalog.
+  scope: string[],
   // Opt-in relaxation of the join rule for same-connection tables with no
   // declared relation — see prompts/query.ts's joinRule doc comment. Never
   // extends to federated (cross-connection) joins regardless of this flag.
@@ -75,7 +82,8 @@ function formatVariableRules(variables?: DashboardVariable[]): string {
 // events to the same client renderer.
 export async function* planChart(
   prompt: string,
-  scope?: string[],
+  // The connections to plan against — required and non-empty; see getCatalog.
+  scope: string[],
   variables?: DashboardVariable[],
   autoDetectRelations = false,
   signal?: AbortSignal,

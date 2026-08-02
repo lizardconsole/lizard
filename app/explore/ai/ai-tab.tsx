@@ -11,6 +11,7 @@ import { SaveQueryDialog } from "@/app/explore/save-query-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { ConnectionScopeCombobox } from "@/components/connections/connections-combobox";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -85,25 +86,27 @@ export function AiTab({ savedQueryId }: AiTabProps) {
   // to "the thing currently running."
   const abortRef = useRef<AbortController | null>(null);
   const stop = () => abortRef.current?.abort();
-  const { data: catalog } = useCatalog();
 
-  const connections = catalog?.connections.filter((c) => !c.error).map((c) => c.connectionName) ?? [];
-  // The switch (below) only ever applies/shows for exactly one selected
-  // connection — this is that connection, or null while scope is "All
-  // connections"/multiple.
+  // The "guess relations" switch below only applies to exactly one selected
+  // connection — this is that connection, or null for a multi-connection scope.
   const singleConnection = scope.length === 1 ? scope[0] : null;
 
-  // Defaults to the first connection rather than "All connections" — once,
-  // the first time the list loads, so it doesn't clobber a user's later
-  // choice to broaden scope (e.g. clicking "All connections" themselves).
+  // A scope is required, so seed it with one connection rather than leaving
+  // the box unusable until something is picked. Deliberately a bounded
+  // one-row fetch, not the full registry: the picker itself searches
+  // server-side, so nothing here needs the whole list.
+  const { data: firstConnection } = useQuery<{ name: string }[]>({
+    queryKey: ["connections", "first"],
+    queryFn: async () => (await fetch("/api/connections?q=&limit=1")).json(),
+  });
   const didDefaultScope = useRef(false);
   useEffect(() => {
-    if (!didDefaultScope.current && connections.length > 0) {
+    const first = firstConnection?.[0]?.name;
+    if (!didDefaultScope.current && first) {
       didDefaultScope.current = true;
-      setScope([connections[0]]);
+      setScope([first]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connections.length]);
+  }, [firstConnection]);
 
   // Restores the "guess relations" toggle per connection whenever the
   // single-connection scope changes (including the initial default above).
@@ -118,7 +121,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
 
   const ask = async (text?: string) => {
     const q = (text ?? question).trim();
-    if (!q || busy) return;
+    if (!q || busy || scope.length === 0) return;
     setQuestion("");
     setBusy(true);
     setTurn({ question: q, running: true, trace: INITIAL_TRACE });
@@ -132,11 +135,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
       // the model conflating an unrelated earlier question.
       for await (const event of streamAiEvents<AiQueryPlan>(
         "/api/ai/query",
-        {
-          question: q,
-          connections: scope.length ? scope : undefined,
-          autoDetectRelations,
-        },
+        { question: q, connections: scope, autoDetectRelations },
         controller.signal,
       )) {
         applyToTurn(event);
@@ -229,20 +228,10 @@ export function AiTab({ savedQueryId }: AiTabProps) {
     <div className="space-y-3">
       <Card>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Chip active={scope.length === 0} onClick={() => setScope([])}>
-              All connections
-            </Chip>
-            {connections.map((c) => (
-              <Chip
-                key={c}
-                active={scope.includes(c)}
-                onClick={() => setScope((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]))}
-              >
-                {c}
-              </Chip>
-            ))}
-            <span className="flex-1" />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-64 flex-1">
+              <ConnectionScopeCombobox value={scope} onChange={setScope} />
+            </div>
             {singleConnection && (
               <label
                 className="flex items-center gap-1.5 text-[12.5px] cursor-pointer"
@@ -268,13 +257,20 @@ export function AiTab({ savedQueryId }: AiTabProps) {
           <InputGroup className="w-full">
             <InputGroupInput
               autoFocus
-              placeholder='e.g. "top 10 customers by order revenue last 90 days"'
+              placeholder={
+                scope.length === 0
+                  ? "Pick a connection to ask about…"
+                  : 'e.g. "top 10 customers by order revenue last 90 days"'
+              }
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && ask()}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton disabled={!busy && !question.trim()} onClick={() => (busy ? stop() : ask())}>
+              <InputGroupButton
+                disabled={!busy && (!question.trim() || scope.length === 0)}
+                onClick={() => (busy ? stop() : ask())}
+              >
                 {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
                 {busy ? "Stop" : "Ask"}
               </InputGroupButton>

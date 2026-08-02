@@ -10,6 +10,7 @@ import {
   Compass,
   Copy,
   Download,
+  LayoutDashboard,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -25,7 +26,6 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { DataSelect } from "@/components/ui/data-select";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -53,7 +53,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSchemaMeta } from "@/components/browse/useTableMeta";
-import { useCatalog } from "@/components/browse/use-catalog";
+import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
@@ -61,7 +61,7 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import type { SavedQuery } from "@/lib/types";
 
 const NAV = [
-  { href: "/dashboards", label: "Dashboards", icon: "▦" },
+  { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
   // Audit log lives in Settings (admin-only tab) — it's requireAdmin
   // server-side, so a global nav item was a dead link for non-admins.
   { href: "/settings", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
@@ -314,7 +314,6 @@ export function Sidebar() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router]);
-  const { data, isFetching: catalogLoading } = useCatalog();
   // Shares the ["dashboards"] cache with the list page — renames/deletes/pin
   // toggles invalidate it there, so the pinned list here stays fresh.
   const { data: dashboards } = useDashboards();
@@ -330,7 +329,6 @@ export function Sidebar() {
   const [pinsOpen, setPinsOpen] = useState(true);
   const [queryPinsOpen, setQueryPinsOpen] = useState(true);
 
-  const connections = useMemo(() => data?.connections ?? [], [data]);
   const [selected, setSelected] = useState<string>("");
   const [loaded, setLoaded] = useState<string[]>([]);
   const [addingSchema, setAddingSchema] = useState(false);
@@ -343,20 +341,35 @@ export function Sidebar() {
   // previous one or losing it.
   const [activeSchemaByConn, setActiveSchemaByConn] = useState<Record<string, string | null>>({});
 
+  // The selected connection, resolved through the same bounded search the
+  // picker uses. The sidebar renders on every page, and it used to hold the
+  // entire registry in memory to fill a dropdown — at a database per
+  // microservice that's a large payload on every navigation and a list far
+  // too long to scroll. `q=` with no term just returns the first page, which
+  // is all the default needs.
+  const [conn, setConn] = useState<ConnectionOption | null>(null);
+  const { data: candidates } = useQuery<ConnectionOption[]>({
+    queryKey: ["connections", "resolve", params.connection ?? ""],
+    queryFn: async () =>
+      (await fetch(`/api/connections?q=${encodeURIComponent(params.connection ?? "")}&limit=20`)).json(),
+    enabled: !conn || (!!params.connection && params.connection !== conn.name),
+  });
+
   // follow the URL when browsing; otherwise keep/first connection
   useEffect(() => {
-    if (params.connection) {
-      if (params.connection !== selected) {
-        setSelected(params.connection);
-        setShowHidden(false);
-      }
-    } else if (connections.length > 0) {
-      setSelected(connections[0].connectionName);
+    if (params.connection && params.connection !== selected) {
+      setSelected(params.connection);
+      setShowHidden(false);
+    }
+    if (!candidates?.length) return;
+    const wanted = params.connection ?? selected;
+    const match = candidates.find((c) => c.name === wanted) ?? (wanted ? undefined : candidates[0]);
+    if (match && match.name !== conn?.name) {
+      setConn(match);
+      if (!selected) setSelected(match.name);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.connection, connections]);
-
-  const conn = connections.find((c) => c.connectionName === selected);
+  }, [params.connection, candidates]);
   // Schema names load lazily per connection (cheap, but still a real query
   // for Postgres) instead of eagerly for every registered connection — see
   // /api/catalog/[connection]/schemas. schemasError stands in for the old
@@ -524,27 +537,19 @@ export function Sidebar() {
         {/* database selector */}
         <SidebarGroup>
           <SidebarGroupLabel>Database</SidebarGroupLabel>
-          {connections.length === 0 ? (
-            <p className="text-[12px] py-1 px-2" style={{ color: "var(--muted-foreground-faint)" }}>
-              No connections yet
-            </p>
-          ) : (
-            <DataSelect
-              key={`${selected}-${connections.length}`}
-              items={connections}
-              loading={catalogLoading}
-              value={connections.find((c) => c.connectionName === selected) ?? null}
-              onChange={(c) => {
-                if (c) {
-                  setSelected(c.connectionName);
-                  router.push(`/browse/${c.connectionName}`);
-                }
-              }}
-              getValue={(c) => c.connectionName}
-              getLabel={(c) => c.connectionName}
-              className="w-full"
-            />
-          )}
+          <ConnectionsCombobox
+            value={conn}
+            onChange={(c) => {
+              if (!c) return;
+              setConn(c);
+              setSelected(c.name);
+              router.push(`/browse/${c.name}`);
+            }}
+            placeholder="Search databases…"
+            clearable={false}
+            showDetail={false}
+            className="w-full"
+          />
           {/* A connection's health is no longer known up front (that meant
               probing every registered connection just to render this list) —
               it surfaces here, lazily, once this one is actually selected
@@ -722,8 +727,8 @@ export function Sidebar() {
             shownSchemas.map((schemaName) => (
               <SchemaSection
                 key={schemaName}
-                connectionId={conn.connectionId}
-                connectionName={conn.connectionName}
+                connectionId={conn.id}
+                connectionName={conn.name}
                 schemaName={schemaName}
                 includeSchemaInUrl={supportsSchemas(conn.engine)}
                 tableQ={tableQ}

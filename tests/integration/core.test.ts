@@ -60,7 +60,8 @@ beforeAll(() => {
 
 describe("introspection", () => {
   it("builds a catalog across both connections and all schemas", async () => {
-    const catalog = await getCatalog({ refresh: true });
+    // Named explicitly: getCatalog has no fleet-wide mode, by design.
+    const catalog = await getCatalog({ scope: ["users_service", "orders_service"], refresh: true });
     expect(catalog.connections).toHaveLength(2);
     const users = catalog.connections.find((c) => c.connectionName === "users_service")!;
     expect(users.error).toBeUndefined();

@@ -28,6 +28,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { useAiEnabled } from "@/components/use-ai-enabled";
+import { ConnectionScopeCombobox } from "@/components/connections/connections-combobox";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -276,6 +277,17 @@ function AddPanelModal({
     .filter((c) => c.engine === "postgres" || c.engine === "mysql")
     .map((c) => c.connectionName);
 
+  // A scope is required, so start on the first connection rather than on
+  // nothing — done once, so a later deliberate change isn't clobbered.
+  const firstConnection = connections[0];
+  const defaultedScope = useRef(false);
+  useEffect(() => {
+    if (!defaultedScope.current && firstConnection) {
+      defaultedScope.current = true;
+      setScope([firstConnection]);
+    }
+  }, [firstConnection]);
+
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
     if (target === "federated") return "duckdb";
     const conn = catalogConnections.find((c) => c.connectionName === conns[0]);
@@ -283,6 +295,7 @@ function AddPanelModal({
   };
 
   const generate = async () => {
+    if (scope.length === 0) return; // a scope is required — see getCatalog
     const controller = new AbortController();
     generateAbort.current = controller;
     setBusy(true);
@@ -297,7 +310,7 @@ function AddPanelModal({
         "/api/ai/chart",
         {
           prompt,
-          connections: scope.length ? scope : undefined,
+          connections: scope,
           variables: variables.length ? variables : undefined,
           autoDetectRelations,
         },
@@ -401,29 +414,8 @@ function AddPanelModal({
 
           <TabsContent value="ai">
             <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-              <div className="flex gap-1.5 flex-wrap items-center">
-                <Badge
-                  variant={scope.length === 0 ? "default" : "outline"}
-                  className={scope.length === 0 ? undefined : "bg-muted"}
-                  render={<button onClick={() => setScope([])} />}
-                >
-                  all connections
-                </Badge>
-                {connections.map((c) => {
-                  const active = scope.includes(c);
-                  return (
-                    <Badge
-                      key={c}
-                      variant={active ? "default" : "outline"}
-                      className={active ? undefined : "bg-muted"}
-                      render={
-                        <button onClick={() => setScope((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]))} />
-                      }
-                    >
-                      {c}
-                    </Badge>
-                  );
-                })}
+              <div className="min-w-64 flex-1">
+                <ConnectionScopeCombobox value={scope} onChange={setScope} />
               </div>
               <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
                 <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
@@ -442,7 +434,7 @@ function AddPanelModal({
                   Stop
                 </Button>
               ) : (
-                <Button disabled={!prompt.trim()} onClick={generate}>
+                <Button disabled={!prompt.trim() || scope.length === 0} onClick={generate}>
                   Generate
                 </Button>
               )}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Check, Lock, TriangleAlert, Loader2 } from "lucide-react";
+import { Check, Lock, Search, TriangleAlert, Loader2 } from "lucide-react";
 import { ConnectionForm, type ConnectionRow } from "@/app/settings/connection-form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,7 +25,9 @@ import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "@/app/settings/use-connections";
 import { useConnectionTags } from "@/app/settings/use-connection-tags";
+import { useDebounced } from "@/hooks/use-debounced";
 import { Chip } from "@/components/ui/chip";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 interface ConnectionStatus {
   read: string | null;
@@ -98,16 +100,23 @@ export function ConnectionsTab() {
   const [editing, setEditing] = useState<ConnectionRow | null>(null);
   const [removing, setRemoving] = useState<ConnectionRow | null>(null);
 
-  const { data: connections, isLoading } = useConnections();
+  // Search runs server-side and the result is a bounded page — this page no
+  // longer holds the whole registry, which at a database per microservice was
+  // thousands of rows fetched to render a screenful.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search, 250);
+  const { data: page, isLoading } = useConnections({ q: debouncedSearch });
+  const connections = page?.rows;
   // Filter facets come from the server's tag index, not from the loaded
   // connections: a tag that currently matches nothing visible should still be
   // offered, otherwise the facet list flickers as you narrow.
   const allTags = useConnectionTags();
   const [tagFilter, setTagFilter] = useState<string[]>([]);
-  // Narrowing, matching the server's listConnectionsByTags: each tag added
-  // shrinks the list. Done client-side because this page already holds every
-  // connection — the endpoint's `tags` param is for callers that don't.
+  // Tag narrowing stays client-side, over the page already fetched — combined
+  // with a server-side page limit that means a tag can only narrow what's
+  // shown, never reach past it. The count notice below keeps that honest.
   const visible = connections?.filter((c) => tagFilter.every((t) => c.tags?.includes(t)));
+  const truncated = (page?.total ?? 0) > (connections?.length ?? 0);
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -153,6 +162,17 @@ export function ConnectionsTab() {
         fields, test it, then Lizard introspects every schema and makes the whole fleet browsable, editable, and
         queryable.
       </p>
+
+      <InputGroup className="mb-4 max-w-96">
+        <InputGroupAddon align="inline-start">
+          <Search className="size-3.5" />
+        </InputGroupAddon>
+        <InputGroupInput
+          placeholder="Search connections by name or database…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </InputGroup>
 
       {allTags.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap mb-4">
@@ -299,6 +319,11 @@ export function ConnectionsTab() {
             </Card>
           );
         })}
+        {truncated && (
+          <p className="text-[12.5px] px-1 py-2" style={{ color: "var(--muted-foreground-faint)" }}>
+            Showing {connections?.length} of {page?.total} connections — search to narrow.
+          </p>
+        )}
         {connections?.length === 0 && (
           <Card className="px-6 py-10 text-center">
             <p className="text-[14px] mb-1">No connections yet</p>

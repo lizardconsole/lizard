@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, type UserOption } from "@/app/settings/user-combobox";
-import { ConnectionsCombobox, type ConnectionOption } from "@/app/settings/connections-combobox";
+import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
 
 interface AuditRow {
   id: number;

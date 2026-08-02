@@ -15,6 +15,7 @@ import { getDialect } from "@/app/api/database/registry";
 import { getClient } from "@/app/api/database/postgres/pool";
 import { matchTargetFor, buildMatchClause, matchesTerm, buildEnumSets, type EnumSets } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
+import { withTimeout } from "@/lib/timeout";
 
 export interface GlobalSearchHit {
   connection: string; // connection name, for routing/display
@@ -192,21 +193,12 @@ async function runWithBudget<T>(
       }
       const task = tasks[i++];
       const remaining = deadline - Date.now();
-      // Cleared whichever way the race settles: left running, every scanned
-      // table would hold a live timer until the full budget elapsed.
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const r = await Promise.race([
-          task(),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error("search timeout")), remaining);
-          }),
-        ]);
-        results.push(...r);
+        results.push(...(await withTimeout(task(), remaining, "search timeout")));
       } catch {
+        // A timed-out table counts as skipped, same as one never started —
+        // the search returns what it found rather than failing outright.
         skipped++;
-      } finally {
-        clearTimeout(timer);
       }
     }
   }

@@ -120,12 +120,20 @@ const aiLog = logger.child({ component: "ai" });
 export interface AiUsageContext {
   tool: string; // the terminal tool called (submit_plan / submit_chart_plan) — identifies which kind of plan this was
   steps: number; // LLM round-trips in the tool loop (schema exploration + the final plan call)
+  skeleton?: string; // which schema-detail tier the scope fit into (app/api/ai/skeleton.ts)
 }
 
 export interface AiUsage {
   inputTokens: number | undefined;
   outputTokens: number | undefined;
   totalTokens: number | undefined;
+  // Prompt-cache accounting. Together with `steps` these are the numbers
+  // that explain a slow planning run: a high step count means the model
+  // kept exploring instead of answering, while cacheReadTokens near zero
+  // across a multi-step run means the cache breakpoints aren't landing and
+  // every step is reprocessing the whole schema skeleton from scratch.
+  cacheReadTokens?: number | undefined;
+  cacheWriteTokens?: number | undefined;
 }
 
 /** Record token usage for one planning-agent run, aggregated across its whole tool loop. Always on — this is cost visibility, not query tracing. */

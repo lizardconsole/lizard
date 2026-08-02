@@ -6,6 +6,7 @@ import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { connectionSchema, redact } from "@/lib/connections-shared";
 import { requireUser, requireAdmin } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
+import { DEFAULT_CONNECTION_PAGE, MAX_CONNECTION_PAGE } from "@/config";
 
 export async function GET(req: Request) {
   try {
@@ -24,20 +25,28 @@ export async function GET(req: Request) {
     let conns = listConnectionsByTags(tagFilter).filter((c) => readable === "all" || readable.has(c.id));
 
     // `q` backs the connection pickers (see ConnectionsCombobox): a fleet runs
-    // to hundreds, so they search rather than load the registry. Matching the
+    // to thousands, so they search rather than load the registry. Matching the
     // database name too, since several connections often share a name prefix
-    // and differ only by which database they point at. Absent `q`, behaviour is
-    // unchanged and everything readable is returned.
+    // and differ only by which database they point at.
     const q = url.searchParams.get("q");
-    if (q !== null) {
+    if (q) {
       const term = q.trim().toLowerCase();
-      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
-      conns = conns
-        .filter((c) => !term || c.name.toLowerCase().includes(term) || c.database.toLowerCase().includes(term))
-        .slice(0, limit);
+      conns = conns.filter((c) => c.name.toLowerCase().includes(term) || c.database.toLowerCase().includes(term));
     }
 
-    return ok(conns.map(redact));
+    // Always capped, with or without `q`. This used to return the entire
+    // readable registry whenever `q` was absent, which at a database per
+    // microservice is thousands of rows shipped to the browser on a request
+    // that only ever fills a dropdown. Callers that need more page through it.
+    const limit = Math.min(
+      MAX_CONNECTION_PAGE,
+      Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_CONNECTION_PAGE),
+    );
+    const total = conns.length;
+    const page = conns.slice(0, limit).map(redact);
+    // The array shape is what every existing caller reads, so the count rides
+    // along in a header rather than wrapping the body in an envelope.
+    return ok(page, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
   }

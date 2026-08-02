@@ -1,9 +1,8 @@
 import { z } from "zod";
-import { fail } from "@/lib/api";
 import { planChart } from "@/app/api/ai";
+import { aiSseRoute, executePlan } from "@/app/api/ai/sse";
+import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
 import type { AiChartEvent } from "@/lib/types";
-import { runGuardedQuery } from "@/lib/execute";
-import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
 
 const variableSchema = z.object({
   name: z.string(),
@@ -14,9 +13,14 @@ const variableSchema = z.object({
   to: z.string().optional(),
 });
 
+// `connections` is required and non-empty — no fleet-wide mode; see
+// ../query/route.ts and getCatalog.
 const bodySchema = z.object({
   prompt: z.string().min(1),
-  connections: z.array(z.string()).optional(),
+  connections: z
+    .array(z.string())
+    .min(1, "Pick at least one connection to chart.")
+    .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
   variables: z.array(variableSchema).optional(),
   autoDetectRelations: z.boolean().optional(),
 });
@@ -44,70 +48,9 @@ async function* runChart(
     body.autoDetectRelations ?? false,
     signal,
   );
-  yield { type: "phase", phase: "executing" };
-  try {
-    await requireAllReadable(spec.connections);
-    const result = await runGuardedQuery(
-      { target: spec.target, connections: spec.connections, sql: spec.sql, dialect: spec.dialect },
-      actorId,
-      signal,
-    );
-    yield { type: "result", result };
-  } catch (e) {
-    // The spec is still useful without a result — the panel editor can show it
-    // and let the user fix the SQL — so this is an error event on a stream that
-    // already delivered the plan, not a failed request.
-    yield { type: "error", message: e instanceof AuthError ? e.message : e instanceof Error ? e.message : String(e) };
-  }
+  yield* executePlan(spec, actorId, signal);
 }
 
 export async function POST(req: Request) {
-  let user;
-  let body;
-  try {
-    user = await requireUser();
-    body = bodySchema.parse(await req.json());
-  } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
-    return fail(e);
-  }
-
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      // A client-initiated Stop closes the connection, which is what trips
-      // req.signal — by then the stream's consumer is already gone, so
-      // enqueue/close are expected to fail; swallow that rather than surface an
-      // unhandled rejection for a Stop click.
-      const send = (e: AiChartEvent) => {
-        try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
-        } catch {
-          /* client already gone */
-        }
-      };
-      try {
-        for await (const event of runChart(body, user.id, req.signal)) send(event);
-      } catch (e) {
-        send({ type: "error", message: e instanceof Error ? e.message : String(e) });
-      } finally {
-        send({ type: "done" });
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      }
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-    },
-  });
+  return aiSseRoute(req, bodySchema, runChart);
 }
