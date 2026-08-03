@@ -20,6 +20,7 @@ export async function runFederated(
   wrappedSql: string,
   originalSql: string,
   signal?: AbortSignal,
+  timezone?: string,
 ): Promise<QueryResult> {
   if (signal?.aborted) throw new Error("Query cancelled");
   const started = Date.now();
@@ -49,6 +50,12 @@ export async function runFederated(
     if (connections.length === 1) {
       await db.run(`USE ${quoteIdentifier(connections[0].name)}`);
     }
+
+    // Match the session zone the single-connection path uses, so a federated
+    // query renders TIMESTAMPTZ the same way the same data would render when
+    // read directly. Must precede the lock below, which freezes configuration.
+    // Bound as a parameter — the value originates in a client cookie.
+    if (timezone) await db.run("SET TimeZone=?", [timezone]);
 
     // lock the sandbox: no filesystem, no further configuration changes
     await db.run("SET disabled_filesystems='LocalFileSystem'");

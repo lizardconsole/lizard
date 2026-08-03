@@ -14,12 +14,19 @@ const cache = new LRUCache<string, QueryResult>({
 export function cacheKeyFor(
   req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect">,
   connectionIds?: string[],
+  // The session timezone the result was produced under. Part of the key
+  // because it changes what the query returns: timestamptz values come back
+  // rendered in it, and a whole-day range resolves against it. Without this a
+  // panel computed in Asia/Kolkata would be served to a UTC viewer for the
+  // rest of its cacheSeconds — wrong rows, no error, hard to reproduce.
+  timezone?: string,
 ): string {
   return JSON.stringify({
     target: req.target,
     connections: connectionIds ?? req.connections,
     sql: req.sql,
     dialect: req.dialect,
+    timezone,
   });
 }
 

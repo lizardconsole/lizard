@@ -43,6 +43,15 @@ export const DB_ACQUIRE_TIMEOUT_MS = 8_000;
 // connection's statement timeout since it's a different engine/process.
 export const FEDERATED_QUERY_TIMEOUT_MS = 45_000;
 
+// How long a connection's pool survives with no queries before it's closed
+// and forgotten. Without this the pool cache only ever grew — one entry per
+// (connection, role) for the life of the process, which at a database per
+// microservice is thousands of live pools, most for a connection someone
+// opened once. Generous enough that an actively-used connection never pays to
+// reconnect; short enough that browsing a few hundred databases doesn't leave
+// a pool behind for each.
+export const POOL_IDLE_TTL_MS = 10 * 60_000;
+
 // ---------- connection registry ----------
 
 // Page size for /api/connections when the caller doesn't ask for one, and the

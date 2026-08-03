@@ -5,6 +5,7 @@ import { SerwistProvider } from "@serwist/turbopack/react";
 import "./globals.css";
 import "@xyflow/react/dist/style.css";
 import { Providers } from "./providers";
+import { TimezoneCookie } from "@/components/timezone-cookie";
 import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/sonner";
 import { Geist } from "next/font/google";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             no-op in development so an active SW can't shadow live-reloaded
             code while iterating. */}
         <SerwistProvider swUrl="/sw.js" disable={process.env.NODE_ENV === "development"}>
+          <TimezoneCookie />
           <Providers>
             <AppShell>{children}</AppShell>
           </Providers>
