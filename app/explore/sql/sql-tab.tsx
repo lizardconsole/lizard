@@ -14,7 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
-import { SavePageDialog } from "@/app/explore/save-page-dialog";
+import { SaveDashboardDialog } from "@/app/explore/save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "@/app/explore/explore-context";
@@ -199,7 +199,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
         </p>
       )}
       {result && <ResultGrid result={result} maxHeight="65vh" />}
-      <SavePageDialog open={saveOpen} onOpenChange={setSaveOpen} spec={savingSpec} />
+      <SaveDashboardDialog open={saveOpen} onOpenChange={setSaveOpen} spec={savingSpec} />
     </div>
   );
 }

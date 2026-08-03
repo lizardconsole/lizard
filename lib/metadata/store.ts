@@ -16,6 +16,7 @@ import type {
   Dashboard,
   Panel,
   BlockSpec,
+  DashboardOptions,
 } from "@/lib/types";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
@@ -722,7 +723,7 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[]): Dashboard 
     refreshSeconds: r.refresh_seconds as number | null,
     createdAt: r.created_at as string,
     ownerId: (r.owner_id as string) || "",
-    showDatetime: !!r.show_datetime,
+    options: r.options ? (JSON.parse(r.options as string) as DashboardOptions) : {},
     shared: r.shared === undefined ? true : !!r.shared,
     tags: r.tags ? (JSON.parse(r.tags as string) as string[]) : [],
     variables: JSON.parse((r.variables as string) || "[]") as Dashboard["variables"],
@@ -850,21 +851,23 @@ export interface UpdateDashboardFields {
   variables?: Dashboard["variables"];
   shared?: boolean;
   tags?: string[];
-  showDatetime?: boolean;
+  // Merged into the stored options, not replacing them: a caller toggling one
+  // setting shouldn't have to send back every other one to avoid wiping it.
+  options?: Partial<DashboardOptions>;
 }
 
 export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
   const existing = getDashboard(id);
   if (!existing) return;
   prepared(
-    "UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, tags = ?, show_datetime = ? WHERE id = ?",
+    "UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, tags = ?, options = ? WHERE id = ?",
   ).run(
     fields.name ?? existing.name,
     fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
     JSON.stringify(fields.variables ?? existing.variables),
     (fields.shared ?? existing.shared) ? 1 : 0,
     JSON.stringify(fields.tags ?? existing.tags),
-    (fields.showDatetime ?? existing.showDatetime) ? 1 : 0,
+    JSON.stringify({ ...existing.options, ...fields.options }),
     id,
   );
 }

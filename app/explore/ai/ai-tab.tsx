@@ -7,7 +7,7 @@ import type { AiQueryEvent, AiQueryPlan, BlockSpec } from "@/lib/types";
 import { TurnView, type Turn } from "@/app/explore/ai/turn-view";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor } from "@/components/ai/agent-trace";
 import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
-import { SavePageDialog } from "@/app/explore/save-page-dialog";
+import { SaveDashboardDialog } from "@/app/explore/save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Button } from "@/components/ui/button";
@@ -35,9 +35,9 @@ const EXAMPLE_QUESTIONS = [
   "daily order count for the last 14 days",
 ];
 
-// Pinned pages shown in Explore's History drawer — a shortcut, not the
+// Pinned dashboards shown in Explore's History drawer — a shortcut, not the
 // library, so it stays short.
-const SAVED_PAGES_IN_DRAWER = 8;
+const SAVED_DASHBOARDS_IN_DRAWER = 8;
 
 // Same per-connection localStorage-key convention as components/sidebar.tsx's
 // loadedSchemasKey — client-only preference, no server-side concept of it.
@@ -283,7 +283,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
       )}
 
       {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={setSavingTurn} onStop={stop} />}
-      <SavePageDialog
+      <SaveDashboardDialog
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}
         defaultName={savingTurn?.question.slice(0, 60) ?? ""}
@@ -294,18 +294,18 @@ export function AiTab({ savedQueryId }: AiTabProps) {
 }
 
 // Rendered inside Explore's shared History drawer (see app/explore/page.tsx)
-// as the "Saved pages" tab — reachable from the drawer regardless of which
+// as the "Saved dashboards" tab — reachable from the drawer regardless of which
 // Explore tab is active. Pinned pages only, fetched pinned-filtered rather
 // than filtered in the browser: the full searchable library lives at
 // /dashboards and this is a shortcut to it.
-export function SavedPagesPanel() {
-  const { data: pinned } = useDashboards({ pinnedOnly: true, limit: SAVED_PAGES_IN_DRAWER });
+export function SavedDashboardsPanel() {
+  const { data: pinned } = useDashboards({ pinnedOnly: true, limit: SAVED_DASHBOARDS_IN_DRAWER });
 
   return (
     <>
       {(pinned?.length ?? 0) === 0 && (
         <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
-          Ask something here, then hit “Save as page” — pin a page to see it in this drawer.
+          Ask something here, then hit “Save as dashboard” — pin a dashboard to see it in this drawer.
         </p>
       )}
       {(pinned ?? []).map((page) => (
@@ -328,7 +328,7 @@ export function SavedPagesPanel() {
         </div>
       ))}
       <Link href="/dashboards" className="block text-center text-[12.5px] py-2" style={{ color: "var(--primary)" }}>
-        View all pages →
+        View all dashboards →
       </Link>
     </>
   );

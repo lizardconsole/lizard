@@ -396,13 +396,22 @@ export function DataGrid({
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
                         </span>
+                        {/* The grab area stays a comfortable 4px, but its
+                            right edge draws a 1px rule so every column shows a
+                            divider at rest. That was invisible before —
+                            transparent until hover — so the header read as one
+                            undivided strip and nothing suggested the columns
+                            could be resized at all. Tints on hover, goes solid
+                            while dragging. */}
                         <span
                           onMouseDown={header.getResizeHandler()}
                           onTouchStart={header.getResizeHandler()}
                           onDoubleClick={() => header.column.resetSize()}
                           onClick={(e) => e.stopPropagation()}
-                          className={`absolute top-0 right-0 z-2 h-full w-1 cursor-col-resize touch-none select-none ${
-                            header.column.getIsResizing() ? "bg-primary" : "bg-transparent hover:bg-primary/60"
+                          className={`absolute top-0 right-0 z-2 h-full w-1 cursor-col-resize touch-none border-r select-none transition-colors ${
+                            header.column.getIsResizing()
+                              ? "border-primary bg-primary/20"
+                              : "border-border hover:border-primary/60 hover:bg-primary/10"
                           }`}
                         />
                       </TableHead>

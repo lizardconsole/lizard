@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pin, Plus, Search, X } from "lucide-react";
+import { Lock, Pin, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/ui/chip";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -90,17 +90,17 @@ export default function DashboardsPage() {
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Dashboards" }]} />
       <div className="flex items-start justify-between mb-6">
         <div>
-          <h1 className="text-xl font-semibold mb-1">Pages</h1>
+          <h1 className="text-xl font-semibold mb-1">Dashboards</h1>
           <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            Saved results and dashboards. A page can hold one block or a grid of them, each pulling from a different
-            database — or several at once.
+            A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or
+            several at once.
           </p>
         </div>
         {/* The async Button owns the spinner and the failure toast — before,
             a failed create threw into nothing and the page just sat there. */}
         <Button onClick={() => create.mutateAsync()}>
           <Plus className="size-3.5" />
-          New page
+          New dashboard
         </Button>
       </div>
 
@@ -108,7 +108,7 @@ export default function DashboardsPage() {
         <InputGroupAddon align="inline-start">
           <Search className="size-3.5" />
         </InputGroupAddon>
-        <InputGroupInput placeholder="Search pages…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </InputGroup>
 
       {(allTags?.length ?? 0) > 0 && (
@@ -143,7 +143,7 @@ export default function DashboardsPage() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((d) => (
             // The action buttons must not be descendants of the Link: some
             // navigation tooling (this app's top-loading-bar included) detects
@@ -161,11 +161,33 @@ export default function DashboardsPage() {
             >
               <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
               <div className="min-w-0">
-                <div className="font-semibold text-[14px] truncate">{d.name}</div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-semibold text-[14px] truncate">{d.name}</span>
+                  {/* Private is the exception, so only it gets a marker —
+                      badging the shared majority would be noise. */}
+                  {!d.shared && (
+                    <Lock
+                      className="size-3 shrink-0"
+                      style={{ color: "var(--muted-foreground-faint)" }}
+                      aria-label="Private"
+                    />
+                  )}
+                </div>
                 <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-                  {d.panels.length} panel{d.panels.length === 1 ? "" : "s"}
+                  {/* A one-panel dashboard is a saved result, not a grid —
+                      "1 panel" describes the storage, not the thing. */}
+                  {d.panels.length === 1 ? "Saved result" : `${d.panels.length} panels`}
                   {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                 </div>
+                {d.tags.length > 0 && (
+                  <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                    {d.tags.map((t) => (
+                      <span key={t} className="tag" style={{ fontSize: 10 }}>
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="relative z-10 flex items-center gap-1 shrink-0">
                 <Button
@@ -190,9 +212,30 @@ export default function DashboardsPage() {
           ))}
         </div>
       )}
-      {!isLoading && data?.length === 0 && (
+      {/* Tests `visible`, not `data`: a tag filter that excludes everything
+          left the grid blank with no explanation, because the old check only
+          looked at what the server returned. The two cases also read
+          differently — "you have none" is a prompt to create one, "none
+          match" is a prompt to widen the filter. */}
+      {!isLoading && visible.length === 0 && (
         <div className="panel px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          No dashboards yet. Create one here, or hit “Visualize” on any query result.
+          {search.trim() || tagFilter.length > 0 ? (
+            <>
+              No dashboards match this search.{" "}
+              <button
+                type="button"
+                className="underline underline-offset-2"
+                onClick={() => {
+                  setSearch("");
+                  setTagFilter([]);
+                }}
+              >
+                Clear filters
+              </button>
+            </>
+          ) : (
+            "No dashboards yet. Create one here, or save any result from Explore."
+          )}
         </div>
       )}
 

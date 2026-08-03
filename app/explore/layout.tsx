@@ -15,7 +15,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useAiEnabled } from "@/components/use-ai-enabled";
-import { SavedPagesPanel } from "@/app/explore/ai/ai-tab";
+import { SavedDashboardsPanel } from "@/app/explore/ai/ai-tab";
 import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "@/app/explore/explore-context";
 
 function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect: (entry: HistoryEntry) => void }) {
@@ -117,13 +117,13 @@ function ExploreChrome({ children }: { children: ReactNode }) {
           >
             <TabsList className="mb-2 self-start">
               <TabsTrigger value="history">History</TabsTrigger>
-              <TabsTrigger value="saved">Saved pages</TabsTrigger>
+              <TabsTrigger value="saved">Saved dashboards</TabsTrigger>
             </TabsList>
             <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
               <HistoryList history={history} onSelect={restoreEntry} />
             </TabsContent>
             <TabsContent value="saved" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
-              <SavedPagesPanel />
+              <SavedDashboardsPanel />
             </TabsContent>
           </Tabs>
         </SheetContent>

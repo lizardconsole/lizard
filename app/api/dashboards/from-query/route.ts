@@ -3,15 +3,14 @@ import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireEditor, requireAllReadable } from "@/lib/auth/session";
-import { DEFAULT_PAGE_BLOCK_HEIGHT, DEFAULT_PAGE_BLOCK_WIDTH } from "@/config";
+import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
 
-// Saving from Explore creates a *page*, not a saved query: one dashboard with
-// one block. That's what makes a saved result open as something you read
-// rather than a query you re-run — it inherits layout, variables, refresh,
-// result caching, sharing, and pinning from dashboards, none of which a
-// SavedQuery row ever had.
+// Saving from Explore creates a one-panel dashboard, not a saved query. That
+// is what makes a saved result open as something you read rather than a query
+// you re-run — it inherits layout, variables, refresh, result caching,
+// sharing, and pinning from dashboards, none of which a SavedQuery ever had.
 //
-// The block is created wide and tall on purpose: a page that exists to show
+// The panel is created wide and tall on purpose: a dashboard that exists to show
 // one result should fill the grid, not sit in a quarter of it.
 const bodySchema = z.object({
   name: z.string().min(1),
@@ -37,8 +36,8 @@ export async function POST(req: Request) {
     addPanel(dashboard.id, body.spec, {
       x: 0,
       y: 0,
-      w: DEFAULT_PAGE_BLOCK_WIDTH,
-      h: DEFAULT_PAGE_BLOCK_HEIGHT,
+      w: SAVED_RESULT_PANEL_WIDTH,
+      h: SAVED_RESULT_PANEL_HEIGHT,
     });
     return ok({ id: dashboard.id }, { status: 201 });
   } catch (e) {

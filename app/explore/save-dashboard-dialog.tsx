@@ -1,10 +1,10 @@
 "use client";
 
-// "Save as page" for both Explore tabs. Collects a name, freeform tags, and
-// shared-vs-private, then creates a one-block page and navigates to it.
+// "Save as dashboard" for both Explore tabs. Collects a name, freeform tags, and
+// shared-vs-private, then creates a one-panel dashboard and navigates to it.
 //
 // This replaces the old Save-query dialog, which stored a SavedQuery that
-// could only ever be replayed. A page renders its result the way the user was
+// could only ever be replayed. A dashboard renders its result the way the user was
 // already looking at it, and can then be laid out, re-typed, and added to —
 // see app/api/dashboards/from-query.
 import { useState } from "react";
@@ -17,9 +17,9 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 
-// Every tag already in use across pages this user can see — a page's tags
+// Every tag already in use across dashboards this user can see — a dashboard's tags
 // have no backing table to draw distinct values from, unlike a row's tag
-// column, so they come from the pages themselves.
+// column, so they come from the dashboards themselves.
 function usePageTags(): string[] {
   const { data } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
@@ -28,16 +28,16 @@ function usePageTags(): string[] {
   return data ?? [];
 }
 
-export interface SavePageDialogProps {
+export interface SaveDashboardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultName?: string;
-  // The block this page will contain — built by the caller from whatever it's
-  // currently showing, so the page opens looking the same.
+  // The panel this dashboard will contain — built by the caller from whatever it's
+  // currently showing, so the dashboard opens looking the same.
   spec: BlockSpec | null;
 }
 
-export function SavePageDialog({ open, onOpenChange, defaultName = "", spec }: SavePageDialogProps) {
+export function SaveDashboardDialog({ open, onOpenChange, defaultName = "", spec }: SaveDashboardDialogProps) {
   const router = useRouter();
   const [name, setName] = useState(defaultName);
   const [tags, setTags] = useState<string[]>([]);
@@ -68,9 +68,9 @@ export function SavePageDialog({ open, onOpenChange, defaultName = "", spec }: S
         body: JSON.stringify({ name: name.trim(), spec: { ...spec, title: name.trim() }, shared, tags }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Couldn't save page");
+      if (!res.ok) throw new Error(body.error ?? "Couldn't save dashboard");
       onOpenChange(false);
-      // Straight to the page it just made — the point of saving is to land on
+      // Straight to the dashboard it just made — the point of saving is to land on
       // something readable, not to get a toast and stay where you were.
       router.push(`/dashboards/${body.id}`);
     } catch (e) {
@@ -84,7 +84,7 @@ export function SavePageDialog({ open, onOpenChange, defaultName = "", spec }: S
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Save as page</DialogTitle>
+          <DialogTitle>Save as dashboard</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <div>
@@ -121,7 +121,7 @@ export function SavePageDialog({ open, onOpenChange, defaultName = "", spec }: S
             Cancel
           </Button>
           <Button disabled={!name.trim() || !spec || saving} onClick={save}>
-            {saving ? "Saving…" : "Save page"}
+            {saving ? "Saving…" : "Save dashboard"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -847,23 +847,27 @@ export default function DashboardPage() {
 
   // Keeps the URL's ~-params in sync with the live variable values — no full
   // navigation, just the query string (scroll/panel state stays put).
-  const updateVar = (name: string, patch: Partial<DashboardVariable>) =>
-    setVarValues((vs) => {
-      const next = vs.map((v) => (v.name === name ? ({ ...v, ...patch } as DashboardVariable) : v));
-      const params = withVariablesInSearchParams(new URLSearchParams(searchParams), next);
-      router.replace(`?${params.toString()}`, { scroll: false });
-      return next;
-    });
+  //
+  // The next value is computed *outside* the state updater, and the navigation
+  // happens beside setState rather than inside it. A setState updater has to
+  // be pure: React may invoke it during render (and does, twice, under Strict
+  // Mode), so a router.replace in there is a "cannot update Router while
+  // rendering DashboardPage" warning and a navigation fired at an arbitrary
+  // moment. Both of these run from event handlers, so reading current state
+  // directly is safe — there's no queued-update race to defend against.
+  const updateVar = (name: string, patch: Partial<DashboardVariable>) => {
+    const next = varValues.map((v) => (v.name === name ? ({ ...v, ...patch } as DashboardVariable) : v));
+    setVarValues(next);
+    router.replace(`?${withVariablesInSearchParams(new URLSearchParams(searchParams), next)}`, { scroll: false });
+  };
 
   // The time range gets its own plain ?from=&to= — not tied to the ~<name>
   // variable scheme, since it isn't a variable.
-  const updateDatetime = (patch: Partial<DashboardVariable>) =>
-    setDatetime((d) => {
-      const next = { ...d, ...patch } as typeof datetime;
-      const params = withDatetimeInSearchParams(new URLSearchParams(searchParams), next);
-      router.replace(`?${params.toString()}`, { scroll: false });
-      return next;
-    });
+  const updateDatetime = (patch: Partial<DashboardVariable>) => {
+    const next = { ...datetime, ...patch } as typeof datetime;
+    setDatetime(next);
+    router.replace(`?${withDatetimeInSearchParams(new URLSearchParams(searchParams), next)}`, { scroll: false });
+  };
 
   // Bar/pie click on a category whose field matches a variable's name — a
   // no-op if no such variable exists (see ChartRenderer's CROSS_FILTER_TYPES
@@ -1033,7 +1037,7 @@ export default function DashboardPage() {
             pinned to every toolbar would be a dead control on the majority.
             Also shown while editing, so a range can be set before any SQL
             references it. */}
-        {(dash.showDatetime || usesDatetimeToken) && (
+        {(dash.options.showDatetime || usesDatetimeToken) && (
           <VariableValueControl variable={datetime} onChange={updateDatetime} />
         )}
         <AutoRefreshSelect
@@ -1042,6 +1046,7 @@ export default function DashboardPage() {
         />
         <ButtonGroup>
           <Button
+            size="sm"
             variant="secondary"
             aria-label={dash.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
             title={dash.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
@@ -1063,9 +1068,10 @@ export default function DashboardPage() {
               settings page (Grafana's model) rather than as inline controls
               here — this page is purely for viewing/arranging panels. */}
           <Button
+            size="sm"
             variant="secondary"
-            aria-label="Page settings"
-            title="Page settings"
+            aria-label="Dashboard settings"
+            title="Dashboard settings"
             nativeButton={false}
             render={<Link href={`/dashboards/${id}/settings`} />}
           >
@@ -1073,7 +1079,7 @@ export default function DashboardPage() {
           </Button>
           {editMode && (
             <>
-              <Button variant="secondary" onClick={() => setAdding(true)}>
+              <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                 <Plus className="size-3.5" /> Add panel
               </Button>
               {/* Duplicating is an editing action, so it lives with the other
@@ -1081,14 +1087,15 @@ export default function DashboardPage() {
                   One click — the copy opens in edit mode, where renaming it is
                   the next thing you'd do anyway. */}
               <Button
+                size="sm"
                 variant="secondary"
-                aria-label="Duplicate this page"
-                title="Duplicate this page"
+                aria-label="Duplicate this dashboard"
+                title="Duplicate this dashboard"
                 onClick={async () => {
                   const res = await fetch(`/api/dashboards/${id}/duplicate`, { method: "POST" });
                   const body = await res.json();
                   if (!res.ok) {
-                    toast(body.error ?? "Couldn't copy this page");
+                    toast(body.error ?? "Couldn't copy this dashboard");
                     return;
                   }
                   useDashboards.invalidate(qc);
@@ -1099,7 +1106,7 @@ export default function DashboardPage() {
               </Button>
             </>
           )}
-          <Button variant={editMode ? "default" : "secondary"} onClick={() => setEditMode(!editMode)}>
+          <Button size="sm" variant={editMode ? "default" : "secondary"} onClick={() => setEditMode(!editMode)}>
             {editMode ? "Done" : <Edit />}
           </Button>
         </ButtonGroup>

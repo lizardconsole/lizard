@@ -16,7 +16,7 @@ import { migration as m0015 } from "./0015_audit_filter_indexes";
 import { migration as m0016 } from "./0016_connection_tags";
 import { migration as m0017 } from "./0017_connection_read_only";
 import { migration as m0018 } from "./0018_dashboard_ownership";
-import { migration as m0019 } from "./0019_dashboard_show_datetime";
+import { migration as m0019 } from "./0019_dashboard_options";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";

@@ -199,6 +199,27 @@ export type DashboardVariable =
   // when true — same fields, same ${name.from}/${name.to} tokens either way.
   | { name: string; label: string; type: "daterange"; from: string; to: string; includeTime: boolean };
 
+/**
+ * Dashboard-level toggles, stored as one JSON column rather than a column
+ * each — see migration 0019. Anything that needs to be *filtered on* belongs
+ * in a real column instead (owner_id, shared, tags all are).
+ *
+ * Every field is optional, and absent means the default. That's what keeps
+ * adding one from being a migration: an older row simply has no key for it.
+ */
+export interface DashboardOptions {
+  /**
+   * Whether this dashboard offers the built-in date-range picker.
+   *
+   * Off by default, and that's the point: dashboards are generic now — most
+   * are one saved result with no time dimension — so a range control pinned
+   * to every toolbar would do nothing on the majority of them. Turned on in
+   * Settings › Variables. A dashboard whose SQL references ${datetime} shows
+   * the control regardless, so the token is never left without a way to set it.
+   */
+  showDatetime?: boolean;
+}
+
 export interface Dashboard {
   id: string;
   name: string;
@@ -207,14 +228,7 @@ export interface Dashboard {
   panels: Panel[];
   variables: DashboardVariable[];
   ownerId: string;
-  // Whether this page offers the built-in date-range picker.
-  //
-  // Off by default, and that's the point: pages are generic now — most are one
-  // saved result with no time dimension — so a range control pinned to every
-  // toolbar would do nothing on the majority of them. Turned on explicitly in
-  // Settings › Variables. A page whose SQL references ${datetime} shows the
-  // control regardless, so the token can never be left without a way to set it.
-  showDatetime: boolean;
+  options: DashboardOptions;
   // Visible to everyone when true (default); otherwise only its owner (or an
   // admin) can see/run/delete it. Mirrors SavedView's owner+shared model —
   // dashboards absorb saved queries, so they inherit the sharing rules saved

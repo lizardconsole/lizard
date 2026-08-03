@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, listDashboards, listPinnedDashboardIds } from "@/lib/metadata/store";
 import { requireUser, requireEditor, filterReadablePanels } from "@/lib/auth/session";
-import { DEFAULT_PAGE_LIST_LIMIT, MAX_PAGE_LIST_LIMIT } from "@/config";
+import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
 
 /**
  * A bounded page of dashboards the caller can see.
@@ -20,8 +20,8 @@ export async function GET(req: Request) {
     const q = url.searchParams.get("q") ?? undefined;
     const pinnedOnly = url.searchParams.get("pinned") === "1";
     const limit = Math.min(
-      MAX_PAGE_LIST_LIMIT,
-      Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_PAGE_LIST_LIMIT),
+      MAX_DASHBOARD_LIST_LIMIT,
+      Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_DASHBOARD_LIST_LIMIT),
     );
 
     const pinned = listPinnedDashboardIds(user.id);

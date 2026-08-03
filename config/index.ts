@@ -4,7 +4,7 @@
 // Mirrors the lib/types barrel pattern.
 export * from "./database";
 export * from "./ai";
-export * from "./pages";
+export * from "./dashboards";
 export * from "./audit";
 export * from "./security";
 export * from "./env";

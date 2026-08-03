@@ -68,7 +68,9 @@ export async function PATCH(req: Request, { params }: Params) {
           .optional(),
         shared: z.boolean().optional(),
         tags: z.array(z.string()).optional(),
-        showDatetime: z.boolean().optional(),
+        // Merged into the stored options by updateDashboard, so a caller can
+        // send just the toggle it's changing.
+        options: z.object({ showDatetime: z.boolean().optional() }).optional(),
       })
       .parse(await req.json());
     updateDashboard(id, body);

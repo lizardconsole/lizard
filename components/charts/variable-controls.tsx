@@ -17,6 +17,8 @@ import {
   ComboboxEmpty,
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
+import { TimeInput } from "@/components/ui/time-input";
+import { joinDateAndTime, splitDateAndTime } from "@/lib/day-bounds";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -98,12 +100,6 @@ export function optionsFromResult(
   return [...byValue].map(([value, label]) => ({ label, value }));
 }
 
-// "yyyy-MM-dd" or "yyyy-MM-dd HH:mm" → [datePart, timePart ("" if none)].
-function splitDateTime(s: string): [string, string] {
-  const [date, time] = s.split(" ");
-  return [date ?? "", time ?? ""];
-}
-
 // Quick-pick shortcuts — day-granularity ranges when the variable is
 // date-only, minute/hour-granularity "last N" ranges when it includes time
 // (Grafana's quick-range convention). Each is a single deliberate choice, so
@@ -114,6 +110,12 @@ interface DatePreset {
   label: string;
   from: (now: Date) => Date;
   to?: (now: Date) => Date;
+  /**
+   * Whether this range is finer than a day, and so needs a time to mean
+   * anything. "Last 6 hours" does; "Last 7 days" doesn't, and emitting a time
+   * for it would pin the range to whatever o'clock the button was pressed.
+   */
+  subDay?: boolean;
 }
 
 // Shared month/year tier appended to both DATE_PRESETS and TIME_PRESETS, so
@@ -134,13 +136,13 @@ const DATE_PRESETS: DatePreset[] = [
   ...YEAR_TIER,
 ];
 const TIME_PRESETS: DatePreset[] = [
-  { label: "Last 15 minutes", from: (now) => subMinutes(now, 15) },
-  { label: "Last 30 minutes", from: (now) => subMinutes(now, 30) },
-  { label: "Last 1 hour", from: (now) => subMinutes(now, 60) },
-  { label: "Last 3 hours", from: (now) => subMinutes(now, 180) },
-  { label: "Last 6 hours", from: (now) => subMinutes(now, 360) },
-  { label: "Last 12 hours", from: (now) => subMinutes(now, 720) },
-  { label: "Last 24 hours", from: (now) => subMinutes(now, 1440) },
+  { label: "Last 15 minutes", from: (now) => subMinutes(now, 15), subDay: true },
+  { label: "Last 30 minutes", from: (now) => subMinutes(now, 30), subDay: true },
+  { label: "Last 1 hour", from: (now) => subMinutes(now, 60), subDay: true },
+  { label: "Last 3 hours", from: (now) => subMinutes(now, 180), subDay: true },
+  { label: "Last 6 hours", from: (now) => subMinutes(now, 360), subDay: true },
+  { label: "Last 12 hours", from: (now) => subMinutes(now, 720), subDay: true },
+  { label: "Last 24 hours", from: (now) => subMinutes(now, 1440), subDay: true },
   { label: "Last 7 days", from: (now) => subDays(now, 6) },
   { label: "Last 30 days", from: (now) => subDays(now, 29) },
   ...YEAR_TIER,
@@ -191,8 +193,8 @@ export function DateRangeField({
 
   const openChange = (next: boolean) => {
     if (next) {
-      const [fromDate, fromTime] = splitDateTime(from);
-      const [toDate, toTime] = splitDateTime(to);
+      const [fromDate, fromTime] = splitDateAndTime(from);
+      const [toDate, toTime] = splitDateAndTime(to);
       setDraftFromDate(fromDate);
       setDraftFromTime(fromTime);
       setDraftToDate(toDate);
@@ -201,10 +203,16 @@ export function DateRangeField({
     setOpen(next);
   };
 
+  // A blank time stays blank rather than being filled in with 00:00/23:59.
+  // The absence of a time is the signal that the bound means a whole day — it
+  // keeps the trigger label and the URL free of a time nobody chose, and
+  // substituteVariables expands it to the right edge of the day when the value
+  // actually reaches SQL (see lib/dashboard-variables.ts).
   const apply = () => {
-    const fromStr = draftFromDate ? (includeTime ? `${draftFromDate} ${draftFromTime || "00:00"}` : draftFromDate) : "";
-    const toStr = draftToDate ? (includeTime ? `${draftToDate} ${draftToTime || "23:59"}` : draftToDate) : "";
-    onChange({ from: fromStr, to: toStr });
+    onChange({
+      from: draftFromDate ? joinDateAndTime(draftFromDate, draftFromTime) : "",
+      to: draftToDate ? joinDateAndTime(draftToDate, draftToTime) : "",
+    });
     setOpen(false);
   };
 
@@ -212,13 +220,17 @@ export function DateRangeField({
   // clicks, it commits immediately and closes rather than waiting for Apply.
   // Most presets run to "now"; a fixed-range preset (e.g. "Last year") pins
   // its own `to` instead.
+  // Day-granular presets ("Last 7 days", "This year") emit bare dates — they
+  // mean whole days, and stamping the current clock time onto them would both
+  // clutter the label and quietly exclude part of the first and last day.
+  // Sub-day presets ("Last 6 hours") carry the time, because that's the whole
+  // point of them.
   const applyPreset = (preset: DatePreset) => {
     const now = new Date();
     const presetFrom = preset.from(now);
     const presetTo = preset.to ? preset.to(now) : now;
-    const fromStr = includeTime ? format(presetFrom, "yyyy-MM-dd HH:mm") : format(presetFrom, "yyyy-MM-dd");
-    const toStr = includeTime ? format(presetTo, "yyyy-MM-dd HH:mm") : format(presetTo, "yyyy-MM-dd");
-    onChange({ from: fromStr, to: toStr });
+    const fmt = preset.subDay ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd";
+    onChange({ from: format(presetFrom, fmt), to: format(presetTo, fmt) });
     setOpen(false);
   };
 
@@ -253,12 +265,11 @@ export function DateRangeField({
                   onChange={(e) => setDraftFromDate(e.target.value)}
                 />
                 {includeTime && (
-                  <Input
-                    type="time"
-                    className="w-32 shrink-0"
+                  <TimeInput
                     value={draftFromTime}
                     disabled={!draftFromDate}
-                    onChange={(e) => setDraftFromTime(e.target.value)}
+                    emptyHint="start of day"
+                    onChange={setDraftFromTime}
                   />
                 )}
               </div>
@@ -273,12 +284,11 @@ export function DateRangeField({
                   onChange={(e) => setDraftToDate(e.target.value)}
                 />
                 {includeTime && (
-                  <Input
-                    type="time"
-                    className="w-32 shrink-0"
+                  <TimeInput
                     value={draftToTime}
                     disabled={!draftToDate}
-                    onChange={(e) => setDraftToTime(e.target.value)}
+                    emptyHint="end of day"
+                    onChange={setDraftToTime}
                   />
                 )}
               </div>

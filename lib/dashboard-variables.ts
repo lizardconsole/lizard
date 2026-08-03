@@ -1,5 +1,6 @@
 import { format, subDays } from "date-fns";
 import type { DashboardVariable } from "@/lib/types";
+import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
 
 // A date range is a single dashboard-wide concept (Grafana's built-in time
 // picker) — unlike text/select, it's not a user-managed variable at all.
@@ -12,9 +13,15 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 // Never actually "unset" — a panel referencing ${datetime.from}/${datetime.to}
 // would otherwise substitute empty strings into its SQL and fail immediately
 // on first load, before anyone has touched the picker. Defaulting to a real
-// range (last 7 days, matching the picker's own "yyyy-MM-dd HH:mm" format —
-// see variable-controls.tsx's preset buttons) mirrors Grafana, which always
-// has some time range selected and never lets you clear it to nothing.
+// range (last 7 days) mirrors Grafana, which always has some time range
+// selected and never lets you clear it to nothing.
+//
+// Time is part of the range, but never a field anyone has to fill: the picker
+// shows an hour/minute input beside each date and treats a blank one as the
+// day's edge (00:00 opening, 23:59 closing — see DateRangeField's apply()).
+// So a whole-day range costs two clicks, and an hour-precise one is available
+// without a mode switch. Format is "yyyy-MM-dd HH:mm" throughout, matching
+// the picker's preset buttons in variable-controls.tsx.
 export function defaultDatetimeVariable(): Extract<DashboardVariable, { type: "daterange" }> {
   const now = new Date();
   return {
@@ -72,9 +79,28 @@ export function substituteVariables(sql: string, variables: DashboardVariable[])
   return sql.replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
     const v = variables.find((x) => x.name === name);
     if (!v) return match;
-    if (v.type === "daterange") return part === "to" ? v.to : v.from;
+    if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
     return v.value;
   });
+}
+
+// A range bound with no time means a whole day, and the picker stores it that
+// way — bare, so the trigger label and the URL stay free of a time nobody
+// chose. SQL is where that has to become concrete: a panel writing
+// `created_at BETWEEN '${datetime.from}' AND '${datetime.to}'` would otherwise
+// compare against midnight on both ends and silently drop everything after
+// 00:00:00 on the closing day.
+//
+// So what reaches SQL always carries a time: the day's first instant for the
+// lower bound, its last for the upper. Closed rather than half-open because
+// the panel owns the comparison operator — it's usually BETWEEN, and there's
+// no way from here to rewrite it into `< next day`.
+function rangeLowerBound(value: string): string {
+  return isDateOnly(value) ? dayStart(value) : value;
+}
+
+function rangeUpperBound(value: string): string {
+  return isDateOnly(value) ? dayEnd(value) : value;
 }
 
 // User-managed variables (text/select — never daterange, see above) live in

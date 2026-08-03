@@ -8,6 +8,7 @@ import { ReferencePickerModal } from "./reference-picker-modal";
 import { RefCombobox, RefMultiCombobox } from "./ref-combobox";
 import { TagInput } from "./tag-input";
 import { AutocompleteInput } from "./autocomplete-input";
+import { DateTimeFilterInput } from "./datetime-filter-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TypedInput } from "@/components/ui/typed-input";
@@ -144,7 +145,10 @@ function ConditionRow({
   const kind = kindOf(cm);
   const ops = OPS_BY_KIND[kind];
   const noValue = NO_VALUE_OPS.includes(cond.op);
-  const dateType = cm.col.udtName.startsWith("timestamp") ? "datetime-local" : "date";
+  // A timestamp column gets the split date + optional time inputs; a plain
+  // date column has no time to give, so it keeps the bare date input.
+  const isTimestamp = cm.col.udtName.startsWith("timestamp");
+  const dateType = "date";
   const [browsing, setBrowsing] = useState(false);
 
   const setCol = (name: string) => {
@@ -172,6 +176,28 @@ function ConditionRow({
               className="w-28"
               numeric={cm.col.numeric}
               value={numValue(cond.value2)}
+              onChange={(value) => onChange({ ...cond, value2: value })}
+            />
+          </div>
+        );
+      }
+      // A timestamp range takes a date per bound and a time only if you want
+      // one: an empty start time means from the start of that day, an empty
+      // end time means through the end of it. See DateTimeFilterInput.
+      if (isTimestamp) {
+        return (
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <DateTimeFilterInput
+              value={strValue(cond.value)}
+              emptyTimeHint="start of day"
+              onChange={(value) => onChange({ ...cond, value })}
+            />
+            <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+              and
+            </span>
+            <DateTimeFilterInput
+              value={strValue(cond.value2)}
+              emptyTimeHint="end of day"
               onChange={(value) => onChange({ ...cond, value2: value })}
             />
           </div>
@@ -324,18 +350,17 @@ function ConditionRow({
               onClose={() => setBrowsing(false)}
             />
           )}
+          {/* Always clearable, regardless of the column's nullability —
+              emptying a filter drops the condition's value, it doesn't write
+              NULL. The combobox's own X is the only one; this used to render a
+              second Clear button beside it. */}
           <RefCombobox
             target={cm.ref!}
             value={strValue(cond.value)}
-            nullable={cm.col.nullable}
+            clearable
             className="flex-1 min-w-35"
             onSelect={(id) => onChange({ ...cond, value: id })}
           />
-          {cond.value && (
-            <Button variant="ghost" title="Clear" onClick={() => onChange({ ...cond, value: "" })}>
-              <X />
-            </Button>
-          )}
           <Button
             variant="secondary"
             size="sm"
@@ -386,6 +411,20 @@ function ConditionRow({
       );
     }
 
+    // A single-bound timestamp filter reads the same way: leaving the time
+    // empty means the whole day, so "= the 2nd" matches everything that day
+    // rather than only rows stored at midnight.
+    if (isTimestamp) {
+      return (
+        <DateTimeFilterInput
+          className="flex-1"
+          value={strValue(cond.value)}
+          emptyTimeHint="whole day"
+          onChange={(value) => onChange({ ...cond, value })}
+        />
+      );
+    }
+
     // text / date single value
     return (
       <TypedInput
@@ -399,12 +438,14 @@ function ConditionRow({
   };
 
   return (
-    <div className="flex items-start gap-1.5 flex-wrap">
+    // items-center, not items-start: the remove button is shorter than the
+    // inputs, so top-aligning it left it floating above their baseline.
+    <div className="flex w-full items-center gap-1.5 flex-wrap">
       <ColumnsSelect
         items={columns.map((c) => c.col)}
         value={cm.col}
         onChange={(col) => col && setCol(col.name)}
-        className="w-40"
+        className="w-40 shrink-0"
       />
       <DataSelect
         items={ops}
@@ -421,9 +462,12 @@ function ConditionRow({
         }
         getValue={(o) => o}
         getLabel={(o) => opLabel(kind, o)}
-        className="w-36"
+        className="w-36 shrink-0"
       />
-      {valueEditor()}
+      {/* Takes the remaining width rather than leaving the row half empty.
+          Still present for value-less ops (is null, is empty) so the remove
+          button lands in the same place on every row. */}
+      <div className="flex min-w-0 flex-1 items-center gap-1">{valueEditor()}</div>
       <Button
         variant="destructive"
         size="sm"

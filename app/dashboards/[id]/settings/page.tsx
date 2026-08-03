@@ -9,7 +9,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, Pencil, Plus, TriangleAlert, Upload, X } from "lucide-react";
-import type { Dashboard, DashboardVariable } from "@/lib/types";
+import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -28,6 +28,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import { TagsInput } from "@/components/ui/tags-input";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -48,9 +49,10 @@ interface DashboardPatch {
   name?: string;
   refreshSeconds?: number | null;
   variables?: DashboardVariable[];
-  showDatetime?: boolean;
   shared?: boolean;
   tags?: string[];
+  // Merged server-side, so sending one toggle doesn't clear the others.
+  options?: Partial<DashboardOptions>;
 }
 
 interface VariableRowProps {
@@ -153,6 +155,12 @@ export default function DashboardSettingsPage() {
   const [pendingImport, setPendingImport] = useState<DashboardExport | null>(null);
   const [importing, setImporting] = useState(false);
 
+  // Shared with the library's filter facets and the save dialog's suggestions.
+  const { data: allTags } = useQuery<string[]>({
+    queryKey: ["dashboard-tags"],
+    queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+  });
+
   const { data: dash } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
     queryFn: async () => {
@@ -184,6 +192,8 @@ export default function DashboardSettingsPage() {
       throw new Error(message);
     }
     qc.invalidateQueries({ queryKey: ["dashboard", id] });
+    // Tag edits change the vocabulary the library and save dialog offer.
+    qc.invalidateQueries({ queryKey: ["dashboard-tags"] });
     useDashboards.invalidate(qc);
   };
 
@@ -321,6 +331,33 @@ export default function DashboardSettingsPage() {
                 />
               </Field>
               <Field>
+                <FieldLabel>Tags</FieldLabel>
+                {/* Tags were storable from the moment a dashboard could be
+                    saved from Explore, but there was nowhere to change them
+                    afterwards — so a dashboard's tags were fixed at creation
+                    and the library's tag filter had almost nothing to filter
+                    on. Suggestions come from the tag index, not from the
+                    dashboards currently listed, so the vocabulary doesn't
+                    shrink to whatever happens to be on screen. */}
+                <div className="max-w-sm">
+                  <TagsInput
+                    value={dash.tags}
+                    onChange={(tags) => patch({ tags }).catch(() => {})}
+                    suggestions={allTags ?? []}
+                    placeholder="e.g. billing, on-call…"
+                  />
+                </div>
+              </Field>
+              <Field>
+                <FieldLabel>Shared with everyone</FieldLabel>
+                <label className="flex items-center gap-2 text-[13px] cursor-pointer">
+                  <Switch checked={dash.shared} onCheckedChange={(shared) => patch({ shared }).catch(() => {})} />
+                  <span style={{ color: "var(--muted-foreground)" }}>
+                    Off keeps it private — only you (or an admin) can see or open it.
+                  </span>
+                </label>
+              </Field>
+              <Field>
                 <FieldLabel>Auto-refresh</FieldLabel>
                 <div className="w-fit">
                   <AutoRefreshSelect
@@ -363,16 +400,21 @@ export default function DashboardSettingsPage() {
               than being hidden as an implicit always-on control. Off by
               default: a page is generic now, and most hold one saved result
               with no time dimension at all. */}
-          <Card className="p-3 flex-row items-center gap-3">
-            <div className="min-w-0">
-              <div className="text-[13px] font-medium">Date range</div>
-              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                Adds a range picker to this page. Reference it in a panel&apos;s SQL as{" "}
-                <span className="code">{"${datetime.from}"}</span> / <span className="code">{"${datetime.to}"}</span>.
-              </p>
+          <Card className="p-3 space-y-2.5">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium">Date range</div>
+                <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                  Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as{" "}
+                  <span className="code">{"${datetime.from}"}</span> / <span className="code">{"${datetime.to}"}</span>.
+                </p>
+              </div>
+              <span className="flex-1" />
+              <Switch
+                checked={dash.options.showDatetime ?? false}
+                onCheckedChange={(showDatetime) => patch({ options: { showDatetime } }).catch(() => {})}
+              />
             </div>
-            <span className="flex-1" />
-            <Switch checked={dash?.showDatetime ?? false} onCheckedChange={(showDatetime) => patch({ showDatetime })} />
           </Card>
 
           {variables.length === 0 && (

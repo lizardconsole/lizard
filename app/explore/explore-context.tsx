@@ -116,15 +116,18 @@ export function ExploreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // The persist happens beside setState, not inside the updater. A state
+  // updater has to be pure — React may run it during render, and twice under
+  // Strict Mode — so a localStorage write in there fires at arbitrary moments
+  // and more than once per change. Called from a submit handler, so reading
+  // `history` directly is safe.
   const recordHistory = (entry: SearchHistoryEntry | SqlHistoryEntry) => {
-    setHistory((prev) => {
-      const next = [
-        { ...entry, ranAt: Date.now() } as HistoryEntry,
-        ...prev.filter((e) => !(e.type === entry.type && e.text === entry.text)),
-      ].slice(0, HISTORY_LIMIT);
-      saveHistory(next);
-      return next;
-    });
+    const next = [
+      { ...entry, ranAt: Date.now() } as HistoryEntry,
+      ...history.filter((e) => !(e.type === entry.type && e.text === entry.text)),
+    ].slice(0, HISTORY_LIMIT);
+    setHistory(next);
+    saveHistory(next);
   };
 
   const [pendingRestoreSearch, setPendingRestoreSearch] = useState<Pending<SearchHistoryEntry> | null>(null);
