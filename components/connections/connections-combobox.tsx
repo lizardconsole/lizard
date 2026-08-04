@@ -143,13 +143,15 @@ export function ConnectionsCombobox({
         <ComboboxList>
           {(c: ConnectionOption) => (
             <ComboboxItem key={c.id} value={c}>
-              {c.name}
-              {showDetail && (
-                <span className="text-muted-foreground">
-                  {" "}
-                  ({c.engine}/{c.database})
-                </span>
-              )}
+              <span className="min-w-0 flex-1 truncate">
+                {c.name}
+                {showDetail && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    ({c.engine}/{c.database})
+                  </span>
+                )}
+              </span>
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -232,7 +234,7 @@ export function ConnectionScopeCombobox({
           <ComboboxList>
             {(name: string) => (
               <ComboboxItem key={name} value={name}>
-                {name}
+                <span className="min-w-0 flex-1 truncate">{name}</span>
               </ComboboxItem>
             )}
           </ComboboxList>
