@@ -54,7 +54,7 @@ function ExploreChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/ai") ? "ai" : "search";
+  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/search") ? "search" : pathname.startsWith("/explore/ai") ? "ai" : "";
 
   return (
     <div>
@@ -64,11 +64,11 @@ function ExploreChrome({ children }: { children: ReactNode }) {
       <Tabs value={activeTab}>
         <div className="flex items-center gap-3 mb-4">
           <TabsList>
-            <TabsTrigger value="search" nativeButton={false} render={<Link href="/explore" />}>
-              Search
-            </TabsTrigger>
             <TabsTrigger value="sql" nativeButton={false} render={<Link href="/explore/sql" />}>
               SQL query
+            </TabsTrigger>
+            <TabsTrigger value="search" nativeButton={false} render={<Link href="/explore/search" />}>
+              Search
             </TabsTrigger>
             {aiEnabled && (
               <TabsTrigger value="ai" nativeButton={false} render={<Link href="/explore/ai" />}>

@@ -303,7 +303,7 @@ export function Sidebar() {
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key.toLowerCase() === "e") {
         e.preventDefault();
-        router.push("/explore");
+        router.push("/explore/sql");
       } else if (e.key === ",") {
         e.preventDefault();
         router.push("/settings");
@@ -437,7 +437,7 @@ export function Sidebar() {
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={pathname.startsWith("/explore")} render={<Link href="/explore" />}>
+              <SidebarMenuButton isActive={pathname.startsWith("/explore")} render={<Link href="/explore/sql" />}>
                 <span className="w-4 text-center">
                   <Compass className="size-3.5 inline" />
                 </span>

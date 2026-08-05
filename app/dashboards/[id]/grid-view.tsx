@@ -33,7 +33,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import { substituteVariables, selectedValues, withSelection } from "@/lib/dashboard-variables";
+import { substituteVariables, selectedValues, withSelection, referencesVariable, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
 
 const SQL_TARGET_OPTIONS: { value: "single" | "federated"; label: string }[] = [
   { value: "single", label: "single" },
@@ -530,9 +530,10 @@ export function GridDashboardView({
   const [editMode, setEditMode] = useState(false);
 
   const usesDatetimeToken = useMemo(
-    () => sortedPanels.some((p) => p.spec.query.sql.includes("${datetime")),
+    () => sortedPanels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
     [sortedPanels],
   );
+  const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
   const { width, mounted, containerRef, measureWidth } = useContainerWidth({ measureBeforeMount: true });
 
@@ -647,8 +648,7 @@ export function GridDashboardView({
         onDuplicate={() => duplicatePanel(p)}
         onCopyTo={(targetId, targetName) => copyPanelTo(p, targetId, targetName)}
         onCrossFilter={onCrossFilter}
-        onTimeRangeSelect={onTimeRangeSelect}
-        layout="grid"
+        onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
       />
     </ErrorBoundary>
   );

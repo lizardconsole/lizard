@@ -137,7 +137,7 @@ export function ExploreProvider({ children }: { children: ReactNode }) {
     const nonce = Date.now();
     if (entry.type === "search") {
       setPendingRestoreSearch({ data: entry, nonce });
-      router.push("/explore");
+      router.push("/explore/search");
     } else {
       setPendingRestoreSql({ data: entry, nonce });
       router.push("/explore/sql");

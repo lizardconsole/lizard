@@ -22,7 +22,7 @@ export interface ResultViewProps {
   result: QueryResult;
   // Omitted means "fill the container": a grid panel has a pixel height derived
   // from its row span, a solo page has a CSS one already.
-  height?: number;
+  height?: number | string;
   onRowClick?: (row: Record<string, unknown>) => void;
 }
 

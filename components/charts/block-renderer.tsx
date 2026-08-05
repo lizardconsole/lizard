@@ -9,6 +9,7 @@
 // a pseudo-suggestion. Now the union says a table isn't a chart, and the
 // switch lives here once. Adding kanban/gallery is a new `case` plus a
 // component — the compiler points at this switch and nowhere else.
+import { memo } from "react";
 import type { BlockSpec, ChartLinkTarget, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
@@ -47,7 +48,7 @@ function useRowLink(linkTo: ChartLinkTarget | null) {
   };
 }
 
-export function BlockRenderer({ spec, result, height = "100%", onCrossFilter, onTimeRangeSelect, onReady }: BlockRendererProps) {
+export const BlockRenderer = memo(function BlockRenderer({ spec, result, height = "100%", onCrossFilter, onTimeRangeSelect, onReady }: BlockRendererProps) {
   // Omitted means "fill the container" — a grid panel knows its pixel height
   // from panel.h, a solo page doesn't and doesn't need to: its box already has
   // one in CSS. Only ECharts insists on a number.
@@ -68,27 +69,27 @@ export function BlockRenderer({ spec, result, height = "100%", onCrossFilter, on
       );
     }
     case "kanban":
-      return (
-        <KanbanResultView
-          result={result}
-          height={typeof height === "number" ? height : undefined}
-          groupBy={spec.view.groupBy}
-          titleField={spec.view.titleField}
-          keyField={spec.view.keyField}
-          onRowClick={onRowClick}
-        />
-      );
-    case "gallery":
-      return (
-        <GalleryResultView
-          result={result}
-          height={typeof height === "number" ? height : undefined}
-          titleField={spec.view.titleField}
-          imageField={spec.view.imageField}
-          fields={spec.view.fields}
-          onRowClick={onRowClick}
-        />
-      );
+       return (
+         <KanbanResultView
+           result={result}
+           height={height}
+           groupBy={spec.view.groupBy}
+           titleField={spec.view.titleField}
+           keyField={spec.view.keyField}
+           onRowClick={onRowClick}
+         />
+       );
+     case "gallery":
+       return (
+         <GalleryResultView
+           result={result}
+           height={height}
+           titleField={spec.view.titleField}
+           imageField={spec.view.imageField}
+           fields={spec.view.fields}
+           onRowClick={onRowClick}
+         />
+       );
     case "chart":
       return (
         <ChartRenderer
@@ -102,4 +103,4 @@ export function BlockRenderer({ spec, result, height = "100%", onCrossFilter, on
         />
       );
   }
-}
+});

@@ -145,6 +145,37 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     pushComparison();
   }
 
+  // Suggest Kanban if grouping categories are present
+  if (categorical.length >= 1) {
+    out.push({
+      view: {
+        kind: "kanban",
+        groupBy: categorical[0],
+        titleField: names.find((n) => n !== categorical[0]) ?? names[0],
+        keyField: names[0],
+      },
+      reason: "categorical field exists for grouping",
+    });
+  }
+
+  // Suggest Gallery if an image column name keyword is matched
+  const imageCol = names.find((n) => {
+    const nl = n.toLowerCase();
+    return nl.includes("image") || nl.includes("avatar") || nl.includes("url") || nl.includes("photo") || nl.includes("pic");
+  });
+  if (imageCol && categorical.length >= 1) {
+    const titleCol = categorical[0];
+    out.push({
+      view: {
+        kind: "gallery",
+        titleField: titleCol,
+        imageField: imageCol,
+        fields: names.filter((n) => n !== titleCol && n !== imageCol).slice(0, 3),
+      },
+      reason: "image column detected",
+    });
+  }
+
   // Always last, always present: any result can be shown as its own rows.
   out.push({ view: { kind: "table", columns: null }, reason: "fallback" });
   return out;

@@ -186,18 +186,18 @@ export function AiTab({ savedQueryId }: AiTabProps) {
 
   // Saving builds the block from what's on screen — the same view the result
   // is currently rendered with — so the page opens looking like this did.
-  const [savingTurn, setSavingTurn] = useState<Turn | null>(null);
+  const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);
   const savingSpec: BlockSpec | null =
-    savingTurn?.plan && savingTurn.result
+    savingTurn?.turn.plan && savingTurn.turn.result
       ? {
-          title: savingTurn.question,
+          title: savingTurn.turn.question,
           query: {
-            target: savingTurn.plan.target,
-            connections: savingTurn.plan.connections,
-            sql: savingTurn.plan.sql,
-            dialect: savingTurn.plan.dialect,
+            target: savingTurn.turn.plan.target,
+            connections: savingTurn.turn.plan.connections,
+            sql: savingTurn.turn.plan.sql,
+            dialect: savingTurn.turn.plan.dialect,
           },
-          view: suggestCharts(savingTurn.result)[0]?.view ?? { kind: "table", columns: null },
+          view: savingTurn.view,
           linkTo: null,
           cacheSeconds: null,
         }
@@ -282,11 +282,11 @@ export function AiTab({ savedQueryId }: AiTabProps) {
         </Card>
       )}
 
-      {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={setSavingTurn} onStop={stop} />}
+      {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={(t, view) => setSavingTurn({ turn: t, view })} onStop={stop} />}
       <SaveDashboardDialog
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}
-        defaultName={savingTurn?.question.slice(0, 60) ?? ""}
+        defaultName={savingTurn?.turn.question.slice(0, 60) ?? ""}
         spec={savingSpec}
       />
     </div>

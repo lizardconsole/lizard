@@ -40,7 +40,7 @@ function SoloPanelRenderer({
   refreshSeconds: number | null;
   variables: DashboardVariable[];
   onCrossFilter: (field: string, value: string) => void;
-  onTimeRangeSelect: (from: string, to: string) => void;
+  onTimeRangeSelect?: (from: string, to: string) => void;
 }) {
   const { spec } = panel;
   const { data, error, isLoading } = useQuery<QueryResult>({
@@ -112,6 +112,7 @@ export function SoloDashboardView({
   const usesDatetimeToken = (dash.panels ?? []).some((p) =>
     referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)
   );
+  const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
   return (
     <div className="h-[calc(100dvh-2rem)] flex flex-col min-h-0 overflow-hidden">
@@ -174,7 +175,7 @@ export function SoloDashboardView({
             refreshSeconds={dash.refreshSeconds}
             variables={variables}
             onCrossFilter={onCrossFilter}
-            onTimeRangeSelect={onTimeRangeSelect}
+            onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
           />
         </ErrorBoundary>
       </div>

@@ -58,7 +58,7 @@ type Reserved = (typeof RESERVED)[number];
 const PAGES: { label: string; href: string; icon: ReactNode; keywords: string[] }[] = [
   {
     label: "Explore",
-    href: "/explore",
+    href: "/explore/sql",
     icon: <Compass className="size-3.5" />,
     keywords: ["explore", "search", "sql", "query", "rows"],
   },

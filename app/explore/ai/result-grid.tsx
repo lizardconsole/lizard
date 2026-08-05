@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Maximize2 } from "lucide-react";
 import type { QueryResult } from "@/lib/types";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -16,7 +16,7 @@ interface ResultGridProps {
   maxHeight?: number | string;
   onRowClick?: (row: Record<string, unknown>) => void;
 }
-export function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick }: ResultGridProps) {
+export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick }: ResultGridProps) {
   const rows = result.rows.slice(0, maxRows);
   const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null);
   return (
@@ -92,7 +92,7 @@ export function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick }: Res
       <RowDetailDialog row={detailRow} onClose={() => setDetailRow(null)} />
     </div>
   );
-}
+});
 
 function RowDetailDialog({ row, onClose }: { row: Record<string, unknown> | null; onClose: () => void }) {
   const [raw, setRaw] = useState(false);
