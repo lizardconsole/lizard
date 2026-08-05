@@ -79,22 +79,7 @@ interface BlockPreview {
   result?: QueryResult;
   error?: string;
 }
-
-function PanelCard({
-  panel,
-  refreshSeconds,
-  variables,
-  editable,
-  solo,
-  dashboardName,
-  otherDashboards,
-  onDelete,
-  onEdit,
-  onDuplicate,
-  onCopyTo,
-  onCrossFilter,
-  onTimeRangeSelect,
-}: {
+interface PanelCardProps {
   panel: Panel;
   refreshSeconds: number | null;
   // Current values of the dashboard's variables — substituted into spec.sql
@@ -119,7 +104,23 @@ function PanelCard({
   onCopyTo: (dashboardId: string, dashboardName: string) => void;
   onCrossFilter: (field: string, value: string) => void;
   onTimeRangeSelect: (from: string, to: string) => void;
-}) {
+}
+
+function PanelCard({
+  panel,
+  refreshSeconds,
+  variables,
+  editable,
+  solo,
+  dashboardName,
+  otherDashboards,
+  onDelete,
+  onEdit,
+  onDuplicate,
+  onCopyTo,
+  onCrossFilter,
+  onTimeRangeSelect,
+}: PanelCardProps) {
   const qc = useQueryClient();
   const { spec } = panel;
   const chartRef = useRef<EchartsExportHandle | null>(null);
@@ -164,9 +165,6 @@ function PanelCard({
   return (
     <div className="panel p-3 flex flex-col min-w-0 h-full w-full overflow-hidden">
       <div className="flex items-center gap-1.5 mb-2">
-        {/* GridLayout's dragConfig.handle targets this class — whole-card drag
-            would fight ECharts' pointer handling and the scrollable grid. No
-            handle on a solo page: there is no grid to move within. */}
         {editable && !solo && (
           <span
             className="drag-handle shrink-0 cursor-grab active:cursor-grabbing"
@@ -188,8 +186,6 @@ function PanelCard({
           </span>
         ))}
         <span className="flex-1" />
-        {/* Export stays available in view mode too — it's a read action, not
-            an edit one. */}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button variant="secondary" size="sm" aria-label="Export panel" title="Export" />}
@@ -246,9 +242,6 @@ function PanelCard({
             {(error as Error).message}
           </p>
         )}
-        {/* Real pixel height of an h-row grid item is h*rowHeight + (h-1)*margin
-            (40/12, see gridConfig) — minus card padding + header ≈ 76px. The
-            old h*40-60 under-sized content more the taller the panel got. */}
         {data && (
           <BlockRenderer
             spec={spec}
@@ -895,12 +888,6 @@ export default function DashboardPage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Panel | null>(null);
   const [duplicating, setDuplicating] = useState(false);
-  // Grafana-style edit mode: viewing is the default, clean surface — panel
-  // menus, drag/resize, and add-panel only exist while editing. Renaming and
-  // other dashboard-level config live on the dedicated settings page, not
-  // here. Driven entirely by ?edit=1 (not local state) so it's shareable and
-  // survives a refresh — the list page's create flow already links straight
-  // into it, and toggling "Edit" just updates the query string.
   const searchParams = useSearchParams();
   const editMode = searchParams.get("edit") === "1";
   const setEditMode = (next: boolean) => {
@@ -909,19 +896,9 @@ export default function DashboardPage() {
     else params.delete("edit");
     router.replace(`?${params.toString()}`, { scroll: false });
   };
-  // Live variable values as the user edits/cross-filters them — session
-  // state, distinct from dash.variables (the saved defaults). Only
-  // (re)seeded from the fetched dashboard the first time it loads for a
-  // given id, not on every poll refetch, or a live pick would keep getting
-  // stomped back to the saved default every refreshSeconds tick. Seeded from
-  // the URL's ~-params first (so a shared/bookmarked link reproduces the
-  // filter state it was copied with), falling back to the saved defaults.
+
   const [varValues, setVarValues] = useState<DashboardVariable[]>([]);
-  // The dashboard's time range — unlike varValues, this is NOT a user-managed
-  // variable (no Settings > Variables entry, nothing in Dashboard.variables).
-  // Every dashboard just has one, like Grafana's built-in time picker, always
-  // starting from the same fresh default and living only in the URL + this
-  // session state.
+
   const [datetime, setDatetime] = useState(defaultDatetimeVariable());
   const varsInitializedFor = useRef<string | null>(null);
 
@@ -935,9 +912,6 @@ export default function DashboardPage() {
     },
   });
 
-  // Whether any block's SQL actually reads the built-in range. Derived rather
-  // than stored: a page that stops referencing it stops showing the control,
-  // with nothing to keep in sync.
   const usesDatetimeToken = useMemo(
     () => (dash?.panels ?? []).some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
     [dash?.panels],
@@ -955,16 +929,6 @@ export default function DashboardPage() {
   const { data: allDashboards } = useDashboards();
   const otherDashboards = (allDashboards ?? []).filter((d) => d.id !== id);
 
-  // Keeps the URL's ~-params in sync with the live variable values — no full
-  // navigation, just the query string (scroll/panel state stays put).
-  //
-  // The next value is computed *outside* the state updater, and the navigation
-  // happens beside setState rather than inside it. A setState updater has to
-  // be pure: React may invoke it during render (and does, twice, under Strict
-  // Mode), so a router.replace in there is a "cannot update Router while
-  // rendering DashboardPage" warning and a navigation fired at an arbitrary
-  // moment. Both of these run from event handlers, so reading current state
-  // directly is safe — there's no queued-update race to defend against.
   const updateVar = (name: string, patch: Partial<DashboardVariable>) => {
     const next = varValues.map((v) => (v.name === name ? ({ ...v, ...patch } as DashboardVariable) : v));
     setVarValues(next);
@@ -1270,7 +1234,7 @@ export default function DashboardPage() {
           const layout = dash.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid");
           if (layout === "solo" && sortedPanels.length === 1) {
             // card() already wraps in an ErrorBoundary.
-            return <div className="min-h-112 h-[calc(100dvh-16rem)]">{card(sortedPanels[0], 0, true)}</div>;
+            return <div className="min-h-112 h-[calc(100dvh-8rem)]">{card(sortedPanels[0], 0, true)}</div>;
           }
           // Below tablet width, free-form grid placement stops making sense —
           // stack panels full-width in y/x order instead (drag disabled).

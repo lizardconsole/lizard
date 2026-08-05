@@ -1,11 +1,5 @@
 "use client";
 
-// Shared chrome for every /explore tab: breadcrumbs/title, the tab nav
-// itself (a real route per tab now — /explore, /explore/sql, /explore/ai,
-// /explore/saved — instead of client-only `?tab=` state, so reload/back/
-// forward/bookmark all work), and the History drawer. ExploreProvider lives
-// here so it survives navigating between tabs (a layout doesn't remount when
-// only its child route changes).
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -60,13 +54,7 @@ function ExploreChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql")
-    ? "sql"
-    : pathname.startsWith("/explore/ai")
-      ? "ai"
-      : pathname.startsWith("/explore/saved")
-        ? "saved"
-        : "search";
+  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/ai") ? "ai" : "search";
 
   return (
     <div>
@@ -87,9 +75,6 @@ function ExploreChrome({ children }: { children: ReactNode }) {
                 Ask AI
               </TabsTrigger>
             )}
-            <TabsTrigger value="saved" nativeButton={false} render={<Link href="/explore/saved" />}>
-              Saved
-            </TabsTrigger>
           </TabsList>
           <span className="flex-1" />
           <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => openDrawer("history")}>
