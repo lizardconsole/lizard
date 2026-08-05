@@ -20,7 +20,9 @@ import { NullValue } from "@/components/browse/null-value";
 
 export interface ResultViewProps {
   result: QueryResult;
-  height: number;
+  // Omitted means "fill the container": a grid panel has a pixel height derived
+  // from its row span, a solo page has a CSS one already.
+  height?: number;
   onRowClick?: (row: Record<string, unknown>) => void;
 }
 
@@ -96,7 +98,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
   }
 
   return (
-    <div className="flex flex-col min-h-0" style={{ height }}>
+    <div className={`flex flex-col min-h-0 ${height ? "" : "h-full"}`} style={height ? { height } : undefined}>
       <TruncationNotice result={result} />
       <div className="flex-1 min-h-0 flex items-stretch gap-3 overflow-x-auto">
         {groups.map(([value, rows]) => (
@@ -163,7 +165,7 @@ export function GalleryResultView({
         .slice(0, DEFAULT_CARD_FIELDS);
 
   return (
-    <div className="flex flex-col min-h-0" style={{ height }}>
+    <div className={`flex flex-col min-h-0 ${height ? "" : "h-full"}`} style={height ? { height } : undefined}>
       <TruncationNotice result={result} />
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">

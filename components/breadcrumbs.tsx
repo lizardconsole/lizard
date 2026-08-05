@@ -8,6 +8,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { cn } from "@/lib/utils";
 
 export interface BreadcrumbsProps {
   items: { label: string; link?: string }[];
@@ -20,7 +21,7 @@ export interface BreadcrumbsProps {
 // of whether it has a link, matching that same convention.
 export function Breadcrumbs({ items, className }: BreadcrumbsProps) {
   return (
-    <Breadcrumb className={className}>
+    <Breadcrumb className={cn("mb-4", className)}>
       <BreadcrumbList>
         {items.map((item, i) => {
           const isLast = i === items.length - 1;

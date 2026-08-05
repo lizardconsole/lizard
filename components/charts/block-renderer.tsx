@@ -23,7 +23,7 @@ const GRID_FOOTER_PX = 24;
 export interface BlockRendererProps {
   spec: BlockSpec;
   result: QueryResult;
-  height?: number;
+  height?: number | string;
   // Bubbled up from a chart click, when the clicked category names a
   // dashboard variable. The page owns variable state; this just reports it.
   onCrossFilter?: (field: string, value: string) => void;
@@ -47,27 +47,31 @@ function useRowLink(linkTo: ChartLinkTarget | null) {
   };
 }
 
-export function BlockRenderer({
-  spec,
-  result,
-  height = 300,
-  onCrossFilter,
-  onTimeRangeSelect,
-  onReady,
-}: BlockRendererProps) {
+export function BlockRenderer({ spec, result, height = "100%", onCrossFilter, onTimeRangeSelect, onReady }: BlockRendererProps) {
+  // Omitted means "fill the container" — a grid panel knows its pixel height
+  // from panel.h, a solo page doesn't and doesn't need to: its box already has
+  // one in CSS. Only ECharts insists on a number.
+  const chartHeight = height;
   const onRowClick = useRowLink(spec.linkTo);
 
   switch (spec.view.kind) {
     case "table": {
       const columns = spec.view.columns;
       const shown = columns ? { ...result, columns: result.columns.filter((c) => columns.includes(c.name)) } : result;
-      return <ResultGrid result={shown} maxRows={50} maxHeight={height - GRID_FOOTER_PX} onRowClick={onRowClick} />;
+      return (
+        <ResultGrid
+          result={shown}
+          maxRows={50}
+          maxHeight={typeof height === "number" ? height - GRID_FOOTER_PX : undefined}
+          onRowClick={onRowClick}
+        />
+      );
     }
     case "kanban":
       return (
         <KanbanResultView
           result={result}
-          height={height}
+          height={typeof height === "number" ? height : undefined}
           groupBy={spec.view.groupBy}
           titleField={spec.view.titleField}
           keyField={spec.view.keyField}
@@ -78,7 +82,7 @@ export function BlockRenderer({
       return (
         <GalleryResultView
           result={result}
-          height={height}
+          height={typeof height === "number" ? height : undefined}
           titleField={spec.view.titleField}
           imageField={spec.view.imageField}
           fields={spec.view.fields}
@@ -91,7 +95,7 @@ export function BlockRenderer({
           view={spec.view}
           linkTo={spec.linkTo}
           result={result}
-          height={height}
+          height={chartHeight}
           onCrossFilter={onCrossFilter}
           onTimeRangeSelect={onTimeRangeSelect}
           onReady={onReady}

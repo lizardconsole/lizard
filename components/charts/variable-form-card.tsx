@@ -105,7 +105,7 @@ export function VariableFormCard({
     setDraft((d): DashboardVariable =>
       type === "text"
         ? { name: d.name, label: d.label, type, value: "" }
-        : { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "" },
+        : { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "", allowEmpty: true },
     );
     setPreview(null);
   };
@@ -258,6 +258,16 @@ export function VariableFormCard({
                   Offer &ldquo;All&rdquo;
                 </label>
               )}
+              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <Switch
+                  size="sm"
+                  checked={draft.type === "select" ? !!draft.allowEmpty : false}
+                  onCheckedChange={(on) =>
+                    setDraft((d) => (d.type === "select" ? { ...d, allowEmpty: on } : d))
+                  }
+                />
+                Allow empty selection
+              </label>
             </div>
             {draft.multi && (
               <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -290,6 +300,7 @@ export function VariableFormCard({
                     value={draft.source.options.find((o) => o.value === draft.value) ?? null}
                     onChange={(o) => setDraft((d) => ({ ...d, value: o?.value ?? "" }) as DashboardVariable)}
                     className="w-full"
+                    showClear={draft.type === "select" ? !!draft.allowEmpty : false}
                   />
                 </Field>
               </FieldGroup>

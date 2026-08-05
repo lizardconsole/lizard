@@ -418,24 +418,6 @@ export default function DashboardSettingsPage() {
                   />
                 </div>
               </Field>
-              {/* Only offered for a one-panel page: with several, "solo" has no
-                  answer to which one gets the page. Adding a second panel
-                  promotes a solo page back to a grid on its own, so this is
-                  rarely something anyone has to touch. */}
-              {dash.panels.length === 1 && (
-                <Field>
-                  <FieldLabel>Layout</FieldLabel>
-                  <label className="flex items-center gap-2 text-[13px] cursor-pointer">
-                    <Switch
-                      checked={(dash.options.layout ?? "solo") === "solo"}
-                      onCheckedChange={(solo) => patch({ options: { layout: solo ? "solo" : "grid" } }).catch(() => {})}
-                    />
-                    <span style={{ color: "var(--muted-foreground)" }}>
-                      Give the panel the whole page — no grid, no drag. Off places it on the 12-column grid.
-                    </span>
-                  </label>
-                </Field>
-              )}
             </FieldGroup>
           </Card>
 

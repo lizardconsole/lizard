@@ -48,6 +48,7 @@ export function SearchableSelect<T>({
   className,
   disabled,
   loading = false,
+  showClear = false,
 }: {
   items: T[];
   value: T | null;
@@ -58,6 +59,7 @@ export function SearchableSelect<T>({
   className?: string;
   disabled?: boolean;
   loading?: boolean;
+  showClear?: boolean;
 }) {
   return (
     <Combobox
@@ -73,6 +75,7 @@ export function SearchableSelect<T>({
         placeholder={loading ? "Loading…" : placeholder}
         className={className}
         disabled={disabled || loading}
+        showClear={showClear && value !== null}
       />
       <ComboboxContent>
         <ComboboxEmpty>No results</ComboboxEmpty>
@@ -246,8 +249,8 @@ export function DateRangeField({
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger
         render={
-          <Button variant="secondary" size="sm" className={cn("justify-start gap-1.5", triggerClassName)}>
-            <CalendarDays className="size-3.5" />
+          <Button variant="secondary" size="sm" className={cn("justify-start gap-1.5 h-7 text-[12.5px] px-2", triggerClassName)}>
+            <CalendarDays className="size-3" />
             {from && to ? `${from} – ${to}` : "Pick a range"}
           </Button>
         }
@@ -332,7 +335,7 @@ function TextVariableInput({
   };
   return (
     <Input
-      className={cn("w-36 h-8", className)}
+      className={cn("w-28 h-7 text-[12.5px] px-2 rounded-md", className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -388,7 +391,8 @@ export function VariableValueControl({
         items={options}
         value={options.find((o) => o.value === variable.value) ?? null}
         onChange={(o) => onChange({ value: o?.value ?? "" })}
-        className={cn("w-36", className)}
+        className={cn("w-28 h-7 text-[12.5px]", className)}
+        showClear={!!variable.allowEmpty}
       />
     );
   }
@@ -433,10 +437,10 @@ function MultiValueSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="secondary" size="sm" className={cn("w-36 justify-between font-normal", className)} />}
+        render={<Button variant="secondary" size="sm" className={cn("w-28 h-7 justify-between font-normal text-[12.5px] px-2", className)} />}
       >
-        <span className="truncate">{summary}</span>
-        <ChevronDown className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+        <span className="truncate text-[12.5px]">{summary}</span>
+        <ChevronDown className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56 max-h-72 overflow-y-auto">
         {includeAll && (
@@ -521,9 +525,10 @@ function QueryBackedSelect({
       items={options}
       value={options.find((o) => o.value === value) ?? null}
       onChange={(o) => onChange({ value: o?.value ?? "" })}
-      className={cn("w-36", className)}
+      className={cn("w-28 h-7 text-[12.5px]", className)}
       loading={isLoading}
       placeholder={error ? "query failed" : "— select —"}
+      showClear={!!variable.allowEmpty}
     />
   );
 }

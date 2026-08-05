@@ -264,7 +264,7 @@ export function ChartRenderer({
   view,
   linkTo,
   result,
-  height = 300,
+  height = "100%",
   onCrossFilter,
   onTimeRangeSelect,
   onReady,
@@ -273,7 +273,7 @@ export function ChartRenderer({
   // Where a row/point click navigates, if anywhere.
   linkTo?: ChartLinkTarget | null;
   result: QueryResult;
-  height?: number;
+  height?: number | string;
   // Called when a bar/pie/donut data point is clicked and its category field
   // matches a dashboard variable's name — the dashboard page owns the actual
   // variable state, this just reports "field X was clicked with value Y".
@@ -392,7 +392,7 @@ export function ChartRenderer({
     return (
       <div
         className="flex items-center justify-center h-full text-[13px]"
-        style={{ minHeight: height / 2, color: "var(--muted-foreground)" }}
+        style={{ minHeight: typeof height === "number" ? height / 2 : undefined, color: "var(--muted-foreground)" }}
       >
         {emptyReason}
       </div>
@@ -448,7 +448,7 @@ export function ChartRenderer({
         : null;
 
     return (
-      <div className="flex flex-col items-start justify-center h-full px-2 gap-1" style={{ minHeight: height / 2 }}>
+      <div className="flex flex-col items-start justify-center h-full px-2 gap-1" style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}>
         <div className="flex items-baseline gap-2">
           <div className="text-4xl font-semibold tracking-tight" style={{ color: valueColor }}>
             {formatNumber(v)}
@@ -496,7 +496,7 @@ export function ChartRenderer({
       : undefined;
     // ~24px footer (row count / duration) renders below the scroll region —
     // reserve it so the whole grid stays inside a fixed-height panel.
-    return <ResultGrid result={result} maxRows={50} maxHeight={height - 24} onRowClick={onRowClick} />;
+    return <ResultGrid result={result} maxRows={50} maxHeight={typeof height === "number" ? height - 24 : undefined} onRowClick={onRowClick} />;
   }
 
   const crossFilterField = !CROSS_FILTER_TYPES.has(view.chartType)

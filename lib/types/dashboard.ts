@@ -219,6 +219,7 @@ export type DashboardVariable =
       // Offers an "All" entry that stands for every option — expanded to the
       // full value list on the way into SQL, never a literal "all".
       includeAll?: boolean;
+      allowEmpty?: boolean;
       values?: string[];
     }
   // from/to are "yyyy-MM-dd" when includeTime is false, "yyyy-MM-dd HH:mm"

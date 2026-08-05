@@ -56,6 +56,7 @@ export async function PATCH(req: Request, { params }: Params) {
                 value: z.string(),
                 multi: z.boolean().optional(),
                 includeAll: z.boolean().optional(),
+                allowEmpty: z.boolean().optional(),
                 values: z.array(z.string()).optional(),
               }),
               z.object({
