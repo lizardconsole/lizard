@@ -9,7 +9,14 @@ import { requireEditor } from "@/lib/auth/session";
 //
 // Variables and refresh carry over; pins do not, since a pin is per-user
 // state about a specific page rather than part of the page itself.
-const bodySchema = z.object({ name: z.string().min(1).optional() });
+// Name, tags and sharing are all worth deciding at copy time — a copy usually
+// exists to become something slightly different. Anything omitted inherits
+// from the source.
+const bodySchema = z.object({
+  name: z.string().min(1).optional(),
+  tags: z.array(z.string()).optional(),
+  shared: z.boolean().optional(),
+});
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -23,8 +30,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       name: body.name?.trim() || `${source.name} (copy)`,
       ownerId: user.id,
       refreshSeconds: source.refreshSeconds,
-      shared: source.shared,
-      tags: source.tags,
+      shared: body.shared ?? source.shared,
+      tags: body.tags ?? source.tags,
     });
     updateDashboard(copy.id, { variables: source.variables });
     for (const panel of source.panels) {

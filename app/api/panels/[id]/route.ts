@@ -24,6 +24,11 @@ export async function PATCH(req: Request, { params }: Params) {
     updatePanel(id, body);
     return ok({ updated: true });
   } catch (e) {
+    // Same as the create route: a rejected spec is a bad request, and naming
+    // the field beats a bare 500.
+    if (e instanceof z.ZodError) {
+      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
+    }
     return fail(e);
   }
 }

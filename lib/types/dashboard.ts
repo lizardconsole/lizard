@@ -99,6 +99,16 @@ export interface KanbanView {
   groupBy: string;
   /** Result column shown as each card's heading; null uses the first column. */
   titleField: string | null;
+  /**
+   * Result column identifying a row — card keys, and what a click passes to
+   * `linkTo`.
+   *
+   * Stated rather than assumed: a block renders an arbitrary SELECT, which has
+   * no primary key and need not have selected one. Null falls back to the row's
+   * position, which is stable enough to render but means a click can't identify
+   * which row it was.
+   */
+  keyField: string | null;
 }
 
 /** Rows as cards. Same client-side, capped-result caveat as KanbanView. */
@@ -194,7 +204,23 @@ export type SelectSource =
 // "Order status".
 export type DashboardVariable =
   | { name: string; label: string; type: "text"; value: string }
-  | { name: string; label: string; type: "select"; source: SelectSource; value: string }
+  | {
+      name: string;
+      label: string;
+      type: "select";
+      source: SelectSource;
+      // The single-select value. Multi-select keeps its selection in `values`
+      // instead — read both through selectedValues() rather than branching at
+      // each call site, and see substituteVariables for why one string can't
+      // serve both (a list has to reach SQL already quoted).
+      value: string;
+      // Absent means single-select, which is what every existing dashboard is.
+      multi?: boolean;
+      // Offers an "All" entry that stands for every option — expanded to the
+      // full value list on the way into SQL, never a literal "all".
+      includeAll?: boolean;
+      values?: string[];
+    }
   // from/to are "yyyy-MM-dd" when includeTime is false, "yyyy-MM-dd HH:mm"
   // when true — same fields, same ${name.from}/${name.to} tokens either way.
   | { name: string; label: string; type: "daterange"; from: string; to: string; includeTime: boolean };
@@ -218,6 +244,25 @@ export interface DashboardOptions {
    * the control regardless, so the token is never left without a way to set it.
    */
   showDatetime?: boolean;
+  /**
+   * How the page arranges its blocks.
+   *
+   * "grid" (the default, and what every existing dashboard is) lays panels out
+   * on the 12-column grid with drag/resize. "solo" gives one panel the whole
+   * page — no grid, no drag — which is what a saved query or a kanban board
+   * actually is: one result, wanting the room.
+   *
+   * An enum rather than a boolean, and "solo" rather than "list": the axis here
+   * is many-versus-one, not 2D-versus-1D. A one-per-row "list" layout is a
+   * plausible third value, and a boolean couldn't hold it.
+   *
+   * Presentation only. Storage, API, sharing, variables and export are
+   * identical either way, and panels keep their x/y/w/h in single mode, so
+   * switching back to grid is lossless. Adding a second panel promotes a solo
+   * page to a grid automatically — the mode follows what the page *is* rather
+   * than asking anyone to maintain it.
+   */
+  layout?: "grid" | "solo";
 }
 
 export interface Dashboard {

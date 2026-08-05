@@ -70,6 +70,7 @@ export function BlockRenderer({
           height={height}
           groupBy={spec.view.groupBy}
           titleField={spec.view.titleField}
+          keyField={spec.view.keyField}
           onRowClick={onRowClick}
         />
       );

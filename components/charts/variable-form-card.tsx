@@ -13,6 +13,7 @@ import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableO
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { SqlEditor } from "@/components/ui/sql-editor";
@@ -233,6 +234,43 @@ export function VariableFormCard({
                 <TabsTrigger value="query">From query</TabsTrigger>
               </TabsList>
             </Tabs>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <Switch
+                  size="sm"
+                  checked={!!draft.multi}
+                  onCheckedChange={(on) =>
+                    setDraft((d) =>
+                      d.type === "select" ? { ...d, multi: on, includeAll: on ? d.includeAll : false } : d,
+                    )
+                  }
+                />
+                Allow multiple
+              </label>
+              {draft.multi && (
+                <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                  <Switch
+                    size="sm"
+                    checked={!!draft.includeAll}
+                    onCheckedChange={(on) => setDraft((d) => (d.type === "select" ? { ...d, includeAll: on } : d))}
+                  />
+                  Offer &ldquo;All&rdquo;
+                </label>
+              )}
+            </div>
+            {draft.multi && (
+              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                A multi-select reaches SQL as a quoted list, so write{" "}
+                <span className="code">
+                  in (${"{"}
+                  {draft.name}
+                  {"}"})
+                </span>
+                . Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is
+                selected.
+              </p>
+            )}
 
             {draft.source.kind === "static" && (
               <FieldGroup>

@@ -62,7 +62,7 @@ const DEFAULT_TABLE_VIEW: TableView = { kind: "table", columns: null };
 // Kanban needs a column to group by, so it can only be offered once the
 // result has one worth grouping on — see groupableColumns below.
 function defaultKanbanView(groupBy: string): KanbanView {
-  return { kind: "kanban", groupBy, titleField: null };
+  return { kind: "kanban", groupBy, titleField: null, keyField: null };
 }
 
 const DEFAULT_GALLERY_VIEW: GalleryView = { kind: "gallery", titleField: null, imageField: null, fields: [] };
@@ -271,6 +271,20 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               placeholder="— first column —"
               className="w-full"
             />
+          </div>
+          <div>
+            <label className="label">Row key</label>
+            <ColumnsSelect
+              items={result.columns}
+              value={(kanban.keyField ? columnsByName.get(kanban.keyField) : null) ?? null}
+              onChange={(col) => onChange({ ...spec, view: { ...kanban, keyField: col?.name ?? null } })}
+              placeholder="— row position —"
+              className="w-full"
+            />
+            <p className="text-[11px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+              Identifies a card. A query result has no primary key of its own, so pick the column that does — without
+              one, cards are keyed by position, a click can&apos;t say which row it was, and dragging stays off.
+            </p>
           </div>
         </Section>
       )}

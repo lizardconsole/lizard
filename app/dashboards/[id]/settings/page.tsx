@@ -4,13 +4,15 @@
 // viewing/arranging panels is one surface, defining what the dashboard IS
 // (its name, refresh cadence, variables) is another. Mirrors Grafana's
 // dashboard settings page rather than bolting config controls onto the view.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, Pencil, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { Copy, Download, Pencil, Plus, TriangleAlert, Upload, X } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
-import { Button } from "@/components/ui/button";
+// The async one: Save returns a promise, so it owns its pending state and
+// surfaces a failed write as a toast.
+import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +20,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { JsonEditor } from "@/components/ui/sql-editor";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -125,7 +128,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   );
 }
 
-const SETTINGS_TABS = ["general", "variables"] as const;
+const SETTINGS_TABS = ["general", "variables", "json"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export default function DashboardSettingsPage() {
@@ -149,11 +152,19 @@ export default function DashboardSettingsPage() {
     const query = params.toString();
     router.replace(`/dashboards/${id}/settings${query ? `?${query}` : ""}`, { scroll: false });
   };
+  // General's fields are a draft until Save — see the button in that tab.
   const [name, setName] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [shared, setShared] = useState(true);
+  const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<DashboardExport | null>(null);
   const [importing, setImporting] = useState(false);
+  // The editable copy of this dashboard's export. Seeded from the server and
+  // re-seeded when the server's version changes — but never over your edits.
+  const [json, setJson] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
 
   // Shared with the library's filter facets and the save dialog's suggestions.
   const { data: allTags } = useQuery<string[]>({
@@ -171,9 +182,50 @@ export default function DashboardSettingsPage() {
     },
   });
 
+  // Re-seeds when the saved dashboard changes — including right after a save,
+  // which is what makes the dirty check settle again.
+  const resetGeneral = useCallback(() => {
+    if (!dash) return;
+    setName(dash.name);
+    setTags(dash.tags);
+    setShared(dash.shared);
+    setRefreshSeconds(dash.refreshSeconds);
+  }, [dash]);
+
   useEffect(() => {
-    if (dash) setName(dash.name);
-  }, [dash?.id, dash?.name]);
+    resetGeneral();
+  }, [resetGeneral]);
+
+  const generalDirty =
+    !!dash &&
+    (name !== dash.name ||
+      shared !== dash.shared ||
+      refreshSeconds !== dash.refreshSeconds ||
+      tags.join(" ") !== dash.tags.join(" "));
+
+  const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
+
+  // Follows the server while the editor is untouched, and stops the moment it
+  // isn't — a background refetch must not discard what you're typing. Tracked
+  // as an explicit flag rather than by comparing against the last seeded value:
+  // that comparison has to happen inside the state updater, which React may
+  // invoke more than once, and the second pass would see its own result.
+  const jsonEdited = useRef(false);
+  useEffect(() => {
+    if (!jsonEdited.current) setJson(exportedJson);
+  }, [exportedJson]);
+
+  // Parses the editor's contents and opens the confirmation. Parse errors
+  // surface next to the editor rather than as a toast that scrolls away while
+  // you're looking at the JSON that caused them.
+  const reviewImport = () => {
+    try {
+      setPendingImport(parseDashboardExport(json));
+      setImportError(null);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Invalid dashboard JSON");
+    }
+  };
 
   // Throws on failure rather than swallowing it. This used to ignore the
   // response entirely, so a rejected write looked exactly like a successful
@@ -212,15 +264,15 @@ export default function DashboardSettingsPage() {
     downloadBlob(json, "application/json", filename);
   };
 
+  // Loads the file into the editor rather than importing straight away — the
+  // JSON is visible and editable before anything replaces the dashboard.
   const onFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // lets picking the same file again re-fire onChange
     if (!file) return;
-    try {
-      setPendingImport(parseDashboardExport(await file.text()));
-    } catch (err) {
-      toast(err instanceof Error ? `Invalid dashboard JSON: ${err.message}` : "Invalid dashboard JSON");
-    }
+    jsonEdited.current = true;
+    setJson(await file.text());
+    setImportError(null);
   };
 
   // Destructive — replaces this dashboard's name/refresh/variables and
@@ -315,6 +367,7 @@ export default function DashboardSettingsPage() {
         <TabsList className="mb-5">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="variables">Variables</TabsTrigger>
+          <TabsTrigger value="json">Import / export</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="space-y-4">
@@ -327,7 +380,6 @@ export default function DashboardSettingsPage() {
                   className="max-w-sm"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  onBlur={() => name.trim() && name !== dash.name && patch({ name })}
                 />
               </Field>
               <Field>
@@ -341,8 +393,8 @@ export default function DashboardSettingsPage() {
                     shrink to whatever happens to be on screen. */}
                 <div className="max-w-sm">
                   <TagsInput
-                    value={dash.tags}
-                    onChange={(tags) => patch({ tags }).catch(() => {})}
+                    value={tags}
+                    onChange={setTags}
                     suggestions={allTags ?? []}
                     placeholder="e.g. billing, on-call…"
                   />
@@ -351,7 +403,7 @@ export default function DashboardSettingsPage() {
               <Field>
                 <FieldLabel>Shared with everyone</FieldLabel>
                 <label className="flex items-center gap-2 text-[13px] cursor-pointer">
-                  <Switch checked={dash.shared} onCheckedChange={(shared) => patch({ shared }).catch(() => {})} />
+                  <Switch checked={shared} onCheckedChange={setShared} />
                   <span style={{ color: "var(--muted-foreground)" }}>
                     Off keeps it private — only you (or an admin) can see or open it.
                   </span>
@@ -361,27 +413,107 @@ export default function DashboardSettingsPage() {
                 <FieldLabel>Auto-refresh</FieldLabel>
                 <div className="w-fit">
                   <AutoRefreshSelect
-                    value={(dash.refreshSeconds ?? 0) * 1000}
-                    onChange={(ms) => patch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
+                    value={(refreshSeconds ?? 0) * 1000}
+                    onChange={(ms) => setRefreshSeconds(ms === 0 ? null : ms / 1000)}
                   />
                 </div>
               </Field>
+              {/* Only offered for a one-panel page: with several, "solo" has no
+                  answer to which one gets the page. Adding a second panel
+                  promotes a solo page back to a grid on its own, so this is
+                  rarely something anyone has to touch. */}
+              {dash.panels.length === 1 && (
+                <Field>
+                  <FieldLabel>Layout</FieldLabel>
+                  <label className="flex items-center gap-2 text-[13px] cursor-pointer">
+                    <Switch
+                      checked={(dash.options.layout ?? "solo") === "solo"}
+                      onCheckedChange={(solo) => patch({ options: { layout: solo ? "solo" : "grid" } }).catch(() => {})}
+                    />
+                    <span style={{ color: "var(--muted-foreground)" }}>
+                      Give the panel the whole page — no grid, no drag. Off places it on the 12-column grid.
+                    </span>
+                  </label>
+                </Field>
+              )}
             </FieldGroup>
           </Card>
 
+          {/* One explicit save for the whole tab. These used to persist as you
+              touched them — a toggle wrote immediately while the name waited
+              for a blur — so nothing on screen said whether your edits were
+              stored. */}
+          <div className="flex items-center gap-2">
+            <Button onClick={() => patch({ name: name.trim() || dash.name, tags, shared, refreshSeconds })}>
+              Save settings
+            </Button>
+            <Button variant="secondary" onClick={resetGeneral} disabled={!generalDirty}>
+              Reset
+            </Button>
+            {generalDirty && (
+              <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                Unsaved changes
+              </span>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* One editor for both directions. The dashboard's own definition is
+            what you edit — so "export, tweak, re-apply" is the same surface as
+            "paste someone else's and apply", instead of a read-only preview
+            beside a separate paste box. */}
+        <TabsContent value="json" className="space-y-4">
           <Card className="p-4">
-            <div className="text-[13px] font-semibold">Import / export</div>
+            <div className="text-[13px] font-semibold">Dashboard JSON</div>
             <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-              Export this dashboard (name, refresh, variables, panels) as portable JSON, or import a previously exported
-              file to replace this dashboard's panels and settings.
+              A portable definition — name, refresh, variables and panels, with no instance-specific ids. Edit it and
+              apply, or paste one exported from another Lizard. Applying replaces this dashboard&apos;s settings,
+              variables and <em>every</em> panel, with a confirmation first.
             </p>
-            <div className="flex gap-2">
+
+            <JsonEditor
+              value={json}
+              onChange={(next) => {
+                jsonEdited.current = true;
+                setJson(next);
+                setImportError(null);
+              }}
+              minRows={16}
+              placeholder="Paste exported dashboard JSON here…"
+            />
+
+            {importError && (
+              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                {importError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={reviewImport} disabled={!json.trim()}>
+                Apply to this dashboard
+              </Button>
               <Button variant="secondary" onClick={exportJson}>
-                <Download className="size-3.5" /> Export JSON
+                <Download className="size-3.5" /> Download
+              </Button>
+              <Button variant="secondary" onClick={() => navigator.clipboard?.writeText(json)}>
+                <Copy className="size-3.5" /> Copy
               </Button>
               <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
-                <Upload className="size-3.5" /> Import JSON
+                <Upload className="size-3.5" /> Load file…
               </Button>
+              {json !== exportedJson && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    // Back to following the server, not just back to its text.
+                    jsonEdited.current = false;
+                    setJson(exportedJson);
+                    setImportError(null);
+                  }}
+                >
+                  Reset
+                </Button>
+              )}
               <input
                 ref={fileInputRef}
                 type="file"

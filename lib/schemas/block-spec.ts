@@ -42,6 +42,20 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     kind: z.literal("table"),
     columns: z.array(z.string()).nullable(),
   }),
+  z.object({
+    kind: z.literal("kanban"),
+    groupBy: z.string(),
+    titleField: z.string().nullable(),
+    // An arbitrary query result has no primary key, so the column that
+    // identifies a row is stated rather than assumed.
+    keyField: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal("gallery"),
+    titleField: z.string().nullable(),
+    imageField: z.string().nullable(),
+    fields: z.array(z.string()),
+  }),
 ]);
 
 export const blockSpecSchema = z.object({

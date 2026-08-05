@@ -14,7 +14,7 @@
 // different thing from grouping a table, and the difference is visible when
 // the result was truncated: TruncationNotice says so on the block rather than
 // letting a partial grouping read as complete.
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { QueryResult } from "@/lib/types";
 import { NullValue } from "@/components/browse/null-value";
 
@@ -45,13 +45,35 @@ function TruncationNotice({ result }: { result: QueryResult }) {
   );
 }
 
+// Column shape follows the browse board (components/browse/kanban-view.tsx) so
+// the two read alike: a muted tray, stretched to the board's height rather than
+// its own contents.
+function KanbanColumn({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2"
+      style={{ background: "var(--muted)" }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export interface KanbanResultViewProps extends ResultViewProps {
   groupBy: string;
   titleField: string | null;
+  // Column identifying a row. Null falls back to position, which renders fine
+  // but re-keys every card whenever the result reorders.
+  keyField?: string | null;
 }
 
-export function KanbanResultView({ result, height, groupBy, titleField, onRowClick }: KanbanResultViewProps) {
+export function KanbanResultView({ result, height, groupBy, titleField, keyField, onRowClick }: KanbanResultViewProps) {
   const title = titleField ?? result.columns[0]?.name ?? "";
+  // Everything else the query returned, shown under the title. No picker for
+  // it: a block's SELECT is already the field list — anything not worth showing
+  // on a card is left out of the query.
+  const cardFields = result.columns.map((c) => c.name).filter((name) => name !== title && name !== groupBy);
+
   // Insertion-ordered, so columns appear in the order the rows arrived rather
   // than alphabetically — for an ORDER BY'd result that's the useful order.
   const groups = useMemo(() => {
@@ -76,29 +98,38 @@ export function KanbanResultView({ result, height, groupBy, titleField, onRowCli
   return (
     <div className="flex flex-col min-h-0" style={{ height }}>
       <TruncationNotice result={result} />
-      <div className="flex-1 min-h-0 flex gap-3 overflow-x-auto">
+      <div className="flex-1 min-h-0 flex items-stretch gap-3 overflow-x-auto">
         {groups.map(([value, rows]) => (
-          <div key={value} className="w-56 shrink-0 flex flex-col min-h-0">
-            <div className="flex items-center gap-1.5 mb-1.5">
+          <KanbanColumn key={value}>
+            <div className="flex items-center gap-1.5 mb-1.5 px-0.5">
               <span className="text-[12.5px] font-medium truncate">{value || <NullValue />}</span>
               <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
                 {rows.length}
               </span>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5">
               {rows.map((row, i) => (
                 <button
-                  key={i}
+                  key={keyField ? text(row[keyField]) : `${value}:${i}`}
                   type="button"
                   disabled={!onRowClick}
                   onClick={() => onRowClick?.(row)}
-                  className="panel w-full px-2.5 py-2 text-left text-[12.5px] enabled:hover:ring-1 enabled:hover:ring-[var(--primary)] disabled:cursor-default"
+                  className="panel w-full px-2.5 py-2 text-left text-[12.5px] enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
                 >
-                  <span className="block truncate">{text(row[title]) || <NullValue />}</span>
+                  <span className="block truncate font-medium">{text(row[title]) || <NullValue />}</span>
+                  {cardFields.map((name) => (
+                    <span
+                      key={name}
+                      className="block truncate text-[11.5px]"
+                      style={{ color: "var(--muted-foreground)" }}
+                    >
+                      {text(row[name]) || <NullValue />}
+                    </span>
+                  ))}
                 </button>
               ))}
             </div>
-          </div>
+          </KanbanColumn>
         ))}
       </div>
     </div>
@@ -142,7 +173,7 @@ export function GalleryResultView({
               type="button"
               disabled={!onRowClick}
               onClick={() => onRowClick?.(row)}
-              className="panel p-2.5 text-left enabled:hover:ring-1 enabled:hover:ring-[var(--primary)] disabled:cursor-default"
+              className="panel p-2.5 text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
             >
               {imageField && text(row[imageField]) && (
                 // eslint-disable-next-line @next/next/no-img-element

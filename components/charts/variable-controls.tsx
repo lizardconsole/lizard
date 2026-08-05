@@ -6,8 +6,16 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear } from "date-fns";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, ChevronDown } from "lucide-react";
 import type { DashboardVariable, QueryResult, VariableOption } from "@/lib/types";
+import { ALL_VALUE, selectedValues, withSelection } from "@/lib/dashboard-variables";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu";
 import {
   Combobox,
   ComboboxInput,
@@ -364,6 +372,17 @@ export function VariableValueControl({
   }
   if (variable.source.kind === "static") {
     const options = variable.source.options;
+    if (variable.multi) {
+      return (
+        <MultiValueSelect
+          options={options}
+          selected={selectedValues(variable)}
+          includeAll={variable.includeAll}
+          onChange={(next) => onChange(withSelection(variable, next))}
+          className={className}
+        />
+      );
+    }
     return (
       <SearchableSelect
         items={options}
@@ -373,27 +392,85 @@ export function VariableValueControl({
       />
     );
   }
+  return <QueryBackedSelect source={variable.source} variable={variable} onChange={onChange} className={className} />;
+}
+
+// Compact multi-select for the dashboard header: a summary on the trigger, a
+// checkbox per option inside. "All" is exclusive — picking it clears the rest,
+// since "everything" and "these three" can't both be the filter.
+function MultiValueSelect({
+  options,
+  selected,
+  includeAll,
+  onChange,
+  loading,
+  className,
+}: {
+  options: VariableOption[];
+  selected: string[];
+  includeAll?: boolean;
+  onChange: (next: string[]) => void;
+  loading?: boolean;
+  className?: string;
+}) {
+  const isAll = selected.includes(ALL_VALUE);
+  const chosen = options.filter((o) => selected.includes(o.value));
+  const summary = loading
+    ? "loading…"
+    : isAll
+      ? "All"
+      : chosen.length === 0
+        ? "none"
+        : chosen.length === 1
+          ? chosen[0].label
+          : `${chosen[0].label} +${chosen.length - 1}`;
+
+  function toggle(value: string) {
+    const withoutAll = selected.filter((v) => v !== ALL_VALUE);
+    onChange(withoutAll.includes(value) ? withoutAll.filter((v) => v !== value) : [...withoutAll, value]);
+  }
+
   return (
-    <QueryBackedSelect
-      source={variable.source}
-      value={variable.value}
-      onChange={(value) => onChange({ value })}
-      className={className}
-    />
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="secondary" size="sm" className={cn("w-36 justify-between font-normal", className)} />}
+      >
+        <span className="truncate">{summary}</span>
+        <ChevronDown className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56 max-h-72 overflow-y-auto">
+        {includeAll && (
+          <DropdownMenuCheckboxItem checked={isAll} onCheckedChange={() => onChange([ALL_VALUE])}>
+            All
+          </DropdownMenuCheckboxItem>
+        )}
+        {options.length === 0 && <DropdownMenuItem disabled>No options</DropdownMenuItem>}
+        {options.map((o) => (
+          <DropdownMenuCheckboxItem
+            key={o.value}
+            checked={!isAll && selected.includes(o.value)}
+            onCheckedChange={() => toggle(o.value)}
+          >
+            {o.label}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 function QueryBackedSelect({
   source,
-  value,
+  variable,
   onChange,
   className,
 }: {
   source: Extract<DashboardVariable, { type: "select" }>["source"] & { kind: "query" };
-  value: string;
-  onChange: (value: string) => void;
+  variable: Extract<DashboardVariable, { type: "select" }>;
+  onChange: (patch: Partial<DashboardVariable>) => void;
   className?: string;
 }) {
+  const value = variable.value;
   const { data, isLoading, error } = useQuery<QueryResult>({
     queryKey: ["dashboard-var-options", source.sql, source.connections, source.dialect, source.target],
     queryFn: async () => {
@@ -420,15 +497,30 @@ function QueryBackedSelect({
   // "don't make the user click twice" convenience as a plain select's first
   // value.
   useEffect(() => {
-    if (!value && options.length > 0) onChange(options[0].value);
+    // Multi-select starts empty on purpose: pre-picking one option would filter
+    // the dashboard by an arbitrary value nobody chose.
+    if (!variable.multi && !value && options.length > 0) onChange({ value: options[0].value });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.map((o) => o.value).join(" ")]);
+
+  if (variable.multi) {
+    return (
+      <MultiValueSelect
+        options={options}
+        selected={selectedValues(variable)}
+        includeAll={variable.includeAll}
+        onChange={(next) => onChange(withSelection(variable, next))}
+        loading={isLoading}
+        className={className}
+      />
+    );
+  }
 
   return (
     <SearchableSelect
       items={options}
       value={options.find((o) => o.value === value) ?? null}
-      onChange={(o) => onChange(o?.value ?? "")}
+      onChange={(o) => onChange({ value: o?.value ?? "" })}
       className={cn("w-36", className)}
       loading={isLoading}
       placeholder={error ? "query failed" : "— select —"}

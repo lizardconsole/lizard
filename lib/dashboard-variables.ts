@@ -75,13 +75,178 @@ export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
 }
 
-export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
-  return sql.replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
+// "Nothing selected" — an unset text box, an empty multi-selection, or All,
+// which means "don't filter" rather than "filter by every value".
+function isEmptyVariable(v: DashboardVariable): boolean {
+  if (v.type === "daterange") return !v.from && !v.to;
+  if (v.type === "select" && v.multi) return selectedValues(v).length === 0 || v.values?.includes(ALL_VALUE) === true;
+  return !v.value || v.value === ALL_VALUE;
+}
+
+// The sentinel an "All" entry carries. Never reaches SQL: a block referencing
+// it is dropped, and bare usage falls back to NULL.
+export const ALL_VALUE = "$__all";
+
+// `[[ ... ]]` wraps a clause that only applies when the variables inside it
+// have values — Metabase's syntax, and the answer to both "optional filter"
+// and "All":
+//
+//   where 1 = 1
+//     [[ and status in (${status}) ]]
+//     [[ and created_at >= '${datetime.from}' ]]
+//
+// Deliberately not an expression language (`${x ? '...' : ''}`). A ternary
+// needs a parser, quoting rules inside each branch, and nested interpolation,
+// and it invites arbitrary logic into SQL text — all to express the one thing
+// this already covers: drop the clause when there's nothing to filter by.
+//
+// Single brackets were the obvious alternative and are the riskier one: every
+// engine here uses them for real syntax — Postgres array subscripts (`tags[1]`)
+// and casts (`::int[]`), DuckDB list literals (`[1,2,3]`) and slices
+// (`col[1:3]`). `items[${idx}]` would then be read as a block and emitted
+// without its brackets, silently corrupting a valid query. `[[` collides with
+// nothing in those dialects outside a string literal, which the scan below
+// skips anyway.
+const BLOCK_OPEN = "[[";
+const BLOCK_CLOSE = "]]";
+
+// Walks the SQL, skipping anything quoted or commented, so a delimiter inside
+// a string literal ('[[a]]') or a comment is just text. A regex can't do this:
+// it has no idea whether a bracket it found is code or content.
+function stripOptionalBlocks(sql: string, variables: DashboardVariable[]): string {
+  let out = "";
+  let i = 0;
+
+  while (i < sql.length) {
+    const skipped = skipNonCode(sql, i);
+    if (skipped > i) {
+      out += sql.slice(i, skipped);
+      i = skipped;
+      continue;
+    }
+
+    if (!sql.startsWith(BLOCK_OPEN, i)) {
+      out += sql[i];
+      i += 1;
+      continue;
+    }
+
+    const end = findBlockEnd(sql, i + BLOCK_OPEN.length);
+    if (end === -1) {
+      // Unclosed — leave it as written rather than swallowing the rest.
+      out += sql.slice(i);
+      break;
+    }
+
+    const body = sql.slice(i + BLOCK_OPEN.length, end);
+    out += resolveBlock(body, variables);
+    i = end + BLOCK_CLOSE.length;
+  }
+
+  return out;
+}
+
+// A block is only conditional if it names a variable. Brackets that don't are
+// left exactly as written — stripping them would rewrite SQL nobody marked.
+function resolveBlock(body: string, variables: DashboardVariable[]): string {
+  const referenced = [...body.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1]);
+  if (referenced.length === 0) return `${BLOCK_OPEN}${body}${BLOCK_CLOSE}`;
+
+  const anyEmpty = referenced.some((name) => {
     const v = variables.find((x) => x.name === name);
-    if (!v) return match;
-    if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
-    return v.value;
+    return !v || isEmptyVariable(v);
   });
+  return anyEmpty ? "" : body;
+}
+
+function findBlockEnd(sql: string, from: number): number {
+  let i = from;
+  while (i < sql.length) {
+    const skipped = skipNonCode(sql, i);
+    if (skipped > i) {
+      i = skipped;
+      continue;
+    }
+    if (sql.startsWith(BLOCK_CLOSE, i)) return i;
+    i += 1;
+  }
+  return -1;
+}
+
+// Index just past a string literal or comment starting at `i`, or `i` itself
+// when that isn't what starts there.
+function skipNonCode(sql: string, i: number): number {
+  const ch = sql[i];
+
+  if (ch === "'" || ch === '"') {
+    let j = i + 1;
+    while (j < sql.length) {
+      // Doubled quote is an escaped one, not the end.
+      if (sql[j] === ch && sql[j + 1] === ch) j += 2;
+      else if (sql[j] === ch) return j + 1;
+      else j += 1;
+    }
+    return sql.length;
+  }
+
+  if (sql.startsWith("--", i)) {
+    const nl = sql.indexOf("\n", i);
+    return nl === -1 ? sql.length : nl;
+  }
+
+  if (sql.startsWith("/*", i)) {
+    const close = sql.indexOf("*/", i + 2);
+    return close === -1 ? sql.length : close + 2;
+  }
+
+  return i;
+}
+
+export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
+  return stripOptionalBlocks(sql, variables).replace(
+    /\$\{(\w+)(?:\.(from|to))?\}/g,
+    (match, name: string, part: "from" | "to" | undefined) => {
+      const v = variables.find((x) => x.name === name);
+      if (!v) return match;
+      if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
+      if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
+      // Bare usage of an empty/All variable still has to leave valid SQL. NULL
+      // matches nothing, which is visibly wrong and points at the fix: wrap the
+      // clause in [[ ]] so it drops out instead.
+      if (isEmptyVariable(v)) return "NULL";
+      return v.value;
+    },
+  );
+}
+
+// What a select variable currently has selected, whichever mode it is in, so
+// callers never have to know which field holds it.
+export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {
+  if (!v.multi) return v.value ? [v.value] : [];
+  return v.values ?? [];
+}
+
+// The inverse. Single-select keeps only the last pick, so toggling `multi` off
+// in settings can't leave a stale list behind driving the SQL.
+export function withSelection(
+  v: Extract<DashboardVariable, { type: "select" }>,
+  next: string[],
+): Extract<DashboardVariable, { type: "select" }> {
+  if (!v.multi) return { ...v, value: next[next.length - 1] ?? "", values: [] };
+  return { ...v, values: next, value: next[0] ?? "" };
+}
+
+// A multi-select reaches SQL as a ready-to-use list: `IN (${status})`. It has
+// to arrive quoted, because the panel can't wrap each element itself the way it
+// wraps a single value ('${status}'). Quotes inside a value are doubled — the
+// values come from data, not from whoever wrote the panel.
+//
+// An empty selection becomes NULL rather than nothing at all: `IN ()` is a
+// syntax error in Postgres and MySQL, while `IN (NULL)` is valid and matches no
+// rows, which is what "nothing selected" should show.
+function sqlList(values: string[]): string {
+  if (values.length === 0) return "NULL";
+  return values.map((value) => `'${value.replace(/'/g, "''")}'`).join(", ");
 }
 
 // A range bound with no time means a whole day, and the picker stores it that
@@ -121,8 +286,12 @@ export function applySearchParamsToVariables(
 ): DashboardVariable[] {
   return variables.map((v) => {
     if (v.type === "daterange") return v;
-    const value = params.get(`${VAR_PREFIX}${v.name}`);
-    return value === null ? v : { ...v, value };
+    const key = `${VAR_PREFIX}${v.name}`;
+    if (!params.has(key)) return v;
+    // Repeated keys (?var-status=open&var-status=paid), not a delimiter — a
+    // value containing the delimiter would otherwise split into two selections.
+    if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key));
+    return { ...v, value: params.get(key) ?? "" };
   });
 }
 
@@ -134,7 +303,13 @@ export function withVariablesInSearchParams(base: URLSearchParams, variables: Da
     if (key.startsWith(VAR_PREFIX)) params.delete(key);
   }
   for (const v of variables) {
-    if (v.type !== "daterange" && v.value) params.set(`${VAR_PREFIX}${v.name}`, v.value);
+    if (v.type === "daterange") continue;
+    const key = `${VAR_PREFIX}${v.name}`;
+    if (v.type === "select" && v.multi) {
+      for (const value of selectedValues(v)) params.append(key, value);
+    } else if (v.value) {
+      params.set(key, v.value);
+    }
   }
   return params;
 }

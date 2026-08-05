@@ -18,7 +18,11 @@ import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/ui/button";
+// Async variant: owns its pending state and toasts a failed write. Aliased
+// because this file's plain Buttons outnumber it.
+import { Button as AsyncButton } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { TagsInput } from "@/components/ui/tags-input";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -81,6 +85,8 @@ function PanelCard({
   refreshSeconds,
   variables,
   editable,
+  solo,
+  dashboardName,
   otherDashboards,
   onDelete,
   onEdit,
@@ -100,6 +106,12 @@ function PanelCard({
   // Dashboard edit mode: the drag handle and the panel menu (edit / duplicate
   // / delete) only exist while editing — view mode is a clean read surface.
   editable: boolean;
+  // This panel is the whole page (options.layout === "solo"). There's no grid
+  // to drag within, and the page heading already names it — so the handle goes,
+  // and the card title goes too unless it says something the heading doesn't.
+  solo?: boolean;
+  // The page heading, to compare the card title against.
+  dashboardName?: string;
   otherDashboards: Dashboard[];
   onDelete: () => void;
   onEdit: () => void;
@@ -153,8 +165,9 @@ function PanelCard({
     <div className="panel p-3 flex flex-col min-w-0 h-full w-full overflow-hidden">
       <div className="flex items-center gap-1.5 mb-2">
         {/* GridLayout's dragConfig.handle targets this class — whole-card drag
-            would fight ECharts' pointer handling and the scrollable grid. */}
-        {editable && (
+            would fight ECharts' pointer handling and the scrollable grid. No
+            handle on a solo page: there is no grid to move within. */}
+        {editable && !solo && (
           <span
             className="drag-handle shrink-0 cursor-grab active:cursor-grabbing"
             style={{ color: "var(--muted-foreground-faint)", touchAction: "none" }}
@@ -163,7 +176,12 @@ function PanelCard({
             <GripVertical className="size-3.5" />
           </span>
         )}
-        <span className="text-[13px] font-medium truncate">{spec.title}</span>
+        {/* Saving from Explore names the panel after the page, so a solo page
+            would print the same string twice. Kept when they differ — then it
+            says something the heading doesn't. */}
+        {!(solo && spec.title.trim() === (dashboardName ?? "").trim()) && (
+          <span className="text-[13px] font-medium truncate">{spec.title}</span>
+        )}
         {spec.query.connections.map((c) => (
           <span key={c} className="tag" style={{ fontSize: 10 }}>
             {c}
@@ -691,6 +709,21 @@ function EditPanelModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The preview fills whatever the bottom bar and the rail leave it, so the
+  // rendered panel grows with the window instead of sitting at a fixed height.
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const [previewHeight, setPreviewHeight] = useState(320);
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      // Minus the title line and padding above the rendered block.
+      setPreviewHeight(Math.max(220, el.clientHeight - 48));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const sqlDirty = sql !== spec.query.sql;
   const runEdited = () => {
     const next = { ...spec, query: { ...spec.query, sql } };
@@ -716,37 +749,39 @@ function EditPanelModal({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       {/* Full screen for the same reason as AddPanelModal — see there. */}
+      {/* Preview over the query it came from, in one column: what you're
+          judging is the rendered panel, and it was competing for height with an
+          editor that only needs a few lines at a time. The field rail keeps its
+          own full-height column beside both — the SQL belongs under the preview
+          it produces, not under the rail. */}
       <DialogContent showCloseButton fullScreen>
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin p-5">
-          <div className="text-[14px] font-semibold mb-4 pr-8">Edit panel</div>
-          <div className="flex gap-5 items-start min-w-0">
-            <div className="flex-1 min-w-0 space-y-4">
-              <div className="space-y-2">
-                <div
-                  className="text-[11px] font-semibold tracking-wide uppercase"
-                  style={{ color: "var(--muted-foreground-faint)" }}
-                >
-                  Preview
-                </div>
-                <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
-                  <div className="text-[13px] font-medium mb-2">{spec.title}</div>
-                  {queryError ? (
-                    <div
-                      className="rounded-md border px-4 py-3 text-[13px]"
-                      style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                    >
-                      {queryError}
-                    </div>
-                  ) : result ? (
-                    <BlockRenderer spec={spec} result={result} height={280} />
-                  ) : (
-                    <Skeleton className="h-72 w-full" />
-                  )}
-                </div>
+        <div className="min-h-0 flex-1 flex flex-col p-5 gap-4">
+          <div className="text-[14px] font-semibold pr-8">Edit panel</div>
+
+          <div className="flex-1 min-h-0 flex gap-5 min-w-0">
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
+              <div
+                ref={previewRef}
+                className="flex-1 min-h-0 panel p-3 overflow-auto"
+                style={{ background: "var(--background)" }}
+              >
+                <div className="text-[13px] font-medium mb-2">{spec.title}</div>
+                {queryError ? (
+                  <div
+                    className="rounded-md border px-4 py-3 text-[13px]"
+                    style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                  >
+                    {queryError}
+                  </div>
+                ) : result ? (
+                  <BlockRenderer spec={spec} result={result} height={previewHeight} />
+                ) : (
+                  <Skeleton className="h-72 w-full" />
+                )}
               </div>
 
-              <div className="space-y-2">
-                <SqlEditor value={sql} onChange={setSql} />
+              <div className="shrink-0 space-y-2">
+                <SqlEditor value={sql} onChange={setSql} minRows={5} />
                 <div className="flex items-center gap-2">
                   <Button variant="secondary" disabled={busy || !sql.trim()} onClick={runEdited}>
                     {busy ? "Running…" : "Run preview"}
@@ -760,18 +795,92 @@ function EditPanelModal({
               </div>
             </div>
 
-            <div className="w-72 shrink-0 space-y-3 sticky top-0">
-              {result ? (
-                <SpecControls spec={spec} result={result} onChange={setSpec} />
-              ) : (
-                <Skeleton className="h-24 w-full" />
-              )}
+            {/* Only the field list scrolls — Save stays pinned at the bottom of
+                the rail. It used to scroll away with the fields, so a long
+                field list hid the one control that ends the task. */}
+            <div className="w-72 shrink-0 min-h-0 flex flex-col gap-3">
+              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+                {result ? (
+                  <SpecControls spec={spec} result={result} onChange={setSpec} />
+                ) : (
+                  <Skeleton className="h-24 w-full" />
+                )}
+              </div>
               {/* sqlDirty gate: saving un-previewed SQL could persist a spec whose
                 x/y fields no longer exist in the new query's columns. */}
-              <Button className="w-full justify-center" disabled={saving || busy || sqlDirty} onClick={save}>
+              <Button className="w-full justify-center shrink-0" disabled={saving || busy || sqlDirty} onClick={save}>
                 {saving ? "Saving…" : "Save changes"}
               </Button>
             </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface DuplicateDialogProps {
+  source: Dashboard;
+  onClose: () => void;
+  onDuplicated: (id: string) => void;
+}
+
+// A copy exists to become something slightly different, so it asks what
+// before creating it — rather than minting "X (copy)", shared exactly like the
+// original, and leaving you to fix both afterwards.
+function DuplicateDialog({ source, onClose, onDuplicated }: DuplicateDialogProps) {
+  const [name, setName] = useState(`${source.name} (copy)`);
+  const [tags, setTags] = useState<string[]>(source.tags);
+  const [shared, setShared] = useState(source.shared);
+  const { data: allTags } = useQuery<string[]>({
+    queryKey: ["dashboard-tags"],
+    queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+  });
+
+  const duplicate = async () => {
+    const res = await fetch(`/api/dashboards/${source.id}/duplicate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim() || undefined, tags, shared }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Couldn't copy this dashboard");
+    onDuplicated(body.id);
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent showCloseButton className="sm:max-w-md">
+        <div className="p-5 space-y-4">
+          <div>
+            <div className="text-[13px] font-semibold">Duplicate dashboard</div>
+            <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+              Copies every panel and variable. The copy belongs to you.
+            </p>
+          </div>
+
+          <div>
+            <label className="label">Name</label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </div>
+
+          <div>
+            <label className="label">Tags</label>
+            <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} />
+          </div>
+
+          <label className="flex items-center gap-2 text-[13px] cursor-pointer">
+            <Switch checked={shared} onCheckedChange={setShared} />
+            <span style={{ color: "var(--muted-foreground)" }}>Shared with everyone</span>
+          </label>
+
+          <div className="flex gap-2">
+            <AsyncButton onClick={duplicate} disabled={!name.trim()}>
+              Duplicate
+            </AsyncButton>
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
           </div>
         </div>
       </DialogContent>
@@ -785,6 +894,7 @@ export default function DashboardPage() {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Panel | null>(null);
+  const [duplicating, setDuplicating] = useState(false);
   // Grafana-style edit mode: viewing is the default, clean surface — panel
   // menus, drag/resize, and add-panel only exist while editing. Renaming and
   // other dashboard-level config live on the dedicated settings page, not
@@ -1091,16 +1201,7 @@ export default function DashboardPage() {
                 variant="secondary"
                 aria-label="Duplicate this dashboard"
                 title="Duplicate this dashboard"
-                onClick={async () => {
-                  const res = await fetch(`/api/dashboards/${id}/duplicate`, { method: "POST" });
-                  const body = await res.json();
-                  if (!res.ok) {
-                    toast(body.error ?? "Couldn't copy this dashboard");
-                    return;
-                  }
-                  useDashboards.invalidate(qc);
-                  router.push(`/dashboards/${body.id}?edit=1`);
-                }}
+                onClick={() => setDuplicating(true)}
               >
                 <Copy className="size-3.5" />
               </Button>
@@ -1135,13 +1236,15 @@ export default function DashboardPage() {
       ) : (
         (() => {
           const sortedPanels = [...dash.panels].sort((a, b) => a.y - b.y || a.x - b.x);
-          const card = (p: Panel, i: number) => (
+          const card = (p: Panel, i: number, solo = false) => (
             <ErrorBoundary>
               <PanelCard
                 panel={p}
                 refreshSeconds={dash.refreshSeconds}
                 variables={[...varValues, datetime]}
                 editable={editMode}
+                solo={solo}
+                dashboardName={dash.name}
                 otherDashboards={otherDashboards}
                 onDelete={() => deletePanelWithUndo(p, i)}
                 onEdit={() => setEditing(p)}
@@ -1152,15 +1255,22 @@ export default function DashboardPage() {
               />
             </ErrorBoundary>
           );
-          // A single-block page is a saved result, not a dashboard, and it
-          // reads better without grid machinery: no drag/resize, no 12-column
-          // arithmetic, just the result filling the page. This is the shape
-          // every page saved from Explore starts in, so it's the common case
-          // rather than a special one. Adding a second block turns it back
-          // into a grid on its own — nothing to configure.
-          if (sortedPanels.length === 1 && !editMode) {
+          // A solo page is a saved result, not a dashboard, and it reads better
+          // without grid machinery: no drag/resize, no 12-column arithmetic,
+          // just the result filling the page. Saving from Explore creates one;
+          // adding a second panel promotes it back to a grid server-side, so
+          // there's nothing to configure.
+          //
+          // Pages predate the option, so one with no `layout` and a single
+          // panel is treated as solo — that's how it already rendered.
+          //
+          // Deliberately not gated on view mode. It used to be, which meant
+          // clicking Edit swapped a full-page board for a grid-sized one and
+          // shrank the very panel you came to edit.
+          const layout = dash.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid");
+          if (layout === "solo" && sortedPanels.length === 1) {
             // card() already wraps in an ErrorBoundary.
-            return <div className="min-h-112 h-[calc(100dvh-16rem)]">{card(sortedPanels[0], 0)}</div>;
+            return <div className="min-h-112 h-[calc(100dvh-16rem)]">{card(sortedPanels[0], 0, true)}</div>;
           }
           // Below tablet width, free-form grid placement stops making sense —
           // stack panels full-width in y/x order instead (drag disabled).
@@ -1206,6 +1316,17 @@ export default function DashboardPage() {
           variables={[...varValues, datetime]}
           onClose={() => setEditing(null)}
           onSaved={() => qc.invalidateQueries({ queryKey: ["dashboard", id] })}
+        />
+      )}
+      {duplicating && (
+        <DuplicateDialog
+          source={dash}
+          onClose={() => setDuplicating(false)}
+          onDuplicated={(newId) => {
+            setDuplicating(false);
+            useDashboards.invalidate(qc);
+            router.push(`/dashboards/${newId}?edit=1`);
+          }}
         />
       )}
     </div>
