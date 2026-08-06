@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Dashboard, Panel } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboards } from "@/components/charts/use-dashboards";
+import { useQueryParams } from "@/hooks/use-query-param";
 import {
   applySearchParamsToVariables,
   withVariablesInSearchParams,
@@ -17,12 +18,14 @@ import {
 import { SoloDashboardView } from "./solo-view";
 import { GridDashboardView } from "./grid-view";
 import { EditPanelModal } from "./edit-panel-modal";
+import { AddPanelModal } from "./add-panel-modal";
 
 export default function DashboardPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Panel | null>(null);
+  const [addingPanel, setAddingPanel] = useState(false);
   const searchParams = useSearchParams();
 
   const [varValues, setVarValues] = useState<any[]>([]);
@@ -45,7 +48,26 @@ export default function DashboardPage() {
   }, [dash]);
 
   const layout = dash?.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid");
-  const isPageSolo = layout === "solo" && sortedPanels.length === 1;
+  // A solo page has at most one panel by construction — adding a second
+  // promotes it to grid (see the panels route) — so this alone is enough,
+  // including the 0-panel case: a freshly created solo dashboard hasn't
+  // added its one panel yet, and should still get the solo shell.
+  const isPageSolo = layout === "solo";
+
+  // `?edit=true` (the library's "New dashboard" and the duplicate flow both
+  // land here) means "there's exactly one useful thing to do here — do it".
+  // For a fresh solo page that's adding its one panel: the add flow opens
+  // directly, the same way an existing panel's Edit button opens its editor
+  // directly, instead of stopping at an empty-state screen first.
+  const [{ edit: openEdit }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
+  const autoAddedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!dash || !isPageSolo || sortedPanels.length > 0 || !openEdit) return;
+    if (autoAddedFor.current === dash.id) return;
+    autoAddedFor.current = dash.id;
+    setAddingPanel(true);
+    setEditParam({ edit: null });
+  }, [dash, isPageSolo, sortedPanels.length, openEdit, setEditParam]);
 
   useEffect(() => {
     if (dash && varsInitializedFor.current !== dash.id) {
@@ -117,7 +139,7 @@ export default function DashboardPage() {
       {isPageSolo ? (
         <SoloDashboardView
           dash={dash}
-          panel={sortedPanels[0]}
+          panel={sortedPanels[0] ?? null}
           variables={varValues}
           datetime={datetime}
           updateVar={updateVar}
@@ -126,6 +148,7 @@ export default function DashboardPage() {
           onTimeRangeSelect={handleTimeRangeSelect}
           onTogglePin={togglePin}
           onEditPanel={() => setEditing(sortedPanels[0])}
+          onAddPanel={() => setAddingPanel(true)}
           onPatch={patch}
         />
       ) : (
@@ -151,6 +174,14 @@ export default function DashboardPage() {
           variables={[...varValues, datetime]}
           onClose={() => setEditing(null)}
           onSaved={() => qc.invalidateQueries({ queryKey: ["dashboard", id] })}
+        />
+      )}
+
+      {addingPanel && (
+        <AddPanelModal
+          dashboardId={dash.id}
+          variables={[...varValues, datetime]}
+          onClose={() => setAddingPanel(false)}
         />
       )}
     </>

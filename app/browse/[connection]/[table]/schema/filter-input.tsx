@@ -6,7 +6,7 @@
 // mode into its editor.
 import { Input } from "@/components/ui/input";
 import { Filter, X } from "lucide-react";
-import { useQueryParams } from "./use-query-param";
+import { useQueryParams } from "@/hooks/use-query-param";
 
 // Below this a filter box is more chrome than help — the list already fits.
 export const FILTER_THRESHOLD = 8;

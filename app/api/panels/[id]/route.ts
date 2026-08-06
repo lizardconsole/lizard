@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deletePanel, updatePanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { requireEditor } from "@/lib/auth/session";
+import { requireEditor, requireAllReadable } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,6 +21,7 @@ export async function PATCH(req: Request, { params }: Params) {
         h: z.number().optional(),
       })
       .parse(await req.json());
+    if (body.spec) await requireAllReadable(body.spec.query.connections);
     updatePanel(id, body);
     return ok({ updated: true });
   } catch (e) {

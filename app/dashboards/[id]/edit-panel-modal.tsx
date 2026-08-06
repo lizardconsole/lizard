@@ -7,6 +7,7 @@ import { SpecControls } from "@/components/charts/spec-controls";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
 
@@ -26,7 +27,6 @@ export function EditPanelModal({
   const [result, setResult] = useState<QueryResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   const run = async (s: BlockSpec) => {
     setBusy(true);
@@ -63,18 +63,17 @@ export function EditPanelModal({
   };
 
   const save = async () => {
-    setSaving(true);
-    try {
-      await fetch(`/api/panels/${panel.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spec: { ...spec, sql } }),
-      });
-      onSaved();
-      onClose();
-    } finally {
-      setSaving(false);
+    const res = await fetch(`/api/panels/${panel.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spec }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error ?? "Couldn't save panel");
     }
+    onSaved();
+    onClose();
   };
 
   return (
@@ -129,9 +128,9 @@ export function EditPanelModal({
                   <Skeleton className="h-24 w-full" />
                 )}
               </div>
-              <Button className="w-full justify-center shrink-0" disabled={saving || busy || sqlDirty} onClick={save}>
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
+              <AsyncButton className="w-full justify-center shrink-0" disabled={busy || sqlDirty} onClick={save}>
+                Save changes
+              </AsyncButton>
             </div>
           </div>
         </div>

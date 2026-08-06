@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Copy, Download, Pencil, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { Copy, Download, LayoutGrid, Pencil, Plus, Rows3, TriangleAlert, Upload, X } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 // The async one: Save returns a promise, so it owns its pending state and
 // surfaces a failed write as a toast.
@@ -157,6 +157,7 @@ export default function DashboardSettingsPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [shared, setShared] = useState(true);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
+  const [layout, setLayout] = useState<NonNullable<DashboardOptions["layout"]>>("grid");
   const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<DashboardExport | null>(null);
@@ -190,18 +191,24 @@ export default function DashboardSettingsPage() {
     setTags(dash.tags);
     setShared(dash.shared);
     setRefreshSeconds(dash.refreshSeconds);
+    setLayout(dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"));
   }, [dash]);
 
   useEffect(() => {
     resetGeneral();
   }, [resetGeneral]);
 
+  // Only meaningful with 0-1 panels: a second panel promotes to grid on its
+  // own (see the panels route), so the choice is moot above that, and this
+  // stays out of the dirty check rather than becoming untouchable-but-dirty.
+  const layoutEditable = !!dash && dash.panels.length <= 1;
   const generalDirty =
     !!dash &&
     (name !== dash.name ||
       shared !== dash.shared ||
       refreshSeconds !== dash.refreshSeconds ||
-      tags.join(" ") !== dash.tags.join(" "));
+      tags.join(" ") !== dash.tags.join(" ") ||
+      (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
 
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
 
@@ -418,6 +425,26 @@ export default function DashboardSettingsPage() {
                   />
                 </div>
               </Field>
+              {layoutEditable && (
+                <Field>
+                  <FieldLabel>Layout</FieldLabel>
+                  <Tabs value={layout} onValueChange={(v) => setLayout(v as typeof layout)} className="w-fit">
+                    <TabsList>
+                      <TabsTrigger value="solo">
+                        <Rows3 className="size-3.5" /> Solo panel
+                      </TabsTrigger>
+                      <TabsTrigger value="grid">
+                        <LayoutGrid className="size-3.5" /> Grid
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                  <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                    {layout === "solo"
+                      ? "This panel fills the whole page — no grid, no drag."
+                      : "Panels arrange on a resizable grid."}
+                  </p>
+                </Field>
+              )}
             </FieldGroup>
           </Card>
 
@@ -426,7 +453,17 @@ export default function DashboardSettingsPage() {
               for a blur — so nothing on screen said whether your edits were
               stored. */}
           <div className="flex items-center gap-2">
-            <Button onClick={() => patch({ name: name.trim() || dash.name, tags, shared, refreshSeconds })}>
+            <Button
+              onClick={() =>
+                patch({
+                  name: name.trim() || dash.name,
+                  tags,
+                  shared,
+                  refreshSeconds,
+                  options: layoutEditable ? { layout } : undefined,
+                })
+              }
+            >
               Save settings
             </Button>
             <Button variant="secondary" onClick={resetGeneral} disabled={!generalDirty}>
