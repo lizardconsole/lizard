@@ -1,15 +1,6 @@
 "use client";
 
-// The AI's live progress: what it's doing right now, expandable into
-// everything it has done so far. Shared by both AI entry points — Ask AI and
-// prompt-to-chart — which stream the same events (see lib/types/ai.ts), so the
-// two shouldn't have drifted into showing them differently.
-//
-// Collapsed to a single line by default. The planning agent can take a minute
-// exploring the schema, and the useful signal in that minute is "it's on
-// something, and here's what" — the full timeline matters afterwards, when
-// someone is working out why it wrote the SQL it wrote.
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { AiStreamEvent } from "@/lib/types";
 
@@ -45,15 +36,13 @@ export function appendTraceStep(steps: TraceStep[] | undefined, label: string): 
   return [...current, { label }];
 }
 
-export function AgentTrace({
-  steps,
-  running,
-  className,
-}: {
+export interface AgentTraceProps {
   steps: TraceStep[] | undefined;
   running?: boolean;
-  className?: string;
-}) {
+  className?: ComponentProps<"div">["className"];
+}
+
+export function AgentTrace({ steps, running, className }: AgentTraceProps) {
   const [expanded, setExpanded] = useState(false);
   if (!steps || steps.length === 0) return null;
 
