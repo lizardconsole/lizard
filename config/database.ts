@@ -43,11 +43,68 @@ export const DB_ACQUIRE_TIMEOUT_MS = 8_000;
 // connection's statement timeout since it's a different engine/process.
 export const FEDERATED_QUERY_TIMEOUT_MS = 45_000;
 
+// How long a connection's pool survives with no queries before it's closed
+// and forgotten. Without this the pool cache only ever grew — one entry per
+// (connection, role) for the life of the process, which at a database per
+// microservice is thousands of live pools, most for a connection someone
+// opened once. Generous enough that an actively-used connection never pays to
+// reconnect; short enough that browsing a few hundred databases doesn't leave
+// a pool behind for each.
+export const POOL_IDLE_TTL_MS = 10 * 60_000;
+
+// ---------- connection registry ----------
+
+// Page size for /api/connections when the caller doesn't ask for one, and the
+// hard ceiling on what it will ever return in one response.
+//
+// Applied whether or not a search term was given: with a database per
+// microservice the registry runs to thousands of rows, and an endpoint that
+// only ever fills a dropdown has no business shipping all of them. The
+// pickers search rather than scroll (see ConnectionsCombobox), so the page
+// only has to be big enough to be worth reading.
+export const DEFAULT_CONNECTION_PAGE = 20;
+export const MAX_CONNECTION_PAGE = 100;
+
 // ---------- introspection ----------
 
-// How long a connection's schema catalog (tables/columns/FKs) is cached
-// before the next request re-introspects it.
-export const CATALOG_CACHE_TTL_MS = 60_000;
+// How long a connection's schema catalog (tables/columns/FKs) stays fresh.
+// Past this the cache serves the last known catalog *immediately* and
+// re-introspects in the background (see lib/introspect/catalog.ts), so this
+// is the staleness window, not a stall window — nothing waits on it except
+// the very first request for a connection. Schema edits made through Lizard
+// call invalidateCatalog() directly, so the TTL only covers changes made
+// out-of-band (a migration run elsewhere).
+export const CATALOG_CACHE_TTL_MS = 300_000;
+
+// How many connections may be introspected at once when a caller needs a
+// catalog spanning many of them.
+//
+// This matters most in a microservice-per-database fleet, where "the whole
+// catalog" can mean a thousand separate hosts: an unbounded fan-out opens a
+// thousand TCP handshakes and fires several thousand pg_catalog queries in
+// the same tick, which fails as a thundering herd well before any single
+// database is the bottleneck. Matches the concurrency global search already
+// uses for its own fan-out (lib/data/global-search.ts).
+export const CATALOG_INTROSPECT_CONCURRENCY = 8;
+
+// Rough ceiling on how much catalog is kept in memory, counted in columns
+// (a stand-in for bytes — columns dominate a catalog's footprint, and
+// counting them is free where measuring heap isn't).
+//
+// Bounding by *column count* rather than by number of connections is what
+// makes this hold across very different fleet shapes: a hundred connections
+// with enormous schemas and ten thousand microservice databases with a dozen
+// tables each both settle at a similar footprint, where a fixed entry count
+// either thrashes on one or blows up on the other.
+export const CATALOG_CACHE_MAX_COLUMNS = 400_000;
+
+// Caps one connection's introspection. Without it a connection that is
+// merely slow (rather than refusing connections outright, which the pool's
+// own connect timeout covers) blocks every caller that needs the catalog —
+// which for the AI routes means the whole request stalls before the model
+// has been asked anything at all. On timeout that connection is reported as
+// an error entry and the rest of the fleet proceeds.
+export const CATALOG_INTROSPECT_TIMEOUT_MS = 20_000;
 
 // ---------- query results ----------
 

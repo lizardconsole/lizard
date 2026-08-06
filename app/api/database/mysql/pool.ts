@@ -5,8 +5,9 @@
 import { createPool, type Pool } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
 import { logPoolError } from "@/lib/logger";
-import { MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S } from "@/config";
+import { MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S, POOL_IDLE_TTL_MS } from "@/config";
 import { poolKey, type Role } from "../pools-helper";
+import { PoolRegistry } from "../pool-registry";
 
 // Postgres enforces a statement_timeout at the connection level (see
 // POSTGRES_READ_STATEMENT_TIMEOUT_MS in lib/config/database.ts) so a
@@ -19,7 +20,12 @@ import { poolKey, type Role } from "../pools-helper";
 // export/introspection); the write pool's risk is lock contention rather
 // than a runaway scan, so it gets a lock-wait cap instead.
 
-const pools = new Map<string, Pool>();
+// Idle pools are closed and forgotten rather than kept for the life of the
+// process — see PoolRegistry and POOL_IDLE_TTL_MS.
+const pools = new PoolRegistry<Pool>({
+  idleMs: POOL_IDLE_TTL_MS,
+  dispose: (pool) => void pool.end().catch(() => {}),
+});
 
 // A connection can be edited (host/port/database/credentials) without its id
 // changing — the pool cached under this id:role would otherwise keep serving
@@ -29,11 +35,8 @@ const pools = new Map<string, Pool>();
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {
     const key = poolKey(connectionId, role);
-    const pool = pools.get(key);
-    if (pool) {
-      pools.delete(key);
-      pool.end().catch(() => {});
-    }
+    // delete() closes the pool via the registry's dispose.
+    pools.delete(key);
   }
 }
 
@@ -44,7 +47,7 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
   const key = poolKey(conn.id, role);
   let pool = pools.get(key);
   if (!pool) {
-    const user = role === "read" ? conn.readUser : (conn.writeUser || conn.readUser);
+    const user = role === "read" ? conn.readUser : conn.writeUser || conn.readUser;
     const password = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? "");
     pool = createPool({
       host: conn.host,

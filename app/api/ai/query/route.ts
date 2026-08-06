@@ -1,13 +1,19 @@
 import { z } from "zod";
-import { fail } from "@/lib/api";
 import { planQuery } from "@/app/api/ai";
+import { aiSseRoute, executePlan } from "@/app/api/ai/sse";
+import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
 import type { AiQueryEvent } from "@/lib/types";
-import { runGuardedQuery } from "@/lib/execute";
-import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
 
+// `connections` is required and non-empty: there is no fleet-wide mode. See
+// getCatalog — at a database per microservice, "ask across everything" means
+// introspecting a thousand hosts and building a prompt no context window
+// holds, so the scope comes from the UI on every request, capped.
 const bodySchema = z.object({
   question: z.string().min(1),
-  connections: z.array(z.string()).optional(),
+  connections: z
+    .array(z.string())
+    .min(1, "Pick at least one connection to query.")
+    .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
   autoDetectRelations: z.boolean().optional(),
 });
 
@@ -27,67 +33,9 @@ async function* runQuery(
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent> {
   const plan = yield* planQuery(body.question, body.connections, body.autoDetectRelations, signal);
-  yield { type: "phase", phase: "executing" };
-  try {
-    await requireAllReadable(plan.connections);
-    const result = await runGuardedQuery(
-      { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect },
-      actorId,
-      signal,
-    );
-    yield { type: "result", result };
-  } catch (e) {
-    yield { type: "error", message: e instanceof AuthError ? e.message : e instanceof Error ? e.message : String(e) };
-  }
+  yield* executePlan(plan, actorId, signal);
 }
 
 export async function POST(req: Request) {
-  let user;
-  let body;
-  try {
-    user = await requireUser();
-    body = bodySchema.parse(await req.json());
-  } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
-    return fail(e);
-  }
-
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      // A client-initiated Stop closes the connection, which is exactly what
-      // trips req.signal — by the time these fire the stream's consumer is
-      // already gone, so enqueue/close on it are expected to fail; swallow
-      // that instead of surfacing an unhandled rejection for a Stop click.
-      const send = (e: AiQueryEvent) => {
-        try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
-        } catch {
-          /* client already gone */
-        }
-      };
-      try {
-        for await (const event of runQuery(body, user.id, req.signal)) send(event);
-      } catch (e) {
-        send({ type: "error", message: e instanceof Error ? e.message : String(e) });
-      } finally {
-        send({ type: "done" });
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      }
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-    },
-  });
+  return aiSseRoute(req, bodySchema, runQuery);
 }

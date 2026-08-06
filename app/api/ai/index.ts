@@ -6,7 +6,14 @@
 // ./agent.ts for the tool-calling loop and ./tools/ for each tool's catalog
 // slicing.
 import { z } from "zod";
-import { CHART_TYPE_HINTS, type AiAgentEvent, type AiQueryPlan, type ChartSpec, type DashboardVariable } from "@/lib/types";
+import {
+  CHART_TYPE_HINTS,
+  type AiAgentEvent,
+  type AiQueryPlan,
+  type BlockSpec,
+  type BlockView,
+  type DashboardVariable,
+} from "@/lib/types";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES } from "./prompts/query";
 
@@ -21,7 +28,13 @@ const planSchema = z.object({
   chartTypeHint: z.enum(CHART_TYPE_HINTS).nullable(),
 });
 
-const chartSpecSchema = z.object({
+// The *model's* output shape, deliberately flat and deliberately not
+// BlockSpec. Two reasons: the planning agent constrains its plan type to
+// carry target/connections/sql/dialect at the top level (it rewrites them
+// when the UI has already pinned a connection), and a nested discriminated
+// union is a poor thing to ask a model to emit reliably. toBlockSpec below
+// converts it once, at the boundary.
+const chartPlanSchema = z.object({
   title: z.string(),
   chartType: z.enum(["line", "bar", "pie", "stat", "table", "area"]),
   target: z.enum(["single", "federated"]),
@@ -33,12 +46,15 @@ const chartSpecSchema = z.object({
   seriesField: z.string().nullable(),
 });
 
+type ChartPlan = z.infer<typeof chartPlanSchema>;
+
 // An async generator: yields progress (AiAgentEvent) as the model explores
 // the catalog, then returns the finished plan once it calls submit_plan.
 // `for await`/`yield*` (see /api/ai/query's route) gets both live.
 export async function* planQuery(
   question: string,
-  scope?: string[],
+  // The connections to plan against — required and non-empty; see getCatalog.
+  scope: string[],
   // Opt-in relaxation of the join rule for same-connection tables with no
   // declared relation — see prompts/query.ts's joinRule doc comment. Never
   // extends to federated (cross-connection) joins regardless of this flag.
@@ -75,34 +91,62 @@ function formatVariableRules(variables?: DashboardVariable[]): string {
 // events to the same client renderer.
 export async function* planChart(
   prompt: string,
-  scope?: string[],
+  // The connections to plan against — required and non-empty; see getCatalog.
+  scope: string[],
   variables?: DashboardVariable[],
   autoDetectRelations = false,
   signal?: AbortSignal,
-): AsyncGenerator<AiAgentEvent<ChartSpec>, ChartSpec> {
+): AsyncGenerator<AiAgentEvent<BlockSpec>, BlockSpec> {
   const gen = runPlanningAgent({
     question: prompt,
     scope,
     buildExtraRules: (forced) =>
       `${sqlRules(forced, autoDetectRelations)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
-    finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartSpecSchema },
+    finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
   });
-  // Stepped by hand rather than `yield*` so the plan event carries a complete
-  // ChartSpec: the model's schema omits the three user-configured fields, and a
-  // client shouldn't have to know that the streamed spec and the returned one
-  // are different shapes.
+  // Stepped by hand rather than `yield*` so the plan event carries a finished
+  // BlockSpec: the model emits the flat plan shape above, and a client
+  // shouldn't have to know the streamed spec and the returned one differ.
   let step = await gen.next();
   while (!step.done) {
     const event = step.value;
-    yield event.type === "plan" ? { type: "plan", plan: withSpecDefaults(event.plan) } : event;
+    yield event.type === "plan" ? { type: "plan", plan: toBlockSpec(event.plan) } : event;
     step = await gen.next();
   }
-  return withSpecDefaults(step.value);
+  return toBlockSpec(step.value);
 }
 
-// linkTo/thresholds/cacheSeconds are user-configured in SpecControls after the
-// fact, not something worth asking the model to guess at — default null.
-function withSpecDefaults(spec: Omit<ChartSpec, "linkTo" | "thresholds" | "cacheSeconds">): ChartSpec {
-  return { ...spec, linkTo: null, thresholds: null, cacheSeconds: null };
+/**
+ * The model's flat plan → a BlockSpec.
+ *
+ * linkTo/thresholds/cacheSeconds are user-configured in SpecControls after
+ * the fact, not worth asking the model to guess at, so they default to null.
+ * A "table" answer becomes a table view rather than a chart type — the model
+ * is allowed to say "just show the rows", and that's no longer a ChartType.
+ */
+function toBlockSpec(plan: ChartPlan): BlockSpec {
+  const view: BlockView =
+    plan.chartType === "table"
+      ? { kind: "table", columns: null }
+      : {
+          kind: "chart",
+          chartType: plan.chartType,
+          xField: plan.xField,
+          yFields: plan.yFields,
+          seriesField: plan.seriesField,
+          thresholds: null,
+        };
+  return {
+    title: plan.title,
+    query: {
+      target: plan.target,
+      connections: plan.connections,
+      sql: plan.sql,
+      dialect: plan.dialect,
+    },
+    view,
+    linkTo: null,
+    cacheSeconds: null,
+  };
 }

@@ -5,10 +5,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog } from "@/lib/types";
-
-function inScope(name: string, scope?: string[]): boolean {
-  return !scope || scope.length === 0 || scope.includes(name);
-}
+import { scopedTables } from "../catalog-text";
 
 // Takes multiple queries in one call (e.g. ["users", "customers"]) so the
 // model can check several business terms at once instead of spending a
@@ -30,21 +27,15 @@ export function searchSchema(catalog: Catalog, queries: string[], scope?: string
   const matchedColumnsByTable = new Map<string, Set<string>>();
   for (const q of terms) {
     let count = 0;
-    outer: for (const conn of catalog.connections) {
-      if (!inScope(conn.connectionName, scope) || conn.error) continue;
-      for (const schema of conn.schemas) {
-        for (const t of schema.tables) {
-          const matchedCols = t.columns.filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.name);
-          const tableMatches = t.name.toLowerCase().includes(q) || (t.comment?.toLowerCase().includes(q) ?? false);
-          if (matchedCols.length === 0 && !tableMatches) continue;
-          const key = `${conn.connectionName}.${schema.name}.${t.name}`;
-          const cols = matchedColumnsByTable.get(key) ?? new Set<string>();
-          matchedCols.forEach((c) => cols.add(c));
-          matchedColumnsByTable.set(key, cols);
-          count++;
-          if (count >= limit) break outer;
-        }
-      }
+    for (const { conn, table: t } of scopedTables(catalog, scope)) {
+      const matchedCols = t.columns.filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.name);
+      const tableMatches = t.name.toLowerCase().includes(q) || (t.comment?.toLowerCase().includes(q) ?? false);
+      if (matchedCols.length === 0 && !tableMatches) continue;
+      const key = `${conn.connectionName}.${t.schema}.${t.name}`;
+      const cols = matchedColumnsByTable.get(key) ?? new Set<string>();
+      matchedCols.forEach((c) => cols.add(c));
+      matchedColumnsByTable.set(key, cols);
+      if (++count >= limit) break;
     }
   }
   if (matchedColumnsByTable.size === 0) return "no matches";

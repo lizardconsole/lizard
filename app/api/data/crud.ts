@@ -49,6 +49,10 @@ export interface ListParams {
   filters?: FilterCondition[];
   combinator?: Combinator;
   search?: string; // full-text search across text-like columns (only for small tables)
+  // What the client actually renders. The structurally-required columns are
+  // added server-side (see selectColumnsFor) — the client can't be trusted to
+  // remember the key, the sort, or a polymorphic FK's discriminator.
+  columns?: string[];
 }
 
 // Builds the search WHERE clause for `params.search` — indexed columns only
@@ -156,11 +160,25 @@ function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: str
 // writable column (hidden or not — see the customize-page hidden-vs-
 // hiddenInGrid design notes), and an export is a "give me everything" ask
 // independent of grid display prefs.
-function selectColumnsFor(conn: ConnectionConfig, table: TableInfo, alwaysInclude: (string | null)[]): string[] {
+//
+// `requested` narrows it further to what the client is actually showing (its
+// per-user column toggles), which is the difference between reading 3 columns
+// and 30 on a wide table. Unknown names are ignored rather than trusted, and
+// `alwaysInclude` is unioned back in either way.
+function selectColumnsFor(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  alwaysInclude: (string | null)[],
+  requested?: string[],
+): string[] {
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = new Set(overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column));
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
-  return table.columns.filter((c) => keep.has(c.name) || !prunable.has(c.name)).map((c) => c.name);
+  const wanted = requested?.length ? new Set(requested) : null;
+
+  return table.columns
+    .filter((c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))))
+    .map((c) => c.name);
 }
 
 // ---------- list ----------
@@ -213,12 +231,18 @@ export async function listRows(params: ListParams) {
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
       : dialect.quoteIdent(table.name);
 
-    const selectCols = selectColumnsFor(conn, table, [
-      ...effectiveKey(table),
-      displayColumnFor(conn, table),
-      params.sort ?? null,
-      fallbackSort?.column ?? null,
-    ]);
+    const selectCols = selectColumnsFor(
+      conn,
+      table,
+      [
+        ...effectiveKey(table),
+        displayColumnFor(conn, table),
+        params.sort ?? null,
+        fallbackSort?.column ?? null,
+        ...labelInputColumns(conn, table),
+      ],
+      params.columns,
+    );
     const selectSql = selectCols.map((c) => dialect.quoteIdent(c)).join(", ");
 
     const sql = `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`;
@@ -620,14 +644,7 @@ interface LabelJob {
 // constant (discriminator) columns — see FkLabelSet. A polymorphic relation
 // (`subject_id` + `subject_type`) reuses ids across parent tables, so keying by
 // `subject_id` alone would hand a Course's title to a Batch row with the same id.
-export async function fetchFkLabels(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  rows: Record<string, unknown>[],
-): Promise<FkLabels> {
-  const out: FkLabels = {};
-  if (rows.length === 0) return out;
-
+function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
   const jobs: LabelJob[] = [];
 
   for (const fk of table.foreignKeys) {
@@ -658,6 +675,29 @@ export async function fetchFkLabels(
       constants: v.constants,
     });
   }
+
+  return jobs;
+}
+
+// The row columns label resolution reads. Derived from the same jobs the
+// labeller runs, so a SELECT narrowed by the client can't drop a discriminator
+// and silently mislabel a polymorphic reference.
+function labelInputColumns(conn: ConnectionConfig, table: TableInfo): string[] {
+  return labelJobsFor(conn, table).flatMap((job) => [
+    ...job.pairs.map((p) => p.from),
+    ...job.constants.filter((c) => c.side === "source").map((c) => c.toColumn),
+  ]);
+}
+
+export async function fetchFkLabels(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  rows: Record<string, unknown>[],
+): Promise<FkLabels> {
+  const out: FkLabels = {};
+  if (rows.length === 0) return out;
+
+  const jobs = labelJobsFor(conn, table);
 
   // Every job writing to the same reference column must agree on the key shape,
   // so the discriminator columns are unioned across jobs up front.

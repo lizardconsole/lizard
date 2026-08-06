@@ -3,14 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import type { AiQueryEvent, AiQueryPlan, SavedQuery } from "@/lib/types";
+import type { AiQueryEvent, AiQueryPlan, BlockSpec } from "@/lib/types";
 import { TurnView, type Turn } from "@/app/explore/ai/turn-view";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor } from "@/components/ai/agent-trace";
 import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
-import { SaveQueryDialog } from "@/app/explore/save-query-dialog";
+import { SaveDashboardDialog } from "@/app/explore/save-dashboard-dialog";
+import { suggestCharts } from "@/lib/charts/suggest";
+import { useDashboards } from "@/components/charts/use-dashboards";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { ConnectionScopeCombobox } from "@/components/connections/connections-combobox";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -31,6 +34,10 @@ const EXAMPLE_QUESTIONS = [
   "customers who signed up but never placed an order",
   "daily order count for the last 14 days",
 ];
+
+// Pinned dashboards shown in Explore's History drawer — a shortcut, not the
+// library, so it stays short.
+const SAVED_DASHBOARDS_IN_DRAWER = 8;
 
 // Same per-connection localStorage-key convention as components/sidebar.tsx's
 // loadedSchemasKey — client-only preference, no server-side concept of it.
@@ -85,25 +92,27 @@ export function AiTab({ savedQueryId }: AiTabProps) {
   // to "the thing currently running."
   const abortRef = useRef<AbortController | null>(null);
   const stop = () => abortRef.current?.abort();
-  const { data: catalog } = useCatalog();
 
-  const connections = catalog?.connections.filter((c) => !c.error).map((c) => c.connectionName) ?? [];
-  // The switch (below) only ever applies/shows for exactly one selected
-  // connection — this is that connection, or null while scope is "All
-  // connections"/multiple.
+  // The "guess relations" switch below only applies to exactly one selected
+  // connection — this is that connection, or null for a multi-connection scope.
   const singleConnection = scope.length === 1 ? scope[0] : null;
 
-  // Defaults to the first connection rather than "All connections" — once,
-  // the first time the list loads, so it doesn't clobber a user's later
-  // choice to broaden scope (e.g. clicking "All connections" themselves).
+  // A scope is required, so seed it with one connection rather than leaving
+  // the box unusable until something is picked. Deliberately a bounded
+  // one-row fetch, not the full registry: the picker itself searches
+  // server-side, so nothing here needs the whole list.
+  const { data: firstConnection } = useQuery<{ name: string }[]>({
+    queryKey: ["connections", "first"],
+    queryFn: async () => (await fetch("/api/connections?q=&limit=1")).json(),
+  });
   const didDefaultScope = useRef(false);
   useEffect(() => {
-    if (!didDefaultScope.current && connections.length > 0) {
+    const first = firstConnection?.[0]?.name;
+    if (!didDefaultScope.current && first) {
       didDefaultScope.current = true;
-      setScope([connections[0]]);
+      setScope([first]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connections.length]);
+  }, [firstConnection]);
 
   // Restores the "guess relations" toggle per connection whenever the
   // single-connection scope changes (including the initial default above).
@@ -118,7 +127,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
 
   const ask = async (text?: string) => {
     const q = (text ?? question).trim();
-    if (!q || busy) return;
+    if (!q || busy || scope.length === 0) return;
     setQuestion("");
     setBusy(true);
     setTurn({ question: q, running: true, trace: INITIAL_TRACE });
@@ -132,11 +141,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
       // the model conflating an unrelated earlier question.
       for await (const event of streamAiEvents<AiQueryPlan>(
         "/api/ai/query",
-        {
-          question: q,
-          connections: scope.length ? scope : undefined,
-          autoDetectRelations,
-        },
+        { question: q, connections: scope, autoDetectRelations },
         controller.signal,
       )) {
         applyToTurn(event);
@@ -179,70 +184,33 @@ export function AiTab({ savedQueryId }: AiTabProps) {
     }
   };
 
-  const [savingTurn, setSavingTurn] = useState<Turn | null>(null);
-  const saveQuery = (t: Turn) => {
-    if (!t.plan) return;
-    setSavingTurn(t);
-  };
-
-  const runSaved = async (sq: SavedQuery) => {
-    setTurn({ question: sq.nlPrompt ?? sq.name, running: true, trace: [] });
-    const res = await fetch("/api/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: sq.target, connections: sq.connections, sql: sq.sql, dialect: sq.dialect }),
-    });
-    const body = await res.json();
-    setTurn({
-      question: sq.nlPrompt ?? sq.name,
-      plan: {
-        target: sq.target,
-        connections: sq.connections,
-        sql: sq.sql,
-        dialect: sq.dialect,
-        explanation: `Saved query “${sq.name}”.`,
-        chartTypeHint: null,
-      },
-      result: res.ok ? body : undefined,
-      error: res.ok ? undefined : body.error,
-    });
-  };
-
-  const { data: savedQuery } = useQuery<SavedQuery | null>({
-    queryKey: ["saved-query", savedQueryId],
-    queryFn: async () => {
-      const res = await fetch(`/api/saved-queries/${savedQueryId}`);
-      return res.ok ? res.json() : null;
-    },
-    enabled: !!savedQueryId,
-  });
-  const autoRanId = useRef<string | null>(null);
-  useEffect(() => {
-    if (!savedQuery) return;
-    if (autoRanId.current === savedQuery.id) return;
-    autoRanId.current = savedQuery.id;
-    runSaved(savedQuery);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedQuery]);
+  // Saving builds the block from what's on screen — the same view the result
+  // is currently rendered with — so the page opens looking like this did.
+  const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);
+  const savingSpec: BlockSpec | null =
+    savingTurn?.turn.plan && savingTurn.turn.result
+      ? {
+          title: savingTurn.turn.question,
+          query: {
+            target: savingTurn.turn.plan.target,
+            connections: savingTurn.turn.plan.connections,
+            sql: savingTurn.turn.plan.sql,
+            dialect: savingTurn.turn.plan.dialect,
+          },
+          view: savingTurn.view,
+          linkTo: null,
+          cacheSeconds: null,
+        }
+      : null;
 
   return (
     <div className="space-y-3">
       <Card>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Chip active={scope.length === 0} onClick={() => setScope([])}>
-              All connections
-            </Chip>
-            {connections.map((c) => (
-              <Chip
-                key={c}
-                active={scope.includes(c)}
-                onClick={() => setScope((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]))}
-              >
-                {c}
-              </Chip>
-            ))}
-            <span className="flex-1" />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-64 flex-1">
+              <ConnectionScopeCombobox value={scope} onChange={setScope} />
+            </div>
             {singleConnection && (
               <label
                 className="flex items-center gap-1.5 text-[12.5px] cursor-pointer"
@@ -268,13 +236,20 @@ export function AiTab({ savedQueryId }: AiTabProps) {
           <InputGroup className="w-full">
             <InputGroupInput
               autoFocus
-              placeholder='e.g. "top 10 customers by order revenue last 90 days"'
+              placeholder={
+                scope.length === 0
+                  ? "Pick a connection to ask about…"
+                  : 'e.g. "top 10 customers by order revenue last 90 days"'
+              }
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && ask()}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton disabled={!busy && !question.trim()} onClick={() => (busy ? stop() : ask())}>
+              <InputGroupButton
+                disabled={!busy && (!question.trim() || scope.length === 0)}
+                onClick={() => (busy ? stop() : ask())}
+              >
                 {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
                 {busy ? "Stop" : "Ask"}
               </InputGroupButton>
@@ -307,97 +282,53 @@ export function AiTab({ savedQueryId }: AiTabProps) {
         </Card>
       )}
 
-      {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={saveQuery} onStop={stop} />}
-      <SaveQueryDialog
+      {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={(t, view) => setSavingTurn({ turn: t, view })} onStop={stop} />}
+      <SaveDashboardDialog
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}
-        defaultName={savingTurn?.question.slice(0, 60) ?? ""}
-        onSave={async ({ name, shared, tags }) => {
-          const plan = savingTurn!.plan!;
-          const res = await fetch("/api/saved-queries", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name,
-              nlPrompt: savingTurn!.question,
-              target: plan.target,
-              connections: plan.connections,
-              sql: plan.sql,
-              dialect: plan.dialect,
-              shared,
-              tags,
-            }),
-          });
-          if (!res.ok) {
-            const body = await res.json().catch(() => ({}));
-            throw new Error(body.error ?? "Couldn't save query");
-          }
-          qc.invalidateQueries({ queryKey: ["saved-queries"] });
-        }}
+        defaultName={savingTurn?.turn.question.slice(0, 60) ?? ""}
+        spec={savingSpec}
       />
     </div>
   );
 }
 
 // Rendered inside Explore's shared History drawer (see app/explore/page.tsx)
-// as the "Saved queries" tab — kept separate from AiTab since it's reachable
-// from the drawer regardless of which Explore tab is active. Shows pinned
-// favorites only (not the whole library): at real scale — hundreds of
-// connections, hundreds of saved queries — a flat list stuffed into this
-// narrow drawer stops being usable, so the full searchable/tag-filterable
-// library lives at /queries and this is just a shortcut to it.
-// A query saved from the AI tab (has an nlPrompt) replays there, showing the
-// original question/explanation; one saved from the SQL tab (no nlPrompt —
-// just SQL text) replays in the SQL tab instead, rather than forcing every
-// saved query through the AI tab's chat-style framing regardless of origin.
-export function savedQueryHref(sq: SavedQuery): string {
-  return sq.nlPrompt ? `/explore/ai/${sq.id}` : `/explore/sql/${sq.id}`;
-}
-
-export function SavedQueriesPanel() {
-  const { data: saved } = useQuery<SavedQuery[]>({
-    queryKey: ["saved-queries"],
-    queryFn: async () => (await fetch("/api/saved-queries")).json(),
-  });
-  const pinned = (saved ?? []).filter((sq) => sq.pinned);
+// as the "Saved dashboards" tab — reachable from the drawer regardless of which
+// Explore tab is active. Pinned pages only, fetched pinned-filtered rather
+// than filtered in the browser: the full searchable library lives at
+// /dashboards and this is a shortcut to it.
+export function SavedDashboardsPanel() {
+  const { data: pinned } = useDashboards({ pinnedOnly: true, limit: SAVED_DASHBOARDS_IN_DRAWER });
 
   return (
     <>
-      {pinned.length === 0 && (
+      {(pinned?.length ?? 0) === 0 && (
         <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
-          {saved?.length
-            ? "Pin a saved query to see it here."
-            : "Ask something on the Ask AI tab, then hit “Save query”."}
+          Ask something here, then hit “Save as dashboard” — pin a dashboard to see it in this drawer.
         </p>
       )}
-      {pinned.map((sq) => (
-        <div key={sq.id} className="panel px-3 py-2 mb-2">
+      {(pinned ?? []).map((page) => (
+        <div key={page.id} className="panel px-3 py-2 mb-2">
           <Button
             variant="ghost"
             nativeButton={false}
-            render={<Link href={savedQueryHref(sq)} />}
+            render={<Link href={`/dashboards/${page.id}`} />}
             className="text-left text-[13px] font-medium w-full justify-start"
           >
-            {sq.name}
+            {page.name}
           </Button>
-          {sq.nlPrompt && (
-            <p
-              className="text-[11.5px] mt-0.5 truncate"
-              style={{ color: "var(--muted-foreground-faint)" }}
-              title={sq.nlPrompt}
-            >
-              {sq.nlPrompt}
-            </p>
-          )}
-          <div className="flex items-center gap-1 mt-1">
-            <span className="tag" style={{ fontSize: 10 }}>
-              {sq.target}
-            </span>
+          <div className="flex items-center gap-1 mt-1 flex-wrap">
+            {page.tags.map((t) => (
+              <span key={t} className="tag" style={{ fontSize: 10 }}>
+                {t}
+              </span>
+            ))}
           </div>
         </div>
       ))}
-      <Link href="/explore/saved" className="block text-center text-[12.5px] py-2" style={{ color: "var(--primary)" }}>
-        View all saved queries →
+      <Link href="/dashboards" className="block text-center text-[12.5px] py-2" style={{ color: "var(--primary)" }}>
+        View all dashboards →
       </Link>
     </>
   );

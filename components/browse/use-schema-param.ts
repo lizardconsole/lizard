@@ -6,34 +6,33 @@
 // doesn't — MySQL/Mongo have no independent schema, so passing `undefined`
 // keeps their URLs free of a misleading `schema=<database name>`.
 import { useSearchParams } from "next/navigation";
+import { search } from "@/lib/query-string";
 
 export function useSchemaParam(): string | undefined {
   return useSearchParams().get("schema") ?? undefined;
 }
 
-function schemaQuery(schema: string | undefined): string {
-  return schema ? `schema=${encodeURIComponent(schema)}` : "";
-}
-
 // Canonical builders for the new browse URLs so links stay consistent.
-export function tableHref(args: { connection: string; schema?: string; table: string }): string {
-  const q = schemaQuery(args.schema);
-  return `/browse/${args.connection}/${encodeURIComponent(args.table)}${q ? `?${q}` : ""}`;
-}
-
-export function recordHref(args: {
+export interface TableTarget {
   connection: string;
   schema?: string;
   table: string;
+}
+
+export function tableHref(args: TableTarget): string {
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}${search({ schema: args.schema })}`;
+}
+
+export interface RecordHrefArgs extends TableTarget {
   // Extra params (e.g. pk, keyTransforms) as raw, unencoded values —
   // URLSearchParams encodes each exactly once, so callers must not
   // pre-encode (that produces double-encoded values like %2522 instead of %22).
   params?: Record<string, string>;
-}): string {
-  const search = new URLSearchParams(args.params ?? {});
-  if (args.schema) search.set("schema", args.schema);
-  const qs = search.toString();
-  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record${qs ? `?${qs}` : ""}`;
+}
+
+export function recordHref(args: RecordHrefArgs): string {
+  const qs = search({ ...args.params, schema: args.schema });
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record${qs}`;
 }
 
 // Everything about a table's schema — reading it and customizing it — lives
@@ -42,16 +41,19 @@ export function recordHref(args: {
 // tabs. `edit` opens that tab in edit mode (was the separate /customize page).
 export type SchemaTab = "columns" | "relationships" | "constraints" | "settings" | "views" | "graph";
 
-export function schemaHref(args: {
-  connection: string;
-  schema?: string;
-  table: string;
+export interface SchemaHrefArgs extends TableTarget {
   tab?: SchemaTab;
   edit?: boolean;
-}): string {
-  const q = schemaQuery(args.schema);
+  // Params to carry over — the view/edit toggle passes the current ones so the
+  // filter and scope survive it. Tab links omit it: a query that filters
+  // columns means nothing to the relationships list.
+  search?: URLSearchParams;
+}
+
+export function schemaHref(args: SchemaHrefArgs): string {
+  const qs = search({ schema: args.schema }, args.search);
   const tab = args.tab ?? "columns";
   // Edit mode is a nested segment too (…/schema/columns/edit), not a query
   // flag — nothing that decides *what page you're on* lives in the query.
-  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/schema/${tab}${args.edit ? "/edit" : ""}${q ? `?${q}` : ""}`;
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/schema/${tab}${args.edit ? "/edit" : ""}${qs}`;
 }

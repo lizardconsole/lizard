@@ -14,43 +14,117 @@ import type {
 import { LRUCache } from "lru-cache";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks } from "@/lib/metadata/store";
-import { CATALOG_CACHE_TTL_MS } from "@/config";
+import { mapWithConcurrency } from "@/lib/concurrency";
+import { withTimeout } from "@/lib/timeout";
+import {
+  CATALOG_CACHE_TTL_MS,
+  CATALOG_CACHE_MAX_COLUMNS,
+  CATALOG_INTROSPECT_CONCURRENCY,
+  CATALOG_INTROSPECT_TIMEOUT_MS,
+} from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
-// In-memory, per-connection catalog cache — bounded by count (not just TTL)
-// via lru-cache, same convention as lib/query-cache.ts, so a registry
-// running into the hundreds of connections can't grow this unboundedly.
-const cache = new LRUCache<string, ConnectionCatalog>({
-  max: 500,
+// Columns dominate a catalog's memory footprint, so they're what the cache
+// is sized by — see CATALOG_CACHE_MAX_COLUMNS for why a column budget holds
+// up across fleet shapes where an entry count doesn't. The floor of 1 keeps
+// an empty catalog from being free (and so uncountable) in the LRU.
+function catalogSize(catalog: ConnectionCatalog): number {
+  let columns = 0;
+  for (const schema of catalog.schemas) {
+    for (const t of schema.tables) columns += t.columns.length;
+  }
+  return Math.max(1, columns);
+}
+
+// In-memory, per-connection catalog cache, bounded by total columns rather
+// than entry count (same convention as lib/query-cache.ts) so neither a few
+// enormous schemas nor a thousand tiny microservice databases can grow it
+// without limit.
+//
+// Stale-while-revalidate, via fetchMethod + allowStale: once a connection
+// has been introspected, expiry never blocks a caller again. The expired
+// entry is served immediately and the re-introspection runs behind the
+// request. That matters most for the AI routes, where introspection is
+// pure dead time before the model is asked anything — under a plain TTL
+// cache every question asked after the window had to sit through a full
+// pg_catalog sweep first.
+//
+// allowStaleOnFetchRejection/Abort extend the same preference to failure:
+// planning against a slightly stale schema beats failing outright because
+// the database happened to be unreachable at refresh time.
+const cache = new LRUCache<string, ConnectionCatalog, ConnectionConfig>({
+  maxSize: CATALOG_CACHE_MAX_COLUMNS,
+  sizeCalculation: catalogSize,
   ttl: CATALOG_CACHE_TTL_MS,
+  allowStale: true,
+  allowStaleOnFetchRejection: true,
+  allowStaleOnFetchAbort: true,
+  fetchMethod: (_key, _stale, { context }) => introspectWithTimeout(context),
 });
+
+// A hung introspection would otherwise hold the whole request open until
+// Next's own maxDuration killed it — see CATALOG_INTROSPECT_TIMEOUT_MS.
+function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
+  return withTimeout(
+    introspect(conn),
+    CATALOG_INTROSPECT_TIMEOUT_MS,
+    `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT_MS}ms`,
+  );
+}
 
 // `scope` limits everything — the connections query and the introspection
 // that follows — to the named connections instead of the whole registry.
-// A registry of a few hundred connections would otherwise mean querying and
-// (absent a warm cache) fully introspecting all of them on every AI query,
-// even when the user has already scoped the question to one or two. Omit
-// it (or leave it empty) for callers that genuinely need the whole fleet
-// (global search, the browse UI).
-export async function getCatalog(opts: { scope?: string[]; refresh?: boolean } = {}): Promise<Catalog> {
+/**
+ * Introspects the named connections into one catalog.
+ *
+ * `scope` is REQUIRED and must be non-empty. There is deliberately no way to
+ * ask for "the whole fleet": this deployment runs a database per
+ * microservice, so an unscoped call means introspecting a thousand hosts to
+ * answer a question about one. Every feature here is scoped to connections
+ * the user actually picked, and a feature that can't express a scope is one
+ * we don't ship rather than one that fans out — see the callers in
+ * app/api/explore and app/api/ai, all of which take a connection from the UI.
+ *
+ * Enforced at runtime, not just in the type, because `scope` arrives from
+ * request bodies where a `[]` or a dropped field would otherwise silently
+ * mean "everything" — which is exactly the failure this signature exists to
+ * make impossible.
+ */
+export async function getCatalog(opts: { scope: string[]; refresh?: boolean }): Promise<Catalog> {
   const { scope, refresh = false } = opts;
+  if (!scope || scope.length === 0) {
+    throw new Error("getCatalog requires a non-empty connection scope");
+  }
   const conns = listConnections(scope).filter((c) => !c.disabled);
-  const results = await Promise.all(conns.map((c) => getConnectionCatalog(c, refresh)));
+  // Bounded fan-out even so: a scope can legitimately name a few dozen
+  // connections, and Promise.all over those would still open every TCP
+  // connection and fire every pg_catalog query in one tick.
+  const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) =>
+    getConnectionCatalog(c, refresh),
+  );
   return { connections: results, virtualFks: listVirtualFks() };
 }
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
-  if (!refresh) {
-    const cached = cache.get(conn.id);
-    if (cached) return cached;
-  }
   try {
-    const catalog = await introspect(conn);
-    cache.set(conn.id, catalog);
-    return catalog;
+    // fetch() (not get()) so concurrent callers for the same connection share
+    // one in-flight introspection instead of each starting their own — the
+    // AI routes and the browse UI regularly ask for the same catalog at once.
+    //
+    // allowStale is turned OFF for an explicit refresh, and that is load
+    // bearing: lru-cache's forceRefresh starts the re-introspection but still
+    // hands back the cached value when allowStale is on, which would make
+    // "Refresh schema" a no-op that returns exactly what the caller was
+    // trying to get rid of. Off, the fetch promise itself is awaited.
+    const catalog = await cache.fetch(conn.id, { context: conn, forceRefresh: refresh, allowStale: !refresh });
+    if (catalog) return catalog;
+    throw new Error("Introspection returned no catalog");
   } catch (e) {
-    const errCatalog: ConnectionCatalog = {
+    // Not cached: an unreachable connection shouldn't pin an error entry in
+    // place of a previously good catalog, and shouldn't be remembered as
+    // broken for the whole TTL either.
+    return {
       connectionId: conn.id,
       connectionName: conn.name,
       engine: conn.engine,
@@ -59,7 +133,6 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
       fetchedAt: new Date().toISOString(),
       error: e instanceof Error ? e.message : String(e),
     };
-    return errCatalog;
   }
 }
 

@@ -4,7 +4,8 @@
 // the source side (schema/table) is governed by the page's scope, so this only
 // asks for the target and the join. Composite keys and constant filters are
 // always available.
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
@@ -16,6 +17,7 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ForeignKeyLists } from "../fk-lists";
+import { useQueryParams } from "../../use-query-param";
 import {
   useSchemaMeta,
   connectionSupportsSchemas,
@@ -34,15 +36,19 @@ import {
   ComboboxEmpty,
   ComboboxCollection,
 } from "@/components/ui/combobox";
-export function VirtualFkEditor({
-  meta,
-  catalog,
-  schemaTables,
-  fromSchema,
-  fromTable,
-  defaultToSchema,
-  onSaved,
-}: {
+// Combobox items for the constant-filter picker: `{ value, label }` is the
+// shape Base UI reads a searchable label off automatically.
+interface ConstantItem {
+  value: string;
+  label: string;
+}
+
+interface ConstantGroup {
+  label: string;
+  items: ConstantItem[];
+}
+
+interface VirtualFkEditorProps {
   meta: TableMeta;
   catalog: CatalogResponse;
   // Every table in this table's own schema — scanned for real FKs pointing
@@ -54,7 +60,17 @@ export function VirtualFkEditor({
   // "$schema" when the page is scoped to a pattern, else the concrete schema.
   defaultToSchema: string;
   onSaved: () => void;
-}) {
+}
+
+export function VirtualFkEditor({
+  meta,
+  catalog,
+  schemaTables,
+  fromSchema,
+  fromTable,
+  defaultToSchema,
+  onSaved,
+}: VirtualFkEditorProps) {
   // simple: target locked to the current connection + schema (missing-FK case).
   // advanced: pick a target in any connection/schema (cross-service).
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
@@ -68,6 +84,11 @@ export function VirtualFkEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  // Which relationship is being edited, kept in the URL so the state survives a
+  // reload and is linkable. Absent means the form is creating a new one.
+  const [{ vfk: editingId }, setVfkParam] = useQueryParams(["vfk"]);
+  const editing = meta.virtualFks.find((v) => v.id === editingId) ?? null;
   // The last auto-filled pair, so re-picking the target table can refresh its
   // own guess without clobbering anything the user typed (see pickTable).
   const lastGuess = useRef<VfkPair | null>(null);
@@ -98,6 +119,35 @@ export function VirtualFkEditor({
   const pairsFilled = pairs.length > 0 && pairs.every((p) => p.from && p.to);
   const canAdd = !!toConnection && !!toSchema && !!toTable && pairsFilled;
   const showTargetScope = mode === "advanced";
+
+  function setEditingId(id: string | null) {
+    setVfkParam({ vfk: id });
+  }
+
+  // Load the relationship into the form when the URL names one. Keyed on the id
+  // alone: re-running on every render would fight whatever is being typed.
+  useEffect(() => {
+    if (!editing) return;
+    const toName =
+      catalog.connections.find((c) => c.connectionId === editing.toConnection)?.connectionName ?? meta.connection;
+    // Simple mode locks the target to this connection and the page's schema, so
+    // anything else has to open in advanced.
+    setMode(editing.toConnection !== meta.connectionId || editing.toSchema !== defaultToSchema ? "advanced" : "simple");
+    setToConnection(toName);
+    setToSchema(editing.toSchema);
+    setToTable(editing.toTable);
+    setPairs(editing.pairs.length ? editing.pairs : [{ from: "", to: "" }]);
+    setConstants(editing.constants);
+    setLabel(editing.label ?? "");
+    setJoinHint(editing.joinHint ?? "");
+    setError(null);
+    lastGuess.current = null;
+  }, [editingId, editing?.id]);
+
+  function cancelEdit() {
+    setEditingId(null);
+    reset();
+  }
 
   function switchMode(m: "simple" | "advanced") {
     setMode(m);
@@ -163,8 +213,8 @@ export function VirtualFkEditor({
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/virtual-fks", {
-        method: "POST",
+      const res = await fetch(editingId ? `/api/virtual-fks/${editingId}` : "/api/virtual-fks", {
+        method: editingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // stable connection ids, not names — a rename must not orphan this
@@ -185,6 +235,7 @@ export function VirtualFkEditor({
         setError((await res.json()).error ?? "Failed to save");
         return;
       }
+      if (editingId) setEditingId(null);
       reset();
       onSaved();
     } finally {
@@ -208,7 +259,10 @@ export function VirtualFkEditor({
   const resolveConnectionName = (id: string) => connectionNameById.get(id) ?? id;
 
   return (
-    <div className="grid md:grid-cols-2 gap-6 items-start">
+    // Form above, lists below at full width — the same ForeignKeyLists the view
+    // mode renders. Side by side, its internal grid collapsed to one narrow
+    // column and the two modes looked like different screens.
+    <div className="space-y-6">
       <Card className="p-4 gap-3">
         <div>
           <div className="text-[11px] mb-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -230,222 +284,229 @@ export function VirtualFkEditor({
           to a target table. Source scope follows this page.
         </p>
 
-        <div
-          className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "grid-cols-3" : "grid-cols-2") : "grid-cols-1"}`}
-        >
-          {showTargetScope && (
-            <>
-              <div>
-                <label className="label">Target connection</label>
-                <DataSelect
-                  items={catalog.connections}
-                  value={catalog.connections.find((c) => c.connectionName === toConnection) ?? null}
-                  onChange={(picked) => {
-                    const name = picked?.connectionName ?? "";
-                    setToConnection(name);
-                    setToTable("");
-                    // A connection without schemas has exactly one, named
-                    // after its database — pick it for the user, since
-                    // there's no schema select to do it (and no query needed
-                    // either: that name is already known from `catalog`).
-                    const hasSchema = !!name && connectionSupportsSchemas(catalog, name);
-                    setToSchema(!picked || hasSchema ? "" : picked.database);
-                  }}
-                  getValue={(c) => c.connectionName}
-                  getLabel={(c) => c.connectionName}
-                  placeholder="— select —"
-                  className="w-full"
-                />
-              </div>
-              {toConnHasSchema && (
-                <div>
-                  <label className="label">Target schema</label>
-                  <DataSelect
-                    items={[
-                      { value: SAME_SCHEMA, label: "Same schema as row" },
-                      ...toConnSchemas.map((s) => ({ value: s.name, label: s.name })),
-                    ]}
-                    value={toSchema ? { value: toSchema, label: toSchema } : null}
-                    disabled={!toConn}
-                    loading={toSchemasLoading}
-                    onChange={(o) => {
-                      setToSchema(o?.value ?? "");
-                      setToTable("");
-                    }}
-                    placeholder="— select —"
-                    className="w-full"
-                  />
-                </div>
-              )}
-            </>
-          )}
-          <div>
-            <label className="label">{showTargetScope ? "Target table" : "References table"}</label>
-            <Combobox
-              items={targetSchemaMeta?.tables.map((t) => t.name) ?? []}
-              value={toTable}
-              onValueChange={(val) => {
-                if (val) pickTable(val);
-              }}
-              disabled={!toSchema}
+        <div className="grid lg:grid-cols-2 gap-x-6 gap-y-3 items-start">
+          <div className="space-y-3">
+            <div
+              className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "grid-cols-3" : "grid-cols-2") : "grid-cols-1"}`}
             >
-              <ComboboxInput placeholder="— select table —" className="w-full" disabled={!toSchema} />
-              <ComboboxContent>
-                <ComboboxEmpty>No tables found</ComboboxEmpty>
-                <ComboboxList>
-                  {(t) => (
-                    <ComboboxItem key={t} value={t}>
-                      {t}
-                    </ComboboxItem>
+              {showTargetScope && (
+                <>
+                  <div>
+                    <label className="label">Target connection</label>
+                    <DataSelect
+                      items={catalog.connections}
+                      value={catalog.connections.find((c) => c.connectionName === toConnection) ?? null}
+                      onChange={(picked) => {
+                        const name = picked?.connectionName ?? "";
+                        setToConnection(name);
+                        setToTable("");
+                        // A connection without schemas has exactly one, named
+                        // after its database — pick it for the user, since
+                        // there's no schema select to do it (and no query needed
+                        // either: that name is already known from `catalog`).
+                        const hasSchema = !!name && connectionSupportsSchemas(catalog, name);
+                        setToSchema(!picked || hasSchema ? "" : picked.database);
+                      }}
+                      getValue={(c) => c.connectionName}
+                      getLabel={(c) => c.connectionName}
+                      placeholder="— select —"
+                      className="w-full"
+                    />
+                  </div>
+                  {toConnHasSchema && (
+                    <div>
+                      <label className="label">Target schema</label>
+                      <DataSelect
+                        items={[
+                          { value: SAME_SCHEMA, label: "Same schema as row" },
+                          ...toConnSchemas.map((s) => ({ value: s.name, label: s.name })),
+                        ]}
+                        value={toSchema ? { value: toSchema, label: toSchema } : null}
+                        disabled={!toConn}
+                        loading={toSchemasLoading}
+                        onChange={(o) => {
+                          setToSchema(o?.value ?? "");
+                          setToTable("");
+                        }}
+                        placeholder="— select —"
+                        className="w-full"
+                      />
+                    </div>
                   )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </div>
-        </div>
-
-        <div>
-          <label className="label">Join on</label>
-          <div className="space-y-2">
-            {pairs.map((p, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <ColumnsSelect
-                  items={meta.table.columns}
-                  value={sourceColumnsByName.get(p.from) ?? null}
-                  onChange={(col) => setPair(i, { from: col?.name ?? "" })}
-                  placeholder="— this column —"
-                  className="flex-1"
-                />
-                <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-                  =
-                </span>
-                <ColumnsSelect
-                  items={targetColumns}
-                  value={targetColumnsByName.get(p.to) ?? null}
-                  onChange={(col) => setPair(i, { to: col?.name ?? "" })}
-                  placeholder="— target column —"
-                  className="flex-1"
-                  disabled={!targetTable}
-                />
-                <Button
-                  variant="secondary"
-                  size="icon-sm"
-                  className="shrink-0"
-                  disabled={pairs.length === 1}
-                  onClick={() => setPairs((s) => s.filter((_, idx) => idx !== i))}
+                </>
+              )}
+              <div>
+                <label className="label">{showTargetScope ? "Target table" : "References table"}</label>
+                <Combobox
+                  items={targetSchemaMeta?.tables.map((t) => t.name) ?? []}
+                  value={toTable}
+                  onValueChange={(val) => {
+                    if (val) pickTable(val);
+                  }}
+                  disabled={!toSchema}
                 >
-                  <X />
+                  <ComboboxInput placeholder="— select table —" className="w-full" disabled={!toSchema} />
+                  <ComboboxContent>
+                    <ComboboxEmpty>No tables found</ComboboxEmpty>
+                    <ComboboxList>
+                      {(t) => (
+                        <ComboboxItem key={t} value={t}>
+                          {t}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+              </div>
+            </div>
+
+            <div>
+              <label className="label">Join on</label>
+              <div className="space-y-2">
+                {pairs.map((p, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <ColumnsSelect
+                      items={meta.table.columns}
+                      value={sourceColumnsByName.get(p.from) ?? null}
+                      onChange={(col) => setPair(i, { from: col?.name ?? "" })}
+                      placeholder="— this column —"
+                      className="flex-1"
+                    />
+                    <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                      =
+                    </span>
+                    <ColumnsSelect
+                      items={targetColumns}
+                      value={targetColumnsByName.get(p.to) ?? null}
+                      onChange={(col) => setPair(i, { to: col?.name ?? "" })}
+                      placeholder="— target column —"
+                      className="flex-1"
+                      disabled={!targetTable}
+                    />
+                    <Button
+                      variant="secondary"
+                      size="icon-sm"
+                      className="shrink-0"
+                      disabled={pairs.length === 1}
+                      onClick={() => setPairs((s) => s.filter((_, idx) => idx !== i))}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+                <Button variant="secondary" size="sm" onClick={() => setPairs((s) => [...s, { from: "", to: "" }])}>
+                  + Add column (composite key)
                 </Button>
               </div>
-            ))}
-            <Button variant="secondary" size="sm" onClick={() => setPairs((s) => [...s, { from: "", to: "" }])}>
-              + Add column (composite key)
-            </Button>
+            </div>
           </div>
-        </div>
 
-        <div>
-          <label className="label">Constant filters (optional)</label>
-          <div className="space-y-2">
-            {constants.map((c, i) => {
-              // Groups must reach the Root: Base UI filters the `items` it is
-              // given and feeds the filtered result to Collection. Per-group
-              // arrays render everything, so typing filters nothing.
-              const constantGroups = [
-                {
-                  label: `Source: ${fromTable}`,
-                  items: meta.table.columns.map((sc) => ({ value: `source::${sc.name}`, label: sc.name })),
-                },
-                ...(targetTable
-                  ? [
-                      {
-                        label: `Target: ${toTable}`,
-                        items: targetColumns.map((tc) => ({ value: `target::${tc.name}`, label: tc.name })),
-                      },
-                    ]
-                  : []),
-              ];
-              const selectedValue = c.toColumn ? `${c.side || "target"}::${c.toColumn}` : "";
-              const selected = constantGroups.flatMap((g) => g.items).find((it) => it.value === selectedValue) ?? null;
+          <div className="space-y-3">
+            <div>
+              <label className="label">Constant filters (optional)</label>
+              <div className="space-y-2">
+                {constants.map((c, i) => {
+                  // Groups must reach the Root: Base UI filters the `items` it is
+                  // given and feeds the filtered result to Collection. Per-group
+                  // arrays render everything, so typing filters nothing.
+                  const constantGroups = [
+                    {
+                      label: `Source: ${fromTable}`,
+                      items: meta.table.columns.map((sc) => ({ value: `source::${sc.name}`, label: sc.name })),
+                    },
+                    ...(targetTable
+                      ? [
+                          {
+                            label: `Target: ${toTable}`,
+                            items: targetColumns.map((tc) => ({ value: `target::${tc.name}`, label: tc.name })),
+                          },
+                        ]
+                      : []),
+                  ];
+                  const selectedValue = c.toColumn ? `${c.side || "target"}::${c.toColumn}` : "";
+                  const selected =
+                    constantGroups.flatMap((g) => g.items).find((it) => it.value === selectedValue) ?? null;
 
-              return (
-                <div key={i} className="flex items-center gap-2">
-                  <Combobox
-                    items={constantGroups}
-                    value={selected}
-                    onValueChange={(item: { value: string; label: string } | null) => {
-                      if (!item) {
-                        setConst(i, { toColumn: "", side: "target" });
-                        return;
-                      }
-                      const [side, col] = item.value.split("::");
-                      setConst(i, { toColumn: col, side: side as "source" | "target" });
-                    }}
-                    disabled={!targetTable}
-                  >
-                    <ComboboxInput placeholder="— select column —" className="flex-1" disabled={!targetTable} />
-                    <ComboboxContent>
-                      <ComboboxEmpty>No columns found</ComboboxEmpty>
-                      <ComboboxList>
-                        <ComboboxCollection>
-                          {(group: { label: string; items: { value: string; label: string }[] }) => (
-                            <ComboboxGroup key={group.label} items={group.items}>
-                              <ComboboxLabel>{group.label}</ComboboxLabel>
-                              <ComboboxCollection>
-                                {(item: { value: string; label: string }) => (
-                                  <ComboboxItem key={item.value} value={item}>
-                                    {item.label}
-                                  </ComboboxItem>
-                                )}
-                              </ComboboxCollection>
-                            </ComboboxGroup>
-                          )}
-                        </ComboboxCollection>
-                      </ComboboxList>
-                    </ComboboxContent>
-                  </Combobox>
-                  <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-                    =
-                  </span>
-                  <Input
-                    className="flex-1"
-                    placeholder="value, e.g. user"
-                    value={c.value}
-                    onChange={(e) => setConst(i, { value: e.target.value })}
-                  />
-                  <Button
-                    variant="secondary"
-                    size="icon-sm"
-                    className="shrink-0"
-                    onClick={() => setConstants((s) => s.filter((_, idx) => idx !== i))}
-                  >
-                    <X />
-                  </Button>
-                </div>
-              );
-            })}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setConstants((s) => [...s, { toColumn: "", side: "target", value: "" }])}
-            >
-              + Add constant filter
-            </Button>
-          </div>
-        </div>
+                  return (
+                    <div key={i} className="flex items-center gap-2">
+                      <Combobox
+                        items={constantGroups}
+                        value={selected}
+                        onValueChange={(item: ConstantItem | null) => {
+                          if (!item) {
+                            setConst(i, { toColumn: "", side: "target" });
+                            return;
+                          }
+                          const [side, col] = item.value.split("::");
+                          setConst(i, { toColumn: col, side: side as "source" | "target" });
+                        }}
+                        disabled={!targetTable}
+                      >
+                        <ComboboxInput placeholder="— select column —" className="flex-1" disabled={!targetTable} />
+                        <ComboboxContent>
+                          <ComboboxEmpty>No columns found</ComboboxEmpty>
+                          <ComboboxList>
+                            <ComboboxCollection>
+                              {(group: ConstantGroup) => (
+                                <ComboboxGroup key={group.label} items={group.items}>
+                                  <ComboboxLabel>{group.label}</ComboboxLabel>
+                                  <ComboboxCollection>
+                                    {(item: ConstantItem) => (
+                                      <ComboboxItem key={item.value} value={item}>
+                                        {item.label}
+                                      </ComboboxItem>
+                                    )}
+                                  </ComboboxCollection>
+                                </ComboboxGroup>
+                              )}
+                            </ComboboxCollection>
+                          </ComboboxList>
+                        </ComboboxContent>
+                      </Combobox>
+                      <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                        =
+                      </span>
+                      <Input
+                        className="flex-1"
+                        placeholder="value, e.g. user"
+                        value={c.value}
+                        onChange={(e) => setConst(i, { value: e.target.value })}
+                      />
+                      <Button
+                        variant="secondary"
+                        size="icon-sm"
+                        className="shrink-0"
+                        onClick={() => setConstants((s) => s.filter((_, idx) => idx !== i))}
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                  );
+                })}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setConstants((s) => [...s, { toColumn: "", side: "target", value: "" }])}
+                >
+                  + Add constant filter
+                </Button>
+              </div>
+            </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label">Label (optional)</label>
-            <Input placeholder="e.g. Owner" value={label} onChange={(e) => setLabel(e.target.value)} />
-          </div>
-          <div>
-            <label className="label">AI join hint (optional)</label>
-            <Input
-              placeholder="free-text for complex joins"
-              value={joinHint}
-              onChange={(e) => setJoinHint(e.target.value)}
-            />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label">Label (optional)</label>
+                <Input placeholder="e.g. Owner" value={label} onChange={(e) => setLabel(e.target.value)} />
+              </div>
+              <div>
+                <label className="label">AI join hint (optional)</label>
+                <Input
+                  placeholder="free-text for complex joins"
+                  value={joinHint}
+                  onChange={(e) => setJoinHint(e.target.value)}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -457,18 +518,15 @@ export function VirtualFkEditor({
 
         <div className="flex gap-2">
           <Button disabled={!canAdd || saving} onClick={submit}>
-            {saving ? "Adding…" : "Add relationship"}
+            {saving ? "Saving…" : editing ? "Save changes" : "Add relationship"}
           </Button>
-          <Button variant="secondary" onClick={reset}>
-            Reset
+          <Button variant="secondary" onClick={editing ? cancelEdit : reset}>
+            {editing ? "Cancel" : "Reset"}
           </Button>
         </div>
       </Card>
 
       <div>
-        {/* user-added (custom) relationships lead — the whole point of this
-            tab is managing these, so they shouldn't be buried below the
-            read-only native/incoming sections every table already has. */}
         <ForeignKeyLists
           table={meta.table}
           schemaTables={schemaTables}
@@ -477,7 +535,14 @@ export function VirtualFkEditor({
           connection={meta.connection}
           deletingId={deletingId}
           onDeleteVirtualFk={remove}
-          saving={saving}
+          editingId={editingId}
+          editHref={(id) => {
+            const q = new URLSearchParams(searchParams);
+            q.set("vfk", id);
+            return `?${q.toString()}`;
+          }}
+          // An edit rewrites a row in place — no skeleton, nothing is arriving.
+          saving={saving && !editingId}
         />
       </div>
     </div>

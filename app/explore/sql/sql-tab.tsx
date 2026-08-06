@@ -6,7 +6,7 @@
 // Mongo has no native single-connection SQL dialect (registry.ts: dialect:
 // null), so selecting a Mongo connection always runs through the federated
 // DuckDB path under the hood, regardless of the mode toggle below.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Play, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,10 +14,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
-import { SaveQueryDialog } from "@/app/explore/save-query-dialog";
+import { SaveDashboardDialog } from "@/app/explore/save-dashboard-dialog";
+import { suggestCharts } from "@/lib/charts/suggest";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "@/app/explore/explore-context";
-import type { QueryResult, SavedQuery } from "@/lib/types";
+import type { BlockSpec, QueryResult, SqlDialect } from "@/lib/types";
+import { BlockRenderer } from "@/components/charts/block-renderer";
+import { blockViewKey } from "@/lib/types/dashboard";
+import { cn } from "@/lib/utils";
+import { ViewSelector } from "@/components/charts/view-selector";
 
 // Given directly (not via props/URL state) so a just-restored/just-loaded
 // query can run immediately without waiting a render for setState to land.
@@ -53,33 +58,6 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
     defaulted.current = true; // a restored pick overrides the first-connection default
   });
 
-  // Route-driven saved-query replay (/explore/sql/[savedQueryId]) — fetching
-  // by id (rather than trusting anything passed through client state) is what
-  // makes this survive a reload/bookmark/back-navigation: the URL alone is
-  // enough to reproduce the exact same result every time.
-  const { data: savedQuery } = useQuery<SavedQuery | null>({
-    queryKey: ["saved-query", savedQueryId],
-    queryFn: async () => {
-      const res = await fetch(`/api/saved-queries/${savedQueryId}`);
-      return res.ok ? res.json() : null;
-    },
-    enabled: !!savedQueryId,
-  });
-  // Waits for the catalog (connections is empty until then) before prefilling
-  // + auto-running, and only does so once per id even if this re-renders.
-  const autoRanId = useRef<string | null>(null);
-  useEffect(() => {
-    if (!savedQuery || connections.length === 0) return;
-    if (autoRanId.current === savedQuery.id) return;
-    autoRanId.current = savedQuery.id;
-    setMode(savedQuery.target);
-    setSelectedNames(savedQuery.connections);
-    setSql(savedQuery.sql);
-    defaulted.current = true;
-    run({ sql: savedQuery.sql, mode: savedQuery.target, selectedNames: savedQuery.connections });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedQuery, connections.length]);
-
   // Single-connection mode: a chip click replaces the selection. Federated
   // mode: a chip click toggles that connection in/out of the attach set.
   const toggleConnection = (name: string) => {
@@ -106,7 +84,39 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
-  const qc = useQueryClient();
+  const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPickedViewKey(null);
+  }, [result]);
+
+  const suggestions = useMemo(() => (result ? suggestCharts(result) : []), [result]);
+
+  const active = useMemo(() => {
+    if (!result) return null;
+    const tableSuggestion = suggestions.find((s) => s.view.kind === "table") ?? suggestions[suggestions.length - 1];
+    if (pickedViewKey === null) return tableSuggestion;
+    return suggestions.find((s) => blockViewKey(s.view) === pickedViewKey) ?? tableSuggestion;
+  }, [result, suggestions, pickedViewKey]);
+
+  // Saving turns the current SQL + its result into a one-block page. The view
+  // is picked from the active selected visualization, ensuring the page opens
+  // matching exactly what is shown on screen.
+  const savingSpec: BlockSpec | null =
+    result && (selected || federated) && active
+      ? {
+        title: "",
+        query: {
+          target: federated ? "federated" : "single",
+          connections: selectedNames,
+          sql,
+          dialect: federated ? "duckdb" : (selected!.engine as SqlDialect),
+        },
+        view: active.view,
+        linkTo: null,
+        cacheSeconds: null,
+      }
+      : null;
 
   // Accepts overrides so a just-restored/just-loaded query can auto-run
   // without waiting a render for setMode/setSelectedNames/setSql's state
@@ -152,6 +162,22 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
     }
   };
 
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        runRef.current();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <div className="space-y-3">
       <Card>
@@ -190,9 +216,15 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
             minRows={3}
           />
           <div className="flex items-center gap-2">
-            <Button size="sm" onClick={() => run()} disabled={!canRun || !sql.trim() || running}>
+            <Button
+              size="sm"
+              onClick={() => run()}
+              disabled={!canRun || !sql.trim() || running}
+              title="Run query (⌘Enter)"
+            >
               {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
               Run
+              <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
             </Button>
             <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>
               <Star className="size-3.5" />
@@ -206,32 +238,42 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
           {error}
         </p>
       )}
-      {result && <ResultGrid result={result} maxHeight="65vh" />}
-      <SaveQueryDialog
-        open={saveOpen}
-        onOpenChange={setSaveOpen}
-        onSave={async ({ name, shared, tags }) => {
-          const res = await fetch("/api/saved-queries", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name,
-              nlPrompt: null,
-              target: federated ? "federated" : "single",
-              connections: selectedNames,
-              sql,
-              dialect: federated ? "duckdb" : selected!.engine,
-              shared,
-              tags,
-            }),
-          });
-          if (!res.ok) {
-            const body = await res.json().catch(() => ({}));
-            throw new Error(body.error ?? "Couldn't save query");
-          }
-          qc.invalidateQueries({ queryKey: ["saved-queries"] });
-        }}
-      />
+      {result && active && (
+        <Card className="mt-3">
+          <CardContent className="p-4 space-y-3">
+            <ViewSelector
+              suggestions={suggestions}
+              activeViewKey={blockViewKey(active.view)}
+              onViewKeyChange={setPickedViewKey}
+              className="mb-2 -mt-6"
+              size="md"
+            />
+            <div className="h-[65vh] min-h-[340px] flex flex-col min-h-0">
+              {active.view.kind === "table" ? (
+                <ResultGrid result={result} maxHeight="65vh" />
+              ) : (
+                <BlockRenderer
+                  spec={{
+                    title: "",
+                    query: {
+                      target: federated ? "federated" : "single",
+                      connections: selectedNames,
+                      sql,
+                      dialect: federated ? "duckdb" : (selected!.engine as SqlDialect),
+                    },
+                    view: active.view,
+                    linkTo: null,
+                    cacheSeconds: null,
+                  }}
+                  result={result}
+                  height="100%"
+                />
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      <SaveDashboardDialog open={saveOpen} onOpenChange={setSaveOpen} spec={savingSpec} />
     </div>
   );
 }

@@ -10,11 +10,29 @@ import type { Dashboard } from "@/lib/types";
 
 const DASHBOARDS_QUERY_KEY = ["dashboards"] as const;
 
-export function useDashboards(options?: { enabled?: boolean }) {
+export interface UseDashboardsOptions {
+  enabled?: boolean;
+  // Server-side name search.
+  q?: string;
+  limit?: number;
+  // Only the caller's pinned dashboards. Filtered server-side: the sidebar
+  // shows at most a handful of pins, and used to fetch every dashboard in
+  // order to find them.
+  pinnedOnly?: boolean;
+}
+
+export function useDashboards(options?: UseDashboardsOptions) {
+  const { enabled, q = "", limit, pinnedOnly = false } = options ?? {};
   return useQuery<Dashboard[]>({
-    queryKey: DASHBOARDS_QUERY_KEY,
-    queryFn: async () => (await fetch("/api/dashboards")).json(),
-    enabled: options?.enabled,
+    queryKey: [...DASHBOARDS_QUERY_KEY, q, limit ?? null, pinnedOnly],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (limit) params.set("limit", String(limit));
+      if (pinnedOnly) params.set("pinned", "1");
+      return (await fetch(`/api/dashboards?${params}`)).json();
+    },
+    enabled,
   });
 }
 

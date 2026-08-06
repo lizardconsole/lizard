@@ -9,10 +9,11 @@
 // not something managed here.
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import type { ChartSpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
+import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { SqlEditor } from "@/components/ui/sql-editor";
@@ -43,10 +44,10 @@ function defaultStaticSource(): SelectSource {
 function defaultQuerySource(): SelectSource {
   return {
     kind: "query",
-    target: "single" as ChartSpec["target"],
+    target: "single" as QuerySpec["target"],
     connections: [],
     sql: "",
-    dialect: "postgres" as ChartSpec["dialect"],
+    dialect: "postgres" as QuerySpec["dialect"],
     valueField: null,
     labelField: null,
   };
@@ -104,7 +105,7 @@ export function VariableFormCard({
     setDraft((d): DashboardVariable =>
       type === "text"
         ? { name: d.name, label: d.label, type, value: "" }
-        : { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "" },
+        : { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "", allowEmpty: true },
     );
     setPreview(null);
   };
@@ -234,6 +235,53 @@ export function VariableFormCard({
               </TabsList>
             </Tabs>
 
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <Switch
+                  size="sm"
+                  checked={!!draft.multi}
+                  onCheckedChange={(on) =>
+                    setDraft((d) =>
+                      d.type === "select" ? { ...d, multi: on, includeAll: on ? d.includeAll : false } : d,
+                    )
+                  }
+                />
+                Allow multiple
+              </label>
+              {draft.multi && (
+                <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                  <Switch
+                    size="sm"
+                    checked={!!draft.includeAll}
+                    onCheckedChange={(on) => setDraft((d) => (d.type === "select" ? { ...d, includeAll: on } : d))}
+                  />
+                  Offer &ldquo;All&rdquo;
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <Switch
+                  size="sm"
+                  checked={draft.type === "select" ? !!draft.allowEmpty : false}
+                  onCheckedChange={(on) =>
+                    setDraft((d) => (d.type === "select" ? { ...d, allowEmpty: on } : d))
+                  }
+                />
+                Allow empty selection
+              </label>
+            </div>
+            {draft.multi && (
+              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                A multi-select reaches SQL as a quoted list, so write{" "}
+                <span className="code">
+                  in (${"{"}
+                  {draft.name}
+                  {"}"})
+                </span>
+                . Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is
+                selected.
+              </p>
+            )}
+
             {draft.source.kind === "static" && (
               <FieldGroup>
                 <Field>
@@ -252,6 +300,7 @@ export function VariableFormCard({
                     value={draft.source.options.find((o) => o.value === draft.value) ?? null}
                     onChange={(o) => setDraft((d) => ({ ...d, value: o?.value ?? "" }) as DashboardVariable)}
                     className="w-full"
+                    showClear={draft.type === "select" ? !!draft.allowEmpty : false}
                   />
                 </Field>
               </FieldGroup>

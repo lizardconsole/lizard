@@ -1,11 +1,5 @@
 "use client";
 
-// Shared chrome for every /explore tab: breadcrumbs/title, the tab nav
-// itself (a real route per tab now — /explore, /explore/sql, /explore/ai,
-// /explore/saved — instead of client-only `?tab=` state, so reload/back/
-// forward/bookmark all work), and the History drawer. ExploreProvider lives
-// here so it survives navigating between tabs (a layout doesn't remount when
-// only its child route changes).
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -15,7 +9,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useAiEnabled } from "@/components/use-ai-enabled";
-import { SavedQueriesPanel } from "@/app/explore/ai/ai-tab";
+import { SavedDashboardsPanel } from "@/app/explore/ai/ai-tab";
 import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "@/app/explore/explore-context";
 
 function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect: (entry: HistoryEntry) => void }) {
@@ -60,13 +54,7 @@ function ExploreChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql")
-    ? "sql"
-    : pathname.startsWith("/explore/ai")
-      ? "ai"
-      : pathname.startsWith("/explore/saved")
-        ? "saved"
-        : "search";
+  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/search") ? "search" : pathname.startsWith("/explore/ai") ? "ai" : "";
 
   return (
     <div>
@@ -76,20 +64,17 @@ function ExploreChrome({ children }: { children: ReactNode }) {
       <Tabs value={activeTab}>
         <div className="flex items-center gap-3 mb-4">
           <TabsList>
-            <TabsTrigger value="search" render={<Link href="/explore" />}>
-              Search
-            </TabsTrigger>
-            <TabsTrigger value="sql" render={<Link href="/explore/sql" />}>
+            <TabsTrigger value="sql" nativeButton={false} render={<Link href="/explore/sql" />}>
               SQL query
             </TabsTrigger>
+            <TabsTrigger value="search" nativeButton={false} render={<Link href="/explore/search" />}>
+              Search
+            </TabsTrigger>
             {aiEnabled && (
-              <TabsTrigger value="ai" render={<Link href="/explore/ai" />}>
+              <TabsTrigger value="ai" nativeButton={false} render={<Link href="/explore/ai" />}>
                 Ask AI
               </TabsTrigger>
             )}
-            <TabsTrigger value="saved" render={<Link href="/explore/saved" />}>
-              Saved
-            </TabsTrigger>
           </TabsList>
           <span className="flex-1" />
           <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => openDrawer("history")}>
@@ -117,13 +102,13 @@ function ExploreChrome({ children }: { children: ReactNode }) {
           >
             <TabsList className="mb-2 self-start">
               <TabsTrigger value="history">History</TabsTrigger>
-              <TabsTrigger value="saved">Saved queries</TabsTrigger>
+              <TabsTrigger value="saved">Saved dashboards</TabsTrigger>
             </TabsList>
             <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
               <HistoryList history={history} onSelect={restoreEntry} />
             </TabsContent>
             <TabsContent value="saved" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
-              <SavedQueriesPanel />
+              <SavedDashboardsPanel />
             </TabsContent>
           </Tabs>
         </SheetContent>

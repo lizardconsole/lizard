@@ -379,7 +379,8 @@ export function UsersTab() {
     enabled: isAdmin,
   });
 
-  const { data: connections } = useConnections({ enabled: isAdmin });
+  const { data: connectionsPage } = useConnections({ enabled: isAdmin });
+  const connections = connectionsPage?.rows;
 
   return (
     <div className="space-y-6">

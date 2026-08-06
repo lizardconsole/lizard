@@ -16,7 +16,6 @@ import {
   Grid3x3,
   CircleGauge,
   Gauge,
-  Table2,
   type LucideIcon,
 } from "lucide-react";
 import type { ChartType } from "@/lib/types";
@@ -44,7 +43,6 @@ const CHART_TYPE_ICONS: Record<ChartType, LucideIcon> = {
   heatmap: Grid3x3,
   gauge: CircleGauge,
   stat: Gauge,
-  table: Table2,
 };
 
 // Decorative per-type accents so rows scan by shape+color, not just text —
@@ -64,7 +62,6 @@ const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
   heatmap: { dark: "#c44fd9", light: "#a730ba" },
   gauge: { dark: "#22b8cf", light: "#0e7490" },
   stat: { dark: "#64748b", light: "#475569" },
-  table: { dark: "#8a97ab", light: "#64748b" },
 };
 
 const TYPES = Object.keys(CHART_TYPES) as ChartType[];

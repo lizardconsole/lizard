@@ -54,6 +54,10 @@ export async function PATCH(req: Request, { params }: Params) {
                   }),
                 ]),
                 value: z.string(),
+                multi: z.boolean().optional(),
+                includeAll: z.boolean().optional(),
+                allowEmpty: z.boolean().optional(),
+                values: z.array(z.string()).optional(),
               }),
               z.object({
                 name: z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore"),
@@ -65,6 +69,16 @@ export async function PATCH(req: Request, { params }: Params) {
               }),
             ]),
           )
+          .optional(),
+        shared: z.boolean().optional(),
+        tags: z.array(z.string()).optional(),
+        // Merged into the stored options by updateDashboard, so a caller can
+        // send just the toggle it's changing.
+        options: z
+          .object({
+            showDatetime: z.boolean().optional(),
+            layout: z.enum(["grid", "solo"]).optional(),
+          })
           .optional(),
       })
       .parse(await req.json());

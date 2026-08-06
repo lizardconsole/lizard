@@ -16,7 +16,6 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from "@/components/ui/combobox";
-import { InputGroupAddon } from "@/components/ui/input-group";
 
 export interface UserOption {
   id: string;
@@ -48,6 +47,7 @@ export function UserCombobox({
     // the caller already has the label for whatever is selected.
     enabled: open,
   });
+  const loading = useDebounced(isFetching, 250);
 
   return (
     <Combobox<UserOption>
@@ -55,9 +55,16 @@ export function UserCombobox({
       value={value}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={onChange}
+      // Controlled, so the selection's label isn't echoed back as if it were
+      // typed — uncontrolled, backspacing to search afresh kept restoring the
+      // current selection and the field couldn't be edited.
+      inputValue={open ? search : (value?.email ?? "")}
       onInputValueChange={setSearch}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setSearch("");
+      }}
       // The server already matched on name and email; filtering again here
       // would hide results it deliberately returned.
       filter={null}
@@ -65,10 +72,12 @@ export function UserCombobox({
       itemToStringLabel={(u) => u.email}
     >
       <ComboboxInput placeholder={placeholder} className={className} showClear>
-        {isFetching && (
-          <InputGroupAddon align="inline-start">
-            <Loader2 className="size-3.5 animate-spin" />
-          </InputGroupAddon>
+        {/* Right side and out of the layout flow: an addon on the left shifts
+            the text as you type, and since the popup is sized from the input
+            (--anchor-width), mounting it also makes the dropdown jump.
+            Delayed, so a fast lookup never flashes it for a single frame. */}
+        {loading && (
+          <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
         )}
       </ComboboxInput>
       <ComboboxContent>

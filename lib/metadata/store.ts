@@ -13,10 +13,10 @@ import type {
   ColumnOverride,
   RecordComment,
   SavedView,
-  SavedQuery,
   Dashboard,
   Panel,
-  ChartSpec,
+  BlockSpec,
+  DashboardOptions,
 } from "@/lib/types";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
@@ -300,6 +300,34 @@ export function addVirtualFk(fk: Omit<VirtualFk, "id">): VirtualFk {
     fk.label,
     fk.joinHint,
   );
+  return { ...fk, id };
+}
+
+// Replaces every field but the id, so an edit can move a relationship to a
+// different target as freely as creating one could.
+export function updateVirtualFk(id: string, fk: Omit<VirtualFk, "id">): VirtualFk {
+  const res = prepared(
+    `UPDATE virtual_fks
+        SET from_connection = ?, from_schema = ?, from_table = ?,
+            to_connection = ?, to_schema = ?, to_table = ?,
+            pairs = ?, constants = ?, label = ?, join_hint = ?
+      WHERE id = ?`,
+  ).run(
+    fk.fromConnection,
+    fk.fromSchema,
+    fk.fromTable,
+    fk.toConnection,
+    fk.toSchema,
+    fk.toTable,
+    JSON.stringify(fk.pairs),
+    JSON.stringify(fk.constants),
+    fk.label,
+    fk.joinHint,
+    id,
+  );
+  // A stale id (deleted in another tab) would otherwise report a save that
+  // wrote nothing.
+  if (res.changes === 0) throw new Error("That relationship no longer exists");
   return { ...fk, id };
 }
 
@@ -674,98 +702,13 @@ export function deleteSavedView(id: string): void {
   prepared("DELETE FROM saved_views WHERE id=?").run(id);
 }
 
-// ---------- saved queries ----------
-
-function rowToSavedQuery(r: Record<string, unknown>): SavedQuery {
-  return {
-    id: r.id as string,
-    name: r.name as string,
-    nlPrompt: (r.nl_prompt as string) || null,
-    target: r.target as SavedQuery["target"],
-    connections: JSON.parse(r.connections as string),
-    sql: r.sql as string,
-    dialect: r.dialect as SavedQuery["dialect"],
-    ownerId: (r.owner_id as string) || "",
-    shared: !!r.shared,
-    tags: r.tags ? JSON.parse(r.tags as string) : [],
-    createdAt: r.created_at as string,
-  };
-}
-
-// A query is visible if shared or owned by the requester — same rule as
-// listSavedViews, minus any table/schema scoping (a saved query is
-// inherently cross-connection, so it has no per-table home to filter by).
-export function listSavedQueries(userId: string): SavedQuery[] {
-  const rows = prepared("SELECT * FROM saved_queries WHERE shared=1 OR owner_id=? ORDER BY created_at DESC").all(
-    userId,
-  ) as Record<string, unknown>[];
-  return rows.map(rowToSavedQuery);
-}
-
-// Same visibility rule as listSavedQueries, scoped to one row — used to
-// replay a specific saved query (e.g. Explore's ?savedQuery=<id> deep link)
-// without fetching the whole list just to find one.
-export function getSavedQuery(userId: string, id: string): SavedQuery | null {
-  const r = prepared("SELECT * FROM saved_queries WHERE id=? AND (shared=1 OR owner_id=?)").get(id, userId) as
-    Record<string, unknown> | undefined;
-  return r ? rowToSavedQuery(r) : null;
-}
-
-export function getSavedQueryOwner(id: string): string | null {
-  const r = prepared("SELECT owner_id FROM saved_queries WHERE id=?").get(id) as { owner_id?: string } | undefined;
-  return r?.owner_id || null;
-}
-
-export function addSavedQuery(q: Omit<SavedQuery, "id" | "createdAt" | "pinned">): SavedQuery {
-  const id = randomUUID();
-  prepared(
-    `INSERT INTO saved_queries (id, name, nl_prompt, target, connections, sql, dialect, owner_id, shared, tags)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    q.name,
-    q.nlPrompt,
-    q.target,
-    JSON.stringify(q.connections),
-    q.sql,
-    q.dialect,
-    q.ownerId,
-    q.shared ? 1 : 0,
-    q.tags.length ? JSON.stringify(q.tags) : null,
-  );
-  return rowToSavedQuery(prepared("SELECT * FROM saved_queries WHERE id=?").get(id) as Record<string, unknown>);
-}
-
-export function deleteSavedQuery(id: string): void {
-  prepared("DELETE FROM saved_query_pins WHERE saved_query_id = ?").run(id);
-  prepared("DELETE FROM saved_queries WHERE id = ?").run(id);
-}
-
-export function listPinnedSavedQueryIds(userId: string): Set<string> {
-  const rows = prepared("SELECT saved_query_id FROM saved_query_pins WHERE user_id = ?").all(userId) as {
-    saved_query_id: string;
-  }[];
-  return new Set(rows.map((r) => r.saved_query_id));
-}
-
-export function setSavedQueryPinned(userId: string, savedQueryId: string, pinned: boolean): void {
-  if (pinned) {
-    prepared("INSERT OR IGNORE INTO saved_query_pins (user_id, saved_query_id) VALUES (?, ?)").run(
-      userId,
-      savedQueryId,
-    );
-  } else {
-    prepared("DELETE FROM saved_query_pins WHERE user_id = ? AND saved_query_id = ?").run(userId, savedQueryId);
-  }
-}
-
 // ---------- dashboards & panels ----------
 
 function rowToPanel(r: Record<string, unknown>): Panel {
   return {
     id: r.id as string,
     dashboardId: r.dashboard_id as string,
-    spec: JSON.parse(r.chart_spec as string) as ChartSpec,
+    spec: JSON.parse(r.chart_spec as string) as BlockSpec,
     x: r.x as number,
     y: r.y as number,
     w: r.w as number,
@@ -773,40 +716,158 @@ function rowToPanel(r: Record<string, unknown>): Panel {
   };
 }
 
-export function listDashboards(): Dashboard[] {
-  const rows = prepared("SELECT * FROM dashboards ORDER BY created_at").all() as Record<string, unknown>[];
-  return rows.map((r) => ({
+function rowToDashboard(r: Record<string, unknown>, panels: Panel[]): Dashboard {
+  return {
     id: r.id as string,
     name: r.name as string,
     refreshSeconds: r.refresh_seconds as number | null,
     createdAt: r.created_at as string,
+    ownerId: (r.owner_id as string) || "",
+    options: r.options ? (JSON.parse(r.options as string) as DashboardOptions) : {},
+    shared: r.shared === undefined ? true : !!r.shared,
+    tags: r.tags ? (JSON.parse(r.tags as string) as string[]) : [],
     variables: JSON.parse((r.variables as string) || "[]") as Dashboard["variables"],
-    panels: (
-      prepared("SELECT * FROM panels WHERE dashboard_id = ?").all(r.id as string) as Record<string, unknown>[]
-    ).map(rowToPanel),
-  }));
+    panels,
+  };
 }
 
+// Panels for many dashboards in one query rather than one query per
+// dashboard — the list is bounded, but an N+1 over a page of 50 is still 50
+// round trips to render one screen.
+function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
+  const byId = new Map<string, Panel[]>();
+  if (ids.length === 0) return byId;
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = prepared(`SELECT * FROM panels WHERE dashboard_id IN (${placeholders})`).all(...ids) as Record<
+    string,
+    unknown
+  >[];
+  for (const r of rows) {
+    const panel = rowToPanel(r);
+    const bucket = byId.get(panel.dashboardId);
+    if (bucket) bucket.push(panel);
+    else byId.set(panel.dashboardId, [panel]);
+  }
+  return byId;
+}
+
+export interface ListDashboardsOptions {
+  // Only dashboards this user may see: their own, plus everything shared.
+  userId: string;
+  isAdmin?: boolean;
+  // Substring match on name, case-insensitive.
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface DashboardPage {
+  rows: Dashboard[];
+  // Matches before limit/offset — what the page is a page *of*.
+  total: number;
+}
+
+/**
+ * A bounded, filtered page of dashboards.
+ *
+ * Never unfiltered and never unbounded: visibility is always narrowed to the
+ * requesting user, and the row count is always capped. See the connections
+ * registry for the same rule.
+ */
+export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
+  const { userId, isAdmin = false, q, limit = 50, offset = 0 } = opts;
+  const where: string[] = [];
+  const params: string[] = [];
+  if (!isAdmin) {
+    where.push("(shared = 1 OR owner_id = ?)");
+    params.push(userId);
+  }
+  if (q?.trim()) {
+    where.push("LOWER(name) LIKE ?");
+    params.push(`%${q.trim().toLowerCase()}%`);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards ${whereSql}`).get(...params) as { n: number }).n;
+  const rows = prepared(`SELECT * FROM dashboards ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`).all(
+    ...params,
+    limit,
+    offset,
+  ) as Record<string, unknown>[];
+
+  const panels = panelsByDashboard(rows.map((r) => r.id as string));
+  return { rows: rows.map((r) => rowToDashboard(r, panels.get(r.id as string) ?? [])), total };
+}
+
+// Keyed lookup, not a scan of the whole table — this runs on every dashboard
+// page load and every panel mutation.
 export function getDashboard(id: string): Dashboard | null {
-  return listDashboards().find((d) => d.id === id) ?? null;
+  const r = prepared("SELECT * FROM dashboards WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  if (!r) return null;
+  return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? []);
 }
 
-export function addDashboard(name: string, refreshSeconds: number | null = null): Dashboard {
+/** Owner id alone, for permission checks that don't need the whole dashboard. */
+export function getDashboardOwner(id: string): string | null {
+  const r = prepared("SELECT owner_id FROM dashboards WHERE id = ?").get(id) as { owner_id?: string } | undefined;
+  return r?.owner_id ?? null;
+}
+
+/**
+ * Distinct tags in use, for the library's filter facets. Same json_each
+ * expansion as listConnectionTags — untagged rows drop out on their own.
+ */
+export function listDashboardTags(): string[] {
+  const rows = prepared(
+    `SELECT DISTINCT je.value AS tag FROM dashboards d, json_each(d.tags) je ORDER BY tag`,
+  ).all() as { tag: string }[];
+  return rows.map((r) => r.tag);
+}
+
+export interface AddDashboardInput {
+  name: string;
+  ownerId: string;
+  refreshSeconds?: number | null;
+  shared?: boolean;
+  tags?: string[];
+}
+
+export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
-  prepared("INSERT INTO dashboards (id, name, refresh_seconds) VALUES (?, ?, ?)").run(id, name, refreshSeconds);
+  prepared("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags) VALUES (?, ?, ?, ?, ?, ?)").run(
+    id,
+    input.name,
+    input.refreshSeconds ?? null,
+    input.ownerId,
+    input.shared === false ? 0 : 1,
+    JSON.stringify(input.tags ?? []),
+  );
   return getDashboard(id)!;
 }
 
-export function updateDashboard(
-  id: string,
-  fields: { name?: string; refreshSeconds?: number | null; variables?: Dashboard["variables"] },
-): void {
+export interface UpdateDashboardFields {
+  name?: string;
+  refreshSeconds?: number | null;
+  variables?: Dashboard["variables"];
+  shared?: boolean;
+  tags?: string[];
+  // Merged into the stored options, not replacing them: a caller toggling one
+  // setting shouldn't have to send back every other one to avoid wiping it.
+  options?: Partial<DashboardOptions>;
+}
+
+export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
   const existing = getDashboard(id);
   if (!existing) return;
-  prepared("UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ? WHERE id = ?").run(
+  prepared(
+    "UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, tags = ?, options = ? WHERE id = ?",
+  ).run(
     fields.name ?? existing.name,
     fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
     JSON.stringify(fields.variables ?? existing.variables),
+    (fields.shared ?? existing.shared) ? 1 : 0,
+    JSON.stringify(fields.tags ?? existing.tags),
+    JSON.stringify({ ...existing.options, ...fields.options }),
     id,
   );
 }
@@ -834,7 +895,7 @@ export function setDashboardPinned(userId: string, dashboardId: string, pinned: 
 
 export function addPanel(
   dashboardId: string,
-  spec: ChartSpec,
+  spec: BlockSpec,
   pos?: { x: number; y: number; w: number; h: number },
 ): Panel {
   const id = randomUUID();
@@ -853,7 +914,7 @@ export function addPanel(
 
 export function updatePanel(
   id: string,
-  fields: { spec?: ChartSpec; x?: number; y?: number; w?: number; h?: number },
+  fields: { spec?: BlockSpec; x?: number; y?: number; w?: number; h?: number },
 ): void {
   const r = prepared("SELECT * FROM panels WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!r) return;

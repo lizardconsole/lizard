@@ -1,65 +1,29 @@
-// Shared tool-calling core behind planQuery/planChart (./index.ts): instead
-// of handing the model a full schema dump, it gets a name-only skeleton plus
-// tools to look up exactly the tables it needs, and stops the loop by
-// calling a caller-supplied terminal tool whose input *is* the structured
-// plan being asked for (no separate structured-output pass needed).
+// Shared tool-calling core behind planQuery/planChart (./index.ts): the model
+// gets a schema description sized to the scope (./skeleton.ts) plus tools to
+// look up anything it's missing, and stops the loop by calling a
+// caller-supplied terminal tool whose input *is* the structured plan being
+// asked for (no separate structured-output pass needed).
 //
 // Exposed as an async generator so every caller can surface live progress:
 // both AI routes drive it with `yield*`, forwarding the events to one shared
 // client renderer (components/ai/agent-trace.tsx).
-import { generateText, tool, hasToolCall, stepCountIs } from "ai";
+import { generateText, tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
 import type { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
 import { getCatalog } from "@/lib/introspect/catalog";
-import { vfkSummary } from "@/lib/introspect/virtual-fk";
+import { catalogIndex } from "@/lib/introspect/catalog-index";
+import { Channel } from "@/lib/channel";
 import { logAiUsage, logAiCall } from "@/lib/logger";
-import { AI_MAX_EXPLORATION_STEPS } from "@/config";
+import { AI_MAX_EXPLORATION_STEPS, AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
+import { buildSkeleton } from "./skeleton";
 import { systemPrompt } from "./prompts/system";
 
 interface FinalTool<TPlan> {
   name: string;
   description: string;
   schema: z.ZodType<TPlan>;
-}
-
-function inScope(name: string, scope?: string[]): boolean {
-  return !scope || scope.length === 0 || scope.includes(name);
-}
-
-function connectionNameResolver(catalog: Catalog): (id: string) => string {
-  const byId = new Map(catalog.connections.map((c) => [c.connectionId, c.connectionName]));
-  return (id) => byId.get(id) ?? id;
-}
-
-// The "ls -R" equivalent — names only, cheap enough to always include in
-// full so the model knows what exists and where to look before spending a
-// tool call (describe_table/get_relations, see ./tools) on the details.
-function buildSkeleton(catalog: Catalog, scope?: string[]): string {
-  const parts: string[] = [];
-  for (const conn of catalog.connections) {
-    if (!inScope(conn.connectionName, scope) || conn.error) continue;
-    parts.push(`connection ${conn.connectionName} (${conn.engine} database "${conn.database}")`);
-    for (const schema of conn.schemas) {
-      for (const t of schema.tables) {
-        const comment = t.comment ? ` — ${t.comment}` : "";
-        parts.push(`  ${schema.name}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}`);
-      }
-    }
-  }
-  const resolveConnectionName = connectionNameResolver(catalog);
-  for (const v of catalog.virtualFks) {
-    if (
-      !inScope(resolveConnectionName(v.fromConnection), scope) ||
-      !inScope(resolveConnectionName(v.toConnection), scope)
-    )
-      continue;
-    parts.push(
-      `VIRTUAL FK: ${resolveConnectionName(v.fromConnection)}.${v.fromSchema}.${v.fromTable} → ${vfkSummary(v, resolveConnectionName)}`,
-    );
-  }
-  return parts.join("\n");
 }
 
 // What target/dialect/connections must be when the UI scope has already
@@ -76,15 +40,19 @@ export interface ForcedConnection {
 
 function resolveForcedConnection(catalog: Catalog, scope?: string[]): ForcedConnection | null {
   if (!scope || scope.length !== 1) return null;
-  const conn = catalog.connections.find((c) => c.connectionName === scope[0] && !c.error);
-  if (!conn) return null;
+  const conn = catalogIndex(catalog).byName.get(scope[0]);
+  if (!conn || conn.error) return null;
   if (conn.engine === "mongo") return { name: conn.connectionName, target: "federated", dialect: "duckdb" };
   return { name: conn.connectionName, target: "single", dialect: conn.engine };
 }
 
 interface RunPlanningAgentOptions<TPlan> {
   question: string;
-  scope?: string[];
+  // Required and non-empty, all the way up from the route body — see
+  // getCatalog. There is no "ask across every connection" mode: at a
+  // database per microservice the schema of a thousand services neither
+  // fits a prompt nor is worth introspecting to answer one question.
+  scope: string[];
   // Rules text depends on whether the UI scope already pins the answer to
   // one connection — called once resolveForcedConnection's result is known,
   // so the caller (index.ts) can drop the whole target-decision explanation
@@ -98,32 +66,25 @@ interface RunPlanningAgentOptions<TPlan> {
   signal?: AbortSignal;
 }
 
-// Minimal push/pull bridge from generateText's synchronous onStepFinish
-// callback into an async-iterable the generator below can yield from live,
-// instead of buffering progress until the whole tool loop finishes.
-function createChannel<T>() {
-  const queue: T[] = [];
-  let wake: (() => void) | null = null;
-  let ended = false;
-  return {
-    push(value: T) {
-      queue.push(value);
-      wake?.();
-    },
-    end() {
-      ended = true;
-      wake?.();
-    },
-    async *stream(): AsyncGenerator<T> {
-      while (true) {
-        while (queue.length) yield queue.shift() as T;
-        if (ended) return;
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-        });
-      }
-    },
-  };
+const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
+
+// Anthropic caches the request prefix up to a breakpoint, so marking the
+// last message before each step means step N+1 reads back everything step N
+// sent — system prompt, schema skeleton, and every tool call/result so far —
+// instead of reprocessing it. That is the part of a tool loop that grows
+// fastest, and reprocessing it is latency, not just cost.
+//
+// Prior markers are stripped first, deliberately: prepareStep's returned
+// messages carry forward into later steps, so leaving them in place would
+// accumulate one breakpoint per step and blow past Anthropic's limit of
+// four. Exactly two are ever live — the system prompt's, and this one.
+// A no-op on other providers, which ignore unknown providerOptions.
+function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
+  return messages.map((m, i) => {
+    const { anthropic: _dropped, ...rest } = m.providerOptions ?? {};
+    const providerOptions = i === messages.length - 1 ? { ...rest, anthropic: { cacheControl: CACHE_CONTROL } } : rest;
+    return { ...m, providerOptions } as ModelMessage;
+  });
 }
 
 export async function* runPlanningAgent<
@@ -149,22 +110,26 @@ export async function* runPlanningAgent<
     }),
   };
 
-  const channel = createChannel<AiAgentEvent<TPlan>>();
+  // Bridges generateText's synchronous onStepFinish callback into this
+  // generator, so progress reaches the client as the loop runs rather than
+  // being buffered until it finishes. See lib/channel.ts.
+  const channel = new Channel<AiAgentEvent<TPlan>>();
   channel.push({ type: "phase", phase: "exploring" });
 
   const genPromise = generateText({
     model: getAiModel(),
     abortSignal: signal,
     // The system prompt (skeleton + rules) is identical on every step of
-    // this loop — mark it as an Anthropic cache breakpoint so steps 2..N
-    // read it from cache instead of reprocessing it at full price. A no-op,
+    // this loop, and identical across questions asked against the same
+    // scope — mark it as an Anthropic cache breakpoint so it's processed at
+    // full price once rather than on every step of every question. A no-op,
     // safely ignored, on providers other than Anthropic.
     system: [
       {
         role: "system",
         content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
         providerOptions: {
-          anthropic: { cacheControl: { type: "ephemeral" } },
+          anthropic: { cacheControl: CACHE_CONTROL },
           google: { thinking: { type: "disabled" } },
         },
       },
@@ -172,6 +137,7 @@ export async function* runPlanningAgent<
     messages,
     tools,
     stopWhen: [hasToolCall(finalTool.name), stepCountIs(AI_MAX_EXPLORATION_STEPS)],
+    prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
     onStepFinish: (step) => {
       logAiCall({ tool: finalTool.name, step: step.stepNumber }, step.request.messages, step.response.messages);
       for (const call of step.toolCalls) {
@@ -194,18 +160,25 @@ export async function* runPlanningAgent<
       }
     },
   }).finally(() => channel.end());
+  // Nothing awaits genPromise until the channel drains, so a rejection in
+  // between would surface as an unhandled rejection (which crashes the
+  // process under Node's default policy) before the `await` below could
+  // catch it. This keeps it "handled"; the real handling is still below.
+  genPromise.catch(() => {});
 
-  for await (const event of channel.stream()) {
+  for await (const event of channel) {
     yield event;
   }
 
   const result = await genPromise;
   logAiUsage(
-    { tool: finalTool.name, steps: result.steps.length },
+    { tool: finalTool.name, steps: result.steps.length, skeleton: skeleton.detail },
     {
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
       totalTokens: result.usage.totalTokens,
+      cacheReadTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+      cacheWriteTokens: result.usage.inputTokenDetails?.cacheWriteTokens,
     },
   );
 

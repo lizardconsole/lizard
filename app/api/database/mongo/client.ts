@@ -80,7 +80,7 @@ function credsFor(conn: ConnectionConfig, role: Role): MongoCredentials {
     host: conn.host,
     port: conn.port,
     database: conn.database,
-    user: role === "read" ? conn.readUser : (conn.writeUser || conn.readUser),
+    user: role === "read" ? conn.readUser : conn.writeUser || conn.readUser,
     password: role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? ""),
     ssl: conn.ssl,
     options: conn.options,

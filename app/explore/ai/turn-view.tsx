@@ -5,16 +5,17 @@
 // stream, rerun, save).
 import { useMemo, useState } from "react";
 import { Loader2, Star } from "lucide-react";
-import type { AiQueryPlan, ChartSpec, ChartType, QueryResult } from "@/lib/types";
-import { CHART_TYPES } from "@/lib/types/dashboard";
+import type { AiQueryPlan, BlockSpec, QueryResult } from "@/lib/types";
+import { blockViewKey } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
-import { ChartRenderer } from "@/components/charts/chart-renderer";
+import { BlockRenderer } from "@/components/charts/block-renderer";
 import { VisualizeButton } from "@/components/charts/visualize-button";
 import { SqlPreview } from "@/app/explore/ai/sql-preview";
 import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { ViewSelector } from "@/components/charts/view-selector";
 
 export type { TraceStep };
 
@@ -35,19 +36,17 @@ export interface Turn {
 // a line chart automatically with no extra AI call. Which suggestion to use
 // is the caller's choice, so the result card can offer a type switcher
 // instead of always taking suggestCharts()[0].
-function chartSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): ChartSpec {
+function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): BlockSpec {
   return {
     title: question,
-    chartType: suggestion.chartType,
-    target: plan.target,
-    connections: plan.connections,
-    sql: plan.sql,
-    dialect: plan.dialect,
-    xField: suggestion.xField,
-    yFields: suggestion.yFields,
-    seriesField: suggestion.seriesField,
+    query: {
+      target: plan.target,
+      connections: plan.connections,
+      sql: plan.sql,
+      dialect: plan.dialect,
+    },
+    view: suggestion.view,
     linkTo: null,
-    thresholds: null,
     cacheSeconds: null,
   };
 }
@@ -61,35 +60,49 @@ function chartSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggesti
 // genuinely different result shape) gets a fresh instance — otherwise a
 // manual pick from before the edit would keep winning forever, since
 // "table" (always a valid suggestion) matches on every subsequent render.
-function ResultChart({ question, plan, result }: { question: string; plan: AiQueryPlan; result: QueryResult }) {
-  const suggestions = useMemo(() => suggestCharts(result), [result]);
-  const hinted = plan.chartTypeHint ? suggestions.find((s) => s.chartType === plan.chartTypeHint) : undefined;
-  const [chartType, setChartType] = useState<ChartType | null>(null);
-  const active = suggestions.find((s) => s.chartType === chartType) ?? hinted ?? suggestions[0];
+function ResultChart({
+  question,
+  plan,
+  result,
+  onSave,
+}: {
+  question: string;
+  plan: AiQueryPlan;
+  result: QueryResult;
+  onSave: (view: BlockSpec["view"]) => void;
+}) {
+  const suggestions = useMemo(() => {
+    const all = suggestCharts(result);
+    if (plan.chartTypeHint) {
+      // Only suggest the hinted chart type and the fallback table view
+      return all.filter((s) => blockViewKey(s.view) === plan.chartTypeHint || s.view.kind === "table");
+    }
+    // No chart type hint returned from LLM: only allow table view
+    return all.filter((s) => s.view.kind === "table");
+  }, [result, plan.chartTypeHint]);
+
+  // Suggestions are identified by their view key ("bar", "table", …) rather
+  // than by a chart type, since a table is now a view kind and not a chart.
+  const hinted = plan.chartTypeHint ? suggestions.find((s) => blockViewKey(s.view) === plan.chartTypeHint) : undefined;
+  const [picked, setPicked] = useState<string | null>(null);
+  const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? hinted ?? suggestions[0];
 
   return (
     <Card size="sm" className="mb-2">
       <CardContent>
-        {suggestions.length > 1 && (
-          <div className="flex items-center gap-1 mb-2">
-            {suggestions.map((s) => (
-              <button
-                key={s.chartType}
-                type="button"
-                onClick={() => setChartType(s.chartType)}
-                className={cn(
-                  "px-2 py-0.5 rounded text-[12px] border transition-colors",
-                  active.chartType === s.chartType
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "border-border text-muted-foreground hover:bg-muted",
-                )}
-              >
-                {CHART_TYPES[s.chartType].label}
-              </button>
-            ))}
-          </div>
-        )}
-        <ChartRenderer spec={chartSpecFrom(question, plan, active)} result={result} height={340} />
+        <div className="flex items-center justify-between mb-2">
+          <ViewSelector
+            suggestions={suggestions}
+            activeViewKey={blockViewKey(active.view)}
+            onViewKeyChange={(key) => setPicked(key)}
+            size="md"
+          />
+          {suggestions.length <= 1 && <div />}
+          <Button variant="secondary" size="sm" onClick={() => onSave(active.view)}>
+            <Star className="size-3.5" /> Save query
+          </Button>
+        </div>
+        <BlockRenderer spec={blockSpecFrom(question, plan, active)} result={result} height={340} />
       </CardContent>
     </Card>
   );
@@ -98,7 +111,7 @@ function ResultChart({ question, plan, result }: { question: string; plan: AiQue
 export interface TurnViewProps {
   turn: Turn;
   onRerun: (sql: string) => Promise<void>;
-  onSave: (t: Turn) => void;
+  onSave: (t: Turn, view: BlockSpec["view"]) => void;
   // Cancels whatever's currently running for this turn — the AI's own
   // exploration+execution, or a rerun of edited SQL — via the AbortController
   // AiTab wired into the underlying fetch.
@@ -152,11 +165,14 @@ export function TurnView({ turn, onRerun, onSave, onStop }: TurnViewProps) {
       )}
       {turn.result && turn.plan && (
         <>
-          <ResultChart key={turn.plan.sql} question={turn.question} plan={turn.plan} result={turn.result} />
+          <ResultChart
+            key={turn.plan.sql}
+            question={turn.question}
+            plan={turn.plan}
+            result={turn.result}
+            onSave={(view) => onSave(turn, view)}
+          />
           <div className="flex gap-2 mt-2">
-            <Button variant="secondary" size="sm" onClick={() => onSave(turn)}>
-              <Star className="size-3.5" /> Save query
-            </Button>
             <VisualizeButton
               result={turn.result}
               source={{

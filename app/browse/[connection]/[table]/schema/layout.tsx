@@ -3,7 +3,7 @@
 // Every section is a nested route (…/schema/columns), and so is edit mode
 // (…/schema/columns/edit).
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,10 +15,17 @@ import type { TableMeta, SchemaDetail } from "@/components/browse/useTableMeta";
 import { Edit, Eye } from "lucide-react";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { useSchemaTab } from "./use-schema-tab";
+import { useQueryParams } from "./use-query-param";
+import { TYPING_DEBOUNCE_MS } from "./filter-input";
 
-export default function SchemaLayout({ children }: { children: React.ReactNode }) {
+interface SchemaLayoutProps {
+  children: React.ReactNode;
+}
+
+export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const { connection, table, schema, meta, schemaMeta, isLoading, edit } = useSchemaTab();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const parts = pathname.split("/").filter(Boolean);
   const seg = (edit ? parts[parts.length - 2] : parts[parts.length - 1]) as SchemaTab;
@@ -83,7 +90,15 @@ export default function SchemaLayout({ children }: { children: React.ReactNode }
                 nativeButton={false}
                 render={
                   // View page always: a draft can't follow you to the next tab.
-                  <Link href={schemaHref({ connection, schema: meta.schema, table, tab: t.seg })} />
+                  <Link
+                    href={schemaHref({
+                      connection,
+                      schema: meta.schema,
+                      table,
+                      tab: t.seg,
+                      search: scopeOnly(searchParams),
+                    })}
+                  />
                 }
               >
                 <t.icon className="size-3.5" /> {t.label}
@@ -98,7 +113,14 @@ export default function SchemaLayout({ children }: { children: React.ReactNode }
             nativeButton={false}
             render={
               <Link
-                href={schemaHref({ connection, schema: meta.schema, table, tab: active.seg, edit: !edit })}
+                href={schemaHref({
+                  connection,
+                  schema: meta.schema,
+                  table,
+                  tab: active.seg,
+                  edit: !edit,
+                  search: withoutVfk(searchParams),
+                })}
                 replace
               />
             }
@@ -124,12 +146,41 @@ export default function SchemaLayout({ children }: { children: React.ReactNode }
 }
 
 // Which schemas the customizations apply to: this one, or a glob (`org_*`).
-function ScopeBar({ meta, schemaMeta, connection }: { meta: TableMeta; schemaMeta: SchemaDetail; connection: string }) {
+// Carried across the view/edit toggle: everything except the editor's own
+// `vfk`, so a filter typed while reading still applies while editing.
+function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
+  const q = new URLSearchParams(searchParams);
+  q.delete("vfk");
+  return q;
+}
+
+// Carried across tabs: only the save scope, which governs the whole page. `q`
+// is left behind on purpose — a query that filters columns means nothing to the
+// relationships list.
+function scopeOnly(searchParams: URLSearchParams): URLSearchParams {
+  const q = new URLSearchParams();
+  for (const key of ["scope", "pattern"]) {
+    const value = searchParams.get(key);
+    if (value) q.set(key, value);
+  }
+  return q;
+}
+
+interface ScopeBarProps {
+  meta: TableMeta;
+  schemaMeta: SchemaDetail;
+  connection: string;
+}
+
+function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
   const { hasSchema, scope, pattern, matchedSchemas, setScope, setPattern } = useSaveScope(
     meta,
     schemaMeta,
     connection,
   );
+  // Debounced by the store, which also serves the pending value back — so
+  // saveSchema follows what's typed without a write per keystroke.
+  const [{ pattern: draft }, setPatternParam] = useQueryParams(["scope", "pattern"], TYPING_DEBOUNCE_MS);
 
   if (!hasSchema || meta.schema === "public") return null;
 
@@ -149,8 +200,8 @@ function ScopeBar({ meta, schemaMeta, connection }: { meta: TableMeta; schemaMet
           <Input
             className="w-64"
             placeholder="e.g. org_*"
-            value={pattern}
-            onChange={(e) => setPattern(e.target.value)}
+            value={draft || pattern}
+            onChange={(e) => setPatternParam({ scope: "pattern", pattern: e.target.value })}
           />
         )}
       </div>
@@ -165,7 +216,11 @@ function ScopeBar({ meta, schemaMeta, connection }: { meta: TableMeta; schemaMet
   );
 }
 
-function Pad({ children }: { children: React.ReactNode }) {
+interface PadProps {
+  children: React.ReactNode;
+}
+
+function Pad({ children }: PadProps) {
   return (
     <div className="text-[14px]" style={{ color: "var(--muted-foreground)" }}>
       {children}

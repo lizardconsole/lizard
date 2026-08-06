@@ -93,10 +93,12 @@ function ReferenceInput({ cm, value, onChange }: { cm: ColumnMeta; value: string
   return (
     <>
       <div className="flex gap-1.5">
+        {/* Clearing here writes NULL, so it's only offered where the column
+            accepts one. */}
         <RefCombobox
           target={ref}
           value={value}
-          nullable={cm.col.nullable}
+          clearable={cm.col.nullable}
           className="flex-1"
           onSelect={(id) => onChange(id)}
         />

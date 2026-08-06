@@ -3,6 +3,7 @@
 // operators map to fixed SQL fragments (nothing user-supplied reaches SQL text).
 import type { TableInfo } from "@/lib/types";
 import { isArrayColumn, arrayElementUdt, NUMERIC_UDTS, TEXT_UDTS } from "@/lib/introspect/heuristics";
+import { dayStart, isDateOnly, nextDay } from "@/lib/day-bounds";
 import type { Dialect } from "@/app/api/database/driver";
 
 export type FilterOp =
@@ -100,6 +101,19 @@ function bindsNative(cast: string, value: unknown): boolean {
   );
 }
 
+// ---------- whole-day semantics for timestamp columns ----------
+//
+// A timestamp column filtered by a bare date means that whole day. Anything
+// else is a trap: `created_at = '2026-08-02'` compares against midnight and
+// matches nothing, because every real row has a time component. So the UI
+// offers an optional time beside each date (see DateTimeFilterInput), and the
+// *absence* of a time in the stored value is what signals "the whole day" —
+// which is exactly the information needed here to pick the right bounds.
+
+function isTimestampColumn(table: TableInfo, column: string): boolean {
+  return !!table.columns.find((c) => c.name === column)?.udtName.startsWith("timestamp");
+}
+
 /**
  * Build a parameterized WHERE clause (without the WHERE keyword) from a set of
  * conditions. `startIndex` is the number of parameters already consumed by the
@@ -136,6 +150,7 @@ export function buildFilterClause(
     if (!isComplete(f)) continue;
     const col = dialect.quoteIdent(f.column);
     const cast = castType(table, f.column);
+    const isTimestampCol = isTimestampColumn(table, f.column);
 
     switch (f.op) {
       case "null":
@@ -175,7 +190,18 @@ export function buildFilterClause(
       // and only falls back to the text-cast round-trip for values that
       // aren't already the column's native type.
       case "eq":
-        parts.push(`${col} = ${bindOrCast(cast, f.value)}`);
+        // A bare date on a timestamp column means the whole day, so it becomes
+        // a half-open range instead of an equality that would only ever match
+        // rows stored at exactly midnight. Half-open (< next midnight) rather
+        // than <= 23:59:59 so sub-second values at the end of the day aren't
+        // silently excluded.
+        if (isTimestampCol && isDateOnly(f.value)) {
+          const from = bindOrCast(cast, dayStart(String(f.value)));
+          const to = bindOrCast(cast, dayStart(nextDay(String(f.value))));
+          parts.push(`(${col} >= ${from} AND ${col} < ${to})`);
+        } else {
+          parts.push(`${col} = ${bindOrCast(cast, f.value)}`);
+        }
         break;
       case "neq":
         // rows where the column is null count as "not equal"
@@ -185,14 +211,41 @@ export function buildFilterClause(
       case "gte":
       case "lt":
       case "lte": {
-        const sym = { gt: ">", gte: ">=", lt: "<", lte: "<=" }[f.op];
-        parts.push(`${col} ${sym} ${bindOrCast(cast, f.value)}`);
+        // Same whole-day reading as "eq": the bound is the day, not midnight.
+        // "after the 2nd" excludes all of the 2nd, "up to and including the
+        // 2nd" includes all of it — so the two operators that would otherwise
+        // cut the day in half get moved to the far boundary.
+        if (isTimestampCol && isDateOnly(f.value)) {
+          const date = String(f.value);
+          const bound = f.op === "gt" || f.op === "lte" ? dayStart(nextDay(date)) : dayStart(date);
+          const sym = { gt: ">=", gte: ">=", lt: "<", lte: "<" }[f.op];
+          parts.push(`${col} ${sym} ${bindOrCast(cast, bound)}`);
+        } else {
+          const sym = { gt: ">", gte: ">=", lt: "<", lte: "<=" }[f.op];
+          parts.push(`${col} ${sym} ${bindOrCast(cast, f.value)}`);
+        }
         break;
       }
       case "between": {
-        const castA = bindOrCast(cast, f.value);
-        const castB = bindOrCast(cast, f.value2);
-        parts.push(`${col} BETWEEN ${castA} AND ${castB}`);
+        // Each bound is read independently: a bare start date means from the
+        // beginning of that day, a bare end date means through the end of it.
+        // Either can carry a time, so "the 2nd from 09:00 to the 4th" works
+        // without forcing a time on the bound you don't care about.
+        if (isTimestampCol && (isDateOnly(f.value) || isDateOnly(f.value2))) {
+          const lower = isDateOnly(f.value) ? dayStart(String(f.value)) : f.value;
+          const from = bindOrCast(cast, lower);
+          if (isDateOnly(f.value2)) {
+            // Half-open at the top, so the final day is included whole.
+            const to = bindOrCast(cast, dayStart(nextDay(String(f.value2))));
+            parts.push(`(${col} >= ${from} AND ${col} < ${to})`);
+          } else {
+            parts.push(`(${col} >= ${from} AND ${col} <= ${bindOrCast(cast, f.value2)})`);
+          }
+        } else {
+          const castA = bindOrCast(cast, f.value);
+          const castB = bindOrCast(cast, f.value2);
+          parts.push(`${col} BETWEEN ${castA} AND ${castB}`);
+        }
         break;
       }
       case "in": {

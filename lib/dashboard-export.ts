@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ChartSpec, Dashboard, DashboardVariable } from "@/lib/types";
+import type { BlockSpec, Dashboard, DashboardVariable } from "@/lib/types";
 
 // A dashboard's portable definition — everything needed to recreate it
 // elsewhere, and nothing instance-specific (id, createdAt, per-user pin
@@ -10,7 +10,7 @@ export interface DashboardExport {
   name: string;
   refreshSeconds: number | null;
   variables: DashboardVariable[];
-  panels: { spec: ChartSpec; x: number; y: number; w: number; h: number }[];
+  panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
 }
 
 export function toDashboardExport(dash: Dashboard): DashboardExport {

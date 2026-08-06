@@ -4,6 +4,7 @@
 // view re-fetch itself" dropdown (table browsing, dashboards, …) renders
 // through this instead of repeating the option list and select boilerplate.
 import { RefreshCw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { DataSelect } from "@/components/ui/data-select";
 
 export const AUTO_REFRESH_OPTIONS = [
@@ -19,7 +20,7 @@ export function AutoRefreshSelect({
   value,
   onChange,
   size = "sm",
-  className = "",
+  className,
 }: {
   value: number; // ms, 0 = off
   onChange: (ms: number) => void;
@@ -43,7 +44,14 @@ export function AutoRefreshSelect({
         </span>
       )}
       size={size}
-      className={`${className} bg-card`}
+      // Styled to match a secondary Button, because that's what it sits
+      // beside — the dashboard toolbar puts it between the date-range trigger
+      // and the pin/settings/edit group, all of which are secondary Buttons.
+      // SelectTrigger defaults to `border-input`, a lighter token than the
+      // Button's `border-border`, so at rest it read as a different kind of
+      // control in an otherwise uniform row. The dark-mode pair matches for
+      // the same reason.
+      className={cn("border-border bg-card dark:border-transparent dark:bg-secondary", className)}
     />
   );
 }

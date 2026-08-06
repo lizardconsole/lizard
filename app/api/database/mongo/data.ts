@@ -283,7 +283,13 @@ export async function mongoColumnSuggestions(
   // throws rather than degrading.
   const groups = await coll
     .aggregate<{ _id: unknown }>(
-      [{ $match: match }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
+      [
+        { $match: match },
+        { $unwind: `$${column}` },
+        { $group: { _id: `$${column}` } },
+        { $sort: { _id: 1 } },
+        { $limit: limit },
+      ],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();

@@ -1,40 +1,8 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addPanel, getDashboard } from "@/lib/metadata/store";
-import type { ChartSpec, ChartType } from "@/lib/types";
-import { CHART_TYPES } from "@/lib/types";
+import { addPanel, getDashboard, updateDashboard } from "@/lib/metadata/store";
+import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireEditor } from "@/lib/auth/session";
-
-const CHART_TYPE_KEYS = Object.keys(CHART_TYPES) as [ChartType, ...ChartType[]];
-
-const linkTargetSchema = z.object({
-  connection: z.string(),
-  schema: z.string().nullable().optional(),
-  table: z.string(),
-  keyField: z.string(),
-  keyColumn: z.string(),
-});
-
-const thresholdsSchema = z.object({
-  warn: z.number().nullable(),
-  crit: z.number().nullable(),
-  highIsBad: z.boolean(),
-});
-
-const specSchema = z.object({
-  title: z.string(),
-  chartType: z.enum(CHART_TYPE_KEYS),
-  target: z.enum(["single", "federated"]),
-  connections: z.array(z.string()).min(1),
-  sql: z.string().min(1),
-  dialect: z.enum(["postgres", "mysql", "duckdb"]),
-  xField: z.string().nullable(),
-  yFields: z.array(z.string()),
-  seriesField: z.string().nullable(),
-  linkTo: linkTargetSchema.nullable(),
-  thresholds: thresholdsSchema.nullable(),
-  cacheSeconds: z.number().min(0).max(3600).nullable(),
-});
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -44,14 +12,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!dash) return fail(new Error("Dashboard not found"));
     const body = z
       .object({
-        spec: specSchema,
+        spec: blockSpecSchema,
         pos: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional(),
       })
       .parse(await req.json());
     const maxY = dash.panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
-    const panel = addPanel(id, body.spec as ChartSpec, body.pos ?? { x: 0, y: maxY, w: 6, h: 8 });
+    const panel = addPanel(id, body.spec, body.pos ?? { x: 0, y: maxY, w: 6, h: 8 });
+    // A solo page stops being one the moment it has a second panel. Promoting
+    // it here means the layout follows what the page is, instead of leaving
+    // someone to find the setting that explains why their new panel is hidden.
+    if (dash.options.layout === "solo" && dash.panels.length > 0) {
+      updateDashboard(id, { options: { layout: "grid" } });
+    }
     return ok(panel, { status: 201 });
   } catch (e) {
+    // A rejected spec is a bad request, not a server fault — and saying which
+    // field was rejected is the difference between "500" and a fixable message.
+    if (e instanceof z.ZodError) {
+      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
+    }
     return fail(e);
   }
 }

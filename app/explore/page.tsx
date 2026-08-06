@@ -1,5 +1,5 @@
-import { SearchTab } from "@/app/explore/search-tab";
+import { redirect } from "next/navigation";
 
 export default function ExploreSearchPage() {
-  return <SearchTab />;
+  redirect("/explore/sql");
 }

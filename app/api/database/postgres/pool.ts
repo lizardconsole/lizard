@@ -11,8 +11,10 @@ import {
   POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS,
   POSTGRES_CONNECT_TIMEOUT_MS,
   DB_ACQUIRE_TIMEOUT_MS,
+  POOL_IDLE_TTL_MS,
 } from "@/config";
 import { poolKey, type Role } from "../pools-helper";
+import { PoolRegistry } from "../pool-registry";
 
 // Return timestamps as raw strings instead of JS Date objects so the
 // machine's local timezone never shifts the value during parsing.
@@ -20,7 +22,12 @@ types.setTypeParser(1114, (v) => v); // timestamp without timezone
 types.setTypeParser(1184, (v) => v); // timestamp with timezone
 types.setTypeParser(1082, (v) => v); // date
 
-const pools = new Map<string, Pool>();
+// Idle pools are closed and forgotten rather than kept for the life of the
+// process — see PoolRegistry and POOL_IDLE_TTL_MS.
+const pools = new PoolRegistry<Pool>({
+  idleMs: POOL_IDLE_TTL_MS,
+  dispose: (pool) => void pool.end().catch(() => {}),
+});
 
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
   if (role === "write" && conn.readOnly) {
@@ -29,7 +36,7 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
   const key = poolKey(conn.id, role);
   let pool = pools.get(key);
   if (!pool) {
-    const user = role === "read" ? conn.readUser : (conn.writeUser || conn.readUser);
+    const user = role === "read" ? conn.readUser : conn.writeUser || conn.readUser;
     const password = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? "");
     pool = new Pool({
       host: conn.host,
@@ -44,8 +51,9 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
       options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
     });
     pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    // Use UTC for every session so timestamp↔timestamptz comparisons are
-    // deterministic regardless of the server's local timezone setting.
+    // Every fresh backend starts at UTC, so a connection never inherits the
+    // database server's local zone. getClient moves it to the request's zone
+    // when one is asked for; this is the floor it returns to.
     pool.on("connect", (client) => {
       client.query("SET timezone = 'UTC'");
     });
@@ -61,13 +69,10 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
 // reach them again. Called (alongside mysql's closePools) from the
 // connections API on update/delete — see close-pools.ts.
 export function closePools(connectionId: string): void {
+  // delete() closes the pool via the registry's dispose — no separate end()
+  // here, or it would be called twice.
   for (const role of ["read", "write"] as const) {
-    const key = poolKey(connectionId, role);
-    const pool = pools.get(key);
-    if (pool) {
-      pools.delete(key);
-      pool.end().catch(() => {});
-    }
+    pools.delete(poolKey(connectionId, role));
   }
 }
 
@@ -149,7 +154,16 @@ function acquireWithTimeout<T extends { release: () => void }>(
   });
 }
 
-export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbClient> {
+// The zone a pooled backend is currently set to, stamped on the client object
+// the pool hands back so it survives release/reuse. Pools stay keyed by
+// connection+role: keying them by timezone as well would multiply an already
+// unbounded registry by the number of zones in use, which at a database per
+// microservice is thousands of extra pools for a setting that changes rarely.
+const CLIENT_TIMEZONE = Symbol("lizard.timezone");
+
+type TimezoneStamped = { [CLIENT_TIMEZONE]?: string };
+
+export async function getClient(conn: ConnectionConfig, role: Role, timezone?: string): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
 
   if (conn.engine === "postgres") {
@@ -167,6 +181,21 @@ export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbC
       throw e;
     }
     logAcquire(ctx, performance.now() - acquireStartedAt);
+    // Only when it actually differs. A pooled connection is almost always
+    // handed back to a request in the same zone, so in practice this fires
+    // once per backend and never again — the per-pool cost of keying pools by
+    // zone, without the pool count.
+    //
+    // set_config() rather than `SET TIME ZONE`, because it takes the zone as a
+    // bound parameter; SET's argument can't be parameterized, and this value
+    // originates in a client cookie.
+    if (timezone) {
+      const stamped = client as unknown as TimezoneStamped;
+      if (stamped[CLIENT_TIMEZONE] !== timezone) {
+        await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
+        stamped[CLIENT_TIMEZONE] = timezone;
+      }
+    }
     let released = false;
     return instrument(
       {
@@ -219,6 +248,16 @@ export async function getClient(conn: ConnectionConfig, role: Role): Promise<DbC
       throw e;
     }
     logAcquire(ctx, performance.now() - acquireStartedAt);
+    // Same lazy stamp as the Postgres branch above. MySQL applies the session
+    // zone to TIMESTAMP only; DATETIME is a wall clock and stays put, which is
+    // exactly the split we want and get for free.
+    if (timezone) {
+      const stamped = connection as unknown as TimezoneStamped;
+      if (stamped[CLIENT_TIMEZONE] !== timezone) {
+        await connection.query("SET time_zone = ?", [timezone]);
+        stamped[CLIENT_TIMEZONE] = timezone;
+      }
+    }
     let released = false;
     return instrument(
       {
@@ -272,7 +311,7 @@ export function connectionUri(conn: ConnectionConfig, role: Role): string {
   if (role === "write" && conn.readOnly) {
     throw new Error(`Connection "${conn.name}" is read-only`);
   }
-  const user = role === "read" ? conn.readUser : (conn.writeUser || conn.readUser);
+  const user = role === "read" ? conn.readUser : conn.writeUser || conn.readUser;
   const pass = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword);
   if (conn.engine === "mysql") {
     return `host=${conn.host} port=${conn.port} user=${user} password=${pass ?? ""} db=${conn.database}`;

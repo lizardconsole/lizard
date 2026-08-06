@@ -16,17 +16,16 @@ export interface ColumnRef {
   column: string;
 }
 
-export function ColumnHeader({
-  col,
-  isPk,
-  label,
-  actions,
-}: {
+interface ColumnHeaderProps {
   col: ColumnInfo;
   isPk: boolean;
+  // A real rename only — callers compare against humanize(col.name) first.
   label?: string;
+  // Edit-mode controls that belong on the name line (reorder).
   actions?: React.ReactNode;
-}) {
+}
+
+export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-1.5 min-w-0">
@@ -52,17 +51,15 @@ export function ColumnHeader({
   );
 }
 
-export function ColumnFacts({
-  col,
-  isUnique = false,
-  reference,
-  showComment = true,
-}: {
+interface ColumnFactsProps {
   col: ColumnInfo;
   isUnique?: boolean;
   reference?: ColumnRef | null;
+  // Off where space is tight — the edit card puts the comment in a tooltip.
   showComment?: boolean;
-}) {
+}
+
+export function ColumnFacts({ col, isUnique = false, reference, showComment = true }: ColumnFactsProps) {
   const typeDetail = col.enumValues?.length
     ? `enum: ${col.enumValues.join(", ")}`
     : col.numeric
@@ -123,15 +120,7 @@ export function ColumnFacts({
 }
 
 // The view-mode half of what edit mode offers as controls.
-export function ColumnFlags({
-  col,
-  widget,
-  hidden,
-  hiddenInGrid,
-  showOnCard,
-  readonly,
-  redacted,
-}: {
+interface ColumnFlagsProps {
   col: ColumnInfo;
   widget?: Widget;
   hidden: boolean;
@@ -139,7 +128,9 @@ export function ColumnFlags({
   showOnCard?: boolean;
   readonly: boolean;
   redacted: boolean;
-}) {
+}
+
+export function ColumnFlags({ col, widget, hidden, hiddenInGrid, showOnCard, readonly, redacted }: ColumnFlagsProps) {
   // Almost every column resolves to auto/text — only a distinguishing widget
   // earns a chip.
   const WidgetIcon = widget && widget !== "auto" && widget !== "text" ? widgetIcons[widget] : null;
@@ -188,7 +179,11 @@ export function ColumnFlags({
 
 // Secondary facts share one tone. Not `--muted-foreground-faint`: that's for
 // decoration (arrows, separators), and these are information.
-function Fact({ children }: { children: React.ReactNode }) {
+interface FactProps {
+  children: React.ReactNode;
+}
+
+function Fact({ children }: FactProps) {
   return (
     <span className="inline-flex items-center gap-1 min-w-0" style={{ color: "var(--muted-foreground)" }}>
       {children}

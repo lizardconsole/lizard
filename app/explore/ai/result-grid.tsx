@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Maximize2 } from "lucide-react";
 import type { QueryResult } from "@/lib/types";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -10,31 +10,20 @@ import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { formatCell } from "@/components/browse/useTableMeta";
 import { cn } from "@/lib/utils";
 
-export function ResultGrid({
-  result,
-  maxRows = 100,
-  maxHeight = 420,
-  onRowClick,
-}: {
+interface ResultGridProps {
   result: QueryResult;
   maxRows?: number;
-  // Bounded contexts (a dashboard panel) pass their real available pixel
-  // height so the scroll region can't spill past the card; unbounded ones
-  // (AI console, panel-preview modal) keep the 420px default. A CSS length
-  // string (e.g. a vh-based value) works too — Explore's SQL tab uses one so
-  // the grid claims most of the viewport instead of a fixed guess.
   maxHeight?: number | string;
-  // Set (by a panel with spec.linkTo) to make rows clickable — mirrors
-  // DataGrid's onRowClick/rowClickable in components/browse/data-grid.tsx.
   onRowClick?: (row: Record<string, unknown>) => void;
-}) {
+}
+export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick }: ResultGridProps) {
   const rows = result.rows.slice(0, maxRows);
   const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null);
   return (
-    <div>
+    <div className="h-full flex flex-col min-h-0">
       <div
-        className="bg-card border border-border rounded-xl overflow-x-auto scrollbar-thin"
-        style={{ maxHeight, overflowY: "auto" }}
+        className="bg-card border border-border rounded-xl overflow-x-auto overflow-y-auto scrollbar-thin flex-1 min-h-0"
+        style={maxHeight !== undefined ? { maxHeight } : undefined}
       >
         <Table>
           <TableHeader>
@@ -103,7 +92,7 @@ export function ResultGrid({
       <RowDetailDialog row={detailRow} onClose={() => setDetailRow(null)} />
     </div>
   );
-}
+});
 
 function RowDetailDialog({ row, onClose }: { row: Record<string, unknown> | null; onClose: () => void }) {
   const [raw, setRaw] = useState(false);

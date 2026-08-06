@@ -1,5 +1,5 @@
 import type { QueryResult, QueryTarget, SqlDialect } from "./query";
-import type { ChartSpec } from "./dashboard";
+import type { BlockSpec } from "./dashboard";
 
 // Chart forms suggestCharts() (lib/charts/suggest.ts) can actually produce —
 // what chartTypeHint below is allowed to pick from. Single source of truth:
@@ -50,4 +50,4 @@ export type AiStreamEvent<TPlan> =
 export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
 
 /** /api/ai/chart — plans a chart spec, then runs its query for the preview. */
-export type AiChartEvent = AiStreamEvent<ChartSpec>;
+export type AiChartEvent = AiStreamEvent<BlockSpec>;

@@ -1,10 +1,14 @@
 "use client";
 
-// Renders a ChartSpec + QueryResult with ECharts, themed to Lizard's UI.
+// Renders a ChartView + QueryResult with ECharts, themed to Lizard's UI.
+//
+// Charts only. Rendering a result as a plain table is a different BlockView
+// kind, dispatched by ./block-renderer.tsx — this component keeps a ResultGrid
+// fallback purely for the case where a chart option cannot be built.
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import type { ChartSpec, ChartThresholds, QueryResult } from "@/lib/types";
+import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { recordHref } from "@/components/browse/use-schema-param";
 import { useTheme, type ThemeName } from "@/components/useTheme";
@@ -13,14 +17,14 @@ import { useTheme, type ThemeName } from "@/components/useTheme";
 // value — wired to cross-filter a same-named dashboard variable. Axis charts
 // with a continuous or multi-series x (line/area/scatter) are excluded: a
 // click there doesn't name a single filterable value as cleanly.
-const CROSS_FILTER_TYPES = new Set<ChartSpec["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);
+const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);
 
 // Continuous-axis chart types where a drag-select unambiguously names a time
 // window — wired to set the dashboard's datetime variable (Grafana's
 // "drag the graph to zoom the time range"). Deliberately disjoint from
 // CROSS_FILTER_TYPES (bar/pie use click, these use drag) so the two gestures
 // never compete for the same pointer interaction on one chart.
-const TIME_BRUSH_TYPES = new Set<ChartSpec["chartType"]>(["line", "area", "area-stacked", "scatter"]);
+const TIME_BRUSH_TYPES = new Set<ChartView["chartType"]>(["line", "area", "area-stacked", "scatter"]);
 
 // Minimal shape of the echarts-for-react instance passed to onChartReady —
 // only what the PNG-export button and the time-brush setup need, so no
@@ -104,9 +108,9 @@ function axisStyle(t: ChartTheme) {
   };
 }
 
-function buildPieOption(spec: ChartSpec, result: QueryResult, t: ChartTheme, donut: boolean) {
-  const x = spec.xField ?? result.columns[0]?.name;
-  const y = spec.yFields[0] ?? result.columns[1]?.name;
+function buildPieOption(view: ChartView, result: QueryResult, t: ChartTheme, donut: boolean) {
+  const x = view.xField ?? result.columns[0]?.name;
+  const y = view.yFields[0] ?? result.columns[1]?.name;
   return {
     ...baseOption(t),
     tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
@@ -145,8 +149,8 @@ function buildGaugeAxisColor(thresholds: ChartThresholds | null, max: number, t:
 
 // No configurable min/max on ChartSpec yet, so the ceiling is a heuristic:
 // 100 covers the common percentage case, otherwise 25% headroom over value.
-function buildGaugeOption(spec: ChartSpec, result: QueryResult, t: ChartTheme) {
-  const y = spec.yFields[0] ?? result.columns[0]?.name;
+function buildGaugeOption(view: ChartView, result: QueryResult, t: ChartTheme) {
+  const y = view.yFields[0] ?? result.columns[0]?.name;
   const v = Number(result.rows[0]?.[y ?? ""] ?? 0);
   const max = v >= 0 && v <= 100 ? 100 : Math.max(10, Math.ceil((v * 1.25) / 10) * 10);
   return {
@@ -157,7 +161,7 @@ function buildGaugeOption(spec: ChartSpec, result: QueryResult, t: ChartTheme) {
         min: 0,
         max,
         progress: { show: true, width: 14 },
-        axisLine: { lineStyle: { width: 14, color: buildGaugeAxisColor(spec.thresholds, max, t) } },
+        axisLine: { lineStyle: { width: 14, color: buildGaugeAxisColor(view.thresholds, max, t) } },
         axisTick: { show: false },
         splitLine: { length: 10, lineStyle: { color: t.gridLine } },
         axisLabel: { color: t.textDim, fontSize: 10, distance: 14 },
@@ -180,10 +184,10 @@ function buildGaugeOption(spec: ChartSpec, result: QueryResult, t: ChartTheme) {
 // Heatmap needs three dimensions but ChartSpec only carries x/y/series — so it
 // borrows seriesField as the second (row) axis instead of a series splitter,
 // and yFields[0] as the cell's value metric.
-function buildHeatmapOption(spec: ChartSpec, result: QueryResult, t: ChartTheme) {
-  const xField = spec.xField ?? result.columns[0]?.name;
-  const yField = spec.seriesField ?? result.columns[1]?.name;
-  const valueField = spec.yFields[0] ?? result.columns[2]?.name ?? result.columns[1]?.name;
+function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme) {
+  const xField = view.xField ?? result.columns[0]?.name;
+  const yField = view.seriesField ?? result.columns[1]?.name;
+  const valueField = view.yFields[0] ?? result.columns[2]?.name ?? result.columns[1]?.name;
   const xCats = [...new Set(result.rows.map((r) => String(r[xField!])))].slice(0, 60);
   const yCats = [...new Set(result.rows.map((r) => String(r[yField!])))].slice(0, 30);
   const xIndex = new Map(xCats.map((v, i) => [v, i]));
@@ -226,8 +230,8 @@ function buildHeatmapOption(spec: ChartSpec, result: QueryResult, t: ChartTheme)
 }
 
 // pivot rows by seriesField: one series per distinct seriesField value
-function buildSeriesData(spec: ChartSpec, result: QueryResult) {
-  const xField = spec.xField;
+function buildSeriesData(view: ChartView, result: QueryResult) {
+  const xField = view.xField;
   const rows = [...result.rows];
   const temporal = xField && rows.every((r) => !isNaN(Date.parse(String(r[xField] ?? ""))));
   if (xField && temporal) {
@@ -236,19 +240,19 @@ function buildSeriesData(spec: ChartSpec, result: QueryResult) {
   const xValues = xField ? [...new Set(rows.map((r) => String(r[xField]).slice(0, temporal ? 10 : 60)))] : [];
 
   const series: { name: string; data: (number | null)[] }[] = [];
-  if (spec.seriesField && spec.yFields.length === 1) {
-    const y = spec.yFields[0];
-    const groups = [...new Set(rows.map((r) => String(r[spec.seriesField!])))].slice(0, 6);
+  if (view.seriesField && view.yFields.length === 1) {
+    const y = view.yFields[0];
+    const groups = [...new Set(rows.map((r) => String(r[view.seriesField!])))].slice(0, 6);
     for (const g of groups) {
       const byX = new Map(
         rows
-          .filter((r) => String(r[spec.seriesField!]) === g)
+          .filter((r) => String(r[view.seriesField!]) === g)
           .map((r) => [String(r[xField!]).slice(0, temporal ? 10 : 60), Number(r[y])]),
       );
       series.push({ name: g, data: xValues.map((x) => byX.get(x) ?? null) });
     }
   } else {
-    for (const y of spec.yFields) {
+    for (const y of view.yFields) {
       const byX = new Map(rows.map((r) => [String(r[xField!]).slice(0, temporal ? 10 : 60), Number(r[y])]));
       series.push({ name: y, data: xValues.map((x) => byX.get(x) ?? null) });
     }
@@ -257,16 +261,19 @@ function buildSeriesData(spec: ChartSpec, result: QueryResult) {
 }
 
 export function ChartRenderer({
-  spec,
+  view,
+  linkTo,
   result,
-  height = 300,
+  height = "100%",
   onCrossFilter,
   onTimeRangeSelect,
   onReady,
 }: {
-  spec: ChartSpec;
+  view: ChartView;
+  // Where a row/point click navigates, if anywhere.
+  linkTo?: ChartLinkTarget | null;
   result: QueryResult;
-  height?: number;
+  height?: number | string;
   // Called when a bar/pie/donut data point is clicked and its category field
   // matches a dashboard variable's name — the dashboard page owns the actual
   // variable state, this just reports "field X was clicked with value Y".
@@ -284,20 +291,20 @@ export function ChartRenderer({
   const t = CHART_THEMES[themeName];
   const router = useRouter();
 
-  const seriesData = useMemo(() => buildSeriesData(spec, result), [spec, result]);
-  const enableTimeBrush = TIME_BRUSH_TYPES.has(spec.chartType) && seriesData.temporal && !!onTimeRangeSelect;
+  const seriesData = useMemo(() => buildSeriesData(view, result), [view, result]);
+  const enableTimeBrush = TIME_BRUSH_TYPES.has(view.chartType) && seriesData.temporal && !!onTimeRangeSelect;
 
   const option = useMemo(() => {
-    if (spec.chartType === "stat" || spec.chartType === "table") return null;
-    if (spec.chartType === "pie" || spec.chartType === "donut") {
-      return buildPieOption(spec, result, t, spec.chartType === "donut");
+    if (view.chartType === "stat") return null;
+    if (view.chartType === "pie" || view.chartType === "donut") {
+      return buildPieOption(view, result, t, view.chartType === "donut");
     }
-    if (spec.chartType === "gauge") return buildGaugeOption(spec, result, t);
-    if (spec.chartType === "heatmap") return buildHeatmapOption(spec, result, t);
+    if (view.chartType === "gauge") return buildGaugeOption(view, result, t);
+    if (view.chartType === "heatmap") return buildHeatmapOption(view, result, t);
 
     const { xValues, series } = seriesData;
     const multi = series.length > 1;
-    const horizontal = spec.chartType === "bar-horizontal";
+    const horizontal = view.chartType === "bar-horizontal";
     const categoryAxis = { type: "category" as const, data: xValues, ...axisStyle(t), splitLine: { show: false } };
     const valueAxis = {
       type: "value" as const,
@@ -325,8 +332,8 @@ export function ChartRenderer({
           }
         : {}),
     };
-    if (spec.chartType === "bar" || spec.chartType === "bar-stacked" || spec.chartType === "bar-horizontal") {
-      const stacked = spec.chartType === "bar-stacked";
+    if (view.chartType === "bar" || view.chartType === "bar-stacked" || view.chartType === "bar-horizontal") {
+      const stacked = view.chartType === "bar-stacked";
       return {
         ...common,
         series: series.map((s) => ({
@@ -340,7 +347,7 @@ export function ChartRenderer({
         })),
       };
     }
-    if (spec.chartType === "scatter") {
+    if (view.chartType === "scatter") {
       return {
         ...common,
         series: series.map((s) => ({
@@ -352,7 +359,7 @@ export function ChartRenderer({
       };
     }
     // line / area / area-stacked
-    const stacked = spec.chartType === "area-stacked";
+    const stacked = view.chartType === "area-stacked";
     return {
       ...common,
       series: series.map((s) => ({
@@ -364,37 +371,37 @@ export function ChartRenderer({
         showSymbol: xValues.length <= 40,
         symbolSize: 6,
         lineStyle: { width: 2 },
-        areaStyle: spec.chartType === "area" || stacked ? { opacity: stacked ? 0.5 : 0.18 } : undefined,
+        areaStyle: view.chartType === "area" || stacked ? { opacity: stacked ? 0.5 : 0.18 } : undefined,
       })),
     };
-  }, [spec, result, t, seriesData, enableTimeBrush]);
+  }, [view, result, t, seriesData, enableTimeBrush]);
 
   const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(
-    spec.chartType,
+    view.chartType,
   );
   // Axis charts with no X field would "render" a frame with zero points
   // (buildSeriesData yields no x values) — say why instead of showing an
   // empty chart. Pie is exempt: it falls back to the first column.
   const emptyReason =
-    isAxisChart && !spec.xField
+    isAxisChart && !view.xField
       ? "No X field selected"
-      : spec.chartType !== "table" && spec.chartType !== "stat" && result.rows.length === 0
+      : view.chartType !== "stat" && result.rows.length === 0
         ? "No data"
         : null;
   if (emptyReason) {
     return (
       <div
         className="flex items-center justify-center h-full text-[13px]"
-        style={{ minHeight: height / 2, color: "var(--muted-foreground)" }}
+        style={{ minHeight: typeof height === "number" ? height / 2 : undefined, color: "var(--muted-foreground)" }}
       >
         {emptyReason}
       </div>
     );
   }
 
-  if (spec.chartType === "stat") {
-    const y = spec.yFields[0] ?? result.columns[0]?.name;
-    // A manually-picked multi-row stat spec has no ORDER BY contract, but if
+  if (view.chartType === "stat") {
+    const y = view.yFields[0] ?? result.columns[0]?.name;
+    // A manually-picked multi-row stat view has no ORDER BY contract, but if
     // there IS more than one row, the caller almost always means "a series —
     // show me the latest point plus a sparkline/delta of the rest", so the
     // last row is the headline value (a single-row result is unaffected:
@@ -409,8 +416,8 @@ export function ChartRenderer({
     const deltaPct = hasDelta && first !== 0 ? (delta! / Math.abs(first)) * 100 : null;
 
     let valueColor = "var(--foreground)";
-    if (spec.thresholds && (spec.thresholds.warn !== null || spec.thresholds.crit !== null)) {
-      const { warn, crit, highIsBad } = spec.thresholds;
+    if (view.thresholds && (view.thresholds.warn !== null || view.thresholds.crit !== null)) {
+      const { warn, crit, highIsBad } = view.thresholds;
       const isBad = (threshold: number) => (highIsBad ? numV >= threshold : numV <= threshold);
       if (crit !== null && isBad(crit)) valueColor = "var(--destructive)";
       else if (warn !== null && isBad(warn)) valueColor = "var(--warning)";
@@ -419,7 +426,7 @@ export function ChartRenderer({
     // Default assumption (no thresholds configured, or highIsBad left at its
     // default): higher is good, e.g. revenue/users. Only flipped when
     // thresholds explicitly mark high values as bad (error rate, latency).
-    const highIsBad = spec.thresholds?.highIsBad ?? false;
+    const highIsBad = view.thresholds?.highIsBad ?? false;
     const deltaGood = delta === null ? null : highIsBad ? delta <= 0 : delta >= 0;
 
     const sparklineOption =
@@ -441,7 +448,7 @@ export function ChartRenderer({
         : null;
 
     return (
-      <div className="flex flex-col items-start justify-center h-full px-2 gap-1" style={{ minHeight: height / 2 }}>
+      <div className="flex flex-col items-start justify-center h-full px-2 gap-1" style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}>
         <div className="flex items-baseline gap-2">
           <div className="text-4xl font-semibold tracking-tight" style={{ color: valueColor }}>
             {formatNumber(v)}
@@ -469,10 +476,14 @@ export function ChartRenderer({
       </div>
     );
   }
-  if (spec.chartType === "table" || !option) {
-    const onRowClick = spec.linkTo
+  // No option means the configured chart could not be built from this result
+  // (a missing field, an unusable shape). Falling back to the rows themselves
+  // beats an empty panel — a plain table BlockView takes this path too, via
+  // block-renderer, without ever reaching here.
+  if (!option) {
+    const onRowClick = linkTo
       ? (row: Record<string, unknown>) => {
-          const link = spec.linkTo!;
+          const link = linkTo!;
           router.push(
             recordHref({
               connection: link.connection,
@@ -485,14 +496,14 @@ export function ChartRenderer({
       : undefined;
     // ~24px footer (row count / duration) renders below the scroll region —
     // reserve it so the whole grid stays inside a fixed-height panel.
-    return <ResultGrid result={result} maxRows={50} maxHeight={height - 24} onRowClick={onRowClick} />;
+    return <ResultGrid result={result} maxRows={50} maxHeight={typeof height === "number" ? height - 24 : undefined} onRowClick={onRowClick} />;
   }
 
-  const crossFilterField = !CROSS_FILTER_TYPES.has(spec.chartType)
+  const crossFilterField = !CROSS_FILTER_TYPES.has(view.chartType)
     ? null
-    : spec.chartType === "pie" || spec.chartType === "donut"
-      ? (spec.xField ?? result.columns[0]?.name ?? null)
-      : spec.xField;
+    : view.chartType === "pie" || view.chartType === "donut"
+      ? (view.xField ?? result.columns[0]?.name ?? null)
+      : view.xField;
 
   const onEvents: Record<string, (params: never) => void> = {};
   if (onCrossFilter && crossFilterField) {

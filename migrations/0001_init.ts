@@ -97,16 +97,6 @@ export const migration: Migration = {
     );
     CREATE INDEX IF NOT EXISTS idx_saved_views_target
       ON saved_views (connection_id, schema_name, table_name);
-    CREATE TABLE IF NOT EXISTS saved_queries (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      nl_prompt TEXT,
-      target TEXT NOT NULL,
-      connections TEXT NOT NULL,
-      sql TEXT NOT NULL,
-      dialect TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
     CREATE TABLE IF NOT EXISTS dashboards (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

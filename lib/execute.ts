@@ -8,6 +8,7 @@ import { getClient } from "@/app/api/database/postgres/pool";
 import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
+import { requestTimezone } from "@/lib/timezone";
 
 // minimal OID → type-name map for result column labels
 const OID_TYPES: Record<number, string> = {
@@ -54,6 +55,10 @@ export async function runGuardedQuery(
   actor?: string,
   signal?: AbortSignal,
 ): Promise<QueryResult> {
+  // Resolved once per query and threaded down rather than read again deeper:
+  // it belongs to the request, and the cache key below has to be computed
+  // from the same value the session actually gets set to.
+  const timezone = await requestTimezone();
   if (!Array.isArray(req.connections) || req.connections.length === 0) {
     throw new GuardError("At least one connection is required");
   }
@@ -78,7 +83,7 @@ export async function runGuardedQuery(
   // virtual FKs key on the id.
   const connectionIds = conns.map((c) => c.id);
 
-  const cacheKey = req.cacheSeconds ? cacheKeyFor(req, connectionIds) : null;
+  const cacheKey = req.cacheSeconds ? cacheKeyFor(req, connectionIds, timezone) : null;
   if (cacheKey) {
     const cached = getCached(cacheKey);
     if (cached) {
@@ -99,8 +104,8 @@ export async function runGuardedQuery(
   try {
     const result =
       req.target === "single"
-        ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal)
-        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal);
+        ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal, timezone)
+        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone);
     logAudit({
       actor,
       action: req.target === "single" ? "query" : "federated_query",
@@ -129,11 +134,12 @@ async function runSingle(
   wrappedSql: string,
   originalSql: string,
   signal?: AbortSignal,
+  timezone?: string,
 ): Promise<QueryResult> {
   if (signal?.aborted) throw new Error("Query cancelled");
   const started = Date.now();
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", timezone);
   // Destroys the connection instead of waiting for the query to finish
   // gracefully — see DbClient.cancel's doc comment (postgres/pool.ts) for
   // why that's what actually gets the database to stop working on it.

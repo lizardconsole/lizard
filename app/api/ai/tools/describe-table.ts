@@ -1,49 +1,24 @@
 // describe_table tool: full column list (types, pk/fk/enum/nullable) for
-// exactly one table — the on-demand "read a file" step. The model must call
-// this for every table its SQL references; it's never handed a full schema
-// dump up front (see ../agent.ts's buildSkeleton for what it gets instead).
+// exactly one table. Whether the model needs this at all depends on how
+// detailed a skeleton the scope fit into (../skeleton.ts) — at the "columns"
+// tier the same information is already in the system prompt and this tool
+// goes unused; at the "tables" tier it's the only way to see a column.
 import { tool } from "ai";
 import { z } from "zod";
-import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/types";
-import { selectOptions } from "@/lib/introspect/heuristics";
+import type { Catalog } from "@/lib/types";
 import { getColumnOverrides } from "@/lib/metadata/store";
-
-function findTable(
-  catalog: Catalog,
-  connection: string,
-  schema: string,
-  table: string,
-): { conn: ConnectionCatalog; table: TableInfo } | null {
-  const conn = catalog.connections.find((c) => c.connectionName === connection);
-  if (!conn) return null;
-  const s = conn.schemas.find((s) => s.name === schema);
-  const t = s?.tables.find((t) => t.name === table);
-  if (!t) return null;
-  return { conn, table: t };
-}
-
-function formatColumn(c: ColumnInfo, t: TableInfo, widget: string | null | undefined): string {
-  const bits = [c.name, c.udtName];
-  if (t.primaryKey.includes(c.name)) bits.push("pk");
-  const fk = t.foreignKeys.find((f) => f.columns.length === 1 && f.columns[0] === c.name);
-  if (fk) bits.push(`fk→${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns[0]}`);
-  // Covers native enums AND check-constraint value lists (e.g. status IN
-  // ('active','inactive')) — previously only native enums showed up here.
-  const values = selectOptions(t, c);
-  if (values?.length) bits.push(`enum:${values.join("|")}`);
-  if (!c.nullable) bits.push("nn");
-  if (widget) bits.push(`widget:${widget}`);
-  return bits.join(" ");
-}
+import { findTable, formatColumn, tableHeader } from "../catalog-text";
 
 export function describeTable(catalog: Catalog, connection: string, schema: string, table: string): string {
   const found = findTable(catalog, connection, schema, table);
   if (!found) return `No such table: ${connection}.${schema}.${table}`;
   const { table: t } = found;
+  // Widget overrides are worth the metadata lookup here (one table) but not
+  // in the skeleton, where it'd be a read per table for something that
+  // steers rendering rather than SQL.
   const widgets = new Map(getColumnOverrides(found.conn.connectionId, schema, table).map((o) => [o.column, o.widget]));
   const cols = t.columns.map((c) => formatColumn(c, t, widgets.get(c.name))).join(", ");
-  const comment = t.comment ? ` — ${t.comment}` : "";
-  return `${connection}.${schema}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}\ncolumns: ${cols}`;
+  return `${tableHeader(t, `${connection}.`)}\ncolumns: ${cols}`;
 }
 
 export function createDescribeTableTool(catalog: Catalog) {
