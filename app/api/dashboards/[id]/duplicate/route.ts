@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard, updateDashboard } from "@/lib/metadata/store";
-import { requireEditor } from "@/lib/auth/session";
+import { requireEditor, filterReadablePanels } from "@/lib/auth/session";
 
 // "Save as": copy a page, its blocks, and its layout under a new name. The
 // copy belongs to whoever made it, not to the original's owner — it's a new
@@ -16,14 +16,16 @@ const bodySchema = z.object({
   name: z.string().min(1).optional(),
   tags: z.array(z.string()).optional(),
   shared: z.boolean().optional(),
+  layout: z.enum(["grid", "solo"]).optional(),
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireEditor();
     const { id } = await params;
-    const source = getDashboard(id);
-    if (!source) return fail(new Error("Page not found"));
+    const raw = getDashboard(id);
+    if (!raw) return fail(new Error("Page not found"));
+    const source = filterReadablePanels(user, raw);
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));
     const copy = addDashboard({
@@ -33,7 +35,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       shared: body.shared ?? source.shared,
       tags: body.tags ?? source.tags,
     });
-    updateDashboard(copy.id, { variables: source.variables });
+    updateDashboard(copy.id, {
+      variables: source.variables,
+      options: { ...source.options, layout: body.layout ?? source.options.layout },
+    });
     for (const panel of source.panels) {
       addPanel(copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
     }

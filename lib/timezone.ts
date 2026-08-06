@@ -50,6 +50,36 @@ export function resolveTimezone(value: string | null | undefined): string {
 }
 
 /**
+ * An IANA zone as a fixed UTC offset ("+05:30", "-04:00", "+00:00").
+ *
+ * MySQL's `SET time_zone` only accepts a named zone ("Asia/Kolkata") when the
+ * server's mysql.time_zone* tables have been populated via
+ * mysql_tzinfo_to_sql — not the default on a fresh install (including the
+ * official Docker image), and not something this app can assume. It always
+ * accepts a numeric offset, though, so that's what MySQL sessions get instead
+ * of the name — Postgres keeps the name since its zoneinfo is bundled and
+ * always available.
+ */
+export function toUtcOffset(tz: string, at: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(at);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+  const minutes = Math.round((asUtc - at.getTime()) / 60_000);
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  return `${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+}
+
+/**
  * The current request's timezone, from the cookie the client sets.
  *
  * Falls back to UTC outside a request scope — scripts, tests, and anything

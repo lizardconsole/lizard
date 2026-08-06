@@ -23,6 +23,7 @@ import {
 import type { Dashboard } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { DashboardSaveDialog } from "./dashboard-save-dialog";
 
 export default function DashboardsPage() {
   const qc = useQueryClient();
@@ -42,24 +43,7 @@ export default function DashboardsPage() {
   // connections tab: it narrows what's shown, it doesn't reach past the limit.
   const visible = (data ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
   const [removing, setRemoving] = useState<Dashboard | null>(null);
-
-  // Creating lands straight on the new dashboard in edit mode (rename, add
-  // panels there) instead of leaving an empty card in this list.
-  const create = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/dashboards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "New dashboard" }),
-      });
-      if (!res.ok) throw new Error("Failed to create dashboard");
-      return res.json() as Promise<Dashboard>;
-    },
-    onSuccess: (d) => {
-      useDashboards.invalidate(qc);
-      router.push(`/dashboards/${d.id}?edit=1`);
-    },
-  });
+  const [creating, setCreating] = useState(false);
 
   const togglePin = async (d: Dashboard) => {
     // Optimistic — the sidebar reads the same cache, so the pin appears there
@@ -96,9 +80,7 @@ export default function DashboardsPage() {
             several at once.
           </p>
         </div>
-        {/* The async Button owns the spinner and the failure toast — before,
-            a failed create threw into nothing and the page just sat there. */}
-        <Button onClick={() => create.mutateAsync()}>
+        <Button onClick={() => setCreating(true)}>
           <Plus className="size-3.5" />
           New dashboard
         </Button>
@@ -262,6 +244,28 @@ export default function DashboardsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DashboardSaveDialog
+        open={creating}
+        onOpenChange={setCreating}
+        title="New dashboard"
+        defaultName="New dashboard"
+        defaultLayout="grid"
+        submitLabel="Create"
+        onSubmit={async ({ name, tags, shared, layout }) => {
+          const res = await fetch("/api/dashboards", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, tags, shared, layout }),
+          });
+          const body = await res.json();
+          if (!res.ok) throw new Error(body.error ?? "Failed to create dashboard");
+          useDashboards.invalidate(qc);
+          // Straight into edit mode: rename, add panels, there's nothing else
+          // useful to do with a fresh dashboard than land in an empty list.
+          router.push(`/dashboards/${body.id}?edit=true`);
+        }}
+      />
     </div>
   );
 }

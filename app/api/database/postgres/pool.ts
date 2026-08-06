@@ -15,6 +15,7 @@ import {
 } from "@/config";
 import { poolKey, type Role } from "../pools-helper";
 import { PoolRegistry } from "../pool-registry";
+import { toUtcOffset } from "@/lib/timezone";
 
 // Return timestamps as raw strings instead of JS Date objects so the
 // machine's local timezone never shifts the value during parsing.
@@ -254,7 +255,12 @@ export async function getClient(conn: ConnectionConfig, role: Role, timezone?: s
     if (timezone) {
       const stamped = connection as unknown as TimezoneStamped;
       if (stamped[CLIENT_TIMEZONE] !== timezone) {
-        await connection.query("SET time_zone = ?", [timezone]);
+        // A named zone ("Asia/Kolkata") only works if the server's
+        // mysql.time_zone tables were loaded via mysql_tzinfo_to_sql, which
+        // most installs (including MySQL's own Docker image) never do — it
+        // fails with "Unknown or incorrect time zone" otherwise. A numeric
+        // offset always works, so that's what MySQL gets.
+        await connection.query("SET time_zone = ?", [toUtcOffset(timezone)]);
         stamped[CLIENT_TIMEZONE] = timezone;
       }
     }

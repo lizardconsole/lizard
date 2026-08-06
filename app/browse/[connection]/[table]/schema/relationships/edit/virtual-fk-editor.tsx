@@ -17,7 +17,7 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ForeignKeyLists } from "../fk-lists";
-import { useQueryParams } from "../../use-query-param";
+import { useQueryParams } from "@/hooks/use-query-param";
 import {
   useSchemaMeta,
   connectionSupportsSchemas,

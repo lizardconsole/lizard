@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, listDashboards, listPinnedDashboardIds } from "@/lib/metadata/store";
+import { addDashboard, updateDashboard, listDashboards, listPinnedDashboardIds } from "@/lib/metadata/store";
 import { requireUser, requireEditor, filterReadablePanels } from "@/lib/auth/session";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
 
@@ -47,18 +47,20 @@ export async function POST(req: Request) {
         refreshSeconds: z.number().nullable().optional(),
         shared: z.boolean().optional(),
         tags: z.array(z.string()).optional(),
+        layout: z.enum(["grid", "solo"]).optional(),
       })
       .parse(await req.json());
-    return ok(
-      addDashboard({
-        name: body.name,
-        ownerId: user.id,
-        refreshSeconds: body.refreshSeconds ?? null,
-        shared: body.shared,
-        tags: body.tags,
-      }),
-      { status: 201 },
-    );
+    const dashboard = addDashboard({
+      name: body.name,
+      ownerId: user.id,
+      refreshSeconds: body.refreshSeconds ?? null,
+      shared: body.shared,
+      tags: body.tags,
+    });
+    // Grid is addDashboard's implicit default (no options row yet), so this
+    // only writes when the caller actually chose solo.
+    if (body.layout === "solo") updateDashboard(dashboard.id, { options: { layout: "solo" } });
+    return ok(dashboard, { status: 201 });
   } catch (e) {
     return fail(e);
   }

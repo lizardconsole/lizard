@@ -17,6 +17,7 @@ const bodySchema = z.object({
   spec: blockSpecSchema,
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
+  layout: z.enum(["grid", "solo"]).optional(),
 });
 
 export async function POST(req: Request) {
@@ -33,9 +34,10 @@ export async function POST(req: Request) {
       shared: body.shared,
       tags: body.tags,
     });
-    // Solo by construction: this is one saved result, so it gets the page
-    // rather than a quarter of a grid. Adding a second panel promotes it.
-    updateDashboard(dashboard.id, { options: { layout: "solo" } });
+    // Solo by default: this is one saved result, so it gets the page rather
+    // than a quarter of a grid. The save dialog lets that be overridden.
+    // Adding a second panel promotes it either way.
+    updateDashboard(dashboard.id, { options: { layout: body.layout ?? "solo" } });
     addPanel(dashboard.id, body.spec, {
       x: 0,
       y: 0,

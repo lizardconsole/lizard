@@ -7,7 +7,7 @@
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { isPattern, matchesGlob } from "@/lib/introspect/virtual-fk";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { useQueryParams } from "./use-query-param";
+import { useQueryParams } from "@/hooks/use-query-param";
 import type { TableMeta, SchemaDetail } from "@/components/browse/useTableMeta";
 
 export interface SaveScope {

@@ -1,8 +1,7 @@
 "use client";
 
-import React from "react";
 import Link from "next/link";
-import { Pin, Settings2, Edit } from "lucide-react";
+import { Pin, Settings2, Edit, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -17,7 +16,9 @@ import { ErrorBoundary } from "@/components/ui/error-boundary";
 
 interface SoloDashboardViewProps {
   dash: Dashboard;
-  panel: Panel;
+  // Null right after a solo dashboard is created — solo pages hold at most
+  // one panel, and this one hasn't been added yet.
+  panel: Panel | null;
   variables: DashboardVariable[];
   datetime: DashboardVariable;
   updateVar: (name: string, patch: Partial<DashboardVariable>) => void;
@@ -26,6 +27,7 @@ interface SoloDashboardViewProps {
   onTimeRangeSelect: (from: string, to: string) => void;
   onTogglePin: () => void;
   onEditPanel: () => void;
+  onAddPanel: () => void;
   onPatch: (fields: { refreshSeconds?: number | null }) => void;
 }
 
@@ -86,11 +88,7 @@ function SoloPanelRenderer({
   );
 
   if (spec.view.kind === "chart") {
-    return (
-      <div className="panel p-4 flex flex-col h-full w-full overflow-hidden">
-        {content}
-      </div>
-    );
+    return <div className="panel p-4 flex flex-col h-full w-full overflow-hidden">{content}</div>;
   }
 
   return content;
@@ -107,10 +105,11 @@ export function SoloDashboardView({
   onTimeRangeSelect,
   onTogglePin,
   onEditPanel,
+  onAddPanel,
   onPatch,
 }: SoloDashboardViewProps) {
   const usesDatetimeToken = (dash.panels ?? []).some((p) =>
-    referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)
+    referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME),
   );
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
@@ -149,9 +148,15 @@ export function SoloDashboardView({
           >
             <Settings2 className="size-3.5" />
           </Button>
-          <Button size="sm" variant="secondary" onClick={onEditPanel} title="Edit panel">
-            <Edit className="size-3.5" />
-          </Button>
+          {panel ? (
+            <Button size="sm" variant="secondary" onClick={onEditPanel} title="Edit panel">
+              <Edit className="size-3.5" />
+            </Button>
+          ) : (
+            <Button size="sm" onClick={onAddPanel} title="Add panel">
+              <Plus className="size-3.5" /> Add panel
+            </Button>
+          )}
         </ButtonGroup>
       </div>
 
@@ -169,15 +174,29 @@ export function SoloDashboardView({
       )}
 
       <div className="flex-1 min-h-0">
-        <ErrorBoundary>
-          <SoloPanelRenderer
-            panel={panel}
-            refreshSeconds={dash.refreshSeconds}
-            variables={variables}
-            onCrossFilter={onCrossFilter}
-            onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
-          />
-        </ErrorBoundary>
+        {panel ? (
+          <ErrorBoundary>
+            <SoloPanelRenderer
+              panel={panel}
+              refreshSeconds={dash.refreshSeconds}
+              variables={variables}
+              onCrossFilter={onCrossFilter}
+              onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
+            />
+          </ErrorBoundary>
+        ) : (
+          <div
+            className="h-full flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              This dashboard doesn&apos;t have a panel yet.
+            </p>
+            <Button onClick={onAddPanel}>
+              <Plus className="size-3.5" /> Add panel
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
