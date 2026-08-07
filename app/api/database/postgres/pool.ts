@@ -52,12 +52,6 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
       options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
     });
     pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    // Every fresh backend starts at UTC, so a connection never inherits the
-    // database server's local zone. getClient moves it to the request's zone
-    // when one is asked for; this is the floor it returns to.
-    pool.on("connect", (client) => {
-      client.query("SET timezone = 'UTC'");
-    });
     pools.set(key, pool);
   }
   return pool;
@@ -182,6 +176,21 @@ export async function getClient(conn: ConnectionConfig, role: Role, timezone?: s
       throw e;
     }
     logAcquire(ctx, performance.now() - acquireStartedAt);
+    const stamped = client as unknown as TimezoneStamped;
+    // Every connection gets UTC as its floor the first time we ever see it,
+    // so it never inherits the database server's local zone. This used to run
+    // from the pool's "connect" event instead — but pg-pool emits that and
+    // hands the same client to the next caller in the same synchronous tick,
+    // without awaiting the listener. Nothing stopped that caller's own
+    // client.query() from firing while this one was still in flight: two
+    // overlapping queries on one connection, which node-postgres now warns
+    // about and will refuse outright in pg@9. Awaiting it here, before the
+    // client is ever returned to a caller, makes the two calls sequential
+    // instead of racing.
+    if (stamped[CLIENT_TIMEZONE] === undefined) {
+      await client.query("SET timezone = 'UTC'");
+      stamped[CLIENT_TIMEZONE] = "UTC";
+    }
     // Only when it actually differs. A pooled connection is almost always
     // handed back to a request in the same zone, so in practice this fires
     // once per backend and never again — the per-pool cost of keying pools by
@@ -190,12 +199,9 @@ export async function getClient(conn: ConnectionConfig, role: Role, timezone?: s
     // set_config() rather than `SET TIME ZONE`, because it takes the zone as a
     // bound parameter; SET's argument can't be parameterized, and this value
     // originates in a client cookie.
-    if (timezone) {
-      const stamped = client as unknown as TimezoneStamped;
-      if (stamped[CLIENT_TIMEZONE] !== timezone) {
-        await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
-        stamped[CLIENT_TIMEZONE] = timezone;
-      }
+    if (timezone && stamped[CLIENT_TIMEZONE] !== timezone) {
+      await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
+      stamped[CLIENT_TIMEZONE] = timezone;
     }
     let released = false;
     return instrument(

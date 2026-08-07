@@ -43,13 +43,22 @@ const SPINNER_DELAY_MS = 250;
 //
 // `loading` is the delayed flag to render a spinner from — not the raw
 // isFetching, which flips on and off faster than the eye can resolve.
-function useConnectionSearch(term: string, enabled: boolean, limit = 20) {
+//
+// `picker=1` gets the minimal id/name/engine/database shape with disabled
+// connections already excluded (see app/api/connections/route.ts) — a picker
+// never needs anything else. staleTime is long, same reasoning as
+// useCatalog/useConnectionSchemas: the registry rarely changes, so every
+// reopen refetching over a fleet of hundreds/thousands was pure waste.
+// useConnections.invalidate() already covers this too, since it invalidates
+// by the shared ["connections"] key prefix.
+export function useConnectionSearch(term: string, enabled: boolean, limit = 20) {
   const debouncedTerm = useDebounced(term, 250);
   const query = useQuery<ConnectionOption[]>({
     queryKey: ["connections", "search", debouncedTerm, limit],
     queryFn: async () =>
-      (await fetch(`/api/connections?q=${encodeURIComponent(debouncedTerm)}&limit=${limit}`)).json(),
+      (await fetch(`/api/connections?picker=1&q=${encodeURIComponent(debouncedTerm)}&limit=${limit}`)).json(),
     enabled,
+    staleTime: 60 * 60_000,
   });
   const loading = useDebounced(query.isFetching, SPINNER_DELAY_MS);
   return { ...query, loading };
@@ -101,15 +110,6 @@ export function ConnectionsCombobox({
       value={value}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={onChange}
-      // The input text is CONTROLLED, and that's load bearing. Left
-      // uncontrolled, the combobox re-derives it from the selected item
-      // whenever it re-renders — and every keystroke re-renders it, because
-      // each one lands new search results. The effect was that backspacing to
-      // type a different connection kept restoring the current one, so the
-      // field could not be edited at all.
-      //
-      // Closed, it shows the selection. Open, it shows exactly what the user
-      // has typed, including nothing.
       inputValue={open ? search : (value?.name ?? "")}
       onInputValueChange={setSearch}
       open={open}
@@ -127,13 +127,6 @@ export function ConnectionsCombobox({
       itemToStringLabel={(c) => c.name}
     >
       <ComboboxInput placeholder={placeholder} className={className} showClear={clearable}>
-        {/* Absolutely positioned, so it takes no space in either the input or
-            the popup. Both alternatives shift layout: an inline addon changes
-            the input's width, and the popup is sized from it (--anchor-width);
-            a Status line inside the popup pushes the list down. Either way the
-            dropdown moves under the cursor mid-search. InputGroup is already
-            `relative`, and `loading` is delayed (SPINNER_DELAY_MS) so a fast
-            search never flashes it at all. */}
         {loading && (
           <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
         )}

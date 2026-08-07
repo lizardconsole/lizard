@@ -130,6 +130,51 @@ function invalidateConnections(): void {
   connectionsByKey.invalidate();
 }
 
+export interface ConnectionPickerRow {
+  id: string;
+  name: string;
+  engine: DbEngine;
+  database: string;
+}
+
+// Escapes SQLite LIKE wildcards in user input so a name/database containing
+// a literal % or _ doesn't act as one.
+function likeEscape(s: string): string {
+  return s.replace(/[\\%_]/g, "\\$&");
+}
+
+/**
+ * Picker rows — id/name/engine/database, disabled ones excluded, capped at
+ * `limit`. Everything a ConnectionsCombobox/sidebar-switcher search reads,
+ * and nothing else: a dedicated SELECT rather than allConnections() + a JS
+ * filter, since the full row decrypts both passwords to build a
+ * ConnectionConfig that a picker never touches. `disabled`, `q`, and the page
+ * size are all applied in SQL so a large registry never gets pulled into JS
+ * just to throw most of it away.
+ */
+export function listConnectionOptions(opts: { q?: string; limit: number }): {
+  rows: ConnectionPickerRow[];
+  total: number;
+} {
+  const term = opts.q?.trim();
+  const where = term ? "WHERE disabled = 0 AND (name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')" : "WHERE disabled = 0";
+  const params = term ? [`%${likeEscape(term)}%`, `%${likeEscape(term)}%`] : [];
+
+  const total = (prepared(`SELECT COUNT(*) AS n FROM connections ${where}`).get(...params) as { n: number }).n;
+  const rows = (
+    prepared(`SELECT id, name, engine, database FROM connections ${where} ORDER BY created_at LIMIT ?`).all(
+      ...params,
+      opts.limit,
+    ) as Record<string, unknown>[]
+  ).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    engine: r.engine as DbEngine,
+    database: r.database as string,
+  }));
+  return { rows, total };
+}
+
 export function listConnections(names?: string[]): ConnectionConfig[] {
   const all = allConnections();
   if (names && names.length > 0) {
