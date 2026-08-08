@@ -60,8 +60,21 @@ export async function seedOrdersService(): Promise<void> {
       const productRows = productNames.map((name, i) => [name, 500 + ((i * 137) % 20000)]);
       await pgInsertBatch(client, "public.products", ["name", "price_cents"], productRows);
 
-      const orderRows = Array.from({ length: ORDER_COUNT }, (_, i) => [(i % 1000) + 1]);
-      await pgInsertBatch(client, "public.orders", ["customer_id"], orderRows);
+      // created_at spreads across 1000 hours (~41 days), same idea as
+      // users-service.ts's customers — a "orders over time" panel needs real
+      // variation, not every row landing on the same `now()`. pgInsertBatch's
+      // positional-param binding can't carry a raw `now() - interval` SQL
+      // expression, so this is built and inserted directly, chunked the same way.
+      const ORDER_CHUNK = 500;
+      for (let start = 0; start < ORDER_COUNT; start += ORDER_CHUNK) {
+        const count = Math.min(ORDER_CHUNK, ORDER_COUNT - start);
+        const values = Array.from({ length: count }, (_, j) => {
+          const i = start + j;
+          const customerId = (i % 1000) + 1;
+          return `(${customerId}, now() - interval '${i} hours')`;
+        }).join(",");
+        await client.query(`INSERT INTO public.orders (customer_id, created_at) VALUES ${values}`);
+      }
 
       const itemRows: (number | null)[][] = [];
       for (let orderId = 1; orderId <= ORDER_COUNT; orderId++) {

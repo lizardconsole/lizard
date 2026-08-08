@@ -88,15 +88,23 @@ async function main() {
   for (const [name, on, fn] of datasets) {
     outcomes[name] = on ? await tryDataset(name, fn) : false;
   }
-  const { users_service: usersOk, orders_service: ordersOk, support_service: supportOk, events_service: eventsOk } =
-    outcomes;
+  const {
+    users_service: usersOk,
+    orders_service: ordersOk,
+    support_service: supportOk,
+    events_service: eventsOk,
+  } = outcomes;
 
   getDb(); // opens data/lizard.sqlite, applies the schema snapshot on first run
 
   // Connections register for any dataset the user asked to enable, whether or
   // not seeding that dataset's data actually succeeded (an empty/unreachable
   // database is still a valid thing to have a connection to).
-  const registerNames = new Set(Object.entries(enabled).filter(([, on]) => on).map(([name]) => name));
+  const registerNames = new Set(
+    Object.entries(enabled)
+      .filter(([, on]) => on)
+      .map(([name]) => name),
+  );
   const byName = seedConnections(registerNames);
 
   if (usersOk && ordersOk && supportOk && eventsOk) {
@@ -105,7 +113,7 @@ async function main() {
     console.log("[seed] virtual fks: skipping — not every custom-domain dataset seeded successfully");
   }
 
-  if (seedDemoDashboardEnabled && usersOk && ordersOk) {
+  if (seedDemoDashboardEnabled && usersOk) {
     seedDemoDashboard(byName);
   }
 

@@ -1,7 +1,7 @@
 // support_service (MySQL): tickets, referencing users_service.customers.id
 // by the same 1..1000 range (cross-engine, no real FK possible).
 import { fakerField } from "../lib/faker.js";
-import { mysqlConnect, mysqlInsertBatch, mysqlTableExists, mysqlTransaction } from "../lib/mysql.js";
+import { mysqlConnect, mysqlTableExists, mysqlTransaction } from "../lib/mysql.js";
 
 const TICKET_COUNT = 500;
 const STATUSES = ["open", "pending", "closed"];
@@ -41,17 +41,33 @@ export async function seedSupportService(): Promise<void> {
 
     const subjects = fakerField("sentence", TICKET_COUNT, 3001);
 
+    // created_at spreads across ~500 hours (~20 days) so time-series panels
+    // (e.g. "tickets over time") have real variation instead of every row
+    // landing on the same instant — mysqlInsertBatch's positional-param
+    // binding can't carry a raw `NOW() - INTERVAL ...` expression, so this
+    // builds the multi-row INSERT directly, chunked the same way.
     await mysqlTransaction(conn, async () => {
-      const rows = subjects.map((subject, i) => [
-        (i % 1000) + 1,
-        subject,
-        STATUSES[i % STATUSES.length],
-      ]);
-      await mysqlInsertBatch(conn, "tickets", ["customer_id", "subject", "status"], rows);
+      const CHUNK = 500;
+      for (let start = 0; start < subjects.length; start += CHUNK) {
+        const chunk = subjects.slice(start, start + CHUNK);
+        const values = chunk
+          .map((subject, j) => {
+            const i = start + j;
+            const customerId = (i % 1000) + 1;
+            const status = STATUSES[i % STATUSES.length];
+            return `(${customerId}, ${mysqlLiteral(subject)}, ${mysqlLiteral(status)}, NOW() - INTERVAL ${i} HOUR)`;
+          })
+          .join(",");
+        await conn.query(`INSERT INTO tickets (customer_id, subject, status, created_at) VALUES ${values}`);
+      }
     });
 
     console.log(`[seed] support_service: ${TICKET_COUNT} tickets`);
   } finally {
     await conn.end();
   }
+}
+
+function mysqlLiteral(value: string): string {
+  return `'${value.replace(/\\/g, "\\\\").replace(/'/g, "''")}'`;
 }

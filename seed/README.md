@@ -29,13 +29,17 @@ That's the only command needed. `db:up` runs `docker compose up -d --wait`,
 which blocks until every db container is healthy and the seeder has run to
 completion (or failed loudly, in which case the command exits non-zero).
 
-This fleet is memory-hungry — 6 database containers, two of them MySQL
-(~400MB each once loaded). If Docker Desktop is capped low (its default on
-some installs is under 2GB), MySQL containers can get OOM-killed mid-load.
-Give Docker Desktop at least 4GB (Settings → Resources → Memory) if you see
-a `support-db`/`sakila-db` container exit unexpectedly — `docker compose ps -a`
-shows `Exited (137)` for an OOM kill. Just re-run `npm run db:up` afterward;
-seeding is idempotent, so it picks up wherever it left off.
+This fleet is memory-hungry — 6 database containers. The two MySQL ones
+(`support-db`/`sakila-db`) are tuned down from their stock defaults (a
+128MB InnoDB buffer pool, `performance_schema` on, and other
+production-sized settings that idle at ~430MB *empty*) to a much smaller
+footprint (~200MB) via `command:` flags in `docker-compose.yml` — plenty
+for a dataset this size. If Docker Desktop is still capped low (its default
+on some installs is under 2GB), a container can get OOM-killed mid-load —
+`docker compose ps -a` shows `Exited (137)` for an OOM kill. Give Docker
+Desktop at least 4GB (Settings → Resources → Memory) if you see this, then
+just re-run `npm run db:up`; seeding is idempotent, so it picks up wherever
+it left off.
 
 ## Tear down / reset
 
