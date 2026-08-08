@@ -959,6 +959,12 @@ export function addPanel(
   return { id, dashboardId, spec, ...p };
 }
 
+/** Owning dashboard id for a panel, for permission checks that only have the panel id. */
+export function getPanelDashboardId(id: string): string | null {
+  const r = prepared("SELECT dashboard_id FROM panels WHERE id = ?").get(id) as { dashboard_id?: string } | undefined;
+  return r?.dashboard_id ?? null;
+}
+
 export function updatePanel(
   id: string,
   fields: { spec?: BlockSpec; x?: number; y?: number; w?: number; h?: number },

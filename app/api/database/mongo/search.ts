@@ -12,6 +12,7 @@ import { primaryKeyColumnsFor } from "@/app/api/data/crud";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeDoc } from "./bson";
 import { coerceValue, escapeRegex } from "./filters";
+import { requestTimezone } from "@/lib/timezone";
 
 type MongoFilter = Record<string, unknown>;
 
@@ -80,9 +81,10 @@ export async function searchOneMongoCollection(
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const docs = await coll.find(filter, { projection, maxTimeMS: READ_MAX_TIME_MS }).limit(limit).toArray();
+  const timezone = await requestTimezone();
 
   return docs.map((doc) => {
-    const row = serializeDoc(doc);
+    const row = serializeDoc(doc, timezone);
     const pk: Record<string, unknown> = {};
     for (const k of key) pk[k] = row[k];
     // Which candidate column actually satisfied the filter — same

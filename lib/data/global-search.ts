@@ -12,10 +12,11 @@ import { effectiveKey } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { getDialect } from "@/app/api/database/registry";
-import { getClient } from "@/app/api/database/postgres/pool";
+import { getClient } from "@/app/api/database";
 import { matchTargetFor, buildMatchClause, matchesTerm, buildEnumSets, type EnumSets } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
 import { withTimeout } from "@/lib/timeout";
+import { requestTimezone } from "@/lib/timezone";
 
 export interface GlobalSearchHit {
   connection: string; // connection name, for routing/display
@@ -132,7 +133,7 @@ async function searchOneTable(
   const selectCols = [...new Set([...key, ...target.columns.map((c) => c.col.name)])];
   const sql = `SELECT ${selectCols.map((c) => dialect.quoteIdent(c)).join(", ")} FROM ${fqtn} WHERE ${whereSql} LIMIT ${PER_TABLE_LIMIT}`;
 
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const res = await client.query(sql, values);
     return res.rows.map((row) => {

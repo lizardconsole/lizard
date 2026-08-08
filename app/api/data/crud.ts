@@ -6,7 +6,7 @@ import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo }
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { findUpdatedAtColumn, effectiveKey } from "@/lib/introspect/heuristics";
-import { getClient, type DbClient } from "@/app/api/database/postgres/pool";
+import { getClient } from "../database";
 import { getDialect } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import {
@@ -21,6 +21,7 @@ import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
+import { requestTimezone } from "@/lib/timezone";
 
 export class CrudError extends Error {
   status: number;
@@ -190,7 +191,8 @@ export async function listRows(params: ListParams) {
     return m.mongoListRows(conn, table, params);
   }
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const timezone = await requestTimezone();
+  const client = await getClient(conn, "read", timezone);
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -316,7 +318,8 @@ export async function listGroupedRows(params: GroupedListParams) {
     return m.mongoListGroupedRows(conn, table, params);
   }
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const timezone = await requestTimezone();
+  const client = await getClient(conn, "read", timezone);
 
   try {
     assertColumn(table, params.groupBy);
@@ -497,7 +500,7 @@ export async function exportRows(
     return m.mongoExportRows(conn, table, params);
   }
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -578,7 +581,7 @@ export async function listLinkedRows(
   const display = displayColumnFor(conn, otherTable) ?? otherPk;
 
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const fqJunction = dialect.supportsSchemas
       ? `${dialect.quoteIdent(junction.schema)}.${dialect.quoteIdent(junctionTable)}`
@@ -696,6 +699,11 @@ export async function fetchFkLabels(
 ): Promise<FkLabels> {
   const out: FkLabels = {};
   if (rows.length === 0) return out;
+
+  // cookies() is already memoized per-request by Next.js, so resolving here
+  // instead of threading a `timezone` param through every caller costs
+  // nothing real and keeps this function's signature independent of it.
+  const timezone = await requestTimezone();
 
   const jobs = labelJobsFor(conn, table);
 
@@ -823,7 +831,7 @@ export async function fetchFkLabels(
           });
           const where = `WHERE ${[keyClause, ...constClause].join(" AND ")}`;
 
-          const client = await getClient(job.targetConn, "read");
+          const client = await getClient(job.targetConn, "read", timezone);
           try {
             const fqTable = targetDialect.supportsSchemas
               ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
@@ -930,7 +938,8 @@ export async function getRow(
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
   const where = lookupWhere(table, pk, values, dialect);
-  const client = await getClient(conn, "read");
+  const timezone = await requestTimezone();
+  const client = await getClient(conn, "read", timezone);
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
@@ -962,7 +971,7 @@ export async function referenceOptions(
   assertColumn(table, refColumn);
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const params: unknown[] = [];
     let where = "";
@@ -1045,7 +1054,7 @@ export async function columnSuggestions(
   }
   assertColumn(table, column);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const params: unknown[] = [];
     const col = dialect.quoteIdent(column);
@@ -1188,7 +1197,7 @@ export async function createRow(
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `INSERT INTO ${fqtn} (${cols.map((c) => dialect.quoteIdent(c)).join(", ")})
                VALUES (${placeholders.join(", ")})${returningClause}`;
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values);
@@ -1265,7 +1274,7 @@ export async function bulkInsertRows(
   // a real json/jsonb column accepts the array natively; a plain text
   // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   let inserted = 0;
   const errors: { row: number; message: string }[] = [];
   try {
@@ -1354,7 +1363,7 @@ export async function updateRow(
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `UPDATE ${fqtn} SET ${sets.join(", ")} WHERE ${where}${returningClause}`;
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values);
@@ -1410,7 +1419,7 @@ export async function deleteRow(
     : dialect.quoteIdent(tableName);
 
   const sql = `DELETE FROM ${fqtn} WHERE ${where}`;
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values);
@@ -1447,7 +1456,7 @@ export async function distinctColumnValues(
   }
   assertColumn(table, columnName);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`

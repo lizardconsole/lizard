@@ -19,6 +19,7 @@ import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
 import { buildSkeleton } from "./skeleton";
 import { systemPrompt } from "./prompts/system";
+import { requestTimezone, todayInZone } from "@/lib/timezone";
 
 interface FinalTool<TPlan> {
   name: string;
@@ -95,6 +96,7 @@ export async function* runPlanningAgent<
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
   const extraSystemRules = buildExtraRules(forcedConnection);
+  const today = todayInZone(await requestTimezone());
 
   // Each question is independent — no prior turns are replayed into the
   // prompt. This isn't a chat: every request re-explores the schema from
@@ -127,7 +129,7 @@ export async function* runPlanningAgent<
     system: [
       {
         role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
+        content: systemPrompt(skeleton, extraSystemRules, finalTool.name, today),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
           google: { thinking: { type: "disabled" } },

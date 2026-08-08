@@ -197,7 +197,20 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
         {chart && (
           <div>
             <label className="label">Chart type</label>
-            <ChartTypeSelect value={chart.chartType} onChange={(chartType) => setChart({ chartType })} />
+            <ChartTypeSelect
+              value={chart.chartType}
+              onChange={(chartType) =>
+                setChart({
+                  chartType,
+                  // Pie/donut/heatmap/gauge/stat only ever render yFields[0]
+                  // (see chart-renderer.tsx) — carrying forward a multi-field
+                  // selection from a line/bar chart left the extra fields
+                  // still shown as "active" in the picker below with no
+                  // indication the renderer was silently ignoring them.
+                  yFields: CHART_TYPES[chartType].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields,
+                })
+              }
+            />
           </div>
         )}
       </Section>
@@ -223,6 +236,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
                 const active = chart.yFields.includes(c);
+                const singleValue = CHART_TYPES[chart.chartType].singleValueField;
                 return (
                   <Badge
                     key={c}
@@ -232,7 +246,13 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                       <button
                         onClick={() =>
                           setChart({
-                            yFields: active ? chart.yFields.filter((y) => y !== c) : [...chart.yFields, c].slice(0, 6),
+                            yFields: singleValue
+                              ? active
+                                ? []
+                                : [c]
+                              : active
+                                ? chart.yFields.filter((y) => y !== c)
+                                : [...chart.yFields, c].slice(0, 6),
                           })
                         }
                       />

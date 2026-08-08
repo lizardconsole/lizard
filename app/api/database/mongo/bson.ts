@@ -8,31 +8,59 @@
 import { ObjectId, Decimal128, Long, Binary, type Document } from "mongodb";
 
 import { isMongoId } from "@/lib/utils";
+import { toUtcOffset } from "@/lib/timezone";
+
+// A BSON Date is a genuine instant (like a Postgres timestamptz), so it goes
+// through the same request-timezone shift the SQL engines get from their
+// session TimeZone — see lib/timezone.ts's file comment for the app-wide
+// rule. Mongo has no session-level "set timezone", so the shift has to
+// happen here, at serialization time, using the same offset math
+// toUtcOffset already uses for MySQL's session `SET time_zone`.
+function formatDateInZone(d: Date, timezone: string): string {
+  const offset = toUtcOffset(timezone, d);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const ms = String(d.getUTCMilliseconds()).padStart(3, "0");
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}.${ms}${offset}`;
+}
 
 // Deep-convert a value read from MongoDB into JSON-friendly output. Scalars the
 // UI understands (string/number/boolean/null) pass through; BSON wrappers
 // collapse to their string/number form; nested objects/arrays recurse so a
 // document column (udtName "jsonb") renders in the JSON view unchanged.
-export function serializeValue(v: unknown): unknown {
+//
+// `timezone` defaults to UTC so call sites outside a request scope (fk-lookup
+// key-joining, tests) keep the old, zone-independent behavior; anything that
+// displays a value to a user should pass the resolved request timezone.
+export function serializeValue(v: unknown, timezone = "UTC"): unknown {
   if (v === null || v === undefined) return null;
   if (v instanceof ObjectId) return v.toString();
-  if (v instanceof Date) return v.toISOString();
+  if (v instanceof Date) return formatDateInZone(v, timezone);
   if (v instanceof Decimal128) return v.toString();
   if (v instanceof Long) return v.toString();
   if (v instanceof Binary) return v.toString("base64");
-  if (Array.isArray(v)) return v.map(serializeValue);
+  if (Array.isArray(v)) return v.map((item) => serializeValue(item, timezone));
   if (typeof v === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-      out[k] = serializeValue(val);
+      out[k] = serializeValue(val, timezone);
     }
     return out;
   }
   return v;
 }
 
-export function serializeDoc(doc: Document): Record<string, unknown> {
-  return serializeValue(doc) as Record<string, unknown>;
+export function serializeDoc(doc: Document, timezone = "UTC"): Record<string, unknown> {
+  return serializeValue(doc, timezone) as Record<string, unknown>;
 }
 
 // Parse an `_id` filter value into the type the collection actually stores.

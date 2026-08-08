@@ -269,6 +269,23 @@ export function toUtcOffset(tz: string, at: Date = new Date()): string {
 }
 
 /**
+ * "Today" as the requester sees it, not the server — a naive `new
+ * Date().toISOString().slice(0, 10)` reads the server's UTC clock, which is
+ * the wrong calendar day for anyone west of UTC in the morning or east of it
+ * near midnight.
+ */
+export function todayInZone(timezone: string, at: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/**
  * The current request's timezone, from the cookie the client sets.
  *
  * Falls back to UTC outside a request scope — scripts, tests, and anything

@@ -10,6 +10,7 @@ import type { ConnectionConfig, TableInfo } from "@/lib/types";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeValue } from "./bson";
 import { coerceValue } from "./filters";
+import { requestTimezone } from "@/lib/timezone";
 
 export async function mongoFkLookup(
   targetConn: ConnectionConfig,
@@ -55,12 +56,18 @@ export async function mongoFkLookup(
     .limit(tuples.length + 50)
     .toArray();
 
+  // Must serialize with the same timezone the source rows already went
+  // through (see serializeDoc calls in data.ts) — a Date-valued join key has
+  // to stringify identically on both sides or every tuple misses. Resolved
+  // here rather than threaded in: it's the same per-request cookie value
+  // either way, and cookies() is already memoized by Next.js per request.
+  const timezone = await requestTimezone();
   const keyToLabel = new Map<string, string>();
   for (const doc of docs) {
     const label = doc[display];
     if (label == null) continue;
-    const key = pairs.map((p) => String(serializeValue(doc[p.to]) ?? "")).join(keySep);
-    keyToLabel.set(key, String(serializeValue(label)));
+    const key = pairs.map((p) => String(serializeValue(doc[p.to], timezone) ?? "")).join(keySep);
+    keyToLabel.set(key, String(serializeValue(label, timezone)));
   }
   return keyToLabel;
 }

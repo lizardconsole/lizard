@@ -1,15 +1,24 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { deletePanel, updatePanel } from "@/lib/metadata/store";
+import { deletePanel, getDashboard, getPanelDashboardId, updatePanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { requireEditor, requireAllReadable } from "@/lib/auth/session";
+import { AuthError, requireEditor, requireAllReadable, canAccessDashboard } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
 
+async function requirePanelDashboardAccess(user: Awaited<ReturnType<typeof requireEditor>>, panelId: string) {
+  const dashboardId = getPanelDashboardId(panelId);
+  if (!dashboardId) throw new Error("Panel not found");
+  const dash = getDashboard(dashboardId);
+  if (!dash) throw new Error("Panel not found");
+  if (!canAccessDashboard(user, dash)) throw new AuthError("You do not have access to this dashboard", 403);
+}
+
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    await requireEditor();
+    const user = await requireEditor();
     const { id } = await params;
+    await requirePanelDashboardAccess(user, id);
     // Validated rather than cast: this writes straight into stored panel
     // JSON, so an unchecked body could persist a spec no renderer understands.
     const body = z
@@ -36,8 +45,9 @@ export async function PATCH(req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    await requireEditor();
+    const user = await requireEditor();
     const { id } = await params;
+    await requirePanelDashboardAccess(user, id);
     deletePanel(id);
     return ok({ deleted: true });
   } catch (e) {

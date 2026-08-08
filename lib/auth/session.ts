@@ -62,6 +62,14 @@ export async function requireAllReadable(connectionNames: string[]): Promise<Use
   return user;
 }
 
+// Mirrors listDashboards' visibility rule (lib/metadata/store.ts) so every
+// by-ID route agrees with the list page on who may see/touch a dashboard:
+// shared dashboards are open to everyone, private ones only to their owner
+// or an admin.
+export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared">): boolean {
+  return dashboard.shared || dashboard.ownerId === user.id || user.role === "admin";
+}
+
 // Dashboard reads aren't gated by role (any authenticated user can list/view
 // dashboards), but a panel's SQL/connection names shouldn't leak to someone
 // who can't read the connection it targets — the same per-connection check

@@ -15,9 +15,26 @@ import { effectiveKey, findUpdatedAtColumn, guessDisplayColumn } from "@/lib/int
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
-import { serializeDoc, coerceWriteValue } from "./bson";
+import { serializeDoc, serializeValue, coerceWriteValue } from "./bson";
 import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filters";
 import { buildMongoSearchFilter } from "./search";
+import { requestTimezone } from "@/lib/timezone";
+
+// Y-M-D calendar key in the given zone, matching the relational path's
+// date_trunc/DATE()-derived "YYYY-MM-DD 00:00:00" day key (table-views.tsx
+// parses it back with `new Date(key)`). Not toISOString(): that's always
+// UTC, so a $dateTrunc day boundary computed in a non-UTC zone would key
+// under the wrong calendar day.
+function dayKeyInZone(d: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
+  return `${get("year")}-${get("month")}-${get("day")} 00:00:00`;
+}
 // crud.ts imports this module only via a runtime dynamic import (never at its
 // top level), so this static import back into it is fully evaluated by the time
 // any function here runs — no load-order cycle — and reusing CrudError means
@@ -81,6 +98,7 @@ function whereFor(
 // ---------- list ----------
 
 export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, params: ListParams) {
+  const timezone = await requestTimezone();
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
@@ -100,7 +118,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
     .toArray();
 
   const hasMore = docs.length > pageSize;
-  const rows = (hasMore ? docs.slice(0, pageSize) : docs).map(serializeDoc);
+  const rows = (hasMore ? docs.slice(0, pageSize) : docs).map((d) => serializeDoc(d, timezone));
 
   // Exact count for modest collections, the cheap estimate for large unfiltered
   // ones, and no count at all for a large *filtered* browse — same rule as the
@@ -124,6 +142,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
 
 export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams) {
   assertColumn(table, params.groupBy);
+  const timezone = await requestTimezone();
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
@@ -141,7 +160,12 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
       .aggregate(
         [
           { $match: where },
-          { $group: { _id: { $dateTrunc: { date: `$${params.groupBy}`, unit: "day" } }, count: { $sum: 1 } } },
+          {
+            $group: {
+              _id: { $dateTrunc: { date: `$${params.groupBy}`, unit: "day", timezone } },
+              count: { $sum: 1 },
+            },
+          },
           { $sort: { _id: 1 } },
           { $limit: maxGroups },
         ],
@@ -156,7 +180,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
     // A bare toISOString() carries a Z, so its midnight-UTC key landed on the
     // previous day for every viewer west of UTC and the day's count went to a
     // cell that isn't the one $dateTrunc grouped it into.
-    for (const g of days) groupCounts[`${g._id.toISOString().slice(0, 10)} 00:00:00`] = g.count;
+    for (const g of days) groupCounts[dayKeyInZone(g._id, timezone)] = g.count;
 
     const perDay = await Promise.all(
       days.map(async (g) => {
@@ -164,7 +188,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
         const end = new Date(start.getTime() + 86_400_000);
         const dayFilter = andFilters(where, { [params.groupBy]: { $gte: start, $lt: end } });
         const docs = await coll.find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS }).sort(sort).limit(perGroup).toArray();
-        return docs.map(serializeDoc);
+        return docs.map((d) => serializeDoc(d, timezone));
       }),
     );
     return { rows: perDay.flat(), groupCounts, fkLabels: {} as FkLabels };
@@ -194,9 +218,9 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
   const groupCounts: Record<string, number> = {};
   for (const g of rows) {
     const keyVal = g._id;
-    const key = keyVal == null ? "" : keyVal instanceof Date ? keyVal.toISOString() : String(keyVal);
+    const key = keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
     groupCounts[key] = g.count as number;
-    for (const doc of g.docs as Record<string, unknown>[]) outRows.push(serializeDoc(doc));
+    for (const doc of g.docs as Record<string, unknown>[]) outRows.push(serializeDoc(doc, timezone));
   }
 
   // Kanban cards resolve FK labels (day grouping returned above), matching
@@ -212,6 +236,7 @@ export async function mongoExportRows(
   table: TableInfo,
   params: Omit<ListParams, "page" | "pageSize">,
 ) {
+  const timezone = await requestTimezone();
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
@@ -221,7 +246,7 @@ export async function mongoExportRows(
     .limit(EXPORT_ROW_LIMIT + 1)
     .toArray();
   const truncated = docs.length > EXPORT_ROW_LIMIT;
-  const rows = (truncated ? docs.slice(0, EXPORT_ROW_LIMIT) : docs).map(serializeDoc);
+  const rows = (truncated ? docs.slice(0, EXPORT_ROW_LIMIT) : docs).map((d) => serializeDoc(d, timezone));
   // Union of keys across rows preserves fields absent from some documents.
   const columns = table.columns.map((c) => c.name);
   const seen = new Set(columns);
@@ -253,7 +278,7 @@ export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key:
   const coll = db.collection(table.name);
   const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS });
   if (!doc) throw new CrudError("Row not found", 404);
-  const row = serializeDoc(doc);
+  const row = serializeDoc(doc, await requestTimezone());
   const fkLabels = await fetchFkLabels(conn, table, [row]);
   return { row, fkLabels };
 }
@@ -375,7 +400,8 @@ export async function mongoCreateRow(
       rowCount: 1,
     });
     const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS });
-    return inserted ? serializeDoc(inserted) : serializeDoc({ ...doc, _id: res.insertedId });
+    const timezone = await requestTimezone();
+    return inserted ? serializeDoc(inserted, timezone) : serializeDoc({ ...doc, _id: res.insertedId }, timezone);
   } catch (e) {
     throw friendlyError(e);
   }
@@ -470,7 +496,7 @@ export async function mongoUpdateRow(
     // timestamp the concurrency filter matched on.
     const updated = await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS });
     if (!updated) throw new CrudError("Row not found", 404);
-    return serializeDoc(updated);
+    return serializeDoc(updated, await requestTimezone());
   } catch (e) {
     if (e instanceof CrudError) throw e;
     throw friendlyError(e);

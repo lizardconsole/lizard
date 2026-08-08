@@ -4,10 +4,24 @@
 // never shifts a value, matching the Postgres pool's type parsers.
 import { createPool, type Pool } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
-import { logPoolError } from "@/lib/logger";
-import { MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S, POOL_IDLE_TTL_MS } from "@/config";
-import { poolKey, type Role } from "../pools-helper";
+import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
+import {
+  DB_ACQUIRE_TIMEOUT_MS,
+  MYSQL_READ_MAX_EXECUTION_TIME_MS,
+  MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S,
+  POOL_IDLE_TTL_MS,
+} from "@/config";
+import {
+  poolKey,
+  type Role,
+  type DbClient,
+  instrument,
+  acquireWithTimeout,
+  CLIENT_TIMEZONE,
+  type TimezoneStamped,
+} from "../pools-helper";
 import { PoolRegistry } from "../pool-registry";
+import { toUtcOffset } from "@/lib/timezone";
 
 // Postgres enforces a statement_timeout at the connection level (see
 // POSTGRES_READ_STATEMENT_TIMEOUT_MS in lib/config/database.ts) so a
@@ -96,4 +110,77 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
     pools.set(key, pool);
   }
   return pool;
+}
+
+// The mysql2 counterpart to postgres/pool.ts's getPostgresClient — same
+// acquire/timezone-stamp/instrument shape, so getClient's dispatcher can
+// treat both engines identically. `timezone` is required for the same reason
+// it's required there: see that function's comment.
+export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezone: string): Promise<DbClient> {
+  const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
+  const pool = getMysqlPool(conn, role);
+  const acquireStartedAt = performance.now();
+  let connection;
+  try {
+    connection = await acquireWithTimeout(
+      pool.getConnection(),
+      DB_ACQUIRE_TIMEOUT_MS,
+      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
+    );
+  } catch (e) {
+    logAcquire(ctx, performance.now() - acquireStartedAt, e);
+    throw e;
+  }
+  logAcquire(ctx, performance.now() - acquireStartedAt);
+  // Same lazy stamp as the Postgres client. MySQL applies the session zone to
+  // TIMESTAMP only; DATETIME is a wall clock and stays put, which is exactly
+  // the split we want and get for free.
+  const stamped = connection as unknown as TimezoneStamped;
+  if (stamped[CLIENT_TIMEZONE] !== timezone) {
+    // A named zone ("Asia/Kolkata") only works if the server's
+    // mysql.time_zone tables were loaded via mysql_tzinfo_to_sql, which most
+    // installs (including MySQL's own Docker image) never do — it fails with
+    // "Unknown or incorrect time zone" otherwise. A numeric offset always
+    // works, so that's what MySQL gets.
+    await connection.query("SET time_zone = ?", [toUtcOffset(timezone)]);
+    stamped[CLIENT_TIMEZONE] = timezone;
+  }
+  let released = false;
+  return instrument(
+    {
+      async query(sql, params) {
+        const [results, fields] = await connection.query(sql, params);
+        const isHeader = results && !Array.isArray(results);
+        return {
+          rows: isHeader ? [] : (results as any[]),
+          rowCount: isHeader ? (results as any).affectedRows : (results as any[]).length,
+          fields: (fields || []).map((f) => ({ name: f.name, columnType: f.columnType })),
+          insertId: isHeader ? (results as any).insertId : undefined,
+        };
+      },
+      release() {
+        if (released) return;
+        released = true;
+        connection.release();
+      },
+      cancel() {
+        if (released) return;
+        released = true;
+        // mysql2 has no query-cancel call — forcibly closing the socket is
+        // what gets MySQL itself to notice and kill the in-flight query,
+        // same idea as the Postgres client's release(true).
+        connection.destroy();
+      },
+      async beginTransaction() {
+        await connection.beginTransaction();
+      },
+      async commit() {
+        await connection.commit();
+      },
+      async rollback() {
+        await connection.rollback();
+      },
+    },
+    ctx,
+  );
 }
