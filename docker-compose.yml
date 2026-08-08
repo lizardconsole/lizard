@@ -1,0 +1,168 @@
+name: lizard-fleet
+
+# Dummy multi-engine database fleet for local development and
+# tests/integration/core.test.ts, which already hard-codes users-db (54321)
+# and orders-db (54322) — see seed/README.md for the full picture.
+#
+# All 6 db services below are plain official images with no seed data of
+# their own — the `seeder` service (below) does all schema/data population
+# AND registers connections/virtual FKs/a demo dashboard into Lizard's own
+# data/lizard.sqlite, once every db service is healthy. `SEED_*` env vars
+# (see .env.example) toggle which datasets it seeds.
+services:
+  # ---------- custom cross-engine domain ----------
+  # A single fake business (customers/orders/leads/tickets/page_views) spread
+  # across all three engines, linked by ids that line up on purpose, so
+  # Lizard's virtual FKs can join across connections and engines for real.
+
+  users-db:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: users_service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "54321:5432"
+    volumes:
+      - users-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d users_service"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  orders-db:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: orders_service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "54322:5432"
+    volumes:
+      - orders-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d orders_service"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  support-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: support_service
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "33061:3306"
+    volumes:
+      - support-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongo:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: root
+    ports:
+      # Host port 27018, not 27017 — many dev machines already have a local
+      # mongod bound to 27017, which silently intercepts connections meant
+      # for this container instead of erroring. Internally still 27017 (the
+      # seeder and the app's own container-to-container traffic, if any,
+      # aren't affected either way).
+      - "27018:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ---------- well-known public sample datasets ----------
+  # Unrelated to the domain above — general-purpose demo data, fetched by the
+  # seeder from each project's official source on first boot. If there's no
+  # internet access this is skipped (logged, non-fatal) and that database
+  # just comes up empty; everything else in the fleet is unaffected.
+
+  pagila-db:
+    # Not plain postgres:18.4 — upstream Pagila's current schema does
+    # `CREATE EXTENSION vector`, a property of the Postgres binary itself.
+    # Same underlying PostgreSQL 18.4.
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: pagila
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "54323:5432"
+    volumes:
+      - pagila-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pagila"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  sakila-db:
+    image: mysql:8.4
+    # Sakila's official data dump has some large multi-row INSERT statements
+    # that exceed MySQL 8's default max_allowed_packet (64MB is plenty; the
+    # default can be as low as 4-16MB), which drops the connection mid-load.
+    command: --max_allowed_packet=256M
+    environment:
+      MYSQL_DATABASE: sakila
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "33062:3306"
+    volumes:
+      - sakila-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ---------- seeder ----------
+  # One-shot: seeds every enabled dataset above, then registers connections +
+  # virtual FKs + a demo dashboard into Lizard's own data/lizard.sqlite. See
+  # seed/README.md.
+  seeder:
+    build: ./seed
+    env_file: .env
+    environment:
+      SEED_USERS_SERVICE: ${SEED_USERS_SERVICE:-true}
+      SEED_ORDERS_SERVICE: ${SEED_ORDERS_SERVICE:-true}
+      SEED_SUPPORT_SERVICE: ${SEED_SUPPORT_SERVICE:-true}
+      SEED_EVENTS_SERVICE: ${SEED_EVENTS_SERVICE:-true}
+      SEED_PAGILA: ${SEED_PAGILA:-false}
+      SEED_SAKILA: ${SEED_SAKILA:-false}
+      SEED_DEMO_DASHBOARD: ${SEED_DEMO_DASHBOARD:-true}
+      LIZARD_METADATA_PATH: /app/data/lizard.sqlite
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      users-db:
+        condition: service_healthy
+      orders-db:
+        condition: service_healthy
+      support-db:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      pagila-db:
+        condition: service_healthy
+      sakila-db:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  users-db-data:
+  orders-db-data:
+  support-db-data:
+  mongo-data:
+  pagila-db-data:
+  sakila-db-data:

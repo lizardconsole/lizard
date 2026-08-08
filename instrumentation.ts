@@ -19,6 +19,22 @@ export async function register() {
 
     const { initMetadataDb, pruneAudit } = await import("@/lib/metadata/store");
     initMetadataDb();
+
+    // Headless/deployment bootstrap: derive the initial admin from env vars
+    // instead of requiring someone to click through /setup. Same guard as
+    // that route (userCount() === 0) — it only ever creates the FIRST user,
+    // so a stale LIZARD_ADMIN_PASSWORD left in the environment after setup
+    // can't later escalate or reset anything.
+    const { env } = await import("@/config");
+    const adminPassword = env("LIZARD_ADMIN_PASSWORD");
+    if (adminPassword) {
+      const { userCount, createUser } = await import("@/lib/auth/store");
+      if (userCount() === 0) {
+        const email = env.str("LIZARD_ADMIN_EMAIL", "admin@lizard.local");
+        createUser({ email, password: adminPassword, name: "Admin", role: "admin" });
+      }
+    }
+
     // Audit retention otherwise only advances as new entries arrive (see
     // maybePruneAudit), so a deployment that has been idle — or one that just
     // shipped a tighter policy — would sit over the limit until traffic

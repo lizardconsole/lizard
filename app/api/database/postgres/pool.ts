@@ -200,8 +200,18 @@ export async function getClient(conn: ConnectionConfig, role: Role, timezone?: s
     // bound parameter; SET's argument can't be parameterized, and this value
     // originates in a client cookie.
     if (timezone && stamped[CLIENT_TIMEZONE] !== timezone) {
-      await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
-      stamped[CLIENT_TIMEZONE] = timezone;
+      try {
+        await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
+        stamped[CLIENT_TIMEZONE] = timezone;
+      } catch {
+        // A zone `Intl` accepts (see lib/timezone.ts's validation) can still
+        // be one this server's own zoneinfo doesn't carry — legacy tzdata
+        // aliases like "Asia/Calcutta" are a real example, still what some
+        // OSes report, rejected by Postgres's official Docker image. Falling
+        // back to the UTC floor already set above beats failing the query
+        // outright over a display-only setting.
+        stamped[CLIENT_TIMEZONE] = "UTC";
+      }
     }
     let released = false;
     return instrument(

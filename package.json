@@ -11,7 +11,10 @@
     "format:check": "prettier --check .",
     "test": "vitest run tests/database tests/guard",
     "test:integration": "vitest run tests/integration",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d --wait"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.20",

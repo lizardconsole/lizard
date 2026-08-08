@@ -37,7 +37,13 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
     connectionName: conn.name,
     engine: conn.engine,
     database: dbName,
-    schemas: tables.length > 0 ? [{ name: dbName, tables }] : [],
+    // Always the one synthetic schema, even with zero tables — an empty
+    // database is a real, valid state (lib/introspect/catalog.ts's
+    // listSchemaNames always reports this schema exists for a Mongo
+    // connection), not the absence of one. Omitting it here left
+    // app/api/catalog/[connection]/route.ts unable to find a schema the
+    // sidebar already believed in, 404ing instead of showing "No tables."
+    schemas: [{ name: dbName, tables }],
     fetchedAt: new Date().toISOString(),
   };
 }

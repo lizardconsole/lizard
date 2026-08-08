@@ -87,7 +87,7 @@ function SoloPanelRenderer({
     />
   );
 
-  if (spec.view.kind === "chart") {
+  if (spec.view.kind === "chart" || spec.view.kind === "record") {
     return <div className="panel p-4 flex flex-col h-full w-full overflow-hidden">{content}</div>;
   }
 
