@@ -13,7 +13,7 @@ import { memo } from "react";
 import type { BlockSpec, ChartLinkTarget, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
-import { GalleryResultView, KanbanResultView } from "@/components/charts/result-card-views";
+import { GalleryResultView, KanbanResultView, RecordResultView } from "@/components/charts/result-card-views";
 import { recordHref } from "@/components/browse/use-schema-param";
 import { useRouter } from "next/navigation";
 
@@ -69,27 +69,37 @@ export const BlockRenderer = memo(function BlockRenderer({ spec, result, height 
       );
     }
     case "kanban":
-       return (
-         <KanbanResultView
-           result={result}
-           height={height}
-           groupBy={spec.view.groupBy}
-           titleField={spec.view.titleField}
-           keyField={spec.view.keyField}
-           onRowClick={onRowClick}
-         />
-       );
-     case "gallery":
-       return (
-         <GalleryResultView
-           result={result}
-           height={height}
-           titleField={spec.view.titleField}
-           imageField={spec.view.imageField}
-           fields={spec.view.fields}
-           onRowClick={onRowClick}
-         />
-       );
+      return (
+        <KanbanResultView
+          result={result}
+          height={height}
+          groupBy={spec.view.groupBy}
+          titleField={spec.view.titleField}
+          keyField={spec.view.keyField}
+          onRowClick={onRowClick}
+        />
+      );
+    case "gallery":
+      return (
+        <GalleryResultView
+          result={result}
+          height={height}
+          titleField={spec.view.titleField}
+          imageField={spec.view.imageField}
+          fields={spec.view.fields}
+          onRowClick={onRowClick}
+        />
+      );
+    case "record":
+      return (
+        <RecordResultView
+          result={result}
+          height={height}
+          titleField={spec.view.titleField}
+          subtitleField={spec.view.subtitleField}
+          imageField={spec.view.imageField}
+        />
+      );
     case "chart":
       return (
         <ChartRenderer

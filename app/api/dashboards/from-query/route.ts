@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, addPanel, updateDashboard } from "@/lib/metadata/store";
+import { addDashboard, addPanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireEditor, requireAllReadable } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
@@ -33,11 +33,8 @@ export async function POST(req: Request) {
       ownerId: user.id,
       shared: body.shared,
       tags: body.tags,
+      options: { layout: body.layout ?? "solo" },
     });
-    // Solo by default: this is one saved result, so it gets the page rather
-    // than a quarter of a grid. The save dialog lets that be overridden.
-    // Adding a second panel promotes it either way.
-    updateDashboard(dashboard.id, { options: { layout: body.layout ?? "solo" } });
     addPanel(dashboard.id, body.spec, {
       x: 0,
       y: 0,

@@ -875,17 +875,19 @@ export interface AddDashboardInput {
   refreshSeconds?: number | null;
   shared?: boolean;
   tags?: string[];
+  options?: DashboardOptions;
 }
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
-  prepared("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags) VALUES (?, ?, ?, ?, ?, ?)").run(
+  prepared("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     id,
     input.name,
     input.refreshSeconds ?? null,
     input.ownerId,
     input.shared === false ? 0 : 1,
     JSON.stringify(input.tags ?? []),
+    JSON.stringify(input.options ?? {}),
   );
   return getDashboard(id)!;
 }

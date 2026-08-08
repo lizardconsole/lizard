@@ -121,7 +121,14 @@ export interface GalleryView {
   fields: string[];
 }
 
-export type BlockView = ChartView | TableView | KanbanView | GalleryView;
+export interface RecordView {
+  kind: "record";
+  titleField?: string | null;
+  subtitleField?: string | null;
+  imageField?: string | null;
+}
+
+export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView;
 
 /**
  * Stable identifier for a view: its chart type, or "table".
@@ -138,6 +145,7 @@ const VIEW_KIND_LABELS: Record<Exclude<BlockView["kind"], "chart">, string> = {
   table: "Table",
   kanban: "Kanban",
   gallery: "Gallery",
+  record: "Details",
 };
 
 export function blockViewLabel(view: BlockView): string {

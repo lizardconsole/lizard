@@ -56,10 +56,8 @@ export async function POST(req: Request) {
       refreshSeconds: body.refreshSeconds ?? null,
       shared: body.shared,
       tags: body.tags,
+      options: { layout: body.layout ?? "grid" },
     });
-    // Grid is addDashboard's implicit default (no options row yet), so this
-    // only writes when the caller actually chose solo.
-    if (body.layout === "solo") updateDashboard(dashboard.id, { options: { layout: "solo" } });
     return ok(dashboard, { status: 201 });
   } catch (e) {
     return fail(e);

@@ -23,6 +23,7 @@ export function ColumnsSelect<T extends { name: string }>({
   emptyText = "No columns found",
   className,
   disabled,
+  clearable,
 }: {
   items: T[];
   value: T | null;
@@ -31,6 +32,7 @@ export function ColumnsSelect<T extends { name: string }>({
   emptyText?: string;
   className?: string;
   disabled?: boolean;
+  clearable?: boolean;
 }) {
   const names = items.map((c) => c.name);
   return (
@@ -40,7 +42,12 @@ export function ColumnsSelect<T extends { name: string }>({
       onValueChange={(name) => onChange(items.find((c) => c.name === name) ?? null)}
       disabled={disabled}
     >
-      <ComboboxInput placeholder={placeholder} className={className} disabled={disabled} />
+      <ComboboxInput
+        placeholder={placeholder}
+        className={className}
+        disabled={disabled}
+        showClear={clearable && value !== null}
+      />
       <ComboboxContent>
         <ComboboxEmpty>{emptyText}</ComboboxEmpty>
         <ComboboxList>

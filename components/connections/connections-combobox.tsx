@@ -65,22 +65,14 @@ export function useConnectionSearch(term: string, enabled: boolean, limit = 20) 
 }
 
 export interface ConnectionsComboboxProps {
-  // The selected connection, held by the caller — so its label survives when
-  // the current search no longer includes it.
+
   value: ConnectionOption | null;
   onChange: (connection: ConnectionOption | null) => void;
   placeholder?: string;
   className?: string;
-  // Whether the X that clears the selection is offered. False where a
-  // connection is *required* (the sidebar, the Explore search scope): there,
-  // clearing produces a state the caller has to immediately undo, which reads
-  // as the picker fighting the user. True for filters, where "any connection"
-  // is a real choice.
+
   clearable?: boolean;
-  // Whether each row is annotated with its engine and database, as
-  // "name (mysql/orders)". Worth it when connection names collide or the
-  // engine is the thing being chosen between; noise when the name alone
-  // identifies it, or when the surrounding label already says "Database".
+
   showDetail?: boolean;
 }
 
