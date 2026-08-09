@@ -36,7 +36,7 @@ interface SettingsListProps {
 export function SettingsList({ rows }: SettingsListProps) {
   const present = ORDER.filter((id) => rows[id]);
   return (
-    <Card className="max-w-3xl overflow-hidden p-0 gap-0">
+    <Card className="container overflow-hidden p-0 gap-0">
       {present.map((id, i) => {
         const { icon: Icon, label } = DEFS[id];
         const row = rows[id]!;

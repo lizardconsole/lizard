@@ -14,6 +14,7 @@ import { kanbanGroupColumns } from "./view-types";
 import { Card } from "@/components/ui/card";
 import { RedactedValue } from "./redacted-value";
 import { effectiveKey } from "@/lib/introspect/heuristics";
+import { omit } from "@/lib/utils";
 import {
   PreviewCard,
   PreviewCardTrigger,
@@ -43,11 +44,11 @@ export function displayValue(meta: TableMeta, row: Row): string {
 }
 
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i;
-function imageUrl(row: Row, meta: TableMeta): string | null {
+function imageField(row: Row, meta: TableMeta): { column: string; url: string } | null {
   for (const cm of meta.columns) {
     if (cm.hidden || cm.hiddenInGrid) continue;
     const v = row[cm.col.name];
-    if (typeof v === "string" && /^https?:\/\//.test(v) && IMAGE_RE.test(v)) return v;
+    if (typeof v === "string" && /^https?:\/\//.test(v) && IMAGE_RE.test(v)) return { column: cm.col.name, url: v };
   }
   return null;
 }
@@ -55,12 +56,14 @@ function imageUrl(row: Row, meta: TableMeta): string | null {
 // A few key/value lines for a card face. Explicit showOnCard picks (customize
 // page) win outright, in their existing column order; otherwise falls back to
 // the first 4 non-hidden columns, skipping the display column + hidden ones.
-export function CardFields({ meta, row }: { meta: TableMeta; row: Row }) {
-  const chosen = meta.columns.filter((c) => c.showOnCard && !c.hidden);
+// excludeColumns additionally skips whichever column(s) the card already
+// rendered elsewhere (e.g. GalleryView's image banner) — otherwise the same
+// value shows up a second time as a truncated text line.
+export function CardFields({ meta, row, excludeColumns }: { meta: TableMeta; row: Row; excludeColumns?: string[] }) {
+  const eligible = omit(meta.columns, (c) => c.col.name, excludeColumns);
+  const chosen = eligible.filter((c) => c.showOnCard && !c.hidden);
   const cols =
-    chosen.length > 0
-      ? chosen
-      : meta.columns.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
+    chosen.length > 0 ? chosen : eligible.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
   return (
     <div className="space-y-0.5 mt-1">
       {cols.map((cm) => {
@@ -91,7 +94,7 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
       {rows.map((row, i) => {
-        const img = imageUrl(row, meta);
+        const img = imageField(row, meta);
         return (
           <Card
             key={i}
@@ -101,11 +104,11 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
           >
             {img && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={img} alt="" className="w-full h-32 object-cover" style={{ background: "var(--muted)" }} />
+              <img src={img.url} alt="" className="w-full h-32 object-cover" style={{ background: "var(--muted)" }} />
             )}
             <div className="p-3">
               <div className="font-medium truncate">{displayValue(meta, row)}</div>
-              <CardFields meta={meta} row={row} />
+              <CardFields meta={meta} row={row} excludeColumns={img ? [img.column] : undefined} />
             </div>
           </Card>
         );
