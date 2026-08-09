@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
+import { promoteColumns } from "@/lib/introspect/heuristics";
 import type { TableOverride, ColumnOverride } from "@/lib/types";
 
 function tbl(schema: string, table: string, label: string): TableOverride {
@@ -80,7 +81,6 @@ describe("promoteColumns type inference", () => {
       },
     ] as unknown as ColumnOverride[];
 
-    const { promoteColumns } = require("@/lib/introspect/heuristics");
     const promoted = promoteColumns(table, overrides);
     const accId = promoted.columns.find((c: any) => c.name === "account.id");
     const isActive = promoted.columns.find((c: any) => c.name === "is_active");
