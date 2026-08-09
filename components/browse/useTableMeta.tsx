@@ -22,6 +22,7 @@ import {
   guessDisplayColumn,
   selectOptions,
   humanize,
+  promoteColumns,
   type Widget,
 } from "@/lib/introspect/heuristics";
 import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } from "@/lib/introspect/virtual-fk";
@@ -120,10 +121,10 @@ export function buildTableMeta(
   schemaMeta: SchemaDetail,
   connection: string,
   tableName: string,
-  table: TableInfo,
+  rawTable: TableInfo,
 ): TableMeta | null {
   const conn = catalog.connections.find((c) => c.connectionName === connection);
-  if (!conn || !table) return null;
+  if (!conn || !rawTable) return null;
 
   // The resolved schema name always exists (Postgres: a real schema; MySQL:
   // the database name introspection reports as a synthetic one) and is what
@@ -138,7 +139,9 @@ export function buildTableMeta(
 
   const hasSchema = connectionSupportsSchemas(catalog, connection);
 
-  const columns: ColumnMeta[] = table.columns.map((col) => {
+  const table = promoteColumns(rawTable, cOverrides);
+
+  function toColumnMeta(col: ColumnInfo): ColumnMeta {
     const o = cOverrides.find((x) => x.column === col.name);
     const baseWidget = guessWidget(table, col);
     // custom options (no native enum/check constraint) activate the select
@@ -186,7 +189,9 @@ export function buildTableMeta(
       ref,
       required: !col.nullable && col.default === null && !col.isGenerated,
     };
-  });
+  }
+
+  const columns: ColumnMeta[] = table.columns.map(toColumnMeta);
 
   // apply sortOrder overrides (stable for un-ordered)
   columns.sort((a, b) => {

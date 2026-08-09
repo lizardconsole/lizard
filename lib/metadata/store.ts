@@ -11,6 +11,7 @@ import type {
   VirtualFk,
   TableOverride,
   ColumnOverride,
+  ColumnOverrideExtra,
   RecordComment,
   SavedView,
   Dashboard,
@@ -157,7 +158,9 @@ export function listConnectionOptions(opts: { q?: string; limit: number }): {
   total: number;
 } {
   const term = opts.q?.trim();
-  const where = term ? "WHERE disabled = 0 AND (name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')" : "WHERE disabled = 0";
+  const where = term
+    ? "WHERE disabled = 0 AND (name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')"
+    : "WHERE disabled = 0";
   const params = term ? [`%${likeEscape(term)}%`, `%${likeEscape(term)}%`] : [];
 
   const total = (prepared(`SELECT COUNT(*) AS n FROM connections ${where}`).get(...params) as { n: number }).n;
@@ -481,6 +484,8 @@ export function setTableOverride(o: TableOverride): void {
   listTableOverridesForConnection.invalidate(o.connectionId);
 }
 
+const DEFAULT_COLUMN_OVERRIDE_EXTRA: ColumnOverrideExtra = { virtual: false };
+
 function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
   return {
     connectionId: r.connection_id as string,
@@ -498,6 +503,7 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
     help: (r.help as string) || null,
     options: parseJsonColumn<string[]>(r.options),
     optionLabels: parseJsonColumn<Record<string, string>>(r.option_labels),
+    extra: { ...DEFAULT_COLUMN_OVERRIDE_EXTRA, ...parseJsonColumn<Partial<ColumnOverrideExtra>>(r.extra) },
   };
 }
 
@@ -527,13 +533,13 @@ export function getColumnOverrides(connectionId: string, schema: string, table: 
 
 export function setColumnOverride(o: ColumnOverride): void {
   prepared(
-    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name, column_name)
        DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
                      show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
-                     options=excluded.options, option_labels=excluded.option_labels`,
+                     options=excluded.options, option_labels=excluded.option_labels, extra=excluded.extra`,
   ).run(
     o.connectionId,
     o.schema,
@@ -550,8 +556,16 @@ export function setColumnOverride(o: ColumnOverride): void {
     o.help,
     o.options ? JSON.stringify(o.options) : null,
     o.optionLabels ? JSON.stringify(o.optionLabels) : null,
+    JSON.stringify(o.extra),
   );
   listColumnOverridesForConnection.invalidate(o.connectionId);
+}
+
+export function deleteColumnOverride(connectionId: string, schema: string, table: string, column: string): void {
+  prepared(
+    "DELETE FROM column_overrides WHERE connection_id = ? AND schema_name = ? AND table_name = ? AND column_name = ?",
+  ).run(connectionId, schema, table, column);
+  listColumnOverridesForConnection.invalidate(connectionId);
 }
 
 // ---------- per-user grid column visibility ----------
@@ -880,7 +894,9 @@ export interface AddDashboardInput {
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
-  prepared("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+  prepared(
+    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run(
     id,
     input.name,
     input.refreshSeconds ?? null,

@@ -117,6 +117,7 @@ describe("override caches", () => {
       help: null,
       options: null,
       optionLabels: null,
+      extra: { virtual: false },
     });
     expect(store.getColumnOverrides(b.id, "public", "t").map((o) => o.label)).toEqual(["C"]);
     expect(store.getColumnOverrides(a.id, "public", "t")).toEqual([]);

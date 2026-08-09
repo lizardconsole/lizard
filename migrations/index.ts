@@ -17,6 +17,7 @@ import { migration as m0016 } from "./0016_connection_tags";
 import { migration as m0017 } from "./0017_connection_read_only";
 import { migration as m0018 } from "./0018_dashboard_ownership";
 import { migration as m0019 } from "./0019_dashboard_options";
+import { migration as m0020 } from "./0020_column_overrides_extra";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -42,4 +43,5 @@ export const MIGRATIONS: Migration[] = [
   m0017,
   m0018,
   m0019,
+  m0020,
 ];

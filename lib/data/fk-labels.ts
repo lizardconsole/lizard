@@ -3,6 +3,7 @@
 // value). Shared by the server (crud resolver) and the client (grid, record
 // page, kanban). No SQL/I/O.
 import type { FkLabels } from "@/lib/types";
+import { getPath } from "@/lib/utils";
 
 // NUL cannot occur in a realistic column value, so distinct column tuples can
 // never collide by concatenation ("a|b" + "c" vs "a" + "b|c"). Written as an
@@ -10,7 +11,7 @@ import type { FkLabels } from "@/lib/types";
 export const FK_KEY_SEP = "\u0000";
 
 export function fkLabelKey(row: Record<string, unknown>, keyColumns: string[]): string {
-  return keyColumns.map((c) => String(row[c] ?? "")).join(FK_KEY_SEP);
+  return keyColumns.map((c) => String(getPath(row, c) ?? "")).join(FK_KEY_SEP);
 }
 
 /** The resolved label for `column` on `row`, or undefined when none applies. */

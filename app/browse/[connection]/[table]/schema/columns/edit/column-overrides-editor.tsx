@@ -12,11 +12,11 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { selectOptions } from "@/lib/introspect/heuristics";
-import { saveOverride } from "../../save-override";
+import { saveOverride, deleteColumnOverride } from "../../save-override";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -131,6 +131,154 @@ function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }
   );
 }
 
+// A draft entry for a not-yet-saved virtual/nested column — the same shape
+// AddColumnDialog collects and columnsInit() below produces for a real one,
+// minus the parts (nativeOptions, order) only the parent can supply.
+interface NewColumnDraft {
+  name: string;
+  label: string;
+  widget: string;
+  hidden: boolean;
+  hiddenInGrid: boolean;
+  showOnCard: boolean;
+  readonly: boolean;
+  redacted: boolean;
+}
+
+// Mongo-only: promotes a nested sub-document path (e.g. "account.id") into a
+// real column by saving a plain ColumnOverride whose `column` is that dotted
+// path and whose `label` is the friendly display name — see
+// useTableMeta.tsx's `buildTableMeta` for the promotion this triggers.
+// Collects the same fields as an existing column's card (below), all at
+// once, rather than a bare name+label followed by a second editing pass. A
+// path introspection hasn't sampled yet still works — see the "no data yet"
+// case in the promotion doc comment.
+function AddColumnDialog({
+  existingNames,
+  onAdd,
+}: {
+  existingNames: string[];
+  onAdd: (draft: NewColumnDraft) => void;
+}) {
+  const empty: NewColumnDraft = {
+    name: "",
+    label: "",
+    widget: "",
+    hidden: false,
+    hiddenInGrid: false,
+    showOnCard: false,
+    readonly: false,
+    redacted: false,
+  };
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<NewColumnDraft>(empty);
+
+  const trimmedName = draft.name.trim();
+  const canAdd = trimmedName.length > 0 && !existingNames.includes(trimmedName);
+
+  return (
+    <>
+      <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
+        + Add column
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) setDraft(empty);
+        }}
+        title="Add column"
+        resizable
+        width="min(90vw, 28rem)"
+        minWidth={320}
+        footer={
+          <Button
+            size="sm"
+            disabled={!canAdd}
+            onClick={() => {
+              onAdd({ ...draft, name: trimmedName, label: draft.label.trim() });
+              setOpen(false);
+              setDraft(empty);
+            }}
+          >
+            Add
+          </Button>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="label">Nested path</label>
+            <Input
+              placeholder="e.g. account.id"
+              value={draft.name}
+              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+              autoFocus
+            />
+          </div>
+          <div className="flex gap-1">
+            <Input
+              placeholder="Label"
+              value={draft.label}
+              onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+            />
+            <WidgetSelect
+              items={WIDGETS}
+              value={WIDGETS.find((w) => w.value === draft.widget) ?? WIDGETS[0]}
+              onChange={(w) => setDraft((d) => ({ ...d, widget: w.value }))}
+              className="w-full"
+            />
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]"
+            style={{ color: "var(--muted-foreground)" }}
+          >
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={draft.hidden}
+                onChange={(e) => setDraft((d) => ({ ...d, hidden: e.target.checked }))}
+              />
+              hidden
+            </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={draft.hiddenInGrid}
+                onChange={(e) => setDraft((d) => ({ ...d, hiddenInGrid: e.target.checked }))}
+              />
+              hidden in grid
+            </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={draft.showOnCard}
+                onChange={(e) => setDraft((d) => ({ ...d, showOnCard: e.target.checked }))}
+              />
+              show on card
+            </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={draft.readonly}
+                onChange={(e) => setDraft((d) => ({ ...d, readonly: e.target.checked }))}
+              />
+              readonly
+            </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={draft.redacted}
+                onChange={(e) => setDraft((d) => ({ ...d, redacted: e.target.checked }))}
+              />
+              redacted
+            </label>
+          </div>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
 interface ColumnOverridesEditorProps {
   meta: TableMeta;
   columnOverrides: ColumnOverride[];
@@ -171,12 +319,18 @@ export function ColumnOverridesEditor({
       // only meaningful (and only ever saved) when nativeOptions is null
       customOptions: findOv(cm.col.name)?.options ?? [],
       optionLabels: findOv(cm.col.name)?.optionLabels ?? {},
+      virtual: findOv(cm.col.name)?.extra.virtual ?? false,
       order: i,
     }));
 
   const [cols, setCols] = useState(columnsInit);
   const [optionsDialogFor, setOptionsDialogFor] = useState<string | null>(null);
   const [colFilter, setColFilter] = useFilterQuery();
+  // Virtual/nested columns (see AddColumnDialog) removed in this draft, kept
+  // until Save so Cancel still discards them like everything else here.
+  // Ordinary columns can't be deleted — see deleteColumnOverride's doc
+  // comment for why a promoted column's override row is different.
+  const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
   // What's saved, to diff the draft against in save().
   const initial = useRef(cols);
 
@@ -184,8 +338,9 @@ export function ColumnOverridesEditor({
     const next = columnsInit();
     setCols(next);
     initial.current = next;
+    setPendingDeletes([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope]);
+  }, [scope, meta, columnOverrides]);
 
   // Pointer drags start after a few pixels so a click on the card's own inputs
   // isn't swallowed; the keyboard sensor makes the handle work without a mouse.
@@ -232,9 +387,19 @@ export function ColumnOverridesEditor({
         help: null,
         options: c.nativeOptions ? null : c.customOptions.length ? c.customOptions : null,
         optionLabels: Object.keys(c.optionLabels).length ? c.optionLabels : null,
+        extra: { virtual: c.virtual },
+      });
+    }
+    for (const column of pendingDeletes) {
+      await deleteColumnOverride({
+        connectionId: meta.connectionId,
+        schema: saveSchema,
+        table: meta.table.name,
+        column,
       });
     }
     initial.current = cols;
+    setPendingDeletes([]);
     onSaved();
   }
 
@@ -260,7 +425,29 @@ export function ColumnOverridesEditor({
           noun="columns"
           search={colFilter}
           onSearch={setColFilter}
-          toolbar={<WidgetsHelpDialog />}
+          toolbar={
+            <div className="flex items-center gap-2">
+              {meta.engine === "mongo" && (
+                <AddColumnDialog
+                  existingNames={cols.map((c) => c.name)}
+                  onAdd={(draft) =>
+                    setCols((s) => [
+                      ...s,
+                      {
+                        ...draft,
+                        nativeOptions: null,
+                        customOptions: [],
+                        optionLabels: {},
+                        virtual: true,
+                        order: s.length,
+                      },
+                    ])
+                  }
+                />
+              )}
+              <WidgetsHelpDialog />
+            </div>
+          }
           empty={visible.length === 0 ? <NoMatch noun="columns" query={colFilter} /> : null}
         >
           <SortableCards items={visible.map(({ c }) => c.name)} sensors={sensors} onDragEnd={onDragEnd}>
@@ -270,28 +457,83 @@ export function ColumnOverridesEditor({
               const nativeMeta = meta.columns.find((x) => x.col.name === c.name);
               const nativeCol = nativeMeta?.col;
               const isUnique = meta.table.uniqueConstraints.some((uc) => uc.includes(c.name));
+
+              // A virtual/promoted column (see AddColumnDialog and
+              // ColumnOverrideExtra) gets a Delete button — unlike an
+              // ordinary column, its override row *is* the thing that makes
+              // it a column at all, so removing it has to delete the row,
+              // not just reset its fields (see deleteColumnOverride's doc
+              // comment).
+              const deleteAction = c.virtual && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Remove this column"
+                  onClick={() => {
+                    setCols((s) => s.filter((x) => x.name !== c.name));
+                    setPendingDeletes((s) => [...s, c.name]);
+                  }}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              );
+
+              // Promotion (useTableMeta.tsx's buildTableMeta) folds a
+              // *sampled* virtual column into meta.table.columns with a real
+              // ColumnInfo, so nativeCol exists — and the usual header/facts
+              // apply — for those too. Only a virtual column with no sampled
+              // data yet has nothing to build that from.
+              function renderHeader(handle: React.ReactNode) {
+                return nativeCol ? (
+                  <div title={nativeCol.comment ?? undefined}>
+                    <ColumnHeader
+                      col={nativeCol}
+                      isPk={meta.table.primaryKey.includes(c.name)}
+                      label={c.label}
+                      actions={
+                        deleteAction ? (
+                          <div className="flex items-center gap-1">
+                            {deleteAction}
+                            {handle}
+                          </div>
+                        ) : (
+                          handle
+                        )
+                      }
+                    />
+                    <div className="mt-1.5">
+                      <ColumnFacts
+                        col={nativeCol}
+                        isUnique={isUnique}
+                        reference={nativeMeta?.ref}
+                        showComment={false}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="code font-medium truncate" style={{ fontSize: 12.5 }} title={c.name}>
+                        {c.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="tag" style={{ color: "var(--foreground)" }} title="Nested Mongo path">
+                        virtual
+                      </span>
+                      {deleteAction}
+                      {handle}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <SortableCard key={c.name} id={c.name}>
                   {(handle) => (
                     <>
-                      {nativeCol && (
-                        <div title={nativeCol.comment ?? undefined}>
-                          <ColumnHeader
-                            col={nativeCol}
-                            isPk={meta.table.primaryKey.includes(c.name)}
-                            label={c.label}
-                            actions={handle}
-                          />
-                          <div className="mt-1.5">
-                            <ColumnFacts
-                              col={nativeCol}
-                              isUnique={isUnique}
-                              reference={nativeMeta?.ref}
-                              showComment={false}
-                            />
-                          </div>
-                        </div>
-                      )}
+                      {renderHeader(handle)}
                       <div className="flex gap-1">
                         <Input
                           placeholder="Label"

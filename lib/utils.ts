@@ -22,3 +22,14 @@ const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 export function isMongoId(value: unknown): value is string {
   return typeof value === "string" && OBJECT_ID_RE.test(value);
 }
+
+export function getPath(obj: Record<string, unknown> | null | undefined, path: string): unknown {
+  if (obj == null) return undefined;
+  if (!path.includes(".")) return obj[path];
+  let cur: unknown = obj;
+  for (const seg of path.split(".")) {
+    if (cur == null || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[seg];
+  }
+  return cur;
+}

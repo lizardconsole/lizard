@@ -8,10 +8,17 @@
 // read client and carry a maxTimeMS budget; writes go through the write client,
 // which requires write credentials. Field names are validated against the
 // sampled catalog before use; values are coerced to their BSON type.
-import type { ConnectionConfig, FkLabels, TableInfo } from "@/lib/types";
+import type { Document } from "mongodb";
+import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
 import type { ListParams, GroupedListParams } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
-import { effectiveKey, findUpdatedAtColumn, guessDisplayColumn } from "@/lib/introspect/heuristics";
+import {
+  effectiveKey,
+  findColumn,
+  findUpdatedAtColumn,
+  guessDisplayColumn,
+  hasColumn,
+} from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
@@ -19,6 +26,19 @@ import { serializeDoc, serializeValue, coerceWriteValue } from "./bson";
 import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filters";
 import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";
+import { getPath } from "@/lib/utils";
+
+// Promoted nested-path columns (see column-overrides-editor.tsx's "Add
+// column" and useTableMeta.tsx's promotion pass) need their value flattened
+// onto the raw doc before serialization: a grid/record-editor cell reads
+// `row[colName]` (a flat bracket lookup), but the real value lives nested
+// (doc.account.id), not under a literal "account.id" key, until this runs.
+// Mutates in place — safe since callers always own a doc fresh off the wire.
+function flattenPromotedColumns(doc: Document, overrides: ColumnOverride[]): void {
+  for (const o of overrides) {
+    if (o.extra.virtual) (doc as Record<string, unknown>)[o.column] = getPath(doc, o.column);
+  }
+}
 
 // Y-M-D calendar key in the given zone, matching the relational path's
 // date_trunc/DATE()-derived "YYYY-MM-DD 00:00:00" day key (table-views.tsx
@@ -42,7 +62,7 @@ function dayKeyInZone(d: Date, timezone: string): string {
 import { CrudError, fetchFkLabels } from "@/app/api/data/crud";
 
 function assertColumn(table: TableInfo, column: string): void {
-  if (!table.columns.some((c) => c.name === column)) {
+  if (!hasColumn(table, column)) {
     throw new CrudError(`Unknown column: ${column}`);
   }
 }
@@ -77,7 +97,7 @@ function gridProjection(
 // creation time, so descending _id ≈ most recent first — the same intent as the
 // relational path's "last indexed timestamp, desc" default).
 function sortSpec(table: TableInfo, sort?: string, sortDir?: "asc" | "desc"): Record<string, 1 | -1> {
-  if (sort && table.columns.some((c) => c.name === sort)) {
+  if (sort && hasColumn(table, sort)) {
     return { [sort]: sortDir === "desc" ? -1 : 1 };
   }
   return { _id: -1 };
@@ -99,6 +119,7 @@ function whereFor(
 
 export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, params: ListParams) {
   const timezone = await requestTimezone();
+  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
@@ -118,7 +139,9 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
     .toArray();
 
   const hasMore = docs.length > pageSize;
-  const rows = (hasMore ? docs.slice(0, pageSize) : docs).map((d) => serializeDoc(d, timezone));
+  const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+  for (const d of pageDocs) flattenPromotedColumns(d, overrides);
+  const rows = pageDocs.map((d) => serializeDoc(d, timezone));
 
   // Exact count for modest collections, the cheap estimate for large unfiltered
   // ones, and no count at all for a large *filtered* browse — same rule as the
@@ -143,6 +166,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
 export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
+  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
@@ -188,6 +212,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
         const end = new Date(start.getTime() + 86_400_000);
         const dayFilter = andFilters(where, { [params.groupBy]: { $gte: start, $lt: end } });
         const docs = await coll.find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS }).sort(sort).limit(perGroup).toArray();
+        for (const d of docs) flattenPromotedColumns(d, overrides);
         return docs.map((d) => serializeDoc(d, timezone));
       }),
     );
@@ -218,9 +243,13 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
   const groupCounts: Record<string, number> = {};
   for (const g of rows) {
     const keyVal = g._id;
-    const key = keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
+    const key =
+      keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
     groupCounts[key] = g.count as number;
-    for (const doc of g.docs as Record<string, unknown>[]) outRows.push(serializeDoc(doc, timezone));
+    for (const doc of g.docs as Record<string, unknown>[]) {
+      flattenPromotedColumns(doc, overrides);
+      outRows.push(serializeDoc(doc, timezone));
+    }
   }
 
   // Kanban cards resolve FK labels (day grouping returned above), matching
@@ -237,6 +266,7 @@ export async function mongoExportRows(
   params: Omit<ListParams, "page" | "pageSize">,
 ) {
   const timezone = await requestTimezone();
+  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
@@ -246,7 +276,9 @@ export async function mongoExportRows(
     .limit(EXPORT_ROW_LIMIT + 1)
     .toArray();
   const truncated = docs.length > EXPORT_ROW_LIMIT;
-  const rows = (truncated ? docs.slice(0, EXPORT_ROW_LIMIT) : docs).map((d) => serializeDoc(d, timezone));
+  const exportDocs = truncated ? docs.slice(0, EXPORT_ROW_LIMIT) : docs;
+  for (const d of exportDocs) flattenPromotedColumns(d, overrides);
+  const rows = exportDocs.map((d) => serializeDoc(d, timezone));
   // Union of keys across rows preserves fields absent from some documents.
   const columns = table.columns.map((c) => c.name);
   const seen = new Set(columns);
@@ -278,6 +310,7 @@ export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key:
   const coll = db.collection(table.name);
   const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS });
   if (!doc) throw new CrudError("Row not found", 404);
+  flattenPromotedColumns(doc, getColumnOverrides(conn.id, table.schema, table.name));
   const row = serializeDoc(doc, await requestTimezone());
   const fkLabels = await fetchFkLabels(conn, table, [row]);
   return { row, fkLabels };
@@ -365,12 +398,43 @@ export async function mongoDistinctColumnValues(
 // ---------- writes ----------
 
 // Coerce a payload's known columns to their BSON types; unknown fields (a
-// schemaless document may carry extras the create form surfaced) pass through.
+// schemaless document may carry extras the create form surfaced) pass
+// through. findColumn, not a bare `table.columns.find`: a promoted column
+// (see column-overrides-editor.tsx's "Add column") that introspection did
+// `table.columns` alone silently dropped that and wrote every promoted
+// field's value uncoerced.
 function coercePayload(table: TableInfo, data: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(data)) {
-    const col = table.columns.find((c) => c.name === k);
-    out[k] = coerceWriteValue(v, col?.udtName);
+    out[k] = coerceWriteValue(v, findColumn(table, k)?.udtName);
+  }
+  return out;
+}
+
+// insertOne (unlike updateOne's $set) has no dot-notation semantics of its
+// own — a literal "account.id" key would insert an actual field named that,
+// not the nested { account: { id } } structure everything else in the app
+// expects (introspection, fkLabels, the read-side flattening in this file).
+// A promoted column's payload key needs converting to real nesting before an
+// insert; mongoUpdateRow needs no such treatment — $set's dot-notation
+// already means "touch just this leaf," which is exactly the behavior
+// wanted there (converting it to nested form would instead replace the
+// whole parent subdocument, wiping any sibling fields not in this payload).
+function nestDottedKeys(payload: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (!k.includes(".")) {
+      out[k] = v;
+      continue;
+    }
+    const segs = k.split(".");
+    let cur = out;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const seg = segs[i];
+      if (typeof cur[seg] !== "object" || cur[seg] === null || Array.isArray(cur[seg])) cur[seg] = {};
+      cur = cur[seg] as Record<string, unknown>;
+    }
+    cur[segs[segs.length - 1]] = v;
   }
   return out;
 }
@@ -382,7 +446,7 @@ export async function mongoCreateRow(
   actor?: string,
 ) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
-  const doc = coercePayload(table, data);
+  const doc = nestDottedKeys(coercePayload(table, data));
   // Let the server assign _id when it's absent or blank.
   if (doc._id == null || doc._id === "") delete doc._id;
   // Same guard the relational createRow applies, instead of quietly inserting
@@ -401,7 +465,10 @@ export async function mongoCreateRow(
     });
     const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS });
     const timezone = await requestTimezone();
-    return inserted ? serializeDoc(inserted, timezone) : serializeDoc({ ...doc, _id: res.insertedId }, timezone);
+    const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+    const result = inserted ?? { ...doc, _id: res.insertedId };
+    flattenPromotedColumns(result, overrides);
+    return serializeDoc(result, timezone);
   } catch (e) {
     throw friendlyError(e);
   }
@@ -424,7 +491,7 @@ export async function mongoBulkInsert(
   let inserted = 0;
   // ordered:false so one bad document doesn't abort the rest.
   const docs = rows.map((r) => {
-    const d = coercePayload(table, r);
+    const d = nestDottedKeys(coercePayload(table, r));
     if (d._id == null || d._id === "") delete d._id;
     return d;
   });
@@ -478,8 +545,6 @@ export async function mongoUpdateRow(
   try {
     const res = await coll.updateOne(filter, { $set: payload }, { maxTimeMS: WRITE_MAX_TIME_MS });
     if (res.matchedCount === 0) {
-      // Tell "someone else changed it" apart from "it's gone" — only the key
-      // half of the filter distinguishes them.
       if (filter !== keyOnly && (await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS }))) {
         throw new CrudError("Row was modified by someone else since you loaded it (or no longer exists)", 409);
       }
@@ -496,6 +561,7 @@ export async function mongoUpdateRow(
     // timestamp the concurrency filter matched on.
     const updated = await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS });
     if (!updated) throw new CrudError("Row not found", 404);
+    flattenPromotedColumns(updated, getColumnOverrides(conn.id, table.schema, table.name));
     return serializeDoc(updated, await requestTimezone());
   } catch (e) {
     if (e instanceof CrudError) throw e;

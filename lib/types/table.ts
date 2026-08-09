@@ -58,6 +58,7 @@ export interface TableInfo {
   comment: string | null;
   rowEstimate: number;
   columns: ColumnInfo[];
+
   primaryKey: string[];
   foreignKeys: ForeignKeyInfo[];
   uniqueConstraints: string[][];

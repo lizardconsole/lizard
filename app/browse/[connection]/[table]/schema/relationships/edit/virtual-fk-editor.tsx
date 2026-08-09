@@ -114,6 +114,7 @@ export function VirtualFkEditor({
   const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
   const targetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
+
   const targetColumns = targetTable?.columns ?? [];
   // O(1) name lookups for the join-pair pickers below instead of re-scanning
   // the column list (which can run into the hundreds) on every render.

@@ -11,6 +11,7 @@ import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeValue } from "./bson";
 import { coerceValue } from "./filters";
 import { requestTimezone } from "@/lib/timezone";
+import { getPath } from "@/lib/utils";
 
 export async function mongoFkLookup(
   targetConn: ConnectionConfig,
@@ -64,9 +65,9 @@ export async function mongoFkLookup(
   const timezone = await requestTimezone();
   const keyToLabel = new Map<string, string>();
   for (const doc of docs) {
-    const label = doc[display];
+    const label = getPath(doc, display);
     if (label == null) continue;
-    const key = pairs.map((p) => String(serializeValue(doc[p.to], timezone) ?? "")).join(keySep);
+    const key = pairs.map((p) => String(serializeValue(getPath(doc, p.to), timezone) ?? "")).join(keySep);
     keyToLabel.set(key, String(serializeValue(label, timezone)));
   }
   return keyToLabel;

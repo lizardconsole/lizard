@@ -5,7 +5,7 @@
 import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo } from "@/lib/types";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, FK_KEY_SEP } from "@/lib/data/fk-labels";
-import { findUpdatedAtColumn, effectiveKey } from "@/lib/introspect/heuristics";
+import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { getDialect } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
@@ -22,6 +22,7 @@ import { guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
+import { getPath } from "@/lib/utils";
 
 export class CrudError extends Error {
   status: number;
@@ -87,7 +88,8 @@ async function resolveTable(connectionName: string, schema: string | undefined, 
   const sch = catalog.schemas.find((s) => s.name === targetSchema);
   const tbl = sch?.tables.find((t) => t.name === table);
   if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
-  return { conn, table: tbl };
+  const overrides = getColumnOverrides(conn.id, targetSchema, table);
+  return { conn, table: promoteColumns(tbl, overrides) };
 }
 
 function assertColumn(table: TableInfo, column: string): void {
@@ -732,10 +734,12 @@ export async function fetchFkLabels(
           // A source-side constant restricts which rows this relation covers.
           const matchesSourceConstants = job.constants
             .filter((c) => c.side === "source")
-            .every((c) => String(r[c.toColumn] ?? "") === c.value);
+            .every((c) => String(getPath(r, c.toColumn) ?? "") === c.value);
           if (!matchesSourceConstants) continue;
 
-          const vals = job.pairs.map((p) => r[p.from]);
+          // getPath, not r[p.from]: a virtual FK's source column can be a
+          // the value lives at r.user.id, not a flat r["user.id"].
+          const vals = job.pairs.map((p) => getPath(r, p.from));
           if (vals.some((v) => v === null || v === undefined)) continue;
           const tupleKey = vals.map((v) => String(v)).join(SEP);
           let rowKeys = rowKeysByTuple.get(tupleKey);
@@ -752,16 +756,20 @@ export async function fetchFkLabels(
         if (tuples.length === 0) return;
 
         const targetCatalog = await getConnectionCatalog(job.targetConn);
-        const targetTable = targetCatalog.schemas
+        const rawTargetTable = targetCatalog.schemas
           .find((s) => s.name === job.schema)
           ?.tables.find((t) => t.name === job.table);
-        if (!targetTable) return;
-        for (const p of job.pairs) if (!targetTable.columns.some((c) => c.name === p.to)) return;
+        if (!rawTargetTable) return;
+        const targetTable = promoteColumns(
+          rawTargetTable,
+          getColumnOverrides(job.targetConn.id, job.schema, job.table),
+        );
+        for (const p of job.pairs) if (!hasColumn(targetTable, p.to)) return;
         for (const c of job.constants) {
           if (c.side === "source") {
-            if (!table.columns.some((col) => col.name === c.toColumn)) return;
+            if (!hasColumn(table, c.toColumn)) return;
           } else {
-            if (!targetTable.columns.some((col) => col.name === c.toColumn)) return;
+            if (!hasColumn(targetTable, c.toColumn)) return;
           }
         }
 
