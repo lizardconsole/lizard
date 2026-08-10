@@ -1,7 +1,7 @@
 // Pure helpers for the virtual-FK model, shared by client (useTableMeta,
 // table-customizer) and server (crud resolver, AI serialization). No SQL/I/O.
 import picomatch from "picomatch";
-import type { VirtualFk } from "@/lib/types";
+import type { TableInfo, VirtualFk } from "@/lib/types";
 
 // Sentinel target schema meaning "same schema as the source row" — the
 export const SAME_SCHEMA = "$schema";
@@ -37,6 +37,45 @@ export function vfkMatchesSource(v: VirtualFk, connectionId: string, schema: str
 // Concrete target schema for a source row in `sourceSchema`.
 export function resolveToSchema(v: VirtualFk, sourceSchema: string): string {
   return v.toSchema === SAME_SCHEMA ? sourceSchema : v.toSchema;
+}
+
+export interface IncomingVirtualFk {
+  fromTable: string;
+  vfk: VirtualFk;
+}
+
+/**
+ * Virtual FKs from sibling tables in `schema` whose resolved target lands on
+ * connectionId.schema.tableName — the virtual counterpart to
+ * lib/introspect/foreign-keys.ts's incomingForeignKeys.
+ *
+ * A VirtualFk only records its outgoing direction (fromTable → toTable), the
+ * same as a real FK constraint — finding what points *at* a table means
+ * scanning every sibling table's outgoing vfks for one whose target matches,
+ * same approach lib/relationship-graph.ts's buildSchemaGraph already uses to
+ * draw incoming edges in the Graph tab. Without this, a table only ever sees
+ * the virtual relationships it declares itself — an incoming one is visible
+ * in the graph (which looks at every table) but invisible here, which is
+ * exactly the mismatch this function closes.
+ */
+export function incomingVirtualForeignKeys(
+  virtualFks: VirtualFk[],
+  connectionId: string,
+  schema: string,
+  tableName: string,
+  schemaTables: TableInfo[],
+): IncomingVirtualFk[] {
+  const result: IncomingVirtualFk[] = [];
+  for (const t of schemaTables) {
+    if (t.name === tableName) continue;
+    for (const v of virtualFks) {
+      if (!vfkMatchesSource(v, connectionId, schema, t.name)) continue;
+      if (v.toConnection === connectionId && resolveToSchema(v, schema) === schema && v.toTable === tableName) {
+        result.push({ fromTable: t.name, vfk: v });
+      }
+    }
+  }
+  return result;
 }
 
 // The source column that renders as a reference / keys the label map.

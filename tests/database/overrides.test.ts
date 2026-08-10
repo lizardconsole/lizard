@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
+import { promoteColumns } from "@/lib/introspect/heuristics";
 import type { TableOverride, ColumnOverride } from "@/lib/types";
 
 function tbl(schema: string, table: string, label: string): TableOverride {
@@ -50,5 +51,51 @@ describe("override resolution", () => {
     expect(resolved.find((o) => o.column === "email")?.label).toBe("SPECIFIC");
     expect(resolved.find((o) => o.column === "name")?.label).toBe("ONLY-WILDCARD");
     expect(resolved).toHaveLength(2);
+  });
+});
+
+describe("promoteColumns type inference", () => {
+  it("infers column type from override widget", () => {
+    const table = {
+      schema: "app",
+      name: "docs",
+      kind: "table",
+      columns: [],
+    } as unknown as any;
+
+    const overrides = [
+      {
+        column: "account.id",
+        widget: "number",
+        extra: { virtual: true },
+      },
+      {
+        column: "is_active",
+        widget: "toggle",
+        extra: { virtual: true },
+      },
+      {
+        column: "meta.data",
+        widget: "json",
+        extra: { virtual: true },
+      },
+    ] as unknown as ColumnOverride[];
+
+    const promoted = promoteColumns(table, overrides);
+    const accId = promoted.columns.find((c: any) => c.name === "account.id");
+    const isActive = promoted.columns.find((c: any) => c.name === "is_active");
+    const metaData = promoted.columns.find((c: any) => c.name === "meta.data");
+
+    expect(accId).toBeDefined();
+    expect(accId!.dataType).toBe("numeric");
+    expect(accId!.udtName).toBe("numeric");
+
+    expect(isActive).toBeDefined();
+    expect(isActive!.dataType).toBe("bool");
+    expect(isActive!.udtName).toBe("bool");
+
+    expect(metaData).toBeDefined();
+    expect(metaData!.dataType).toBe("jsonb");
+    expect(metaData!.udtName).toBe("jsonb");
   });
 });

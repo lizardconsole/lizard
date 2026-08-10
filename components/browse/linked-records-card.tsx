@@ -78,8 +78,8 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
     // on each FK column individually. We can't trust an arbitrary non-unique
     // index to identify one row, but the FK pair itself always can: that pair
     // *is* what a link is, by definition, whether or not the DB enforces it.
-    const key = effectiveKey(junctionMeta.table);
-    const junctionKey = key.length > 0 ? key : [target.selfFkColumn, target.otherFkColumn];
+    const junctionPkCols = effectiveKey(junctionMeta.table);
+    const junctionKey = junctionPkCols.length > 0 ? junctionPkCols : [target.selfFkColumn, target.otherFkColumn];
     const pk: Record<string, unknown> = {};
     for (const k of junctionKey) pk[k] = junctionRow[k];
     await fetch(junctionUrl("row"), {

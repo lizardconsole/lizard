@@ -122,8 +122,14 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
           borderColor: "var(--border)",
           color: "var(--muted-foreground)",
           opacity: 0.7,
+          position: "relative",
         }}
       >
+        {/* A placeholder node has no per-column rows, but an edge still needs
+            a real handle to attach to — one generic handle per side, rather
+            than nothing (which React Flow silently fails to connect to). */}
+        <Handle type="target" position={Position.Left} id="in-external" style={{ opacity: 0, pointerEvents: "none" }} />
+        <Handle type="source" position={Position.Right} id="out-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <div className="font-medium truncate">{node.table}</div>
         <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
           {node.schema} · external
@@ -309,18 +315,26 @@ export function RelationshipDiagram({
     [graph, positions, expandedIds, highlighted, focusId, onNodeClick, toggleExpand],
   );
 
+  const nodesById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+
   const rfEdges: Edge[] = useMemo(
     () =>
       graph.edges.map((e) => {
         const fromCol = e.columns.from[0];
         const toCol = e.columns.to[0];
         const dashed = e.kind === "virtual";
+        // A placeholder ("external") node renders no per-column handles — see
+        // TableNode — just one generic handle per side, so an edge touching
+        // one must target that instead of the usual `in-${column}`/
+        // `out-${column}` id, which doesn't exist on that node.
+        const sourceExternal = nodesById.get(e.source)?.external;
+        const targetExternal = nodesById.get(e.target)?.external;
         return {
           id: e.id,
           source: e.source,
           target: e.target,
-          sourceHandle: fromCol ? `out-${fromCol}` : undefined,
-          targetHandle: toCol ? `in-${toCol}` : undefined,
+          sourceHandle: sourceExternal ? "out-external" : fromCol ? `out-${fromCol}` : undefined,
+          targetHandle: targetExternal ? "in-external" : toCol ? `in-${toCol}` : undefined,
           type: e.selfRef ? "selfLoop" : undefined,
           markerEnd: { type: MarkerType.ArrowClosed, color: dashed ? "var(--primary)" : "var(--muted-foreground)" },
           style: {

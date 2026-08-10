@@ -1,0 +1,21 @@
+{
+  "name": "lizard-seed",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@faker-js/faker": "^10.5.0",
+    "mongodb": "^7.5.0",
+    "mysql2": "^3.22.6",
+    "pg": "^8.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.0",
+    "@types/pg": "^8.20.0",
+    "typescript": "^7.0.2"
+  }
+}

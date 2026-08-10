@@ -145,10 +145,13 @@ export function AddPanelModal({
       preview?.spec && tab === "sql"
         ? {
           ...preview.spec,
-          sql,
-          target: sqlTarget,
-          connections: sqlConns,
-          dialect: dialectFor(sqlTarget, sqlConns),
+          query: {
+            ...preview.spec.query,
+            sql,
+            target: sqlTarget,
+            connections: sqlConns,
+            dialect: dialectFor(sqlTarget, sqlConns),
+          },
         }
         : emptySpec();
     try {

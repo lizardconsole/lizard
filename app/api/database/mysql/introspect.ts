@@ -178,7 +178,9 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     connectionName: conn.name,
     engine: conn.engine,
     database: db,
-    schemas: tables.length > 0 ? [{ name: db, tables }] : [],
+    // Always the one synthetic schema, even with zero tables — see the
+    // matching comment in app/api/database/mongo/introspect.ts.
+    schemas: [{ name: db, tables }],
     fetchedAt: new Date().toISOString(),
   };
 }

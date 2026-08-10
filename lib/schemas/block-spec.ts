@@ -56,6 +56,12 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     imageField: z.string().nullable(),
     fields: z.array(z.string()),
   }),
+  z.object({
+    kind: z.literal("record"),
+    titleField: z.string().nullable().optional(),
+    subtitleField: z.string().nullable().optional(),
+    imageField: z.string().nullable().optional(),
+  }),
 ]);
 
 export const blockSpecSchema = z.object({

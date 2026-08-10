@@ -163,9 +163,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
   };
 
   const runRef = useRef(run);
-  useEffect(() => {
-    runRef.current = run;
-  });
+  runRef.current = run;
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {

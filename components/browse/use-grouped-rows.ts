@@ -21,6 +21,20 @@ export interface GroupedListResponse {
   fkLabels: FkLabels;
 }
 
+// First-of-month as a plain "YYYY-MM-DD 00:00:00" string, matching
+// lib/day-bounds.ts's zoneless whole-day bounds. Built from pure calendar
+// arithmetic (`m` is 0-indexed and may be given as -1/12 to reach the
+// adjacent month) rather than `new Date(...).toISOString()`, which would
+// convert through the browser's local timezone and silently drop rows near
+// the first/last day of the month for any non-UTC viewer — the exact
+// zone-leak lib/timezone.ts's file comment warns every other call site to
+// avoid.
+function monthStart(y: number, m: number): string {
+  const year = y + Math.floor(m / 12);
+  const month = ((m % 12) + 12) % 12;
+  return `${year}-${String(month + 1).padStart(2, "0")}-01 00:00:00`;
+}
+
 const KANBAN_PER_GROUP = 25;
 // Calendar only ever shows CALENDAR_DAY_DISPLAY_LIMIT chips per day (plus a
 // "+N more" built from the server's exact groupCounts) — no point fetching
@@ -58,12 +72,12 @@ export function useGroupedRows(args: {
           {
             column: args.dateField,
             op: "gte",
-            value: new Date(args.calendarCursor.y, args.calendarCursor.m, 1).toISOString(),
+            value: monthStart(args.calendarCursor.y, args.calendarCursor.m),
           },
           {
             column: args.dateField,
             op: "lt",
-            value: new Date(args.calendarCursor.y, args.calendarCursor.m + 1, 1).toISOString(),
+            value: monthStart(args.calendarCursor.y, args.calendarCursor.m + 1),
           },
         ]
       : args.filters;

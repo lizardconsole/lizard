@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   ChevronRight,
@@ -52,7 +52,11 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSchemaMeta } from "@/components/browse/useTableMeta";
-import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
+import {
+  ConnectionsCombobox,
+  useConnectionSearch,
+  type ConnectionOption,
+} from "@/components/connections/connections-combobox";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
@@ -342,12 +346,10 @@ export function Sidebar() {
   // too long to scroll. `q=` with no term just returns the first page, which
   // is all the default needs.
   const [conn, setConn] = useState<ConnectionOption | null>(null);
-  const { data: candidates } = useQuery<ConnectionOption[]>({
-    queryKey: ["connections", "resolve", params.connection ?? ""],
-    queryFn: async () =>
-      (await fetch(`/api/connections?q=${encodeURIComponent(params.connection ?? "")}&limit=20`)).json(),
-    enabled: !conn || (!!params.connection && params.connection !== conn.name),
-  });
+  const { data: candidates } = useConnectionSearch(
+    params.connection ?? "",
+    !conn || (!!params.connection && params.connection !== conn.name),
+  );
 
   // follow the URL when browsing; otherwise keep/first connection
   useEffect(() => {

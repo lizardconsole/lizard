@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard, updateDashboard } from "@/lib/metadata/store";
-import { requireEditor, filterReadablePanels } from "@/lib/auth/session";
+import { AuthError, requireEditor, filterReadablePanels, canAccessDashboard } from "@/lib/auth/session";
 
 // "Save as": copy a page, its blocks, and its layout under a new name. The
 // copy belongs to whoever made it, not to the original's owner — it's a new
@@ -25,6 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     const raw = getDashboard(id);
     if (!raw) return fail(new Error("Page not found"));
+    if (!canAccessDashboard(user, raw)) throw new AuthError("You do not have access to this dashboard", 403);
     const source = filterReadablePanels(user, raw);
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));

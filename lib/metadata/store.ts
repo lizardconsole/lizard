@@ -11,6 +11,7 @@ import type {
   VirtualFk,
   TableOverride,
   ColumnOverride,
+  ColumnOverrideExtra,
   RecordComment,
   SavedView,
   Dashboard,
@@ -128,6 +129,53 @@ const connectionsByKey = memo<Map<string, ConnectionConfig>>(() => {
 function invalidateConnections(): void {
   allConnections.invalidate();
   connectionsByKey.invalidate();
+}
+
+export interface ConnectionPickerRow {
+  id: string;
+  name: string;
+  engine: DbEngine;
+  database: string;
+}
+
+// Escapes SQLite LIKE wildcards in user input so a name/database containing
+// a literal % or _ doesn't act as one.
+function likeEscape(s: string): string {
+  return s.replace(/[\\%_]/g, "\\$&");
+}
+
+/**
+ * Picker rows — id/name/engine/database, disabled ones excluded, capped at
+ * `limit`. Everything a ConnectionsCombobox/sidebar-switcher search reads,
+ * and nothing else: a dedicated SELECT rather than allConnections() + a JS
+ * filter, since the full row decrypts both passwords to build a
+ * ConnectionConfig that a picker never touches. `disabled`, `q`, and the page
+ * size are all applied in SQL so a large registry never gets pulled into JS
+ * just to throw most of it away.
+ */
+export function listConnectionOptions(opts: { q?: string; limit: number }): {
+  rows: ConnectionPickerRow[];
+  total: number;
+} {
+  const term = opts.q?.trim();
+  const where = term
+    ? "WHERE disabled = 0 AND (name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')"
+    : "WHERE disabled = 0";
+  const params = term ? [`%${likeEscape(term)}%`, `%${likeEscape(term)}%`] : [];
+
+  const total = (prepared(`SELECT COUNT(*) AS n FROM connections ${where}`).get(...params) as { n: number }).n;
+  const rows = (
+    prepared(`SELECT id, name, engine, database FROM connections ${where} ORDER BY created_at LIMIT ?`).all(
+      ...params,
+      opts.limit,
+    ) as Record<string, unknown>[]
+  ).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    engine: r.engine as DbEngine,
+    database: r.database as string,
+  }));
+  return { rows, total };
 }
 
 export function listConnections(names?: string[]): ConnectionConfig[] {
@@ -436,6 +484,8 @@ export function setTableOverride(o: TableOverride): void {
   listTableOverridesForConnection.invalidate(o.connectionId);
 }
 
+const DEFAULT_COLUMN_OVERRIDE_EXTRA: ColumnOverrideExtra = { virtual: false };
+
 function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
   return {
     connectionId: r.connection_id as string,
@@ -453,6 +503,7 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
     help: (r.help as string) || null,
     options: parseJsonColumn<string[]>(r.options),
     optionLabels: parseJsonColumn<Record<string, string>>(r.option_labels),
+    extra: { ...DEFAULT_COLUMN_OVERRIDE_EXTRA, ...parseJsonColumn<Partial<ColumnOverrideExtra>>(r.extra) },
   };
 }
 
@@ -482,13 +533,13 @@ export function getColumnOverrides(connectionId: string, schema: string, table: 
 
 export function setColumnOverride(o: ColumnOverride): void {
   prepared(
-    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name, column_name)
        DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
                      show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
-                     options=excluded.options, option_labels=excluded.option_labels`,
+                     options=excluded.options, option_labels=excluded.option_labels, extra=excluded.extra`,
   ).run(
     o.connectionId,
     o.schema,
@@ -505,8 +556,16 @@ export function setColumnOverride(o: ColumnOverride): void {
     o.help,
     o.options ? JSON.stringify(o.options) : null,
     o.optionLabels ? JSON.stringify(o.optionLabels) : null,
+    JSON.stringify(o.extra),
   );
   listColumnOverridesForConnection.invalidate(o.connectionId);
+}
+
+export function deleteColumnOverride(connectionId: string, schema: string, table: string, column: string): void {
+  prepared(
+    "DELETE FROM column_overrides WHERE connection_id = ? AND schema_name = ? AND table_name = ? AND column_name = ?",
+  ).run(connectionId, schema, table, column);
+  listColumnOverridesForConnection.invalidate(connectionId);
 }
 
 // ---------- per-user grid column visibility ----------
@@ -830,17 +889,21 @@ export interface AddDashboardInput {
   refreshSeconds?: number | null;
   shared?: boolean;
   tags?: string[];
+  options?: DashboardOptions;
 }
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
-  prepared("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags) VALUES (?, ?, ?, ?, ?, ?)").run(
+  prepared(
+    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run(
     id,
     input.name,
     input.refreshSeconds ?? null,
     input.ownerId,
     input.shared === false ? 0 : 1,
     JSON.stringify(input.tags ?? []),
+    JSON.stringify(input.options ?? {}),
   );
   return getDashboard(id)!;
 }
@@ -910,6 +973,12 @@ export function addPanel(
     p.h,
   );
   return { id, dashboardId, spec, ...p };
+}
+
+/** Owning dashboard id for a panel, for permission checks that only have the panel id. */
+export function getPanelDashboardId(id: string): string | null {
+  const r = prepared("SELECT dashboard_id FROM panels WHERE id = ?").get(id) as { dashboard_id?: string } | undefined;
+  return r?.dashboard_id ?? null;
 }
 
 export function updatePanel(

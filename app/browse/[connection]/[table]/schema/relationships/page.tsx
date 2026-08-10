@@ -17,6 +17,8 @@ export default function RelationshipsTab() {
       table={meta.table}
       schemaTables={schemaMeta.tables}
       virtualFks={meta.virtualFks}
+      allVirtualFks={schemaMeta.virtualFks}
+      connectionId={meta.connectionId}
       resolveConnectionName={(id) => nameById.get(id) ?? id}
       connection={connection}
       addHref={schemaHref({ connection, schema: meta.schema, table, tab: "relationships", edit: true })}

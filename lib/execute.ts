@@ -4,7 +4,7 @@
 import type { QueryRequest, QueryResult } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
 import { getConnection, logAudit } from "@/lib/metadata/store";
-import { getClient } from "@/app/api/database/postgres/pool";
+import { getClient } from "@/app/api/database";
 import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
@@ -133,8 +133,8 @@ async function runSingle(
   conn: NonNullable<ReturnType<typeof getConnection>>,
   wrappedSql: string,
   originalSql: string,
-  signal?: AbortSignal,
-  timezone?: string,
+  signal: AbortSignal | undefined,
+  timezone: string,
 ): Promise<QueryResult> {
   if (signal?.aborted) throw new Error("Query cancelled");
   const started = Date.now();

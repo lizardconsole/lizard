@@ -1,16 +1,12 @@
 // UI heuristics derived from the schema model (§5.1). Overrides refine these;
 // nothing here is mandatory config.
 import { search } from "fast-fuzzy";
-import type { ColumnInfo, TableInfo } from "@/lib/types";
+import type { ColumnInfo, ColumnOverride, TableInfo } from "@/lib/types";
 import { Widget } from "../data/widgets";
 export type { Widget };
 
 export const NUMERIC_UDTS = new Set(["int2", "int4", "int8", "float4", "float8", "numeric", "money", "oid"]);
-// Columns whose native JS type is already a string, so a JS string needs no
-// SQL cast to be compared against one. MySQL's text types all normalize into
-// this set (varchar/char → "varchar", the four TEXT sizes → "text"); Postgres
-// enums keep their own type name and are deliberately absent, since a string
-// still has to be cast to reach them.
+
 export const TEXT_UDTS = new Set(["varchar", "text", "bpchar", "char", "name", "citext", "enum"]);
 const RANGE_UDTS = new Set([
   "int4range",
@@ -47,6 +43,60 @@ const DISPLAY_NAME_CANDIDATES = ["name", "title", "label", "email", "username", 
 export function effectiveKey(table: TableInfo): string[] {
   if (table.primaryKey.length > 0) return table.primaryKey;
   return table.uniqueConstraints[0] ?? [];
+}
+
+export function findColumn(table: TableInfo, name: string): ColumnInfo | undefined {
+  return table.columns.find((c) => c.name === name);
+}
+
+export function hasColumn(table: TableInfo, name: string): boolean {
+  return findColumn(table, name) !== undefined;
+}
+
+export function promoteColumns(table: TableInfo, overrides: ColumnOverride[]): TableInfo {
+  const promoted = new Set<string>();
+  const newColumns: ColumnInfo[] = [];
+  for (const o of overrides) {
+    if (!o.extra.virtual || table.columns.some((c) => c.name === o.column) || promoted.has(o.column)) continue;
+    promoted.add(o.column);
+
+    let inferredType = "text";
+    const widget = o.widget;
+    if (widget === "number" || widget === "currency" || widget === "percent" || widget === "rating") {
+      inferredType = "numeric";
+    } else if (widget === "toggle") {
+      inferredType = "bool";
+    } else if (widget === "date") {
+      inferredType = "date";
+    } else if (widget === "datetime") {
+      inferredType = "timestamp";
+    } else if (widget === "json") {
+      inferredType = "jsonb";
+    } else if (widget === "array") {
+      inferredType = "array";
+    }
+
+    newColumns.push({
+      name: o.column,
+      dataType: inferredType,
+      udtName: inferredType,
+      nullable: true,
+      default: null,
+      isGenerated: false,
+      ordinal: table.columns.length + newColumns.length,
+      comment: null,
+      enumValues: null,
+      enumSchema: null,
+      arrayElementEnumSchema: null,
+      maxLength: null,
+      numeric: null,
+    });
+  }
+  if (newColumns.length === 0) return table;
+  return {
+    ...table,
+    columns: [...table.columns, ...newColumns],
+  };
 }
 
 export function guessDisplayColumn(table: TableInfo): string | null {

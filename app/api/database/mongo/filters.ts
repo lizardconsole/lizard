@@ -8,6 +8,7 @@
 import type { TableInfo } from "@/lib/types";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { coerceId } from "./bson";
+import { findColumn, hasColumn } from "@/lib/introspect/heuristics";
 
 type MongoFilter = Record<string, unknown>;
 
@@ -23,7 +24,7 @@ export function escapeRegex(s: string): string {
 // arrive typed from the client for those columns. Exported for reuse by
 // search.ts's exact-match global-search lookups (e.g. an ObjectId _id term).
 export function coerceValue(table: TableInfo, column: string, value: unknown): unknown {
-  const col = table.columns.find((c) => c.name === column);
+  const col = findColumn(table, column);
   const udt = col?.udtName;
   if (udt === "objectid") return coerceId(value);
   // An `_id` the sampler saw as something else (a string hash, a slug, a
@@ -54,7 +55,7 @@ import { isComplete } from "@/lib/data/filters";
 
 // Build a per-condition Mongo filter fragment, or null to skip it.
 function conditionToMongo(table: TableInfo, f: FilterCondition): MongoFilter | null {
-  if (!table.columns.some((c) => c.name === f.column)) return null;
+  if (!hasColumn(table, f.column)) return null;
   if (!isComplete(f)) return null;
   const col = f.column;
   const val = (v: unknown = f.value) => coerceValue(table, col, v);

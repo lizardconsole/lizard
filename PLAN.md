@@ -282,6 +282,55 @@ a dedicated per-table **customize page**; AI text-to-SQL + text-to-chart (single
 federated via DuckDB); charts + dashboards; auth (viewer/editor/admin) + per-connection
 grants; audit log. UI is on shadcn (Base UI) with a next-themes light/dark system.
 
+### Local dev fleet (`seed/`) — delivers Phase 7's "one-command self-host"
+
+`npm run db:up` (`docker compose up -d --wait`) brings up a 6-container fleet —
+Postgres ×3, MySQL ×2, MongoDB ×1 — and seeds it in one pass via a fully
+self-contained subproject (`seed/`: its own `package.json`/`tsconfig.json`,
+`pg`/`mysql2`/`mongodb`/`@faker-js/faker` as real dependencies isolated from
+the main app's `package.json`). It writes directly to `data/lizard.sqlite`
+(`seed/src/lib/sqlite.ts`), **replicating, not importing**, the app's own
+AES-256-GCM encryption (`lib/crypto.ts`) and scrypt password hashing
+(`lib/auth/store.ts`) schemes — so it has zero coupling to internal app
+refactors, at the cost of that one schema snapshot needing to stay in sync
+by hand.
+
+Seeded by default: a custom cross-engine domain (`users_service`/
+`orders_service` on Postgres, `support_service` on MySQL, `events_service`
+on MongoDB) sharing a fixed 1..1000 customer-id range so the 3 virtual FKs
+between them resolve to real joined data — plus **8 auto-generated
+dashboards** (one overview per connection with a mix of `stat`/`donut`/
+`pie`/`bar`/`line`/`area`/table panels, and one federated dashboard per
+virtual FK) demonstrating single- and cross-engine queries end to end
+(Postgres↔Postgres, Postgres↔MySQL, Postgres↔MongoDB — all routed through
+the DuckDB federation engine per §5.6, table-qualified as
+`<connection>.<database>.<table>` for the non-Postgres engines). Pagila/
+Sakila (well-known public DVD-rental sample datasets, unrelated to the
+domain above) are available opt-in via `SEED_PAGILA`/`SEED_SAKILA` env vars.
+A demo login (`demo@lizard.local`) is created automatically;
+`LIZARD_ADMIN_PASSWORD`/`LIZARD_ADMIN_EMAIL` env vars also let a real
+deployment bootstrap its own first admin at server startup
+(`instrumentation.ts`) instead of going through `/setup`. See
+`seed/README.md` for the full connection/credential table and the `SEED_*`
+toggles.
+
+Along the way, this surfaced and fixed two real bugs in already-built
+features (unrelated to the fleet itself, found by actually using it):
+- **Relationship graph:** a cross-connection ("external") node in the ER
+  diagram rendered no connection handle, so React Flow silently failed to
+  draw the edge to it — any virtual FK to a different connection was
+  invisible in the graph view. Fixed in
+  `components/browse/relationship-diagram.tsx`.
+- **Timezone handling** (§5.3's session-timezone design): a legacy IANA zone
+  alias (e.g. `Asia/Calcutta`, still what some OSes report) that `Intl`
+  considers valid could crash a query with `invalid value for parameter
+  "TimeZone"` if the target Postgres's own zoneinfo lacked the deprecated
+  binary (Debian's `tzdata` package ships the text link table but not
+  every legacy binary). Fixed with a 157-entry alias table generated from
+  the live `tzdata.zi` backward-links (`lib/timezone.ts`), plus a UTC
+  fallback if `SET` still fails for a zone the table doesn't cover
+  (`app/api/database/postgres/pool.ts`).
+
 ### Phase 8 — Rich data console (no AI, no DBA tooling) 🎯
 
 **Scope guardrail (explicit):** this phase makes the *auto-generated data console* deeper

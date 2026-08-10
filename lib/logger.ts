@@ -97,15 +97,20 @@ export function logQuery(
  * invisible: a stuck connection hangs here, before logQuery's timer starts.
  */
 export function logAcquire(ctx: QueryLogContext, durationMs: number, error?: unknown): void {
+  const slow = durationMs >= slowQueryMs;
+  // Same early-return shape as logQuery above: skip the field-object
+  // allocation entirely on the (overwhelmingly common) fast, successful,
+  // non-verbose path instead of building it and then not using it.
+  if (!error && !slow && !logQueries) return;
   const fields = { ...ctx, durationMs: Math.round(durationMs) };
   if (error) {
     dbLog.error(
       { ...fields, err: error instanceof Error ? error.message : String(error) },
       "connection acquire failed",
     );
-  } else if (durationMs >= slowQueryMs) {
+  } else if (slow) {
     dbLog.warn(fields, "slow connection acquire");
-  } else if (logQueries) {
+  } else {
     dbLog.debug(fields, "connection acquired");
   }
 }

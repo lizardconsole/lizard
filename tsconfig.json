@@ -27,5 +27,5 @@
   // the "webworker" lib, which conflicts with this config's "dom" lib
   // (both declare an incompatible `self`). It has its own project — see
   // tsconfig.worker.json.
-  "exclude": ["node_modules", "app/sw.ts"]
+  "exclude": ["node_modules", "app/sw.ts", "seed"]
 }

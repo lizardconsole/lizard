@@ -5,8 +5,8 @@
 import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo } from "@/lib/types";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, FK_KEY_SEP } from "@/lib/data/fk-labels";
-import { findUpdatedAtColumn, effectiveKey } from "@/lib/introspect/heuristics";
-import { getClient, type DbClient } from "@/app/api/database/postgres/pool";
+import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
+import { getClient } from "../database";
 import { getDialect } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import {
@@ -21,6 +21,8 @@ import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
+import { requestTimezone } from "@/lib/timezone";
+import { getPath } from "@/lib/utils";
 
 export class CrudError extends Error {
   status: number;
@@ -86,7 +88,8 @@ async function resolveTable(connectionName: string, schema: string | undefined, 
   const sch = catalog.schemas.find((s) => s.name === targetSchema);
   const tbl = sch?.tables.find((t) => t.name === table);
   if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
-  return { conn, table: tbl };
+  const overrides = getColumnOverrides(conn.id, targetSchema, table);
+  return { conn, table: promoteColumns(tbl, overrides) };
 }
 
 function assertColumn(table: TableInfo, column: string): void {
@@ -190,7 +193,8 @@ export async function listRows(params: ListParams) {
     return m.mongoListRows(conn, table, params);
   }
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const timezone = await requestTimezone();
+  const client = await getClient(conn, "read", timezone);
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -316,7 +320,8 @@ export async function listGroupedRows(params: GroupedListParams) {
     return m.mongoListGroupedRows(conn, table, params);
   }
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const timezone = await requestTimezone();
+  const client = await getClient(conn, "read", timezone);
 
   try {
     assertColumn(table, params.groupBy);
@@ -497,7 +502,7 @@ export async function exportRows(
     return m.mongoExportRows(conn, table, params);
   }
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -578,7 +583,7 @@ export async function listLinkedRows(
   const display = displayColumnFor(conn, otherTable) ?? otherPk;
 
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const fqJunction = dialect.supportsSchemas
       ? `${dialect.quoteIdent(junction.schema)}.${dialect.quoteIdent(junctionTable)}`
@@ -697,6 +702,11 @@ export async function fetchFkLabels(
   const out: FkLabels = {};
   if (rows.length === 0) return out;
 
+  // cookies() is already memoized per-request by Next.js, so resolving here
+  // instead of threading a `timezone` param through every caller costs
+  // nothing real and keeps this function's signature independent of it.
+  const timezone = await requestTimezone();
+
   const jobs = labelJobsFor(conn, table);
 
   // Every job writing to the same reference column must agree on the key shape,
@@ -724,10 +734,12 @@ export async function fetchFkLabels(
           // A source-side constant restricts which rows this relation covers.
           const matchesSourceConstants = job.constants
             .filter((c) => c.side === "source")
-            .every((c) => String(r[c.toColumn] ?? "") === c.value);
+            .every((c) => String(getPath(r, c.toColumn) ?? "") === c.value);
           if (!matchesSourceConstants) continue;
 
-          const vals = job.pairs.map((p) => r[p.from]);
+          // getPath, not r[p.from]: a virtual FK's source column can be a
+          // the value lives at r.user.id, not a flat r["user.id"].
+          const vals = job.pairs.map((p) => getPath(r, p.from));
           if (vals.some((v) => v === null || v === undefined)) continue;
           const tupleKey = vals.map((v) => String(v)).join(SEP);
           let rowKeys = rowKeysByTuple.get(tupleKey);
@@ -744,16 +756,20 @@ export async function fetchFkLabels(
         if (tuples.length === 0) return;
 
         const targetCatalog = await getConnectionCatalog(job.targetConn);
-        const targetTable = targetCatalog.schemas
+        const rawTargetTable = targetCatalog.schemas
           .find((s) => s.name === job.schema)
           ?.tables.find((t) => t.name === job.table);
-        if (!targetTable) return;
-        for (const p of job.pairs) if (!targetTable.columns.some((c) => c.name === p.to)) return;
+        if (!rawTargetTable) return;
+        const targetTable = promoteColumns(
+          rawTargetTable,
+          getColumnOverrides(job.targetConn.id, job.schema, job.table),
+        );
+        for (const p of job.pairs) if (!hasColumn(targetTable, p.to)) return;
         for (const c of job.constants) {
           if (c.side === "source") {
-            if (!table.columns.some((col) => col.name === c.toColumn)) return;
+            if (!hasColumn(table, c.toColumn)) return;
           } else {
-            if (!targetTable.columns.some((col) => col.name === c.toColumn)) return;
+            if (!hasColumn(targetTable, c.toColumn)) return;
           }
         }
 
@@ -823,7 +839,7 @@ export async function fetchFkLabels(
           });
           const where = `WHERE ${[keyClause, ...constClause].join(" AND ")}`;
 
-          const client = await getClient(job.targetConn, "read");
+          const client = await getClient(job.targetConn, "read", timezone);
           try {
             const fqTable = targetDialect.supportsSchemas
               ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
@@ -930,7 +946,8 @@ export async function getRow(
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
   const where = lookupWhere(table, pk, values, dialect);
-  const client = await getClient(conn, "read");
+  const timezone = await requestTimezone();
+  const client = await getClient(conn, "read", timezone);
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
@@ -962,7 +979,7 @@ export async function referenceOptions(
   assertColumn(table, refColumn);
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const params: unknown[] = [];
     let where = "";
@@ -1045,7 +1062,7 @@ export async function columnSuggestions(
   }
   assertColumn(table, column);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const params: unknown[] = [];
     const col = dialect.quoteIdent(column);
@@ -1188,7 +1205,7 @@ export async function createRow(
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `INSERT INTO ${fqtn} (${cols.map((c) => dialect.quoteIdent(c)).join(", ")})
                VALUES (${placeholders.join(", ")})${returningClause}`;
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values);
@@ -1265,7 +1282,7 @@ export async function bulkInsertRows(
   // a real json/jsonb column accepts the array natively; a plain text
   // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   let inserted = 0;
   const errors: { row: number; message: string }[] = [];
   try {
@@ -1354,7 +1371,7 @@ export async function updateRow(
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `UPDATE ${fqtn} SET ${sets.join(", ")} WHERE ${where}${returningClause}`;
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values);
@@ -1410,7 +1427,7 @@ export async function deleteRow(
     : dialect.quoteIdent(tableName);
 
   const sql = `DELETE FROM ${fqtn} WHERE ${where}`;
-  const client = await getClient(conn, "write");
+  const client = await getClient(conn, "write", await requestTimezone());
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values);
@@ -1447,7 +1464,7 @@ export async function distinctColumnValues(
   }
   assertColumn(table, columnName);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read");
+  const client = await getClient(conn, "read", await requestTimezone());
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`

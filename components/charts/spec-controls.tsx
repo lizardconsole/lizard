@@ -4,7 +4,7 @@
 // as a narrow, full-height rail (Grafana's panel-options sidebar) — grouped
 // into labeled sections rather than one flat stack.
 import { useMemo } from "react";
-import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView } from "@/lib/types";
+import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView, RecordView } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +66,12 @@ function defaultKanbanView(groupBy: string): KanbanView {
 }
 
 const DEFAULT_GALLERY_VIEW: GalleryView = { kind: "gallery", titleField: null, imageField: null, fields: [] };
+const DEFAULT_RECORD_VIEW: RecordView = {
+  kind: "record",
+  titleField: null,
+  subtitleField: null,
+  imageField: null,
+};
 
 // Columns whose values make sensible kanban columns: low cardinality relative
 // to the row count. There are no indexes or declared enums to consult — this
@@ -101,6 +107,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   };
   const kanban = spec.view.kind === "kanban" ? spec.view : null;
   const gallery = spec.view.kind === "gallery" ? spec.view : null;
+  const record = spec.view.kind === "record" ? spec.view : null;
 
   // Kanban is only offered when some column actually groups — with no schema
   // to consult, that's decided from the returned rows.
@@ -179,12 +186,31 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             >
               Gallery
             </Chip>
+            <Chip
+              active={spec.view.kind === "record"}
+              onClick={() => spec.view.kind !== "record" && onChange({ ...spec, view: DEFAULT_RECORD_VIEW })}
+            >
+              Details
+            </Chip>
           </div>
         </div>
         {chart && (
           <div>
             <label className="label">Chart type</label>
-            <ChartTypeSelect value={chart.chartType} onChange={(chartType) => setChart({ chartType })} />
+            <ChartTypeSelect
+              value={chart.chartType}
+              onChange={(chartType) =>
+                setChart({
+                  chartType,
+                  // Pie/donut/heatmap/gauge/stat only ever render yFields[0]
+                  // (see chart-renderer.tsx) — carrying forward a multi-field
+                  // selection from a line/bar chart left the extra fields
+                  // still shown as "active" in the picker below with no
+                  // indication the renderer was silently ignoring them.
+                  yFields: CHART_TYPES[chartType].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields,
+                })
+              }
+            />
           </div>
         )}
       </Section>
@@ -210,6 +236,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
                 const active = chart.yFields.includes(c);
+                const singleValue = CHART_TYPES[chart.chartType].singleValueField;
                 return (
                   <Badge
                     key={c}
@@ -219,7 +246,13 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                       <button
                         onClick={() =>
                           setChart({
-                            yFields: active ? chart.yFields.filter((y) => y !== c) : [...chart.yFields, c].slice(0, 6),
+                            yFields: singleValue
+                              ? active
+                                ? []
+                                : [c]
+                              : active
+                                ? chart.yFields.filter((y) => y !== c)
+                                : [...chart.yFields, c].slice(0, 6),
                           })
                         }
                       />
@@ -341,6 +374,58 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               })}
             </div>
           </div>
+        </Section>
+      )}
+
+      {record && (
+        <Section title="Fields">
+          <div>
+            <label className="label">Title field</label>
+            <ColumnsSelect
+              items={result.columns}
+              value={(record.titleField ? columnsByName.get(record.titleField) : null) ?? null}
+              onChange={(col) =>
+                onChange({
+                  ...spec,
+                  view: {
+                    ...record,
+                    titleField: col?.name ?? null,
+                    subtitleField: col ? record.subtitleField : null,
+                    imageField: col ? record.imageField : null,
+                  },
+                })
+              }
+              placeholder="— select column —"
+              clearable
+              className="w-full"
+            />
+          </div>
+          {record.titleField && (
+            <>
+              <div>
+                <label className="label">Subtitle field</label>
+                <ColumnsSelect
+                  items={result.columns.filter((c) => c.name !== record.titleField)}
+                  value={(record.subtitleField ? columnsByName.get(record.subtitleField) : null) ?? null}
+                  onChange={(col) => onChange({ ...spec, view: { ...record, subtitleField: col?.name ?? null } })}
+                  placeholder="— none —"
+                  clearable
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <label className="label">Image URL column</label>
+                <ColumnsSelect
+                  items={result.columns.filter((c) => c.name !== record.titleField && c.name !== record.subtitleField)}
+                  value={(record.imageField ? columnsByName.get(record.imageField) : null) ?? null}
+                  onChange={(col) => onChange({ ...spec, view: { ...record, imageField: col?.name ?? null } })}
+                  placeholder="— none —"
+                  clearable
+                  className="w-full"
+                />
+              </div>
+            </>
+          )}
         </Section>
       )}
 

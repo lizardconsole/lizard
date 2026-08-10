@@ -20,6 +20,7 @@ export default function RelationshipsEditTab() {
         meta={meta}
         catalog={catalog}
         schemaTables={schemaMeta.tables}
+        allVirtualFks={schemaMeta.virtualFks}
         fromSchema={saveSchema}
         fromTable={meta.table.name}
         // In pattern scope the target resolves per row, so it can't be pinned

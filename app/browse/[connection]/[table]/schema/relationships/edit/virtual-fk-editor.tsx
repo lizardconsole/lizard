@@ -7,7 +7,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
-import type { VfkPair, VfkConstant, TableInfo } from "@/lib/types";
+import type { VfkPair, VfkConstant, TableInfo, VirtualFk } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
 import { effectiveKey, guessRelationshipColumns } from "@/lib/introspect/heuristics";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,9 @@ interface VirtualFkEditorProps {
   // Every table in this table's own schema — scanned for real FKs pointing
   // back at this table, so the "incoming" list below has something to read.
   schemaTables: TableInfo[];
+  // Every virtual FK touching this connection, unfiltered by table — see
+  // ForeignKeyLists' own prop of the same name.
+  allVirtualFks: VirtualFk[];
   // Source side, fixed by the page scope (a concrete schema or a glob pattern).
   fromSchema: string;
   fromTable: string;
@@ -66,6 +69,7 @@ export function VirtualFkEditor({
   meta,
   catalog,
   schemaTables,
+  allVirtualFks,
   fromSchema,
   fromTable,
   defaultToSchema,
@@ -110,6 +114,7 @@ export function VirtualFkEditor({
   const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
   const targetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
+
   const targetColumns = targetTable?.columns ?? [];
   // O(1) name lookups for the join-pair pickers below instead of re-scanning
   // the column list (which can run into the hundreds) on every render.
@@ -531,6 +536,8 @@ export function VirtualFkEditor({
           table={meta.table}
           schemaTables={schemaTables}
           virtualFks={meta.virtualFks}
+          allVirtualFks={allVirtualFks}
+          connectionId={meta.connectionId}
           resolveConnectionName={resolveConnectionName}
           connection={meta.connection}
           deletingId={deletingId}

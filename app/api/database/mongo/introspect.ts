@@ -37,7 +37,13 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
     connectionName: conn.name,
     engine: conn.engine,
     database: dbName,
-    schemas: tables.length > 0 ? [{ name: dbName, tables }] : [],
+    // Always the one synthetic schema, even with zero tables — an empty
+    // database is a real, valid state (lib/introspect/catalog.ts's
+    // listSchemaNames always reports this schema exists for a Mongo
+    // connection), not the absence of one. Omitting it here left
+    // app/api/catalog/[connection]/route.ts unable to find a schema the
+    // sidebar already believed in, 404ing instead of showing "No tables."
+    schemas: [{ name: dbName, tables }],
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -111,30 +117,74 @@ interface FieldAcc {
   udtCounts: Map<string, number>;
   seen: number; // docs in which this field was present and non-null
   firstOrdinal: number;
+  // 1 for a top-level field, >1 for a leaf reached via walk()'s recursion.
+  // whether the name happens to contain a "." — a top-level field that is
+  // itself literally named with a dot (legal, if unusual, in modern Mongo)
+  // must still land in `columns` exactly like before nested-field support
+  // existed, not get miscategorized as a synthesized nested leaf.
+  firstDepth: number;
 }
 
-// Build the column list from sampled documents. Fields are unioned across the
-// sample; a field's type is the most frequently-seen inferred udtName, and a
-// field missing from (or null in) any sampled doc is marked nullable. Only
-// top-level fields become columns — nested objects/arrays are one column each,
-// rendered in the JSON view.
+// A nested sub-document worth recursing into — a plain embedded object, not
+// an array (see MAX_NESTED_DEPTH's comment below for why arrays are excluded)
+// and not one of the BSON wrapper types that also happen to be `typeof
+// "object"` but have no meaningful sub-fields of their own (ObjectId,
+// Decimal128, Long/Timestamp, Binary/UUID, Code, DBRef, BSONRegExp,
+// BSONSymbol, MinKey/MaxKey, Double, Int32, …). Rather than enumerate every
+// wrapper class individually (and silently miss the next one a future bson
+// version adds), this checks `_bsontype` — the bson library's own
+// established duck-typing marker every one of those classes sets, used
+// internally for exactly this kind of type discrimination. Date is the one
+// exception worth excluding explicitly: it's a native JS class with no
+// `_bsontype` of its own.
+function isPlainDocument(value: unknown): value is Document {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof Date) &&
+    !("_bsontype" in value)
+  );
+}
+
+// Caps a dotted path like "user.name.first" at 4 segments. A safety bound
+// against a pathologically deep document in the sample, not a modeled limit —
+// real documents rarely nest this deep.
+const MAX_NESTED_DEPTH = 4;
+
+// A safety bound on how many synthesized nested-leaf columns one table can
+// report, independent of depth — a document that's merely *wide* at a nested
+// level (many sibling keys, not many levels deep) isn't caught by
+// MAX_NESTED_DEPTH at all.
 function inferColumns(docs: Document[]): ColumnInfo[] {
   const fields = new Map<string, FieldAcc>();
   let ordinalCounter = 0;
 
-  for (const doc of docs) {
+  function walk(doc: Document, prefix: string, depth: number): void {
     for (const [key, value] of Object.entries(doc)) {
-      let acc = fields.get(key);
+      const path = prefix ? `${prefix}.${key}` : key;
+      let acc = fields.get(path);
       if (!acc) {
-        acc = { udtCounts: new Map(), seen: 0, firstOrdinal: ordinalCounter++ };
-        fields.set(key, acc);
+        acc = { udtCounts: new Map(), seen: 0, firstOrdinal: ordinalCounter++, firstDepth: depth };
+        fields.set(path, acc);
       }
       if (value === null || value === undefined) continue;
       acc.seen++;
       const udt = inferUdt(value);
       acc.udtCounts.set(udt, (acc.udtCounts.get(udt) ?? 0) + 1);
+
+      // Recursing immediately (rather than after the sibling loop finishes)
+      // means a field's own dotted children land right after it in ordinal
+      // order — columns.sort below keeps that grouping, so a picker built
+      // off this list naturally clusters "user", "user.id", "user.name.*"
+      // together with no extra sorting logic of its own.
+      if (depth < MAX_NESTED_DEPTH && isPlainDocument(value)) {
+        walk(value, path, depth + 1);
+      }
     }
   }
+
+  for (const doc of docs) walk(doc, "", 1);
 
   const total = docs.length;
   const columns: ColumnInfo[] = [];
@@ -200,7 +250,8 @@ function inferColumns(docs: Document[]): ColumnInfo[] {
     columns.forEach((c, i) => (c.ordinal = i + 1));
   }
 
-  return columns;
+  const nestedNames = new Set([...fields].filter(([, acc]) => acc.firstDepth > 1).map(([name]) => name));
+  return columns.filter((c) => !nestedNames.has(c.name));
 }
 
 // Map a sampled BSON value to a Postgres-style udtName so the shared widget and

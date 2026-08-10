@@ -89,4 +89,9 @@ export interface ColumnOverride {
   // raw value -> display label (e.g. "m" -> "Male"), for a column that's
   // enum-like either natively or via `options` above.
   optionLabels: Record<string, string> | null;
+  extra: ColumnOverrideExtra;
+}
+
+export interface ColumnOverrideExtra {
+  virtual: boolean;
 }

@@ -35,11 +35,11 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
 const TRUNCATED_GUIDANCE =
   "The listing above is INCOMPLETE — it was cut off, and many tables are not shown. Never conclude a table doesn't exist because it's missing here. Start with search_schema (it covers everything, not just the listing) to locate tables, then describe_table them.";
 
-export function systemPrompt(skeleton: Skeleton, extraSystemRules: string, finalToolName: string): string {
+export function systemPrompt(skeleton: Skeleton, extraSystemRules: string, finalToolName: string, today: string): string {
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
-  return `Lizard SQL planner. Today: ${new Date().toISOString().slice(0, 10)}.
+  return `Lizard SQL planner. Today: ${today}.
 
 ${skeleton.truncated ? "Schema (PARTIAL listing of table names — not all tables shown):" : HEADING[skeleton.detail]}
 

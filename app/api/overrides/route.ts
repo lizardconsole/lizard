@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { listTableOverrides, listColumnOverrides, setTableOverride, setColumnOverride } from "@/lib/metadata/store";
+import {
+  listTableOverrides,
+  listColumnOverrides,
+  setTableOverride,
+  setColumnOverride,
+  deleteColumnOverride,
+} from "@/lib/metadata/store";
 import { requireUser, requireEditor } from "@/lib/auth/session";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 
@@ -35,6 +41,7 @@ const columnOverrideSchema = z.object({
   help: z.string().nullable().default(null),
   options: z.array(z.string()).nullable().default(null),
   optionLabels: z.record(z.string(), z.string()).nullable().default(null),
+  extra: z.object({ virtual: z.boolean().default(false) }).default({ virtual: false }),
 });
 
 export async function GET() {
@@ -64,6 +71,30 @@ export async function POST(req: Request) {
     if (e instanceof z.ZodError) {
       return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
     }
+    return fail(e);
+  }
+}
+
+// Only column overrides are ever deleted outright — a table override just
+// gets reset back to defaults via POST. This exists specifically to
+// un-promote a virtual/nested column (see column-overrides-editor.tsx's
+// "Add column"): unlike an ordinary column, its override row *is* the thing
+// that makes it a column at all, so "remove it" has to delete the row, not
+// reset its fields.
+export async function DELETE(req: Request) {
+  try {
+    await requireEditor();
+    const url = new URL(req.url);
+    const connectionId = url.searchParams.get("connectionId");
+    const schema = url.searchParams.get("schema");
+    const table = url.searchParams.get("table");
+    const column = url.searchParams.get("column");
+    if (!connectionId || !schema || !table || !column) {
+      return fail(new Error("connectionId, schema, table, and column are all required"));
+    }
+    deleteColumnOverride(connectionId, schema, table, column);
+    return ok({ deleted: true });
+  } catch (e) {
     return fail(e);
   }
 }

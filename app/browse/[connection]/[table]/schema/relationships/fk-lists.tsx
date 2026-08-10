@@ -5,8 +5,8 @@
 // incoming FKs, so they're grouped by referencing table and laid out in a grid.
 import { useMemo } from "react";
 import Link from "next/link";
-import type { TableInfo, VirtualFk } from "@/lib/types";
-import { SAME_SCHEMA, isPattern } from "@/lib/introspect/virtual-fk";
+import type { ForeignKeyInfo, TableInfo, VirtualFk } from "@/lib/types";
+import { SAME_SCHEMA, isPattern, incomingVirtualForeignKeys } from "@/lib/introspect/virtual-fk";
 import { incomingForeignKeys } from "@/lib/introspect/foreign-keys";
 import { schemaHref } from "@/components/browse/use-schema-param";
 import { Button } from "@/components/ui/button";
@@ -40,10 +40,17 @@ import {
 
 interface ForeignKeyListsProps {
   table: TableInfo;
-  // Every table in this table's own schema — scanned for real FKs pointing
-  // back at this table, so the "incoming" list has something to read.
+  // Every table in this table's own schema — scanned for real FKs, and
+  // (paired with allVirtualFks) virtual ones, pointing back at this table so
+  // the "incoming" list has something to read.
   schemaTables: TableInfo[];
+  // Outgoing from this table — the vfks it declares itself.
   virtualFks: VirtualFk[];
+  // Every virtual FK touching this connection, unfiltered by table — the
+  // incoming side has to scan all of them the same way incomingForeignKeys
+  // scans every sibling table's real FKs (see incomingVirtualForeignKeys).
+  allVirtualFks: VirtualFk[];
+  connectionId: string;
   resolveConnectionName: (id: string) => string;
   // Connection *name* (URLs use names, not ids). Omit for unlinked names.
   connection?: string;
@@ -62,10 +69,16 @@ interface ForeignKeyListsProps {
   editingId?: string | null;
 }
 
+// One row of the "Referenced by" list — either a real FK constraint or a
+// virtual one, from some sibling table pointing at the one being viewed.
+type IncomingEntry = { kind: "real"; fk: ForeignKeyInfo } | { kind: "virtual"; vfk: VirtualFk };
+
 export function ForeignKeyLists({
   table,
   schemaTables,
   virtualFks,
+  allVirtualFks,
+  connectionId,
   resolveConnectionName,
   connection,
   deletingId = null,
@@ -80,23 +93,36 @@ export function ForeignKeyLists({
   // Memoized on the same inputs as the grouping below: a fresh array each
   // render would stop that memo ever hitting, and this scans the whole schema.
   const incomingFks = useMemo(() => incomingForeignKeys(table, schemaTables), [table, schemaTables]);
+  const incomingVfks = useMemo(
+    () => incomingVirtualForeignKeys(allVirtualFks, connectionId, table.schema, table.name, schemaTables),
+    [allVirtualFks, connectionId, table.schema, table.name, schemaTables],
+  );
+  const incomingCount = incomingFks.length + incomingVfks.length;
 
-  // One entry per referencing table: created_by/updated_by is one row, not two.
+  // One entry per referencing table: created_by/updated_by is one row, not
+  // two, and a table that's both really and virtually linked is one row too.
   const incomingGroups = useMemo(() => {
-    const byTable = new Map<string, typeof incomingFks>();
-    for (const entry of incomingFks) {
-      const list = byTable.get(entry.fromTable);
+    const byTable = new Map<string, IncomingEntry[]>();
+    const add = (fromTable: string, entry: IncomingEntry) => {
+      const list = byTable.get(fromTable);
       if (list) list.push(entry);
-      else byTable.set(entry.fromTable, [entry]);
-    }
+      else byTable.set(fromTable, [entry]);
+    };
+    for (const { fromTable, fk } of incomingFks) add(fromTable, { kind: "real", fk });
+    for (const { fromTable, vfk } of incomingVfks) add(fromTable, { kind: "virtual", vfk });
     return [...byTable.entries()]
       .map(([fromTable, entries]) => ({ fromTable, entries }))
       .sort((a, b) => a.fromTable.localeCompare(b.fromTable));
-  }, [incomingFks]);
+  }, [incomingFks, incomingVfks]);
 
   const visibleGroups = incomingGroups.filter(
     (g) =>
-      matchesFilter(filter, g.fromTable) || g.entries.some((e) => e.fk.columns.some((c) => matchesFilter(filter, c))),
+      matchesFilter(filter, g.fromTable) ||
+      g.entries.some((e) =>
+        e.kind === "real"
+          ? e.fk.columns.some((c) => matchesFilter(filter, c))
+          : e.vfk.pairs.some((p) => matchesFilter(filter, p.from)),
+      ),
   );
 
   // Incoming keys nearly always land on the PK — named once in the subtitle
@@ -155,7 +181,7 @@ export function ForeignKeyLists({
               className="mb-0"
               icon={Download}
               label="Referenced by"
-              count={incomingFks.length}
+              count={incomingCount}
               hint={`From ${incomingGroups.length} ${incomingGroups.length === 1 ? "table" : "tables"}, pointing at ${table.name}${pk ? `.${pk}` : ""}`}
             />
             {incomingGroups.length > FILTER_THRESHOLD && (
@@ -188,16 +214,33 @@ export function ForeignKeyLists({
                         className="size-3 shrink-0 -ml-4.5"
                         style={{ color: "var(--muted-foreground-faint)" }}
                       />
-                      {g.entries.map(({ fk }) => (
-                        <span key={fk.constraintName} className="tag code" title={fk.constraintName}>
-                          {fk.columns.join(", ")}
-                          {/* the common "→ id" case is already stated in the
-                              section hint — only spell out the odd ones. */}
-                          {!(pk && fk.referencedColumns.length === 1 && fk.referencedColumns[0] === pk) && (
-                            <> → {fk.referencedColumns.join(", ")}</>
-                          )}
-                        </span>
-                      ))}
+                      {g.entries.map((entry) =>
+                        entry.kind === "real" ? (
+                          <span key={entry.fk.constraintName} className="tag code" title={entry.fk.constraintName}>
+                            {entry.fk.columns.join(", ")}
+                            {/* the common "→ id" case is already stated in the
+                                section hint — only spell out the odd ones. */}
+                            {!(pk && entry.fk.referencedColumns.length === 1 && entry.fk.referencedColumns[0] === pk) && (
+                              <> → {entry.fk.referencedColumns.join(", ")}</>
+                            )}
+                          </span>
+                        ) : (
+                          <span
+                            key={entry.vfk.id}
+                            className="tag code inline-flex items-center gap-1"
+                            title={entry.vfk.label ? `${entry.vfk.label} (virtual)` : "Virtual relationship"}
+                          >
+                            <Sparkles className="size-2.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                            {/* pairs[].from is the sibling (referencing) table's column —
+                                the same role fk.columns plays for a real FK. pairs[].to is
+                                this table's column, elided when it's just the PK. */}
+                            {entry.vfk.pairs.map((p) => p.from).join(", ")}
+                            {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0].to === pk) && (
+                              <> → {entry.vfk.pairs.map((p) => p.to).join(", ")}</>
+                            )}
+                          </span>
+                        ),
+                      )}
                     </div>
                   </div>
                 </Row>
