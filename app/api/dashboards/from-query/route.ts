@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { requireEditor, requireAllReadable } from "@/lib/auth/session";
+import { requireEditor, requireAllReadable, assertOwnTeams } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
 
 // Saving from Explore creates a one-panel dashboard, not a saved query. That
@@ -17,6 +17,7 @@ const bodySchema = z.object({
   spec: blockSpecSchema,
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
+  teamIds: z.array(z.string()).optional(),
   layout: z.enum(["grid", "solo"]).optional(),
 });
 
@@ -27,12 +28,14 @@ export async function POST(req: Request) {
     // The spec carries connection names straight from the client, so authorize
     // them before persisting anything that would later be executed.
     await requireAllReadable(body.spec.query.connections);
+    await assertOwnTeams(user, body.teamIds ?? []);
 
     const dashboard = addDashboard({
       name: body.name,
       ownerId: user.id,
       shared: body.shared,
       tags: body.tags,
+      teamIds: body.teamIds,
       options: { layout: body.layout ?? "solo" },
     });
     addPanel(dashboard.id, body.spec, {

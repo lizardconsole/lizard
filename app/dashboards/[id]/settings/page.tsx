@@ -21,18 +21,10 @@ import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
+import { TeamCheckboxList } from "@/app/settings/team-checkbox-list";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
@@ -54,6 +46,7 @@ interface DashboardPatch {
   variables?: DashboardVariable[];
   shared?: boolean;
   tags?: string[];
+  teamIds?: string[];
   // Merged server-side, so sending one toggle doesn't clear the others.
   options?: Partial<DashboardOptions>;
 }
@@ -156,6 +149,7 @@ export default function DashboardSettingsPage() {
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [shared, setShared] = useState(true);
+  const [teamIds, setTeamIds] = useState<string[]>([]);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
   const [layout, setLayout] = useState<NonNullable<DashboardOptions["layout"]>>("grid");
   const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
@@ -171,6 +165,11 @@ export default function DashboardSettingsPage() {
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
     queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+  });
+
+  const { data: myTeams } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["teams", "mine"],
+    queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
   });
 
   const { data: dash } = useQuery<Dashboard>({
@@ -190,6 +189,7 @@ export default function DashboardSettingsPage() {
     setName(dash.name);
     setTags(dash.tags);
     setShared(dash.shared);
+    setTeamIds(dash.teamIds);
     setRefreshSeconds(dash.refreshSeconds);
     setLayout(dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"));
   }, [dash]);
@@ -208,6 +208,7 @@ export default function DashboardSettingsPage() {
       shared !== dash.shared ||
       refreshSeconds !== dash.refreshSeconds ||
       tags.join(" ") !== dash.tags.join(" ") ||
+      teamIds.join(" ") !== dash.teamIds.join(" ") ||
       (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
 
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
@@ -416,6 +417,16 @@ export default function DashboardSettingsPage() {
                   </span>
                 </label>
               </Field>
+              {myTeams && myTeams.length > 0 && (
+                <Field>
+                  <TeamCheckboxList
+                    teams={myTeams}
+                    selected={teamIds}
+                    onChange={setTeamIds}
+                    label="Also share with your teams"
+                  />
+                </Field>
+              )}
               <Field>
                 <FieldLabel>Auto-refresh</FieldLabel>
                 <div className="w-fit">
@@ -459,6 +470,7 @@ export default function DashboardSettingsPage() {
                   name: name.trim() || dash.name,
                   tags,
                   shared,
+                  teamIds,
                   refreshSeconds,
                   options: layoutEditable ? { layout } : undefined,
                 })
@@ -603,24 +615,18 @@ export default function DashboardSettingsPage() {
         </TabsContent>
       </Tabs>
 
-      <AlertDialog open={!!pendingImport} onOpenChange={(o) => !o && setPendingImport(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Replace this dashboard?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes all {dash.panels.length} existing panel{dash.panels.length === 1 ? "" : "s"} and replaces
-              them with {pendingImport?.panels.length ?? 0} from "{pendingImport?.name}", and overwrites this
-              dashboard's name, refresh interval, and variables. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={importing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={importing} onClick={performImport}>
-              {importing ? "Importing…" : "Replace"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!pendingImport}
+        onOpenChange={(o) => !o && setPendingImport(null)}
+        size="default"
+        destructive={false}
+        title="Replace this dashboard?"
+        description={`This deletes all ${dash.panels.length} existing panel${dash.panels.length === 1 ? "" : "s"} and replaces them with ${pendingImport?.panels.length ?? 0} from "${pendingImport?.name}", and overwrites this dashboard's name, refresh interval, and variables. This can't be undone.`}
+        confirmLabel="Replace"
+        pendingLabel="Importing…"
+        pending={importing}
+        onConfirm={performImport}
+      />
     </div>
   );
 }

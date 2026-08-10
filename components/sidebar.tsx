@@ -66,7 +66,7 @@ const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
   // Audit log lives in Settings (admin-only tab) — it's requireAdmin
   // server-side, so a global nav item was a dead link for non-admins.
-  { href: "/settings", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
+  { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
 // Pinned dashboards/saved-queries shown under their nav item — capped so
@@ -310,7 +310,7 @@ export function Sidebar() {
         router.push("/explore/sql");
       } else if (e.key === ",") {
         e.preventDefault();
-        router.push("/settings");
+        router.push("/settings/connections");
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -453,13 +453,20 @@ export function Sidebar() {
                   item below. */}
             </SidebarMenuItem>
             {NAV.map((item) => {
-              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              // Every settings tab still counts as "on Settings" for the nav
+              // highlight, not just the connections one this item links to.
+              const active =
+                item.href === "/"
+                  ? pathname === "/"
+                  : item.href === "/settings/connections"
+                    ? pathname.startsWith("/settings")
+                    : pathname.startsWith(item.href);
               return (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton isActive={active} render={<Link href={item.href} />}>
                     <span className="w-4 text-center">{item.icon}</span>
                     {item.label}
-                    {item.href === "/settings" && (
+                    {item.href === "/settings/connections" && (
                       <span className="ml-auto text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
                         ⌘,
                       </span>

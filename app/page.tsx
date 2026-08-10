@@ -43,7 +43,7 @@ const QUICK_LINKS: QuickLink[] = [
     desc: "Every query and write",
   },
   {
-    href: "/settings",
+    href: "/settings/connections",
     icon: Settings,
     label: "Settings",
     desc: "Connections and users",
@@ -102,7 +102,7 @@ export default function HomePage() {
         >
           Your databases
         </h2>
-        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings" />}>
+        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings/connections" />}>
           Manage connections
         </Button>
       </div>
@@ -133,7 +133,7 @@ export default function HomePage() {
           <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
             Add your first database in Settings to get a browsable console in seconds.
           </p>
-          <Button nativeButton={false} render={<Link href="/settings" />}>
+          <Button nativeButton={false} render={<Link href="/settings/connections" />}>
             + Add connection
           </Button>
         </Card>

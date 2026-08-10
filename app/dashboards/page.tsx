@@ -4,22 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, Pin, Plus, Search, X } from "lucide-react";
+import { Lock, Pin, Plus, Search, Users, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/ui/chip";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useDebounced } from "@/hooks/use-debounced";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Dashboard } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -146,14 +137,23 @@ export default function DashboardsPage() {
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="font-semibold text-[14px] truncate">{d.name}</span>
                   {/* Private is the exception, so only it gets a marker —
-                      badging the shared majority would be noise. */}
-                  {!d.shared && (
-                    <Lock
-                      className="size-3 shrink-0"
-                      style={{ color: "var(--muted-foreground-faint)" }}
-                      aria-label="Private"
-                    />
-                  )}
+                      badging the shared majority would be noise. Team-shared
+                      isn't private, so it gets its own icon rather than the
+                      lock — otherwise it'd read as more restricted than it is. */}
+                  {!d.shared &&
+                    (d.teamIds.length > 0 ? (
+                      <Users
+                        className="size-3 shrink-0"
+                        style={{ color: "var(--muted-foreground-faint)" }}
+                        aria-label="Shared with your team"
+                      />
+                    ) : (
+                      <Lock
+                        className="size-3 shrink-0"
+                        style={{ color: "var(--muted-foreground-faint)" }}
+                        aria-label="Private"
+                      />
+                    ))}
                 </div>
                 <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
                   {/* A one-panel dashboard is a saved result, not a grid —
@@ -221,29 +221,19 @@ export default function DashboardsPage() {
         </div>
       )}
 
-      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete &ldquo;{removing?.name}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes the dashboard and all {removing?.panels.length ?? 0} of its panels. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteDashboard.isPending}
-              onClick={() => {
-                if (removing) deleteDashboard.mutate(removing.id);
-                setRemoving(null);
-              }}
-            >
-              {deleteDashboard.isPending ? "Deleting…" : "Delete dashboard"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={`Delete "${removing?.name}"?`}
+        description={`This deletes the dashboard and all ${removing?.panels.length ?? 0} of its panels. This can't be undone.`}
+        confirmLabel="Delete dashboard"
+        pendingLabel="Deleting…"
+        pending={deleteDashboard.isPending}
+        onConfirm={() => {
+          if (removing) deleteDashboard.mutate(removing.id);
+          setRemoving(null);
+        }}
+      />
 
       <DashboardSaveDialog
         open={creating}
@@ -252,11 +242,11 @@ export default function DashboardsPage() {
         defaultName="New dashboard"
         defaultLayout="grid"
         submitLabel="Create"
-        onSubmit={async ({ name, tags, shared, layout }) => {
+        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
           const res = await fetch("/api/dashboards", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, tags, shared, layout }),
+            body: JSON.stringify({ name, tags, shared, teamIds, layout }),
           });
           const body = await res.json();
           if (!res.ok) throw new Error(body.error ?? "Failed to create dashboard");

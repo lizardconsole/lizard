@@ -10,16 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
@@ -53,7 +44,7 @@ function useConnectionStatus(id: string) {
 // `error === null` means the credential probe succeeded.
 function StatusBadge({ role, error }: { role: "read" | "write"; error: string | null }) {
   return error === null ? (
-    <Badge variant="secondary" className="shrink-0 text-(--success)">
+    <Badge variant="secondary" className="shrink-0 text-success">
       <Check /> {role}
     </Badge>
   ) : (
@@ -334,30 +325,19 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove &ldquo;{removing?.name}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Lizard forgets this connection and the customizations saved against it. The database itself is never
-              touched.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (removing) deleteMutation.mutate(removing.id);
-                setRemoving(null);
-              }}
-            >
-              {deleteMutation.isPending ? "Removing…" : "Remove connection"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={`Remove "${removing?.name}"?`}
+        description="Lizard forgets this connection and the customizations saved against it. The database itself is never touched."
+        confirmLabel="Remove connection"
+        pendingLabel="Removing…"
+        pending={deleteMutation.isPending}
+        onConfirm={() => {
+          if (removing) deleteMutation.mutate(removing.id);
+          setRemoving(null);
+        }}
+      />
       <ConnectionForm
         // ConnectionForm is always mounted (only its Dialog's `open` toggles
         // visibility), so its useState(initial ? ... : BLANK) only runs once

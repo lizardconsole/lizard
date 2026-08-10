@@ -2,32 +2,23 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Pencil, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
-import { useConnections } from "@/app/settings/use-connections";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TeamsCombobox } from "@/app/settings/teams-combobox";
+import type { TeamOption } from "@/app/settings/team-checkbox-list";
 
 type Role = "admin" | "editor" | "viewer";
-type Access = "read" | "write";
 
 const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: "admin", label: "admin" },
   { value: "editor", label: "editor" },
   { value: "viewer", label: "viewer" },
 ];
-
-const ACCESS_OPTIONS: { value: Access | "none"; label: string }[] = [
-  { value: "none", label: "no access" },
-  { value: "read", label: "read" },
-  { value: "write", label: "read + write" },
-];
-
-interface Grant {
-  connectionId: string;
-  access: Access;
-}
 
 interface UserRow {
   id: string;
@@ -36,12 +27,7 @@ interface UserRow {
   role: Role;
   disabled: boolean;
   createdAt: string;
-  grants: Grant[];
-}
-
-interface Connection {
-  id: string;
-  name: string;
+  teams: TeamOption[];
 }
 
 async function apiJson(url: string, init?: RequestInit) {
@@ -68,49 +54,87 @@ function RoleBadge({ role }: { role: Role }) {
   );
 }
 
-function GrantsEditor({
-  userId,
-  grants,
-  connections,
-  onDone,
-}: {
-  userId: string;
-  grants: Grant[];
-  connections: Connection[];
-  onDone: () => void;
-}) {
+function EditUserForm({ user, allTeams, onDone }: { user: UserRow; allTeams: TeamOption[]; onDone: () => void }) {
   const qc = useQueryClient();
-  const setGrant = async (connectionId: string, access: Access | null) => {
-    await apiJson(`/api/users/${userId}/grants`, {
-      method: "POST",
-      body: JSON.stringify({ connectionId, access }),
-    });
-    qc.invalidateQueries({ queryKey: ["users"] });
+  const [name, setName] = useState(user.name ?? "");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<Role>(user.role);
+  const [selectedTeams, setSelectedTeams] = useState<TeamOption[]>(user.teams);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const fields: { name?: string | null; password?: string; role?: Role } = {};
+      if (name !== (user.name ?? "")) fields.name = name || null;
+      if (password) fields.password = password;
+      if (role !== user.role) fields.role = role;
+      if (Object.keys(fields).length > 0) {
+        await apiJson(`/api/users/${user.id}`, { method: "PATCH", body: JSON.stringify(fields) });
+      }
+
+      const originalIds = new Set(user.teams.map((t) => t.id));
+      const selectedIds = new Set(selectedTeams.map((t) => t.id));
+      const added = selectedTeams.filter((t) => !originalIds.has(t.id));
+      const removed = user.teams.filter((t) => !selectedIds.has(t.id));
+      await Promise.all([
+        ...added.map((t) =>
+          apiJson(`/api/teams/${t.id}/members`, { method: "POST", body: JSON.stringify({ userId: user.id }) }),
+        ),
+        ...removed.map((t) =>
+          apiJson(`/api/teams/${t.id}/members?userId=${encodeURIComponent(user.id)}`, { method: "DELETE" }),
+        ),
+      ]);
+
+      qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["teams"] });
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <div className="mt-2 space-y-1">
-      {connections.map((c) => {
-        const g = grants.find((g) => g.connectionId === c.id);
-        return (
-          <div key={c.id} className="flex items-center gap-2 text-[13px]">
-            <span className="flex-1 truncate" style={{ color: "var(--muted-foreground)" }}>
-              {c.name}
-            </span>
-            <DataSelect
-              items={ACCESS_OPTIONS}
-              value={ACCESS_OPTIONS.find((o) => o.value === (g?.access ?? "none")) ?? null}
-              onChange={(o) => o && setGrant(c.id, o.value === "none" ? null : o.value)}
-              getValue={(o) => o.value}
-              getLabel={(o) => o.label}
-              size="sm"
-              className="w-auto"
-            />
-          </div>
-        );
-      })}
-      <Button variant="secondary" size="sm" className="mt-1" onClick={onDone}>
-        Done
+    <div className="mt-2 space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label className="label">Name</label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">New password</label>
+          <Input
+            type="password"
+            placeholder="leave blank to keep current"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="label">Role</label>
+          <DataSelect
+            items={ROLE_OPTIONS}
+            value={ROLE_OPTIONS.find((o) => o.value === role) ?? null}
+            onChange={(o) => o && setRole(o.value)}
+            className="w-full"
+          />
+        </div>
+      </div>
+      <div>
+        <label className="label">Teams</label>
+        <TeamsCombobox teams={allTeams} value={selectedTeams} onChange={setSelectedTeams} />
+      </div>
+      {error && (
+        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+          {error}
+        </p>
+      )}
+      <Button size="sm" disabled={busy || (password.length > 0 && password.length < 8)} onClick={submit}>
+        {busy ? "Saving…" : "Save"}
       </Button>
     </div>
   );
@@ -119,14 +143,14 @@ function GrantsEditor({
 function UserCard({
   user,
   currentUserId,
-  connections,
+  allTeams,
 }: {
   user: UserRow;
   currentUserId: string;
-  connections: Connection[];
+  allTeams: TeamOption[];
 }) {
   const qc = useQueryClient();
-  const [editingGrants, setEditingGrants] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const patch = useMutation({
@@ -177,113 +201,88 @@ function UserCard({
             )}
           </div>
           <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-            {user.grants.length === 0
-              ? user.role === "admin"
-                ? "All connections (admin)"
-                : "No connection grants"
-              : `${user.grants.length} connection${user.grants.length !== 1 ? "s" : ""} granted`}
+            {user.role === "admin"
+              ? "All connections (admin)"
+              : user.teams.length === 0
+                ? "No teams"
+                : user.teams.map((t) => t.name).join(", ")}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* role selector */}
-          <DataSelect
-            items={ROLE_OPTIONS}
-            value={ROLE_OPTIONS.find((o) => o.value === user.role) ?? null}
-            disabled={patch.isPending}
-            onChange={(o) => o && patch.mutate({ role: o.value })}
-            size="sm"
-            className="w-auto"
-          />
-
-          {/* toggle disabled */}
-          {!isSelf && (
-            <Button
-              variant="secondary"
-              size="sm"
-
-              title={user.disabled ? "Enable user" : "Disable user"}
-              disabled={patch.isPending}
-              onClick={() => patch.mutate({ disabled: !user.disabled })}
-            >
-              {user.disabled ? "enable" : "disable"}
+          {editing ? (
+            <Button variant="ghost" size="icon-sm" title="Close" onClick={() => setEditing(false)}>
+              <X className="size-3.5" />
             </Button>
-          )}
+          ) : (
+            <>
+              {/* Not for isSelf — you manage your own name/password from
+                  /profile, not by editing your own row in this admin list. */}
+              {!isSelf && (
+                <Button variant="secondary" size="icon-sm" title="Edit" onClick={() => setEditing(true)}>
+                  <Pencil className="size-3.5" />
+                </Button>
+              )}
 
-          {/* delete */}
-          {!isSelf &&
-            (confirmDelete ? (
-              <>
+              {!isSelf && (
                 <Button
                   variant="secondary"
                   size="sm"
+                  title={user.disabled ? "Enable user" : "Disable user"}
+                  disabled={patch.isPending}
+                  onClick={() => patch.mutate({ disabled: !user.disabled })}
+                >
+                  {user.disabled ? "enable" : "disable"}
+                </Button>
+              )}
 
+              {!isSelf && (
+                <Button
+                  variant="secondary"
+                  size="sm"
                   style={{ color: "var(--destructive)" }}
-                  onClick={() => del.mutate()}
+                  onClick={() => setConfirmDelete(true)}
                 >
-                  confirm
+                  delete
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-
-                  onClick={() => setConfirmDelete(false)}
-                >
-                  cancel
-                </Button>
-              </>
-            ) : (
-              <Button
-                variant="secondary"
-                size="sm"
-
-                style={{ color: "var(--destructive)" }}
-                onClick={() => setConfirmDelete(true)}
-              >
-                delete
-              </Button>
-            ))}
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      {/* grants toggle (not for admins — they get all) */}
-      {user.role !== "admin" && connections.length > 0 && (
-        <div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="text-[12px]"
-
-            onClick={() => setEditingGrants((v) => !v)}
-          >
-            {editingGrants ? "Hide grants" : "Manage grants"}
-          </Button>
-          {editingGrants && (
-            <GrantsEditor
-              userId={user.id}
-              grants={user.grants}
-              connections={connections}
-              onDone={() => setEditingGrants(false)}
-            />
-          )}
-        </div>
-      )}
+      {editing && <EditUserForm user={user} allTeams={allTeams} onDone={() => setEditing(false)} />}
 
       {patch.isError && (
         <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
           {patch.error?.message}
         </p>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete "${user.name || user.email}"?`}
+        description="This can't be undone. A user who still owns dashboards or saved views can't be deleted until those are reassigned or removed."
+        confirmLabel="Delete user"
+        pendingLabel="Deleting…"
+        pending={del.isPending}
+        onConfirm={() => {
+          del.mutate();
+          setConfirmDelete(false);
+        }}
+      />
     </Card>
   );
 }
 
-function CreateUserForm({ onCreated }: { onCreated: () => void }) {
+function CreateUserForm({ teams, onCreated }: { teams: TeamOption[]; onCreated: () => void }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("viewer");
+  const [selectedTeams, setSelectedTeams] = useState<TeamOption[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -292,6 +291,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
     setName("");
     setPassword("");
     setRole("viewer");
+    setSelectedTeams([]);
     setError(null);
     setOpen(false);
   };
@@ -307,6 +307,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
           name: name || undefined,
           password,
           role,
+          teamIds: selectedTeams.map((t) => t.id),
         }),
       });
       reset();
@@ -350,6 +351,10 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
           />
         </div>
       </div>
+      <div>
+        <label className="label">Teams</label>
+        <TeamsCombobox teams={teams} value={selectedTeams} onChange={setSelectedTeams} />
+      </div>
       {error && (
         <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
           {error}
@@ -379,8 +384,13 @@ export function UsersTab() {
     enabled: isAdmin,
   });
 
-  const { data: connectionsPage } = useConnections({ enabled: isAdmin });
-  const connections = connectionsPage?.rows;
+  // The full registry (admin's view of GET /api/teams) — an admin assigning
+  // a brand-new user to a team isn't limited to teams they personally belong to.
+  const { data: teams } = useQuery<TeamOption[]>({
+    queryKey: ["teams"],
+    queryFn: () => apiJson("/api/teams"),
+    enabled: isAdmin,
+  });
 
   return (
     <div className="space-y-6">
@@ -388,12 +398,12 @@ export function UsersTab() {
         <div>
           <h2 className="text-lg font-semibold">Users</h2>
           <p className="text-[13px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-            Manage who can access Lizard and which databases they may read or write.
+            Manage who can access Lizard. Database access is granted by team, in the Teams tab.
           </p>
         </div>
       </div>
 
-      <CreateUserForm onCreated={() => qc.invalidateQueries({ queryKey: ["users"] })} />
+      <CreateUserForm teams={teams ?? []} onCreated={() => qc.invalidateQueries({ queryKey: ["users"] })} />
 
       {usersLoading ? (
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
@@ -402,7 +412,7 @@ export function UsersTab() {
       ) : (
         <div className="space-y-3">
           {(users ?? []).map((u) => (
-            <UserCard key={u.id} user={u} currentUserId={self!.id} connections={connections ?? []} />
+            <UserCard key={u.id} user={u} currentUserId={self!.id} allTeams={teams ?? []} />
           ))}
         </div>
       )}

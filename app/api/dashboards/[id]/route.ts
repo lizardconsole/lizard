@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/store";
-import { AuthError, requireUser, requireEditor, filterReadablePanels, canAccessDashboard } from "@/lib/auth/session";
+import {
+  AuthError,
+  requireUser,
+  requireEditor,
+  filterReadablePanels,
+  canAccessDashboard,
+  assertOwnTeams,
+} from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -76,6 +83,7 @@ export async function PATCH(req: Request, { params }: Params) {
           .optional(),
         shared: z.boolean().optional(),
         tags: z.array(z.string()).optional(),
+        teamIds: z.array(z.string()).optional(),
         // Merged into the stored options by updateDashboard, so a caller can
         // send just the toggle it's changing.
         options: z
@@ -86,6 +94,7 @@ export async function PATCH(req: Request, { params }: Params) {
           .optional(),
       })
       .parse(await req.json());
+    if (body.teamIds !== undefined) await assertOwnTeams(user, body.teamIds);
     updateDashboard(id, body);
     return ok(getDashboard(id));
   } catch (e) {

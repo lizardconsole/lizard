@@ -288,6 +288,12 @@ export interface Dashboard {
   // dashboards absorb saved queries, so they inherit the sharing rules saved
   // queries already had.
   shared: boolean;
+  // Additional visibility for members of these teams, independent of
+  // `shared` — a dashboard can be team-shared without being fully public, or
+  // both at once. A list (not a single team) because a federated dashboard
+  // can combine connections owned by different teams; each of them needs to
+  // be shareable, not just one.
+  teamIds: string[];
   // Freeform labels for grouping. A page can touch several connections at
   // once, so it has no single natural "home" the way a per-table SavedView
   // does; tags are how a large library stays browsable instead of one flat

@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TeamCheckboxList } from "@/app/settings/team-checkbox-list";
 
 type Layout = NonNullable<DashboardOptions["layout"]>;
 
@@ -24,6 +25,7 @@ export interface DashboardSaveDialogValues {
   name: string;
   tags: string[];
   shared: boolean;
+  teamIds: string[];
   // Present only when the caller passed defaultLayout — a brand new dashboard
   // with a variable panel count (the library's blank "New dashboard") has
   // nothing yet to be solo or a grid of, and forcing a choice there would be
@@ -39,6 +41,7 @@ export interface DashboardSaveDialogProps {
   defaultName?: string;
   defaultTags?: string[];
   defaultShared?: boolean;
+  defaultTeamIds?: string[];
   // Omit to hide the layout picker entirely.
   defaultLayout?: Layout;
   submitLabel: string;
@@ -53,6 +56,7 @@ export function DashboardSaveDialog({
   defaultName = "",
   defaultTags = [],
   defaultShared = true,
+  defaultTeamIds = [],
   defaultLayout,
   submitLabel,
   onSubmit,
@@ -62,9 +66,18 @@ export function DashboardSaveDialog({
     queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
   });
 
+  // The user's own teams — a small closed set (their own memberships), not
+  // the whole registry, so this works for a non-admin too.
+  const { data: myTeams } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["teams", "mine"],
+    queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
+    enabled: open,
+  });
+
   const [name, setName] = useState(defaultName);
   const [tags, setTags] = useState(defaultTags);
   const [shared, setShared] = useState(defaultShared);
+  const [teamIds, setTeamIds] = useState(defaultTeamIds);
   const [layout, setLayout] = useState<Layout | undefined>(defaultLayout);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,12 +85,13 @@ export function DashboardSaveDialog({
   // Re-seeds every time the dialog opens for a (possibly different) source,
   // and stays put while it's open so typing isn't fighting a re-seed.
   const [seededFor, setSeededFor] = useState<string | null>(null);
-  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultLayout ?? null]);
+  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultTeamIds, defaultLayout ?? null]);
   if (open && seededFor !== seedKey) {
     setSeededFor(seedKey);
     setName(defaultName);
     setTags(defaultTags);
     setShared(defaultShared);
+    setTeamIds(defaultTeamIds);
     setLayout(defaultLayout);
     setError(null);
   }
@@ -87,7 +101,7 @@ export function DashboardSaveDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({ name: name.trim(), tags, shared, layout });
+      await onSubmit({ name: name.trim(), tags, shared, teamIds, layout });
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -151,6 +165,12 @@ export function DashboardSaveDialog({
             </span>
             <Switch checked={shared} onCheckedChange={setShared} />
           </label>
+          <TeamCheckboxList
+            teams={myTeams ?? []}
+            selected={teamIds}
+            onChange={setTeamIds}
+            label="Also share with your teams"
+          />
           {error && (
             <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
               {error}

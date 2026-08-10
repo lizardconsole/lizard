@@ -84,6 +84,13 @@ const ACTIONS = [
   { value: "update", label: "update" },
   { value: "delete", label: "delete" },
   { value: "import", label: "import" },
+  { value: "team_created", label: "team created" },
+  { value: "team_deleted", label: "team deleted" },
+  { value: "team_member_added", label: "team member added" },
+  { value: "team_member_removed", label: "team member removed" },
+  { value: "team_member_role_changed", label: "team member role changed" },
+  { value: "team_grant_changed", label: "team grant changed" },
+  { value: "user_role_changed", label: "user role changed" },
 ];
 
 export function AuditTab() {

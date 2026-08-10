@@ -288,6 +288,10 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
 }
 
 export function deleteConnection(id: string): void {
+  // team_connections has no FK on connection_id (see migrations/0021_teams.ts)
+  // — without this, a deleted connection leaves an orphaned grant a team
+  // keeps "having" forever.
+  prepared("DELETE FROM team_connections WHERE connection_id = ?").run(id);
   prepared("DELETE FROM connections WHERE id = ?").run(id);
   invalidateConnections();
 }
@@ -775,7 +779,7 @@ function rowToPanel(r: Record<string, unknown>): Panel {
   };
 }
 
-function rowToDashboard(r: Record<string, unknown>, panels: Panel[]): Dashboard {
+function rowToDashboard(r: Record<string, unknown>, panels: Panel[], teamIds: string[]): Dashboard {
   return {
     id: r.id as string,
     name: r.name as string,
@@ -785,6 +789,7 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[]): Dashboard 
     options: r.options ? (JSON.parse(r.options as string) as DashboardOptions) : {},
     shared: r.shared === undefined ? true : !!r.shared,
     tags: r.tags ? (JSON.parse(r.tags as string) as string[]) : [],
+    teamIds,
     variables: JSON.parse((r.variables as string) || "[]") as Dashboard["variables"],
     panels,
   };
@@ -806,6 +811,23 @@ function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
     const bucket = byId.get(panel.dashboardId);
     if (bucket) bucket.push(panel);
     else byId.set(panel.dashboardId, [panel]);
+  }
+  return byId;
+}
+
+// Team shares for many dashboards in one query, same reason as
+// panelsByDashboard: avoids an N+1 over a page of results.
+function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
+  const byId = new Map<string, string[]>();
+  if (ids.length === 0) return byId;
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = prepared(`SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders})`).all(
+    ...ids,
+  ) as { dashboard_id: string; team_id: string }[];
+  for (const r of rows) {
+    const bucket = byId.get(r.dashboard_id);
+    if (bucket) bucket.push(r.team_id);
+    else byId.set(r.dashboard_id, [r.team_id]);
   }
   return byId;
 }
@@ -838,8 +860,12 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   const where: string[] = [];
   const params: string[] = [];
   if (!isAdmin) {
-    where.push("(shared = 1 OR owner_id = ?)");
-    params.push(userId);
+    where.push(
+      `(shared = 1 OR owner_id = ? OR id IN (
+        SELECT dt.dashboard_id FROM dashboard_teams dt JOIN team_members tm ON tm.team_id = dt.team_id WHERE tm.user_id = ?
+      ))`,
+    );
+    params.push(userId, userId);
   }
   if (q?.trim()) {
     where.push("LOWER(name) LIKE ?");
@@ -854,8 +880,13 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
     offset,
   ) as Record<string, unknown>[];
 
-  const panels = panelsByDashboard(rows.map((r) => r.id as string));
-  return { rows: rows.map((r) => rowToDashboard(r, panels.get(r.id as string) ?? [])), total };
+  const ids = rows.map((r) => r.id as string);
+  const panels = panelsByDashboard(ids);
+  const teams = dashboardTeamsByDashboard(ids);
+  return {
+    rows: rows.map((r) => rowToDashboard(r, panels.get(r.id as string) ?? [], teams.get(r.id as string) ?? [])),
+    total,
+  };
 }
 
 // Keyed lookup, not a scan of the whole table — this runs on every dashboard
@@ -863,7 +894,7 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
 export function getDashboard(id: string): Dashboard | null {
   const r = prepared("SELECT * FROM dashboards WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!r) return null;
-  return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? []);
+  return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? [], dashboardTeamsByDashboard([id]).get(id) ?? []);
 }
 
 /** Owner id alone, for permission checks that don't need the whole dashboard. */
@@ -889,6 +920,7 @@ export interface AddDashboardInput {
   refreshSeconds?: number | null;
   shared?: boolean;
   tags?: string[];
+  teamIds?: string[];
   options?: DashboardOptions;
 }
 
@@ -905,6 +937,9 @@ export function addDashboard(input: AddDashboardInput): Dashboard {
     JSON.stringify(input.tags ?? []),
     JSON.stringify(input.options ?? {}),
   );
+  for (const teamId of input.teamIds ?? []) {
+    prepared("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
+  }
   return getDashboard(id)!;
 }
 
@@ -917,6 +952,7 @@ export interface UpdateDashboardFields {
   // Merged into the stored options, not replacing them: a caller toggling one
   // setting shouldn't have to send back every other one to avoid wiping it.
   options?: Partial<DashboardOptions>;
+  teamIds?: string[];
 }
 
 export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
@@ -933,11 +969,32 @@ export function updateDashboard(id: string, fields: UpdateDashboardFields): void
     JSON.stringify({ ...existing.options, ...fields.options }),
     id,
   );
+  if (fields.teamIds !== undefined) {
+    prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
+    for (const teamId of fields.teamIds) {
+      prepared("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
+    }
+  }
+}
+
+// Neither dashboards.owner_id nor saved_views.owner_id has a cascade or
+// reassignment story — deleting a user who still owns rows there would leave
+// owner_id pointing at nobody. Counted here so the delete-user route can
+// block with a clear message instead of silently producing that.
+export function countOwnedResources(userId: string): { dashboards: number; savedViews: number } {
+  const dashboards = (
+    prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as { n: number }
+  ).n;
+  const savedViews = (
+    prepared("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?").get(userId) as { n: number }
+  ).n;
+  return { dashboards, savedViews };
 }
 
 export function deleteDashboard(id: string): void {
   prepared("DELETE FROM panels WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboard_pins WHERE dashboard_id = ?").run(id);
+  prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboards WHERE id = ?").run(id);
 }
 

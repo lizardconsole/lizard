@@ -301,13 +301,14 @@ export function GridDashboardView({
         defaultName={`${dash.name} (copy)`}
         defaultTags={dash.tags}
         defaultShared={dash.shared}
+        defaultTeamIds={dash.teamIds}
         defaultLayout={dash.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid")}
         submitLabel="Duplicate"
-        onSubmit={async ({ name, tags, shared, layout }) => {
+        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
           const res = await fetch(`/api/dashboards/${dash.id}/duplicate`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, tags, shared, layout }),
+            body: JSON.stringify({ name, tags, shared, teamIds, layout }),
           });
           const body = await res.json();
           if (!res.ok) throw new Error(body.error ?? "Couldn't copy this dashboard");

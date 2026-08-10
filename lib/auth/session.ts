@@ -3,7 +3,16 @@
 // AuthError (caught by lib/api `fail`) so routes stay one-liners.
 import { cookies } from "next/headers";
 import type { User, Access } from "@/lib/auth/store";
-import { getSessionUser, canRead, canWrite, getUserById, readableConnectionIds } from "@/lib/auth/store";
+import {
+  getSessionUser,
+  canRead,
+  canWrite,
+  getUserById,
+  readableConnectionIds,
+  isTeamMember,
+  isTeamManager,
+  listTeamsForUser,
+} from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import type { Dashboard } from "@/lib/types";
 
@@ -41,6 +50,17 @@ export async function requireEditor(): Promise<User> {
   return user;
 }
 
+// Day-to-day roster/grant changes for a team — a global admin, or a member
+// of that specific team with the 'manager' role. Creating/renaming/deleting
+// the team itself is a bigger action and stays behind requireAdmin.
+export async function requireTeamManager(teamId: string): Promise<User> {
+  const user = await requireUser();
+  if (user.role !== "admin" && !isTeamManager(teamId, user.id)) {
+    throw new AuthError("You do not manage this team", 403);
+  }
+  return user;
+}
+
 // Resolve a connection by name and assert the actor may read (or write) it.
 export async function requireConnectionAccess(connectionName: string, level: Access = "read"): Promise<User> {
   const user = await requireUser();
@@ -62,12 +82,26 @@ export async function requireAllReadable(connectionNames: string[]): Promise<Use
   return user;
 }
 
+// A dashboard's teamIds is a write only its own members should be able to
+// make — otherwise anyone with editor access could share a private
+// dashboard into a team they have no relationship to. The Teams picker only
+// ever offers the caller's own teams (GET /api/teams?mine=1), but that's a
+// UI restriction; this is what actually enforces it server-side.
+export async function assertOwnTeams(user: User, teamIds: string[]): Promise<void> {
+  if (user.role === "admin" || teamIds.length === 0) return;
+  const mine = new Set(listTeamsForUser(user.id).map((t) => t.id));
+  for (const id of teamIds) {
+    if (!mine.has(id)) throw new AuthError(`You are not a member of team ${id}`, 403);
+  }
+}
+
 // Mirrors listDashboards' visibility rule (lib/metadata/store.ts) so every
 // by-ID route agrees with the list page on who may see/touch a dashboard:
-// shared dashboards are open to everyone, private ones only to their owner
-// or an admin.
-export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared">): boolean {
-  return dashboard.shared || dashboard.ownerId === user.id || user.role === "admin";
+// shared dashboards are open to everyone, private ones to their owner or an
+// admin, and team-shared ones to any member of any of their teamIds.
+export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared" | "teamIds">): boolean {
+  if (dashboard.shared || dashboard.ownerId === user.id || user.role === "admin") return true;
+  return dashboard.teamIds.some((teamId) => isTeamMember(teamId, user.id));
 }
 
 // Dashboard reads aren't gated by role (any authenticated user can list/view
