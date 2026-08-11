@@ -221,13 +221,21 @@ export function GridDashboardView({
       });
       const deletes = dash.panels.filter((p) => !draftIds.has(p.id));
 
+      // Swap each temp id for its real one as soon as the create lands —
+      // not after the whole batch — so a later failure in this same Save
+      // (an update, a delete, the layout PATCH) leaves the draft pointing at
+      // real ids. Otherwise a retry would see the old "draft-…" id again and
+      // re-POST a panel that already exists server-side.
       for (const p of creates) {
         const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't create a panel");
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error ?? "Couldn't create a panel");
+        const createdId = p.id;
+        setDraftPanels((prev) => (prev ?? []).map((x) => (x.id === createdId ? { ...x, id: body.id } : x)));
       }
 
       await Promise.all([
@@ -254,12 +262,18 @@ export function GridDashboardView({
         if (!res.ok) throw new Error("Couldn't save the layout");
       }
 
-      await fetch(`/api/dashboards/${dash.id}/versions`, { method: "POST" });
+      // Not fatal: every panel write above already landed, so the edits
+      // themselves are safe either way — only the history entry for this
+      // Save would be missing. Throwing here would re-open a draft whose
+      // diff no longer matches reality (the writes it describes already
+      // happened), risking a double-apply — most cheaply, a delete retried
+      // against a panel that's already gone.
+      const versionRes = await fetch(`/api/dashboards/${dash.id}/versions`, { method: "POST" });
 
       await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
       setDraftPanels(null);
       setEditParam({ edit: null });
-      toast("Dashboard saved");
+      toast(versionRes.ok ? "Dashboard saved" : "Dashboard saved, but the version snapshot failed");
     } catch (e) {
       toast((e as Error).message || "Couldn't save changes");
     } finally {
