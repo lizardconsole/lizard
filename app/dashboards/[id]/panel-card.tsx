@@ -3,14 +3,26 @@
 // One panel: runs its query, renders the block, and carries the per-panel
 // actions. Split out of the dashboard page so the solo layout can render it
 // too without importing the page itself.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, GripVertical, MoreVertical, Pencil } from "lucide-react";
+import {
+  Copy,
+  CopyPlus,
+  Download,
+  Expand,
+  GripVertical,
+  ImageDown,
+  MoreVertical,
+  Pencil,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog } from "@/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -58,6 +70,7 @@ export function PanelCard({
   const qc = useQueryClient();
   const { spec } = panel;
   const chartRef = useRef<EchartsExportHandle | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const { data, error, isLoading } = useQuery<QueryResult>({
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
     queryFn: async () => {
@@ -110,61 +123,59 @@ export function PanelCard({
             <GripVertical className="size-3.5" />
           </span>
         )}
-        <span className="text-[13px] font-medium truncate">{spec.title}</span>
-        {spec.query.connections.map((c) => (
-          <span key={c} className="tag" style={{ fontSize: 10 }}>
-            {c}
-          </span>
-        ))}
+        <span className="text-[13px] font-medium truncate" title={spec.query.connections.join(", ")}>
+          {spec.title}
+        </span>
         <span className="flex-1" />
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="secondary" size="sm" aria-label="Export panel" title="Export" />}
-          >
-            <Download className="size-3.5" />
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Panel options" />}>
+            <MoreVertical className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem disabled={!data} onClick={exportCsv}>
-              ⤓ Export CSV
+              <Download className="size-3.5" /> Export CSV
             </DropdownMenuItem>
             {canExportImage && (
               <DropdownMenuItem disabled={!data} onClick={exportPng}>
-                ⤓ Export image
+                <ImageDown className="size-3.5" /> Export image
               </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => setExpanded(true)}>
+              <Expand className="size-3.5" /> Expand
+            </DropdownMenuItem>
+            {editable && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onEdit}>
+                  <Pencil className="size-3.5" /> Edit panel
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onDuplicate}>
+                  <Copy className="size-3.5" /> Duplicate
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <CopyPlus className="size-3.5" /> Copy to dashboard
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {otherDashboards.length === 0 && <DropdownMenuItem disabled>No other dashboards</DropdownMenuItem>}
+                    {otherDashboards.map((d) => (
+                      <DropdownMenuItem key={d.id} onClick={() => onCopyTo(d.id, d.name)}>
+                        {d.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
+                  <RefreshCw className="size-3.5" /> Refresh data
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                  <Trash2 className="size-3.5" /> Delete panel
+                </DropdownMenuItem>
+              </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {editable && (
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="secondary" size="sm" aria-label="Panel options" />}>
-              <MoreVertical className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onClick={onEdit}>
-                <Pencil className="size-3.5" /> Edit panel
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onDuplicate}>⧉ Duplicate</DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>⧉ Copy to dashboard</DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  {otherDashboards.length === 0 && <DropdownMenuItem disabled>No other dashboards</DropdownMenuItem>}
-                  {otherDashboards.map((d) => (
-                    <DropdownMenuItem key={d.id} onClick={() => onCopyTo(d.id, d.name)}>
-                      {d.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
-                ↻ Refresh data
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" className="justify-center" onClick={onDelete}>
-                Delete panel
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
       </div>
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
         {isLoading && <Skeleton className="h-full w-full" />}
@@ -186,6 +197,27 @@ export function PanelCard({
           />
         )}
       </div>
+
+      <Dialog
+        open={expanded}
+        onOpenChange={setExpanded}
+        title={spec.title}
+        resizable
+        width="min(90vw, 72rem)"
+        height="min(85vh, 46rem)"
+      >
+        <div className="h-full">
+          {data && (
+            <BlockRenderer
+              spec={spec}
+              result={data}
+              height="100%"
+              onCrossFilter={onCrossFilter}
+              onTimeRangeSelect={onTimeRangeSelect}
+            />
+          )}
+        </div>
+      </Dialog>
     </div>
   );
 }

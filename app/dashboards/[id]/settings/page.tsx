@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Copy, Download, LayoutGrid, Pencil, Plus, Rows3, TriangleAlert, Upload, X } from "lucide-react";
+import { Copy, Download, History, LayoutGrid, Pencil, Plus, RotateCcw, Rows3, TriangleAlert, Upload, X } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 // The async one: Save returns a promise, so it owns its pending state and
 // surfaces a failed write as a toast.
@@ -121,8 +121,15 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   );
 }
 
-const SETTINGS_TABS = ["general", "variables", "json"] as const;
+const SETTINGS_TABS = ["general", "variables", "history", "json"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+interface DashboardVersionSummary {
+  id: number;
+  createdAt: string;
+  createdByName: string | null;
+  panelCount: number;
+}
 
 export default function DashboardSettingsPage() {
   const { id } = useParams<{ id: string }>();
@@ -181,6 +188,37 @@ export default function DashboardSettingsPage() {
       return body;
     },
   });
+
+  const { data: versions } = useQuery<DashboardVersionSummary[]>({
+    queryKey: ["dashboard-versions", id],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboards/${id}/versions`);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      return body;
+    },
+    enabled: tab === "history",
+  });
+  const [restoringVersion, setRestoringVersion] = useState<DashboardVersionSummary | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const restoreVersion = async () => {
+    if (!restoringVersion) return;
+    setRestoring(true);
+    try {
+      const res = await fetch(`/api/dashboards/${id}/versions/${restoringVersion.id}/restore`, { method: "POST" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? "Couldn't restore this version");
+      }
+      qc.invalidateQueries({ queryKey: ["dashboard", id] });
+      toast("Dashboard restored");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't restore this version");
+    } finally {
+      setRestoring(false);
+      setRestoringVersion(null);
+    }
+  };
 
   // Re-seeds when the saved dashboard changes — including right after a save,
   // which is what makes the dirty check settle again.
@@ -375,6 +413,7 @@ export default function DashboardSettingsPage() {
         <TabsList className="mb-5">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="variables">Variables</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
           <TabsTrigger value="json">Import / export</TabsTrigger>
         </TabsList>
 
@@ -613,6 +652,37 @@ export default function DashboardSettingsPage() {
             </Button>
           )}
         </TabsContent>
+
+        <TabsContent value="history" className="space-y-3">
+          <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent
+            100 per dashboard.
+          </p>
+          {versions === undefined ? (
+            <Skeleton className="h-40 w-full" />
+          ) : versions.length === 0 ? (
+            <Card className="px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              No saved versions yet — edit and save panels from the dashboard view to start building history.
+            </Card>
+          ) : (
+            versions.map((v) => (
+              <Card key={v.id} className="p-3 flex items-center gap-3">
+                <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium">{new Date(v.createdAt).toLocaleString()}</div>
+                  <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                    {v.panelCount} panel{v.panelCount === 1 ? "" : "s"}
+                    {v.createdByName ? ` · saved by ${v.createdByName}` : ""}
+                  </p>
+                </div>
+                <span className="flex-1" />
+                <Button variant="secondary" size="sm" onClick={() => setRestoringVersion(v)}>
+                  <RotateCcw className="size-3.5" /> Restore
+                </Button>
+              </Card>
+            ))
+          )}
+        </TabsContent>
       </Tabs>
 
       <ConfirmDialog
@@ -626,6 +696,22 @@ export default function DashboardSettingsPage() {
         pendingLabel="Importing…"
         pending={importing}
         onConfirm={performImport}
+      />
+
+      <ConfirmDialog
+        open={!!restoringVersion}
+        onOpenChange={(o) => !o && setRestoringVersion(null)}
+        destructive={false}
+        title="Replace the current dashboard with this version?"
+        description={
+          restoringVersion
+            ? `This replaces every current panel with the ${restoringVersion.panelCount} panel${restoringVersion.panelCount === 1 ? "" : "s"} from the version saved ${new Date(restoringVersion.createdAt).toLocaleString()}. This can't be undone.`
+            : ""
+        }
+        confirmLabel="Restore"
+        pendingLabel="Restoring…"
+        pending={restoring}
+        onConfirm={restoreVersion}
       />
     </div>
   );

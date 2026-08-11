@@ -19,6 +19,7 @@ import type {
   BlockSpec,
   DashboardOptions,
 } from "@/lib/types";
+import type { DashboardExport } from "@/lib/dashboard-export";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
   AUDIT_READ_RETENTION_DAYS,
@@ -1078,6 +1079,100 @@ export function updatePanelLayout(
     db.exec("ROLLBACK");
     throw err;
   }
+}
+
+// ---------- dashboard versions ----------
+
+// One snapshot per Save, capped per dashboard — same "hard cap on the
+// autoincrement id" backstop as pruneAudit's AUDIT_MAX_ROWS, just without
+// the age-based tiers: a version is small and dashboards don't get saved
+// often enough to need a scheduled prune job, so this piggybacks on the
+// insert like the audit log's own prune-on-write does.
+const DASHBOARD_VERSION_CAP = 100;
+
+export interface DashboardVersionRow {
+  id: number;
+  dashboardId: string;
+  createdAt: string;
+  createdBy: string | null;
+  snapshot: DashboardExport;
+}
+
+function rowToDashboardVersion(r: Record<string, unknown>): DashboardVersionRow {
+  return {
+    id: r.id as number,
+    dashboardId: r.dashboard_id as string,
+    createdAt: r.created_at as string,
+    createdBy: (r.created_by as string) || null,
+    snapshot: JSON.parse(r.snapshot as string) as DashboardExport,
+  };
+}
+
+export function addDashboardVersion(dashboardId: string, createdBy: string | null, snapshot: DashboardExport): void {
+  prepared("INSERT INTO dashboard_versions (dashboard_id, created_by, snapshot) VALUES (?, ?, ?)").run(
+    dashboardId,
+    createdBy,
+    JSON.stringify(snapshot),
+  );
+  const maxId = (
+    prepared("SELECT MAX(id) AS m FROM dashboard_versions WHERE dashboard_id = ?").get(dashboardId) as {
+      m: number | null;
+    }
+  ).m;
+  if (maxId !== null) {
+    prepared("DELETE FROM dashboard_versions WHERE dashboard_id = ? AND id <= ?").run(
+      dashboardId,
+      maxId - DASHBOARD_VERSION_CAP,
+    );
+  }
+}
+
+export function listDashboardVersions(dashboardId: string): DashboardVersionRow[] {
+  const rows = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? ORDER BY id DESC").all(
+    dashboardId,
+  ) as Record<string, unknown>[];
+  return rows.map(rowToDashboardVersion);
+}
+
+export function getDashboardVersion(dashboardId: string, versionId: number): DashboardVersionRow | null {
+  const r = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? AND id = ?").get(
+    dashboardId,
+    versionId,
+  ) as Record<string, unknown> | undefined;
+  return r ? rowToDashboardVersion(r) : null;
+}
+
+// Replaces the dashboard's name/refresh/variables and every panel with the
+// snapshot's — one transaction, so a failure partway through can't leave the
+// dashboard with some panels from the old state and some from the restored
+// one. Panels get fresh ids (the snapshot's own panels never carried one —
+// see DashboardExport's doc comment), same as a JSON import.
+export function restoreDashboardVersion(dashboardId: string, versionId: number): boolean {
+  const version = getDashboardVersion(dashboardId, versionId);
+  if (!version) return false;
+  const { snapshot } = version;
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    db.prepare("UPDATE dashboards SET name=?, refresh_seconds=?, variables=? WHERE id=?").run(
+      snapshot.name,
+      snapshot.refreshSeconds,
+      JSON.stringify(snapshot.variables),
+      dashboardId,
+    );
+    db.prepare("DELETE FROM panels WHERE dashboard_id=?").run(dashboardId);
+    const insertPanel = db.prepare(
+      "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    for (const p of snapshot.panels) {
+      insertPanel.run(randomUUID(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return true;
 }
 
 // ---------- audit ----------

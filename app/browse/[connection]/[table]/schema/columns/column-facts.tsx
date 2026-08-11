@@ -79,7 +79,13 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
           </span>
         )}
         {isUnique && <Fact>unique</Fact>}
-        {typeDetail && <Fact>{typeDetail}</Fact>}
+        {typeDetail && (
+          <Fact>
+            <span className="truncate max-w-56 inline-block align-bottom" title={col.enumValues?.join(", ")}>
+              {typeDetail}
+            </span>
+          </Fact>
+        )}
         {col.default && (
           <Fact>
             default{" "}

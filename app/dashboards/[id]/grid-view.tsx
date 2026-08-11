@@ -1,27 +1,30 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useQueryParams } from "@/hooks/use-query-param";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Pin, Settings2, Plus, Copy, Edit, GripVertical, Download, MoreVertical, Pencil, Search, X } from "lucide-react";
-import type { Dashboard, DashboardVariable, Panel } from "@/lib/types";
+import { Pin, Settings2, Plus, Copy, Edit } from "lucide-react";
+import type { BlockSpec, Dashboard, DashboardVariable, Panel } from "@/lib/types";
 import { PanelCard } from "./panel-card";
 import { AddPanelModal } from "./add-panel-modal";
+import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { referencesVariable, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 
-const UNDO_DELAY_MS = 5000;
-const pendingPanelDeletes = new Map<string, ReturnType<typeof setTimeout>>();
+function tempPanelId() {
+  return `draft-${crypto.randomUUID()}`;
+}
 
 interface GridDashboardViewProps {
   dash: Dashboard;
@@ -33,7 +36,6 @@ interface GridDashboardViewProps {
   onCrossFilter: (field: string, value: string) => void;
   onTimeRangeSelect: (from: string, to: string) => void;
   onTogglePin: () => void;
-  onEditPanel: (panel: Panel) => void;
   onPatch: (fields: { refreshSeconds?: number | null }) => void;
   otherDashboards: Dashboard[];
 }
@@ -48,21 +50,54 @@ export function GridDashboardView({
   onCrossFilter,
   onTimeRangeSelect,
   onTogglePin,
-  onEditPanel,
   onPatch,
   otherDashboards,
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const [editingPanel, setEditingPanel] = useState<Panel | null>(null);
   const [duplicating, setDuplicating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   // `?edit=true` (the library's "New dashboard" and the duplicate flow both
   // land here) opens straight into edit mode instead of an empty read view.
   const [{ edit: editMode }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
-  const setEditMode = (next: boolean) => setEditParam({ edit: next });
+
+  // Draft state: while editing, this array — not `dash.panels` — is the
+  // source of truth for the grid. Nothing here touches the network until
+  // Save; seeded fresh from the server state each time edit mode is entered.
+  const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
+  useEffect(() => {
+    if (editMode && draftPanels === null) setDraftPanels(sortedPanels);
+    if (!editMode && draftPanels !== null) setDraftPanels(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editMode]);
+
+  const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
+  const dirty = editMode && draftPanels !== null && JSON.stringify(draftPanels) !== JSON.stringify(sortedPanels);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+
+  const exitEditMode = (discardIfDirty: boolean) => {
+    if (dirty && !discardIfDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setDraftPanels(null);
+    setEditParam({ edit: null });
+  };
 
   const usesDatetimeToken = useMemo(
-    () => sortedPanels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
-    [sortedPanels],
+    () => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
+    [panels],
   );
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
@@ -87,78 +122,67 @@ export function GridDashboardView({
     [width],
   );
 
-  const saveLayout = (layout: Layout) => {
-    const byId = new Map(dash.panels.map((p) => [p.id, p]));
-    const changed = layout.some((l) => {
-      const p = byId.get(String(l.i));
-      return p && (p.x !== l.x || p.y !== l.y || p.w !== l.w || p.h !== l.h);
-    });
-    if (!changed) return;
-
-    qc.setQueryData<Dashboard>(["dashboard", dash.id], (old) =>
-      old
-        ? {
-          ...old,
-          panels: old.panels.map((p) => {
-            const l = layout.find((x) => String(x.i) === p.id);
-            return l ? { ...p, x: l.x, y: l.y, w: l.w, h: l.h } : p;
-          }),
-        }
-        : old,
-    );
-
-    fetch(`/api/dashboards/${dash.id}/layout`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        panels: layout.map((l) => ({ id: String(l.i), x: l.x, y: l.y, w: l.w, h: l.h })),
-      }),
-    });
+  // Position for a newly added/duplicated draft panel — mirrors the server's
+  // own default (POST /panels with no `pos`: {x:0, y:maxY, w:6, h:8}), so a
+  // draft-created panel lands in the same place a saved one always has.
+  const nextDraftPos = () => {
+    const maxY = (draftPanels ?? []).reduce((m, p) => Math.max(m, p.y + p.h), 0);
+    return { x: 0, y: maxY, w: 6, h: 8 };
   };
 
-  const deletePanelWithUndo = (p: Panel, index: number) => {
-    qc.setQueryData<Dashboard>(["dashboard", dash.id], (old) =>
-      old ? { ...old, panels: old.panels.filter((x) => x.id !== p.id) } : old,
+  const handleLayoutChange = (layout: Layout) => {
+    if (!draftPanels) return;
+    const layoutById = new Map(layout.map((l) => [String(l.i), l]));
+    const changed = draftPanels.some((p) => {
+      const l = layoutById.get(p.id);
+      return l && (p.x !== l.x || p.y !== l.y || p.w !== l.w || p.h !== l.h);
+    });
+    if (!changed) return;
+    setDraftPanels((prev) =>
+      (prev ?? []).map((p) => {
+        const l = layoutById.get(p.id);
+        return l ? { ...p, x: l.x, y: l.y, w: l.w, h: l.h } : p;
+      }),
     );
-    const timeout = setTimeout(async () => {
-      pendingPanelDeletes.delete(p.id);
-      await fetch(`/api/panels/${p.id}`, { method: "DELETE" });
-    }, UNDO_DELAY_MS);
-    pendingPanelDeletes.set(p.id, timeout);
+  };
+
+  const deletePanelDraft = (p: Panel, index: number) => {
+    setDraftPanels((prev) => (prev ?? []).filter((x) => x.id !== p.id));
     toast(`Deleted panel "${p.spec.title}"`, {
-      duration: UNDO_DELAY_MS,
       action: {
         label: "Undo",
         onClick: () => {
-          const pending = pendingPanelDeletes.get(p.id);
-          if (pending) clearTimeout(pending);
-          pendingPanelDeletes.delete(p.id);
-          qc.setQueryData<Dashboard>(["dashboard", dash.id], (old) => {
-            if (!old || old.panels.some((x) => x.id === p.id)) return old;
-            const panels = [...old.panels];
-            panels.splice(index, 0, p);
-            return { ...old, panels };
+          setDraftPanels((prev) => {
+            if (!prev || prev.some((x) => x.id === p.id)) return prev;
+            const next = [...prev];
+            next.splice(index, 0, p);
+            return next;
           });
         },
       },
     });
   };
 
-  const duplicatePanel = async (p: Panel) => {
-    const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spec: { ...p.spec, title: `${p.spec.title} (copy)` } }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      toast(body.error ?? "Couldn't duplicate panel");
-      return;
-    }
-    qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
+  const handleAddPanel = (spec: BlockSpec) => {
+    setDraftPanels((prev) => [...(prev ?? []), { id: tempPanelId(), dashboardId: dash.id, spec, ...nextDraftPos() }]);
+  };
+
+  const handleEditPanelSave = (spec: BlockSpec) => {
+    if (!editingPanel) return;
+    const id = editingPanel.id;
+    setDraftPanels((prev) => (prev ?? []).map((p) => (p.id === id ? { ...p, spec } : p)));
+  };
+
+  const duplicatePanelDraft = (p: Panel) => {
+    setDraftPanels((prev) => [
+      ...(prev ?? []),
+      { id: tempPanelId(), dashboardId: dash.id, spec: { ...p.spec, title: `${p.spec.title} (copy)` }, ...nextDraftPos() },
+    ]);
     toast(`Duplicated "${p.spec.title}"`);
   };
 
+  // Copying to *another* dashboard doesn't touch the one being edited here,
+  // so it's outside the draft — this stays an immediate write, as before.
   const copyPanelTo = async (p: Panel, targetId: string, targetName: string) => {
     const res = await fetch(`/api/dashboards/${targetId}/panels`, {
       method: "POST",
@@ -174,6 +198,75 @@ export function GridDashboardView({
     qc.invalidateQueries({ queryKey: ["dashboard", targetId] });
   };
 
+  // Diffs draftPanels against the last-known server state and fires the
+  // batch of writes needed to catch it up, then snapshots a version. Draft
+  // state is only cleared on full success — a failure leaves the user's
+  // edits intact so nothing is lost.
+  const commitDraft = async () => {
+    if (!draftPanels) return;
+    setSaving(true);
+    try {
+      const byId = new Map(dash.panels.map((p) => [p.id, p]));
+      const draftIds = new Set(draftPanels.map((p) => p.id));
+      const creates = draftPanels.filter((p) => p.id.startsWith("draft-"));
+      const specUpdates = draftPanels.filter((p) => {
+        if (p.id.startsWith("draft-")) return false;
+        const orig = byId.get(p.id);
+        return orig && JSON.stringify(orig.spec) !== JSON.stringify(p.spec);
+      });
+      const layoutChanged = draftPanels.filter((p) => {
+        if (p.id.startsWith("draft-")) return false;
+        const orig = byId.get(p.id);
+        return orig && (orig.x !== p.x || orig.y !== p.y || orig.w !== p.w || orig.h !== p.h);
+      });
+      const deletes = dash.panels.filter((p) => !draftIds.has(p.id));
+
+      for (const p of creates) {
+        const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't create a panel");
+      }
+
+      await Promise.all([
+        ...specUpdates.map(async (p) => {
+          const res = await fetch(`/api/panels/${p.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ spec: p.spec }),
+          });
+          if (!res.ok) throw new Error("Couldn't save an edited panel");
+        }),
+        ...deletes.map(async (p) => {
+          const res = await fetch(`/api/panels/${p.id}`, { method: "DELETE" });
+          if (!res.ok) throw new Error("Couldn't delete a panel");
+        }),
+      ]);
+
+      if (layoutChanged.length > 0) {
+        const res = await fetch(`/api/dashboards/${dash.id}/layout`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ panels: layoutChanged.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h })) }),
+        });
+        if (!res.ok) throw new Error("Couldn't save the layout");
+      }
+
+      await fetch(`/api/dashboards/${dash.id}/versions`, { method: "POST" });
+
+      await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
+      setDraftPanels(null);
+      setEditParam({ edit: null });
+      toast("Dashboard saved");
+    } catch (e) {
+      toast((e as Error).message || "Couldn't save changes");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const renderCard = (p: Panel, i: number) => (
     <ErrorBoundary>
       <PanelCard
@@ -182,9 +275,9 @@ export function GridDashboardView({
         variables={[...variables, datetime]}
         editable={editMode}
         otherDashboards={otherDashboards}
-        onDelete={() => deletePanelWithUndo(p, i)}
-        onEdit={() => onEditPanel(p)}
-        onDuplicate={() => duplicatePanel(p)}
+        onDelete={() => deletePanelDraft(p, i)}
+        onEdit={() => setEditingPanel(p)}
+        onDuplicate={() => duplicatePanelDraft(p)}
         onCopyTo={(targetId, targetName) => copyPanelTo(p, targetId, targetName)}
         onCrossFilter={onCrossFilter}
         onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
@@ -245,9 +338,20 @@ export function GridDashboardView({
               </Button>
             </>
           )}
-          <Button size="sm" variant={editMode ? "default" : "secondary"} onClick={() => setEditMode(!editMode)}>
-            {editMode ? "Done" : <Edit />}
-          </Button>
+          {editMode ? (
+            <>
+              <Button size="sm" variant="secondary" onClick={() => exitEditMode(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" disabled={saving || !dirty} onClick={commitDraft}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={() => setEditParam({ edit: true })}>
+              <Edit className="size-3.5" />
+            </Button>
+          )}
         </ButtonGroup>
       </div>
 
@@ -266,8 +370,8 @@ export function GridDashboardView({
 
       <div ref={containerRef} className={editMode ? undefined : "rgl-view"}>
         {!mounted ? null : stacked ? (
-          <div className="space-y-3">
-            {sortedPanels.map((p, i) => (
+          <div className="space-y-2">
+            {panels.map((p, i) => (
               <div key={p.id} style={{ height: p.h * 40 }}>
                 {renderCard(p, i)}
               </div>
@@ -276,14 +380,14 @@ export function GridDashboardView({
         ) : (
           <GridLayout
             width={width}
-            layout={sortedPanels.map((p) => ({ i: p.id, x: p.x, y: p.y, w: p.w, h: p.h, minW: 3, minH: 4 }))}
-            gridConfig={{ cols: 12, rowHeight: 40, margin: [12, 12], containerPadding: [0, 0] }}
+            layout={panels.map((p) => ({ i: p.id, x: p.x, y: p.y, w: p.w, h: p.h, minW: 3, minH: 4 }))}
+            gridConfig={{ cols: 12, rowHeight: 40, margin: [8, 8], containerPadding: [0, 0] }}
             dragConfig={{ enabled: editMode, handle: ".drag-handle" }}
             resizeConfig={{ enabled: editMode }}
             positionStrategy={positionStrategy}
-            onLayoutChange={saveLayout}
+            onLayoutChange={handleLayoutChange}
           >
-            {sortedPanels.map((p, i) => (
+            {panels.map((p, i) => (
               <div key={p.id}>{renderCard(p, i)}</div>
             ))}
           </GridLayout>
@@ -291,8 +395,28 @@ export function GridDashboardView({
       </div>
 
       {adding && (
-        <AddPanelModal dashboardId={dash.id} variables={[...variables, datetime]} onClose={() => setAdding(false)} />
+        <AddPanelModal variables={[...variables, datetime]} onAdd={handleAddPanel} onClose={() => setAdding(false)} />
       )}
+      {editingPanel && (
+        <EditPanelModal
+          panel={editingPanel}
+          variables={[...variables, datetime]}
+          onClose={() => setEditingPanel(null)}
+          onSave={handleEditPanelSave}
+        />
+      )}
+      <ConfirmDialog
+        open={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title="Discard unsaved changes?"
+        description="Your edits to this dashboard's panels haven't been saved. Leaving now will discard them."
+        confirmLabel="Discard"
+        destructive
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          exitEditMode(true);
+        }}
+      />
       <DashboardSaveDialog
         open={duplicating}
         onOpenChange={setDuplicating}

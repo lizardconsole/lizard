@@ -168,9 +168,6 @@ export interface Panel {
   id: string;
   dashboardId: string;
   spec: BlockSpec;
-  // Real grid coordinates in a 12-column react-grid-layout: x/y is the cell
-  // position, w/h the span (rowHeight 40px). Persisted in bulk after each
-  // drag/resize via updatePanelLayout (lib/metadata/store.ts).
   x: number;
   y: number;
   w: number;

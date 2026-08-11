@@ -5,7 +5,6 @@
 // grid-view.tsx because the solo view needs it too, for the "add your one
 // panel" empty state a fresh solo dashboard starts in.
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import type { BlockSpec, DashboardVariable, QueryResult, SqlDialect } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
@@ -38,15 +37,14 @@ interface BlockPreview {
 }
 
 export function AddPanelModal({
-  dashboardId,
   variables,
+  onAdd,
   onClose,
 }: {
-  dashboardId: string;
   variables: DashboardVariable[];
+  onAdd: (spec: BlockSpec) => Promise<void> | void;
   onClose: () => void;
 }) {
-  const qc = useQueryClient();
   const aiEnabled = useAiEnabled();
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [autoDetectRelations, setAutoDetectRelations] = useState(false);
@@ -175,16 +173,7 @@ export function AddPanelModal({
 
   const save = async () => {
     if (!preview?.spec) return;
-    const res = await fetch(`/api/dashboards/${dashboardId}/panels`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spec: preview.spec }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error ?? "Couldn't add panel");
-    }
-    qc.invalidateQueries({ queryKey: ["dashboard", dashboardId] });
+    await onAdd(preview.spec);
     onClose();
   };
 

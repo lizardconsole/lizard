@@ -162,26 +162,51 @@ export default function DashboardPage() {
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
           onTogglePin={togglePin}
-          onEditPanel={setEditing}
           onPatch={patch}
           otherDashboards={otherDashboards}
         />
       )}
 
+      {/* Solo view has no draft/edit-mode session — edits persist immediately,
+          so this modal (and the add-panel one below) is only ever reached
+          from SoloDashboardView; the grid view owns its own draft-aware
+          instances of both, rendered inside GridDashboardView itself. */}
       {editing && (
         <EditPanelModal
           panel={editing}
           variables={[...varValues, datetime]}
           onClose={() => setEditing(null)}
-          onSaved={() => qc.invalidateQueries({ queryKey: ["dashboard", id] })}
+          onSave={async (spec) => {
+            const res = await fetch(`/api/panels/${editing.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ spec }),
+            });
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(body.error ?? "Couldn't save panel");
+            }
+            qc.invalidateQueries({ queryKey: ["dashboard", id] });
+          }}
         />
       )}
 
       {addingPanel && (
         <AddPanelModal
-          dashboardId={dash.id}
           variables={[...varValues, datetime]}
           onClose={() => setAddingPanel(false)}
+          onAdd={async (spec) => {
+            const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ spec }),
+            });
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(body.error ?? "Couldn't add panel");
+            }
+            qc.invalidateQueries({ queryKey: ["dashboard", id] });
+          }}
         />
       )}
     </>

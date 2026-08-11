@@ -6,7 +6,7 @@
 // kind, dispatched by ./block-renderer.tsx — this component keeps a ResultGrid
 // fallback purely for the case where a chart option cannot be built.
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
@@ -531,7 +531,9 @@ export function ChartRenderer({
   // across the plotted data works immediately — no toolbox button to find
   // first (that's the "click, drag directly on the chart" gesture the
   // dashboard's Apply-gated date-range picker can't offer on its own).
+  const instRef = useRef<EchartsExportHandle | null>(null);
   const handleChartReady = (inst: EchartsExportHandle) => {
+    instRef.current = inst;
     onReady?.(inst);
     if (enableTimeBrush) {
       inst.dispatchAction?.({
@@ -541,6 +543,19 @@ export function ChartRenderer({
       });
     }
   };
+
+  // A brush's drawn area is interaction state ECharts keeps *outside* the
+  // declarative option — BrushModel.optionUpdated explicitly preserves
+  // `areas` across every setOption call (see node_modules/echarts/lib/
+  // component/brush/BrushModel.js), and echarts-for-react calls setOption on
+  // every option-prop change. So without this, a completed brush selection
+  // stays drawn on the chart even after the range it produced has already
+  // been superseded — by the toolbar's own date picker, by another panel's
+  // brush, or by a plain refetch — with no click-driven `removeOnClick` to
+  // clear it since the user isn't dragging on *this* chart again.
+  useEffect(() => {
+    if (enableTimeBrush) instRef.current?.dispatchAction?.({ type: "brush", areas: [] });
+  }, [option, enableTimeBrush]);
 
   return (
     <ReactECharts
