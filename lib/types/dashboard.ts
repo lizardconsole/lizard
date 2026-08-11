@@ -174,6 +174,30 @@ export interface Panel {
   h: number;
 }
 
+/**
+ * A collapsible section header on the grid — Grafana's dashboard row.
+ *
+ * A row is a band, not a container: it occupies one full-width grid slot at
+ * `y`, and the panels "in" it are simply the ones sitting between it and the
+ * next row down. Nothing about a panel records which row it belongs to, so
+ * dragging a panel across a header re-homes it with no bookkeeping.
+ *
+ * That positional membership only holds while the panels are on the grid. A
+ * collapsed row's panels are pulled out of the layout, everything below
+ * compacts up over the space they left, and their stored y stops meaning
+ * anything — so collapsing freezes the membership it computed into
+ * `panelIds`, which is what expanding reads back. See lib/dashboard-rows.ts.
+ */
+export interface DashboardRow {
+  id: string;
+  title: string;
+  /** Grid row the header sits on; it always spans all 12 columns, 1 high. */
+  y: number;
+  collapsed: boolean;
+  /** Panels folded away by this row. Empty unless `collapsed`. */
+  panelIds: string[];
+}
+
 // A dropdown option's displayed label can differ from the value actually
 // substituted into SQL (e.g. label "Pending orders", value "pending").
 export interface VariableOption {
@@ -251,6 +275,18 @@ export interface DashboardOptions {
    */
   showDatetime?: boolean;
   /**
+   * The range the picker opens on, named by its quick-pick label ("Last 24
+   * hours") rather than a stored from/to — a dashboard wants "the last day",
+   * which has to be recomputed on each load, not the specific two days that
+   * was true when someone set it.
+   *
+   * Absent or empty means the last 7 days, which is what every dashboard
+   * opened on before this was settable. Only meaningful alongside `showDatetime` (or
+   * SQL that references ${datetime}); a dashboard with no range picker has
+   * nothing to open.
+   */
+  datetimeDefault?: string;
+  /**
    * How the page arranges its blocks.
    *
    * "grid" (the default, and what every existing dashboard is) lays panels out
@@ -269,6 +305,15 @@ export interface DashboardOptions {
    * than asking anyone to maintain it.
    */
   layout?: "grid" | "solo";
+  /**
+   * Collapsible section headers on the grid, in no particular order — `y` is
+   * what orders them. Absent (the default, and what every existing dashboard
+   * is) means one ungrouped grid, which is why this can't live in a column of
+   * its own without a migration for rows nobody has yet.
+   *
+   * Grid-only: the solo layout has one panel and nothing to group.
+   */
+  rows?: DashboardRow[];
 }
 
 export interface Dashboard {

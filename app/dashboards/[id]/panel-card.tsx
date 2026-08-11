@@ -206,7 +206,12 @@ export function PanelCard({
         width="min(90vw, 72rem)"
         height="min(85vh, 46rem)"
       >
-        <div className="h-full">
+        {/* Same clamp the card body above uses, and for the same reason: a
+            wide table has to scroll inside its own box. Without it the table
+            widens the dialog's scroll area instead, and the close button —
+            absolutely positioned against the popup — slides out of the corner
+            as soon as anything is scrolled sideways. */}
+        <div className="h-full min-w-0 overflow-hidden">
           {data && (
             <BlockRenderer
               spec={spec}

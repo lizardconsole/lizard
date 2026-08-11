@@ -1,6 +1,7 @@
 import { format, subDays } from "date-fns";
 import type { DashboardVariable } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
+import { findPreset, resolvePreset } from "@/lib/date-presets";
 
 // A date range is a single dashboard-wide concept (Grafana's built-in time
 // picker) — unlike text/select, it's not a user-managed variable at all.
@@ -13,23 +14,32 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 // Never actually "unset" — a panel referencing ${datetime.from}/${datetime.to}
 // would otherwise substitute empty strings into its SQL and fail immediately
 // on first load, before anyone has touched the picker. Defaulting to a real
-// range (last 7 days) mirrors Grafana, which always has some time range
-// selected and never lets you clear it to nothing.
+// range mirrors Grafana, which always has some time range selected and never
+// lets you clear it to nothing.
+//
+// `preset` is the dashboard's own opening range (DashboardOptions.datetimeDefault,
+// set in Settings › Variables) named by its quick-pick label. A dashboard that
+// hasn't chosen one — every existing dashboard — falls back to the last 7
+// days, which is what this always used to hardcode. A label that no longer
+// matches a preset falls back the same way rather than opening on nothing.
 //
 // Time is part of the range, but never a field anyone has to fill: the picker
 // shows an hour/minute input beside each date and treats a blank one as the
 // day's edge (00:00 opening, 23:59 closing — see DateRangeField's apply()).
 // So a whole-day range costs two clicks, and an hour-precise one is available
 // without a mode switch. Format is "yyyy-MM-dd HH:mm" throughout, matching
-// the picker's preset buttons in variable-controls.tsx.
-export function defaultDatetimeVariable(): Extract<DashboardVariable, { type: "daterange" }> {
+// the picker's preset buttons.
+export function defaultDatetimeVariable(preset?: string): Extract<DashboardVariable, { type: "daterange" }> {
   const now = new Date();
+  const chosen = findPreset(preset);
+  const range = chosen
+    ? resolvePreset(chosen, now)
+    : { from: format(subDays(now, 7), "yyyy-MM-dd HH:mm"), to: format(now, "yyyy-MM-dd HH:mm") };
   return {
     name: DATETIME_VARIABLE_NAME,
     label: DATETIME_VARIABLE_LABEL,
     type: "daterange",
-    from: format(subDays(now, 7), "yyyy-MM-dd HH:mm"),
-    to: format(now, "yyyy-MM-dd HH:mm"),
+    ...range,
     includeTime: true,
   };
 }

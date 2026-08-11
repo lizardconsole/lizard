@@ -5,10 +5,14 @@
 // editor on the dashboard settings page (app/dashboards/[id]/settings).
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format, subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear } from "date-fns";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import type { DashboardVariable, QueryResult, VariableOption } from "@/lib/types";
 import { ALL_VALUE, selectedValues, withSelection } from "@/lib/dashboard-variables";
+// Quick-pick shortcuts — day-granularity ranges when the variable is
+// date-only, minute/hour-granularity "last N" ranges when it includes time.
+// Each is a single deliberate choice, so unlike manual calendar clicks it
+// commits immediately instead of staging.
+import { DATE_PRESETS, TIME_PRESETS, resolvePreset, type DatePreset } from "@/lib/date-presets";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -111,54 +115,6 @@ export function optionsFromResult(
   return [...byValue].map(([value, label]) => ({ label, value }));
 }
 
-// Quick-pick shortcuts — day-granularity ranges when the variable is
-// date-only, minute/hour-granularity "last N" ranges when it includes time
-// (Grafana's quick-range convention). Each is a single deliberate choice, so
-// unlike manual calendar clicks it commits immediately instead of staging.
-// Most presets are "from X to now" (just a `from` fn); "Last year" is a fixed
-// prior calendar year, so it needs its own `to` as well rather than `now`.
-interface DatePreset {
-  label: string;
-  from: (now: Date) => Date;
-  to?: (now: Date) => Date;
-  /**
-   * Whether this range is finer than a day, and so needs a time to mean
-   * anything. "Last 6 hours" does; "Last 7 days" doesn't, and emitting a time
-   * for it would pin the range to whatever o'clock the button was pressed.
-   */
-  subDay?: boolean;
-}
-
-// Shared month/year tier appended to both DATE_PRESETS and TIME_PRESETS, so
-// "including year" ranges are available regardless of whether the variable
-// includes time-of-day.
-const YEAR_TIER: DatePreset[] = [
-  { label: "Last 90 days", from: (now) => subDays(now, 89) },
-  { label: "Last 6 months", from: (now) => subMonths(now, 6) },
-  { label: "Last 12 months", from: (now) => subMonths(now, 12) },
-  { label: "This year", from: (now) => startOfYear(now) },
-  { label: "Last year", from: (now) => startOfYear(subYears(now, 1)), to: (now) => endOfYear(subYears(now, 1)) },
-];
-
-const DATE_PRESETS: DatePreset[] = [
-  { label: "Today", from: (now) => now },
-  { label: "Last 7 days", from: (now) => subDays(now, 6) },
-  { label: "Last 30 days", from: (now) => subDays(now, 29) },
-  ...YEAR_TIER,
-];
-const TIME_PRESETS: DatePreset[] = [
-  { label: "Last 15 minutes", from: (now) => subMinutes(now, 15), subDay: true },
-  { label: "Last 30 minutes", from: (now) => subMinutes(now, 30), subDay: true },
-  { label: "Last 1 hour", from: (now) => subMinutes(now, 60), subDay: true },
-  { label: "Last 3 hours", from: (now) => subMinutes(now, 180), subDay: true },
-  { label: "Last 6 hours", from: (now) => subMinutes(now, 360), subDay: true },
-  { label: "Last 12 hours", from: (now) => subMinutes(now, 720), subDay: true },
-  { label: "Last 24 hours", from: (now) => subMinutes(now, 1440), subDay: true },
-  { label: "Last 7 days", from: (now) => subDays(now, 6) },
-  { label: "Last 30 days", from: (now) => subDays(now, 29) },
-  ...YEAR_TIER,
-];
-
 function PresetButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -229,19 +185,8 @@ export function DateRangeField({
 
   // A preset names a single deliberate range — unlike manual calendar
   // clicks, it commits immediately and closes rather than waiting for Apply.
-  // Most presets run to "now"; a fixed-range preset (e.g. "Last year") pins
-  // its own `to` instead.
-  // Day-granular presets ("Last 7 days", "This year") emit bare dates — they
-  // mean whole days, and stamping the current clock time onto them would both
-  // clutter the label and quietly exclude part of the first and last day.
-  // Sub-day presets ("Last 6 hours") carry the time, because that's the whole
-  // point of them.
   const applyPreset = (preset: DatePreset) => {
-    const now = new Date();
-    const presetFrom = preset.from(now);
-    const presetTo = preset.to ? preset.to(now) : now;
-    const fmt = preset.subDay ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd";
-    onChange({ from: format(presetFrom, fmt), to: format(presetTo, fmt) });
+    onChange(resolvePreset(preset));
     setOpen(false);
   };
 

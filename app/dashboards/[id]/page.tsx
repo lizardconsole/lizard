@@ -72,7 +72,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (dash && varsInitializedFor.current !== dash.id) {
       setVarValues(applySearchParamsToVariables(dash.variables, searchParams));
-      setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(), searchParams));
+      setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
       varsInitializedFor.current = dash.id;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

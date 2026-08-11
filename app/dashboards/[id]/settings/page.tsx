@@ -30,6 +30,8 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { referencesVariable } from "@/lib/dashboard-variables";
+import { TIME_PRESETS, findPreset } from "@/lib/date-presets";
+import { DataSelect } from "@/components/ui/data-select";
 
 // Excludes "daterange": the dashboard's time range is a built-in feature
 // (see app/dashboards/[id]/page.tsx), not a variable managed on this page.
@@ -617,6 +619,27 @@ export default function DashboardSettingsPage() {
                 onCheckedChange={(showDatetime) => patch({ options: { showDatetime } }).catch(() => {})}
               />
             </div>
+            {/* Only once the picker exists: the opening range is a property of
+                a control this dashboard doesn't have until the switch is on.
+                Stored as a preset, not a from/to — see DashboardOptions
+                .datetimeDefault for why a dashboard wants "the last day"
+                rather than the two specific days that meant on the day it was
+                configured. */}
+            {(dash.options.showDatetime ?? false) && (
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="datetime-default">Opens on</FieldLabel>
+                <DataSelect
+                  items={TIME_PRESETS}
+                  value={findPreset(dash.options.datetimeDefault)}
+                  onChange={(p) => patch({ options: { datetimeDefault: p?.label ?? "" } }).catch(() => {})}
+                  getValue={(p) => p.label}
+                  getLabel={(p) => p.label}
+                  clearable
+                  clearLabel="Last 7 days (default)"
+                  size="sm"
+                />
+              </Field>
+            )}
           </Card>
 
           {variables.length === 0 && (
