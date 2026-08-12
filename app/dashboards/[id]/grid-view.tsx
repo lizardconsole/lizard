@@ -7,8 +7,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Pin, Settings2, Plus, Copy, Edit, Rows3, ChevronDown } from "lucide-react";
+import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown } from "lucide-react";
 import type { BlockSpec, Dashboard, DashboardRow, DashboardVariable, Panel } from "@/lib/types";
+import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import {
   appendRow,
   collapseRow,
@@ -52,7 +53,6 @@ interface GridDashboardViewProps {
   updateDatetime: (patch: Partial<DashboardVariable>) => void;
   onCrossFilter: (field: string, value: string) => void;
   onTimeRangeSelect: (from: string, to: string) => void;
-  onTogglePin: () => void;
   onPatch: (fields: { refreshSeconds?: number | null }) => void;
   otherDashboards: Dashboard[];
 }
@@ -66,7 +66,6 @@ export function GridDashboardView({
   updateDatetime,
   onCrossFilter,
   onTimeRangeSelect,
-  onTogglePin,
   onPatch,
   otherDashboards,
 }: GridDashboardViewProps) {
@@ -473,18 +472,7 @@ export function GridDashboardView({
             dashboard — it belongs beside the name, the way a star does, and
             grouping it with Settings and Duplicate only made those two look
             like they were the same kind of thing too. */}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={dash.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-          title={dash.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-          onClick={onTogglePin}
-        >
-          <Pin
-            className={dash.pinned ? "size-3.5 fill-current" : "size-3.5"}
-            style={dash.pinned ? { color: "var(--primary)" } : { color: "var(--muted-foreground)" }}
-          />
-        </Button>
+        <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
         {/* One cluster per kind of thing, rather than one long strip: what
             data is shown, what to add to the dashboard, what to do with the
@@ -652,6 +640,7 @@ export function GridDashboardView({
         defaultShared={dash.shared}
         defaultTeamIds={dash.teamIds}
         defaultLayout={dash.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid")}
+        layoutEditable={false}
         submitLabel="Duplicate"
         onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
           const res = await fetch(`/api/dashboards/${dash.id}/duplicate`, {

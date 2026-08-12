@@ -11,6 +11,8 @@ import { DataSelect } from "@/components/ui/data-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TeamsCombobox } from "@/app/settings/teams-combobox";
 import type { TeamOption } from "@/app/settings/teams-combobox";
+import { request } from "@/lib/api-client";
+import { useAsyncSubmit } from "@/hooks/use-async-submit";
 
 type Role = "admin" | "editor" | "viewer";
 
@@ -28,16 +30,6 @@ interface UserRow {
   disabled: boolean;
   createdAt: string;
   teams: TeamOption[];
-}
-
-async function apiJson(url: string, init?: RequestInit) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? "Request failed");
-  return body;
 }
 
 // ---------- sub-components ----------
@@ -60,19 +52,16 @@ function EditUserForm({ user, allTeams, onDone }: { user: UserRow; allTeams: Tea
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>(user.role);
   const [selectedTeams, setSelectedTeams] = useState<TeamOption[]>(user.teams);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAsyncSubmit();
 
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
+  const submit = () =>
+    run(async () => {
       const fields: { name?: string | null; password?: string; role?: Role } = {};
       if (name !== (user.name ?? "")) fields.name = name || null;
       if (password) fields.password = password;
       if (role !== user.role) fields.role = role;
       if (Object.keys(fields).length > 0) {
-        await apiJson(`/api/users/${user.id}`, { method: "PATCH", body: JSON.stringify(fields) });
+        await request.patch(`/api/users/${user.id}`, fields);
       }
 
       const originalIds = new Set(user.teams.map((t) => t.id));
@@ -80,23 +69,14 @@ function EditUserForm({ user, allTeams, onDone }: { user: UserRow; allTeams: Tea
       const added = selectedTeams.filter((t) => !originalIds.has(t.id));
       const removed = user.teams.filter((t) => !selectedIds.has(t.id));
       await Promise.all([
-        ...added.map((t) =>
-          apiJson(`/api/teams/${t.id}/members`, { method: "POST", body: JSON.stringify({ userId: user.id }) }),
-        ),
-        ...removed.map((t) =>
-          apiJson(`/api/teams/${t.id}/members?userId=${encodeURIComponent(user.id)}`, { method: "DELETE" }),
-        ),
+        ...added.map((t) => request.post(`/api/teams/${t.id}/members`, { userId: user.id })),
+        ...removed.map((t) => request.del(`/api/teams/${t.id}/members?userId=${encodeURIComponent(user.id)}`)),
       ]);
 
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["teams"] });
       onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <div className="mt-2 space-y-2">
@@ -155,15 +135,12 @@ function UserCard({
 
   const patch = useMutation({
     mutationFn: (fields: Partial<{ role: Role; disabled: boolean; password: string }>) =>
-      apiJson(`/api/users/${user.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(fields),
-      }),
+      request.patch(`/api/users/${user.id}`, fields),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
   const del = useMutation({
-    mutationFn: () => apiJson(`/api/users/${user.id}`, { method: "DELETE" }),
+    mutationFn: () => request.del(`/api/users/${user.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -283,8 +260,7 @@ function CreateUserForm({ teams, onCreated }: { teams: TeamOption[]; onCreated: 
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("viewer");
   const [selectedTeams, setSelectedTeams] = useState<TeamOption[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, setError, run } = useAsyncSubmit();
 
   const reset = () => {
     setEmail("");
@@ -296,28 +272,18 @@ function CreateUserForm({ teams, onCreated }: { teams: TeamOption[]; onCreated: 
     setOpen(false);
   };
 
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiJson("/api/users", {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          name: name || undefined,
-          password,
-          role,
-          teamIds: selectedTeams.map((t) => t.id),
-        }),
+  const submit = () =>
+    run(async () => {
+      await request.post("/api/users", {
+        email,
+        name: name || undefined,
+        password,
+        role,
+        teamIds: selectedTeams.map((t) => t.id),
       });
       reset();
       onCreated();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   if (!open) {
     return <Button onClick={() => setOpen(true)}>+ New user</Button>;
@@ -380,7 +346,7 @@ export function UsersTab() {
 
   const { data: users, isLoading: usersLoading } = useQuery<UserRow[]>({
     queryKey: ["users"],
-    queryFn: () => apiJson("/api/users"),
+    queryFn: () => request("/api/users"),
     enabled: isAdmin,
   });
 
@@ -388,7 +354,7 @@ export function UsersTab() {
   // a brand-new user to a team isn't limited to teams they personally belong to.
   const { data: teams } = useQuery<TeamOption[]>({
     queryKey: ["teams"],
-    queryFn: () => apiJson("/api/teams"),
+    queryFn: () => request("/api/teams"),
     enabled: isAdmin,
   });
 

@@ -44,6 +44,12 @@ export interface DashboardSaveDialogProps {
   defaultTeamIds?: string[];
   // Omit to hide the layout picker entirely.
   defaultLayout?: Layout;
+  // The panels being copied in already decide solo vs grid (a duplicate, or
+  // a new dashboard built from a version snapshot) — offering a picker there
+  // just lets someone choose a layout that doesn't match what they're about
+  // to get. Only the library's blank "New dashboard" — no panels yet, so
+  // nothing to derive a layout from — should let this be a real choice.
+  layoutEditable?: boolean;
   submitLabel: string;
   onSubmit: (values: DashboardSaveDialogValues) => Promise<void>;
 }
@@ -58,6 +64,7 @@ export function DashboardSaveDialog({
   defaultShared = true,
   defaultTeamIds = [],
   defaultLayout,
+  layoutEditable = true,
   submitLabel,
   onSubmit,
 }: DashboardSaveDialogProps) {
@@ -136,16 +143,16 @@ export function DashboardSaveDialog({
             <label className="label">Tags</label>
             <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} />
           </div>
-          {layout !== undefined && (
+          {layout !== undefined && layoutEditable && (
             <div>
               <label className="label">Layout</label>
               <Tabs value={layout} onValueChange={(v) => setLayout(v as Layout)}>
-                <TabsList className="w-full">
-                  <TabsTrigger value="solo" className="flex-1">
-                    <Rows3 className="size-3.5" /> Solo panel
+                <TabsList size="sm">
+                  <TabsTrigger value="solo">
+                    <Rows3 className="size-3" /> Solo panel
                   </TabsTrigger>
-                  <TabsTrigger value="grid" className="flex-1">
-                    <LayoutGrid className="size-3.5" /> Grid
+                  <TabsTrigger value="grid">
+                    <LayoutGrid className="size-3" /> Grid
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
@@ -153,6 +160,15 @@ export function DashboardSaveDialog({
                 {layout === "solo"
                   ? "One panel fills the whole page — best for a single saved result or a kanban board."
                   : "Panels are arranged on a resizable grid. Adding a second panel switches to this automatically."}
+              </p>
+            </div>
+          )}
+          {layout !== undefined && !layoutEditable && (
+            <div>
+              <label className="label">Layout</label>
+              <p className="flex items-center gap-1.5 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+                {layout === "solo" ? <Rows3 className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
+                {layout === "solo" ? "Solo panel" : "Grid"} — matches what&apos;s being copied in.
               </p>
             </div>
           )}

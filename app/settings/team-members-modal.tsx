@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { UserCombobox, type UserOption } from "@/app/settings/user-combobox";
+import { request } from "@/lib/api-client";
 
 type TeamMemberRole = "member" | "manager";
 
@@ -39,13 +40,6 @@ export interface TeamMember {
   email: string;
   name: string | null;
   teamRole: TeamMemberRole;
-}
-
-async function apiJson(url: string, init?: RequestInit) {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? "Request failed");
-  return body;
 }
 
 export function TeamMembersModal({
@@ -94,28 +88,19 @@ export function TeamMembersModal({
     const demotions = roleChanges.filter((m) => m.teamRole === "member");
 
     for (const m of additions) {
-      await apiJson(`/api/teams/${teamId}/members`, { method: "POST", body: JSON.stringify({ userId: m.id }) });
+      await request.post(`/api/teams/${teamId}/members`, { userId: m.id });
       if (m.teamRole === "manager") {
-        await apiJson(`/api/teams/${teamId}/members`, {
-          method: "PATCH",
-          body: JSON.stringify({ userId: m.id, role: "manager" }),
-        });
+        await request.patch(`/api/teams/${teamId}/members`, { userId: m.id, role: "manager" });
       }
     }
     for (const m of promotions) {
-      await apiJson(`/api/teams/${teamId}/members`, {
-        method: "PATCH",
-        body: JSON.stringify({ userId: m.id, role: "manager" }),
-      });
+      await request.patch(`/api/teams/${teamId}/members`, { userId: m.id, role: "manager" });
     }
     for (const m of demotions) {
-      await apiJson(`/api/teams/${teamId}/members`, {
-        method: "PATCH",
-        body: JSON.stringify({ userId: m.id, role: "member" }),
-      });
+      await request.patch(`/api/teams/${teamId}/members`, { userId: m.id, role: "member" });
     }
     for (const m of removals) {
-      await apiJson(`/api/teams/${teamId}/members?userId=${encodeURIComponent(m.id)}`, { method: "DELETE" });
+      await request.del(`/api/teams/${teamId}/members?userId=${encodeURIComponent(m.id)}`);
     }
 
     qc.invalidateQueries({ queryKey: invalidateQueryKey });

@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Lock, Pin, Plus, Search, Upload, Users, X } from "lucide-react";
+import { ChevronDown, Lock, Plus, Search, Upload, Users, X } from "lucide-react";
+import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -13,7 +14,12 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { useDebounced } from "@/hooks/use-debounced";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import type { Dashboard } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -41,22 +47,6 @@ export default function DashboardsPage() {
   const [creating, setCreating] = useState(false);
   const [importingDash, setImportingDash] = useState(false);
 
-  const togglePin = async (d: Dashboard) => {
-    // Optimistic — the sidebar reads the same cache, so the pin appears there
-    // instantly; the server call just persists it. setQueriesData (plural)
-    // matches by key *prefix*: the list is now keyed by search term and page
-    // size too, so an exact-key write would silently miss every real entry.
-    qc.setQueriesData<Dashboard[]>({ queryKey: useDashboards.key }, (old) =>
-      old?.map((x) => (x.id === d.id ? { ...x, pinned: !d.pinned } : x)),
-    );
-    await fetch(`/api/dashboards/${d.id}/pin`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pinned: !d.pinned }),
-    });
-    useDashboards.invalidate(qc);
-  };
-
   const deleteDashboard = useMutation({
     mutationFn: async (id: string) => {
       const res = await fetch(`/api/dashboards/${id}`, { method: "DELETE" });
@@ -82,7 +72,9 @@ export default function DashboardsPage() {
             New dashboard
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}>
+            <DropdownMenuTrigger
+              render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
+            >
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -106,7 +98,14 @@ export default function DashboardsPage() {
           <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
-          <ChipSelect multiple items={allTags ?? []} getKey={(t) => t} value={tagFilter} onChange={setTagFilter} className="flex-1" />
+          <ChipSelect
+            multiple
+            items={allTags ?? []}
+            getKey={(t) => t}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear
@@ -178,15 +177,7 @@ export default function DashboardsPage() {
                 )}
               </div>
               <div className="relative z-10 flex items-center gap-1 shrink-0">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label={d.pinned ? `Unpin "${d.name}" from sidebar` : `Pin "${d.name}" to sidebar`}
-                  title={d.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-                  onClick={() => togglePin(d)}
-                >
-                  <Pin className={d.pinned ? "size-3.5 fill-current" : "size-3.5"} />
-                </Button>
+                <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
                 <Button
                   variant="destructive"
                   size="sm"

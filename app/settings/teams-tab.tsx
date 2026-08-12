@@ -13,6 +13,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { UsersCombobox, type UserOption } from "@/app/settings/user-combobox";
 import { AccessGrantsEditor, type Grant } from "@/app/settings/access-grants-editor";
 import { TeamMembersModal, type TeamMember } from "@/app/settings/team-members-modal";
+import { request } from "@/lib/api-client";
+import { useAsyncSubmit } from "@/hooks/use-async-submit";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
 
@@ -25,43 +27,28 @@ interface TeamRow {
   grants: Grant[];
 }
 
-async function apiJson(url: string, init?: RequestInit) {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? "Request failed");
-  return body;
-}
-
 function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(team.name);
   const [tags, setTags] = useState(team.tags);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAsyncSubmit();
 
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["teams", "tags"],
-    queryFn: () => apiJson("/api/teams/tags"),
+    queryFn: () => request("/api/teams/tags"),
   });
 
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
+  const submit = () =>
+    run(async () => {
       const fields: { name?: string; tags?: string[] } = {};
       if (name.trim() && name !== team.name) fields.name = name.trim();
       if (JSON.stringify(tags) !== JSON.stringify(team.tags)) fields.tags = tags;
       if (Object.keys(fields).length > 0) {
-        await apiJson(`/api/teams/${team.id}`, { method: "PATCH", body: JSON.stringify(fields) });
+        await request.patch(`/api/teams/${team.id}`, fields);
         qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY });
       }
       onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <div className="mt-2 space-y-2">
@@ -95,7 +82,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const del = useMutation({
-    mutationFn: () => apiJson(`/api/teams/${team.id}`, { method: "DELETE" }),
+    mutationFn: () => request.del(`/api/teams/${team.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY }),
   });
 
@@ -193,12 +180,11 @@ function CreateTeamForm({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [managers, setManagers] = useState<UserOption[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, setError, run } = useAsyncSubmit();
 
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["teams", "tags"],
-    queryFn: () => apiJson("/api/teams/tags"),
+    queryFn: () => request("/api/teams/tags"),
     enabled: open,
   });
 
@@ -210,22 +196,12 @@ function CreateTeamForm({ onCreated }: { onCreated: () => void }) {
     setOpen(false);
   };
 
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiJson("/api/teams", {
-        method: "POST",
-        body: JSON.stringify({ name, tags, managerIds: managers.map((m) => m.id) }),
-      });
+  const submit = () =>
+    run(async () => {
+      await request.post("/api/teams", { name, tags, managerIds: managers.map((m) => m.id) });
       reset();
       onCreated();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   if (!open) {
     return <Button onClick={() => setOpen(true)}>+ New team</Button>;
@@ -274,7 +250,7 @@ export function TeamsTab() {
   // comes back.
   const { data: teams, isLoading } = useQuery<TeamRow[]>({
     queryKey: TEAMS_QUERY_KEY,
-    queryFn: () => apiJson("/api/teams"),
+    queryFn: () => request("/api/teams"),
   });
 
   return (

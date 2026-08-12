@@ -21,15 +21,17 @@ import { ShadowDom } from "@/components/ui/shadow-dom";
 import { useSchemaParam, tableHref, recordHref } from "@/components/browse/use-schema-param";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { useConfirm } from "@/hooks/alert";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
 import { Check, CalendarDays, Link2, Copy, Maximize2, MoreHorizontal, Pencil } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { request } from "@/lib/api-client";
 
 function RelatedCard({
   title,
@@ -752,6 +754,7 @@ function RecordView() {
   const { meta, catalog, schemaMeta } = useTableMeta(params.connection, schema, params.table);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const confirm = useConfirm({ title: "Delete this record?", description: "This can't be undone." });
 
   const pk = useMemo(() => {
     try {
@@ -928,6 +931,19 @@ function RecordView() {
   const recordKey = effectiveKey(meta.table);
   const pkValue = recordKey.length === 1 ? pk[recordKey[0]] : null;
 
+  async function handleDelete() {
+    if (!(await confirm("Delete this record?"))) return;
+    await request.del(
+      dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta!.schema }),
+      { pk },
+    );
+
+    qc.invalidateQueries({
+      queryKey: ["rows", params.connection, schema, params.table],
+    });
+    router.push(tableHref({ connection: params.connection, schema: meta!.schema, table: params.table }));
+  }
+
   return (
     <div className="container">
       <Breadcrumbs
@@ -954,26 +970,7 @@ function RecordView() {
             <Button variant="secondary" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" /> Edit
             </Button>
-            <Button
-              variant="destructive"
-              onClick={async () => {
-                if (!confirm("Delete this record?")) return;
-                const res = await fetch(
-                  dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta.schema }),
-                  {
-                    method: "DELETE",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ pk }),
-                  },
-                );
-                if (res.ok) {
-                  qc.invalidateQueries({
-                    queryKey: ["rows", params.connection, schema, params.table],
-                  });
-                  router.push(tableHref({ connection: params.connection, schema: meta.schema, table: params.table }));
-                }
-              }}
-            >
+            <Button variant="destructive" onClick={handleDelete}>
               Delete
             </Button>
           </>

@@ -44,7 +44,7 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Loader2, RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { useInterval } from "@/hooks/use-interval";
-import { Card } from "@/components/ui/card";
+import { useConfirm } from "@/hooks/alert";
 
 interface ListResponse {
   rows: Record<string, unknown>[];
@@ -100,6 +100,7 @@ export default function TablePage() {
     setClearSelectionSignal((n) => n + 1);
   };
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const confirmBulkDelete = useConfirm({ title: "Delete selected rows?", description: "This can't be undone." });
   const [importing, setImporting] = useState(false);
   // Portal target so DataGrid's "Columns" button can render in the toolbar
   // row (next to Refresh) instead of its own row above the grid — a callback
@@ -330,12 +331,7 @@ export default function TablePage() {
   // unique constraint) to target rows.
   const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
-    if (
-      !window.confirm(
-        `Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}? This cannot be undone.`,
-      )
-    )
-      return;
+    if (!(await confirmBulkDelete(`Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}?`))) return;
     setBulkDeleting(true);
     try {
       for (const row of selectedRows) {

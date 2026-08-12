@@ -6,6 +6,7 @@ import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "@/components/sidebar";
 import { useAuth } from "@/components/auth-context";
 import { CommandPaletteProvider, CommandPaletteTrigger } from "@/components/command-palette";
+import { AlertProvider } from "@/hooks/alert";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -36,20 +37,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <CommandPaletteProvider>
-      <SidebarProvider className="h-svh overflow-hidden" style={{ "--sidebar-width": "17rem" } as React.CSSProperties}>
-        <Sidebar />
-        <SidebarInset
-          className="relative h-screen overflow-auto scrollbar-thin p-4"
-          style={{ scrollbarGutter: "stable" }}
+    <AlertProvider>
+      <CommandPaletteProvider>
+        <SidebarProvider
+          className="h-svh overflow-hidden"
+          style={{ "--sidebar-width": "17rem" } as React.CSSProperties}
         >
-          {/* Global search affordance, pinned to the top-right of the content
-              column. Absolute so it lands in the breadcrumb row each page
-              renders (and scrolls away with it); ⌘K opens it from anywhere. */}
-          <CommandPaletteTrigger className="absolute right-4 top-2 z-20" />
-          {children}
-        </SidebarInset>
-      </SidebarProvider>
-    </CommandPaletteProvider>
+          <Sidebar />
+          <SidebarInset
+            className="relative h-screen overflow-auto scrollbar-thin p-4"
+            style={{ scrollbarGutter: "stable" }}
+          >
+            <CommandPaletteTrigger className="absolute right-4 top-2 z-20" />
+            {children}
+          </SidebarInset>
+        </SidebarProvider>
+      </CommandPaletteProvider>
+    </AlertProvider>
   );
 }

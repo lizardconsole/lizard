@@ -109,18 +109,6 @@ export default function DashboardPage() {
     useDashboards.invalidate(qc);
   };
 
-  const togglePin = async () => {
-    if (!dash) return;
-    const next = !dash.pinned;
-    qc.setQueryData<Dashboard>(["dashboard", id], (old) => (old ? { ...old, pinned: next } : old));
-    await fetch(`/api/dashboards/${id}/pin`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pinned: next }),
-    });
-    useDashboards.invalidate(qc);
-  };
-
   if (error) return <div style={{ color: "var(--destructive)" }}>{(error as Error).message}</div>;
   if (!dash)
     return (
@@ -146,7 +134,6 @@ export default function DashboardPage() {
           updateDatetime={updateDatetime}
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
-          onTogglePin={togglePin}
           onEditPanel={() => setEditing(sortedPanels[0])}
           onAddPanel={() => setAddingPanel(true)}
           onPatch={patch}
@@ -161,7 +148,6 @@ export default function DashboardPage() {
           updateDatetime={updateDatetime}
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
-          onTogglePin={togglePin}
           onPatch={patch}
           otherDashboards={otherDashboards}
         />

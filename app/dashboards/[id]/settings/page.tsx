@@ -48,6 +48,8 @@ import { TagsInput } from "@/components/ui/tags-input";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
 import type { TeamOption } from "@/app/settings/teams-combobox";
 import { DashboardShareControl } from "@/app/dashboards/dashboard-share-control";
+import { createDashboardFromExport } from "@/app/dashboards/create-dashboard-from-export";
+import { DashboardSaveDialog } from "@/app/dashboards/dashboard-save-dialog";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
@@ -154,6 +156,7 @@ interface DashboardVersionSummary {
   createdAt: string;
   createdByName: string | null;
   panelCount: number;
+  snapshot: DashboardExport;
 }
 
 export default function DashboardSettingsPage() {
@@ -245,6 +248,11 @@ export default function DashboardSettingsPage() {
       setRestoringVersion(null);
     }
   };
+
+  // Same name/tags/shared/layout picker as "Duplicate dashboard" — unlike
+  // Restore this never touches the dashboard being viewed, it's a fresh
+  // copy, so there's nothing to confirm, just to name.
+  const [creatingFromVersion, setCreatingFromVersion] = useState<DashboardVersionSummary | null>(null);
 
   // Re-seeds when the saved dashboard changes — including right after a save,
   // which is what makes the dirty check settle again.
@@ -731,19 +739,25 @@ export default function DashboardSettingsPage() {
             </Card>
           ) : (
             versions.map((v) => (
-              <Card key={v.id} className="p-3 flex items-center gap-3">
-                <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
-                <div className="min-w-0">
-                  <div className="text-[13px] font-medium">{new Date(v.createdAt).toLocaleString()}</div>
-                  <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                    {v.panelCount} panel{v.panelCount === 1 ? "" : "s"}
-                    {v.createdByName ? ` · saved by ${v.createdByName}` : ""}
-                  </p>
+              <Card key={v.id} className="p-3">
+                <div className="flex items-center gap-3">
+                  <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-medium">{new Date(v.createdAt).toLocaleString()}</div>
+                    <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                      {v.panelCount} panel{v.panelCount === 1 ? "" : "s"}
+                      {v.createdByName ? ` · saved by ${v.createdByName}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button variant="secondary" size="sm" onClick={() => setCreatingFromVersion(v)}>
+                      <Plus className="size-3.5" /> New dashboard
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setRestoringVersion(v)}>
+                      <RotateCcw className="size-3.5" /> Restore
+                    </Button>
+                  </div>
                 </div>
-                <span className="flex-1" />
-                <Button variant="secondary" size="sm" onClick={() => setRestoringVersion(v)}>
-                  <RotateCcw className="size-3.5" /> Restore
-                </Button>
               </Card>
             ))
           )}
@@ -777,6 +791,36 @@ export default function DashboardSettingsPage() {
         pendingLabel="Restoring…"
         pending={restoring}
         onConfirm={restoreVersion}
+      />
+
+      <DashboardSaveDialog
+        open={!!creatingFromVersion}
+        onOpenChange={(o) => !o && setCreatingFromVersion(null)}
+        title="New dashboard from this version"
+        description="Copies every panel and variable from this version. The copy belongs to you."
+        defaultName={
+          creatingFromVersion
+            ? `${creatingFromVersion.snapshot.name} (${new Date(creatingFromVersion.createdAt).toLocaleString()})`
+            : ""
+        }
+        defaultTags={dash.tags}
+        defaultShared={dash.shared}
+        defaultTeamIds={dash.teamIds}
+        defaultLayout={creatingFromVersion?.panelCount === 1 ? "solo" : "grid"}
+        layoutEditable={false}
+        submitLabel="Create"
+        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
+          if (!creatingFromVersion) return;
+          const newId = await createDashboardFromExport(creatingFromVersion.snapshot, {
+            name,
+            tags,
+            shared,
+            teamIds,
+            layout,
+          });
+          useDashboards.invalidate(qc);
+          router.push(`/dashboards/${newId}`);
+        }}
       />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

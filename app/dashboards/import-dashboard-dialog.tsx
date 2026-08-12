@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { parseDashboardExport } from "@/lib/dashboard-export";
+import { createDashboardFromExport } from "./create-dashboard-from-export";
 
 export function ImportDashboardDialog({
   open,
@@ -33,40 +34,10 @@ export function ImportDashboardDialog({
 
   const doImport = async () => {
     const parsed = parseDashboardExport(json);
-    const res = await fetch("/api/dashboards", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: parsed.name,
-        refreshSeconds: parsed.refreshSeconds,
-        layout: parsed.panels.length === 1 ? "solo" : "grid",
-      }),
-    });
-    const dash = await res.json();
-    if (!res.ok) throw new Error(dash.error ?? "Couldn't create dashboard");
-
-    if (parsed.variables.length > 0) {
-      await fetch(`/api/dashboards/${dash.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variables: parsed.variables }),
-      });
-    }
-    const results = await Promise.allSettled(
-      parsed.panels.map((p) =>
-        fetch(`/api/dashboards/${dash.id}/panels`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
-        }),
-      ),
-    );
-    const failed = results.filter((r) => r.status === "rejected" || (r.status === "fulfilled" && !r.value.ok)).length;
-    if (failed > 0) throw new Error(`Dashboard created, but ${failed} panel(s) failed to import`);
-
+    const dashboardId = await createDashboardFromExport(parsed);
     setJson("");
     onOpenChange(false);
-    onImported(dash.id);
+    onImported(dashboardId);
   };
 
   return (

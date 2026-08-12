@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
+import { request } from "@/lib/api-client";
 
 export type Access = "read" | "write";
 
@@ -38,13 +39,6 @@ const ACCESS_OPTIONS: { value: Access; label: string }[] = [
   { value: "read", label: "read" },
   { value: "write", label: "read + write" },
 ];
-
-async function apiJson(url: string, init?: RequestInit) {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? "Request failed");
-  return body;
-}
 
 export function AccessGrantsEditor({
   open,
@@ -87,12 +81,8 @@ export function AccessGrantsEditor({
     const upserts = draft.filter((g) => byId.get(g.connectionId)?.access !== g.access);
     const removals = grants.filter((g) => !draftIds.has(g.connectionId));
     await Promise.all([
-      ...upserts.map((g) =>
-        apiJson(basePath, { method: "POST", body: JSON.stringify({ connectionId: g.connectionId, access: g.access }) }),
-      ),
-      ...removals.map((g) =>
-        apiJson(basePath, { method: "POST", body: JSON.stringify({ connectionId: g.connectionId, access: null }) }),
-      ),
+      ...upserts.map((g) => request.post(basePath, { connectionId: g.connectionId, access: g.access })),
+      ...removals.map((g) => request.post(basePath, { connectionId: g.connectionId, access: null })),
     ]);
     qc.invalidateQueries({ queryKey: invalidateQueryKey });
     onOpenChange(false);

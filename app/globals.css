@@ -53,7 +53,7 @@
 
 :root {
   color-scheme: light;
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   /* slate canvas behind white cards/sidebar, so surfaces visibly pop */
   --background: #f1f5f9;
   --foreground: #0f172a;
@@ -156,7 +156,7 @@
 .panel {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 /* react-grid-layout's default placeholder is an opaque red block — theme it
@@ -164,7 +164,7 @@
 .react-grid-placeholder {
   background: var(--primary) !important;
   opacity: 0.12 !important;
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 /* rgl renders resize handles even when resizing is disabled — hide them
