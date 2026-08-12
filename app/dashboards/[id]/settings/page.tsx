@@ -35,15 +35,6 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-} from "@/components/ui/alert-dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
 import type { TeamOption } from "@/app/settings/teams-combobox";
@@ -190,8 +181,8 @@ export default function DashboardSettingsPage() {
   const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const confirmReplace = useConfirm({ confirmLabel: "Replace" });
+  const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
+  const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
   // The editable copy of this dashboard's export. Seeded from the server and
   // re-seeded when the server's version changes — but never over your edits.
   const [json, setJson] = useState("");
@@ -229,7 +220,7 @@ export default function DashboardSettingsPage() {
     enabled: tab === "history",
   });
   const [restoring, setRestoring] = useState(false);
-  const confirmRestore = useConfirm({ confirmLabel: "Restore" });
+  const confirmRestore = useConfirm({ confirmLabel: "Restore", destructive: false });
   const restoreVersion = async (version: DashboardVersionSummary) => {
     const ok = await confirmRestore("Replace the current dashboard with this version?", {
       description: `This replaces every current panel with the ${version.panelCount} panel${version.panelCount === 1 ? "" : "s"} from the version saved ${new Date(version.createdAt).toLocaleString()}. This can't be undone.`,
@@ -582,7 +573,18 @@ export default function DashboardSettingsPage() {
             <p className="text-[12px] mt-1 mb-3" style={{ color: "var(--muted-foreground)" }}>
               Deletes this dashboard and all {dash.panels.length} of its panels. This can&apos;t be undone.
             </p>
-            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                if (
+                  !(await confirmDelete(`Delete "${dash.name}"?`, {
+                    description: `This deletes the dashboard and all ${dash.panels.length} of its panels. This can't be undone.`,
+                  }))
+                )
+                  return;
+                await deleteThisDashboard();
+              }}
+            >
               <Trash2 className="size-3.5" /> Delete dashboard
             </Button>
           </Card>
@@ -802,23 +804,6 @@ export default function DashboardSettingsPage() {
           router.push(`/dashboards/${newId}`);
         }}
       />
-
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete &quot;{dash.name}&quot;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes the dashboard and all {dash.panels.length} of its panels. This can&apos;t be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button variant="destructive" onClick={deleteThisDashboard}>
-              Delete dashboard
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
