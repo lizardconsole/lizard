@@ -33,7 +33,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/hooks/alert";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -77,7 +77,11 @@ export function GridDashboardView({
   const [editingPanel, setEditingPanel] = useState<Panel | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const confirmDiscard = useConfirm({
+    description: "Your edits to this dashboard's panels haven't been saved. Leaving now will discard them.",
+    confirmLabel: "Discard",
+    destructive: true,
+  });
   // `?edit=true` (the library's "New dashboard" and the duplicate flow both
   // land here) opens straight into edit mode instead of an empty read view.
   const [{ edit: editMode }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
@@ -143,11 +147,8 @@ export function GridDashboardView({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
-  const exitEditMode = (discardIfDirty: boolean) => {
-    if (dirty && !discardIfDirty) {
-      setConfirmDiscard(true);
-      return;
-    }
+  const exitEditMode = async (discardIfDirty: boolean) => {
+    if (dirty && !discardIfDirty && !(await confirmDiscard("Discard unsaved changes?"))) return;
     setDraftPanels(null);
     setEditParam({ edit: null });
   };
@@ -618,18 +619,6 @@ export function GridDashboardView({
           onSave={handleEditPanelSave}
         />
       )}
-      <ConfirmDialog
-        open={confirmDiscard}
-        onOpenChange={setConfirmDiscard}
-        title="Discard unsaved changes?"
-        description="Your edits to this dashboard's panels haven't been saved. Leaving now will discard them."
-        confirmLabel="Discard"
-        destructive
-        onConfirm={() => {
-          setConfirmDiscard(false);
-          exitEditMode(true);
-        }}
-      />
       <DashboardSaveDialog
         open={duplicating}
         onOpenChange={setDuplicating}

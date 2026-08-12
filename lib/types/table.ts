@@ -153,3 +153,14 @@ export interface FkLabelSet {
 }
 
 export type FkLabels = Record<string, FkLabelSet>;
+
+// listRows' (app/api/data/crud.ts) response shape — both the SQL and Mongo
+// paths return this. Was independently re-declared three times on the
+// frontend (twice in the same file, in reference-picker-modal.tsx), with
+// nothing tying any of them back to what the route actually sends.
+export interface RowListResponse {
+  rows: Record<string, unknown>[];
+  hasMore: boolean;
+  total: number | null;
+  fkLabels: FkLabels;
+}

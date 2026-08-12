@@ -2,7 +2,7 @@
 // must exist in the introspected catalog before it is quoted into SQL, and all
 // values are parameterized. Writes go through the connection's write role
 // inside a transaction and always target exactly one connection.
-import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo } from "@/lib/types";
+import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
@@ -186,7 +186,7 @@ function selectColumnsFor(
 
 // ---------- list ----------
 
-export async function listRows(params: ListParams) {
+export async function listRows(params: ListParams): Promise<RowListResponse> {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");

@@ -754,7 +754,7 @@ function RecordView() {
   const { meta, catalog, schemaMeta } = useTableMeta(params.connection, schema, params.table);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
-  const confirm = useConfirm({ title: "Delete this record?", description: "This can't be undone." });
+  const confirm = useConfirm({ description: "This can't be undone." });
 
   const pk = useMemo(() => {
     try {

@@ -13,14 +13,13 @@ import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useDebounced } from "@/hooks/use-debounced";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/hooks/alert";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import type { Dashboard } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog } from "./dashboard-save-dialog";
@@ -43,7 +42,7 @@ export default function DashboardsPage() {
   // Tag narrowing is client-side over the fetched page, same trade-off as the
   // connections tab: it narrows what's shown, it doesn't reach past the limit.
   const visible = (data ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
-  const [removing, setRemoving] = useState<Dashboard | null>(null);
+  const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
   const [importingDash, setImportingDash] = useState(false);
 
@@ -182,7 +181,15 @@ export default function DashboardsPage() {
                   variant="destructive"
                   size="sm"
                   aria-label={`Delete dashboard "${d.name}"`}
-                  onClick={() => setRemoving(d)}
+                  onClick={async () => {
+                    if (
+                      !(await confirmDelete(`Delete "${d.name}"?`, {
+                        description: `This deletes the dashboard and all ${d.panels.length} of its panels. This can't be undone.`,
+                      }))
+                    )
+                      return;
+                    deleteDashboard.mutate(d.id);
+                  }}
                 >
                   <X className="size-3.5" />
                 </Button>
@@ -217,20 +224,6 @@ export default function DashboardsPage() {
           )}
         </div>
       )}
-
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(open) => !open && setRemoving(null)}
-        title={`Delete "${removing?.name}"?`}
-        description={`This deletes the dashboard and all ${removing?.panels.length ?? 0} of its panels. This can't be undone.`}
-        confirmLabel="Delete dashboard"
-        pendingLabel="Deleting…"
-        pending={deleteDashboard.isPending}
-        onConfirm={() => {
-          if (removing) deleteDashboard.mutate(removing.id);
-          setRemoving(null);
-        }}
-      />
 
       <DashboardSaveDialog
         open={creating}

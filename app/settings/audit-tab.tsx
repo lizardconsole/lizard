@@ -13,20 +13,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, type UserOption } from "@/app/settings/user-combobox";
 import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
-
-interface AuditRow {
-  id: number;
-  actor: string; // the acting user's id
-  actor_email: string | null; // joined from users; null once that account is gone
-  action: string;
-  sql: string | null;
-  connections: string | null; // JSON array of connection ids
-  connection_names: string | null; // the same array resolved to names, server-side
-  row_count: number | null;
-  duration_ms: number | null;
-  error: string | null;
-  created_at: string;
-}
+import type { AuditRow } from "@/lib/types";
 
 interface AuditResponse {
   rows: AuditRow[];

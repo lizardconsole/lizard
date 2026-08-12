@@ -35,7 +35,13 @@ const ROLE_OPTIONS: { value: TeamMemberRole; label: React.ReactNode }[] = [
   },
 ];
 
-export interface TeamMember {
+// Deliberately narrower than lib/auth/store.ts's own TeamMember (which
+// extends the full User: role/disabled/createdAt too) — not a stand-in for
+// it. Adding someone here only ever has UserCombobox's picker-shaped result
+// to work with (id/email/name, no role/disabled/createdAt), so this type
+// can't honestly claim those fields either. Named differently on purpose:
+// same name, different shape, would silently invite mixing the two up.
+export interface TeamMemberDraft {
   id: string;
   email: string;
   name: string | null;
@@ -52,11 +58,11 @@ export function TeamMembersModal({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   teamId: string;
-  members: TeamMember[];
+  members: TeamMemberDraft[];
   invalidateQueryKey: unknown[];
 }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<TeamMember[]>(members);
+  const [draft, setDraft] = useState<TeamMemberDraft[]>(members);
 
   useEffect(() => {
     if (open) setDraft(members);

@@ -18,6 +18,7 @@ import type {
   Panel,
   BlockSpec,
   DashboardOptions,
+  AuditRow,
 } from "@/lib/types";
 import type { DashboardExport } from "@/lib/dashboard-export";
 import { MIGRATIONS, runMigrations } from "@/migrations";
@@ -1186,8 +1187,10 @@ const SYSTEM_ACTOR = "system";
 const AUDIT_INSERT =
   "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-// One row's bound parameters, held until its batch is written.
-type AuditRow = [
+// One row's bound parameters, held until its batch is written — distinct
+// from (and unrelated to) the AuditRow imported above, which is the shape a
+// SELECT against this table actually returns.
+type AuditInsertRow = [
   actor: string,
   action: string,
   sql: string | null,
@@ -1200,13 +1203,13 @@ type AuditRow = [
 // Audit writes are buffered and committed in groups — see lib/batcher.ts for
 // the measurements and the durability trade-off. This is the one place in the
 // store that batches: everything else here is an admin action, written once.
-const auditBatch = createBatcher<AuditRow>({
+const auditBatch = createBatcher<AuditInsertRow>({
   size: AUDIT_BATCH_SIZE,
   intervalMs: AUDIT_FLUSH_MS,
   flush: writeAuditRows,
 });
 
-function writeAuditRows(rows: AuditRow[]): void {
+function writeAuditRows(rows: AuditInsertRow[]): void {
   const db = getDb();
   const stmt = prepared(AUDIT_INSERT);
   db.exec("BEGIN");
@@ -1258,7 +1261,7 @@ export interface AuditFilters {
   errorsOnly?: boolean;
 }
 
-export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): Record<string, unknown>[] {
+export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
   // Read-your-writes: an action performed a moment ago may still be buffered,
   // and an audit log that doesn't show what just happened is worse than a slow
   // one.
@@ -1308,7 +1311,7 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
      LEFT JOIN users u ON u.id = a.actor
      ${clause}
      ORDER BY a.id DESC LIMIT ? OFFSET ?`,
-  ).all(...params, limit, offset) as Record<string, unknown>[];
+  ).all(...params, limit, offset) as unknown as AuditRow[];
 }
 
 // SQLite's LIKE has no default escape character, so the queries above declare

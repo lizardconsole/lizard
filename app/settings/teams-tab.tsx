@@ -9,12 +9,12 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { TagsInput } from "@/components/ui/tags-input";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { UsersCombobox, type UserOption } from "@/app/settings/user-combobox";
 import { AccessGrantsEditor, type Grant } from "@/app/settings/access-grants-editor";
-import { TeamMembersModal, type TeamMember } from "@/app/settings/team-members-modal";
+import { TeamMembersModal, type TeamMemberDraft } from "@/app/settings/team-members-modal";
 import { request } from "@/lib/api-client";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
+import { useConfirm } from "@/hooks/alert";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
 
@@ -23,7 +23,7 @@ interface TeamRow {
   name: string;
   tags: string[];
   createdAt: string;
-  members: TeamMember[];
+  members: TeamMemberDraft[];
   grants: Grant[];
 }
 
@@ -79,7 +79,10 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
   const [managingMembers, setManagingMembers] = useState(false);
   const [managingGrants, setManagingGrants] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const confirmDelete = useConfirm({
+    description: "Members lose whatever connections and dashboards this team granted them. This can't be undone.",
+    confirmLabel: "Delete team",
+  });
 
   const del = useMutation({
     mutationFn: () => request.del(`/api/teams/${team.id}`),
@@ -122,7 +125,10 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
                   variant="secondary"
                   size="sm"
                   style={{ color: "var(--destructive)" }}
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={async () => {
+                    if (!(await confirmDelete(`Delete "${team.name}"?`))) return;
+                    del.mutate();
+                  }}
                 >
                   delete
                 </Button>
@@ -156,20 +162,6 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
         basePath={`/api/teams/${team.id}/grants`}
         grants={team.grants}
         invalidateQueryKey={[...TEAMS_QUERY_KEY]}
-      />
-
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={`Delete "${team.name}"?`}
-        description="Members lose whatever connections and dashboards this team granted them. This can't be undone."
-        confirmLabel="Delete team"
-        pendingLabel="Deleting…"
-        pending={del.isPending}
-        onConfirm={() => {
-          del.mutate();
-          setConfirmDelete(false);
-        }}
       />
     </Card>
   );

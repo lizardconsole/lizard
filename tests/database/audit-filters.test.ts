@@ -13,8 +13,9 @@ process.env.LIZARD_AUDIT_BATCH_SIZE = "50";
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
+type AuditRow = ReturnType<typeof store.listAudit>[number];
 
-function sqls(rows: Record<string, unknown>[]): string[] {
+function sqls(rows: AuditRow[]): string[] {
   return rows.map((r) => r.sql as string).sort();
 }
 

@@ -34,7 +34,7 @@ import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/hooks/alert";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -189,9 +189,9 @@ export default function DashboardSettingsPage() {
   const [layout, setLayout] = useState<NonNullable<DashboardOptions["layout"]>>("grid");
   const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pendingImport, setPendingImport] = useState<DashboardExport | null>(null);
   const [importing, setImporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const confirmReplace = useConfirm({ confirmLabel: "Replace" });
   // The editable copy of this dashboard's export. Seeded from the server and
   // re-seeded when the server's version changes — but never over your edits.
   const [json, setJson] = useState("");
@@ -228,13 +228,16 @@ export default function DashboardSettingsPage() {
     },
     enabled: tab === "history",
   });
-  const [restoringVersion, setRestoringVersion] = useState<DashboardVersionSummary | null>(null);
   const [restoring, setRestoring] = useState(false);
-  const restoreVersion = async () => {
-    if (!restoringVersion) return;
+  const confirmRestore = useConfirm({ confirmLabel: "Restore" });
+  const restoreVersion = async (version: DashboardVersionSummary) => {
+    const ok = await confirmRestore("Replace the current dashboard with this version?", {
+      description: `This replaces every current panel with the ${version.panelCount} panel${version.panelCount === 1 ? "" : "s"} from the version saved ${new Date(version.createdAt).toLocaleString()}. This can't be undone.`,
+    });
+    if (!ok) return;
     setRestoring(true);
     try {
-      const res = await fetch(`/api/dashboards/${id}/versions/${restoringVersion.id}/restore`, { method: "POST" });
+      const res = await fetch(`/api/dashboards/${id}/versions/${version.id}/restore`, { method: "POST" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error ?? "Couldn't restore this version");
@@ -245,7 +248,6 @@ export default function DashboardSettingsPage() {
       toast(err instanceof Error ? err.message : "Couldn't restore this version");
     } finally {
       setRestoring(false);
-      setRestoringVersion(null);
     }
   };
 
@@ -298,13 +300,21 @@ export default function DashboardSettingsPage() {
   // Parses the editor's contents and opens the confirmation. Parse errors
   // surface next to the editor rather than as a toast that scrolls away while
   // you're looking at the JSON that caused them.
-  const reviewImport = () => {
+  const reviewImport = async () => {
+    let parsed: DashboardExport;
     try {
-      setPendingImport(parseDashboardExport(json));
+      parsed = parseDashboardExport(json);
       setImportError(null);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "Invalid dashboard JSON");
+      return;
     }
+    if (!dash) return;
+    const ok = await confirmReplace("Replace this dashboard?", {
+      description: `This deletes all ${dash.panels.length} existing panel${dash.panels.length === 1 ? "" : "s"} and replaces them with ${parsed.panels.length} from "${parsed.name}", and overwrites this dashboard's name, refresh interval, and variables. This can't be undone.`,
+    });
+    if (!ok) return;
+    await performImport(parsed);
   };
 
   // Throws on failure rather than swallowing it. This used to ignore the
@@ -369,9 +379,9 @@ export default function DashboardSettingsPage() {
 
   // Destructive — replaces this dashboard's name/refresh/variables and
   // deletes every existing panel in favor of the imported ones. Confirmed via
-  // the AlertDialog below before this ever runs.
-  const performImport = async () => {
-    if (!dash || !pendingImport) return;
+  // confirmReplace before this ever runs.
+  const performImport = async (pendingImport: DashboardExport) => {
+    if (!dash) return;
     setImporting(true);
     try {
       await patch({
@@ -397,7 +407,6 @@ export default function DashboardSettingsPage() {
       toast(err instanceof Error ? err.message : "Import failed");
     } finally {
       setImporting(false);
-      setPendingImport(null);
     }
   };
 
@@ -611,8 +620,8 @@ export default function DashboardSettingsPage() {
             )}
 
             <div className="flex flex-wrap gap-2">
-              <Button onClick={reviewImport} disabled={!json.trim()}>
-                Apply to this dashboard
+              <Button onClick={reviewImport} disabled={!json.trim() || importing}>
+                {importing ? "Importing…" : "Apply to this dashboard"}
               </Button>
               <Button variant="secondary" onClick={exportJson}>
                 <Download className="size-3.5" /> Download
@@ -753,7 +762,7 @@ export default function DashboardSettingsPage() {
                     <Button variant="secondary" size="sm" onClick={() => setCreatingFromVersion(v)}>
                       <Plus className="size-3.5" /> New dashboard
                     </Button>
-                    <Button variant="secondary" size="sm" onClick={() => setRestoringVersion(v)}>
+                    <Button variant="secondary" size="sm" disabled={restoring} onClick={() => restoreVersion(v)}>
                       <RotateCcw className="size-3.5" /> Restore
                     </Button>
                   </div>
@@ -763,35 +772,6 @@ export default function DashboardSettingsPage() {
           )}
         </TabsContent>
       </Tabs>
-
-      <ConfirmDialog
-        open={!!pendingImport}
-        onOpenChange={(o) => !o && setPendingImport(null)}
-        size="default"
-        destructive={false}
-        title="Replace this dashboard?"
-        description={`This deletes all ${dash.panels.length} existing panel${dash.panels.length === 1 ? "" : "s"} and replaces them with ${pendingImport?.panels.length ?? 0} from "${pendingImport?.name}", and overwrites this dashboard's name, refresh interval, and variables. This can't be undone.`}
-        confirmLabel="Replace"
-        pendingLabel="Importing…"
-        pending={importing}
-        onConfirm={performImport}
-      />
-
-      <ConfirmDialog
-        open={!!restoringVersion}
-        onOpenChange={(o) => !o && setRestoringVersion(null)}
-        destructive={false}
-        title="Replace the current dashboard with this version?"
-        description={
-          restoringVersion
-            ? `This replaces every current panel with the ${restoringVersion.panelCount} panel${restoringVersion.panelCount === 1 ? "" : "s"} from the version saved ${new Date(restoringVersion.createdAt).toLocaleString()}. This can't be undone.`
-            : ""
-        }
-        confirmLabel="Restore"
-        pendingLabel="Restoring…"
-        pending={restoring}
-        onConfirm={restoreVersion}
-      />
 
       <DashboardSaveDialog
         open={!!creatingFromVersion}

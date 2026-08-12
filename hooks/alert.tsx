@@ -48,13 +48,13 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-// defaultOptions seeds the common case; the returned function takes a
-// partial override — useConfirm({title: "Delete this record?"}) then later
-// `if (await confirm())`, or `await confirm({title: "Delete Acme Corp?"})`
-// for a title that depends on which row was clicked.
-export function useConfirm(defaultOptions?: ConfirmOptions) {
+// defaultOptions seeds everything but the title, which the returned
+// function always supplies fresh per call (a count, a row's name, ...) —
+// useConfirm({description: "This can't be undone."}) then later
+// `if (await confirm(\`Delete ${n} rows?\`))`.
+export function useConfirm(defaultOptions?: Partial<Omit<ConfirmOptions, "title">>) {
   const open = useContext(ConfirmContext);
-  if (!open) throw new Error("useConfirm must be used within <ConfirmProvider>");
+  if (!open) throw new Error("useConfirm must be used within <AlertProvider>");
   return useCallback(
     (title: string, override?: Partial<ConfirmOptions>) => open({ ...defaultOptions, ...override, title }),
     [open, defaultOptions],

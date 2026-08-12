@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/hooks/alert";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
@@ -89,7 +89,10 @@ export function ConnectionsTab() {
   const qc = useQueryClient();
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<ConnectionRow | null>(null);
-  const [removing, setRemoving] = useState<ConnectionRow | null>(null);
+  const confirmRemove = useConfirm({
+    description: "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
+    confirmLabel: "Remove connection",
+  });
 
   // Search runs server-side and the result is a bounded page — this page no
   // longer holds the whole registry, which at a database per microservice was
@@ -286,7 +289,14 @@ export function ConnectionsTab() {
                   >
                     Duplicate
                   </Button>
-                  <Button variant="destructive" size="sm" onClick={() => setRemoving(c)}>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={async () => {
+                      if (!(await confirmRemove(`Remove "${c.name}"?`))) return;
+                      deleteMutation.mutate(c.id);
+                    }}
+                  >
                     Remove
                   </Button>
                 </div>
@@ -321,19 +331,6 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(open) => !open && setRemoving(null)}
-        title={`Remove "${removing?.name}"?`}
-        description="Lizard forgets this connection and the customizations saved against it. The database itself is never touched."
-        confirmLabel="Remove connection"
-        pendingLabel="Removing…"
-        pending={deleteMutation.isPending}
-        onConfirm={() => {
-          if (removing) deleteMutation.mutate(removing.id);
-          setRemoving(null);
-        }}
-      />
       <ConnectionForm
         // ConnectionForm is always mounted (only its Dialog's `open` toggles
         // visibility), so its useState(initial ? ... : BLANK) only runs once

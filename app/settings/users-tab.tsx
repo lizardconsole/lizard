@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TeamsCombobox } from "@/app/settings/teams-combobox";
 import type { TeamOption } from "@/app/settings/teams-combobox";
 import { request } from "@/lib/api-client";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
+import { useConfirm } from "@/hooks/alert";
 
 type Role = "admin" | "editor" | "viewer";
 
@@ -131,7 +131,11 @@ function UserCard({
 }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const confirmDelete = useConfirm({
+    description:
+      "This can't be undone. A user who still owns dashboards or saved views can't be deleted until those are reassigned or removed.",
+    confirmLabel: "Delete user",
+  });
 
   const patch = useMutation({
     mutationFn: (fields: Partial<{ role: Role; disabled: boolean; password: string }>) =>
@@ -218,7 +222,10 @@ function UserCard({
                   variant="secondary"
                   size="sm"
                   style={{ color: "var(--destructive)" }}
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={async () => {
+                    if (!(await confirmDelete(`Delete "${user.name || user.email}"?`))) return;
+                    del.mutate();
+                  }}
                 >
                   delete
                 </Button>
@@ -235,20 +242,6 @@ function UserCard({
           {patch.error?.message}
         </p>
       )}
-
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={`Delete "${user.name || user.email}"?`}
-        description="This can't be undone. A user who still owns dashboards or saved views can't be deleted until those are reassigned or removed."
-        confirmLabel="Delete user"
-        pendingLabel="Deleting…"
-        pending={del.isPending}
-        onConfirm={() => {
-          del.mutate();
-          setConfirmDelete(false);
-        }}
-      />
     </Card>
   );
 }
