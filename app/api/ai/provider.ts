@@ -3,7 +3,7 @@
 // swapping models never touches the prompting/validation logic in index.ts.
 // Selected via env only (no UI): LIZARD_AI_PROVIDER + LIZARD_AI_MODEL.
 import { anthropic } from "@ai-sdk/anthropic";
-import { openai } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
 import type { LanguageModel } from "ai";
 
@@ -28,6 +28,21 @@ export class AiConfigError extends Error {
     super(message);
     this.name = "AiConfigError";
   }
+}
+
+// `anthropic`/`google` above are already singleton provider instances built
+// once at module load — OPENAI_BASE_URL means the openai one can't be a bare
+// import the same way (it needs env read into it first), but it should still
+// only be built once, not re-constructed on every getAiModel() call.
+let openaiProvider: ReturnType<typeof createOpenAI> | null = null;
+function getOpenAiProvider() {
+  if (!openaiProvider) {
+    openaiProvider = createOpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+      baseURL: process.env.OPENAI_BASE_URL || undefined,
+    });
+  }
+  return openaiProvider;
 }
 
 function resolveProvider(): AiProvider {
@@ -60,7 +75,11 @@ export function getAiModel(): LanguageModel {
     case "anthropic":
       return anthropic(modelId);
     case "openai":
-      return openai(modelId);
+      // OPENAI_BASE_URL lets this point at any OpenAI-compatible endpoint
+      // instead of api.openai.com — a LiteLLM proxy, Azure OpenAI's
+      // OpenAI-compatible route, a self-hosted gateway, etc. Unset, this
+      // behaves exactly like the plain `openai` provider (its own default).
+      return getOpenAiProvider()(modelId);
     case "google":
       return google(modelId);
   }

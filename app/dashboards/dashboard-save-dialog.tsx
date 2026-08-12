@@ -13,11 +13,11 @@ import { LayoutGrid, Rows3 } from "lucide-react";
 import type { DashboardOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TeamCheckboxList } from "@/app/settings/team-checkbox-list";
+import type { TeamOption } from "@/app/settings/teams-combobox";
+import { DashboardShareControl } from "@/app/dashboards/dashboard-share-control";
 
 type Layout = NonNullable<DashboardOptions["layout"]>;
 
@@ -68,7 +68,7 @@ export function DashboardSaveDialog({
 
   // The user's own teams — a small closed set (their own memberships), not
   // the whole registry, so this works for a non-admin too.
-  const { data: myTeams } = useQuery<{ id: string; name: string }[]>({
+  const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
     queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
     enabled: open,
@@ -156,21 +156,18 @@ export function DashboardSaveDialog({
               </p>
             </div>
           )}
-          <label className="flex items-center justify-between text-[13px] cursor-pointer">
-            <span>
-              Shared with everyone
-              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                Off saves it privately — only you (or an admin) can see or open it.
-              </p>
-            </span>
-            <Switch checked={shared} onCheckedChange={setShared} />
-          </label>
-          <TeamCheckboxList
-            teams={myTeams ?? []}
-            selected={teamIds}
-            onChange={setTeamIds}
-            label="Also share with your teams"
-          />
+          <div>
+            <label className="label">Who can see this</label>
+            <DashboardShareControl
+              shared={shared}
+              teamIds={teamIds}
+              onChange={({ shared: nextShared, teamIds: nextTeamIds }) => {
+                setShared(nextShared);
+                setTeamIds(nextTeamIds);
+              }}
+              myTeams={myTeams ?? []}
+            />
+          </div>
           {error && (
             <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
               {error}

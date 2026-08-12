@@ -142,8 +142,15 @@ export function JsonEditor({
   };
 
   return (
-    <div className={cn("relative", className)}>
-      <CodeEditor value={value} onChange={onChange} language="json" placeholder={placeholder} minRows={minRows} />
+    <div className="relative">
+      <CodeEditor
+        value={value}
+        onChange={onChange}
+        language="json"
+        placeholder={placeholder}
+        minRows={minRows}
+        className={className}
+      />
       <Button
         type="button"
         variant="ghost"

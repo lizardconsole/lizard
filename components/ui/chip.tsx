@@ -31,7 +31,11 @@ function Chip({
       data-active={active ? "" : undefined}
       className={cn(
         badgeVariants({ variant }),
-        "gap-1 pr-1 has-[button:last-child:not(:first-child)]:pr-1",
+        // Chip's only variant in practice is `outline`, which badgeVariants
+        // leaves transparent — fine floating on a card, invisible against
+        // this app's slate page background (see app/globals.css --background
+        // vs --card). An explicit surface color fixes that in both themes.
+        "gap-1 bg-card pr-1 has-[button:last-child:not(:first-child)]:pr-1",
         "data-active:border-primary/40 data-active:bg-primary/10 data-active:text-primary",
         className,
       )}

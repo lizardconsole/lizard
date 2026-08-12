@@ -10,7 +10,7 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Chip } from "@/components/ui/chip";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LightConnectionCatalog } from "@/lib/types";
 
@@ -140,20 +140,16 @@ export default function HomePage() {
       )}
 
       {allTags.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-3">
-          {allTags.map((tag) => {
-            const active = tagFilter.includes(tag);
-            return (
-              <Chip
-                key={tag}
-                active={active}
-                title={active ? `Stop filtering by ${tag}` : `Filter to ${tag}`}
-                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
-              >
-                {tag}
-              </Chip>
-            );
-          })}
+        <div className="flex items-start gap-2 mb-3">
+          <ChipSelect
+            multiple
+            items={allTags}
+            getKey={(t) => t}
+            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TeamsCombobox } from "@/app/settings/teams-combobox";
-import type { TeamOption } from "@/app/settings/team-checkbox-list";
+import type { TeamOption } from "@/app/settings/teams-combobox";
 
 type Role = "admin" | "editor" | "viewer";
 

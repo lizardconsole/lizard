@@ -12,6 +12,7 @@ import { Loader2, Play, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { Input } from "@/components/ui/input";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { SaveDashboardDialog } from "@/app/explore/save-dashboard-dialog";
@@ -40,6 +41,17 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
 
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [sql, setSql] = useState("");
+
+  // Selection here is mode-dependent (single-mode click replaces, federated
+  // toggles — see toggleConnection below), which doesn't map onto a plain
+  // multi-select, so this stays hand-rolled rather than going through
+  // ChipSelect. It still gets the same "don't wrap forever" treatment once
+  // there are enough connections to need it.
+  const [connFilter, setConnFilter] = useState("");
+  const CONN_FILTER_THRESHOLD = 12;
+  const visibleConnections = connFilter.trim()
+    ? connections.filter((c) => c.connectionName.toLowerCase().includes(connFilter.trim().toLowerCase()))
+    : connections;
 
   // Defaults to the first eligible connection once the catalog loads.
   const firstConnectionName = connections[0]?.connectionName;
@@ -180,22 +192,44 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
     <div className="space-y-3">
       <Card>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-start gap-1">
             <Chip
               active={mode === "federated"}
               onClick={() => switchMode(mode === "federated" ? "single" : "federated")}
             >
               federate
             </Chip>
-            {connections.map((c) => (
-              <Chip
-                key={c.connectionId}
-                active={selectedNames.includes(c.connectionName)}
-                onClick={() => toggleConnection(c.connectionName)}
+            <div className="min-w-40 flex-1">
+              {connections.length > CONN_FILTER_THRESHOLD && (
+                <Input
+                  value={connFilter}
+                  onChange={(e) => setConnFilter(e.target.value)}
+                  placeholder={`Filter ${connections.length} connections…`}
+                  className="mb-1.5 h-7 text-[12.5px]"
+                />
+              )}
+              <div
+                className={cn(
+                  "flex flex-wrap content-start gap-1",
+                  connections.length > CONN_FILTER_THRESHOLD && "max-h-40 overflow-y-auto scrollbar-thin",
+                )}
               >
-                {c.connectionName}
-              </Chip>
-            ))}
+                {visibleConnections.length === 0 && (
+                  <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                    No matches.
+                  </p>
+                )}
+                {visibleConnections.map((c) => (
+                  <Chip
+                    key={c.connectionId}
+                    active={selectedNames.includes(c.connectionName)}
+                    onClick={() => toggleConnection(c.connectionName)}
+                  >
+                    {c.connectionName}
+                  </Chip>
+                ))}
+              </div>
+            </div>
           </div>
           {selectedNames.length > 1 && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>

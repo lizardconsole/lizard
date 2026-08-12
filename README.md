@@ -7,7 +7,7 @@ Point Lizard at one or many databases — mix engines freely — and get:
 - **Auto-generated CRUD UI** — browse, filter, edit every table across every schema and database, derived entirely from schema introspection. Zero configuration.
 - **Natural-language querying** — ask "top 10 customers by orders last month" and watch it work: an on-demand AI agent explores just the tables it needs (never a full schema dump), streams its progress live — which tables it's reading, the SQL it lands on — and can be stopped mid-run. The generated SQL is always shown and editable before/after it runs.
 - **One-click & prompt-driven charts** — visualize any result (auto-picked from the result's own shape — time series, comparison, single value, or a plain table when nothing's chartable), or describe a chart in words. A single chart can join data living in different microservice databases.
-- **Dashboards** — save charts as panels; each panel may pull from different databases.
+- **Dashboards** — save charts as panels; each panel may pull from different databases. Panel edits are a draft until you hit Save, which snapshots a version (capped at 100 per dashboard) you can restore from later — nothing is written until you say so, and nothing is lost by accident.
 
 Lizard treats a fleet of databases (the microservices reality) as a single queryable surface: reads and analytics can span databases — and engines — via an embedded read-only federation engine (DuckDB), while writes always target exactly one owning database. Postgres and MySQL are queried natively; MongoDB (no SQL dialect of its own) always goes through the federation engine, even for a single connection.
 
@@ -91,6 +91,7 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `LIZARD_AI_MODEL`                   | model id for the selected provider (default per provider, see `.env.example`)                                                                   |
 | `ANTHROPIC_API_KEY`                 | required when `LIZARD_AI_PROVIDER=anthropic`                                                                                                    |
 | `OPENAI_API_KEY`                    | required when `LIZARD_AI_PROVIDER=openai`                                                                                                       |
+| `OPENAI_BASE_URL`                   | optional, `openai` only — points at an OpenAI-compatible endpoint (LiteLLM proxy, Azure OpenAI, a self-hosted gateway) instead of api.openai.com |
 | `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                       |
 | `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it |
 | `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                       |

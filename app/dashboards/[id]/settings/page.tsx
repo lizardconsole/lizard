@@ -8,7 +8,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Copy, Download, History, LayoutGrid, Pencil, Plus, RotateCcw, Rows3, TriangleAlert, Upload, X } from "lucide-react";
+import {
+  Copy,
+  Download,
+  History,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Rows3,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 // The async one: Save returns a promise, so it owns its pending state and
 // surfaces a failed write as a toast.
@@ -22,9 +35,19 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
-import { TeamCheckboxList } from "@/app/settings/team-checkbox-list";
+import type { TeamOption } from "@/app/settings/teams-combobox";
+import { DashboardShareControl } from "@/app/dashboards/dashboard-share-control";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
@@ -165,6 +188,7 @@ export default function DashboardSettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<DashboardExport | null>(null);
   const [importing, setImporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // The editable copy of this dashboard's export. Seeded from the server and
   // re-seeded when the server's version changes — but never over your edits.
   const [json, setJson] = useState("");
@@ -176,7 +200,7 @@ export default function DashboardSettingsPage() {
     queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
   });
 
-  const { data: myTeams } = useQuery<{ id: string; name: string }[]>({
+  const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
     queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
   });
@@ -297,6 +321,18 @@ export default function DashboardSettingsPage() {
     useDashboards.invalidate(qc);
   };
 
+  // Async Button (components/button) owns the pending state and toasts a
+  // failure on its own — the dialog only needs to close itself on success.
+  const deleteThisDashboard = async () => {
+    const res = await fetch(`/api/dashboards/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error ?? "Couldn't delete dashboard");
+    }
+    useDashboards.invalidate(qc);
+    router.push("/dashboards");
+  };
+
   // Grafana's "Export dashboard JSON" — a portable definition (name,
   // refresh, variables, panels) with no instance-specific ids.
   const exportJson = () => {
@@ -399,7 +435,7 @@ export default function DashboardSettingsPage() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
         items={[
@@ -450,24 +486,17 @@ export default function DashboardSettingsPage() {
                 </div>
               </Field>
               <Field>
-                <FieldLabel>Shared with everyone</FieldLabel>
-                <label className="flex items-center gap-2 text-[13px] cursor-pointer">
-                  <Switch checked={shared} onCheckedChange={setShared} />
-                  <span style={{ color: "var(--muted-foreground)" }}>
-                    Off keeps it private — only you (or an admin) can see or open it.
-                  </span>
-                </label>
+                <FieldLabel>Who can see this</FieldLabel>
+                <DashboardShareControl
+                  shared={shared}
+                  teamIds={teamIds}
+                  onChange={({ shared: nextShared, teamIds: nextTeamIds }) => {
+                    setShared(nextShared);
+                    setTeamIds(nextTeamIds);
+                  }}
+                  myTeams={myTeams ?? []}
+                />
               </Field>
-              {myTeams && myTeams.length > 0 && (
-                <Field>
-                  <TeamCheckboxList
-                    teams={myTeams}
-                    selected={teamIds}
-                    onChange={setTeamIds}
-                    label="Also share with your teams"
-                  />
-                </Field>
-              )}
               <Field>
                 <FieldLabel>Auto-refresh</FieldLabel>
                 <div className="w-fit">
@@ -528,6 +557,18 @@ export default function DashboardSettingsPage() {
               </span>
             )}
           </div>
+
+          <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
+            <div className="text-[13px] font-semibold" style={{ color: "var(--destructive)" }}>
+              Danger zone
+            </div>
+            <p className="text-[12px] mt-1 mb-3" style={{ color: "var(--muted-foreground)" }}>
+              Deletes this dashboard and all {dash.panels.length} of its panels. This can&apos;t be undone.
+            </p>
+            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
+              <Trash2 className="size-3.5" /> Delete dashboard
+            </Button>
+          </Card>
         </TabsContent>
 
         {/* One editor for both directions. The dashboard's own definition is
@@ -552,6 +593,7 @@ export default function DashboardSettingsPage() {
               }}
               minRows={16}
               placeholder="Paste exported dashboard JSON here…"
+              className="h-96 resize-none"
             />
 
             {importError && (
@@ -736,6 +778,23 @@ export default function DashboardSettingsPage() {
         pending={restoring}
         onConfirm={restoreVersion}
       />
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete &quot;{dash.name}&quot;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the dashboard and all {dash.panels.length} of its panels. This can&apos;t be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={deleteThisDashboard}>
+              Delete dashboard
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

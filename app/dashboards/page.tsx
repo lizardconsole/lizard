@@ -4,17 +4,21 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, Pin, Plus, Search, Users, X } from "lucide-react";
+import { ChevronDown, Lock, Pin, Plus, Search, Upload, Users, X } from "lucide-react";
 import { Button } from "@/components/button";
-import { Chip } from "@/components/ui/chip";
+import { Button as UiButton } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useDebounced } from "@/hooks/use-debounced";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import type { Dashboard } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog } from "./dashboard-save-dialog";
+import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
 export default function DashboardsPage() {
   const qc = useQueryClient();
@@ -35,6 +39,7 @@ export default function DashboardsPage() {
   const visible = (data ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
   const [removing, setRemoving] = useState<Dashboard | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importingDash, setImportingDash] = useState(false);
 
   const togglePin = async (d: Dashboard) => {
     // Optimistic — the sidebar reads the same cache, so the pin appears there
@@ -71,10 +76,22 @@ export default function DashboardsPage() {
             several at once.
           </p>
         </div>
-        <Button onClick={() => setCreating(true)}>
-          <Plus className="size-3.5" />
-          New dashboard
-        </Button>
+        <ButtonGroup>
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="size-3.5" />
+            New dashboard
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}>
+              <ChevronDown className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setImportingDash(true)}>
+                <Upload className="size-3.5" /> Import dashboard…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
       </div>
 
       <InputGroup className="mb-3 max-w-96">
@@ -85,22 +102,11 @@ export default function DashboardsPage() {
       </InputGroup>
 
       {(allTags?.length ?? 0) > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-4">
-          <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-start gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
-          {(allTags ?? []).map((tag) => {
-            const active = tagFilter.includes(tag);
-            return (
-              <Chip
-                key={tag}
-                active={active}
-                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
-              >
-                {tag}
-              </Chip>
-            );
-          })}
+          <ChipSelect multiple items={allTags ?? []} getKey={(t) => t} value={tagFilter} onChange={setTagFilter} className="flex-1" />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear
@@ -254,6 +260,15 @@ export default function DashboardsPage() {
           // Straight into edit mode: rename, add panels, there's nothing else
           // useful to do with a fresh dashboard than land in an empty list.
           router.push(`/dashboards/${body.id}?edit=true`);
+        }}
+      />
+
+      <ImportDashboardDialog
+        open={importingDash}
+        onOpenChange={setImportingDash}
+        onImported={(dashboardId) => {
+          useDashboards.invalidate(qc);
+          router.push(`/dashboards/${dashboardId}`);
         }}
       />
     </div>

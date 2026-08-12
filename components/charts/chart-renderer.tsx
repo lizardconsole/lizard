@@ -470,7 +470,7 @@ export function ChartRenderer({
         : null;
 
     return (
-      <div className="flex flex-col items-start justify-center h-full px-2 gap-1" style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}>
+      <div className="flex flex-col items-center justify-center h-full px-2 gap-1 text-center" style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}>
         <div className="flex items-baseline gap-2">
           <div className="text-4xl font-semibold tracking-tight" style={{ color: valueColor }}>
             {formatNumber(v)}

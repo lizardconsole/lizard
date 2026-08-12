@@ -17,7 +17,7 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { useConnections } from "@/app/settings/use-connections";
 import { useConnectionTags } from "@/app/settings/use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
-import { Chip } from "@/components/ui/chip";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 interface ConnectionStatus {
@@ -166,23 +166,19 @@ export function ConnectionsTab() {
       </InputGroup>
 
       {allTags.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-4">
-          <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-start gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
-          {allTags.map((tag) => {
-            const active = tagFilter.includes(tag);
-            return (
-              <Chip
-                key={tag}
-                active={active}
-                title={active ? `Stop filtering by ${tag}` : `Filter to ${tag}`}
-                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
-              >
-                {tag}
-              </Chip>
-            );
-          })}
+          <ChipSelect
+            multiple
+            items={allTags}
+            getKey={(t) => t}
+            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear

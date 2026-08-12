@@ -10,26 +10,18 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { TagsInput } from "@/components/ui/tags-input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { UserCombobox, UsersCombobox, type UserOption } from "@/app/settings/user-combobox";
+import { UsersCombobox, type UserOption } from "@/app/settings/user-combobox";
 import { AccessGrantsEditor, type Grant } from "@/app/settings/access-grants-editor";
+import { TeamMembersModal, type TeamMember } from "@/app/settings/team-members-modal";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
-
-type TeamMemberRole = "member" | "manager";
-
-interface Member {
-  id: string;
-  email: string;
-  name: string | null;
-  teamRole: TeamMemberRole;
-}
 
 interface TeamRow {
   id: string;
   name: string;
   tags: string[];
   createdAt: string;
-  members: Member[];
+  members: TeamMember[];
   grants: Grant[];
 }
 
@@ -38,68 +30,6 @@ async function apiJson(url: string, init?: RequestInit) {
   const body = await res.json();
   if (!res.ok) throw new Error(body.error ?? "Request failed");
   return body;
-}
-
-function MembersEditor({ teamId, members }: { teamId: string; members: Member[] }) {
-  const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY });
-
-  const add = useMutation({
-    mutationFn: (userId: string) =>
-      apiJson(`/api/teams/${teamId}/members`, { method: "POST", body: JSON.stringify({ userId }) }),
-    onSuccess: invalidate,
-  });
-  const remove = useMutation({
-    mutationFn: (userId: string) =>
-      apiJson(`/api/teams/${teamId}/members?userId=${encodeURIComponent(userId)}`, { method: "DELETE" }),
-    onSuccess: invalidate,
-  });
-  const setRole = useMutation({
-    mutationFn: ({ userId, role }: { userId: string; role: TeamMemberRole }) =>
-      apiJson(`/api/teams/${teamId}/members`, { method: "PATCH", body: JSON.stringify({ userId, role }) }),
-    onSuccess: invalidate,
-  });
-
-  const error = setRole.error ?? remove.error;
-
-  return (
-    <div className="mt-2 space-y-1.5">
-      {members.length === 0 && (
-        <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          No members yet.
-        </p>
-      )}
-      {members.map((m) => (
-        <div key={m.id} className="flex items-center gap-2 text-[13px]">
-          <span className="flex-1 truncate">
-            {m.name || m.email}
-            {m.name && <span style={{ color: "var(--muted-foreground-faint)" }}> ({m.email})</span>}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            title={m.teamRole === "manager" ? "Can manage this team's roster and grants" : "Make this person a manager"}
-            onClick={() => setRole.mutate({ userId: m.id, role: m.teamRole === "manager" ? "member" : "manager" })}
-          >
-            {m.teamRole === "manager" ? "manager" : "make manager"}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => remove.mutate(m.id)}>
-            remove
-          </Button>
-        </div>
-      ))}
-      {error && (
-        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-          {error instanceof Error ? error.message : String(error)}
-        </p>
-      )}
-      <UserCombobox
-        value={null}
-        onChange={(u: UserOption | null) => u && add.mutate(u.id)}
-        placeholder="Add a member…"
-      />
-    </div>
-  );
 }
 
 function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
@@ -159,7 +89,8 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
 
 function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
   const qc = useQueryClient();
-  const [section, setSection] = useState<"members" | "grants" | null>(null);
+  const [managingMembers, setManagingMembers] = useState(false);
+  const [managingGrants, setManagingGrants] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -217,33 +148,28 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
       {editing && <EditTeamForm team={team} onDone={() => setEditing(false)} />}
 
       <div className="flex gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          className="text-[12px]"
-          onClick={() => setSection((s) => (s === "members" ? null : "members"))}
-        >
-          {section === "members" ? "Hide members" : "Manage members"}
+        <Button variant="secondary" size="sm" className="text-[12px]" onClick={() => setManagingMembers(true)}>
+          Manage members
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="text-[12px]"
-          onClick={() => setSection((s) => (s === "grants" ? null : "grants"))}
-        >
-          {section === "grants" ? "Hide grants" : "Manage grants"}
+        <Button variant="secondary" size="sm" className="text-[12px]" onClick={() => setManagingGrants(true)}>
+          Manage grants
         </Button>
       </div>
 
-      {section === "members" && <MembersEditor teamId={team.id} members={team.members} />}
-      {section === "grants" && (
-        <AccessGrantsEditor
-          basePath={`/api/teams/${team.id}/grants`}
-          grants={team.grants}
-          invalidateQueryKey={[...TEAMS_QUERY_KEY]}
-          onDone={() => setSection(null)}
-        />
-      )}
+      <TeamMembersModal
+        open={managingMembers}
+        onOpenChange={setManagingMembers}
+        teamId={team.id}
+        members={team.members}
+        invalidateQueryKey={[...TEAMS_QUERY_KEY]}
+      />
+      <AccessGrantsEditor
+        open={managingGrants}
+        onOpenChange={setManagingGrants}
+        basePath={`/api/teams/${team.id}/grants`}
+        grants={team.grants}
+        invalidateQueryKey={[...TEAMS_QUERY_KEY]}
+      />
 
       <ConfirmDialog
         open={confirmDelete}
