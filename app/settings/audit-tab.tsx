@@ -231,7 +231,7 @@ export function AuditTab() {
             {rows?.map((r) => (
               <TableRow key={r.id}>
                 <TableCell style={{ color: "var(--muted-foreground)" }}>{r.created_at}</TableCell>
-                <TableCell className="max-w-[14rem] truncate" title={actorLabel(r)}>
+                <TableCell className="max-w-56 truncate" title={actorLabel(r)}>
                   {actorLabel(r)}
                 </TableCell>
                 <TableCell>

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
+import { useSignal } from "@/hooks/use-signal";
 
 export function EditPanelModal({
   panel,
@@ -27,6 +28,7 @@ export function EditPanelModal({
   const [result, setResult] = useState<QueryResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signal] = useSignal();
 
   const run = async (s: BlockSpec) => {
     setBusy(true);
@@ -41,6 +43,7 @@ export function EditPanelModal({
           sql: substituteVariables(s.query.sql, variables),
           dialect: s.query.dialect,
         }),
+        signal: signal(),
       });
       const body = await res.json();
       if (!res.ok) setQueryError(body.error ?? "query failed");

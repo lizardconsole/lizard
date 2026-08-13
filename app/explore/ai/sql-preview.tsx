@@ -3,13 +3,14 @@
 // two independent controls: collapse/expand (a long generated query would
 // otherwise push the result/chart below the fold — so only the first line
 // shows by default) and an inline editor to tweak and re-run it.
-import { useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Loader2, Copy, Check } from "lucide-react";
 import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import type { AiQueryPlan } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
+import { useSelectAllWithin } from "@/hooks/use-select-all-within";
 
 export interface SqlPreviewProps {
   plan: AiQueryPlan;
@@ -51,11 +52,20 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
   const [editing, setEditing] = useState(false);
   const [editedSql, setEditedSql] = useState(plan.sql);
   const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const formatted = useMemo(() => formatSql(plan.sql, plan.dialect), [plan.sql, plan.dialect]);
+  const sqlBlockRef = useRef<HTMLDivElement>(null);
+  useSelectAllWithin(sqlBlockRef);
 
   const handleRun = async () => {
     await onRun(editedSql);
     setEditing(false);
+  };
+
+  const copySql = () => {
+    navigator.clipboard?.writeText(formatted);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -74,6 +84,12 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
           {!editing && looksLong(plan.sql) && (
             <Button variant="ghost" size="sm" onClick={() => setExpanded((v) => !v)}>
               {expanded ? "Show less" : "Show full query"}
+            </Button>
+          )}
+          {!editing && (
+            <Button variant="ghost" size="sm" onClick={copySql}>
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? "Copied" : "Copy"}
             </Button>
           )}
           <Button
@@ -103,7 +119,13 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
             </div>
           </>
         ) : (
-          <SqlCode sql={formatted} className="text-[12.5px]" singleLine={!expanded} />
+          <div
+            ref={sqlBlockRef}
+            tabIndex={0}
+            className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <SqlCode sql={formatted} className="text-[12.5px]" singleLine={!expanded} />
+          </div>
         )}
       </CardContent>
     </Card>

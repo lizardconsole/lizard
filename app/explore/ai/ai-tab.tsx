@@ -17,7 +17,7 @@ import { ConnectionScopeCombobox } from "@/components/connections/connections-co
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useCatalog } from "@/components/browse/use-catalog";
+import { useSignal } from "@/hooks/use-signal";
 
 // Example AI prompts shown as clickable chips on the empty state — spans the
 // range of what the planner can do: single-table lookups, aggregation,
@@ -89,9 +89,10 @@ export function AiTab({ savedQueryId }: AiTabProps) {
   // Shared by ask() and rerun() — only one of them is ever meaningfully in
   // flight at a time for a given turn, so one Stop affordance (the input
   // bar while asking, SqlPreview's Run button while rerunning) always maps
-  // to "the thing currently running."
-  const abortRef = useRef<AbortController | null>(null);
-  const stop = () => abortRef.current?.abort();
+  // to "the thing currently running." Also aborts on unmount, so navigating
+  // away mid-question doesn't leave the plan/execute pipeline running for a
+  // result nobody's waiting on anymore.
+  const [signal, stop] = useSignal();
 
   // The "guess relations" switch below only applies to exactly one selected
   // connection — this is that connection, or null for a multi-connection scope.
@@ -132,8 +133,6 @@ export function AiTab({ savedQueryId }: AiTabProps) {
     setBusy(true);
     setTurn({ question: q, running: true, trace: INITIAL_TRACE });
     const applyToTurn = (event: AiQueryEvent) => setTurn((t) => (t ? applyEvent(t, event) : t));
-    const controller = new AbortController();
-    abortRef.current = controller;
     try {
       // Each question is independent — no prior turns are sent as context.
       // This isn't a chat: every request re-explores the schema from
@@ -142,7 +141,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
       for await (const event of streamAiEvents<AiQueryPlan>(
         "/api/ai/query",
         { question: q, connections: scope, autoDetectRelations },
-        controller.signal,
+        signal(),
       )) {
         applyToTurn(event);
       }
@@ -157,15 +156,13 @@ export function AiTab({ savedQueryId }: AiTabProps) {
   const rerun = async (sql: string) => {
     if (!turn?.plan) return;
     const plan = turn.plan;
-    const controller = new AbortController();
-    abortRef.current = controller;
     setTurn((t) => (t ? { ...t, running: true } : t));
     try {
       const res = await fetch("/api/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ target: plan.target, connections: plan.connections, sql, dialect: plan.dialect }),
-        signal: controller.signal,
+        signal: signal(),
       });
       const body = await res.json();
       setTurn((t) =>
@@ -282,7 +279,15 @@ export function AiTab({ savedQueryId }: AiTabProps) {
         </Card>
       )}
 
-      {turn && <TurnView key={turn.question} turn={turn} onRerun={rerun} onSave={(t, view) => setSavingTurn({ turn: t, view })} onStop={stop} />}
+      {turn && (
+        <TurnView
+          key={turn.question}
+          turn={turn}
+          onRerun={rerun}
+          onSave={(t, view) => setSavingTurn({ turn: t, view })}
+          onStop={stop}
+        />
+      )}
       <SaveDashboardDialog
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}

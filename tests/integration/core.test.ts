@@ -13,6 +13,10 @@ const { getCatalog } = await import("@/lib/introspect/catalog");
 const { listRows, createRow, updateRow, deleteRow, getRow } = await import("@/app/api/data/crud");
 const { runGuardedQuery } = await import("@/lib/execute");
 
+// listRows now requires a real cancellation signal (see crud.ts) — tests
+// have no request to hang one off of, so a never-aborted one stands in.
+const noAbort = new AbortController().signal;
+
 beforeAll(() => {
   initMetadataDb();
   const users = addConnection({
@@ -91,7 +95,7 @@ describe("CRUD", () => {
       pageSize: 10,
       sort: "id",
       sortDir: "asc",
-    });
+    }, noAbort);
     expect(res.rows.length).toBe(10);
     expect(res.hasMore).toBe(true);
     // product_id FK labels resolved to product names
@@ -104,7 +108,7 @@ describe("CRUD", () => {
       page: 0,
       pageSize: 50,
       filters: [{ column: "country", op: "eq", value: "DE" }],
-    });
+    }, noAbort);
     expect(filtered.rows.length).toBeGreaterThan(0);
     expect(filtered.rows.every((r) => r.country === "DE")).toBe(true);
   });
@@ -116,7 +120,7 @@ describe("CRUD", () => {
       table: "order_items",
       page: 0,
       pageSize: 5,
-    });
+    }, noAbort);
     expect(Object.keys(all.rows[0])).toContain("unit_price_cents");
 
     // Ask for one column that is neither the key nor an FK.
@@ -127,7 +131,7 @@ describe("CRUD", () => {
       page: 0,
       pageSize: 5,
       columns: ["qty"],
-    });
+    }, noAbort);
     const returned = Object.keys(narrowed.rows[0]);
     expect(returned).toContain("qty");
     // The point of the exercise: what wasn't asked for isn't read.
@@ -146,7 +150,7 @@ describe("CRUD", () => {
       table: "orders",
       page: 0,
       pageSize: 5,
-    });
+    }, noAbort);
     expect(Object.keys(res.fkLabels)).toContain("customer_id");
     const labels = res.fkLabels.customer_id;
     expect(Object.keys(labels).length).toBeGreaterThan(0);

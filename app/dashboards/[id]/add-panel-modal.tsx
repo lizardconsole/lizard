@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
+import { useSignal } from "@/hooks/use-signal";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/app/explore/ai/result-grid";
 import { DataSelect } from "@/components/ui/data-select";
@@ -56,7 +57,8 @@ export function AddPanelModal({
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const generateAbort = useRef<AbortController | null>(null);
+  const [generateSignal, stopGenerate] = useSignal();
+  const [runSqlSignal] = useSignal();
 
   const { data: catalog } = useCatalog();
   const catalogConnections = catalog?.connections.filter((c) => !c.error) ?? [];
@@ -82,8 +84,6 @@ export function AddPanelModal({
 
   const generate = async () => {
     if (scope.length === 0) return;
-    const controller = new AbortController();
-    generateAbort.current = controller;
     setBusy(true);
     setPreview(null);
     setTrace(INITIAL_TRACE);
@@ -97,7 +97,7 @@ export function AddPanelModal({
           variables: variables.length ? variables : undefined,
           autoDetectRelations,
         },
-        controller.signal,
+        generateSignal(),
       )) {
         const label = traceLabelFor(event);
         if (label) {
@@ -162,6 +162,7 @@ export function AddPanelModal({
           sql: substituteVariables(spec.query.sql, variables),
           dialect: spec.query.dialect,
         }),
+        signal: runSqlSignal(),
       });
       const body = await res.json();
       if (!res.ok) setPreview({ spec, error: body.error });
@@ -207,7 +208,7 @@ export function AddPanelModal({
                   onKeyDown={(e) => e.key === "Enter" && generate()}
                 />
                 {busy ? (
-                  <Button variant="secondary" onClick={() => generateAbort.current?.abort()}>
+                  <Button variant="secondary" onClick={stopGenerate}>
                     Stop
                   </Button>
                 ) : (

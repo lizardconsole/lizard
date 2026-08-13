@@ -21,11 +21,16 @@ export function AutoRefreshSelect({
   onChange,
   size = "sm",
   className,
+  // Off when this sits directly beside a manual refresh button that already
+  // carries its own RefreshCw — showing the icon twice in the same cluster
+  // reads as a mistake, not emphasis (see the browse table toolbar).
+  showIcon = true,
 }: {
   value: number; // ms, 0 = off
   onChange: (ms: number) => void;
   size?: "sm" | "default";
   className?: string;
+  showIcon?: boolean;
 }) {
   const options = AUTO_REFRESH_OPTIONS as unknown as { value: number; label: string }[];
   const selected = options.find((o) => o.value === value) ?? options[0];
@@ -34,15 +39,19 @@ export function AutoRefreshSelect({
       items={options}
       value={selected}
       onChange={(o) => o && onChange(o.value)}
-      getLabel={(o) => (
-        <span className="flex items-center gap-1.5">
-          <RefreshCw
-            className="size-3.5"
-            style={{ color: o.value ? "var(--primary)" : "var(--muted-foreground-faint)" }}
-          />
-          {o.label}
-        </span>
-      )}
+      getLabel={(o) =>
+        showIcon ? (
+          <span className="flex items-center gap-1.5">
+            <RefreshCw
+              className="size-3.5"
+              style={{ color: o.value ? "var(--primary)" : "var(--muted-foreground-faint)" }}
+            />
+            {o.label}
+          </span>
+        ) : (
+          o.label
+        )
+      }
       size={size}
       // Styled to match a secondary Button, because that's what it sits
       // beside — the dashboard toolbar puts it between the date-range trigger

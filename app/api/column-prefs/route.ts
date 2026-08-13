@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { getUserColumnPrefs, setUserColumnPref } from "@/lib/metadata/store";
+import { getUserColumnPrefs, setUserColumnPrefs } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
 
 // One user's personal "Columns" visibility toggle for the grid — distinct
@@ -22,19 +22,21 @@ export async function GET(req: Request) {
   }
 }
 
+// Batched on purpose: the "Columns" menu's All/None toggles (and any other
+// multi-column change) flip every column at once — one request carrying the
+// whole set, not one request per column (see setUserColumnPrefs).
 const bodySchema = z.object({
   connectionId: z.string().min(1),
   schema: z.string().min(1),
   table: z.string().min(1),
-  column: z.string().min(1),
-  hidden: z.boolean(),
+  columns: z.array(z.object({ column: z.string().min(1), hidden: z.boolean() })).min(1),
 });
 
 export async function POST(req: Request) {
   try {
     const user = await requireUser();
     const body = bodySchema.parse(await req.json());
-    setUserColumnPref(user.id, body.connectionId, body.schema, body.table, body.column, body.hidden);
+    setUserColumnPrefs(user.id, body.connectionId, body.schema, body.table, body.columns);
     return ok({ saved: true });
   } catch (e) {
     if (e instanceof z.ZodError) {

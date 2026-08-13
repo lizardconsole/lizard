@@ -28,10 +28,27 @@ import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/hooks/alert";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
-import { Check, CalendarDays, Link2, Copy, Maximize2, MoreHorizontal, Pencil } from "lucide-react";
+import {
+  Check,
+  CalendarDays,
+  Link2,
+  Copy,
+  Maximize2,
+  MoreVertical,
+  Pencil,
+  Download,
+  ArrowUpRight,
+} from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { request } from "@/lib/api-client";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { ExportDialog } from "@/components/export-dialog";
 
 function RelatedCard({
   title,
@@ -50,7 +67,6 @@ function RelatedCard({
   }[];
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   return (
     <Card className="p-4 min-w-0">
@@ -62,60 +78,28 @@ function RelatedCard({
           </span>
         )}
         <span className="flex-1" />
-        <Button variant="secondary" size="sm" title="Enlarge" onClick={() => setExpanded(true)}>
+        <Button variant="ghost" size="icon-sm" title="Enlarge" onClick={() => setExpanded(true)}>
           <Maximize2 className="size-3.5" />
         </Button>
         {menu && menu.length > 0 && (
-          <div className="relative">
-            <Button variant="secondary" size="sm" onClick={() => setOpen((s) => !s)}>
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-            {open && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-                <div
-                  className="absolute right-0 z-20 mt-1 w-44 rounded-md border py-1"
-                  style={{
-                    background: "var(--muted)",
-                    borderColor: "var(--input)",
-                  }}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More options" />}>
+              <MoreVertical className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              {menu.map((m) => (
+                <DropdownMenuItem
+                  key={m.label}
+                  variant={m.danger ? "destructive" : "default"}
+                  render={m.href ? <Link href={m.href} /> : undefined}
+                  onClick={m.href ? undefined : m.onClick}
                 >
-                  {menu.map((m) =>
-                    m.href ? (
-                      <Link
-                        key={m.label}
-                        href={m.href}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] hoverable"
-                        style={{
-                          color: m.danger ? "var(--destructive)" : "var(--foreground)",
-                        }}
-                        onClick={() => setOpen(false)}
-                      >
-                        {m.icon}
-                        {m.label}
-                      </Link>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        className="flex w-full items-center gap-1.5 text-left px-3 py-1.5 text-[12.5px] hoverable"
-                        key={m.label}
-                        style={{
-                          color: m.danger ? "var(--destructive)" : "var(--foreground)",
-                        }}
-                        onClick={() => {
-                          setOpen(false);
-                          m.onClick?.();
-                        }}
-                      >
-                        {m.icon}
-                        {m.label}
-                      </Button>
-                    ),
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+                  {m.icon}
+                  {m.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {children}
@@ -588,9 +572,10 @@ function BelongsToCard({
         ...(data && targetMeta && targetMeta.writable
           ? [{ label: "Edit record", icon: <Pencil className="size-3.5" />, onClick: () => setEditing(true) }]
           : []),
-        { label: "Open record →", href },
+        { label: "Open record", icon: <ArrowUpRight className="size-3.5" />, href },
         {
           label: "Open table",
+          icon: <ArrowUpRight className="size-3.5" />,
           href: tableHref({ connection: target.connection, schema: target.schema, table: target.table }),
         },
       ]}
@@ -633,6 +618,7 @@ function HasManyCard({
   const [editingRow, setEditingRow] = useState<Record<string, unknown> | null>(null);
   const [sort, setSort] = useState<string | undefined>();
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [exporting, setExporting] = useState(false);
   const { data, error } = useQuery<{
     rows: Record<string, unknown>[];
     total: number | null;
@@ -673,72 +659,95 @@ function HasManyCard({
 
   if (!meta) return null;
   const cols = meta.columns.filter((c) => !c.hidden && c.col.name !== fkColumn);
+  const relatedFilters = [
+    { column: fkColumn, op: "eq" as const, value: String(value) },
+    ...(source.sourceConstants || []).map((c) => ({ column: c.toColumn, op: "eq" as const, value: c.value })),
+  ];
   return (
-    <RelatedCard
-      title={meta.label}
-      subtitle={`${[source.connection, source.schema, source.table].filter(Boolean).join(".")} · via ${fkColumn}`}
-      menu={[
-        {
-          label: "Open table",
-          href: tableHref({ connection: source.connection, schema: source.schema, table: source.table }),
-        },
-      ]}
-    >
-      {error ? (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-          {(error as Error).message}
-        </p>
-      ) : !data ? (
-        <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
-      ) : data.rows.length === 0 ? (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          No related rows.
-        </p>
-      ) : (
-        <>
-          <DataGrid
-            columns={cols}
-            rows={data.rows}
-            fkLabels={data.fkLabels}
-            sort={sort}
-            sortDir={sortDir}
-            onToggleSort={(col) => {
-              if (sort === col) {
-                if (sortDir === "asc") setSortDir("desc");
-                else {
-                  setSort(undefined);
+    <>
+      <RelatedCard
+        title={meta.label}
+        subtitle={`${[source.connection, source.schema, source.table].filter(Boolean).join(".")} · via ${fkColumn}`}
+        menu={[
+          {
+            label: "Export",
+            icon: <Download className="size-3.5" />,
+            onClick: () => setExporting(true),
+          },
+          {
+            label: "Open table",
+            icon: <ArrowUpRight className="size-3.5" />,
+            href: tableHref({ connection: source.connection, schema: source.schema, table: source.table }),
+          },
+        ]}
+      >
+        {error ? (
+          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+            {(error as Error).message}
+          </p>
+        ) : !data ? (
+          <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
+        ) : data.rows.length === 0 ? (
+          <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            No related rows.
+          </p>
+        ) : (
+          <>
+            <DataGrid
+              columns={cols}
+              rows={data.rows}
+              fkLabels={data.fkLabels}
+              sort={sort}
+              sortDir={sortDir}
+              onToggleSort={(col) => {
+                if (sort === col) {
+                  if (sortDir === "asc") setSortDir("desc");
+                  else {
+                    setSort(undefined);
+                    setSortDir("asc");
+                  }
+                } else {
+                  setSort(col);
                   setSortDir("asc");
                 }
-              } else {
-                setSort(col);
-                setSortDir("asc");
-              }
-            }}
-            rowClickable={meta.writable}
-            onRowClick={(row) => {
-              if (!meta.writable) return;
-              const pkObj: Record<string, unknown> = {};
-              for (const k of effectiveKey(meta.table)) pkObj[k] = row[k];
-              router.push(
-                recordHref({
-                  connection: source.connection,
-                  schema: source.schema,
-                  table: source.table,
-                  params: { pk: JSON.stringify(pkObj) },
-                }),
-              );
-            }}
-            maxHeight="calc(100vh - 400px)"
-          />
-          {data.total != null && data.total > data.rows.length && (
-            <p className="text-[12px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
-              showing {data.rows.length} of {data.total}
-            </p>
-          )}
-        </>
+              }}
+              rowClickable={meta.writable}
+              onRowClick={(row) => {
+                if (!meta.writable) return;
+                const pkObj: Record<string, unknown> = {};
+                for (const k of effectiveKey(meta.table)) pkObj[k] = row[k];
+                router.push(
+                  recordHref({
+                    connection: source.connection,
+                    schema: source.schema,
+                    table: source.table,
+                    params: { pk: JSON.stringify(pkObj) },
+                  }),
+                );
+              }}
+              maxHeight="calc(100vh - 400px)"
+            />
+            {data.total != null && data.total > data.rows.length && (
+              <p className="text-[12px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+                showing {data.rows.length} of {data.total}
+              </p>
+            )}
+          </>
+        )}
+        {editingRow && <RowEditor meta={meta} row={editingRow} onClose={() => setEditingRow(null)} />}
+      </RelatedCard>
+      {exporting && (
+        <ExportDialog
+          source={{
+            kind: "table",
+            meta,
+            visibleColumns: undefined,
+            currentQuery: { sort, sortDir, filters: relatedFilters, combinator: "and" },
+          }}
+          onClose={() => setExporting(false)}
+        />
       )}
-      {editingRow && <RowEditor meta={meta} row={editingRow} onClose={() => setEditingRow(null)} />}
-    </RelatedCard>
+    </>
   );
 }
 

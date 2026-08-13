@@ -19,6 +19,7 @@ const TABS = [
   { value: "connections", label: "Connections", adminOnly: false },
   { value: "users", label: "Users", adminOnly: true },
   { value: "teams", label: "Teams", adminOnly: false },
+  { value: "exports", label: "Exports", adminOnly: false },
   { value: "audit", label: "Audit log", adminOnly: true },
 ] as const;
 

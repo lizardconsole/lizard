@@ -32,6 +32,7 @@ import {
 } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
+import { ExportDialog } from "@/components/export-dialog";
 import { useSchemaParam, recordHref, schemaHref } from "@/components/browse/use-schema-param";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
@@ -42,7 +43,7 @@ import type { FilterSet } from "@/lib/data/filters";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
-import { Loader2, RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
+import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/api-client";
@@ -96,6 +97,7 @@ export default function TablePage() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const confirmBulkDelete = useConfirm({ description: "This can't be undone." });
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   // Portal target so DataGrid's "Columns" button can render in the toolbar
   // row (next to Refresh) instead of its own row above the grid — a callback
   // ref (not useRef) since we need the DOM node to trigger a render once set.
@@ -201,6 +203,13 @@ export default function TablePage() {
     return meta.columns.map((cm) => cm.col.name).filter((name) => !hiddenNames.has(name));
   }, [meta, viewType, columnVisibility]);
 
+  // Memoized so DataGrid's `columns` prop stays referentially stable across
+  // renders that don't touch `meta` — meta.columns is itself already stable
+  // (see useTableMeta's own useMemo), but `.filter()` here would otherwise
+  // build a fresh array every render regardless, defeating DataGrid's memo
+  // on the one prop it can't cheaply compare by content.
+  const visibleCols = useMemo(() => meta?.columns.filter((c) => !c.hidden && !c.hiddenInGrid) ?? [], [meta]);
+
   const {
     data,
     isLoading: rowsPending,
@@ -220,7 +229,7 @@ export default function TablePage() {
       search,
       visibleColumns?.join(","),
     ],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const qs: Record<string, string | string[] | undefined> = {
         page: String(page),
         pageSize: String(pageSize),
@@ -234,6 +243,10 @@ export default function TablePage() {
         ...(search ? { search } : {}),
         ...(visibleColumns ? { columns: visibleColumns } : {}),
       };
+      // Every keystroke in a filter/search box, every sort/page change,
+      // supersedes this query — without `signal` the OLD request (possibly
+      // an unindexed scan) kept running server-side to completion for a
+      // result nobody was going to look at.
       const res = await fetch(
         dataApiUrl({
           connection: params.connection,
@@ -241,6 +254,7 @@ export default function TablePage() {
           schema: meta!.schema,
           params: qs,
         }),
+        { signal },
       );
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Failed to load rows");
@@ -294,8 +308,6 @@ export default function TablePage() {
       </PagePad>
     );
 
-  const visibleCols = meta.columns.filter((c) => !c.hidden && !c.hiddenInGrid);
-
   const parentField = selfRefColumn(meta);
   // ColumnsSelect keys items by `.name` — adapt ColumnMeta (label lives at
   // `.label`, the real column name at `.col.name`) into that shape so the
@@ -342,26 +354,6 @@ export default function TablePage() {
       setBulkDeleting(false);
     }
   };
-
-  // CSV export honors the current filter/sort/search (Phase 8.7). Plain link so
-  // the browser handles the download; the session cookie rides along.
-  const exportQs = new URLSearchParams({
-    ...(sort ? { sort, sortDir } : {}),
-    ...(filterSet.conditions.length
-      ? {
-          filters: JSON.stringify(filterSet.conditions),
-          combinator: filterSet.combinator,
-        }
-      : {}),
-    ...(search ? { search } : {}),
-  });
-  const exportHref = dataApiUrl({
-    connection: params.connection,
-    table: params.table,
-    path: "export",
-    schema: meta.schema,
-    params: Object.fromEntries(exportQs),
-  });
 
   const toggleSort = (col: string) => {
     if (sort === col) {
@@ -416,12 +408,24 @@ export default function TablePage() {
             <Columns3 className="size-3.5" /> Schema
           </Button>
           <ButtonGroup>
-            <Button variant="secondary" nativeButton={false} render={<a href={exportHref} download />}>
-              <Download className="size-3.5" /> Export CSV
+            <Button
+              variant="secondary"
+              size="icon"
+              aria-label="Export"
+              title="Export"
+              onClick={() => setExporting(true)}
+            >
+              <Download className="size-3.5" />
             </Button>
             {meta.writable && (
-              <Button variant="secondary" onClick={() => setImporting(true)}>
-                <Upload className="size-3.5" /> Import CSV
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label="Import CSV"
+                title="Import CSV"
+                onClick={() => setImporting(true)}
+              >
+                <Upload className="size-3.5" />
               </Button>
             )}
           </ButtonGroup>
@@ -520,20 +524,24 @@ export default function TablePage() {
         )}
         <span className="flex-1" />
         {viewType === "table" && <div ref={setColumnsButtonSlot} />}
-        <AutoRefreshSelect value={refreshMs} onChange={setRefreshMs} />
-        <Button
-          variant="secondary"
-          size="icon-sm"
-          aria-label="Refresh"
-          onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
-        >
-          <RefreshCw
-            className={`size-3.5 ${(viewType === "kanban" || viewType === "calendar" ? groupedFetching : isFetching) ? "animate-spin" : ""}`}
-          />
-        </Button>
-        {isFetching && refreshMs > 0 && (
-          <Loader2 className="size-3.5 animate-spin" style={{ color: "var(--primary)" }} />
-        )}
+        {/* One cluster, one RefreshCw: the select's own icon would just
+            repeat the manual button's right next to it, so it's off here —
+            and the button's spin already covers auto-triggered fetches too,
+            so the separate Loader2 that used to sit beside it was a second
+            redundant "it's loading" signal for the same fetch. */}
+        <ButtonGroup>
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            aria-label="Refresh"
+            onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
+          >
+            <RefreshCw
+              className={`size-3.5 ${(viewType === "kanban" || viewType === "calendar" ? groupedFetching : isFetching) ? "animate-spin" : ""}`}
+            />
+          </Button>
+          <AutoRefreshSelect value={refreshMs} onChange={setRefreshMs} showIcon={false} />
+        </ButtonGroup>
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
         <div
@@ -659,6 +667,17 @@ export default function TablePage() {
         />
       )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
+      {exporting && (
+        <ExportDialog
+          source={{
+            kind: "table",
+            meta,
+            visibleColumns,
+            currentQuery: { sort, sortDir, filters: filterSet.conditions, combinator: filterSet.combinator, search },
+          }}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </div>
   );
 }

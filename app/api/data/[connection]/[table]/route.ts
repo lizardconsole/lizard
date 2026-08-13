@@ -43,7 +43,7 @@ export async function GET(req: Request, { params }: Params) {
         filters,
         combinator,
         search,
-      });
+      }, req.signal);
       return ok(result);
     }
 
@@ -59,7 +59,7 @@ export async function GET(req: Request, { params }: Params) {
       combinator,
       search,
       columns,
-    });
+    }, req.signal);
     return ok(result);
   } catch (e) {
     return fail(e);

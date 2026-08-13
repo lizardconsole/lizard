@@ -7,6 +7,7 @@ import { Sidebar } from "@/components/sidebar";
 import { useAuth } from "@/components/auth-context";
 import { CommandPaletteProvider, CommandPaletteTrigger } from "@/components/command-palette";
 import { AlertProvider } from "@/hooks/alert";
+import { ExportProgress } from "@/components/export-progress";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AlertProvider>
+      <ExportProgress />
       <CommandPaletteProvider>
         <SidebarProvider
           className="h-svh overflow-hidden"

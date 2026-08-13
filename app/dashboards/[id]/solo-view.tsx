@@ -48,7 +48,7 @@ function SoloPanelRenderer({
   const { spec } = panel;
   const { data, error, isLoading } = useQuery<QueryResult>({
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await fetch("/api/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -59,6 +59,7 @@ function SoloPanelRenderer({
           dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? undefined,
         }),
+        signal,
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "query failed");

@@ -6,7 +6,7 @@
 // width on every th/td (driven by TanStack column sizing held in React
 // state) keeps header/body aligned and drives live column-resize. Sorting
 // stays server-side: header clicks call back to the parent to refetch.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import type { FkLabels } from "@/lib/types";
@@ -99,7 +99,16 @@ function defaultWidth(cm: ColumnMeta): number {
   return 170;
 }
 
-export function DataGrid({
+// The heaviest thing this component does is reconcile every visible
+// cell (rows × columns) — real cost even at a 50-row page size once a
+// table has dozens of columns (FK hover previews, formatCell, etc. per
+// cell). Callers (TablePage in particular) hold a lot of unrelated UI
+// state — dialogs, selection, sort — in the same component that also
+// renders this grid, so any of those toggling forces a fresh render here
+// too unless it's short-circuited (see arePropsEqual below, which is what
+// actually does the short-circuiting — memo() alone is a no-op without it,
+// since every prop here needs its own equality rule to be worth anything).
+function DataGridImpl({
   columns,
   rows,
   fkLabels,
@@ -293,7 +302,15 @@ export function DataGrid({
                 variant="ghost"
                 size="sm"
                 className="h-5 px-1.5 text-[11px]"
-                onClick={() => toggleableColumns.forEach((c) => c.toggleVisibility(true))}
+                // One state update for every column at once — not a
+                // toggleVisibility() loop, which dispatches (and therefore
+                // persists) one column at a time.
+                onClick={() =>
+                  table.setColumnVisibility((old) => ({
+                    ...old,
+                    ...Object.fromEntries(toggleableColumns.map((c) => [c.id, true])),
+                  }))
+                }
               >
                 All
               </Button>
@@ -301,7 +318,12 @@ export function DataGrid({
                 variant="ghost"
                 size="sm"
                 className="h-5 px-1.5 text-[11px]"
-                onClick={() => toggleableColumns.forEach((c) => c.toggleVisibility(false))}
+                onClick={() =>
+                  table.setColumnVisibility((old) => ({
+                    ...old,
+                    ...Object.fromEntries(toggleableColumns.map((c) => [c.id, false])),
+                  }))
+                }
               >
                 None
               </Button>
@@ -478,3 +500,27 @@ export function DataGrid({
     </div>
   );
 }
+
+// `columns` is trusted via plain reference equality, same as
+// columnVisibility/columnSizing below — all three are expected to come from
+// a memoized source upstream (meta.columns is already stable via
+// useTableMeta's own useMemo; TablePage's `visibleCols` wraps its `.filter()`
+// over that in a useMemo too) rather than being rebuilt fresh every render.
+// Iterates every prop rather than hand-listing them, so a prop added to
+// `Props` later is compared automatically instead of silently being missed
+// here. Function-typed props (onToggleSort, onEdit, etc.) are the one
+// deliberate exception, skipped entirely: each one's actual behavior is
+// fully determined by other props already compared here (or by stable
+// setState setters), so a fresh closure every render is expected and safe
+// to treat as unchanged, not a sign anything really changed.
+function arePropsEqual(prev: Props, next: Props): boolean {
+  for (const key of Object.keys(next) as (keyof Props)[]) {
+    const prevValue = prev[key];
+    const nextValue = next[key];
+    if (typeof prevValue === "function" || typeof nextValue === "function") continue;
+    if (!Object.is(prevValue, nextValue)) return false;
+  }
+  return true;
+}
+
+export const DataGrid = memo(DataGridImpl, arePropsEqual);

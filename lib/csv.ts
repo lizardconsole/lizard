@@ -1,17 +1,25 @@
+import Papa from "papaparse";
 import type { QueryResult } from "@/lib/types";
+import { normalizeCellValue } from "@/lib/csv-value";
 
-// Minimal RFC4180 quoting: wrap a field in quotes and double up any internal
-// quotes if it contains a comma, quote, or newline; otherwise leave it bare.
-function csvField(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  const s = typeof value === "object" ? JSON.stringify(value) : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+// Field quoting/escaping (commas, embedded quotes, newlines) is papaparse's
+// job, not hand-rolled — same library this app already uses for CSV import,
+// now used for the write side too.
+export function resultToCsv(result: QueryResult, columns?: string[]): string {
+  const cols = columns ? result.columns.filter((c) => columns.includes(c.name)) : result.columns;
+  const fields = cols.map((c) => c.name);
+  const data = result.rows.map((row) => fields.map((f) => normalizeCellValue(row[f])));
+  return Papa.unparse({ fields, data });
 }
 
-export function resultToCsv(result: QueryResult): string {
-  const header = result.columns.map((c) => csvField(c.name)).join(",");
-  const lines = result.rows.map((row) => result.columns.map((c) => csvField(row[c.name])).join(","));
-  return [header, ...lines].join("\r\n");
+export function resultToJson(result: QueryResult, columns?: string[]): string {
+  const cols = columns ? result.columns.filter((c) => columns.includes(c.name)) : result.columns;
+  const rows = result.rows.map((row) => {
+    const out: Record<string, unknown> = {};
+    for (const c of cols) out[c.name] = row[c.name];
+    return out;
+  });
+  return JSON.stringify(rows, null, 2);
 }
 
 // Triggers a browser download of a Blob via a transient <a download> click —

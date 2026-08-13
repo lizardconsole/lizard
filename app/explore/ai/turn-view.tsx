@@ -4,7 +4,7 @@
 // presentation — AiTab owns the turn's data and how it gets there (the SSE
 // stream, rerun, save).
 import { useMemo, useState } from "react";
-import { Loader2, Star } from "lucide-react";
+import { Loader2, Star, Download } from "lucide-react";
 import type { AiQueryPlan, BlockSpec, QueryResult } from "@/lib/types";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
@@ -17,6 +17,7 @@ import { useAuth } from "@/components/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ViewSelector } from "@/components/charts/view-selector";
+import { ExportDialog } from "@/components/export-dialog";
 
 export type { TraceStep };
 
@@ -73,6 +74,7 @@ function ResultChart({
   onSave: (view: BlockSpec["view"]) => void;
 }) {
   const { isEditor } = useAuth();
+  const [exporting, setExporting] = useState(false);
   const suggestions = useMemo(() => {
     const all = suggestCharts(result);
     if (plan.chartTypeHint) {
@@ -92,14 +94,17 @@ function ResultChart({
   return (
     <Card size="sm" className="mb-2">
       <CardContent>
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2 mb-2">
           <ViewSelector
             suggestions={suggestions}
             activeViewKey={blockViewKey(active.view)}
             onViewKeyChange={(key) => setPicked(key)}
             size="md"
           />
-          {suggestions.length <= 1 && <div />}
+          <span className="flex-1" />
+          <Button variant="ghost" size="sm" onClick={() => setExporting(true)}>
+            <Download className="size-3.5" /> Export
+          </Button>
           {/* Saves the answer as a dashboard — an editor+ write. */}
           {isEditor && (
             <Button variant="secondary" size="sm" onClick={() => onSave(active.view)}>
@@ -109,6 +114,12 @@ function ResultChart({
         </div>
         <BlockRenderer spec={blockSpecFrom(question, plan, active)} result={result} height={340} />
       </CardContent>
+      {exporting && (
+        <ExportDialog
+          source={{ kind: "result", result, filename: "ai-result.csv" }}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </Card>
   );
 }

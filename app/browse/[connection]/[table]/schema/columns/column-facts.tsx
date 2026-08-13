@@ -42,7 +42,7 @@ export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
         )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
-        <span className="tag" style={{ color: "var(--foreground)" }} title={col.dataType}>
+        <span className="tag max-w-40 truncate" style={{ color: "var(--foreground)" }} title={col.dataType}>
           {col.dataType}
         </span>
         {actions}

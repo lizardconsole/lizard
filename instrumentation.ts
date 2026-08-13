@@ -17,7 +17,7 @@ export async function register() {
       );
     }
 
-    const { initMetadataDb, pruneAudit } = await import("@/lib/metadata/store");
+    const { initMetadataDb, pruneAudit, pruneExportJobs } = await import("@/lib/metadata/store");
     initMetadataDb();
 
     // Headless/deployment bootstrap: derive the initial admin from env vars
@@ -42,6 +42,17 @@ export async function register() {
     // already-large log: at boot, rather than inside somebody's request.
     try {
       pruneAudit();
+    } catch {
+      // Never block startup on housekeeping.
+    }
+
+    // Export job files otherwise only get reaped when a *new* export job is
+    // created (see createExportJob's insert-time prune) — a deployment that
+    // sat idle after its last export would leave a done-but-never-downloaded
+    // file on disk past its TTL until someone exports again. Same boot-time
+    // backstop as pruneAudit above.
+    try {
+      pruneExportJobs();
     } catch {
       // Never block startup on housekeeping.
     }

@@ -10,8 +10,11 @@
 // sampled catalog before use; values are coerced to their BSON type.
 import type { Document } from "mongodb";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
-import type { ListParams, GroupedListParams } from "@/app/api/data/crud";
+import type { ListParams, GroupedListParams, ExportSpec } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
+import { fkLabelFor } from "@/lib/data/fk-labels";
+import { createRowWriter } from "@/lib/exports/writers";
+import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
 import {
   effectiveKey,
   findColumn,
@@ -117,7 +120,7 @@ function whereFor(
 
 // ---------- list ----------
 
-export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, params: ListParams) {
+export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, params: ListParams, signal: AbortSignal) {
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
@@ -131,8 +134,11 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
     params.sort ?? null,
   ]);
 
+  // The driver honors `signal` natively (unlike the SQL pools, no connection
+  // to destroy by hand) — a superseded filter/sort or a navigated-away-from
+  // table drops the in-flight find instead of running it to completion.
   const docs = await coll
-    .find(where, { projection, maxTimeMS: READ_MAX_TIME_MS })
+    .find(where, { projection, maxTimeMS: READ_MAX_TIME_MS, signal })
     .sort(sortSpec(table, params.sort, params.sortDir))
     .skip(skip)
     .limit(pageSize + 1)
@@ -151,7 +157,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   // instead of just leaving the total unknown, which the UI already handles.
   let total: number | null = null;
   if (table.rowEstimate < 100_000) {
-    total = await coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS });
+    total = await coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS, signal });
   } else if (Object.keys(where).length === 0) {
     total = table.rowEstimate;
   }
@@ -163,7 +169,12 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   return { rows, hasMore, total, fkLabels };
 }
 
-export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams) {
+export async function mongoListGroupedRows(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  params: GroupedListParams,
+  signal: AbortSignal,
+) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
@@ -193,7 +204,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
           { $sort: { _id: 1 } },
           { $limit: maxGroups },
         ],
-        { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
+        { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal },
       )
       .toArray();
     const days = grouped.filter((g) => g._id instanceof Date) as { _id: Date; count: number }[];
@@ -211,7 +222,11 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
         const start = g._id;
         const end = new Date(start.getTime() + 86_400_000);
         const dayFilter = andFilters(where, { [params.groupBy]: { $gte: start, $lt: end } });
-        const docs = await coll.find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS }).sort(sort).limit(perGroup).toArray();
+        const docs = await coll
+          .find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS, signal })
+          .sort(sort)
+          .limit(perGroup)
+          .toArray();
         for (const d of docs) flattenPromotedColumns(d, overrides);
         return docs.map((d) => serializeDoc(d, timezone));
       }),
@@ -235,7 +250,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
         { $limit: maxGroups },
         { $project: { docs: { $slice: ["$docs", perGroup] }, count: 1 } },
       ],
-      { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
+      { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal },
     )
     .toArray();
 
@@ -258,32 +273,85 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
   return { rows: outRows, groupCounts, fkLabels };
 }
 
-const EXPORT_ROW_LIMIT = 100_000;
-
-export async function mongoExportRows(
+// Chunked (bounded skip/limit pages) Mongo counterpart to crud.ts's
+// runExport — same idea, same reason: an export can't buffer millions of
+// documents in memory, and closing the tab should actually stop the cursor,
+// not just stop waiting on it (the driver honors `signal` natively here, no
+// connection-destroy trick needed the way the SQL pools require).
+//
+// Mongo has no SQL-style SELECT-list narrowing — a projection doesn't reduce
+// disk I/O the way dropping columns from a relational SELECT does, since a
+// document is stored and read as one BSON blob regardless — so the column
+// selection is applied after fetching full (promoted-column-flattened,
+// label-merged) rows, same place the relational path's already-narrowed
+// SELECT result lands.
+export async function runMongoExport(
   conn: ConnectionConfig,
   table: TableInfo,
-  params: Omit<ListParams, "page" | "pageSize">,
-) {
+  spec: ExportSpec,
+  sink: NodeJS.WritableStream,
+  signal: AbortSignal,
+  onProgress?: (rowsWritten: number) => void,
+): Promise<{ rowCount: number; truncated: boolean }> {
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
-  const where = whereFor(conn, table, params.filters, params.combinator, params.search);
-  const docs = await coll
-    .find(where, { maxTimeMS: READ_MAX_TIME_MS })
-    .sort(sortSpec(table, params.sort, params.sortDir))
-    .limit(EXPORT_ROW_LIMIT + 1)
-    .toArray();
-  const truncated = docs.length > EXPORT_ROW_LIMIT;
-  const exportDocs = truncated ? docs.slice(0, EXPORT_ROW_LIMIT) : docs;
-  for (const d of exportDocs) flattenPromotedColumns(d, overrides);
-  const rows = exportDocs.map((d) => serializeDoc(d, timezone));
-  // Union of keys across rows preserves fields absent from some documents.
-  const columns = table.columns.map((c) => c.name);
-  const seen = new Set(columns);
-  for (const r of rows) for (const k of Object.keys(r)) if (!seen.has(k)) (seen.add(k), columns.push(k));
-  return { columns, rows, truncated };
+  const where = whereFor(conn, table, spec.filters, spec.combinator, spec.search);
+  const sort = sortSpec(table, spec.sort, spec.sortDir);
+
+  const validNames = new Set(table.columns.map((c) => c.name));
+  const requested = spec.columns.filter((c) => validNames.has(c));
+  const baseColumns = requested.length > 0 ? requested : table.columns.map((c) => c.name);
+  const outputColumns = baseColumns.flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
+  const rowLimit = Math.min(spec.rowLimit, EXPORT_ROW_LIMIT);
+  const writer = createRowWriter(spec.format, sink, outputColumns);
+
+  let rowCount = 0;
+  let truncated = false;
+  for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
+    if (signal.aborted) throw new Error("Query cancelled");
+    const remaining = rowLimit - rowCount;
+    if (remaining <= 0) {
+      truncated = true;
+      break;
+    }
+    const pageSize = Math.min(EXPORT_CHUNK_SIZE, remaining);
+    const docs = await coll
+      .find(where, { maxTimeMS: READ_MAX_TIME_MS, signal })
+      .sort(sort)
+      .skip(offset)
+      .limit(pageSize + 1)
+      .toArray();
+    const hasMore = docs.length > pageSize;
+    const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+    if (pageDocs.length === 0) break;
+    for (const d of pageDocs) flattenPromotedColumns(d, overrides);
+    const pageRows = pageDocs.map((d) => serializeDoc(d, timezone));
+
+    let outputRows = pageRows;
+    if (spec.labelColumns.length > 0) {
+      const fkLabels = await fetchFkLabels(conn, table, pageRows);
+      outputRows = pageRows.map((row) => {
+        const withLabels: Record<string, unknown> = { ...row };
+        for (const col of spec.labelColumns) {
+          withLabels[`${col} (label)`] = fkLabelFor(fkLabels, col, row) ?? null;
+        }
+        return withLabels;
+      });
+    }
+    const narrowedRows = outputRows.map((row) => {
+      const out: Record<string, unknown> = {};
+      for (const c of outputColumns) out[c] = row[c] ?? null;
+      return out;
+    });
+    writer.writeRows(narrowedRows);
+    rowCount += pageRows.length;
+    onProgress?.(rowCount);
+    if (!hasMore) break;
+  }
+  writer.close();
+  return { rowCount, truncated };
 }
 
 // ---------- single row ----------
