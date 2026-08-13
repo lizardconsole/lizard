@@ -7,6 +7,7 @@ import { fail } from "@/lib/api";
 import type { AiStreamEvent, QueryRequest } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
+import { logAiError } from "@/lib/logger";
 
 function errorMessage(e: unknown): string {
   if (e instanceof AuthError) return e.message;
@@ -40,6 +41,7 @@ export async function* executePlan(
     const result = await runGuardedQuery({ target, connections, sql, dialect }, actorId, signal);
     yield { type: "result", result };
   } catch (e) {
+    logAiError(e);
     yield { type: "error", message: errorMessage(e) };
   }
 }
@@ -90,6 +92,7 @@ export async function aiSseRoute<TBody extends { connections: string[] }, TPlan>
       try {
         for await (const event of run(body, user.id, req.signal)) send(event);
       } catch (e) {
+        logAiError(e);
         send({ type: "error", message: errorMessage(e) });
       } finally {
         send({ type: "done" });

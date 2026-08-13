@@ -30,6 +30,23 @@ export class AiConfigError extends Error {
   }
 }
 
+type OpenAiApi = "responses" | "chat";
+const OPENAI_APIS: OpenAiApi[] = ["responses", "chat"];
+
+// Which OpenAI-shaped endpoint to call. Defaults to "responses" — the AI SDK's
+// own default for the plain `openai(modelId)` call — but some OpenAI-compatible
+// gateways (LiteLLM fronting Gemini, seen in practice) serialize a tool-only
+// turn's Responses-API output as `content: [{ type: "output_text", text: null
+// }]`, which fails the SDK's schema (text must be a string) and throws
+// "Invalid JSON response" on every exploration step that doesn't also produce
+// text. Chat Completions doesn't have that failure mode on those gateways, so
+// this is switchable per-endpoint rather than hardcoded either way.
+function resolveOpenAiApi(): OpenAiApi {
+  const raw = (process.env.LIZARD_AI_OPENAI_API || "responses").trim().toLowerCase();
+  if ((OPENAI_APIS as string[]).includes(raw)) return raw as OpenAiApi;
+  throw new AiConfigError(`Unknown LIZARD_AI_OPENAI_API "${raw}". Use one of: ${OPENAI_APIS.join(", ")}.`);
+}
+
 // `anthropic`/`google` above are already singleton provider instances built
 // once at module load — OPENAI_BASE_URL means the openai one can't be a bare
 // import the same way (it needs env read into it first), but it should still
@@ -74,12 +91,14 @@ export function getAiModel(): LanguageModel {
   switch (provider) {
     case "anthropic":
       return anthropic(modelId);
-    case "openai":
+    case "openai": {
       // OPENAI_BASE_URL lets this point at any OpenAI-compatible endpoint
       // instead of api.openai.com — a LiteLLM proxy, Azure OpenAI's
       // OpenAI-compatible route, a self-hosted gateway, etc. Unset, this
       // behaves exactly like the plain `openai` provider (its own default).
-      return getOpenAiProvider()(modelId);
+      const provider = getOpenAiProvider();
+      return resolveOpenAiApi() === "chat" ? provider.chat(modelId) : provider(modelId);
+    }
     case "google":
       return google(modelId);
   }
