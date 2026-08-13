@@ -5,22 +5,25 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
+import { createDeepSeek } from "@ai-sdk/deepseek";
 import type { LanguageModel } from "ai";
 
-export type AiProvider = "anthropic" | "openai" | "google";
+export type AiProvider = "anthropic" | "openai" | "google" | "deepseek";
 
-const PROVIDERS: AiProvider[] = ["anthropic", "openai", "google"];
+const PROVIDERS: AiProvider[] = ["anthropic", "openai", "google", "deepseek"];
 
 const DEFAULT_MODEL: Record<AiProvider, string> = {
   anthropic: "claude-sonnet-5",
   openai: "gpt-5",
   google: "gemini-2.5-flash",
+  deepseek: "deepseek-chat",
 };
 
 const API_KEY_ENV: Record<AiProvider, string> = {
   anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_GENERATIVE_AI_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
 };
 
 export class AiConfigError extends Error {
@@ -73,7 +76,8 @@ function resolveProvider(): AiProvider {
 // entry point at all, instead of showing one that's guaranteed to error.
 export function isAiConfigured(): boolean {
   try {
-    return !!process.env[API_KEY_ENV[resolveProvider()]];
+    const provider = resolveProvider();
+    return !!process.env[API_KEY_ENV[provider]];
   } catch {
     return false; // unknown LIZARD_AI_PROVIDER value
   }
@@ -82,10 +86,9 @@ export function isAiConfigured(): boolean {
 export function getAiModel(): LanguageModel {
   const provider = resolveProvider();
   const apiKeyEnv = API_KEY_ENV[provider];
-  if (!process.env[apiKeyEnv]) {
-    throw new AiConfigError(
-      `Set ${apiKeyEnv} in the environment to enable AI querying with LIZARD_AI_PROVIDER=${provider} (see .env.example).`,
-    );
+  const hasKey = !!process.env[apiKeyEnv];
+  if (!hasKey) {
+    throw new AiConfigError(`Set ${apiKeyEnv} in the environment to enable AI querying with LIZARD_AI_PROVIDER=${provider} (see .env.example).`);
   }
   const modelId = process.env.LIZARD_AI_MODEL || DEFAULT_MODEL[provider];
   switch (provider) {
@@ -101,5 +104,11 @@ export function getAiModel(): LanguageModel {
     }
     case "google":
       return google(modelId);
+    case "deepseek": {
+      const deepseek = createDeepSeek({
+        apiKey: process.env.DEEPSEEK_API_KEY,
+      });
+      return deepseek(modelId);
+    }
   }
 }
