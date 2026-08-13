@@ -94,14 +94,14 @@ function ResultChart({
   return (
     <Card size="sm" className="mb-2">
       <CardContent>
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2 mb-2">
           <ViewSelector
             suggestions={suggestions}
             activeViewKey={blockViewKey(active.view)}
             onViewKeyChange={(key) => setPicked(key)}
             size="md"
           />
-          {suggestions.length <= 1 && <div />}
+          <span className="flex-1" />
           <Button variant="ghost" size="sm" onClick={() => setExporting(true)}>
             <Download className="size-3.5" /> Export
           </Button>
