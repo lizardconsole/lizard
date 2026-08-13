@@ -6,7 +6,6 @@
     "dev": "next dev -p 3111",
     "build": "next build",
     "start": "next start -p 3111",
-    "lint": "next lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run tests/database tests/guard",

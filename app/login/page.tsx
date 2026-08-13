@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { request } from "@/lib/api-client";
+import type { AuthUser } from "@/components/auth-context";
 
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const { data: setup } = useQuery<{ needsSetup: boolean }>({
     queryKey: ["needs-setup"],
-    queryFn: async () => (await fetch("/api/auth/setup")).json(),
+    queryFn: () => request("/api/auth/setup"),
   });
   const needsSetup = setup?.needsSetup;
 
@@ -26,19 +28,12 @@ export default function LoginPage() {
     setError(null);
     try {
       const endpoint = needsSetup ? "/api/auth/setup" : "/api/auth/login";
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(needsSetup ? { email, password, name } : { email, password }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed");
-      // Not just ["me"]: getting here doesn't always mean a clean slate —
-      // a session can expire and land back on this page (see app-shell.tsx's
-      // redirect) without ever going through sign-out's qc.clear(), so
-      // whatever the previous session had cached (dashboards, connections,
-      // teams…) would otherwise stick around and get shown as this user's.
-      qc.clear();
+      const { user } = await request.post<{ user: AuthUser }>(
+        endpoint,
+        needsSetup ? { email, password, name } : { email, password },
+      );
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      qc.setQueryData(["me"], { user });
       router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -49,7 +44,7 @@ export default function LoginPage() {
 
   return (
     <div className="h-screen flex items-center justify-center px-4" style={{ background: "var(--background)" }}>
-      <div className="panel p-7 w-[380px] max-w-full">
+      <div className="panel p-7 w-95 max-w-full">
         <div className="flex items-center gap-2 mb-1">
           {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
           <img src="/icon-64.png" alt="" width={24} height={24} />

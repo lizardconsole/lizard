@@ -335,18 +335,9 @@ export function Sidebar() {
   const [schemaSearch, setSchemaSearch] = useState("");
   const [tableSearch, setTableSearch] = useState("");
   const [showHidden, setShowHidden] = useState(false);
-  // Schema filter chip, remembered per connection in memory (the sidebar
-  // never unmounts across navigation, so no localStorage needed) — switching
-  // databases restores that database's own filter instead of leaking the
-  // previous one or losing it.
+
   const [activeSchemaByConn, setActiveSchemaByConn] = useState<Record<string, string | null>>({});
 
-  // The selected connection, resolved through the same bounded search the
-  // picker uses. The sidebar renders on every page, and it used to hold the
-  // entire registry in memory to fill a dropdown — at a database per
-  // microservice that's a large payload on every navigation and a list far
-  // too long to scroll. `q=` with no term just returns the first page, which
-  // is all the default needs.
   const [conn, setConn] = useState<ConnectionOption | null>(null);
   const { data: candidates } = useConnectionSearch(
     params.connection ?? "",
@@ -777,7 +768,8 @@ export function Sidebar() {
             title="Sign out"
             onClick={async () => {
               await fetch("/api/auth/logout", { method: "POST" });
-              qc.clear();
+              qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+              qc.setQueryData(["me"], { user: null });
               router.replace("/login");
             }}
           >
