@@ -92,6 +92,7 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `ANTHROPIC_API_KEY`                 | required when `LIZARD_AI_PROVIDER=anthropic`                                                                                                    |
 | `OPENAI_API_KEY`                    | required when `LIZARD_AI_PROVIDER=openai`                                                                                                       |
 | `OPENAI_BASE_URL`                   | optional, `openai` only — points at an OpenAI-compatible endpoint (LiteLLM proxy, Azure OpenAI, a self-hosted gateway) instead of api.openai.com |
+| `LIZARD_AI_OPENAI_API`              | optional, `openai` only — `responses` \| `chat` (default `responses`). Some OpenAI-compatible gateways mis-serialize tool-only turns on the Responses API; set `chat` to use Chat Completions instead if you see AI queries fail with "Invalid JSON response" |
 | `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                       |
 | `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it |
 | `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                       |

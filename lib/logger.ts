@@ -15,6 +15,7 @@
 // LIZARD_LOG_AI_CALLS: the schema skeleton and tool results it logs can
 // include table/column comments and sniffed enum values from real rows.
 import pino from "pino";
+import { APICallError } from "ai";
 
 function envFlag(name: string, fallback = false): boolean {
   const v = process.env[name];
@@ -162,4 +163,41 @@ export interface AiCallContext {
 export function logAiCall(ctx: AiCallContext, input: unknown, output: unknown): void {
   if (!logAiCalls) return;
   aiLog.debug({ ...ctx, input, output }, "ai call");
+}
+
+// Gateway bodies can carry long base64 thought-signature blobs (Gemini, via
+// the OpenAI-compatible proxy) — cap what lands in logs so one bad response
+// doesn't dwarf everything around it while still keeping enough to diagnose.
+const MAX_LOGGED_BODY = 4000;
+function truncate(s: string): string {
+  return s.length > MAX_LOGGED_BODY ? `${s.slice(0, MAX_LOGGED_BODY)}… (${s.length} bytes total)` : s;
+}
+
+/**
+ * Record an AI request/execution failure. This is the only place these
+ * surface server-side: aiSseRoute (app/api/ai/sse.ts) turns them into a
+ * stream `error` event for the client instead of an HTTP error status, so
+ * without this they'd never reach the console or logs at all.
+ *
+ * When the failure is an APICallError (any non-2xx or schema-mismatched
+ * response from the model provider/gateway), this also logs the request URL,
+ * status code, and the raw response body — "Invalid JSON response" alone
+ * just means the body didn't match the expected shape, and the body is the
+ * only thing that says which field and why.
+ */
+export function logAiError(err: unknown): void {
+  if (APICallError.isInstance(err)) {
+    aiLog.error(
+      {
+        err: err.message,
+        url: err.url,
+        statusCode: err.statusCode,
+        responseBody: err.responseBody ? truncate(err.responseBody) : undefined,
+        cause: err.cause instanceof Error ? err.cause.message : err.cause,
+      },
+      "ai request failed",
+    );
+    return;
+  }
+  aiLog.error({ err: err instanceof Error ? err.message : String(err) }, "ai request failed");
 }
