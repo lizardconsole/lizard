@@ -8,8 +8,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Copy, Download, LayoutGrid, Pencil, Plus, Rows3, TriangleAlert, Upload, X } from "lucide-react";
+import {
+  Copy,
+  Download,
+  History,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Rows3,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
+import { useAuth } from "@/components/auth-context";
+import { useRequireAccess } from "@/hooks/use-require-access";
 // The async one: Save returns a promise, so it owns its pending state and
 // surfaces a failed write as a toast.
 import { Button } from "@/components/button";
@@ -21,23 +36,20 @@ import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/hooks/alert";
 import { TagsInput } from "@/components/ui/tags-input";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
+import type { TeamOption } from "@/app/settings/teams-combobox";
+import { DashboardShareControl } from "@/app/dashboards/dashboard-share-control";
+import { createDashboardFromExport } from "@/app/dashboards/create-dashboard-from-export";
+import { DashboardSaveDialog } from "@/app/dashboards/dashboard-save-dialog";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { referencesVariable } from "@/lib/dashboard-variables";
+import { TIME_PRESETS, findPreset } from "@/lib/date-presets";
+import { DataSelect } from "@/components/ui/data-select";
 
 // Excludes "daterange": the dashboard's time range is a built-in feature
 // (see app/dashboards/[id]/page.tsx), not a variable managed on this page.
@@ -54,6 +66,7 @@ interface DashboardPatch {
   variables?: DashboardVariable[];
   shared?: boolean;
   tags?: string[];
+  teamIds?: string[];
   // Merged server-side, so sending one toggle doesn't clear the others.
   options?: Partial<DashboardOptions>;
 }
@@ -128,14 +141,28 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   );
 }
 
-const SETTINGS_TABS = ["general", "variables", "json"] as const;
+const SETTINGS_TABS = ["general", "variables", "history", "json"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+interface DashboardVersionSummary {
+  id: number;
+  createdAt: string;
+  createdByName: string | null;
+  panelCount: number;
+  snapshot: DashboardExport;
+}
 
 export default function DashboardSettingsPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { isEditor, loading: authLoading } = useAuth();
+
+  // Every control on this page mutates the dashboard, so it has nothing to
+  // offer a viewer — a bookmarked/typed URL bounces back to the dashboard
+  // itself rather than a page whose every action would 403 in place.
+  useRequireAccess(isEditor, { loading: authLoading, fallback: `/dashboards/${id}` });
 
   // Which tab is open lives in the URL, not component state: settings is a
   // place people link each other to ("the variables are set up wrong here"),
@@ -156,12 +183,14 @@ export default function DashboardSettingsPage() {
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [shared, setShared] = useState(true);
+  const [teamIds, setTeamIds] = useState<string[]>([]);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
   const [layout, setLayout] = useState<NonNullable<DashboardOptions["layout"]>>("grid");
   const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pendingImport, setPendingImport] = useState<DashboardExport | null>(null);
   const [importing, setImporting] = useState(false);
+  const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
+  const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
   // The editable copy of this dashboard's export. Seeded from the server and
   // re-seeded when the server's version changes — but never over your edits.
   const [json, setJson] = useState("");
@@ -171,6 +200,11 @@ export default function DashboardSettingsPage() {
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
     queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+  });
+
+  const { data: myTeams } = useQuery<TeamOption[]>({
+    queryKey: ["teams", "mine"],
+    queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
   });
 
   const { data: dash } = useQuery<Dashboard>({
@@ -183,6 +217,44 @@ export default function DashboardSettingsPage() {
     },
   });
 
+  const { data: versions } = useQuery<DashboardVersionSummary[]>({
+    queryKey: ["dashboard-versions", id],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboards/${id}/versions`);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      return body;
+    },
+    enabled: tab === "history",
+  });
+  const [restoring, setRestoring] = useState(false);
+  const confirmRestore = useConfirm({ confirmLabel: "Restore", destructive: false });
+  const restoreVersion = async (version: DashboardVersionSummary) => {
+    const ok = await confirmRestore("Replace the current dashboard with this version?", {
+      description: `This replaces every current panel with the ${version.panelCount} panel${version.panelCount === 1 ? "" : "s"} from the version saved ${new Date(version.createdAt).toLocaleString()}. This can't be undone.`,
+    });
+    if (!ok) return;
+    setRestoring(true);
+    try {
+      const res = await fetch(`/api/dashboards/${id}/versions/${version.id}/restore`, { method: "POST" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? "Couldn't restore this version");
+      }
+      qc.invalidateQueries({ queryKey: ["dashboard", id] });
+      toast("Dashboard restored");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't restore this version");
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  // Same name/tags/shared/layout picker as "Duplicate dashboard" — unlike
+  // Restore this never touches the dashboard being viewed, it's a fresh
+  // copy, so there's nothing to confirm, just to name.
+  const [creatingFromVersion, setCreatingFromVersion] = useState<DashboardVersionSummary | null>(null);
+
   // Re-seeds when the saved dashboard changes — including right after a save,
   // which is what makes the dirty check settle again.
   const resetGeneral = useCallback(() => {
@@ -190,6 +262,7 @@ export default function DashboardSettingsPage() {
     setName(dash.name);
     setTags(dash.tags);
     setShared(dash.shared);
+    setTeamIds(dash.teamIds);
     setRefreshSeconds(dash.refreshSeconds);
     setLayout(dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"));
   }, [dash]);
@@ -208,6 +281,7 @@ export default function DashboardSettingsPage() {
       shared !== dash.shared ||
       refreshSeconds !== dash.refreshSeconds ||
       tags.join(" ") !== dash.tags.join(" ") ||
+      teamIds.join(" ") !== dash.teamIds.join(" ") ||
       (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
 
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
@@ -225,13 +299,21 @@ export default function DashboardSettingsPage() {
   // Parses the editor's contents and opens the confirmation. Parse errors
   // surface next to the editor rather than as a toast that scrolls away while
   // you're looking at the JSON that caused them.
-  const reviewImport = () => {
+  const reviewImport = async () => {
+    let parsed: DashboardExport;
     try {
-      setPendingImport(parseDashboardExport(json));
+      parsed = parseDashboardExport(json);
       setImportError(null);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "Invalid dashboard JSON");
+      return;
     }
+    if (!dash) return;
+    const ok = await confirmReplace("Replace this dashboard?", {
+      description: `This deletes all ${dash.panels.length} existing panel${dash.panels.length === 1 ? "" : "s"} and replaces them with ${parsed.panels.length} from "${parsed.name}", and overwrites this dashboard's name, refresh interval, and variables. This can't be undone.`,
+    });
+    if (!ok) return;
+    await performImport(parsed);
   };
 
   // Throws on failure rather than swallowing it. This used to ignore the
@@ -254,6 +336,18 @@ export default function DashboardSettingsPage() {
     // Tag edits change the vocabulary the library and save dialog offer.
     qc.invalidateQueries({ queryKey: ["dashboard-tags"] });
     useDashboards.invalidate(qc);
+  };
+
+  // Async Button (components/button) owns the pending state and toasts a
+  // failure on its own — the dialog only needs to close itself on success.
+  const deleteThisDashboard = async () => {
+    const res = await fetch(`/api/dashboards/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error ?? "Couldn't delete dashboard");
+    }
+    useDashboards.invalidate(qc);
+    router.push("/dashboards");
   };
 
   // Grafana's "Export dashboard JSON" — a portable definition (name,
@@ -284,9 +378,9 @@ export default function DashboardSettingsPage() {
 
   // Destructive — replaces this dashboard's name/refresh/variables and
   // deletes every existing panel in favor of the imported ones. Confirmed via
-  // the AlertDialog below before this ever runs.
-  const performImport = async () => {
-    if (!dash || !pendingImport) return;
+  // confirmReplace before this ever runs.
+  const performImport = async (pendingImport: DashboardExport) => {
+    if (!dash) return;
     setImporting(true);
     try {
       await patch({
@@ -312,7 +406,6 @@ export default function DashboardSettingsPage() {
       toast(err instanceof Error ? err.message : "Import failed");
     } finally {
       setImporting(false);
-      setPendingImport(null);
     }
   };
 
@@ -358,7 +451,7 @@ export default function DashboardSettingsPage() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
         items={[
@@ -374,6 +467,7 @@ export default function DashboardSettingsPage() {
         <TabsList className="mb-5">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="variables">Variables</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
           <TabsTrigger value="json">Import / export</TabsTrigger>
         </TabsList>
 
@@ -408,13 +502,16 @@ export default function DashboardSettingsPage() {
                 </div>
               </Field>
               <Field>
-                <FieldLabel>Shared with everyone</FieldLabel>
-                <label className="flex items-center gap-2 text-[13px] cursor-pointer">
-                  <Switch checked={shared} onCheckedChange={setShared} />
-                  <span style={{ color: "var(--muted-foreground)" }}>
-                    Off keeps it private — only you (or an admin) can see or open it.
-                  </span>
-                </label>
+                <FieldLabel>Who can see this</FieldLabel>
+                <DashboardShareControl
+                  shared={shared}
+                  teamIds={teamIds}
+                  onChange={({ shared: nextShared, teamIds: nextTeamIds }) => {
+                    setShared(nextShared);
+                    setTeamIds(nextTeamIds);
+                  }}
+                  myTeams={myTeams ?? []}
+                />
               </Field>
               <Field>
                 <FieldLabel>Auto-refresh</FieldLabel>
@@ -459,6 +556,7 @@ export default function DashboardSettingsPage() {
                   name: name.trim() || dash.name,
                   tags,
                   shared,
+                  teamIds,
                   refreshSeconds,
                   options: layoutEditable ? { layout } : undefined,
                 })
@@ -475,6 +573,29 @@ export default function DashboardSettingsPage() {
               </span>
             )}
           </div>
+
+          <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
+            <div className="text-[13px] font-semibold" style={{ color: "var(--destructive)" }}>
+              Danger zone
+            </div>
+            <p className="text-[12px] mt-1 mb-3" style={{ color: "var(--muted-foreground)" }}>
+              Deletes this dashboard and all {dash.panels.length} of its panels. This can&apos;t be undone.
+            </p>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                if (
+                  !(await confirmDelete(`Delete "${dash.name}"?`, {
+                    description: `This deletes the dashboard and all ${dash.panels.length} of its panels. This can't be undone.`,
+                  }))
+                )
+                  return;
+                await deleteThisDashboard();
+              }}
+            >
+              <Trash2 className="size-3.5" /> Delete dashboard
+            </Button>
+          </Card>
         </TabsContent>
 
         {/* One editor for both directions. The dashboard's own definition is
@@ -499,6 +620,7 @@ export default function DashboardSettingsPage() {
               }}
               minRows={16}
               placeholder="Paste exported dashboard JSON here…"
+              className="h-96 resize-none"
             />
 
             {importError && (
@@ -508,8 +630,8 @@ export default function DashboardSettingsPage() {
             )}
 
             <div className="flex flex-wrap gap-2">
-              <Button onClick={reviewImport} disabled={!json.trim()}>
-                Apply to this dashboard
+              <Button onClick={reviewImport} disabled={!json.trim() || importing}>
+                {importing ? "Importing…" : "Apply to this dashboard"}
               </Button>
               <Button variant="secondary" onClick={exportJson}>
                 <Download className="size-3.5" /> Download
@@ -566,6 +688,27 @@ export default function DashboardSettingsPage() {
                 onCheckedChange={(showDatetime) => patch({ options: { showDatetime } }).catch(() => {})}
               />
             </div>
+            {/* Only once the picker exists: the opening range is a property of
+                a control this dashboard doesn't have until the switch is on.
+                Stored as a preset, not a from/to — see DashboardOptions
+                .datetimeDefault for why a dashboard wants "the last day"
+                rather than the two specific days that meant on the day it was
+                configured. */}
+            {(dash.options.showDatetime ?? false) && (
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="datetime-default">Opens on</FieldLabel>
+                <DataSelect
+                  items={TIME_PRESETS}
+                  value={findPreset(dash.options.datetimeDefault)}
+                  onChange={(p) => patch({ options: { datetimeDefault: p?.label ?? "" } }).catch(() => {})}
+                  getValue={(p) => p.label}
+                  getLabel={(p) => p.label}
+                  clearable
+                  clearLabel="Last 7 days (default)"
+                  size="sm"
+                />
+              </Field>
+            )}
           </Card>
 
           {variables.length === 0 && (
@@ -601,26 +744,74 @@ export default function DashboardSettingsPage() {
             </Button>
           )}
         </TabsContent>
+
+        <TabsContent value="history" className="space-y-3">
+          <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent
+            100 per dashboard.
+          </p>
+          {versions === undefined ? (
+            <Skeleton className="h-40 w-full" />
+          ) : versions.length === 0 ? (
+            <Card className="px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              No saved versions yet — edit and save panels from the dashboard view to start building history.
+            </Card>
+          ) : (
+            versions.map((v) => (
+              <Card key={v.id} className="p-3">
+                <div className="flex items-center gap-3">
+                  <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-medium">{new Date(v.createdAt).toLocaleString()}</div>
+                    <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                      {v.panelCount} panel{v.panelCount === 1 ? "" : "s"}
+                      {v.createdByName ? ` · saved by ${v.createdByName}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button variant="secondary" size="sm" onClick={() => setCreatingFromVersion(v)}>
+                      <Plus className="size-3.5" /> New dashboard
+                    </Button>
+                    <Button variant="secondary" size="sm" disabled={restoring} onClick={() => restoreVersion(v)}>
+                      <RotateCcw className="size-3.5" /> Restore
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ))
+          )}
+        </TabsContent>
       </Tabs>
 
-      <AlertDialog open={!!pendingImport} onOpenChange={(o) => !o && setPendingImport(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Replace this dashboard?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes all {dash.panels.length} existing panel{dash.panels.length === 1 ? "" : "s"} and replaces
-              them with {pendingImport?.panels.length ?? 0} from "{pendingImport?.name}", and overwrites this
-              dashboard's name, refresh interval, and variables. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={importing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={importing} onClick={performImport}>
-              {importing ? "Importing…" : "Replace"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DashboardSaveDialog
+        open={!!creatingFromVersion}
+        onOpenChange={(o) => !o && setCreatingFromVersion(null)}
+        title="New dashboard from this version"
+        description="Copies every panel and variable from this version. The copy belongs to you."
+        defaultName={
+          creatingFromVersion
+            ? `${creatingFromVersion.snapshot.name} (${new Date(creatingFromVersion.createdAt).toLocaleString()})`
+            : ""
+        }
+        defaultTags={dash.tags}
+        defaultShared={dash.shared}
+        defaultTeamIds={dash.teamIds}
+        defaultLayout={creatingFromVersion?.panelCount === 1 ? "solo" : "grid"}
+        layoutEditable={false}
+        submitLabel="Create"
+        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
+          if (!creatingFromVersion) return;
+          const newId = await createDashboardFromExport(creatingFromVersion.snapshot, {
+            name,
+            tags,
+            shared,
+            teamIds,
+            layout,
+          });
+          useDashboards.invalidate(qc);
+          router.push(`/dashboards/${newId}`);
+        }}
+      />
     </div>
   );
 }

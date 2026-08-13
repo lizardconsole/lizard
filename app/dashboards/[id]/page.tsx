@@ -72,7 +72,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (dash && varsInitializedFor.current !== dash.id) {
       setVarValues(applySearchParamsToVariables(dash.variables, searchParams));
-      setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(), searchParams));
+      setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
       varsInitializedFor.current = dash.id;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,18 +109,6 @@ export default function DashboardPage() {
     useDashboards.invalidate(qc);
   };
 
-  const togglePin = async () => {
-    if (!dash) return;
-    const next = !dash.pinned;
-    qc.setQueryData<Dashboard>(["dashboard", id], (old) => (old ? { ...old, pinned: next } : old));
-    await fetch(`/api/dashboards/${id}/pin`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pinned: next }),
-    });
-    useDashboards.invalidate(qc);
-  };
-
   if (error) return <div style={{ color: "var(--destructive)" }}>{(error as Error).message}</div>;
   if (!dash)
     return (
@@ -146,7 +134,6 @@ export default function DashboardPage() {
           updateDatetime={updateDatetime}
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
-          onTogglePin={togglePin}
           onEditPanel={() => setEditing(sortedPanels[0])}
           onAddPanel={() => setAddingPanel(true)}
           onPatch={patch}
@@ -161,27 +148,51 @@ export default function DashboardPage() {
           updateDatetime={updateDatetime}
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
-          onTogglePin={togglePin}
-          onEditPanel={setEditing}
           onPatch={patch}
           otherDashboards={otherDashboards}
         />
       )}
 
+      {/* Solo view has no draft/edit-mode session — edits persist immediately,
+          so this modal (and the add-panel one below) is only ever reached
+          from SoloDashboardView; the grid view owns its own draft-aware
+          instances of both, rendered inside GridDashboardView itself. */}
       {editing && (
         <EditPanelModal
           panel={editing}
           variables={[...varValues, datetime]}
           onClose={() => setEditing(null)}
-          onSaved={() => qc.invalidateQueries({ queryKey: ["dashboard", id] })}
+          onSave={async (spec) => {
+            const res = await fetch(`/api/panels/${editing.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ spec }),
+            });
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(body.error ?? "Couldn't save panel");
+            }
+            qc.invalidateQueries({ queryKey: ["dashboard", id] });
+          }}
         />
       )}
 
       {addingPanel && (
         <AddPanelModal
-          dashboardId={dash.id}
           variables={[...varValues, datetime]}
           onClose={() => setAddingPanel(false)}
+          onAdd={async (spec) => {
+            const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ spec }),
+            });
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(body.error ?? "Couldn't add panel");
+            }
+            qc.invalidateQueries({ queryKey: ["dashboard", id] });
+          }}
         />
       )}
     </>

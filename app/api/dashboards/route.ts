@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, updateDashboard, listDashboards, listPinnedDashboardIds } from "@/lib/metadata/store";
-import { requireUser, requireEditor, filterReadablePanels } from "@/lib/auth/session";
+import { requireUser, requireEditor, filterReadablePanels, assertOwnTeams } from "@/lib/auth/session";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
 
 /**
@@ -47,15 +47,18 @@ export async function POST(req: Request) {
         refreshSeconds: z.number().nullable().optional(),
         shared: z.boolean().optional(),
         tags: z.array(z.string()).optional(),
+        teamIds: z.array(z.string()).optional(),
         layout: z.enum(["grid", "solo"]).optional(),
       })
       .parse(await req.json());
+    await assertOwnTeams(user, body.teamIds ?? []);
     const dashboard = addDashboard({
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,
       shared: body.shared,
       tags: body.tags,
+      teamIds: body.teamIds,
       options: { layout: body.layout ?? "grid" },
     });
     return ok(dashboard, { status: 201 });

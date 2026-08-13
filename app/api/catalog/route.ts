@@ -1,6 +1,6 @@
 import { ok, fail } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
-import { readableConnectionIds } from "@/lib/auth/store";
+import { readableConnectionIds, canWrite } from "@/lib/auth/store";
 import { listConnections } from "@/lib/metadata/store";
 import type { CatalogResponse } from "@/lib/types";
 
@@ -26,6 +26,12 @@ export async function GET() {
         engine: c.engine,
         tags: c.tags,
         readOnly: c.readOnly,
+        // Both halves matter: `readOnly` is the connection's own capability
+        // (no write credentials — the pools refuse a write role outright),
+        // `canWrite` is this user's permission. An admin passes canWrite for
+        // every connection, so without the readOnly half they'd be offered
+        // write affordances that die at the pool.
+        canWrite: !c.readOnly && canWrite(user, c.id),
         schemas: [],
       })),
     };

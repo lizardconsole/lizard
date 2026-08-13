@@ -10,7 +10,7 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Chip } from "@/components/ui/chip";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LightConnectionCatalog } from "@/lib/types";
 
@@ -43,7 +43,7 @@ const QUICK_LINKS: QuickLink[] = [
     desc: "Every query and write",
   },
   {
-    href: "/settings",
+    href: "/settings/connections",
     icon: Settings,
     label: "Settings",
     desc: "Connections and users",
@@ -102,7 +102,7 @@ export default function HomePage() {
         >
           Your databases
         </h2>
-        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings" />}>
+        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings/connections" />}>
           Manage connections
         </Button>
       </div>
@@ -133,27 +133,23 @@ export default function HomePage() {
           <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
             Add your first database in Settings to get a browsable console in seconds.
           </p>
-          <Button nativeButton={false} render={<Link href="/settings" />}>
+          <Button nativeButton={false} render={<Link href="/settings/connections" />}>
             + Add connection
           </Button>
         </Card>
       )}
 
       {allTags.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-3">
-          {allTags.map((tag) => {
-            const active = tagFilter.includes(tag);
-            return (
-              <Chip
-                key={tag}
-                active={active}
-                title={active ? `Stop filtering by ${tag}` : `Filter to ${tag}`}
-                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
-              >
-                {tag}
-              </Chip>
-            );
-          })}
+        <div className="flex items-start gap-2 mb-3">
+          <ChipSelect
+            multiple
+            items={allTags}
+            getKey={(t) => t}
+            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear

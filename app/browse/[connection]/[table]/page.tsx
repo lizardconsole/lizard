@@ -37,21 +37,15 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import type { FkLabels, SavedViewConfig } from "@/lib/types";
+import type { FkLabels, SavedViewConfig, RowListResponse } from "@/lib/types";
 import type { FilterSet } from "@/lib/data/filters";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { Loader2, RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { useInterval } from "@/hooks/use-interval";
-import { Card } from "@/components/ui/card";
-
-interface ListResponse {
-  rows: Record<string, unknown>[];
-  hasMore: boolean;
-  total: number | null;
-  fkLabels: FkLabels;
-}
+import { useConfirm } from "@/hooks/alert";
+import { request } from "@/lib/api-client";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 const EMPTY_FK_LABELS: FkLabels = {};
@@ -100,6 +94,7 @@ export default function TablePage() {
     setClearSelectionSignal((n) => n + 1);
   };
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const confirmBulkDelete = useConfirm({ description: "This can't be undone." });
   const [importing, setImporting] = useState(false);
   // Portal target so DataGrid's "Columns" button can render in the toolbar
   // row (next to Refresh) instead of its own row above the grid — a callback
@@ -212,7 +207,7 @@ export default function TablePage() {
     isFetching,
     error,
     refetch,
-  } = useQuery<ListResponse>({
+  } = useQuery<RowListResponse>({
     queryKey: [
       "rows",
       params.connection,
@@ -330,24 +325,15 @@ export default function TablePage() {
   // unique constraint) to target rows.
   const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
-    if (
-      !window.confirm(
-        `Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}? This cannot be undone.`,
-      )
-    )
-      return;
+    if (!(await confirmBulkDelete(`Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}?`))) return;
     setBulkDeleting(true);
     try {
       for (const row of selectedRows) {
         const pk: Record<string, unknown> = {};
         for (const k of rowKey) pk[k] = row[k];
-        await fetch(
+        await request.del(
           dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta.schema }),
-          {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ pk }),
-          },
+          { pk },
         );
       }
       clearSelection();

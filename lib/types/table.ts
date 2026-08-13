@@ -116,6 +116,13 @@ export interface LightConnectionCatalog {
   // fact to the client so the UI never offers an edit/new affordance that is
   // guaranteed to fail.
   readOnly: boolean;
+  // This user's own effective write permission for this connection — already
+  // folds in `readOnly` (see lib/auth/store.ts's canWrite: admin bypasses team
+  // grants, viewer never writes, everyone else gets the union of every team
+  // they're in). useTableMeta's `writable` derives from this, not `readOnly`
+  // alone — a read-only team member (or a viewer) must never see write
+  // affordances for a connection that itself supports writes.
+  canWrite: boolean;
   error?: string;
   schemas: LightSchemaCatalog[];
 }
@@ -153,3 +160,14 @@ export interface FkLabelSet {
 }
 
 export type FkLabels = Record<string, FkLabelSet>;
+
+// listRows' (app/api/data/crud.ts) response shape — both the SQL and Mongo
+// paths return this. Was independently re-declared three times on the
+// frontend (twice in the same file, in reference-picker-modal.tsx), with
+// nothing tying any of them back to what the route actually sends.
+export interface RowListResponse {
+  rows: Record<string, unknown>[];
+  hasMore: boolean;
+  total: number | null;
+  fkLabels: FkLabels;
+}

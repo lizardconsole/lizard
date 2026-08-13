@@ -10,7 +10,7 @@ import { dataApiUrl } from "./data-api";
 import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";
 import type { FilterSet } from "@/lib/data/filters";
-import type { FkLabels } from "@/lib/types";
+import type { RowListResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -18,13 +18,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 // the call site would be a new array every render, which would look like a
 // change to any downstream useEffect/useMemo keyed on this prop.
 const NO_INDEXED_COLUMNS: string[] = [];
-
-interface ListResponse {
-  rows: Record<string, unknown>[];
-  hasMore: boolean;
-  total: number | null;
-  fkLabels: FkLabels;
-}
 
 export function ReferencePickerModal({
   target,
@@ -49,7 +42,7 @@ export function ReferencePickerModal({
   const [search, setSearch] = useState("");
   const pageSize = 25;
 
-  const { data, isLoading, isFetching } = useQuery<ListResponse>({
+  const { data, isLoading, isFetching } = useQuery<RowListResponse>({
     queryKey: ["refpick", target.connection, target.schema, target.table, page, sort, sortDir, filterSet, search],
     queryFn: async () => {
       const res = await fetch(
@@ -185,11 +178,4 @@ export function ReferencePickerModal({
       </DialogContent>
     </Dialog>
   );
-}
-
-interface ListResponse {
-  rows: Record<string, unknown>[];
-  hasMore: boolean;
-  total: number | null;
-  fkLabels: FkLabels;
 }

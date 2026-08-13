@@ -35,12 +35,12 @@ export function SaveDashboardDialog({ open, onOpenChange, defaultName = "", spec
       // it to a grid automatically.
       defaultLayout="solo"
       submitLabel="Save dashboard"
-      onSubmit={async ({ name, tags, shared, layout }) => {
+      onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
         if (!spec) throw new Error("Nothing to save yet");
         const res = await fetch("/api/dashboards/from-query", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, spec: { ...spec, title: name }, shared, tags, layout }),
+          body: JSON.stringify({ name, spec: { ...spec, title: name }, shared, tags, teamIds, layout }),
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error ?? "Couldn't save dashboard");

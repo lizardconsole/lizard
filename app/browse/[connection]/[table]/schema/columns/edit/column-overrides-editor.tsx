@@ -76,8 +76,14 @@ function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }
         </Button>
       )}
       {options.length > 0 && (
-        // One shared grid, so values stay aligned across rows.
-        <div className="grid grid-cols-[max-content_1fr_auto] items-center gap-x-2 gap-y-1.5">
+        // One shared grid, so values stay aligned across rows. The delete
+        // column only exists when the rows actually carry a delete button —
+        // a third track with no cell to fill it wraps every row halfway.
+        <div
+          className={`grid items-center gap-x-2 gap-y-1.5 ${
+            editable ? "grid-cols-[max-content_1fr_auto]" : "grid-cols-[max-content_1fr]"
+          }`}
+        >
           {options.map((o) => (
             <Fragment key={o}>
               <span className="code text-[12px] truncate max-w-52" title={o}>

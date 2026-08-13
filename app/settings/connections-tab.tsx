@@ -10,23 +10,15 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/hooks/alert";
+import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "@/app/settings/use-connections";
 import { useConnectionTags } from "@/app/settings/use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
-import { Chip } from "@/components/ui/chip";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 interface ConnectionStatus {
@@ -53,7 +45,7 @@ function useConnectionStatus(id: string) {
 // `error === null` means the credential probe succeeded.
 function StatusBadge({ role, error }: { role: "read" | "write"; error: string | null }) {
   return error === null ? (
-    <Badge variant="secondary" className="shrink-0 text-(--success)">
+    <Badge variant="secondary" className="shrink-0 text-success">
       <Check /> {role}
     </Badge>
   ) : (
@@ -96,9 +88,13 @@ function ConnectionStatusFailure({ id }: { id: string }) {
 
 export function ConnectionsTab() {
   const qc = useQueryClient();
+  const { isAdmin } = useAuth();
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<ConnectionRow | null>(null);
-  const [removing, setRemoving] = useState<ConnectionRow | null>(null);
+  const confirmRemove = useConfirm({
+    description: "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
+    confirmLabel: "Remove connection",
+  });
 
   // Search runs server-side and the result is a bounded page — this page no
   // longer holds the whole registry, which at a database per microservice was
@@ -148,14 +144,16 @@ export function ConnectionsTab() {
     <div>
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-lg font-semibold">Connections</h2>
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setFormMode("create");
-          }}
-        >
-          + Add connection
-        </Button>
+        {isAdmin && (
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setFormMode("create");
+            }}
+          >
+            + Add connection
+          </Button>
+        )}
       </div>
       <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
         Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the
@@ -175,23 +173,19 @@ export function ConnectionsTab() {
       </InputGroup>
 
       {allTags.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-4">
-          <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-start gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
-          {allTags.map((tag) => {
-            const active = tagFilter.includes(tag);
-            return (
-              <Chip
-                key={tag}
-                active={active}
-                title={active ? `Stop filtering by ${tag}` : `Filter to ${tag}`}
-                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
-              >
-                {tag}
-              </Chip>
-            );
-          })}
+          <ChipSelect
+            multiple
+            items={allTags}
+            getKey={(t) => t}
+            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear
@@ -275,34 +269,43 @@ export function ConnectionsTab() {
                     {!c.disabled && <ConnectionStatusFailure id={c.id} />}
                   </div>
                 </Link>
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setEditing(c);
-                      setFormMode("edit");
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setEditing({
-                        ...c,
-                        name: `${c.name}-copy`,
-                      });
-                      setFormMode("create");
-                    }}
-                  >
-                    Duplicate
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={() => setRemoving(c)}>
-                    Remove
-                  </Button>
-                </div>
+                {isAdmin && (
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setEditing(c);
+                        setFormMode("edit");
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setEditing({
+                          ...c,
+                          name: `${c.name}-copy`,
+                        });
+                        setFormMode("create");
+                      }}
+                    >
+                      Duplicate
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={async () => {
+                        if (!(await confirmRemove(`Remove "${c.name}"?`))) return;
+                        deleteMutation.mutate(c.id);
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                )}
               </div>
               <label
                 className="flex items-center gap-2 text-[13px] select-none cursor-pointer pl-[52px]"
@@ -334,30 +337,6 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove &ldquo;{removing?.name}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Lizard forgets this connection and the customizations saved against it. The database itself is never
-              touched.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (removing) deleteMutation.mutate(removing.id);
-                setRemoving(null);
-              }}
-            >
-              {deleteMutation.isPending ? "Removing…" : "Remove connection"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <ConnectionForm
         // ConnectionForm is always mounted (only its Dialog's `open` toggles
         // visibility), so its useState(initial ? ... : BLANK) only runs once

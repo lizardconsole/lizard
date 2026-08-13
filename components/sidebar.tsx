@@ -49,6 +49,8 @@ import {
   SidebarMenuSubItem,
   SidebarMenuSubButton,
   SidebarSeparator,
+  SidebarTrigger,
+  SidebarRail,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSchemaMeta } from "@/components/browse/useTableMeta";
@@ -66,7 +68,7 @@ const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
   // Audit log lives in Settings (admin-only tab) — it's requireAdmin
   // server-side, so a global nav item was a dead link for non-admins.
-  { href: "/settings", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
+  { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
 // Pinned dashboards/saved-queries shown under their nav item — capped so
@@ -310,7 +312,7 @@ export function Sidebar() {
         router.push("/explore/sql");
       } else if (e.key === ",") {
         e.preventDefault();
-        router.push("/settings");
+        router.push("/settings/connections");
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -421,16 +423,22 @@ export function Sidebar() {
   const tableQ = tableSearch.trim().toLowerCase();
 
   return (
-    <SidebarShell collapsible="none" className="border-r">
+    <SidebarShell collapsible="icon" className="border-r">
       <SidebarHeader className="border-b">
-        <div className="flex items-center gap-2 px-2 py-2">
-          <Link href="/" className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          {/* The only thing left once collapsed — home is always reachable,
+              even with nothing else in the header (toggling back open is the
+              SidebarRail's job, on the sidebar's edge, or ⌘B). */}
+          <Link href="/" className="flex items-center gap-2 min-w-0" title="Home" aria-label="Home">
             {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
-            <img src="/icon-64.png" alt="" width={20} height={20} />
-            <span className="font-semibold tracking-tight">Lizard</span>
+            <img src="/icon-64.png" alt="" width={20} height={20} className="shrink-0" />
+            <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">Lizard</span>
           </Link>
-          <span className="flex-1" />
-          <ThemeToggle />
+          <span className="flex-1 group-data-[collapsible=icon]:hidden" />
+          <div className="group-data-[collapsible=icon]:hidden">
+            <ThemeToggle />
+          </div>
+          <SidebarTrigger className="group-data-[collapsible=icon]:hidden" />
         </div>
       </SidebarHeader>
 
@@ -443,8 +451,11 @@ export function Sidebar() {
                 <span className="w-4 text-center">
                   <Compass className="size-3.5 inline" />
                 </span>
-                Explore
-                <span className="ml-auto text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                <span className="group-data-[collapsible=icon]:hidden">Explore</span>
+                <span
+                  className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
+                  style={{ color: "var(--muted-foreground-faint)" }}
+                >
                   ⌘E
                 </span>
               </SidebarMenuButton>
@@ -453,14 +464,24 @@ export function Sidebar() {
                   item below. */}
             </SidebarMenuItem>
             {NAV.map((item) => {
-              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              // Every settings tab still counts as "on Settings" for the nav
+              // highlight, not just the connections one this item links to.
+              const active =
+                item.href === "/"
+                  ? pathname === "/"
+                  : item.href === "/settings/connections"
+                    ? pathname.startsWith("/settings")
+                    : pathname.startsWith(item.href);
               return (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton isActive={active} render={<Link href={item.href} />}>
                     <span className="w-4 text-center">{item.icon}</span>
-                    {item.label}
-                    {item.href === "/settings" && (
-                      <span className="ml-auto text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                    <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+                    {item.href === "/settings/connections" && (
+                      <span
+                        className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
+                        style={{ color: "var(--muted-foreground-faint)" }}
+                      >
                         ⌘,
                       </span>
                     )}
@@ -505,8 +526,9 @@ export function Sidebar() {
 
         <SidebarSeparator />
 
-        {/* database selector */}
-        <SidebarGroup>
+        {/* database selector — hidden rather than squeezed when collapsed:
+            a combobox/chip-list UI has no sensible icon-only rendering. */}
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Database</SidebarGroupLabel>
           <ConnectionsCombobox
             value={conn}
@@ -534,7 +556,7 @@ export function Sidebar() {
 
         {/* schema selector */}
         {conn && !schemasError && conn.engine === "postgres" && (
-          <SidebarGroup>
+          <SidebarGroup className="group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between mb-1">
               <SidebarGroupLabel>Schemas</SidebarGroupLabel>
               {remaining.length > 0 && (
@@ -649,7 +671,7 @@ export function Sidebar() {
 
         {/* table filter */}
         {conn && !schemasError && loaded.length > 0 && (
-          <div className="px-2 pb-1">
+          <div className="px-2 pb-1 group-data-[collapsible=icon]:hidden">
             <InputGroup className="h-8 shadow-none">
               <InputGroupAddon align="inline-start">
                 <Search className="size-3.5" />
@@ -677,7 +699,7 @@ export function Sidebar() {
 
         {/* tables of loaded schemas — the one scrollable region; everything
             above (nav, database, schema selector, filter) stays fixed */}
-        <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin">
+        <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin group-data-[collapsible=icon]:hidden">
           {/* schemasLoading covers the schema-name fetch itself (see
               useConnectionSchemas) — a connection just selected hasn't
               resolved allSchemas yet, which used to be indistinguishable
@@ -730,7 +752,7 @@ export function Sidebar() {
       {/* user footer */}
       <SidebarFooter className="border-t">
         <div className="flex items-center gap-2 px-1 py-1">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
             <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
               {user?.name || user?.email}
             </p>
@@ -741,7 +763,7 @@ export function Sidebar() {
           <Button
             variant="secondary"
             size="sm"
-            className="shrink-0"
+            className="shrink-0 group-data-[collapsible=icon]:hidden"
             title="Profile"
             nativeButton={false}
             render={<Link href="/profile" />}
@@ -763,6 +785,9 @@ export function Sidebar() {
           </Button>
         </div>
       </SidebarFooter>
+      {/* Collapsed mode drops the header's toggle button (see above) — this
+          is how you get back to expanded: click or drag the sidebar's edge. */}
+      <SidebarRail />
     </SidebarShell>
   );
 }

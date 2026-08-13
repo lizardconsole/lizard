@@ -8,6 +8,7 @@ import { saveOverride } from "../../save-override";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { Switch } from "@/components/ui/switch";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { TableMeta } from "@/components/browse/useTableMeta";
@@ -138,21 +139,14 @@ export function TableSettingsEditor({
     rows.configuredKey = {
       hint: "No declared key — pick columns to make row editing possible",
       content: (
-        <div className="flex flex-wrap gap-1.5">
-          {meta.table.columns.map((c) => {
-            const on = pkCols.includes(c.name);
-            return (
-              <Chip
-                key={c.name}
-                active={on}
-                title={on ? `Remove ${c.name} from the key` : `Add ${c.name} to the key`}
-                onClick={() => setPkCols((s) => (on ? s.filter((x) => x !== c.name) : [...s, c.name]))}
-              >
-                {c.name}
-              </Chip>
-            );
-          })}
-        </div>
+        <ChipSelect
+          multiple
+          items={meta.table.columns.map((c) => c.name)}
+          getKey={(name) => name}
+          getTitle={(name, active) => (active ? `Remove ${name} from the key` : `Add ${name} to the key`)}
+          value={pkCols}
+          onChange={setPkCols}
+        />
       ),
     };
   }

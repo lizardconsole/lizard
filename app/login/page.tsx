@@ -33,7 +33,12 @@ export default function LoginPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Failed");
-      await qc.invalidateQueries({ queryKey: ["me"] });
+      // Not just ["me"]: getting here doesn't always mean a clean slate —
+      // a session can expire and land back on this page (see app-shell.tsx's
+      // redirect) without ever going through sign-out's qc.clear(), so
+      // whatever the previous session had cached (dashboards, connections,
+      // teams…) would otherwise stick around and get shown as this user's.
+      qc.clear();
       router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

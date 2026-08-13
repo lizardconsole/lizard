@@ -13,20 +13,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, type UserOption } from "@/app/settings/user-combobox";
 import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
-
-interface AuditRow {
-  id: number;
-  actor: string; // the acting user's id
-  actor_email: string | null; // joined from users; null once that account is gone
-  action: string;
-  sql: string | null;
-  connections: string | null; // JSON array of connection ids
-  connection_names: string | null; // the same array resolved to names, server-side
-  row_count: number | null;
-  duration_ms: number | null;
-  error: string | null;
-  created_at: string;
-}
+import type { AuditRow } from "@/lib/types";
 
 interface AuditResponse {
   rows: AuditRow[];
@@ -84,6 +71,13 @@ const ACTIONS = [
   { value: "update", label: "update" },
   { value: "delete", label: "delete" },
   { value: "import", label: "import" },
+  { value: "team_created", label: "team created" },
+  { value: "team_deleted", label: "team deleted" },
+  { value: "team_member_added", label: "team member added" },
+  { value: "team_member_removed", label: "team member removed" },
+  { value: "team_member_role_changed", label: "team member role changed" },
+  { value: "team_grant_changed", label: "team grant changed" },
+  { value: "user_role_changed", label: "user role changed" },
 ];
 
 export function AuditTab() {

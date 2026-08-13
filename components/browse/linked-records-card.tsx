@@ -113,9 +113,15 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
           {[target.otherSchema, target.otherTable].filter(Boolean).join(".")}
         </span>
         <span className="flex-1" />
-        <Button variant="secondary" size="sm" onClick={() => setLinking(true)}>
-          ＋ Link
-        </Button>
+        {/* Linking/unlinking writes rows to the junction table, so it follows
+            the same per-user write permission as every other row control —
+            this card was reading junctionMeta for its key but never its
+            `writable`, so it showed link/unlink to read-only users. */}
+        {junctionMeta?.writable && (
+          <Button variant="secondary" size="sm" onClick={() => setLinking(true)}>
+            ＋ Link
+          </Button>
+        )}
       </div>
 
       {rows.length === 0 ? (
@@ -128,16 +134,18 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
             {rows.map((r, i) => (
               <span key={i} className="tag" style={{ color: "var(--foreground)" }}>
                 {String(r.__label ?? r.__other_id)}
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="ml-1.5"
-                  style={{ color: "var(--muted-foreground-faint)" }}
-                  title="Unlink"
-                  onClick={() => unlink(r)}
-                >
-                  <X />
-                </Button>
+                {junctionMeta?.writable && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="ml-1.5"
+                    style={{ color: "var(--muted-foreground-faint)" }}
+                    title="Unlink"
+                    onClick={() => unlink(r)}
+                  >
+                    <X />
+                  </Button>
+                )}
               </span>
             ))}
           </div>

@@ -18,7 +18,9 @@ import type {
   Panel,
   BlockSpec,
   DashboardOptions,
+  AuditRow,
 } from "@/lib/types";
+import type { DashboardExport } from "@/lib/dashboard-export";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
   AUDIT_READ_RETENTION_DAYS,
@@ -288,6 +290,10 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
 }
 
 export function deleteConnection(id: string): void {
+  // team_connections has no FK on connection_id (see migrations/0021_teams.ts)
+  // — without this, a deleted connection leaves an orphaned grant a team
+  // keeps "having" forever.
+  prepared("DELETE FROM team_connections WHERE connection_id = ?").run(id);
   prepared("DELETE FROM connections WHERE id = ?").run(id);
   invalidateConnections();
 }
@@ -775,7 +781,7 @@ function rowToPanel(r: Record<string, unknown>): Panel {
   };
 }
 
-function rowToDashboard(r: Record<string, unknown>, panels: Panel[]): Dashboard {
+function rowToDashboard(r: Record<string, unknown>, panels: Panel[], teamIds: string[]): Dashboard {
   return {
     id: r.id as string,
     name: r.name as string,
@@ -785,6 +791,7 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[]): Dashboard 
     options: r.options ? (JSON.parse(r.options as string) as DashboardOptions) : {},
     shared: r.shared === undefined ? true : !!r.shared,
     tags: r.tags ? (JSON.parse(r.tags as string) as string[]) : [],
+    teamIds,
     variables: JSON.parse((r.variables as string) || "[]") as Dashboard["variables"],
     panels,
   };
@@ -806,6 +813,23 @@ function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
     const bucket = byId.get(panel.dashboardId);
     if (bucket) bucket.push(panel);
     else byId.set(panel.dashboardId, [panel]);
+  }
+  return byId;
+}
+
+// Team shares for many dashboards in one query, same reason as
+// panelsByDashboard: avoids an N+1 over a page of results.
+function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
+  const byId = new Map<string, string[]>();
+  if (ids.length === 0) return byId;
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = prepared(`SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders})`).all(
+    ...ids,
+  ) as { dashboard_id: string; team_id: string }[];
+  for (const r of rows) {
+    const bucket = byId.get(r.dashboard_id);
+    if (bucket) bucket.push(r.team_id);
+    else byId.set(r.dashboard_id, [r.team_id]);
   }
   return byId;
 }
@@ -838,8 +862,12 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   const where: string[] = [];
   const params: string[] = [];
   if (!isAdmin) {
-    where.push("(shared = 1 OR owner_id = ?)");
-    params.push(userId);
+    where.push(
+      `(shared = 1 OR owner_id = ? OR id IN (
+        SELECT dt.dashboard_id FROM dashboard_teams dt JOIN team_members tm ON tm.team_id = dt.team_id WHERE tm.user_id = ?
+      ))`,
+    );
+    params.push(userId, userId);
   }
   if (q?.trim()) {
     where.push("LOWER(name) LIKE ?");
@@ -854,8 +882,13 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
     offset,
   ) as Record<string, unknown>[];
 
-  const panels = panelsByDashboard(rows.map((r) => r.id as string));
-  return { rows: rows.map((r) => rowToDashboard(r, panels.get(r.id as string) ?? [])), total };
+  const ids = rows.map((r) => r.id as string);
+  const panels = panelsByDashboard(ids);
+  const teams = dashboardTeamsByDashboard(ids);
+  return {
+    rows: rows.map((r) => rowToDashboard(r, panels.get(r.id as string) ?? [], teams.get(r.id as string) ?? [])),
+    total,
+  };
 }
 
 // Keyed lookup, not a scan of the whole table — this runs on every dashboard
@@ -863,7 +896,7 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
 export function getDashboard(id: string): Dashboard | null {
   const r = prepared("SELECT * FROM dashboards WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!r) return null;
-  return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? []);
+  return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? [], dashboardTeamsByDashboard([id]).get(id) ?? []);
 }
 
 /** Owner id alone, for permission checks that don't need the whole dashboard. */
@@ -889,6 +922,7 @@ export interface AddDashboardInput {
   refreshSeconds?: number | null;
   shared?: boolean;
   tags?: string[];
+  teamIds?: string[];
   options?: DashboardOptions;
 }
 
@@ -905,6 +939,9 @@ export function addDashboard(input: AddDashboardInput): Dashboard {
     JSON.stringify(input.tags ?? []),
     JSON.stringify(input.options ?? {}),
   );
+  for (const teamId of input.teamIds ?? []) {
+    prepared("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
+  }
   return getDashboard(id)!;
 }
 
@@ -917,6 +954,7 @@ export interface UpdateDashboardFields {
   // Merged into the stored options, not replacing them: a caller toggling one
   // setting shouldn't have to send back every other one to avoid wiping it.
   options?: Partial<DashboardOptions>;
+  teamIds?: string[];
 }
 
 export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
@@ -933,11 +971,32 @@ export function updateDashboard(id: string, fields: UpdateDashboardFields): void
     JSON.stringify({ ...existing.options, ...fields.options }),
     id,
   );
+  if (fields.teamIds !== undefined) {
+    prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
+    for (const teamId of fields.teamIds) {
+      prepared("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
+    }
+  }
+}
+
+// Neither dashboards.owner_id nor saved_views.owner_id has a cascade or
+// reassignment story — deleting a user who still owns rows there would leave
+// owner_id pointing at nobody. Counted here so the delete-user route can
+// block with a clear message instead of silently producing that.
+export function countOwnedResources(userId: string): { dashboards: number; savedViews: number } {
+  const dashboards = (
+    prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as { n: number }
+  ).n;
+  const savedViews = (
+    prepared("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?").get(userId) as { n: number }
+  ).n;
+  return { dashboards, savedViews };
 }
 
 export function deleteDashboard(id: string): void {
   prepared("DELETE FROM panels WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboard_pins WHERE dashboard_id = ?").run(id);
+  prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboards WHERE id = ?").run(id);
 }
 
@@ -1023,6 +1082,100 @@ export function updatePanelLayout(
   }
 }
 
+// ---------- dashboard versions ----------
+
+// One snapshot per Save, capped per dashboard — same "hard cap on the
+// autoincrement id" backstop as pruneAudit's AUDIT_MAX_ROWS, just without
+// the age-based tiers: a version is small and dashboards don't get saved
+// often enough to need a scheduled prune job, so this piggybacks on the
+// insert like the audit log's own prune-on-write does.
+const DASHBOARD_VERSION_CAP = 100;
+
+export interface DashboardVersionRow {
+  id: number;
+  dashboardId: string;
+  createdAt: string;
+  createdBy: string | null;
+  snapshot: DashboardExport;
+}
+
+function rowToDashboardVersion(r: Record<string, unknown>): DashboardVersionRow {
+  return {
+    id: r.id as number,
+    dashboardId: r.dashboard_id as string,
+    createdAt: r.created_at as string,
+    createdBy: (r.created_by as string) || null,
+    snapshot: JSON.parse(r.snapshot as string) as DashboardExport,
+  };
+}
+
+export function addDashboardVersion(dashboardId: string, createdBy: string | null, snapshot: DashboardExport): void {
+  prepared("INSERT INTO dashboard_versions (dashboard_id, created_by, snapshot) VALUES (?, ?, ?)").run(
+    dashboardId,
+    createdBy,
+    JSON.stringify(snapshot),
+  );
+  const maxId = (
+    prepared("SELECT MAX(id) AS m FROM dashboard_versions WHERE dashboard_id = ?").get(dashboardId) as {
+      m: number | null;
+    }
+  ).m;
+  if (maxId !== null) {
+    prepared("DELETE FROM dashboard_versions WHERE dashboard_id = ? AND id <= ?").run(
+      dashboardId,
+      maxId - DASHBOARD_VERSION_CAP,
+    );
+  }
+}
+
+export function listDashboardVersions(dashboardId: string): DashboardVersionRow[] {
+  const rows = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? ORDER BY id DESC").all(
+    dashboardId,
+  ) as Record<string, unknown>[];
+  return rows.map(rowToDashboardVersion);
+}
+
+export function getDashboardVersion(dashboardId: string, versionId: number): DashboardVersionRow | null {
+  const r = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? AND id = ?").get(
+    dashboardId,
+    versionId,
+  ) as Record<string, unknown> | undefined;
+  return r ? rowToDashboardVersion(r) : null;
+}
+
+// Replaces the dashboard's name/refresh/variables and every panel with the
+// snapshot's — one transaction, so a failure partway through can't leave the
+// dashboard with some panels from the old state and some from the restored
+// one. Panels get fresh ids (the snapshot's own panels never carried one —
+// see DashboardExport's doc comment), same as a JSON import.
+export function restoreDashboardVersion(dashboardId: string, versionId: number): boolean {
+  const version = getDashboardVersion(dashboardId, versionId);
+  if (!version) return false;
+  const { snapshot } = version;
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    db.prepare("UPDATE dashboards SET name=?, refresh_seconds=?, variables=? WHERE id=?").run(
+      snapshot.name,
+      snapshot.refreshSeconds,
+      JSON.stringify(snapshot.variables),
+      dashboardId,
+    );
+    db.prepare("DELETE FROM panels WHERE dashboard_id=?").run(dashboardId);
+    const insertPanel = db.prepare(
+      "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    for (const p of snapshot.panels) {
+      insertPanel.run(randomUUID(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return true;
+}
+
 // ---------- audit ----------
 
 // `actor` holds the user's id — the stable identity, so filtering by a person
@@ -1034,8 +1187,10 @@ const SYSTEM_ACTOR = "system";
 const AUDIT_INSERT =
   "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-// One row's bound parameters, held until its batch is written.
-type AuditRow = [
+// One row's bound parameters, held until its batch is written — distinct
+// from (and unrelated to) the AuditRow imported above, which is the shape a
+// SELECT against this table actually returns.
+type AuditInsertRow = [
   actor: string,
   action: string,
   sql: string | null,
@@ -1048,13 +1203,13 @@ type AuditRow = [
 // Audit writes are buffered and committed in groups — see lib/batcher.ts for
 // the measurements and the durability trade-off. This is the one place in the
 // store that batches: everything else here is an admin action, written once.
-const auditBatch = createBatcher<AuditRow>({
+const auditBatch = createBatcher<AuditInsertRow>({
   size: AUDIT_BATCH_SIZE,
   intervalMs: AUDIT_FLUSH_MS,
   flush: writeAuditRows,
 });
 
-function writeAuditRows(rows: AuditRow[]): void {
+function writeAuditRows(rows: AuditInsertRow[]): void {
   const db = getDb();
   const stmt = prepared(AUDIT_INSERT);
   db.exec("BEGIN");
@@ -1106,7 +1261,7 @@ export interface AuditFilters {
   errorsOnly?: boolean;
 }
 
-export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): Record<string, unknown>[] {
+export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
   // Read-your-writes: an action performed a moment ago may still be buffered,
   // and an audit log that doesn't show what just happened is worse than a slow
   // one.
@@ -1156,7 +1311,7 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
      LEFT JOIN users u ON u.id = a.actor
      ${clause}
      ORDER BY a.id DESC LIMIT ? OFFSET ?`,
-  ).all(...params, limit, offset) as Record<string, unknown>[];
+  ).all(...params, limit, offset) as unknown as AuditRow[];
 }
 
 // SQLite's LIKE has no default escape character, so the queries above declare

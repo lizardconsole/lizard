@@ -52,7 +52,7 @@ export function SettingsList({ rows }: SettingsListProps) {
                 {label}
               </span>
               {row.hint && (
-                <p className="text-[11px] mt-0.5 pl-[22px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                <p className="text-[11px] mt-0.5 pl-5.5" style={{ color: "var(--muted-foreground-faint)" }}>
                   {row.hint}
                 </p>
               )}

@@ -50,7 +50,7 @@ export async function* executePlan(
  * been streamed yet); anything thrown once streaming is under way arrives as
  * a final `error` event instead, since the status line is long gone.
  */
-export async function aiSseRoute<TBody, TPlan>(
+export async function aiSseRoute<TBody extends { connections: string[] }, TPlan>(
   req: Request,
   schema: z.ZodType<TBody>,
   run: (body: TBody, actorId: string, signal: AbortSignal) => AsyncGenerator<AiStreamEvent<TPlan>>,
@@ -60,6 +60,12 @@ export async function aiSseRoute<TBody, TPlan>(
   try {
     user = await requireUser();
     body = schema.parse(await req.json());
+    // Before any planning: the planner introspects these connections and
+    // feeds their schema to a third-party model provider, so authorizing
+    // only at execute time (executePlan) disclosed the schema of connections
+    // the caller can't read — and did it off-site. TBody is constrained so a
+    // future AI route can't quietly skip this.
+    await requireAllReadable(body.connections);
   } catch (e) {
     if (e instanceof z.ZodError) {
       return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));

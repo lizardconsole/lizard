@@ -168,13 +168,34 @@ export interface Panel {
   id: string;
   dashboardId: string;
   spec: BlockSpec;
-  // Real grid coordinates in a 12-column react-grid-layout: x/y is the cell
-  // position, w/h the span (rowHeight 40px). Persisted in bulk after each
-  // drag/resize via updatePanelLayout (lib/metadata/store.ts).
   x: number;
   y: number;
   w: number;
   h: number;
+}
+
+/**
+ * A collapsible section header on the grid — Grafana's dashboard row.
+ *
+ * A row is a band, not a container: it occupies one full-width grid slot at
+ * `y`, and the panels "in" it are simply the ones sitting between it and the
+ * next row down. Nothing about a panel records which row it belongs to, so
+ * dragging a panel across a header re-homes it with no bookkeeping.
+ *
+ * That positional membership only holds while the panels are on the grid. A
+ * collapsed row's panels are pulled out of the layout, everything below
+ * compacts up over the space they left, and their stored y stops meaning
+ * anything — so collapsing freezes the membership it computed into
+ * `panelIds`, which is what expanding reads back. See lib/dashboard-rows.ts.
+ */
+export interface DashboardRow {
+  id: string;
+  title: string;
+  /** Grid row the header sits on; it always spans all 12 columns, 1 high. */
+  y: number;
+  collapsed: boolean;
+  /** Panels folded away by this row. Empty unless `collapsed`. */
+  panelIds: string[];
 }
 
 // A dropdown option's displayed label can differ from the value actually
@@ -254,6 +275,18 @@ export interface DashboardOptions {
    */
   showDatetime?: boolean;
   /**
+   * The range the picker opens on, named by its quick-pick label ("Last 24
+   * hours") rather than a stored from/to — a dashboard wants "the last day",
+   * which has to be recomputed on each load, not the specific two days that
+   * was true when someone set it.
+   *
+   * Absent or empty means the last 7 days, which is what every dashboard
+   * opened on before this was settable. Only meaningful alongside `showDatetime` (or
+   * SQL that references ${datetime}); a dashboard with no range picker has
+   * nothing to open.
+   */
+  datetimeDefault?: string;
+  /**
    * How the page arranges its blocks.
    *
    * "grid" (the default, and what every existing dashboard is) lays panels out
@@ -272,6 +305,15 @@ export interface DashboardOptions {
    * than asking anyone to maintain it.
    */
   layout?: "grid" | "solo";
+  /**
+   * Collapsible section headers on the grid, in no particular order — `y` is
+   * what orders them. Absent (the default, and what every existing dashboard
+   * is) means one ungrouped grid, which is why this can't live in a column of
+   * its own without a migration for rows nobody has yet.
+   *
+   * Grid-only: the solo layout has one panel and nothing to group.
+   */
+  rows?: DashboardRow[];
 }
 
 export interface Dashboard {
@@ -288,6 +330,12 @@ export interface Dashboard {
   // dashboards absorb saved queries, so they inherit the sharing rules saved
   // queries already had.
   shared: boolean;
+  // Additional visibility for members of these teams, independent of
+  // `shared` — a dashboard can be team-shared without being fully public, or
+  // both at once. A list (not a single team) because a federated dashboard
+  // can combine connections owned by different teams; each of them needs to
+  // be shareable, not just one.
+  teamIds: string[];
   // Freeform labels for grouping. A page can touch several connections at
   // once, so it has no single natural "home" the way a per-table SavedView
   // does; tags are how a large library stays browsable instead of one flat

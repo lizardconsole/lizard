@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { RecordComment } from "@/lib/types";
-import { useAuth } from "@/components/auth-context";
+import { useAuth, canManage } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { X } from "lucide-react";
@@ -76,7 +76,7 @@ export function RecordComments({
           </p>
         )}
         {comments?.map((c) => {
-          const canDelete = c.authorId === user?.id || isAdmin;
+          const canDelete = canManage(user, isAdmin, c.authorId);
           return (
             <div key={c.id} className="text-[13px]">
               <div className="flex items-center gap-2 mb-0.5">

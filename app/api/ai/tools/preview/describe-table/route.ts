@@ -5,7 +5,7 @@
 // other route; this exposes real schema data.
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { requireUser } from "@/lib/auth/session";
+import { requireAllReadable } from "@/lib/auth/session";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { describeTable } from "@/app/api/ai/tools/describe-table";
 
@@ -17,13 +17,15 @@ const querySchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    await requireUser();
     const { searchParams } = new URL(req.url);
     const { connections, schema, table } = querySchema.parse({
       connections: searchParams.getAll("connection"),
       schema: searchParams.get("schema") ?? "",
       table: searchParams.get("table") ?? "",
     });
+    // The connections are caller-supplied and this returns real schema
+    // detail, so being logged in isn't enough — authorize before introspecting.
+    await requireAllReadable(connections);
     const catalog = await getCatalog({ scope: connections });
     return ok({ result: describeTable(catalog, connections[0], schema, table).split("\n") });
   } catch (e) {

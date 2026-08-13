@@ -4,30 +4,32 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, Pin, Plus, Search, X } from "lucide-react";
+import { ChevronDown, Lock, Plus, Search, Upload, Users, X } from "lucide-react";
+import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
-import { Chip } from "@/components/ui/chip";
+import { Button as UiButton } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useDebounced } from "@/hooks/use-debounced";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useConfirm } from "@/hooks/alert";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import type { Dashboard } from "@/lib/types";
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { useAuth, canManage } from "@/components/auth-context";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog } from "./dashboard-save-dialog";
+import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
 export default function DashboardsPage() {
   const qc = useQueryClient();
   const router = useRouter();
+  const { user, isAdmin, isEditor } = useAuth();
   // Search runs server-side against a bounded page — this list absorbed the
   // saved-query library, so it's what a fleet's whole page collection lands
   // in, and it can't be a flat unbounded fetch.
@@ -42,24 +44,9 @@ export default function DashboardsPage() {
   // Tag narrowing is client-side over the fetched page, same trade-off as the
   // connections tab: it narrows what's shown, it doesn't reach past the limit.
   const visible = (data ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
-  const [removing, setRemoving] = useState<Dashboard | null>(null);
+  const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
-
-  const togglePin = async (d: Dashboard) => {
-    // Optimistic — the sidebar reads the same cache, so the pin appears there
-    // instantly; the server call just persists it. setQueriesData (plural)
-    // matches by key *prefix*: the list is now keyed by search term and page
-    // size too, so an exact-key write would silently miss every real entry.
-    qc.setQueriesData<Dashboard[]>({ queryKey: useDashboards.key }, (old) =>
-      old?.map((x) => (x.id === d.id ? { ...x, pinned: !d.pinned } : x)),
-    );
-    await fetch(`/api/dashboards/${d.id}/pin`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pinned: !d.pinned }),
-    });
-    useDashboards.invalidate(qc);
-  };
+  const [importingDash, setImportingDash] = useState(false);
 
   const deleteDashboard = useMutation({
     mutationFn: async (id: string) => {
@@ -80,10 +67,26 @@ export default function DashboardsPage() {
             several at once.
           </p>
         </div>
-        <Button onClick={() => setCreating(true)}>
-          <Plus className="size-3.5" />
-          New dashboard
-        </Button>
+        {isEditor && (
+          <ButtonGroup>
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" />
+              New dashboard
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
+              >
+                <ChevronDown className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setImportingDash(true)}>
+                  <Upload className="size-3.5" /> Import dashboard…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </ButtonGroup>
+        )}
       </div>
 
       <InputGroup className="mb-3 max-w-96">
@@ -94,22 +97,18 @@ export default function DashboardsPage() {
       </InputGroup>
 
       {(allTags?.length ?? 0) > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-4">
-          <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-start gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
-          {(allTags ?? []).map((tag) => {
-            const active = tagFilter.includes(tag);
-            return (
-              <Chip
-                key={tag}
-                active={active}
-                onClick={() => setTagFilter((f) => (active ? f.filter((t) => t !== tag) : [...f, tag]))}
-              >
-                {tag}
-              </Chip>
-            );
-          })}
+          <ChipSelect
+            multiple
+            items={allTags ?? []}
+            getKey={(t) => t}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
               Clear
@@ -146,14 +145,23 @@ export default function DashboardsPage() {
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="font-semibold text-[14px] truncate">{d.name}</span>
                   {/* Private is the exception, so only it gets a marker —
-                      badging the shared majority would be noise. */}
-                  {!d.shared && (
-                    <Lock
-                      className="size-3 shrink-0"
-                      style={{ color: "var(--muted-foreground-faint)" }}
-                      aria-label="Private"
-                    />
-                  )}
+                      badging the shared majority would be noise. Team-shared
+                      isn't private, so it gets its own icon rather than the
+                      lock — otherwise it'd read as more restricted than it is. */}
+                  {!d.shared &&
+                    (d.teamIds.length > 0 ? (
+                      <Users
+                        className="size-3 shrink-0"
+                        style={{ color: "var(--muted-foreground-faint)" }}
+                        aria-label="Shared with your team"
+                      />
+                    ) : (
+                      <Lock
+                        className="size-3 shrink-0"
+                        style={{ color: "var(--muted-foreground-faint)" }}
+                        aria-label="Private"
+                      />
+                    ))}
                 </div>
                 <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
                   {/* A one-panel dashboard is a saved result, not a grid —
@@ -172,23 +180,28 @@ export default function DashboardsPage() {
                 )}
               </div>
               <div className="relative z-10 flex items-center gap-1 shrink-0">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label={d.pinned ? `Unpin "${d.name}" from sidebar` : `Pin "${d.name}" to sidebar`}
-                  title={d.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-                  onClick={() => togglePin(d)}
-                >
-                  <Pin className={d.pinned ? "size-3.5 fill-current" : "size-3.5"} />
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  aria-label={`Delete dashboard "${d.name}"`}
-                  onClick={() => setRemoving(d)}
-                >
-                  <X className="size-3.5" />
-                </Button>
+                <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
+                {/* Deleting is owner-or-admin, not merely editor — the list
+                    shows other people's dashboards too, and the route's
+                    canAccessDashboard lets any editor through. */}
+                {canManage(user, isAdmin, d.ownerId) && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    aria-label={`Delete dashboard "${d.name}"`}
+                    onClick={async () => {
+                      if (
+                        !(await confirmDelete(`Delete "${d.name}"?`, {
+                          description: `This deletes the dashboard and all ${d.panels.length} of its panels. This can't be undone.`,
+                        }))
+                      )
+                        return;
+                      deleteDashboard.mutate(d.id);
+                    }}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                )}
               </div>
             </div>
           ))}
@@ -221,30 +234,6 @@ export default function DashboardsPage() {
         </div>
       )}
 
-      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete &ldquo;{removing?.name}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes the dashboard and all {removing?.panels.length ?? 0} of its panels. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteDashboard.isPending}
-              onClick={() => {
-                if (removing) deleteDashboard.mutate(removing.id);
-                setRemoving(null);
-              }}
-            >
-              {deleteDashboard.isPending ? "Deleting…" : "Delete dashboard"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <DashboardSaveDialog
         open={creating}
         onOpenChange={setCreating}
@@ -252,11 +241,11 @@ export default function DashboardsPage() {
         defaultName="New dashboard"
         defaultLayout="grid"
         submitLabel="Create"
-        onSubmit={async ({ name, tags, shared, layout }) => {
+        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
           const res = await fetch("/api/dashboards", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, tags, shared, layout }),
+            body: JSON.stringify({ name, tags, shared, teamIds, layout }),
           });
           const body = await res.json();
           if (!res.ok) throw new Error(body.error ?? "Failed to create dashboard");
@@ -264,6 +253,15 @@ export default function DashboardsPage() {
           // Straight into edit mode: rename, add panels, there's nothing else
           // useful to do with a fresh dashboard than land in an empty list.
           router.push(`/dashboards/${body.id}?edit=true`);
+        }}
+      />
+
+      <ImportDashboardDialog
+        open={importingDash}
+        onOpenChange={setImportingDash}
+        onImported={(dashboardId) => {
+          useDashboards.invalidate(qc);
+          router.push(`/dashboards/${dashboardId}`);
         }}
       />
     </div>

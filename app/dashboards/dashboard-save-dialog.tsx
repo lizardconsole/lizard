@@ -13,10 +13,11 @@ import { LayoutGrid, Rows3 } from "lucide-react";
 import type { DashboardOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { TeamOption } from "@/app/settings/teams-combobox";
+import { DashboardShareControl } from "@/app/dashboards/dashboard-share-control";
 
 type Layout = NonNullable<DashboardOptions["layout"]>;
 
@@ -24,6 +25,7 @@ export interface DashboardSaveDialogValues {
   name: string;
   tags: string[];
   shared: boolean;
+  teamIds: string[];
   // Present only when the caller passed defaultLayout — a brand new dashboard
   // with a variable panel count (the library's blank "New dashboard") has
   // nothing yet to be solo or a grid of, and forcing a choice there would be
@@ -39,8 +41,15 @@ export interface DashboardSaveDialogProps {
   defaultName?: string;
   defaultTags?: string[];
   defaultShared?: boolean;
+  defaultTeamIds?: string[];
   // Omit to hide the layout picker entirely.
   defaultLayout?: Layout;
+  // The panels being copied in already decide solo vs grid (a duplicate, or
+  // a new dashboard built from a version snapshot) — offering a picker there
+  // just lets someone choose a layout that doesn't match what they're about
+  // to get. Only the library's blank "New dashboard" — no panels yet, so
+  // nothing to derive a layout from — should let this be a real choice.
+  layoutEditable?: boolean;
   submitLabel: string;
   onSubmit: (values: DashboardSaveDialogValues) => Promise<void>;
 }
@@ -53,7 +62,9 @@ export function DashboardSaveDialog({
   defaultName = "",
   defaultTags = [],
   defaultShared = true,
+  defaultTeamIds = [],
   defaultLayout,
+  layoutEditable = true,
   submitLabel,
   onSubmit,
 }: DashboardSaveDialogProps) {
@@ -62,9 +73,18 @@ export function DashboardSaveDialog({
     queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
   });
 
+  // The user's own teams — a small closed set (their own memberships), not
+  // the whole registry, so this works for a non-admin too.
+  const { data: myTeams } = useQuery<TeamOption[]>({
+    queryKey: ["teams", "mine"],
+    queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
+    enabled: open,
+  });
+
   const [name, setName] = useState(defaultName);
   const [tags, setTags] = useState(defaultTags);
   const [shared, setShared] = useState(defaultShared);
+  const [teamIds, setTeamIds] = useState(defaultTeamIds);
   const [layout, setLayout] = useState<Layout | undefined>(defaultLayout);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,12 +92,13 @@ export function DashboardSaveDialog({
   // Re-seeds every time the dialog opens for a (possibly different) source,
   // and stays put while it's open so typing isn't fighting a re-seed.
   const [seededFor, setSeededFor] = useState<string | null>(null);
-  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultLayout ?? null]);
+  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultTeamIds, defaultLayout ?? null]);
   if (open && seededFor !== seedKey) {
     setSeededFor(seedKey);
     setName(defaultName);
     setTags(defaultTags);
     setShared(defaultShared);
+    setTeamIds(defaultTeamIds);
     setLayout(defaultLayout);
     setError(null);
   }
@@ -87,7 +108,7 @@ export function DashboardSaveDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({ name: name.trim(), tags, shared, layout });
+      await onSubmit({ name: name.trim(), tags, shared, teamIds, layout });
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -122,16 +143,16 @@ export function DashboardSaveDialog({
             <label className="label">Tags</label>
             <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} />
           </div>
-          {layout !== undefined && (
+          {layout !== undefined && layoutEditable && (
             <div>
               <label className="label">Layout</label>
               <Tabs value={layout} onValueChange={(v) => setLayout(v as Layout)}>
-                <TabsList className="w-full">
-                  <TabsTrigger value="solo" className="flex-1">
-                    <Rows3 className="size-3.5" /> Solo panel
+                <TabsList size="sm">
+                  <TabsTrigger value="solo">
+                    <Rows3 className="size-3" /> Solo panel
                   </TabsTrigger>
-                  <TabsTrigger value="grid" className="flex-1">
-                    <LayoutGrid className="size-3.5" /> Grid
+                  <TabsTrigger value="grid">
+                    <LayoutGrid className="size-3" /> Grid
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
@@ -142,15 +163,27 @@ export function DashboardSaveDialog({
               </p>
             </div>
           )}
-          <label className="flex items-center justify-between text-[13px] cursor-pointer">
-            <span>
-              Shared with everyone
-              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                Off saves it privately — only you (or an admin) can see or open it.
+          {layout !== undefined && !layoutEditable && (
+            <div>
+              <label className="label">Layout</label>
+              <p className="flex items-center gap-1.5 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+                {layout === "solo" ? <Rows3 className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
+                {layout === "solo" ? "Solo panel" : "Grid"} — matches what&apos;s being copied in.
               </p>
-            </span>
-            <Switch checked={shared} onCheckedChange={setShared} />
-          </label>
+            </div>
+          )}
+          <div>
+            <label className="label">Who can see this</label>
+            <DashboardShareControl
+              shared={shared}
+              teamIds={teamIds}
+              onChange={({ shared: nextShared, teamIds: nextTeamIds }) => {
+                setShared(nextShared);
+                setTeamIds(nextTeamIds);
+              }}
+              myTeams={myTeams ?? []}
+            />
+          </div>
           {error && (
             <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
               {error}

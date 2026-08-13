@@ -15,6 +15,9 @@ import {
   ComboboxList,
   ComboboxItem,
   ComboboxEmpty,
+  ComboboxChips,
+  ComboboxChip,
+  ComboboxChipsInput,
 } from "@/components/ui/combobox";
 
 export interface UserOption {
@@ -92,5 +95,81 @@ export function UserCombobox({
         </ComboboxList>
       </ComboboxContent>
     </Combobox>
+  );
+}
+
+// Multi-select variant — chips + search, same shape as
+// components/connections/connections-combobox.tsx's ConnectionScopeCombobox.
+// Used where more than one person needs picking in one go (e.g. a new
+// team's managers), rather than the single-select-then-add-to-a-list pattern
+// MembersEditor uses for an already-existing team's roster.
+export function UsersCombobox({
+  value,
+  onChange,
+  placeholder = "Search users…",
+  className,
+}: {
+  value: UserOption[];
+  onChange: (users: UserOption[]) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const debounced = useDebounced(search, 250);
+
+  const { data: found = [], isFetching } = useQuery<UserOption[]>({
+    queryKey: ["users", "search", debounced],
+    queryFn: async () => (await fetch(`/api/users?q=${encodeURIComponent(debounced)}&limit=20`)).json(),
+    enabled: open,
+  });
+  const loading = useDebounced(isFetching, 250);
+
+  // Already-selected users stay in `items` so they still render as chips
+  // even once the current search no longer returns them.
+  const items = [...value, ...found.filter((u) => !value.some((v) => v.id === u.id))];
+
+  return (
+    <div className={className}>
+      <Combobox<UserOption, true>
+        multiple
+        autoHighlight
+        items={items}
+        value={value}
+        isItemEqualToValue={(a, b) => a.id === b.id}
+        onValueChange={(next) => {
+          onChange(next);
+          setSearch("");
+        }}
+        inputValue={search}
+        onInputValueChange={setSearch}
+        open={open}
+        onOpenChange={setOpen}
+        filter={null}
+      >
+        <ComboboxChips>
+          {value.map((u) => (
+            <ComboboxChip key={u.id}>{u.email}</ComboboxChip>
+          ))}
+          <ComboboxChipsInput placeholder={value.length ? "" : placeholder} />
+        </ComboboxChips>
+        {loading && (
+          <Loader2 className="pointer-events-none absolute top-2.5 right-2 size-3.5 animate-spin text-muted-foreground" />
+        )}
+        <ComboboxContent className="w-full min-w-55">
+          <ComboboxEmpty className="py-2 text-xs text-muted-foreground text-center">No matching users</ComboboxEmpty>
+          <ComboboxList>
+            {(u: UserOption) => (
+              <ComboboxItem key={u.id} value={u}>
+                <span className="min-w-0 flex-1 truncate">
+                  {u.email}
+                  {u.name && <span className="text-muted-foreground"> ({u.name})</span>}
+                </span>
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </div>
   );
 }

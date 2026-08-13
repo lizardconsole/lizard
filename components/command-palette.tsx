@@ -70,7 +70,7 @@ const PAGES: { label: string; href: string; icon: ReactNode; keywords: string[] 
   },
   {
     label: "Settings",
-    href: "/settings",
+    href: "/settings/connections",
     icon: <SettingsIcon className="size-3.5" />,
     keywords: ["settings", "connections", "users", "audit"],
   },

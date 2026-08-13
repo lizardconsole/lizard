@@ -15,12 +15,12 @@ export function EditPanelModal({
   panel,
   variables,
   onClose,
-  onSaved,
+  onSave,
 }: {
   panel: Panel;
   variables: DashboardVariable[];
   onClose: () => void;
-  onSaved: () => void;
+  onSave: (spec: BlockSpec) => Promise<void> | void;
 }) {
   const [spec, setSpec] = useState<BlockSpec>(panel.spec);
   const [sql, setSql] = useState(panel.spec.query.sql);
@@ -63,16 +63,7 @@ export function EditPanelModal({
   };
 
   const save = async () => {
-    const res = await fetch(`/api/panels/${panel.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spec }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error ?? "Couldn't save panel");
-    }
-    onSaved();
+    await onSave(spec);
     onClose();
   };
 

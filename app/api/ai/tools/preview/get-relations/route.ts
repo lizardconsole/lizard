@@ -5,7 +5,7 @@
 // other route; this exposes real schema/relationship data.
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { requireUser } from "@/lib/auth/session";
+import { requireAllReadable } from "@/lib/auth/session";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { getRelations } from "@/app/api/ai/tools/get-relations";
 
@@ -17,7 +17,6 @@ const querySchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    await requireUser();
     const { searchParams } = new URL(req.url);
     // Repeatable, like the other previews' ?query=: ?connection=a&connection=b
     // scopes getCatalog to both, but the lookup itself — like the real
@@ -30,6 +29,9 @@ export async function GET(req: Request) {
       schema: searchParams.get("schema") ?? "",
       table: searchParams.get("table") ?? "",
     });
+    // Caller-supplied connections returning real schema detail — authorize
+    // before introspecting, not just "is anyone logged in".
+    await requireAllReadable(connections);
     const catalog = await getCatalog({ scope: connections });
     return ok({ result: getRelations(catalog, connections[0], schema, table).split("\n") });
   } catch (e) {

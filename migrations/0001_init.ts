@@ -138,12 +138,5 @@ export const migration: Migration = {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       expires_at TEXT NOT NULL
     );
-    -- per-connection access control; admins bypass this entirely
-    CREATE TABLE IF NOT EXISTS connection_grants (
-      user_id TEXT NOT NULL,
-      connection_id TEXT NOT NULL,
-      access TEXT NOT NULL DEFAULT 'read',  -- 'read' | 'write'
-      PRIMARY KEY (user_id, connection_id)
-    );
   `,
 };

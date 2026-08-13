@@ -13,6 +13,7 @@ import { VisualizeButton } from "@/components/charts/visualize-button";
 import { SqlPreview } from "@/app/explore/ai/sql-preview";
 import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ViewSelector } from "@/components/charts/view-selector";
@@ -71,6 +72,7 @@ function ResultChart({
   result: QueryResult;
   onSave: (view: BlockSpec["view"]) => void;
 }) {
+  const { isEditor } = useAuth();
   const suggestions = useMemo(() => {
     const all = suggestCharts(result);
     if (plan.chartTypeHint) {
@@ -98,9 +100,12 @@ function ResultChart({
             size="md"
           />
           {suggestions.length <= 1 && <div />}
-          <Button variant="secondary" size="sm" onClick={() => onSave(active.view)}>
-            <Star className="size-3.5" /> Save query
-          </Button>
+          {/* Saves the answer as a dashboard — an editor+ write. */}
+          {isEditor && (
+            <Button variant="secondary" size="sm" onClick={() => onSave(active.view)}>
+              <Star className="size-3.5" /> Save query
+            </Button>
+          )}
         </div>
         <BlockRenderer spec={blockSpecFrom(question, plan, active)} result={result} height={340} />
       </CardContent>

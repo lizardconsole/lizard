@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Pin, Settings2, Edit, Plus } from "lucide-react";
+import { Settings2, Edit, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import { useAuth } from "@/components/auth-context";
 import { BlockRenderer } from "@/components/charts/block-renderer";
+import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { substituteVariables, referencesVariable, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -25,7 +27,6 @@ interface SoloDashboardViewProps {
   updateDatetime: (patch: Partial<DashboardVariable>) => void;
   onCrossFilter: (field: string, value: string) => void;
   onTimeRangeSelect: (from: string, to: string) => void;
-  onTogglePin: () => void;
   onEditPanel: () => void;
   onAddPanel: () => void;
   onPatch: (fields: { refreshSeconds?: number | null }) => void;
@@ -103,11 +104,11 @@ export function SoloDashboardView({
   updateDatetime,
   onCrossFilter,
   onTimeRangeSelect,
-  onTogglePin,
   onEditPanel,
   onAddPanel,
   onPatch,
 }: SoloDashboardViewProps) {
+  const { isEditor } = useAuth();
   const usesDatetimeToken = (dash.panels ?? []).some((p) =>
     referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME),
   );
@@ -124,39 +125,36 @@ export function SoloDashboardView({
         {(dash.options.showDatetime || usesDatetimeToken) && (
           <VariableValueControl variable={datetime} onChange={updateDatetime} />
         )}
-        <AutoRefreshSelect
-          value={(dash.refreshSeconds ?? 0) * 1000}
-          onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
-        />
+        {isEditor && (
+          <AutoRefreshSelect
+            value={(dash.refreshSeconds ?? 0) * 1000}
+            onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
+          />
+        )}
         <ButtonGroup>
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label={dash.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-            title={dash.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-            onClick={onTogglePin}
-          >
-            <Pin className={dash.pinned ? "size-3.5 fill-current" : "size-3.5"} />
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label="Dashboard settings"
-            title="Dashboard settings"
-            nativeButton={false}
-            render={<Link href={`/dashboards/${dash.id}/settings`} />}
-          >
-            <Settings2 className="size-3.5" />
-          </Button>
-          {panel ? (
-            <Button size="sm" variant="secondary" onClick={onEditPanel} title="Edit panel">
-              <Edit className="size-3.5" />
-            </Button>
-          ) : (
-            <Button size="sm" onClick={onAddPanel} title="Add panel">
-              <Plus className="size-3.5" /> Add panel
+          <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} />
+          {isEditor && (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Dashboard settings"
+              title="Dashboard settings"
+              nativeButton={false}
+              render={<Link href={`/dashboards/${dash.id}/settings`} />}
+            >
+              <Settings2 className="size-3.5" />
             </Button>
           )}
+          {isEditor &&
+            (panel ? (
+              <Button size="sm" variant="secondary" onClick={onEditPanel} title="Edit panel">
+                <Edit className="size-3.5" />
+              </Button>
+            ) : (
+              <Button size="sm" onClick={onAddPanel} title="Add panel">
+                <Plus className="size-3.5" /> Add panel
+              </Button>
+            ))}
         </ButtonGroup>
       </div>
 
@@ -192,9 +190,11 @@ export function SoloDashboardView({
             <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
               This dashboard doesn&apos;t have a panel yet.
             </p>
-            <Button onClick={onAddPanel}>
-              <Plus className="size-3.5" /> Add panel
-            </Button>
+            {isEditor && (
+              <Button onClick={onAddPanel}>
+                <Plus className="size-3.5" /> Add panel
+              </Button>
+            )}
           </div>
         )}
       </div>
