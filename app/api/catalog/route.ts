@@ -1,6 +1,6 @@
 import { ok, fail } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
-import { readableConnectionIds } from "@/lib/auth/store";
+import { readableConnectionIds, canWrite } from "@/lib/auth/store";
 import { listConnections } from "@/lib/metadata/store";
 import type { CatalogResponse } from "@/lib/types";
 
@@ -26,6 +26,7 @@ export async function GET() {
         engine: c.engine,
         tags: c.tags,
         readOnly: c.readOnly,
+        canWrite: canWrite(user, c.id),
         schemas: [],
       })),
     };

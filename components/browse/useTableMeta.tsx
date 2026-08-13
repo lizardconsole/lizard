@@ -219,7 +219,7 @@ export function buildTableMeta(
     table: effectiveTable,
     label: tOverride?.label || humanize(tableName),
     isView: table.kind === "view",
-    writable: !conn.readOnly && table.kind !== "view",
+    writable: conn.canWrite && table.kind !== "view",
     columns,
     hasRealKey,
     displayColumn: tOverride?.displayColumn || guessDisplayColumn(table),

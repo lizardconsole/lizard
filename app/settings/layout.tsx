@@ -4,9 +4,9 @@
 // tab is its own route (/settings/connections, /settings/users, ...) rather
 // than client-side panel state, so a URL/bookmark lands on the right one
 // directly instead of always opening to "connections" and re-clicking.
-import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
+import { useRequireAccess } from "@/hooks/use-require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 
@@ -27,15 +27,12 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const router = useRouter();
   const active = pathname.split("/")[2] ?? "connections";
+  const activeTab = TABS.find((t) => t.value === active);
 
   // A non-admin landing directly on an admin-only tab (old bookmark, typed
   // URL) gets bounced to the one tab everyone can see, rather than a page
   // whose queries and API calls would all silently 403 in place.
-  useEffect(() => {
-    if (loading) return;
-    const tab = TABS.find((t) => t.value === active);
-    if (tab?.adminOnly && !isAdmin) router.replace("/settings/connections");
-  }, [loading, isAdmin, active, router]);
+  useRequireAccess(!activeTab?.adminOnly || isAdmin, { loading, fallback: "/settings/connections" });
 
   return (
     <div className="container mx-auto">

@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { useAuth } from "@/components/auth-context";
+import { useRequireAccess } from "@/hooks/use-require-access";
 import { tableHref, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
 import { useSaveScope } from "./use-save-scope";
 import type { TableMeta, SchemaDetail } from "@/components/browse/useTableMeta";
@@ -26,11 +28,21 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const { connection, table, schema, meta, schemaMeta, isLoading, edit } = useSchemaTab();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { isEditor, loading: authLoading } = useAuth();
 
   const parts = pathname.split("/").filter(Boolean);
   const seg = (edit ? parts[parts.length - 2] : parts[parts.length - 1]) as SchemaTab;
   const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0];
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
+
+  // Customizing table/column metadata is an editor+ action (requireEditor on
+  // the overrides API) — a viewer landing on an /edit URL directly (bookmark,
+  // typed path) bounces back to the read view rather than a page whose every
+  // save would 403 in place.
+  useRequireAccess(!edit || isEditor, {
+    loading: authLoading,
+    fallback: schemaHref({ connection, schema: meta?.schema ?? schema, table, tab: seg, search: scopeOnly(searchParams) }),
+  });
 
   if (isLoading) return <Pad>Loading…</Pad>;
   if (!meta || !schemaMeta)
@@ -106,7 +118,7 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
             ))}
           </TabsList>
         </Tabs>
-        {active.editable && !(edit && active.draft) && (
+        {isEditor && active.editable && !(edit && active.draft) && (
           <Button
             variant={edit ? "default" : "secondary"}
             size="sm"

@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
+import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
@@ -87,6 +88,7 @@ function ConnectionStatusFailure({ id }: { id: string }) {
 
 export function ConnectionsTab() {
   const qc = useQueryClient();
+  const { isAdmin } = useAuth();
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<ConnectionRow | null>(null);
   const confirmRemove = useConfirm({
@@ -142,14 +144,16 @@ export function ConnectionsTab() {
     <div>
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-lg font-semibold">Connections</h2>
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setFormMode("create");
-          }}
-        >
-          + Add connection
-        </Button>
+        {isAdmin && (
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setFormMode("create");
+            }}
+          >
+            + Add connection
+          </Button>
+        )}
       </div>
       <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
         Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the
@@ -265,41 +269,43 @@ export function ConnectionsTab() {
                     {!c.disabled && <ConnectionStatusFailure id={c.id} />}
                   </div>
                 </Link>
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setEditing(c);
-                      setFormMode("edit");
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setEditing({
-                        ...c,
-                        name: `${c.name}-copy`,
-                      });
-                      setFormMode("create");
-                    }}
-                  >
-                    Duplicate
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={async () => {
-                      if (!(await confirmRemove(`Remove "${c.name}"?`))) return;
-                      deleteMutation.mutate(c.id);
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </div>
+                {isAdmin && (
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setEditing(c);
+                        setFormMode("edit");
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setEditing({
+                          ...c,
+                          name: `${c.name}-copy`,
+                        });
+                        setFormMode("create");
+                      }}
+                    >
+                      Duplicate
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={async () => {
+                        if (!(await confirmRemove(`Remove "${c.name}"?`))) return;
+                        deleteMutation.mutate(c.id);
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                )}
               </div>
               <label
                 className="flex items-center gap-2 text-[13px] select-none cursor-pointer pl-[52px]"

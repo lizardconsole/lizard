@@ -23,6 +23,8 @@ import {
   X,
 } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
+import { useAuth } from "@/components/auth-context";
+import { useRequireAccess } from "@/hooks/use-require-access";
 // The async one: Save returns a promise, so it owns its pending state and
 // surfaces a failed write as a toast.
 import { Button } from "@/components/button";
@@ -155,6 +157,12 @@ export default function DashboardSettingsPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { isEditor, loading: authLoading } = useAuth();
+
+  // Every control on this page mutates the dashboard, so it has nothing to
+  // offer a viewer — a bookmarked/typed URL bounces back to the dashboard
+  // itself rather than a page whose every action would 403 in place.
+  useRequireAccess(isEditor, { loading: authLoading, fallback: `/dashboards/${id}` });
 
   // Which tab is open lives in the URL, not component state: settings is a
   // place people link each other to ("the variables are set up wrong here"),

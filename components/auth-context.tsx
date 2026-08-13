@@ -58,3 +58,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
+
+// A resource's owner, or an admin, may manage it (edit/delete) — the check
+// repeated at every "can this user touch this specific row" gate (comments,
+// saved views). A plain function, not a hook, since these gates live inside
+// list .map() callbacks where hooks can't be called — call useAuth() once at
+// the top of the component and pass its user/isAdmin through.
+export function canManage(user: AuthUser | null, isAdmin: boolean, ownerId: string | null | undefined): boolean {
+  return isAdmin || (!!user && user.id === ownerId);
+}

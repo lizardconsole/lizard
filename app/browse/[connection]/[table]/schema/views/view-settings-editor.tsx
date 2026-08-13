@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SavedView, SavedViewConfig } from "@/lib/types";
-import { useAuth } from "@/components/auth-context";
+import { useAuth, canManage } from "@/components/auth-context";
 import type { TableMeta } from "@/components/browse/useTableMeta";
 import { VIEW_LABELS, VIEW_ICONS, candidateViews, type ViewType } from "@/components/browse/view-types";
 import {
@@ -186,7 +186,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
           {savedViews.map((v) => {
             const type = (v.config.viewType ?? "table") as ViewType;
             const Icon = VIEW_ICONS[type];
-            const canManage = v.ownerId === user?.id || isAdmin;
+            const canManageView = canManage(user, isAdmin, v.ownerId);
             const hidden = !!v.config.hidden;
             return (
               <Card key={v.id} className="p-3 flex-row items-center gap-3">
@@ -209,7 +209,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
                     {v.config.sort ? ` · sort: ${v.config.sort} ${v.config.sortDir ?? "asc"}` : ""}
                   </div>
                 </div>
-                {canManage && (
+                {canManageView && (
                   <>
                     <label
                       className="flex items-center gap-1.5 text-[12px]"

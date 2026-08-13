@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useQueryParams } from "@/hooks/use-query-param";
 import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/components/auth-context";
 import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
@@ -70,6 +71,7 @@ export function GridDashboardView({
   otherDashboards,
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
+  const { isEditor } = useAuth();
   const [adding, setAdding] = useState(false);
   // Which row the open add-panel modal is aiming at; null means the toolbar
   // opened it, which appends to the bottom of the grid.
@@ -84,7 +86,10 @@ export function GridDashboardView({
   });
   // `?edit=true` (the library's "New dashboard" and the duplicate flow both
   // land here) opens straight into edit mode instead of an empty read view.
-  const [{ edit: editMode }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
+  // Gated on isEditor too — a viewer typing the param directly must not get
+  // a working edit mode just because the URL asked for one.
+  const [{ edit: editModeParam }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
+  const editMode = editModeParam && isEditor;
 
   // Draft state: while editing, this array — not `dash.panels` — is the
   // source of truth for the grid. Nothing here touches the network until
@@ -483,10 +488,12 @@ export function GridDashboardView({
             {(dash.options.showDatetime || usesDatetimeToken) && (
               <VariableValueControl variable={datetime} onChange={updateDatetime} />
             )}
-            <AutoRefreshSelect
-              value={(dash.refreshSeconds ?? 0) * 1000}
-              onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
-            />
+            {isEditor && (
+              <AutoRefreshSelect
+                value={(dash.refreshSeconds ?? 0) * 1000}
+                onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
+              />
+            )}
           </ButtonGroup>
           {editMode && (
             <>
@@ -515,40 +522,43 @@ export function GridDashboardView({
           )}
           {/* Managing the dashboard as a whole: one leaves for its settings,
               the other makes a copy of it. Both are about this dashboard as
-              an object rather than about what's currently on it. */}
-          <ButtonGroup>
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-label="Dashboard settings"
-              title="Dashboard settings"
-              nativeButton={false}
-              render={<Link href={`/dashboards/${dash.id}/settings`} />}
-            >
-              <Settings2 className="size-3.5" />
-            </Button>
-            {editMode ? (
+              an object rather than about what's currently on it. Neither is
+              shown to a viewer — both only ever lead to edits they can't save. */}
+          {isEditor && (
+            <ButtonGroup>
               <Button
                 size="sm"
                 variant="secondary"
-                aria-label="Duplicate this dashboard"
-                title="Duplicate this dashboard"
-                onClick={() => setDuplicating(true)}
+                aria-label="Dashboard settings"
+                title="Dashboard settings"
+                nativeButton={false}
+                render={<Link href={`/dashboards/${dash.id}/settings`} />}
               >
-                <Copy className="size-3.5" />
+                <Settings2 className="size-3.5" />
               </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label="Edit this dashboard"
-                title="Edit this dashboard"
-                onClick={() => setEditParam({ edit: true })}
-              >
-                <Edit className="size-3.5" />
-              </Button>
-            )}
-          </ButtonGroup>
+              {editMode ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Duplicate this dashboard"
+                  title="Duplicate this dashboard"
+                  onClick={() => setDuplicating(true)}
+                >
+                  <Copy className="size-3.5" />
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Edit this dashboard"
+                  title="Edit this dashboard"
+                  onClick={() => setEditParam({ edit: true })}
+                >
+                  <Edit className="size-3.5" />
+                </Button>
+              )}
+            </ButtonGroup>
+          )}
           {editMode && (
             <ButtonGroup>
               <Button size="sm" variant="secondary" onClick={() => exitEditMode(false)}>
