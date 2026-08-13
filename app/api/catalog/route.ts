@@ -26,7 +26,12 @@ export async function GET() {
         engine: c.engine,
         tags: c.tags,
         readOnly: c.readOnly,
-        canWrite: canWrite(user, c.id),
+        // Both halves matter: `readOnly` is the connection's own capability
+        // (no write credentials — the pools refuse a write role outright),
+        // `canWrite` is this user's permission. An admin passes canWrite for
+        // every connection, so without the readOnly half they'd be offered
+        // write affordances that die at the pool.
+        canWrite: !c.readOnly && canWrite(user, c.id),
         schemas: [],
       })),
     };

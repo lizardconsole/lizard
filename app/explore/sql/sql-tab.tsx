@@ -18,6 +18,7 @@ import { ResultGrid } from "@/app/explore/ai/result-grid";
 import { SaveDashboardDialog } from "@/app/explore/save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useCatalog } from "@/components/browse/use-catalog";
+import { useAuth } from "@/components/auth-context";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "@/app/explore/explore-context";
 import type { BlockSpec, QueryResult, SqlDialect } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -36,6 +37,7 @@ interface RunOverrides {
 export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
   const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
   const { data: catalog } = useCatalog();
+  const { isEditor } = useAuth();
   const [mode, setMode] = useState<SqlMode>("single");
   const connections = (catalog?.connections ?? []).filter((c) => !c.error);
 
@@ -258,10 +260,13 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
               Run
               <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
             </Button>
-            <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>
-              <Star className="size-3.5" />
-              Save
-            </Button>
+            {/* Saves the query as a dashboard — an editor+ write. */}
+            {isEditor && (
+              <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>
+                <Star className="size-3.5" />
+                Save
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

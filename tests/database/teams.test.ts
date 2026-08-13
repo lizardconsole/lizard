@@ -14,6 +14,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
+const session = await import("@/lib/auth/session");
 
 function connection(name: string): ConnectionInput {
   return {
@@ -285,5 +286,48 @@ describe("ownership integrity", () => {
     expect(store.countOwnedResources(user.id)).toEqual({ dashboards: 0, savedViews: 0 });
     store.addDashboard({ name: "Mine", ownerId: user.id, shared: false });
     expect(store.countOwnedResources(user.id)).toEqual({ dashboards: 1, savedViews: 0 });
+  });
+});
+
+// Regression: managing a team said nothing about *which* connection could be
+// granted through it. Since effective access is the union over a user's
+// teams and a manager is by definition a member, a non-admin manager could
+// POST a write grant for any connection in the fleet and instantly hold it.
+describe("grant delegation", () => {
+  beforeAll(() => store.initMetadataDb());
+
+  it("refuses to grant access the actor does not have", () => {
+    const manager = auth.createUser({ email: "grant-mgr@corp.com", password: "pw12345678", role: "editor" });
+    const conn = store.addConnection(connection("grant-unreachable"));
+    expect(() => session.assertGrantable(manager, conn.id, "read")).toThrow(/do not have yourself/);
+    expect(() => session.assertGrantable(manager, conn.id, "write")).toThrow(/do not have yourself/);
+  });
+
+  it("refuses to escalate read access into a write grant", () => {
+    const manager = auth.createUser({ email: "grant-reader@corp.com", password: "pw12345678", role: "editor" });
+    const conn = store.addConnection(connection("grant-readonly"));
+    const team = auth.createTeam({ name: "readers" }, manager.id);
+    auth.setTeamGrant(team.id, conn.id, "read");
+
+    expect(() => session.assertGrantable(manager, conn.id, "read")).not.toThrow();
+    expect(() => session.assertGrantable(manager, conn.id, "write")).toThrow(/do not have yourself/);
+  });
+
+  it("allows passing on access the actor holds, and always allows revoking", () => {
+    const manager = auth.createUser({ email: "grant-writer@corp.com", password: "pw12345678", role: "editor" });
+    const conn = store.addConnection(connection("grant-writable"));
+    const team = auth.createTeam({ name: "writers" }, manager.id);
+    auth.setTeamGrant(team.id, conn.id, "write");
+
+    expect(() => session.assertGrantable(manager, conn.id, "write")).not.toThrow();
+    // Revoking only ever reduces access, so it is never gated.
+    const stranger = auth.createUser({ email: "grant-revoker@corp.com", password: "pw12345678", role: "editor" });
+    expect(() => session.assertGrantable(stranger, conn.id, null)).not.toThrow();
+  });
+
+  it("leaves admins unconstrained", () => {
+    const admin = auth.createUser({ email: "grant-admin@corp.com", password: "pw12345678", role: "admin" });
+    const conn = store.addConnection(connection("grant-admin-target"));
+    expect(() => session.assertGrantable(admin, conn.id, "write")).not.toThrow();
   });
 });

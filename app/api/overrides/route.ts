@@ -7,7 +7,8 @@ import {
   setColumnOverride,
   deleteColumnOverride,
 } from "@/lib/metadata/store";
-import { requireUser, requireEditor } from "@/lib/auth/session";
+import { requireUser, requireEditor, requireConnectionAccess } from "@/lib/auth/session";
+import { readableConnectionIds } from "@/lib/auth/store";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 
 const tableOverrideSchema = z.object({
@@ -46,8 +47,18 @@ const columnOverrideSchema = z.object({
 
 export async function GET() {
   try {
-    await requireUser();
-    return ok({ tables: listTableOverrides(), columns: listColumnOverrides() });
+    const user = await requireUser();
+    // Overrides carry table/column names, labels, and which columns are
+    // marked redacted — scoped to the connections the caller can read, or
+    // the whole fleet's shape leaks to anyone with an account.
+    const readable = readableConnectionIds(user);
+    const tables = listTableOverrides();
+    const columns = listColumnOverrides();
+    if (readable === "all") return ok({ tables, columns });
+    return ok({
+      tables: tables.filter((t) => readable.has(t.connectionId)),
+      columns: columns.filter((c) => readable.has(c.connectionId)),
+    });
   } catch (e) {
     return fail(e);
   }
@@ -57,6 +68,10 @@ export async function POST(req: Request) {
   try {
     await requireEditor();
     const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
+    // Editor alone isn't enough: the row is addressed by connectionId, so
+    // without this an editor granted one connection could flip `redacted`,
+    // `hidden` or `primaryKey` on any column of any other one.
+    await requireConnectionAccess(body.connectionId, "read");
     if (body.kind === "table") {
       setTableOverride(body);
       // the resolved searchable-table cache doesn't know this specific write
@@ -92,6 +107,7 @@ export async function DELETE(req: Request) {
     if (!connectionId || !schema || !table || !column) {
       return fail(new Error("connectionId, schema, table, and column are all required"));
     }
+    await requireConnectionAccess(connectionId, "read");
     deleteColumnOverride(connectionId, schema, table, column);
     return ok({ deleted: true });
   } catch (e) {

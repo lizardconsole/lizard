@@ -1,7 +1,14 @@
 import { ok, fail } from "@/lib/api";
 import { getDashboard, listDashboardVersions, addDashboardVersion } from "@/lib/metadata/store";
 import { toDashboardExport } from "@/lib/dashboard-export";
-import { AuthError, requireUser, requireEditor, canAccessDashboard, getUserById } from "@/lib/auth/session";
+import {
+  AuthError,
+  requireUser,
+  requireEditor,
+  canAccessDashboard,
+  filterReadableExport,
+  getUserById,
+} from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -12,11 +19,18 @@ export async function GET(_req: Request, { params }: Params) {
     const d = getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
     if (!canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
-    const versions = listDashboardVersions(id).map((v) => ({
-      ...v,
-      createdByName: v.createdBy ? (getUserById(v.createdBy)?.name ?? getUserById(v.createdBy)?.email ?? null) : null,
-      panelCount: v.snapshot.panels.length,
-    }));
+    // Snapshot carries every panel's SQL and connection names, so it gets the
+    // same per-connection filter as a live dashboard read — and panelCount is
+    // taken after filtering, so the count can't hint at what was withheld.
+    const versions = listDashboardVersions(id).map((v) => {
+      const snapshot = filterReadableExport(user, v.snapshot);
+      return {
+        ...v,
+        snapshot,
+        createdByName: v.createdBy ? (getUserById(v.createdBy)?.name ?? getUserById(v.createdBy)?.email ?? null) : null,
+        panelCount: snapshot.panels.length,
+      };
+    });
     return ok(versions);
   } catch (e) {
     return fail(e);

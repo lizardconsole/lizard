@@ -20,6 +20,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { useAuth, canManage } from "@/components/auth-context";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog } from "./dashboard-save-dialog";
@@ -28,6 +29,7 @@ import { ImportDashboardDialog } from "./import-dashboard-dialog";
 export default function DashboardsPage() {
   const qc = useQueryClient();
   const router = useRouter();
+  const { user, isAdmin, isEditor } = useAuth();
   // Search runs server-side against a bounded page — this list absorbed the
   // saved-query library, so it's what a fleet's whole page collection lands
   // in, and it can't be a flat unbounded fetch.
@@ -65,24 +67,26 @@ export default function DashboardsPage() {
             several at once.
           </p>
         </div>
-        <ButtonGroup>
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus className="size-3.5" />
-            New dashboard
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
-            >
-              <ChevronDown className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setImportingDash(true)}>
-                <Upload className="size-3.5" /> Import dashboard…
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </ButtonGroup>
+        {isEditor && (
+          <ButtonGroup>
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" />
+              New dashboard
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
+              >
+                <ChevronDown className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setImportingDash(true)}>
+                  <Upload className="size-3.5" /> Import dashboard…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </ButtonGroup>
+        )}
       </div>
 
       <InputGroup className="mb-3 max-w-96">
@@ -177,22 +181,27 @@ export default function DashboardsPage() {
               </div>
               <div className="relative z-10 flex items-center gap-1 shrink-0">
                 <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  aria-label={`Delete dashboard "${d.name}"`}
-                  onClick={async () => {
-                    if (
-                      !(await confirmDelete(`Delete "${d.name}"?`, {
-                        description: `This deletes the dashboard and all ${d.panels.length} of its panels. This can't be undone.`,
-                      }))
-                    )
-                      return;
-                    deleteDashboard.mutate(d.id);
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
+                {/* Deleting is owner-or-admin, not merely editor — the list
+                    shows other people's dashboards too, and the route's
+                    canAccessDashboard lets any editor through. */}
+                {canManage(user, isAdmin, d.ownerId) && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    aria-label={`Delete dashboard "${d.name}"`}
+                    onClick={async () => {
+                      if (
+                        !(await confirmDelete(`Delete "${d.name}"?`, {
+                          description: `This deletes the dashboard and all ${d.panels.length} of its panels. This can't be undone.`,
+                        }))
+                      )
+                        return;
+                      deleteDashboard.mutate(d.id);
+                    }}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                )}
               </div>
             </div>
           ))}

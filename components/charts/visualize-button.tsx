@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { BlockSpec, QueryRequest, QueryResult } from "@/lib/types";
+import { useAuth } from "@/components/auth-context";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { BlockRenderer } from "./block-renderer";
 import { SpecControls } from "./spec-controls";
@@ -19,6 +20,7 @@ import { useDashboards } from "./use-dashboards";
 export function VisualizeButton({ result, source }: { result: QueryResult; source: QueryRequest }) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
+  const { isEditor } = useAuth();
   const suggestions = useMemo(() => suggestCharts(result), [result]);
   const [spec, setSpec] = useState<BlockSpec | null>(null);
   const [dashboardId, setDashboardId] = useState("");
@@ -87,6 +89,10 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
       setSaving(false);
     }
   };
+
+  // The whole point of this button is saving the result as a dashboard
+  // panel, which is an editor+ write.
+  if (!isEditor) return null;
 
   return (
     <>

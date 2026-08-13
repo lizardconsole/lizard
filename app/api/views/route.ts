@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { listSavedViews, addSavedView } from "@/lib/metadata/store";
-import { requireUser, requireEditor } from "@/lib/auth/session";
+import { requireUser, requireEditor, requireConnectionAccess } from "@/lib/auth/session";
 
 // Saved views (Phase 8.3): named filter/sort/columns/view-type per table.
 // Lizard-side only. A view is visible if shared or owned by the requester.
@@ -15,6 +15,9 @@ export async function GET(req: Request) {
     if (!connectionId || !schema || !table) {
       return fail(new Error("connectionId, schema and table are required"));
     }
+    // A view carries saved filter values and column lists for its table, so
+    // it's only readable by someone who can read that connection.
+    await requireConnectionAccess(connectionId, "read");
     return ok(listSavedViews(user.id, connectionId, schema, table));
   } catch (e) {
     return fail(e);
@@ -58,7 +61,11 @@ export async function POST(req: Request) {
     // table-wide configuration (like table_overrides) — any editor may
     // create/touch one, not just whoever gets there first. A real personal
     // saved view only needs to be logged in (it can be private to its owner).
-    const user = b.config.builtIn ? await requireEditor() : await requireUser();
+    // `shared` is client-supplied, so it has to be part of that test: without
+    // it, "only needs to be logged in" let a viewer POST shared:true and
+    // publish a table-wide view to the whole org.
+    const user = b.config.builtIn || b.shared ? await requireEditor() : await requireUser();
+    await requireConnectionAccess(b.connectionId, "read");
     const created = addSavedView({
       ownerId: user.id,
       shared: b.shared,

@@ -143,6 +143,12 @@ export function PanelCard({
             <DropdownMenuItem onClick={() => setExpanded(true)}>
               <Expand className="size-3.5" /> Expand
             </DropdownMenuItem>
+            {/* A client-side refetch of data you can already see — grouped
+                with the other read actions, not gated behind edit mode,
+                which left a viewer no way to refresh a stale panel. */}
+            <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
+              <RefreshCw className="size-3.5" /> Refresh data
+            </DropdownMenuItem>
             {editable && (
               <>
                 <DropdownMenuSeparator />
@@ -165,9 +171,6 @@ export function PanelCard({
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
-                <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
-                  <RefreshCw className="size-3.5" /> Refresh data
-                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={onDelete}>
                   <Trash2 className="size-3.5" /> Delete panel

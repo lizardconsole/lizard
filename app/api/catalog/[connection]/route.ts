@@ -8,6 +8,7 @@ import {
   listTableOverridesForConnection,
   listColumnOverridesForConnection,
 } from "@/lib/metadata/store";
+import { bothEndsReadable } from "@/app/api/virtual-fks/access";
 import type { SchemaDetail } from "@/lib/types";
 import { NextResponse } from "next/server";
 
@@ -48,7 +49,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
 
     const response: SchemaDetail = {
       ...schemaObj,
-      virtualFks: listVirtualFksForConnection(conn.connectionId),
+      // Access to this connection doesn't imply access to whatever a virtual
+      // FK points at, and the far end's schema/table/column names ride along
+      // in the relationship — so cross-connection ones are dropped unless
+      // both ends are readable.
+      virtualFks: listVirtualFksForConnection(conn.connectionId).filter(bothEndsReadable(readable)),
       tableOverrides: listTableOverridesForConnection(conn.connectionId),
       columnOverrides: listColumnOverridesForConnection(conn.connectionId),
     };
