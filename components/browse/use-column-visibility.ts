@@ -45,21 +45,29 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
   function setColumnVisibility(updater: Updater<VisibilityState>) {
     if (!enabled) return;
     const next = typeof updater === "function" ? updater(columnVisibility) : updater;
+    // All/None (or any other multi-column change) can touch every column at
+    // once — collect the actual diffs and send them as one request rather
+    // than one fetch per column (a wide table turned this into dozens of
+    // requests for a single click).
+    const changed: { column: string; hidden: boolean }[] = [];
     for (const [col, visible] of Object.entries(next)) {
       if (columnVisibility[col] === visible) continue;
-      const hidden = !visible;
-      qc.setQueryData<Record<string, boolean>>(key, (old) => ({
-        ...old,
-        [col]: hidden,
-      }));
-      fetch("/api/column-prefs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ connectionId, schema, table, column: col, hidden }),
-      }).catch(() => {
-        qc.invalidateQueries({ queryKey: key });
-      });
+      changed.push({ column: col, hidden: !visible });
     }
+    if (changed.length === 0) return;
+
+    qc.setQueryData<Record<string, boolean>>(key, (old) => {
+      const out = { ...old };
+      for (const c of changed) out[c.column] = c.hidden;
+      return out;
+    });
+    fetch("/api/column-prefs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionId, schema, table, columns: changed }),
+    }).catch(() => {
+      qc.invalidateQueries({ queryKey: key });
+    });
   }
 
   // Settled, not "succeeded": a caller gating a fetch on this must proceed

@@ -73,7 +73,10 @@ export function PanelCard({
   const [expanded, setExpanded] = useState(false);
   const { data, error, isLoading } = useQuery<QueryResult>({
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
+      // A dashboard renders many panels at once — navigating away or a
+      // variable/time-range change superseding this query shouldn't leave
+      // an unindexed panel query running server-side for nothing.
       const res = await fetch("/api/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -84,6 +87,7 @@ export function PanelCard({
           dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? undefined,
         }),
+        signal,
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "query failed");

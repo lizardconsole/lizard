@@ -97,7 +97,7 @@ export function useGroupedRows(args: {
       conditions,
       args.search,
     ],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const qs = new URLSearchParams({
         groupBy: groupField!,
         groupKind,
@@ -114,6 +114,7 @@ export function useGroupedRows(args: {
           schema: args.schema,
           params: Object.fromEntries(qs),
         }),
+        { signal },
       );
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Failed to load rows");

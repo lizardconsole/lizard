@@ -7,8 +7,7 @@
 // null), so selecting a Mongo connection always runs through the federated
 // DuckDB path under the hood, regardless of the mode toggle below.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Play, Star } from "lucide-react";
+import { Loader2, Play, Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -25,6 +24,7 @@ import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
 import { ViewSelector } from "@/components/charts/view-selector";
+import { ExportDialog } from "@/components/export-dialog";
 
 // Given directly (not via props/URL state) so a just-restored/just-loaded
 // query can run immediately without waiting a render for setState to land.
@@ -96,6 +96,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
 
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
@@ -119,17 +120,17 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
   const savingSpec: BlockSpec | null =
     result && (selected || federated) && active
       ? {
-        title: "",
-        query: {
-          target: federated ? "federated" : "single",
-          connections: selectedNames,
-          sql,
-          dialect: federated ? "duckdb" : (selected!.engine as SqlDialect),
-        },
-        view: active.view,
-        linkTo: null,
-        cacheSeconds: null,
-      }
+          title: "",
+          query: {
+            target: federated ? "federated" : "single",
+            connections: selectedNames,
+            sql,
+            dialect: federated ? "duckdb" : (selected!.engine as SqlDialect),
+          },
+          view: active.view,
+          linkTo: null,
+          cacheSeconds: null,
+        }
       : null;
 
   // Accepts overrides so a just-restored/just-loaded query can auto-run
@@ -278,13 +279,18 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
       {result && active && (
         <Card className="mt-3">
           <CardContent className="p-4 space-y-3">
-            <ViewSelector
-              suggestions={suggestions}
-              activeViewKey={blockViewKey(active.view)}
-              onViewKeyChange={setPickedViewKey}
-              className="mb-2 -mt-6"
-              size="md"
-            />
+            <div className="flex items-center gap-2 mb-2 -mt-6">
+              <ViewSelector
+                suggestions={suggestions}
+                activeViewKey={blockViewKey(active.view)}
+                onViewKeyChange={setPickedViewKey}
+                size="md"
+              />
+              <span className="flex-1" />
+              <Button size="sm" variant="ghost" onClick={() => setExporting(true)}>
+                <Download className="size-3.5" /> Export
+              </Button>
+            </div>
             <div className="h-[65vh] min-h-[340px] flex flex-col min-h-0">
               {active.view.kind === "table" ? (
                 <ResultGrid result={result} maxHeight="65vh" />
@@ -311,6 +317,12 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
         </Card>
       )}
       <SaveDashboardDialog open={saveOpen} onOpenChange={setSaveOpen} spec={savingSpec} />
+      {exporting && result && (
+        <ExportDialog
+          source={{ kind: "result", result, filename: "query-result.csv" }}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </div>
   );
 }
