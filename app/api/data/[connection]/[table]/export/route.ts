@@ -110,7 +110,7 @@ export async function POST(req: Request, { params }: Params) {
       search: spec.search,
       userId: user.id,
     });
-    const filePath = join(exportsDir(), `${job.id}.${body.format}`);
+    const filePath = join(/*turbopackIgnore: true*/ exportsDir(), `${job.id}.${body.format}`);
     updateExportJob(job.id, { status: "running", filePath });
 
     // Detached on purpose: the request returns the job id immediately, the

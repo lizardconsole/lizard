@@ -24,7 +24,7 @@ import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
-import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
+import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
 import { request } from "@/lib/api-client";
 
 export type Access = "read" | "write";
@@ -125,7 +125,7 @@ export function AccessGrantsEditor({
               </Button>
             </div>
           ))}
-          <ConnectionsCombobox value={null} onChange={(c) => c && addGrant(c)} placeholder="Add a connection…" />
+          <ConnectionPicker value={null} onChange={(c) => c && addGrant(c)} placeholder="Add a connection…" />
         </div>
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

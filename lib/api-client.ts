@@ -1,14 +1,41 @@
 "use client";
 
-export async function request<T = unknown>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+// Query params a caller wants appended to the URL — every value stringified,
+// `undefined`/`null` dropped instead of turning into the literal string
+// "undefined" (the shape an optional filter like `q`/`schema` naturally
+// takes), so callers stop hand-building `?a=${encodeURIComponent(a)}&b=...`
+// strings themselves.
+export type RequestParams = Record<string, string | number | boolean | undefined | null>;
+
+export interface RequestOptions extends RequestInit {
+  params?: RequestParams;
+}
+
+// Exported standalone for the rare caller that needs the raw Response (e.g.
+// to read a header like X-Total-Count) rather than request()'s parsed-body-
+// or-throw shape.
+export function withParams(url: string, params: RequestParams | undefined): string {
+  if (!params) return url;
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    qs.set(key, String(value));
+  }
+  const query = qs.toString();
+  if (!query) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}${query}`;
+}
+
+export async function request<T = unknown>(url: string, init?: RequestOptions): Promise<T> {
+  const { params, ...rest } = init ?? {};
+  const res = await fetch(withParams(url, params), rest);
   const body = await res.json();
   if (!res.ok) throw new Error(body.error ?? "Request failed");
   return body;
 }
 
 export namespace request {
-  export function post<T = unknown>(url: string, body?: unknown, init?: Omit<RequestInit, "method" | "body">) {
+  export function post<T = unknown>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
     return request<T>(url, {
       ...init,
       method: "POST",
@@ -17,7 +44,7 @@ export namespace request {
     });
   }
 
-  export function patch<T = unknown>(url: string, body?: unknown, init?: Omit<RequestInit, "method" | "body">) {
+  export function patch<T = unknown>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
     return request<T>(url, {
       ...init,
       method: "PATCH",
@@ -26,7 +53,7 @@ export namespace request {
     });
   }
 
-  export function del<T = unknown>(url: string, body?: unknown, init?: Omit<RequestInit, "method">) {
+  export function del<T = unknown>(url: string, body?: unknown, init?: Omit<RequestOptions, "method">) {
     if (body) {
       return request<T>(url, {
         ...init,

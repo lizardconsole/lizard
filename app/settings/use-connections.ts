@@ -13,6 +13,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { ConnectionRow } from "@/app/settings/connection-form";
 import { MAX_CONNECTION_PAGE } from "@/config";
+import { withParams } from "@/lib/api-client";
 
 const CONNECTIONS_QUERY_KEY = ["connections"] as const;
 
@@ -33,8 +34,8 @@ export function useConnections(options?: UseConnectionsOptions) {
   const { enabled, q = "", limit = MAX_CONNECTION_PAGE } = options ?? {};
   return useQuery<ConnectionsPage>({
     queryKey: [...CONNECTIONS_QUERY_KEY, q, limit],
-    queryFn: async () => {
-      const res = await fetch(`/api/connections?q=${encodeURIComponent(q)}&limit=${limit}`);
+    queryFn: async ({ signal }) => {
+      const res = await fetch(withParams("/api/settings/connections", { q, limit }), { signal });
       const rows = (await res.json()) as ConnectionRow[];
       // An absent header (error body, or a proxy that strips it) falls back to
       // the page length, which just means "no truncation notice".

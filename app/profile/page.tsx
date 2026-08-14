@@ -1,12 +1,52 @@
 "use client";
 
 import { useState } from "react";
-import { Check } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, LogOut, Users } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { useConfirm } from "@/hooks/alert";
+import { request } from "@/lib/api-client";
+
+interface MyTeam {
+  id: string;
+  name: string;
+  tags: string[];
+  managers: { id: string; name: string | null; email: string }[];
+  myRole: "member" | "manager";
+}
+
+function SettingsRow({
+  label,
+  description,
+  children,
+}: {
+  label: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8"
+      style={{ borderColor: "var(--border)" }}
+    >
+      <div>
+        <p className="text-[13.5px] font-medium">{label}</p>
+        {description && (
+          <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
+            {description}
+          </p>
+        )}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
 export default function ProfilePage() {
   const { user, refresh } = useAuth();
@@ -60,141 +100,190 @@ export default function ProfilePage() {
     },
   });
 
+  const { data: teams, isPending: teamsPending } = useQuery<MyTeam[]>({
+    queryKey: ["me", "teams"],
+    queryFn: () => request<MyTeam[]>("/api/teams", { params: { mine: 1 } }),
+    enabled: !!user,
+  });
+
+  const confirmLeave = useConfirm({
+    description: "You'll lose access to this team's shared connections and dashboards. A manager can re-add you later.",
+    confirmLabel: "Leave team",
+  });
+
+  async function leaveTeam(team: MyTeam) {
+    if (!(await confirmLeave(`Leave "${team.name}"?`))) return;
+    await request.del(`/api/teams/${team.id}/members/me`);
+    qc.invalidateQueries({ queryKey: ["me", "teams"] });
+  }
+
   if (!user) return null;
 
   return (
-    <div className="max-w-3xl">
+    <div className="container mx-auto max-w-3xl">
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Profile" }]} />
-      <h1 className="text-xl font-semibold mb-1">Profile</h1>
-      <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
-        Manage your account details and password.
-      </p>
 
-      {/* Row 1: Account info — full width */}
-      <div className="panel px-6 py-5 mb-4">
-        <p
-          className="text-[12px] font-semibold uppercase tracking-wide mb-3"
-          style={{ color: "var(--muted-foreground-faint)" }}
+      <div className="flex items-center gap-4 mb-6">
+        <div
+          className="flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
+          style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
         >
-          Account
-        </p>
-        <div className="grid grid-cols-2 gap-6">
-          <div>
-            <label className="label">Email</label>
-            <div className="flex h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-60">
-              {user.email}
-            </div>
-          </div>
-          <div>
-            <label className="label">Role</label>
-            <div className="flex h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 capitalize opacity-60">
-              {user.role}
-            </div>
-          </div>
+          {(user.name || user.email).slice(0, 1).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold truncate">{user.name || user.email}</h1>
+          <p className="text-[13px] truncate" style={{ color: "var(--muted-foreground)" }}>
+            {user.email} · <span className="capitalize">{user.role}</span>
+          </p>
         </div>
       </div>
 
-      {/* Row 2: Name + Password side by side */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="panel px-6 py-5">
-          <p
-            className="text-[12px] font-semibold uppercase tracking-wide mb-3"
-            style={{ color: "var(--muted-foreground-faint)" }}
-          >
-            Display name
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              nameMutation.mutate();
-            }}
-            className="space-y-3"
-          >
-            <div>
-              <label className="label">Name</label>
+      <Card className="mb-4">
+        <CardContent>
+          <SettingsRow label="Display name" description="How your name appears across Lizard.">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                nameMutation.mutate();
+              }}
+              className="space-y-2.5"
+            >
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-            </div>
-            {nameMutation.error && (
-              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-                {(nameMutation.error as Error).message}
-              </p>
-            )}
-            <div className="flex items-center gap-3">
-              <Button type="submit" disabled={nameMutation.isPending}>
-                {nameMutation.isPending ? "Saving…" : "Save name"}
-              </Button>
-              {nameSuccess && (
-                <span className="text-[12px] inline-flex items-center gap-1" style={{ color: "var(--success)" }}>
-                  Saved <Check className="size-3.5" />
-                </span>
+              {nameMutation.error && (
+                <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                  {(nameMutation.error as Error).message}
+                </p>
               )}
-            </div>
-          </form>
-        </div>
+              <div className="flex items-center justify-end gap-3">
+                {nameSuccess && (
+                  <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--success)" }}>
+                    Saved <Check className="size-3.5" />
+                  </span>
+                )}
+                <Button type="submit" size="sm" disabled={nameMutation.isPending}>
+                  {nameMutation.isPending ? "Saving…" : "Save"}
+                </Button>
+              </div>
+            </form>
+          </SettingsRow>
+        </CardContent>
+      </Card>
 
-        <div className="panel px-6 py-5">
-          <p
-            className="text-[12px] font-semibold uppercase tracking-wide mb-3"
-            style={{ color: "var(--muted-foreground-faint)" }}
-          >
-            Change password
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              passwordMutation.mutate();
-            }}
-            className="space-y-3"
-          >
-            <div>
-              <label className="label">Current password</label>
+      <Card className="mb-4">
+        <CardContent>
+          <SettingsRow label="Password" description="Change your sign-in password.">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                passwordMutation.mutate();
+              }}
+              className="space-y-2.5"
+            >
               <Input
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 autoComplete="current-password"
+                placeholder="Current password"
               />
-            </div>
-            <div>
-              <label className="label">New password</label>
               <Input
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 autoComplete="new-password"
-                placeholder="Min. 8 characters"
+                placeholder="New password (min. 8 characters)"
               />
-            </div>
-            <div>
-              <label className="label">Confirm new password</label>
               <Input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 autoComplete="new-password"
+                placeholder="Confirm new password"
               />
-            </div>
-            {passwordMutation.error && (
-              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-                {(passwordMutation.error as Error).message}
-              </p>
-            )}
-            <div className="flex items-center gap-3">
-              <Button
-                type="submit"
-                disabled={passwordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
-              >
-                {passwordMutation.isPending ? "Updating…" : "Update password"}
-              </Button>
-              {passwordSuccess && (
-                <span className="text-[12px] inline-flex items-center gap-1" style={{ color: "var(--success)" }}>
-                  Password updated <Check className="size-3.5" />
-                </span>
+              {passwordMutation.error && (
+                <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                  {(passwordMutation.error as Error).message}
+                </p>
               )}
+              <div className="flex items-center justify-end gap-3">
+                {passwordSuccess && (
+                  <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--success)" }}>
+                    Updated <Check className="size-3.5" />
+                  </span>
+                )}
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={passwordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
+                >
+                  {passwordMutation.isPending ? "Updating…" : "Update password"}
+                </Button>
+              </div>
+            </form>
+          </SettingsRow>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <div className="mb-4">
+            <p className="text-[13.5px] font-medium">Teams</p>
+            <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
+              Teams you belong to, and who manages them.
+            </p>
+          </div>
+          {teamsPending ? (
+            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              Loading…
+            </p>
+          ) : !teams?.length ? (
+            <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              You&apos;re not on any teams yet.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {teams.map((team) => (
+                <div
+                  key={team.id}
+                  className="flex items-center gap-3 rounded-lg border px-3 py-2.5"
+                  style={{ borderColor: "var(--input)" }}
+                >
+                  <div
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full"
+                    style={{ background: "var(--muted)" }}
+                  >
+                    <Users className="size-3.5" style={{ color: "var(--muted-foreground)" }} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[13px] font-medium truncate">{team.name}</span>
+                      {team.myRole === "manager" && <Badge variant="secondary">Manager</Badge>}
+                      {team.tags.map((t) => (
+                        <Badge key={t} variant="outline">
+                          {t}
+                        </Badge>
+                      ))}
+                    </div>
+                    <p className="text-[12px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                      {team.managers.length > 0
+                        ? `Managed by ${team.managers.map((m) => m.name || m.email).join(", ")}`
+                        : "No managers"}
+                    </p>
+                  </div>
+                  <AsyncButton
+                    variant="ghost"
+                    size="sm"
+                    className="hover:text-destructive"
+                    onClick={() => leaveTeam(team)}
+                  >
+                    <LogOut className="size-3.5" /> Leave
+                  </AsyncButton>
+                </div>
+              ))}
             </div>
-          </form>
-        </div>
-      </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

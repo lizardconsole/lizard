@@ -8,9 +8,11 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Card, CardContent } from "@/components/ui/card";
 import { NullValue } from "@/components/browse/null-value";
 import { recordHref } from "@/components/browse/use-schema-param";
-import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
+import type { ConnectionOption } from "@/components/connections/connection-picker";
 import type { GlobalSearchHit, GlobalSearchResult } from "@/lib/data/global-search";
 import { useConsumeRestore, useExplore, type SearchHistoryEntry } from "@/app/explore/explore-context";
+import { request } from "@/lib/api-client";
 
 interface ConnectionHitGroup {
   connection: string;
@@ -63,7 +65,8 @@ export function SearchTab() {
   const connFilter = connectionOption?.name ?? "";
   const { data: candidates } = useQuery<ConnectionOption[]>({
     queryKey: ["connections", "resolve", pending?.name ?? ""],
-    queryFn: async () => (await fetch(`/api/connections?q=${encodeURIComponent(pending?.name ?? "")}&limit=20`)).json(),
+    queryFn: ({ signal }) =>
+      request<ConnectionOption[]>("/api/connections", { params: { q: pending?.name ?? "", limit: 20 }, signal }),
     enabled: pending !== null,
   });
   useEffect(() => {
@@ -148,7 +151,7 @@ export function SearchTab() {
     <div>
       <Card className="mb-3">
         <CardContent className="space-y-3">
-          <ConnectionsCombobox
+          <ConnectionPicker
             value={connectionOption}
             onChange={(c) => c && setConnectionOption(c)}
             placeholder="Search connections…"

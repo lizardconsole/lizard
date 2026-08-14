@@ -1,12 +1,6 @@
 "use client";
 
-// Searchable connection picker. Queries /api/connections?q= as you type rather
-// than loading the registry into a dropdown — a fleet runs to hundreds of
-// connections, which is both a lot to ship to the browser and far too many to
-// scroll. Mirrors UserCombobox; same async-search shape as
-// components/browse/ref-combobox.tsx.
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useDebounced } from "@/hooks/use-debounced";
 import {
@@ -14,7 +8,6 @@ import {
   ComboboxChip,
   ComboboxChips,
   ComboboxChipsInput,
-  ComboboxInput,
   ComboboxContent,
   ComboboxList,
   ComboboxItem,
@@ -22,128 +15,7 @@ import {
 } from "@/components/ui/combobox";
 import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
 import { cn } from "@/lib/utils";
-import type { DbEngine } from "@/lib/types";
-
-export interface ConnectionOption {
-  id: string;
-  name: string;
-  engine: DbEngine;
-  database: string;
-}
-
-// How long a search must be in flight before the spinner appears. Most of
-// these resolve in a few milliseconds against the local metadata DB, and a
-// spinner shown for one frame reads as a glitch rather than as feedback —
-// so it only appears for requests slow enough to be worth reporting.
-// Trailing-debounced, so it also lingers briefly instead of flickering off.
-const SPINNER_DELAY_MS = 250;
-
-// Shared by both pickers below: one bounded server query per search term.
-// `enabled` keeps a closed picker from holding a query open.
-//
-// `loading` is the delayed flag to render a spinner from — not the raw
-// isFetching, which flips on and off faster than the eye can resolve.
-//
-// `picker=1` gets the minimal id/name/engine/database shape with disabled
-// connections already excluded (see app/api/connections/route.ts) — a picker
-// never needs anything else. staleTime is long, same reasoning as
-// useCatalog/useConnectionSchemas: the registry rarely changes, so every
-// reopen refetching over a fleet of hundreds/thousands was pure waste.
-// useConnections.invalidate() already covers this too, since it invalidates
-// by the shared ["connections"] key prefix.
-export function useConnectionSearch(term: string, enabled: boolean, limit = 20) {
-  const debouncedTerm = useDebounced(term, 250);
-  const query = useQuery<ConnectionOption[]>({
-    queryKey: ["connections", "search", debouncedTerm, limit],
-    queryFn: async () =>
-      (await fetch(`/api/connections?picker=1&q=${encodeURIComponent(debouncedTerm)}&limit=${limit}`)).json(),
-    enabled,
-    staleTime: 60 * 60_000,
-  });
-  const loading = useDebounced(query.isFetching, SPINNER_DELAY_MS);
-  return { ...query, loading };
-}
-
-export interface ConnectionsComboboxProps {
-
-  value: ConnectionOption | null;
-  onChange: (connection: ConnectionOption | null) => void;
-  placeholder?: string;
-  className?: string;
-
-  clearable?: boolean;
-
-  showDetail?: boolean;
-}
-
-export function ConnectionsCombobox({
-  value,
-  onChange,
-  placeholder = "Any connection…",
-  className,
-  clearable = true,
-  showDetail = true,
-}: ConnectionsComboboxProps) {
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const { data: connections = [], loading } = useConnectionSearch(search, open);
-
-  // The selected connection stays in `items` even when the current search
-  // doesn't return it — Base UI's documented async pattern. Without it the
-  // combobox has no item matching `value` mid-search and drops the label.
-  const items = useMemo(
-    () => (!value || connections.some((c) => c.id === value.id) ? connections : [...connections, value]),
-    [connections, value],
-  );
-
-  return (
-    <Combobox<ConnectionOption>
-      items={items}
-      value={value}
-      isItemEqualToValue={(a, b) => a.id === b.id}
-      onValueChange={onChange}
-      inputValue={open ? search : (value?.name ?? "")}
-      onInputValueChange={setSearch}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        // Each opening starts a fresh search rather than pre-filling with the
-        // current selection, which would otherwise have to be cleared by hand
-        // before anything else could be found.
-        if (next) setSearch("");
-      }}
-      // The server already matched; filtering again here would hide results it
-      // deliberately returned.
-      filter={null}
-      autoHighlight
-      itemToStringLabel={(c) => c.name}
-    >
-      <ComboboxInput placeholder={placeholder} className={className} showClear={clearable}>
-        {loading && (
-          <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
-        )}
-      </ComboboxInput>
-      <ComboboxContent>
-        <ComboboxEmpty>No matching connections</ComboboxEmpty>
-        <ComboboxList>
-          {(c: ConnectionOption) => (
-            <ComboboxItem key={c.id} value={c}>
-              <span className="min-w-0 flex-1 truncate">
-                {c.name}
-                {showDetail && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    ({c.engine}/{c.database})
-                  </span>
-                )}
-              </span>
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  );
-}
+import { useConnectionSearch } from "./connection-picker";
 
 export interface ConnectionScopeComboboxProps {
   // Connection *names*, not ids — that's what the query APIs take, since a
@@ -172,12 +44,11 @@ export function ConnectionScopeCombobox({
   className,
 }: ConnectionScopeComboboxProps) {
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
   const atLimit = value.length >= max;
-  const { data: found = [], loading } = useConnectionSearch(search, open && !atLimit);
+  const { data: found = [], loading } = useConnectionSearch(debouncedSearch, open && !atLimit);
 
-  // Already-selected names stay in `items` so the combobox can render them as
-  // chips even once the current search no longer returns them.
   const names = found.map((c) => c.name);
   const items = [...value, ...names.filter((n) => !value.includes(n))];
 

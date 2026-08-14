@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, type UserOption } from "@/app/settings/user-combobox";
-import { ConnectionsCombobox, type ConnectionOption } from "@/components/connections/connections-combobox";
+import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
 import type { AuditRow } from "@/lib/types";
 
 interface AuditResponse {
@@ -148,7 +148,7 @@ export function AuditTab() {
           className="w-40"
         />
 
-        <ConnectionsCombobox
+        <ConnectionPicker
           value={connectionOption}
           onChange={setConnectionOption}
           placeholder="Any connection…"

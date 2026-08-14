@@ -299,7 +299,7 @@ export function VirtualFkEditor({
                   <div>
                     <label className="label">Target connection</label>
                     <DataSelect
-                      items={catalog.connections}
+                      items={catalog.connections.filter((c) => !c.error)}
                       value={catalog.connections.find((c) => c.connectionName === toConnection) ?? null}
                       onChange={(picked) => {
                         const name = picked?.connectionName ?? "";

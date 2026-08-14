@@ -20,6 +20,7 @@ import { useConnectionTags } from "@/app/settings/use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { request } from "@/lib/api-client";
 
 interface ConnectionStatus {
   read: string | null;
@@ -92,7 +93,8 @@ export function ConnectionsTab() {
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<ConnectionRow | null>(null);
   const confirmRemove = useConfirm({
-    description: "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
+    description:
+      "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
     confirmLabel: "Remove connection",
   });
 
@@ -115,9 +117,7 @@ export function ConnectionsTab() {
   const truncated = (page?.total ?? 0) > (connections?.length ?? 0);
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      await fetch(`/api/connections/${id}`, { method: "DELETE" });
-    },
+    mutationFn: (id: string) => request.del(`/api/settings/connections/${id}`),
     onSuccess: () => {
       useConnections.invalidate(qc);
       useCatalog.invalidate(qc);
@@ -126,13 +126,8 @@ export function ConnectionsTab() {
   });
 
   const toggleDisabled = useMutation({
-    mutationFn: async ({ id, disabled }: { id: string; disabled: boolean }) => {
-      await fetch(`/api/connections/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ disabled }),
-      });
-    },
+    mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) =>
+      request.patch(`/api/settings/connections/${id}`, { disabled }),
     onSuccess: () => {
       useConnections.invalidate(qc);
       useCatalog.invalidate(qc);

@@ -44,7 +44,7 @@ const pools = new PoolRegistry<Pool>({
 // A connection can be edited (host/port/database/credentials) without its id
 // changing — the pool cached under this id:role would otherwise keep serving
 // the pre-edit config forever. Called from the connections API on
-// update/delete (see app/api/connections/[id]/route.ts) so the next lookup
+// update/delete (see app/api/settings/connections/[id]/route.ts) so the next lookup
 // recreates the pool from the current config.
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {

@@ -20,6 +20,7 @@ import { useConnectionTags } from "@/app/settings/use-connection-tags";
 import { useCatalog } from "@/components/browse/use-catalog";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "@/app/settings/use-connections";
+import { request } from "@/lib/api-client";
 
 export interface ConnectionRow {
   id: string;
@@ -239,19 +240,13 @@ export function ConnectionForm({
         tags: form.tags,
       };
       if (mode === "create") {
-        const res = await fetch("/api/connections", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...base,
-            cloneFrom: initial ? initial.id : undefined,
-            readPassword: form.readPassword,
-            writeUser: wUser,
-            writePassword: wPass,
-          }),
+        await request.post("/api/settings/connections", {
+          ...base,
+          cloneFrom: initial ? initial.id : undefined,
+          readPassword: form.readPassword,
+          writeUser: wUser,
+          writePassword: wPass,
         });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error ?? "Failed to add connection");
         return;
       }
       // edit: only send passwords the user actually typed (blank = unchanged)
@@ -265,13 +260,7 @@ export function ConnectionForm({
       } else {
         if (form.readPassword) patch.writePassword = form.readPassword;
       }
-      const res = await fetch(`/api/connections/${initial!.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to update connection");
+      await request.patch(`/api/settings/connections/${initial!.id}`, patch);
     },
     onSuccess: () => {
       useConnections.invalidate(qc);

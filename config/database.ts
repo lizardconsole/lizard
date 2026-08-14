@@ -65,6 +65,10 @@ export const POOL_IDLE_TTL_MS = 10 * 60_000;
 export const DEFAULT_CONNECTION_PAGE = 20;
 export const MAX_CONNECTION_PAGE = 100;
 
+// At or below this many connections total, pickers render a plain Select
+// (every option loaded once) instead of the search-as-you-type combobox.
+export const CONNECTION_PICKER_SELECT_THRESHOLD = 12;
+
 // ---------- introspection ----------
 
 // How long a connection's schema catalog (tables/columns/FKs) stays fresh.

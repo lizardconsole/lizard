@@ -7,15 +7,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   ChevronRight,
+  CircleUser,
   Compass,
   Copy,
   Download,
   LayoutDashboard,
+  LogOut,
   MoreHorizontal,
-  Pencil,
+  Moon,
   Plus,
   Search,
   Settings as SettingsIcon,
+  Sun,
+  SunMoon,
   X,
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -25,6 +29,7 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -55,10 +60,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSchemaMeta } from "@/components/browse/useTableMeta";
 import {
-  ConnectionsCombobox,
+  ConnectionPicker,
   useConnectionSearch,
   type ConnectionOption,
-} from "@/components/connections/connections-combobox";
+} from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
@@ -79,19 +84,29 @@ function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
 }
 
+const THEME_CYCLE = ["light", "dark", "system"] as const;
+const THEME_ICON = { light: Sun, dark: Moon, system: SunMoon };
+
 function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const theme = resolvedTheme === "light" ? "light" : "dark";
+  const { theme, setTheme } = useTheme();
+  const current = THEME_CYCLE.includes(theme as (typeof THEME_CYCLE)[number])
+    ? (theme as (typeof THEME_CYCLE)[number])
+    : "system";
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(current) + 1) % THEME_CYCLE.length];
+  const Icon = THEME_ICON[current];
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      style={{ padding: "2px 8px" }}
-      title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-    >
-      {theme === "light" ? "🌙" : "☀️"}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button variant="ghost" size="sm" aria-label={`Theme: ${current}`} onClick={() => setTheme(next)}>
+            <Icon className="size-3.5" />
+          </Button>
+        }
+      />
+      <TooltipContent>
+        Theme: {current} (click for {next})
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -417,9 +432,8 @@ export function Sidebar() {
     <SidebarShell collapsible="icon" className="border-r">
       <SidebarHeader className="border-b">
         <div className="flex items-center gap-2 px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          {/* The only thing left once collapsed — home is always reachable,
-              even with nothing else in the header (toggling back open is the
-              SidebarRail's job, on the sidebar's edge, or ⌘B). */}
+          {/* Home is always reachable, even collapsed. Expanding back out
+              collapsed uses the toggle in the footer, or ⌘B. */}
           <Link href="/" className="flex items-center gap-2 min-w-0" title="Home" aria-label="Home">
             {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
             <img src="/icon-64.png" alt="" width={20} height={20} className="shrink-0" />
@@ -429,7 +443,6 @@ export function Sidebar() {
           <div className="group-data-[collapsible=icon]:hidden">
             <ThemeToggle />
           </div>
-          <SidebarTrigger className="group-data-[collapsible=icon]:hidden" />
         </div>
       </SidebarHeader>
 
@@ -521,7 +534,7 @@ export function Sidebar() {
             a combobox/chip-list UI has no sensible icon-only rendering. */}
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Database</SidebarGroupLabel>
-          <ConnectionsCombobox
+          <ConnectionPicker
             value={conn}
             onChange={(c) => {
               if (!c) return;
@@ -742,7 +755,7 @@ export function Sidebar() {
 
       {/* user footer */}
       <SidebarFooter className="border-t">
-        <div className="flex items-center gap-2 px-1 py-1">
+        <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-stretch">
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
             <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
               {user?.name || user?.email}
@@ -751,34 +764,48 @@ export function Sidebar() {
               {user?.role}
             </p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0 group-data-[collapsible=icon]:hidden"
-            title="Profile"
-            nativeButton={false}
-            render={<Link href="/profile" />}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0"
-            title="Sign out"
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" });
-              qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
-              qc.setQueryData(["me"], { user: null });
-              router.replace("/login");
-            }}
-          >
-            ⏻
-          </Button>
+          <Tooltip>
+            <TooltipTrigger render={<SidebarTrigger variant="secondary" size="sm" className="shrink-0" />} />
+            <TooltipContent>Toggle sidebar (⌘B / Ctrl+B)</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  nativeButton={false}
+                  render={<Link href="/profile" />}
+                >
+                  <CircleUser className="size-3.5" />
+                </Button>
+              }
+            />
+            <TooltipContent>Profile</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={async () => {
+                    await fetch("/api/auth/logout", { method: "POST" });
+                    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+                    qc.setQueryData(["me"], { user: null });
+                    router.replace("/login");
+                  }}
+                >
+                  <LogOut className="size-3.5" />
+                </Button>
+              }
+            />
+            <TooltipContent>Sign out</TooltipContent>
+          </Tooltip>
         </div>
       </SidebarFooter>
-      {/* Collapsed mode drops the header's toggle button (see above) — this
-          is how you get back to expanded: click or drag the sidebar's edge. */}
       <SidebarRail />
     </SidebarShell>
   );

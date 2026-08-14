@@ -18,6 +18,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSignal } from "@/hooks/use-signal";
+import { request } from "@/lib/api-client";
 
 // Example AI prompts shown as clickable chips on the empty state — spans the
 // range of what the planner can do: single-table lookups, aggregation,
@@ -104,7 +105,7 @@ export function AiTab({ savedQueryId }: AiTabProps) {
   // server-side, so nothing here needs the whole list.
   const { data: firstConnection } = useQuery<{ name: string }[]>({
     queryKey: ["connections", "first"],
-    queryFn: async () => (await fetch("/api/connections?q=&limit=1")).json(),
+    queryFn: ({ signal }) => request<{ name: string }[]>("/api/connections", { params: { limit: 1 }, signal }),
   });
   const didDefaultScope = useRef(false);
   useEffect(() => {
