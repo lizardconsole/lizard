@@ -1,7 +1,7 @@
 // One pg Pool per (connection, role). Read pools carry statement timeouts and
 // are the only pools AI/chart/list queries ever touch. Write pools exist only
 // for the CRUD service.
-import { Pool, types } from "pg";
+import { Pool, types, type PoolClient } from "pg";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
 import { getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
@@ -15,6 +15,7 @@ import {
 } from "@/config";
 import {
   poolKey,
+  roleCredentials,
   type Role,
   type DbClient,
   instrument,
@@ -22,8 +23,11 @@ import {
   CLIENT_TIMEZONE,
   type TimezoneStamped,
   bindAbort,
+  once,
+  type AbortOptions,
 } from "../pools-helper";
 import { PoolRegistry } from "../pool-registry";
+import { cancelPostgresBackend } from "./cancel";
 
 // Re-exported so existing callers (crud.ts, execute.ts) keep importing the
 // client-shape type from the module that hands out getClient, without also
@@ -50,8 +54,7 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
   const key = poolKey(conn.id, role);
   let pool = pools.get(key);
   if (!pool) {
-    const user = role === "read" ? conn.readUser : conn.writeUser || conn.readUser;
-    const password = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? "");
+    const { user, password } = roleCredentials(conn, role);
     pool = new Pool({
       host: conn.host,
       port: conn.port,
@@ -84,7 +87,54 @@ export function closePools(connectionId: string): void {
   }
 }
 
-export async function getPostgresClient(conn: ConnectionConfig, role: Role, timezone: string): Promise<DbClient> {
+// Session setup for a freshly-acquired pooled connection, awaited before the
+// client is ever handed to a caller. This used to run from the pool's "connect"
+// event instead — but pg-pool emits that and hands the same client to the next
+// waiter in the same synchronous tick without awaiting the listener, so nothing
+// stopped that caller's query firing while this one was still in flight: two
+// overlapping queries on one connection, which node-postgres warns about today
+// and refuses outright in pg@9.
+async function ensureSessionTimezone(client: PoolClient, timezone: string): Promise<void> {
+  const stamped = client as unknown as TimezoneStamped;
+  // Every connection gets UTC as its floor the first time we see it, so it
+  // never inherits the database server's local zone.
+  if (stamped[CLIENT_TIMEZONE] === undefined) {
+    await client.query("SET timezone = 'UTC'");
+    stamped[CLIENT_TIMEZONE] = "UTC";
+  }
+  // Only when it actually differs — a pooled connection is almost always handed
+  // back to a request in the same zone, so in practice this fires once per
+  // backend and never again. That's the per-pool cost of keying pools by zone
+  // without the pool count.
+  if (stamped[CLIENT_TIMEZONE] === timezone) return;
+  // set_config() rather than `SET TIME ZONE`, because it takes the zone as a
+  // bound parameter; SET's argument can't be parameterized, and this value
+  // originates in a client cookie.
+  try {
+    await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
+    stamped[CLIENT_TIMEZONE] = timezone;
+  } catch {
+    // A zone `Intl` accepts (see lib/timezone.ts's validation) can still be one
+    // this server's zoneinfo doesn't carry — legacy tzdata aliases like
+    // "Asia/Calcutta" are a real example, still what some OSes report, rejected
+    // by Postgres's official Docker image. Falling back to the UTC floor set
+    // above beats failing the query outright over a display-only setting.
+    stamped[CLIENT_TIMEZONE] = "UTC";
+  }
+}
+
+// pg sets this from the server's startup message (pg/lib/client.js) but
+// @types/pg doesn't declare it.
+function backendPid(client: PoolClient): number | null {
+  return (client as unknown as { processID?: number | null }).processID ?? null;
+}
+
+export async function getPostgresClient(
+  conn: ConnectionConfig,
+  role: Role,
+  timezone: string,
+  opts?: AbortOptions,
+): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getPool(conn, role);
   const acquireStartedAt = performance.now();
@@ -94,54 +144,62 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
       pool.connect(),
       DB_ACQUIRE_TIMEOUT_MS,
       `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
+      opts?.signal,
     );
   } catch (e) {
     logAcquire(ctx, performance.now() - acquireStartedAt, e);
     throw e;
   }
   logAcquire(ctx, performance.now() - acquireStartedAt);
-  const stamped = client as unknown as TimezoneStamped;
-  // Every connection gets UTC as its floor the first time we ever see it,
-  // so it never inherits the database server's local zone. This used to run
-  // from the pool's "connect" event instead — but pg-pool emits that and
-  // hands the same client to the next caller in the same synchronous tick,
-  // without awaiting the listener. Nothing stopped that caller's own
-  // client.query() from firing while this one was still in flight: two
-  // overlapping queries on one connection, which node-postgres now warns
-  // about and will refuse outright in pg@9. Awaiting it here, before the
-  // client is ever returned to a caller, makes the two calls sequential
-  // instead of racing.
-  if (stamped[CLIENT_TIMEZONE] === undefined) {
-    await client.query("SET timezone = 'UTC'");
-    stamped[CLIENT_TIMEZONE] = "UTC";
+  try {
+    await ensureSessionTimezone(client, timezone);
+  } catch (e) {
+    // We already own this connection, and no caller has it yet to release it in
+    // their finally. Without this the connection stays checked out forever, and
+    // since the usual cause is a pooled connection that died on the wire, it
+    // recurs until the pool has no connections left at all.
+    client.release(true);
+    throw e;
   }
-  // Only when it actually differs. A pooled connection is almost always
-  // handed back to a request in the same zone, so in practice this fires
-  // once per backend and never again — the per-pool cost of keying pools by
-  // zone, without the pool count.
-  //
-  // set_config() rather than `SET TIME ZONE`, because it takes the zone as a
-  // bound parameter; SET's argument can't be parameterized, and this value
-  // originates in a client cookie.
-  if (stamped[CLIENT_TIMEZONE] !== timezone) {
-    try {
-      await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
-      stamped[CLIENT_TIMEZONE] = timezone;
-    } catch {
-      // A zone `Intl` accepts (see lib/timezone.ts's validation) can still
-      // be one this server's own zoneinfo doesn't carry — legacy tzdata
-      // aliases like "Asia/Calcutta" are a real example, still what some
-      // OSes report, rejected by Postgres's official Docker image. Falling
-      // back to the UTC floor already set above beats failing the query
-      // outright over a display-only setting.
-      stamped[CLIENT_TIMEZONE] = "UTC";
+
+  const dispose = once();
+  // Held so release() can wait for an in-flight cancel to land before the
+  // connection goes back to the pool. Without that, our query could reject,
+  // the connection be handed to another request, and the late cancel kill
+  // *their* query on the same backend.
+  let pendingCancel: Promise<void> | null = null;
+  // Cancel is per-query: once a statement settles there is nothing to cancel,
+  // and firing anyway would target whatever runs next on this backend.
+  let inFlight: { active: boolean } | null = null;
+
+  const cancel = () => {
+    const current = inFlight;
+    if (!current?.active) return;
+    const processID = backendPid(client);
+    if (processID == null) {
+      // No backend id (connection never completed startup) — nothing to aim a
+      // cancel at, so the old socket-drop is all that's left.
+      dispose(() => client.release(true));
+      return;
     }
-  }
-  let released = false;
+    pendingCancel = cancelPostgresBackend(conn, role, processID).catch((e) => {
+      // The cancel request itself failed — pool exhausted, permissions, the
+      // server gone. Fall back to dropping the socket: worse for the pool, but
+      // it's the only lever left, and it must not surface as an unhandled
+      // rejection on the request that was already abandoned.
+      logPoolError({ connection: conn.name, engine: conn.engine, role }, e);
+      dispose(() => client.release(true));
+    });
+  };
+
   return instrument(
     {
       async query(sql, params, opts) {
-        const detach = bindAbort(opts?.signal, () => this.cancel());
+        const current = { active: true };
+        // Before anything is marked in flight: bindAbort throws on an
+        // already-aborted signal, and there is nothing to unwind yet.
+        const detach = bindAbort(opts?.signal, cancel);
+        inFlight = current;
         try {
           const res = await client.query(sql, params);
           return {
@@ -150,22 +208,17 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
             fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
           };
         } finally {
+          current.active = false;
           detach();
         }
       },
       release() {
-        if (released) return;
-        released = true;
-        client.release();
+        dispose(() => {
+          if (pendingCancel) void pendingCancel.finally(() => client.release());
+          else client.release();
+        });
       },
-      cancel() {
-        if (released) return;
-        released = true;
-        // Destroy rather than gracefully release — the pool never sees a
-        // reusable connection back, and the dropped socket is what gets
-        // Postgres itself to notice and abort the in-flight query.
-        client.release(true);
-      },
+      cancel,
       async beginTransaction() {
         await client.query("BEGIN");
       },

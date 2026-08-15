@@ -5,6 +5,7 @@ import type { QueryRequest, QueryResult } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
+import { QueryCancelledError } from "@/app/api/database/pools-helper";
 import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
@@ -136,21 +137,20 @@ async function runSingle(
   signal: AbortSignal | undefined,
   timezone: string,
 ): Promise<QueryResult> {
-  if (signal?.aborted) throw new Error("Query cancelled");
+  if (signal?.aborted) throw new QueryCancelledError();
   const started = Date.now();
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", timezone);
-  // Destroys the connection instead of waiting for the query to finish
-  // gracefully — see DbClient.cancel's doc comment (postgres/pool.ts) for
-  // why that's what actually gets the database to stop working on it.
-  const onAbort = () => client.cancel();
-  signal?.addEventListener("abort", onAbort);
+  const client = await getClient(conn, "read", timezone, { signal });
   try {
+    // `{ signal }` on every statement rather than one listener for the whole
+    // function: cancel() only acts on a statement that is actually in flight,
+    // so an abort landing between BEGIN and the query — or during COMMIT —
+    // would otherwise be silently dropped and the query run to completion.
     const statements = dialect.beginReadOnly();
     for (const stmt of statements) {
-      await client.query(stmt);
+      await client.query(stmt, undefined, { signal });
     }
-    const res = await client.query(wrappedSql);
+    const res = await client.query(wrappedSql, undefined, { signal });
     await client.commit();
     const truncated = res.rows.length > MAX_ROWS;
     const rows = truncated ? res.rows.slice(0, MAX_ROWS) : res.rows;
@@ -172,7 +172,6 @@ async function runSingle(
     await client.rollback().catch(() => {});
     throw e;
   } finally {
-    signal?.removeEventListener("abort", onAbort);
     client.release();
   }
 }

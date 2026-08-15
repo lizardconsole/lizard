@@ -60,6 +60,22 @@ export interface QueryLogContext {
  * signal you actually want in production) or when it failed; otherwise only
  * under LIZARD_LOG_QUERIES.
  */
+// A cancelled statement is an expected outcome, not a failure: an abandoned
+// request cancels its own query, and the per-keystroke typeahead pickers do it
+// constantly. Logging each at error level — and a slow one at warn — would bury
+// real failures under traffic that means "the user kept typing". Matched by
+// name/code rather than instanceof, so this module stays free of any import
+// from the pool layer that imports it.
+function isCancellation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { name, code } = error as { name?: string; code?: string };
+  return (
+    name === "QueryCancelledError" || // our own pre-abort throw
+    code === "57014" || // postgres query_canceled
+    code === "ER_QUERY_INTERRUPTED" // mysql KILL QUERY
+  );
+}
+
 export function logQuery(
   ctx: QueryLogContext,
   sql: string,
@@ -68,8 +84,12 @@ export function logQuery(
   result: { rowCount?: number } | { error: unknown },
 ): void {
   const failed = "error" in result;
+  const cancelled = failed && isCancellation((result as { error: unknown }).error);
   const slow = durationMs >= slowQueryMs;
-  if (!failed && !slow && !logQueries) return;
+  if (!logQueries) {
+    if (cancelled) return;
+    if (!failed && !slow) return;
+  }
 
   const fields: Record<string, unknown> = {
     ...ctx,
@@ -79,7 +99,9 @@ export function logQuery(
   if (logQueryParams && params?.length) fields.params = params;
   if (!failed) fields.rowCount = (result as { rowCount?: number }).rowCount;
 
-  if (failed) {
+  if (cancelled) {
+    dbLog.debug(fields, "query cancelled");
+  } else if (failed) {
     const e = (result as { error: unknown }).error;
     dbLog.error({ ...fields, err: e instanceof Error ? e.message : String(e) }, "query failed");
   } else if (slow) {

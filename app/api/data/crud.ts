@@ -218,7 +218,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
-  const client = await getClient(conn, "read", timezone);
+  const client = await getClient(conn, "read", timezone, { signal });
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -346,7 +346,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
-  const client = await getClient(conn, "read", timezone);
+  const client = await getClient(conn, "read", timezone, { signal });
 
   try {
     assertColumn(table, params.groupBy);
@@ -551,7 +551,7 @@ export async function runExport(
   }
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   // A left/abandoned export is the worst case here: unlike a page of rows,
   // this can run to EXPORT_ROW_LIMIT unbounded — closing the tab or
   // clicking away should actually stop that scan, not just stop waiting on it.
@@ -680,7 +680,7 @@ export async function listLinkedRows(
   const display = displayColumnFor(conn, otherTable) ?? otherPk;
 
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const fqJunction = dialect.supportsSchemas
       ? `${dialect.quoteIdent(junction.schema)}.${dialect.quoteIdent(junctionTable)}`
@@ -944,7 +944,7 @@ export async function fetchFkLabels(
           });
           const where = `WHERE ${[keyClause, ...constClause].join(" AND ")}`;
 
-          const client = await getClient(job.targetConn, "read", timezone);
+          const client = await getClient(job.targetConn, "read", timezone, { signal });
           try {
             const fqTable = targetDialect.supportsSchemas
               ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
@@ -1054,7 +1054,7 @@ export async function getRow(
   const values: unknown[] = [];
   const where = lookupWhere(table, pk, values, dialect);
   const timezone = await requestTimezone();
-  const client = await getClient(conn, "read", timezone);
+  const client = await getClient(conn, "read", timezone, { signal });
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
@@ -1087,7 +1087,7 @@ export async function referenceOptions(
   assertColumn(table, refColumn);
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   // Same reasoning as listRows: this runs per keystroke of a reference
   // search, and cancelling it client-side only stops the browser reading the
   // reply — destroying the connection is what stops the scan.
@@ -1179,7 +1179,7 @@ export async function columnSuggestions(
   }
   assertColumn(table, column);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const params: unknown[] = [];
     const col = dialect.quoteIdent(column);

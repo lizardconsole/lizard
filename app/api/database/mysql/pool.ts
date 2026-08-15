@@ -2,7 +2,7 @@
 // Postgres. Read pools are what introspection and (later) list/read use; write
 // pools exist for CRUD. Dates come back as strings so the machine timezone
 // never shifts a value, matching the Postgres pool's type parsers.
-import { createPool, type Pool } from "mysql2/promise";
+import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/config";
 import {
   poolKey,
+  roleCredentials,
   type Role,
   type DbClient,
   instrument,
@@ -20,8 +21,11 @@ import {
   CLIENT_TIMEZONE,
   type TimezoneStamped,
   bindAbort,
+  once,
+  type AbortOptions,
 } from "../pools-helper";
 import { PoolRegistry } from "../pool-registry";
+import { cancelMysqlQuery } from "./cancel";
 import { toUtcOffset } from "@/lib/timezone";
 
 // Postgres enforces a statement_timeout at the connection level (see
@@ -62,8 +66,7 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
   const key = poolKey(conn.id, role);
   let pool = pools.get(key);
   if (!pool) {
-    const user = role === "read" ? conn.readUser : conn.writeUser || conn.readUser;
-    const password = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword ?? "");
+    const { user, password } = roleCredentials(conn, role);
     pool = createPool({
       host: conn.host,
       port: conn.port,
@@ -113,11 +116,27 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
   return pool;
 }
 
-// The mysql2 counterpart to postgres/pool.ts's getPostgresClient — same
-// acquire/timezone-stamp/instrument shape, so getClient's dispatcher can
-// treat both engines identically. `timezone` is required for the same reason
-// it's required there: see that function's comment.
-export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezone: string): Promise<DbClient> {
+// The mysql2 twin of the Postgres client's ensureSessionTimezone. MySQL applies
+// the session zone to TIMESTAMP only; DATETIME is a wall clock and stays put,
+// which is exactly the split we want and get for free.
+async function ensureSessionTimezone(connection: PoolConnection, timezone: string): Promise<void> {
+  const stamped = connection as unknown as TimezoneStamped;
+  if (stamped[CLIENT_TIMEZONE] === timezone) return;
+  // A named zone ("Asia/Kolkata") only works if the server's mysql.time_zone
+  // tables were loaded via mysql_tzinfo_to_sql, which most installs (including
+  // MySQL's own Docker image) never do — it fails with "Unknown or incorrect
+  // time zone" otherwise. A numeric offset always works, so that's what MySQL
+  // gets.
+  await connection.query("SET time_zone = ?", [toUtcOffset(timezone)]);
+  stamped[CLIENT_TIMEZONE] = timezone;
+}
+
+export async function getMysqlClient(
+  conn: ConnectionConfig,
+  role: Role,
+  timezone: string,
+  opts?: AbortOptions,
+): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getMysqlPool(conn, role);
   const acquireStartedAt = performance.now();
@@ -127,30 +146,50 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
       pool.getConnection(),
       DB_ACQUIRE_TIMEOUT_MS,
       `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
+      opts?.signal,
     );
   } catch (e) {
     logAcquire(ctx, performance.now() - acquireStartedAt, e);
     throw e;
   }
   logAcquire(ctx, performance.now() - acquireStartedAt);
-  // Same lazy stamp as the Postgres client. MySQL applies the session zone to
-  // TIMESTAMP only; DATETIME is a wall clock and stays put, which is exactly
-  // the split we want and get for free.
-  const stamped = connection as unknown as TimezoneStamped;
-  if (stamped[CLIENT_TIMEZONE] !== timezone) {
-    // A named zone ("Asia/Kolkata") only works if the server's
-    // mysql.time_zone tables were loaded via mysql_tzinfo_to_sql, which most
-    // installs (including MySQL's own Docker image) never do — it fails with
-    // "Unknown or incorrect time zone" otherwise. A numeric offset always
-    // works, so that's what MySQL gets.
-    await connection.query("SET time_zone = ?", [toUtcOffset(timezone)]);
-    stamped[CLIENT_TIMEZONE] = timezone;
+  try {
+    await ensureSessionTimezone(connection, timezone);
+  } catch (e) {
+    // See getPostgresClient: nobody else can release this yet, and the usual
+    // cause is a dead pooled connection, so it would drain the pool one
+    // acquire at a time.
+    connection.destroy();
+    throw e;
   }
-  let released = false;
+
+  const dispose = once();
+  // See the Postgres client for both of these: release() waits on an in-flight
+  // cancel so a late KILL can't hit another request's query on this thread, and
+  // cancel is scoped to the statement that was actually running.
+  let pendingCancel: Promise<void> | null = null;
+  let inFlight: { active: boolean } | null = null;
+
+  const cancel = () => {
+    const current = inFlight;
+    if (!current?.active) return;
+    const { threadId } = connection;
+    if (threadId == null) {
+      dispose(() => connection.destroy());
+      return;
+    }
+    pendingCancel = cancelMysqlQuery(conn, role, threadId).catch((e) => {
+      logPoolError({ connection: conn.name, engine: conn.engine, role }, e);
+      dispose(() => connection.destroy());
+    });
+  };
+
   return instrument(
     {
       async query(sql, params, opts) {
-        const detach = bindAbort(opts?.signal, () => this.cancel());
+        const current = { active: true };
+        const detach = bindAbort(opts?.signal, cancel);
+        inFlight = current;
         try {
           const [results, fields] = await connection.query(sql, params);
           const isHeader = results && !Array.isArray(results);
@@ -161,22 +200,17 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
             insertId: isHeader ? (results as any).insertId : undefined,
           };
         } finally {
+          current.active = false;
           detach();
         }
       },
       release() {
-        if (released) return;
-        released = true;
-        connection.release();
+        dispose(() => {
+          if (pendingCancel) void pendingCancel.finally(() => connection.release());
+          else connection.release();
+        });
       },
-      cancel() {
-        if (released) return;
-        released = true;
-        // mysql2 has no query-cancel call — forcibly closing the socket is
-        // what gets MySQL itself to notice and kill the in-flight query,
-        // same idea as the Postgres client's release(true).
-        connection.destroy();
-      },
+      cancel,
       async beginTransaction() {
         await connection.beginTransaction();
       },

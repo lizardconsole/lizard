@@ -1036,7 +1036,8 @@ function RecordView() {
                         onClick: () => setEditing(true),
                       },
                       {
-                        label: "⧉ Duplicate",
+                        label: "Duplicate",
+                        icon: <Copy />,
                         onClick: () => setDuplicating(true),
                       },
                     ]
