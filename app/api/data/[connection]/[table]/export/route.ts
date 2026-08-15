@@ -81,7 +81,7 @@ export async function POST(req: Request, { params }: Params) {
       // estimate was stale, not the common case this feature targets. The
       // queued path below reports its own row_count/row_limit via job status.
       const pass = new PassThrough();
-      runExport(spec, pass, req.signal).then(
+      runExport(spec, pass, { signal: req.signal }).then(
         () => pass.end(),
         (e) => pass.destroy(e instanceof Error ? e : new Error(String(e))),
       );
@@ -126,7 +126,7 @@ export async function POST(req: Request, { params }: Params) {
     void (async () => {
       const fileStream = createWriteStream(filePath);
       try {
-        const { rowCount } = await runExport(spec, fileStream, controller.signal);
+        const { rowCount } = await runExport(spec, fileStream, { signal: controller.signal });
         await new Promise<void>((resolve, reject) => {
           fileStream.end((err: unknown) => (err ? reject(err) : resolve()));
         });

@@ -26,9 +26,36 @@ export function poolKey(connectionId: string, role: Role): string {
 // so a completed query doesn't leave a listener on a long-lived request signal.
 export function bindAbort(signal: AbortSignal | undefined, onAbort: () => void): () => void {
   if (!signal) return () => {};
-  if (signal.aborted) onAbort();
+  // Throws rather than firing onAbort: there is no in-flight query to cancel
+  // yet, and the previous version fell through to issue the statement anyway —
+  // on a connection onAbort had just torn down, leaving the caller's
+  // `finally { release() }` a silent no-op.
+  if (signal.aborted) throw new QueryCancelledError();
   signal.addEventListener("abort", onAbort);
   return () => signal.removeEventListener("abort", onAbort);
+}
+
+// Distinguishable from a driver error so callers can tell "the client left"
+// apart from "the database rejected this".
+export class QueryCancelledError extends Error {
+  constructor(message = "Query cancelled") {
+    super(message);
+    this.name = "QueryCancelledError";
+  }
+}
+
+// release() and cancel()'s fallback both dispose the connection, and whichever
+// gets there first has to win — that's what lets every call site keep a plain
+// `finally { client.release() }`. Double-disposal does not throw: it silently
+// corrupts pool accounting and resurfaces much later as acquire timeouts on the
+// 5-connection MySQL pool.
+export function once(): (fn: () => void) => void {
+  let done = false;
+  return (fn) => {
+    if (done) return;
+    done = true;
+    fn();
+  };
 }
 
 export interface DbClient {
@@ -68,10 +95,15 @@ export interface DbClient {
 export function instrument(client: DbClient, ctx: QueryLogContext): DbClient {
   return {
     ...client,
-    async query(sql, params) {
+    // Rest-and-spread, not named parameters. Naming them is how this wrapper
+    // came to drop `opts` — and with it every `{ signal }` in the app — with no
+    // type error, since a 2-parameter function is assignable to the 3-parameter
+    // signature. Forwarding what it was given makes that unrepeatable.
+    async query(...args: Parameters<DbClient["query"]>) {
+      const [sql, params] = args;
       const startedAt = performance.now();
       try {
-        const res = await client.query(sql, params);
+        const res = await client.query(...args);
         logQuery(ctx, sql, params, performance.now() - startedAt, { rowCount: res.rowCount });
         return res;
       } catch (e) {

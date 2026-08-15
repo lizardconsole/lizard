@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: Params) {
       table,
       column,
       url.searchParams.get("q") ?? "",
-      req.signal,
+      { signal: req.signal },
     );
     return ok(options);
   } catch (e) {

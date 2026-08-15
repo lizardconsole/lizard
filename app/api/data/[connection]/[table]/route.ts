@@ -43,7 +43,7 @@ export async function GET(req: Request, { params }: Params) {
         filters,
         combinator,
         search,
-      }, req.signal);
+      }, { signal: req.signal });
       return ok(result);
     }
 
@@ -59,7 +59,7 @@ export async function GET(req: Request, { params }: Params) {
       combinator,
       search,
       columns,
-    }, req.signal);
+    }, { signal: req.signal });
     return ok(result);
   } catch (e) {
     return fail(e);
@@ -73,7 +73,7 @@ export async function POST(req: Request, { params }: Params) {
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const data = await req.json();
-    const row = await createRow(connection, schema, table, data, user.id);
+    const row = await createRow(connection, schema, table, data, { signal: req.signal, actor: user.id });
     return ok({ row }, { status: 201 });
   } catch (e) {
     return fail(e);
