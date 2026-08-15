@@ -37,3 +37,7 @@ export const AI_SKELETON_CHAR_BUDGET = 60_000;
 // hour of interactive use reads it back at ~10% of input price — and, more
 // to the point here, skips reprocessing it. Ignored by other providers.
 export const AI_PROMPT_CACHE_TTL = "1h" as const;
+
+// The maximum number of times the agent should try to fix and rerun a failed query.
+export const AI_MAX_QUERY_RETRIES = 3;
+

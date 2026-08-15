@@ -43,6 +43,7 @@ export async function POST(req: Request) {
         tags: z.array(z.string()).optional(),
         teamIds: z.array(z.string()).optional(),
         layout: z.enum(["grid", "solo"]).optional(),
+        showDatetime: z.boolean().optional(),
       })
       .parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
@@ -53,7 +54,10 @@ export async function POST(req: Request) {
       shared: body.shared,
       tags: body.tags,
       teamIds: body.teamIds,
-      options: { layout: body.layout ?? "grid" },
+      options: {
+        layout: body.layout ?? "grid",
+        showDatetime: body.showDatetime ?? false,
+      },
     });
     return ok(dashboard, { status: 201 });
   } catch (e) {

@@ -11,11 +11,11 @@ import type { ForcedConnection } from "../agent";
 
 // autoDetectRelations is a user opt-in (off by default — see the Ask AI
 // scope row's "Guess relations" switch). Off: the model is told to only
-// join tables with a real FK or declared VIRTUAL FK, full stop. On: no
-// join guidance is given at all — the model uses its own judgment (naming
-// conventions etc.) freely, same as it would for any other SQL question.
+// join tables with a real FK or declared VIRTUAL FK, full stop. On: the
+// model is free to guess relations based on naming conventions, but must
+// verify join hypotheses using the test_relation tool before submitting.
 function joinRule(autoDetectRelations: boolean): string {
-  if (autoDetectRelations) return "";
+  if (autoDetectRelations) return "- Joins: verify guessed relations using test_relation.";
   return "- Joins: real FK or declared VIRTUAL FK only (fk→ tags / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
 }
 

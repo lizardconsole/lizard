@@ -19,6 +19,7 @@ import { TagsInput } from "@/components/ui/tags-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { TeamOption } from "@/app/(app)/settings/teams-combobox";
 import { DashboardShareControl } from "@/app/(app)/dashboards/dashboard-share-control";
+import { Switch } from "@/components/ui/switch";
 
 type Layout = NonNullable<DashboardOptions["layout"]>;
 
@@ -32,6 +33,7 @@ export interface DashboardSaveDialogValues {
   // nothing yet to be solo or a grid of, and forcing a choice there would be
   // a decision about panels that don't exist.
   layout?: Layout;
+  showDatetime?: boolean;
 }
 
 export interface DashboardSaveDialogProps {
@@ -45,6 +47,7 @@ export interface DashboardSaveDialogProps {
   defaultTeamIds?: string[];
   // Omit to hide the layout picker entirely.
   defaultLayout?: Layout;
+  defaultShowDatetime?: boolean;
   // The panels being copied in already decide solo vs grid (a duplicate, or
   // a new dashboard built from a version snapshot) — offering a picker there
   // just lets someone choose a layout that doesn't match what they're about
@@ -65,6 +68,7 @@ export function DashboardSaveDialog({
   defaultShared = true,
   defaultTeamIds = [],
   defaultLayout,
+  defaultShowDatetime = false,
   layoutEditable = true,
   submitLabel,
   onSubmit,
@@ -87,13 +91,14 @@ export function DashboardSaveDialog({
   const [shared, setShared] = useState(defaultShared);
   const [teamIds, setTeamIds] = useState(defaultTeamIds);
   const [layout, setLayout] = useState<Layout | undefined>(defaultLayout);
+  const [showDatetime, setShowDatetime] = useState(defaultShowDatetime ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Re-seeds every time the dialog opens for a (possibly different) source,
   // and stays put while it's open so typing isn't fighting a re-seed.
   const [seededFor, setSeededFor] = useState<string | null>(null);
-  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultTeamIds, defaultLayout ?? null]);
+  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultTeamIds, defaultLayout ?? null, defaultShowDatetime ?? false]);
   if (open && seededFor !== seedKey) {
     setSeededFor(seedKey);
     setName(defaultName);
@@ -101,6 +106,7 @@ export function DashboardSaveDialog({
     setShared(defaultShared);
     setTeamIds(defaultTeamIds);
     setLayout(defaultLayout);
+    setShowDatetime(defaultShowDatetime ?? false);
     setError(null);
   }
 
@@ -109,7 +115,7 @@ export function DashboardSaveDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({ name: name.trim(), tags, shared, teamIds, layout });
+      await onSubmit({ name: name.trim(), tags, shared, teamIds, layout, showDatetime });
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -173,6 +179,15 @@ export function DashboardSaveDialog({
               </p>
             </div>
           )}
+          <div className="flex items-center justify-between py-1 border-t border-b border-dashed" style={{ borderColor: "var(--border)" }}>
+            <div>
+              <label className="label mb-0.5">Enable date-range picker</label>
+              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+                Adds a global time range control to the dashboard toolbar.
+              </p>
+            </div>
+            <Switch checked={showDatetime} onCheckedChange={setShowDatetime} />
+          </div>
           <div>
             <label className="label">Who can see this</label>
             <DashboardShareControl

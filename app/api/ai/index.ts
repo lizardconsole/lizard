@@ -16,6 +16,7 @@ import {
 } from "@/lib/types";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES } from "./prompts/query";
+import { type ModelMessage } from "ai";
 
 // ---------- plans & validation ----------
 
@@ -60,14 +61,21 @@ export async function* planQuery(
   // extends to federated (cross-connection) joins regardless of this flag.
   autoDetectRelations = false,
   signal?: AbortSignal,
-): AsyncGenerator<AiAgentEvent<AiQueryPlan>, AiQueryPlan> {
+  initialMessages?: ModelMessage[],
+  variables?: DashboardVariable[],
+): AsyncGenerator<
+  AiAgentEvent<AiQueryPlan>,
+  { plan: AiQueryPlan; responseMessages: ModelMessage[]; finalToolCallId: string }
+> {
   return yield* runPlanningAgent({
     question,
     scope,
+    autoDetectRelations,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHint: best-guess visualization (${CHART_TYPE_HINTS.join("/")}) if obvious from the question, else null.`,
+      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHint: best-guess visualization (${CHART_TYPE_HINTS.join("/")}) if obvious from the question, else null.${formatVariableRules(variables)}`,
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
+    initialMessages,
   });
 }
 
@@ -96,14 +104,20 @@ export async function* planChart(
   variables?: DashboardVariable[],
   autoDetectRelations = false,
   signal?: AbortSignal,
-): AsyncGenerator<AiAgentEvent<BlockSpec>, BlockSpec> {
+  initialMessages?: ModelMessage[],
+): AsyncGenerator<
+  AiAgentEvent<BlockSpec>,
+  { spec: BlockSpec; responseMessages: ModelMessage[]; finalToolCallId: string }
+> {
   const gen = runPlanningAgent({
     question: prompt,
     scope,
+    autoDetectRelations,
     buildExtraRules: (forced) =>
       `${sqlRules(forced, autoDetectRelations)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
+    initialMessages,
   });
   // Stepped by hand rather than `yield*` so the plan event carries a finished
   // BlockSpec: the model emits the flat plan shape above, and a client
@@ -114,7 +128,12 @@ export async function* planChart(
     yield event.type === "plan" ? { type: "plan", plan: toBlockSpec(event.plan) } : event;
     step = await gen.next();
   }
-  return toBlockSpec(step.value);
+  const { plan, responseMessages, finalToolCallId } = step.value;
+  return {
+    spec: toBlockSpec(plan),
+    responseMessages,
+    finalToolCallId,
+  };
 }
 
 /**

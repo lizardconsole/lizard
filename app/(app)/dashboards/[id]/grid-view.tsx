@@ -613,7 +613,7 @@ export function GridDashboardView({
 
       {adding && (
         <AddPanelModal
-          variables={[...variables, datetime]}
+          variables={dash.options.showDatetime ? [...variables, datetime] : variables}
           onAdd={handleAddPanel}
           onClose={() => {
             setAdding(false);
@@ -624,7 +624,7 @@ export function GridDashboardView({
       {editingPanel && (
         <EditPanelModal
           panel={editingPanel}
-          variables={[...variables, datetime]}
+          variables={dash.options.showDatetime ? [...variables, datetime] : variables}
           onClose={() => setEditingPanel(null)}
           onSave={handleEditPanelSave}
         />

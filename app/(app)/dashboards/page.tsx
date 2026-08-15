@@ -24,7 +24,7 @@ import {
 import { useAuth, canManage } from "@/components/auth-context";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { DashboardSaveDialog } from "./dashboard-save-dialog";
+import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
 export default function DashboardsPage() {
@@ -48,6 +48,14 @@ export default function DashboardsPage() {
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
   const [importingDash, setImportingDash] = useState(false);
+
+  const handleCreateDashboard = async (values: DashboardSaveDialogValues) => {
+    const dashboard = await request.post<{ id: string }>("/api/dashboards", values);
+    useDashboards.invalidate(qc);
+    // Straight into edit mode: rename, add panels, there's nothing else
+    // useful to do with a fresh dashboard than land in an empty list.
+    router.push(`/dashboards/${dashboard.id}?edit=true`);
+  };
 
   const deleteDashboard = useMutation({
     mutationFn: async (id: string) => {
@@ -80,9 +88,9 @@ export default function DashboardsPage() {
               >
                 <ChevronDown className="size-3.5" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="w-40">
                 <DropdownMenuItem onClick={() => setImportingDash(true)}>
-                  <Upload className="size-3.5" /> Import dashboard…
+                  <Upload className="size-3.5" /> Import dashboard
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -242,19 +250,7 @@ export default function DashboardsPage() {
         defaultName="New dashboard"
         defaultLayout="grid"
         submitLabel="Create"
-        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
-          const res = await fetch("/api/dashboards", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, tags, shared, teamIds, layout }),
-          });
-          const body = await res.json();
-          if (!res.ok) throw new Error(body.error ?? "Failed to create dashboard");
-          useDashboards.invalidate(qc);
-          // Straight into edit mode: rename, add panels, there's nothing else
-          // useful to do with a fresh dashboard than land in an empty list.
-          router.push(`/dashboards/${body.id}?edit=true`);
-        }}
+        onSubmit={handleCreateDashboard}
       />
 
       <ImportDashboardDialog

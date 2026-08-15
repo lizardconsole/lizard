@@ -181,16 +181,16 @@ export function AddPanelModal({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent showCloseButton fullScreen>
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin p-5">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="mb-4 pr-8 min-w-0">
+        <div className="min-h-0 flex-1 flex flex-col p-5">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="flex-1 min-h-0 flex flex-col min-w-0">
             {aiEnabled && (
-              <TabsList className="mb-4">
+              <TabsList className="mb-4 shrink-0">
                 <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
                 <TabsTrigger value="sql">From SQL</TabsTrigger>
               </TabsList>
             )}
 
-            <TabsContent value="ai">
+            <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8">
               <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                 <div className="min-w-64 flex-1">
                   <ConnectionScopeCombobox value={scope} onChange={setScope} />
@@ -287,8 +287,8 @@ export function AddPanelModal({
               )}
             </TabsContent>
 
-            <TabsContent value="sql" className="min-w-0 space-y-4">
-              <div className="space-y-2">
+            <TabsContent value="sql" className="flex-1 min-h-0 flex flex-col gap-4 min-w-0">
+              <div className="shrink-0 space-y-2">
                 <div
                   className="text-[11px] font-semibold tracking-wide uppercase"
                   style={{ color: "var(--muted-foreground-faint)" }}
@@ -327,19 +327,22 @@ export function AddPanelModal({
                 </div>
               </div>
 
-              <div className="flex gap-5 items-start">
-                <div className="flex-1 min-w-0 space-y-4">
-                  <div className="space-y-2">
+              <div className="flex-1 min-h-0 flex gap-5 min-w-0">
+                <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
+                  <div
+                    className="flex-1 min-h-0 panel p-3 flex flex-col"
+                    style={{ background: "var(--background)" }}
+                  >
                     <div
-                      className="text-[11px] font-semibold tracking-wide uppercase"
+                      className="text-[11px] font-semibold tracking-wide uppercase mb-2 shrink-0"
                       style={{ color: "var(--muted-foreground-faint)" }}
                     >
                       Preview
                     </div>
-                    <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
+                    <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
                       {preview?.error ? (
                         <div
-                          className="rounded-md border px-3 py-2.5 text-[13px]"
+                          className="rounded-md border px-3 py-2.5 text-[13px] overflow-y-auto"
                           style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
                         >
                           {preview.error}
@@ -348,29 +351,33 @@ export function AddPanelModal({
                           )}
                         </div>
                       ) : preview?.result ? (
-                        <>
-                          <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
-                          <BlockRenderer spec={preview.spec} result={preview.result} height={280} />
-                          <details className="mt-2">
+                        <div className="flex-1 min-h-0 flex flex-col">
+                          <div className="text-[13px] font-medium mb-2 shrink-0">{preview.spec.title}</div>
+                          <div className="flex-1 min-h-0 min-w-0">
+                            <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
+                          </div>
+                          <details className="mt-2 shrink-0">
                             <summary
                               className="text-[12px] cursor-pointer"
                               style={{ color: "var(--muted-foreground-faint)" }}
                             >
                               SQL & data
                             </summary>
-                            <SqlCode sql={preview.spec.query.sql} className="mt-1 text-[12px]" />
-                            <PreviewResultGrid result={preview.result} maxRows={20} />
+                            <div className="max-h-40 overflow-y-auto mt-1 space-y-2">
+                              <SqlCode sql={preview.spec.query.sql} className="text-[12px]" />
+                              <PreviewResultGrid result={preview.result} maxRows={20} />
+                            </div>
                           </details>
-                        </>
+                        </div>
                       ) : (
-                        <div className="text-[13px] text-center py-10" style={{ color: "var(--muted-foreground)" }}>
+                        <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
                           Run a preview to see your chart here.
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="shrink-0 space-y-2">
                     <SqlEditor
                       placeholder={
                         sqlTarget === "federated"
@@ -379,6 +386,7 @@ export function AddPanelModal({
                       }
                       value={sql}
                       onChange={setSql}
+                      minRows={5}
                     />
                     <Button disabled={busy || !sql.trim() || sqlConns.length === 0} onClick={runSql}>
                       {busy ? "Running…" : "Run preview"}
@@ -386,22 +394,24 @@ export function AddPanelModal({
                   </div>
                 </div>
 
-                <div className="w-72 shrink-0 space-y-3 sticky top-0">
-                  {preview?.result ? (
-                    <SpecControls
-                      spec={preview.spec}
-                      result={preview.result}
-                      onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
-                    />
-                  ) : (
-                    <div
-                      className="panel p-3 text-[12px] text-center py-4"
-                      style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
-                    >
-                      Options appear here once a preview has run.
-                    </div>
-                  )}
-                  <AsyncButton className="w-full justify-center" disabled={!preview?.result} onClick={save}>
+                <div className="w-72 shrink-0 min-h-0 flex flex-col gap-3">
+                  <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+                    {preview?.result ? (
+                      <SpecControls
+                        spec={preview.spec}
+                        result={preview.result}
+                        onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
+                      />
+                    ) : (
+                      <div
+                        className="panel p-3 text-[12px] text-center py-4"
+                        style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
+                      >
+                        Options appear here once a preview has run.
+                      </div>
+                    )}
+                  </div>
+                  <AsyncButton className="w-full justify-center shrink-0" disabled={!preview?.result} onClick={save}>
                     Add panel
                   </AsyncButton>
                 </div>

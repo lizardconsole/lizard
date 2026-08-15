@@ -160,7 +160,7 @@ export default function DashboardPage() {
       {editing && (
         <EditPanelModal
           panel={editing}
-          variables={[...varValues, datetime]}
+          variables={dash.options.showDatetime ? [...varValues, datetime] : varValues}
           onClose={() => setEditing(null)}
           onSave={async (spec) => {
             const res = await fetch(`/api/panels/${editing.id}`, {
@@ -179,7 +179,7 @@ export default function DashboardPage() {
 
       {addingPanel && (
         <AddPanelModal
-          variables={[...varValues, datetime]}
+          variables={dash.options.showDatetime ? [...varValues, datetime] : varValues}
           onClose={() => setAddingPanel(false)}
           onAdd={async (spec) => {
             const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
