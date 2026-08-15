@@ -92,10 +92,9 @@ function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
 
 export async function* runPlanningAgent<
   TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
- >(opts: RunPlanningAgentOptions<TPlan>): AsyncGenerator<
-  AiAgentEvent<TPlan>,
-  { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }
-> {
+>(
+  opts: RunPlanningAgentOptions<TPlan>,
+): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages } = opts;
   const catalog = await getCatalog({ scope });
   const skeleton = buildSkeleton(catalog, scope);

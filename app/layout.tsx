@@ -13,7 +13,7 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: "Lizard",
-  description: "AI-native data console for your Postgres fleet",
+  description: "AI-native data console for your Postgres, MySQL, and MongoDB fleet",
 };
 
 export const viewport: Viewport = {

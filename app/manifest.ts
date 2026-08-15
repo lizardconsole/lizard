@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Lizard",
     short_name: "Lizard",
-    description: "AI-native data console for your Postgres fleet",
+    description: "AI-native data console for your Postgres, MySQL, and MongoDB fleet",
     start_url: "/",
     display: "standalone",
     background_color: "#f1f5f9",

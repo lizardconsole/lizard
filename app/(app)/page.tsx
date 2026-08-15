@@ -74,7 +74,7 @@ export default function HomePage() {
         </h1>
       </div>
       <p className="text-[14.5px] mb-8" style={{ color: "var(--muted-foreground)" }}>
-        Your Postgres fleet, browsable, editable, and queryable — without writing a line of SQL.
+        Your Postgres, MySQL, and MongoDB fleet, browsable, editable, and queryable — without writing a line of SQL.
       </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
