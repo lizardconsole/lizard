@@ -210,13 +210,6 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
   const client = await getClient(conn, "read", timezone);
-  // Same idea as the guarded-query path (lib/execute.ts's runSingle):
-  // destroying the connection is what actually gets an unindexed scan to
-  // stop burning the database's time once nobody's waiting on the result —
-  // a superseded filter/sort, a navigated-away-from table, or an explicit
-  // Escape shouldn't leave the old query running to completion for nothing.
-  const onAbort = () => client.cancel();
-  signal.addEventListener("abort", onAbort);
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -272,7 +265,7 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
     const selectSql = selectCols.map((c) => dialect.quoteIdent(c)).join(", ");
 
     const sql = `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`;
-    const res = await client.query(sql, allValues);
+    const res = await client.query(sql, allValues, { signal });
     const hasMore = res.rows.length > pageSize;
     const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     normalizeTagColumns(rows, tagCols);
@@ -280,7 +273,7 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
     // exact count for small tables, estimate for big ones
     let total: number | null = null;
     if (table.rowEstimate < 100_000) {
-      const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues);
+      const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues, { signal });
       total = Number(countRes.rows[0].n);
     } else if (!whereSql) {
       total = table.rowEstimate;
@@ -289,7 +282,6 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
     const fkLabels = await fetchFkLabels(conn, table, rows);
     return { rows, hasMore, total, fkLabels };
   } finally {
-    signal.removeEventListener("abort", onAbort);
     client.release();
   }
 }
@@ -346,8 +338,6 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
   const client = await getClient(conn, "read", timezone);
-  const onAbort = () => client.cancel();
-  signal.addEventListener("abort", onAbort);
 
   try {
     assertColumn(table, params.groupBy);
@@ -405,7 +395,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
     //      a bounded index scan rather than a full-month sort.
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
-      const countRes = await client.query(countSql, allValues);
+      const countRes = await client.query(countSql, allValues, { signal });
       const dayRows = (countRes.rows as { __gk: unknown; n: string | number }[]).filter((r) => r.__gk != null);
       const groupCounts: Record<string, number> = {};
       for (const r of dayRows) groupCounts[String(r.__gk)] = Number(r.n);
@@ -444,7 +434,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
         const where = `WHERE ${[fc, sc, dayPred].filter(Boolean).join(" AND ")}`;
         subqueries.push(`(SELECT ${selectColsSql} FROM ${fqtn} t ${where} ORDER BY ${orderSql} LIMIT ${perGroup})`);
       }
-      const res = await client.query(subqueries.join(" UNION ALL "), fetchParams);
+      const res = await client.query(subqueries.join(" UNION ALL "), fetchParams, { signal });
       const rows = res.rows as Record<string, unknown>[];
       normalizeTagColumns(rows, tagCols);
       // No FK-label resolution for calendar — chips render the display value only.
@@ -453,7 +443,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
 
     // Step 1 — which distinct groups to show, bounded to maxGroups.
     const distinctSql = `SELECT DISTINCT ${groupExpr} AS __gk FROM ${fqtn} t ${whereSql} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
-    const distinctRes = await client.query(distinctSql, allValues);
+    const distinctRes = await client.query(distinctSql, allValues, { signal });
     const groupKeys = (distinctRes.rows as { __gk: unknown }[]).map((r) => r.__gk);
     if (groupKeys.length === 0) {
       return { rows: [], groupCounts: {}, fkLabels: {} };
@@ -489,7 +479,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
         SELECT ${selectColsSql}, ROW_NUMBER() OVER (PARTITION BY ${groupExpr} ORDER BY ${orderSql}) AS __group_rn
         FROM ${fqtn} t ${scopedWhereSql}
       ) __ranked WHERE __group_rn <= ${perGroup}`;
-    const res = await client.query(sql, scopedValues);
+    const res = await client.query(sql, scopedValues, { signal });
     const rows = res.rows.map((r) => {
       const { __group_rn: _rn, ...rest } = r as Record<string, unknown>;
       return rest;
@@ -499,7 +489,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
     // exact row count per shown group, so the UI can flag truncated groups
     // ("+N more") instead of silently dropping rows past `perGroup`.
     const countSql = `SELECT ${groupExpr} AS __group_key, count(*) AS n FROM ${fqtn} t ${scopedWhereSql} GROUP BY ${groupExpr}`;
-    const countRes = await client.query(countSql, scopedValues);
+    const countRes = await client.query(countSql, scopedValues, { signal });
     const groupCounts: Record<string, number> = {};
     for (const row of countRes.rows as { __group_key: unknown; n: string | number }[]) {
       const key = row.__group_key == null ? "" : String(row.__group_key);
@@ -510,7 +500,6 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
     const fkLabels = await fetchFkLabels(conn, table, rows);
     return { rows, groupCounts, fkLabels };
   } finally {
-    signal.removeEventListener("abort", onAbort);
     client.release();
   }
 }
@@ -558,8 +547,6 @@ export async function runExport(
   // A left/abandoned export is the worst case here: unlike a page of rows,
   // this can run to EXPORT_ROW_LIMIT unbounded — closing the tab or
   // clicking away should actually stop that scan, not just stop waiting on it.
-  const onAbort = () => client.cancel();
-  signal.addEventListener("abort", onAbort);
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -622,6 +609,7 @@ export async function runExport(
       const res = await client.query(
         `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`,
         allValues,
+        { signal },
       );
       const hasMore = res.rows.length > pageSize;
       const pageRows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
@@ -646,7 +634,6 @@ export async function runExport(
     writer.close();
     return { rowCount, truncated };
   } finally {
-    signal.removeEventListener("abort", onAbort);
     client.release();
   }
 }
@@ -1079,6 +1066,9 @@ export async function referenceOptions(
   tableName: string,
   refColumn: string,
   search: string,
+  // Required, like listRows' — a caller that omits it silently leaves the
+  // query running after the client has gone.
+  signal: AbortSignal,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   // MongoDB has no declared relationships, so there is no reference target to
@@ -1088,6 +1078,9 @@ export async function referenceOptions(
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone());
+  // Same reasoning as listRows: this runs per keystroke of a reference
+  // search, and cancelling it client-side only stops the browser reading the
+  // reply — destroying the connection is what stops the scan.
   try {
     const params: unknown[] = [];
     let where = "";
@@ -1130,6 +1123,7 @@ export async function referenceOptions(
        FROM ${fqtn} ${where}
        ORDER BY 2 LIMIT 50`,
       params,
+      { signal },
     );
     return res.rows as { id: string; label: string }[];
   } finally {
@@ -1161,6 +1155,9 @@ export async function columnSuggestions(
   // it can reasonably get, not just the first page) passes a much higher
   // cap explicitly. Clamped so a bad query param can't force an unbounded scan.
   limit = 20,
+  // Required: per-keystroke autocomplete, so an abandoned request must stop
+  // the scan rather than run to completion.
+  signal?: AbortSignal,
 ) {
   const cappedLimit = Math.min(Math.max(1, Math.trunc(limit) || 20), 1000);
   const { conn, table } = await resolveTable(connection, schema, tableName);
@@ -1196,6 +1193,7 @@ export async function columnSuggestions(
     const res = await client.query(
       `SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`,
       params,
+      { signal },
     );
     return (res.rows as { value: string }[]).map((r) => r.value);
   } finally {

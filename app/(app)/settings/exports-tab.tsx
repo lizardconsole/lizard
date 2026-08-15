@@ -5,6 +5,7 @@
 // cancel one from here instead of the originating dialog, and shows why one
 // failed if it did. Scoped to the current user server-side (GET
 // /api/exports), not admin-only.
+import { request } from "@/lib/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, Loader2, X, Trash2 } from "lucide-react";
@@ -56,7 +57,7 @@ export function ExportsTab() {
   const qc = useQueryClient();
   const { data: jobs, isPending } = useQuery<ExportJobSummary[]>({
     queryKey: ["export-jobs"],
-    queryFn: async () => (await fetch("/api/exports")).json(),
+    queryFn: ({ signal }) => request<ExportJobSummary[]>("/api/exports", { signal }),
     // Only keeps polling while something here could still change — a page
     // full of finished/failed jobs shouldn't refetch every couple seconds.
     refetchInterval: (query) => {

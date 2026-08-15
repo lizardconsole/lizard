@@ -21,6 +21,7 @@ import {
   acquireWithTimeout,
   CLIENT_TIMEZONE,
   type TimezoneStamped,
+  bindAbort,
 } from "../pools-helper";
 import { PoolRegistry } from "../pool-registry";
 
@@ -139,13 +140,18 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
   let released = false;
   return instrument(
     {
-      async query(sql, params) {
-        const res = await client.query(sql, params);
-        return {
-          rows: res.rows,
-          rowCount: res.rowCount ?? 0,
-          fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
-        };
+      async query(sql, params, opts) {
+        const detach = bindAbort(opts?.signal, () => this.cancel());
+        try {
+          const res = await client.query(sql, params);
+          return {
+            rows: res.rows,
+            rowCount: res.rowCount ?? 0,
+            fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+          };
+        } finally {
+          detach();
+        }
       },
       release() {
         if (released) return;

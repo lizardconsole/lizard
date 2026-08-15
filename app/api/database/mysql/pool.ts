@@ -19,6 +19,7 @@ import {
   acquireWithTimeout,
   CLIENT_TIMEZONE,
   type TimezoneStamped,
+  bindAbort,
 } from "../pools-helper";
 import { PoolRegistry } from "../pool-registry";
 import { toUtcOffset } from "@/lib/timezone";
@@ -148,15 +149,20 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
   let released = false;
   return instrument(
     {
-      async query(sql, params) {
-        const [results, fields] = await connection.query(sql, params);
-        const isHeader = results && !Array.isArray(results);
-        return {
-          rows: isHeader ? [] : (results as any[]),
-          rowCount: isHeader ? (results as any).affectedRows : (results as any[]).length,
-          fields: (fields || []).map((f) => ({ name: f.name, columnType: f.columnType })),
-          insertId: isHeader ? (results as any).insertId : undefined,
-        };
+      async query(sql, params, opts) {
+        const detach = bindAbort(opts?.signal, () => this.cancel());
+        try {
+          const [results, fields] = await connection.query(sql, params);
+          const isHeader = results && !Array.isArray(results);
+          return {
+            rows: isHeader ? [] : (results as any[]),
+            rowCount: isHeader ? (results as any).affectedRows : (results as any[]).length,
+            fields: (fields || []).map((f) => ({ name: f.name, columnType: f.columnType })),
+            insertId: isHeader ? (results as any).insertId : undefined,
+          };
+        } finally {
+          detach();
+        }
       },
       release() {
         if (released) return;

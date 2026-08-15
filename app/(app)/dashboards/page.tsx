@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,7 +39,7 @@ export default function DashboardsPage() {
   const { data, isLoading } = useDashboards({ q: debouncedSearch });
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
-    queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+    queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Tag narrowing is client-side over the fetched page, same trade-off as the

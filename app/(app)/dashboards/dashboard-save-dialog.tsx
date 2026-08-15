@@ -8,6 +8,7 @@
 // app/explore, its other caller, because a dashboard is what's being made —
 // Explore just triggers it.
 import { useState } from "react";
+import { request } from "@/lib/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid, Rows3 } from "lucide-react";
 import type { DashboardOptions } from "@/lib/types";
@@ -70,14 +71,14 @@ export function DashboardSaveDialog({
 }: DashboardSaveDialogProps) {
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
-    queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+    queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
 
   // The user's own teams — a small closed set (their own memberships), not
   // the whole registry, so this works for a non-admin too.
   const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
-    queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
+    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { mine: 1 }, signal }),
     enabled: open,
   });
 

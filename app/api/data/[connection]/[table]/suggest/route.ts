@@ -28,6 +28,7 @@ export async function GET(req: Request, { params }: Params) {
       url.searchParams.get("q") ?? "",
       mode,
       limitParam ? Number(limitParam) : undefined,
+      req.signal,
     );
     return ok(options);
   } catch (e) {

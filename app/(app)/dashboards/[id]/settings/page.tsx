@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 // Dashboard-level configuration — separate from the view page on purpose:
 // viewing/arranging panels is one surface, defining what the dashboard IS
 // (its name, refresh cadence, variables) is another. Mirrors Grafana's
@@ -199,12 +200,12 @@ export default function DashboardSettingsPage() {
   // Shared with the library's filter facets and the save dialog's suggestions.
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
-    queryFn: async () => (await fetch("/api/dashboards/tags")).json(),
+    queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
 
   const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
-    queryFn: async () => (await fetch("/api/teams?mine=1")).json(),
+    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { mine: 1 }, signal }),
   });
 
   const { data: dash } = useQuery<Dashboard>({

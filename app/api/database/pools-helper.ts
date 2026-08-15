@@ -22,10 +22,27 @@ export function poolKey(connectionId: string, role: Role): string {
 
 // The uniform shape getPostgresClient/getMysqlClient hand back, so every
 // caller (crud.ts, execute.ts, global-search.ts, …) can stay engine-agnostic.
+// Registers `onAbort` for the life of one query. Returns the detach function
+// so a completed query doesn't leave a listener on a long-lived request signal.
+export function bindAbort(signal: AbortSignal | undefined, onAbort: () => void): () => void {
+  if (!signal) return () => {};
+  if (signal.aborted) onAbort();
+  signal.addEventListener("abort", onAbort);
+  return () => signal.removeEventListener("abort", onAbort);
+}
+
 export interface DbClient {
+  /**
+   * `signal` aborts *this* query by destroying the connection — the only
+   * thing that actually stops an unindexed scan once nobody is waiting on it.
+   * Bound here rather than by callers registering their own abort listener:
+   * cancel() is our abstraction over two different driver mechanisms, and it
+   * shouldn't leak to every call site that could forget it.
+   */
   query(
     sql: string,
     params?: unknown[],
+    opts?: { signal?: AbortSignal },
   ): Promise<{
     rows: Record<string, any>[];
     rowCount: number;

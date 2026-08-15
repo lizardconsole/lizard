@@ -5,6 +5,7 @@
 // Served from the server's in-memory tag index (see listConnectionTags), so
 // this is cheap enough to keep fresh rather than deriving it from whatever
 // subset of connections a page happens to have loaded.
+import { request } from "@/lib/api-client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 const CONNECTION_TAGS_QUERY_KEY = ["connection-tags"] as const;
@@ -12,7 +13,7 @@ const CONNECTION_TAGS_QUERY_KEY = ["connection-tags"] as const;
 export function useConnectionTags(): string[] {
   const { data } = useQuery<string[]>({
     queryKey: CONNECTION_TAGS_QUERY_KEY,
-    queryFn: async () => (await fetch("/api/connections/tags")).json(),
+    queryFn: ({ signal }) => request<string[]>("/api/connections/tags", { signal }),
   });
   return data ?? [];
 }

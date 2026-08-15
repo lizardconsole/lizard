@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 // Searchable user picker. Queries /api/users?q= as you type rather than
 // loading the whole table into a dropdown — a deployment with thousands of
 // users would otherwise ship all of them to the browser to fill one select.
@@ -45,7 +46,7 @@ export function UserCombobox({
 
   const { data: users = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: async () => (await fetch(`/api/users?q=${encodeURIComponent(debounced)}&limit=20`)).json(),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users", { params: { q: debounced, limit: 20 }, signal }),
     // Only while the list is open: a closed picker shouldn't hold a query, and
     // the caller already has the label for whatever is selected.
     enabled: open,
@@ -120,7 +121,7 @@ export function UsersCombobox({
 
   const { data: found = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: async () => (await fetch(`/api/users?q=${encodeURIComponent(debounced)}&limit=20`)).json(),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users", { params: { q: debounced, limit: 20 }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);

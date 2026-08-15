@@ -3,6 +3,7 @@
 // Client-side view of one table's metadata: catalog info merged with
 // overrides + virtual FKs. Heuristics are pure functions shared with the server.
 import { useMemo, type ReactNode } from "react";
+import { request } from "@/lib/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
 import type {
@@ -224,12 +225,13 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
     error,
   } = useQuery<SchemaDetail>({
     queryKey: ["schema-meta", connection, schema],
-    queryFn: async () => {
-      const url = `/api/catalog/${connection}${schema ? `?schema=${encodeURIComponent(schema)}` : ""}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Failed to load schema metadata");
-      return res.json();
-    },
+    // The heaviest read in the app — a live introspection that can run to
+    // hundreds of KB — so navigating away mid-flight must actually cancel it.
+    queryFn: ({ signal }) =>
+      request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection!)}`, {
+        params: { schema },
+        signal,
+      }),
     enabled: !!connection,
     // The same hour-long horizon as useCatalog and useConnectionSchemas, and
     // for the same reason — but it matters more here, because this one is a

@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 // Admin-only audit trail (the API is requireAdmin) — lives as a Settings tab
 // rather than global nav so non-admins don't see a dead link.
 import { useEffect, useState } from "react";
@@ -102,14 +103,18 @@ export function AuditTab() {
 
   const { data, isPending, isFetching } = useQuery<AuditResponse>({
     queryKey: ["audit", page, filters],
-    queryFn: async () => {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
-      if (actor) params.set("actor", actor);
-      if (action) params.set("action", action);
-      if (connection) params.set("connection", connection);
-      if (errorsOnly) params.set("errorsOnly", "true");
-      return (await fetch(`/api/audit?${params}`)).json();
-    },
+    queryFn: ({ signal }) =>
+      request<AuditResponse>("/api/audit", {
+        params: {
+          page,
+          pageSize: PAGE_SIZE,
+          actor: actor || undefined,
+          action: action || undefined,
+          connection: connection || undefined,
+          errorsOnly: errorsOnly ? "true" : undefined,
+        },
+        signal,
+      }),
     placeholderData: keepPreviousData,
     // Auto-refresh only makes sense on the newest page — refetching page 3
     // every 10s would shift rows underneath the reader as new entries land.

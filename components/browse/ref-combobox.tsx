@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -60,8 +61,10 @@ export function shouldOfferFreeform(search: string, options: RefOption[]): boole
   return trimmed !== "" && !options.some((o) => o.id === trimmed || o.label === trimmed);
 }
 
-async function fetchRefOptions(target: RefTarget, q: string): Promise<RefOption[]> {
-  const res = await fetch(
+// `signal` is required, not optional — an optional one is how cancellation
+// gets quietly dropped at a call site.
+async function fetchRefOptions(target: RefTarget, q: string, signal: AbortSignal): Promise<RefOption[]> {
+  const rows = await request<RefOption[]>(
     dataApiUrl({
       connection: target.connection,
       table: target.table,
@@ -69,17 +72,19 @@ async function fetchRefOptions(target: RefTarget, q: string): Promise<RefOption[
       schema: target.schema,
       params: { column: target.column, q },
     }),
+    { signal },
   );
-  if (!res.ok) throw new Error("refs failed");
   // Normalised here rather than at each render site, so the single picker,
   // the multi picker, their chips and their list rows can't disagree.
-  return ((await res.json()) as RefOption[]).map(withFallbackLabel);
+  return rows.map(withFallbackLabel);
 }
 
 function refOptionsQuery(target: RefTarget, q: string, enabled: boolean) {
   return {
     queryKey: ["refs", target.connection, target.schema, target.table, target.column, q],
-    queryFn: () => fetchRefOptions(target, q),
+    // Typeahead — cancel superseded requests so a slow response for an older
+    // term can't overwrite a newer one.
+    queryFn: ({ signal }: { signal: AbortSignal }) => fetchRefOptions(target, q, signal),
     enabled,
   };
 }

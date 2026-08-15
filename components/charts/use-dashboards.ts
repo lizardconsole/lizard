@@ -5,6 +5,7 @@
 // hardcode the ["dashboards"] query key directly: use useDashboards.key when
 // they need it as a dependency and useDashboards.invalidate(qc) after a
 // mutation that adds/renames/deletes a dashboard, so the key only lives here.
+import { request } from "@/lib/api-client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Dashboard } from "@/lib/types";
 // Shared with the server: the authenticated layout seeds the sidebar's pinned
@@ -26,13 +27,11 @@ export function useDashboards(options?: UseDashboardsOptions) {
   const { enabled, q = "", limit, pinnedOnly = false } = options ?? {};
   return useQuery<Dashboard[]>({
     queryKey: dashboardListKey(q, limit ?? null, pinnedOnly),
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (q) params.set("q", q);
-      if (limit) params.set("limit", String(limit));
-      if (pinnedOnly) params.set("pinned", "1");
-      return (await fetch(`/api/dashboards?${params}`)).json();
-    },
+    queryFn: ({ signal }) =>
+      request<Dashboard[]>("/api/dashboards", {
+        params: { q: q || undefined, limit, pinned: pinnedOnly ? "1" : undefined },
+        signal,
+      }),
     enabled,
   });
 }
