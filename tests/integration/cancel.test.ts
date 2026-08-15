@@ -147,11 +147,14 @@ describe("mysql cancellation", () => {
     await warm.query("SELECT 1");
     warm.release();
     const idleBefore = idleCount(pool);
-
     const ac = new AbortController();
     const client = await getMysqlClient(my, "read", "UTC");
     const startedAt = Date.now();
-    const pending = client.query("SELECT SLEEP(20)", [], { signal: ac.signal });
+    const pending = client.query(
+      "SELECT COUNT(*) FROM information_schema.columns a, information_schema.columns b, information_schema.columns c",
+      [],
+      { signal: ac.signal },
+    );
     await new Promise((r) => setTimeout(r, 250));
     ac.abort();
 
