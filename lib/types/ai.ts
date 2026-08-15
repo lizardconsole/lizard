@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import type { QueryResult, QueryTarget, SqlDialect } from "./query";
 import type { BlockSpec } from "./dashboard";
 
@@ -9,18 +10,44 @@ import type { BlockSpec } from "./dashboard";
 export const CHART_TYPE_HINTS = ["stat", "line", "area", "bar", "pie", "table"] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
 
+// What the planning prompt actually reads about a variable (see
+// formatVariableRules in app/api/ai/index.ts) — name/label/type plus either
+// value or from/to. Deliberately not DashboardVariable: that's a
+// discriminated union with per-type fields (e.g. a select's source) the
+// prompt never looks at, and every caller of planQuery/planChart only ever
+// has this flatter shape (its own request body's zod schema) to send.
+export interface AiPromptVariable {
+  name: string;
+  label: string;
+  type: string;
+  value?: string;
+  from?: string;
+  to?: string;
+}
+
 export interface AiQueryPlan {
   target: QueryTarget;
   connections: string[];
   sql: string;
   dialect: SqlDialect;
   explanation: string;
-  // Model's best guess at how to visualize the result (e.g. "top N" → bar,
-  // "trend" → line) — a tiebreaker only. The model never sees the actual
-  // result values, so suggestCharts() still owns picking xField/yFields from
-  // the real data; a wrong/hallucinated hint just falls back to the
-  // heuristic's own top suggestion instead of breaking the chart.
+
   chartTypeHint: ChartTypeHint | null;
+}
+
+// What planQuery/planChart (app/api/ai/index.ts) return once their generator
+// completes — named so route handlers can annotate the `yield*` destructure
+// directly instead of letting it fall out of generic inference.
+export interface PlanQueryResult {
+  plan: AiQueryPlan;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
+}
+
+export interface PlanChartResult {
+  spec: BlockSpec;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
 }
 
 // Progress events emitted by the on-demand planning agent (lib/ai/agent.ts)

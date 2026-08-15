@@ -2,7 +2,7 @@ import { z } from "zod";
 import { planQuery } from "@/app/api/ai";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
-import type { AiQueryEvent, AiQueryPlan } from "@/lib/types";
+import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
@@ -43,33 +43,26 @@ async function* runQuery(
   body: z.infer<typeof bodySchema>,
   actorId: string,
   signal: AbortSignal,
-): AsyncGenerator<AiQueryEvent> {
+): AsyncGenerator<AiQueryEvent, void, unknown> {
   let initialMessages: ModelMessage[] | undefined = undefined;
   let attempts = 0;
 
   while (attempts <= AI_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
-    let plan: AiQueryPlan;
-    let responseMessages: ModelMessage[];
-    let finalToolCallId: string;
-
-    const planResult = yield* planQuery(
+    const { plan, responseMessages, finalToolCallId }: PlanQueryResult = yield* planQuery(
       body.question,
       body.connections,
       body.autoDetectRelations,
       signal,
       initialMessages,
-      body.variables as any,
+      body.variables,
     );
-    plan = planResult.plan;
-    responseMessages = planResult.responseMessages;
-    finalToolCallId = planResult.finalToolCallId;
 
     yield { type: "phase", phase: "executing" };
     try {
       await requireAllReadable(plan.connections);
       const { target, connections, sql, dialect } = plan;
-      const result = await runGuardedQuery({ target, connections, sql, dialect }, actorId, signal);
+      const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
       yield { type: "result", result };
       return; // Success!
     } catch (e) {
@@ -128,4 +121,3 @@ export async function POST(req: Request) {
     return fail(e);
   }
 }
-

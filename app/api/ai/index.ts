@@ -9,10 +9,12 @@ import { z } from "zod";
 import {
   CHART_TYPE_HINTS,
   type AiAgentEvent,
+  type AiPromptVariable,
   type AiQueryPlan,
   type BlockSpec,
   type BlockView,
-  type DashboardVariable,
+  type PlanChartResult,
+  type PlanQueryResult,
 } from "@/lib/types";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES } from "./prompts/query";
@@ -62,11 +64,8 @@ export async function* planQuery(
   autoDetectRelations = false,
   signal?: AbortSignal,
   initialMessages?: ModelMessage[],
-  variables?: DashboardVariable[],
-): AsyncGenerator<
-  AiAgentEvent<AiQueryPlan>,
-  { plan: AiQueryPlan; responseMessages: ModelMessage[]; finalToolCallId: string }
-> {
+  variables?: AiPromptVariable[],
+): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   return yield* runPlanningAgent({
     question,
     scope,
@@ -79,7 +78,7 @@ export async function* planQuery(
   });
 }
 
-function formatVariableRules(variables?: DashboardVariable[]): string {
+function formatVariableRules(variables?: AiPromptVariable[]): string {
   if (!variables || variables.length === 0) return "";
   const varList = variables
     .map((v) => {
@@ -101,14 +100,11 @@ export async function* planChart(
   prompt: string,
   // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
-  variables?: DashboardVariable[],
+  variables?: AiPromptVariable[],
   autoDetectRelations = false,
   signal?: AbortSignal,
   initialMessages?: ModelMessage[],
-): AsyncGenerator<
-  AiAgentEvent<BlockSpec>,
-  { spec: BlockSpec; responseMessages: ModelMessage[]; finalToolCallId: string }
-> {
+): AsyncGenerator<AiAgentEvent<BlockSpec>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: prompt,
     scope,

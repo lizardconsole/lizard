@@ -52,9 +52,8 @@ export { GuardError };
 
 export async function runGuardedQuery(
   req: QueryRequest,
-  // The acting user's id — see the `actor` column in lib/metadata/store.
-  actor?: string,
-  signal?: AbortSignal,
+  // actor: the acting user's id — see the `actor` column in lib/metadata/store.
+  { actor, signal }: { actor?: string; signal?: AbortSignal } = {},
 ): Promise<QueryResult> {
   // Resolved once per query and threaded down rather than read again deeper:
   // it belongs to the request, and the cache key below has to be computed

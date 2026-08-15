@@ -168,8 +168,8 @@ export function ConnectionsTab() {
       </InputGroup>
 
       {allTags.length > 0 && (
-        <div className="flex items-start gap-2 mb-4">
-          <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
           <ChipSelect

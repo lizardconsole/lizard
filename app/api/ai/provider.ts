@@ -53,10 +53,6 @@ const FACTORIES: Record<AiProvider, () => ModelFactory> = {
   },
 };
 
-// Not resolved at module load: an AI key is optional for the app as a whole,
-// so this can only throw once someone actually asks for a model, not on
-// import. The provider client itself is still only constructed once per
-// process — this cache is what makes repeat calls just a lookup.
 const factoryCache = new Map<AiProvider, ModelFactory>();
 
 export function getAiModel(): LanguageModel {

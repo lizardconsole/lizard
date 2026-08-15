@@ -9,7 +9,6 @@ import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
 
-
 export function errorMessage(e: unknown): string {
   if (e instanceof AuthError) return e.message;
   return e instanceof Error ? e.message : String(e);
@@ -39,7 +38,7 @@ export async function* executePlan(
   try {
     await requireAllReadable(plan.connections);
     const { target, connections, sql, dialect } = plan;
-    const result = await runGuardedQuery({ target, connections, sql, dialect }, actorId, signal);
+    const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
     yield { type: "result", result };
   } catch (e) {
     logAiError(e);
@@ -77,6 +76,3 @@ export async function* guardStream<T>(
     yield { type: "error", message: errorMessage(e) };
   }
 }
-
-
-
