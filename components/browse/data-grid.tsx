@@ -24,8 +24,8 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 import { Columns3, Eye, Pencil } from "lucide-react";
-import type { ColumnMeta } from "./useTableMeta";
-import { formatCell } from "./useTableMeta";
+import type { ColumnMeta } from "./use-table-meta";
+import { formatCell } from "./use-table-meta";
 import { ReferenceHoverPreview } from "./reference-hover-preview";
 import { RedactedValue } from "./redacted-value";
 import { Button } from "@/components/ui/button";

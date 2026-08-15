@@ -5,7 +5,7 @@
 // filterable, sortable, paginated grid. Clicking a row selects it.
 import { useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { useTableMeta } from "./useTableMeta";
+import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";

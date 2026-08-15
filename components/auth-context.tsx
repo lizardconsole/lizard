@@ -2,17 +2,21 @@
 
 import { createContext, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AuthUser, Role } from "@/lib/auth/public-user";
+import { ME_QUERY_KEY } from "@/lib/query-keys";
 
-export type Role = "admin" | "editor" | "viewer";
-export interface AuthUser {
-  id: string;
-  email: string;
-  name: string | null;
-  role: Role;
-}
+// Re-exported so the many client components that already import these from
+// here keep working; the definitions live in lib/auth/public-user so the
+// server can share them (see the note there).
+export type { AuthUser, Role };
 
 interface AuthValue {
   user: AuthUser | null;
+  // False from the very first render under the authenticated layout, because
+  // the cache is already populated by then (see below) — so the gates that
+  // check this show their real content immediately instead of flashing a
+  // skeleton while /api/auth/me is in flight. It stays meaningful for the
+  // refetch that a refresh() invalidation triggers.
   loading: boolean;
   isAdmin: boolean;
   isEditor: boolean; // admin or editor
@@ -27,16 +31,30 @@ const AuthContext = createContext<AuthValue>({
   refresh: () => {},
 });
 
+// No initialUser prop: the authenticated layout already seeds this exact key
+// into the dehydrated state it hands to <HydrationBoundary>, and React Query
+// hydrates cache-miss queries *during that boundary's own render* (the
+// hydrate() call sits in its useMemo, not a useEffect) — so by the time this
+// child renders, ["me"] is in the cache and the query resolves from it
+// without firing. Passing the user down as a prop as well would be a second
+// mechanism doing the same job, and would drift the moment one changed.
+//
+// The consequence to keep in mind: this component is only correct under a
+// boundary that hydrated ME_QUERY_KEY. Mounted anywhere else it still works,
+// but it falls back to fetching /api/auth/me on mount.
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery<{ user: AuthUser | null }>({
-    queryKey: ["me"],
+    queryKey: ME_QUERY_KEY,
     queryFn: async () => {
       const res = await fetch("/api/auth/me");
       if (!res.ok) return { user: null };
       return res.json();
     },
     retry: false,
+    // Hydrated data arrives with the dehydrated dataUpdatedAt, so this window
+    // is what stops an immediate background refetch on mount. It still lets a
+    // later remount re-check a session that may have expired since.
     staleTime: 30_000,
   });
   const user = data?.user ?? null;
@@ -47,7 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading: isLoading,
         isAdmin: user?.role === "admin",
         isEditor: user?.role === "admin" || user?.role === "editor",
-        refresh: () => qc.invalidateQueries({ queryKey: ["me"] }),
+        refresh: () => qc.invalidateQueries({ queryKey: ME_QUERY_KEY }),
       }}
     >
       {children}

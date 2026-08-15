@@ -19,7 +19,7 @@
 //    client-side (lib/csv.ts), no request at all.
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import type { TableMeta } from "@/components/browse/useTableMeta";
+import type { TableMeta } from "@/components/browse/use-table-meta";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import type { QueryResult } from "@/lib/types";

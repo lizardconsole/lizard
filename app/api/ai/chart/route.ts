@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { planChart } from "@/app/api/ai";
-import { aiSseRoute, executePlan } from "@/app/api/ai/sse";
-import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
-import type { AiChartEvent } from "@/lib/types";
+import { validateRequest, guardStream } from "@/app/api/ai/sse";
+import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
+import type { AiChartEvent, PlanChartResult } from "@/lib/types";
+import { runGuardedQuery } from "@/lib/execute";
+import { requireAllReadable } from "@/lib/auth/session";
+import { logAiError } from "@/lib/logger";
+import type { ModelMessage } from "ai";
+import { sse } from "@/lib/sse";
+import { fail } from "@/lib/api";
 
 const variableSchema = z.object({
   name: z.string(),
@@ -31,26 +37,88 @@ const bodySchema = z.object({
 export const maxDuration = 120;
 
 // Planning + preview execution as one async-generator pipeline yielding SSE
-// events, exactly like /api/ai/query. This used to await the whole thing and
-// return JSON, which meant the model could explore the schema for a minute
-// behind a bare spinner; the agent was already emitting progress, it was just
-// being discarded. `yield*` forwards planChart's events and captures the
-// finished spec in one step.
+// events, exactly like /api/ai/query. If execution fails, the error is fed
+// back to the agent so it can write a corrected query, capped to a configurable
+// retry limit.
 async function* runChart(
   body: z.infer<typeof bodySchema>,
   actorId: string,
   signal: AbortSignal,
-): AsyncGenerator<AiChartEvent> {
-  const spec = yield* planChart(
-    body.prompt,
-    body.connections,
-    body.variables as any,
-    body.autoDetectRelations ?? false,
-    signal,
-  );
-  yield* executePlan(spec.query, actorId, signal);
+): AsyncGenerator<AiChartEvent, void, unknown> {
+  let initialMessages: ModelMessage[] | undefined = undefined;
+  let attempts = 0;
+
+  while (attempts <= AI_MAX_QUERY_RETRIES) {
+    if (signal.aborted) return;
+    const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(
+      body.prompt,
+      body.connections,
+      body.variables,
+      body.autoDetectRelations ?? false,
+      signal,
+      initialMessages,
+    );
+
+    yield { type: "phase", phase: "executing" };
+    try {
+      await requireAllReadable(spec.query.connections);
+      const { target, connections, sql, dialect } = spec.query;
+      const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
+      yield { type: "result", result };
+      return; // Success!
+    } catch (e) {
+      logAiError(e);
+      attempts++;
+      const errorMsg = e instanceof Error ? e.message : String(e);
+
+      if (attempts > AI_MAX_QUERY_RETRIES) {
+        yield { type: "error", message: errorMsg };
+        return;
+      }
+
+      // Show retry progress in the trace
+      yield {
+        type: "tool_call",
+        id: `retry_${attempts}`,
+        name: "retry_query",
+        label: `Query failed: ${errorMsg}. Retrying (attempt ${attempts}/${AI_MAX_QUERY_RETRIES})…`,
+      };
+
+      // Feed error back as the result of the submit_chart_plan tool call
+      const baseMessages: ModelMessage[] = initialMessages ?? [{ role: "user" as const, content: body.prompt }];
+      initialMessages = [
+        ...baseMessages,
+        ...responseMessages,
+        {
+          role: "tool" as const,
+          content: [
+            {
+              type: "tool-result" as const,
+              toolCallId: finalToolCallId,
+              toolName: "submit_chart_plan",
+              output: {
+                type: "json",
+                value: {
+                  success: false,
+                  error: errorMsg,
+                },
+              },
+            },
+          ],
+        },
+      ];
+    }
+  }
 }
 
 export async function POST(req: Request) {
-  return aiSseRoute(req, bodySchema, runChart);
+  try {
+    const { user, body } = await validateRequest(req, bodySchema);
+    return sse(guardStream(runChart(body, user.id, req.signal)));
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
+    }
+    return fail(e);
+  }
 }

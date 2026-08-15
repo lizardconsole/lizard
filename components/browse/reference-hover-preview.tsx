@@ -6,6 +6,7 @@
 // actually open — with hundreds of reference cells on a page, fetching every
 // one eagerly would be its own N+1 problem.
 import { useState, type ReactNode } from "react";
+import { request } from "@/lib/api-client";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Eye } from "lucide-react";
@@ -17,7 +18,7 @@ import {
   PreviewCardPopup,
 } from "@/components/ui/preview-card";
 import { Button } from "@/components/ui/button";
-import { useTableMeta, formatCell } from "./useTableMeta";
+import { useTableMeta, formatCell } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { recordHref } from "./use-schema-param";
 import { effectiveKey } from "@/lib/introspect/heuristics";
@@ -46,23 +47,24 @@ export function ReferenceHoverPreview({
 
   const { data, isLoading } = useQuery<Record<string, unknown> | null>({
     queryKey: ["ref-preview", target.connection, target.schema, target.table, target.column, String(value)],
-    queryFn: async () => {
-      const qs = new URLSearchParams({
-        page: "0",
-        pageSize: "1",
-        filters: JSON.stringify([{ column: target.column, op: "eq", value: String(value) }]),
-      });
-      const res = await fetch(
+    // Hover-triggered, so dragging the pointer across a column of references
+    // opens and abandons these in quick succession — without `signal` each one
+    // runs to completion against the database.
+    queryFn: async ({ signal }) => {
+      const body = await request<{ rows?: Record<string, unknown>[] }>(
         dataApiUrl({
           connection: target.connection,
           table: target.table,
           schema: target.schema,
-          params: Object.fromEntries(qs),
+          params: {
+            page: "0",
+            pageSize: "1",
+            filters: JSON.stringify([{ column: target.column, op: "eq", value: String(value) }]),
+          },
         }),
-      );
-      if (!res.ok) return null;
-      const body = await res.json();
-      return body.rows?.[0] ?? null;
+        { signal },
+      ).catch(() => null);
+      return body?.rows?.[0] ?? null;
     },
     enabled: open && !!meta,
     staleTime: 30_000,

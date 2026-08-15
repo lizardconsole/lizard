@@ -9,7 +9,7 @@ import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
 
-function errorMessage(e: unknown): string {
+export function errorMessage(e: unknown): string {
   if (e instanceof AuthError) return e.message;
   return e instanceof Error ? e.message : String(e);
 }
@@ -38,7 +38,7 @@ export async function* executePlan(
   try {
     await requireAllReadable(plan.connections);
     const { target, connections, sql, dialect } = plan;
-    const result = await runGuardedQuery({ target, connections, sql, dialect }, actorId, signal);
+    const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
     yield { type: "result", result };
   } catch (e) {
     logAiError(e);
@@ -47,74 +47,32 @@ export async function* executePlan(
 }
 
 /**
- * Authenticates, parses `body` against `schema`, then streams `run`'s events
- * as SSE. A body/auth failure is a plain JSON error response (nothing has
- * been streamed yet); anything thrown once streaming is under way arrives as
- * a final `error` event instead, since the status line is long gone.
+ * Authenticates the user and parses the request body against the schema,
+ * checking that all scope connections are readable.
  */
-export async function aiSseRoute<TBody extends { connections: string[] }, TPlan>(
+export async function validateRequest<T extends { connections: string[] }>(
   req: Request,
-  schema: z.ZodType<TBody>,
-  run: (body: TBody, actorId: string, signal: AbortSignal) => AsyncGenerator<AiStreamEvent<TPlan>>,
-): Promise<Response> {
-  let user;
-  let body: TBody;
+  schema: z.ZodType<T>,
+): Promise<{ user: { id: string }; body: T }> {
+  const user = await requireUser();
+  const body = schema.parse(await req.json());
+  await requireAllReadable(body.connections);
+  return { user, body };
+}
+
+/**
+ * Wraps an async generator stream in a try-catch to log any thrown errors
+ * and yield a final error event instead of crashing the stream.
+ */
+export async function* guardStream<T>(
+  stream: AsyncGenerator<T>,
+): AsyncGenerator<T | { type: "error"; message: string }> {
   try {
-    user = await requireUser();
-    body = schema.parse(await req.json());
-    // Before any planning: the planner introspects these connections and
-    // feeds their schema to a third-party model provider, so authorizing
-    // only at execute time (executePlan) disclosed the schema of connections
-    // the caller can't read — and did it off-site. TBody is constrained so a
-    // future AI route can't quietly skip this.
-    await requireAllReadable(body.connections);
-  } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
+    for await (const event of stream) {
+      yield event;
     }
-    return fail(e);
+  } catch (e) {
+    logAiError(e);
+    yield { type: "error", message: errorMessage(e) };
   }
-
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      // A client-initiated Stop closes the connection, which is exactly what
-      // trips req.signal — by the time these fire the stream's consumer is
-      // already gone, so enqueue/close on it are expected to fail; swallow
-      // that instead of surfacing an unhandled rejection for a Stop click.
-      const send = (e: AiStreamEvent<TPlan>) => {
-        try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
-        } catch {
-          /* client already gone */
-        }
-      };
-      try {
-        for await (const event of run(body, user.id, req.signal)) send(event);
-      } catch (e) {
-        logAiError(e);
-        send({ type: "error", message: errorMessage(e) });
-      } finally {
-        send({ type: "done" });
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      }
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      // Without this nginx buffers the whole response and every progress
-      // event lands at once, when the answer does — the trace UI exists to
-      // show the planning agent working, and buffering makes it look like
-      // nothing happened for a minute and then everything did.
-      "X-Accel-Buffering": "no",
-    },
-  });
 }

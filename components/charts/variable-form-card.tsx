@@ -19,7 +19,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { useCatalog } from "@/components/browse/use-catalog";
+import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
 
 const VAR_TYPE_OPTIONS: { value: Exclude<DashboardVariable["type"], "daterange">; label: string }[] = [
@@ -96,8 +96,8 @@ export function VariableFormCard({
 }) {
   const [draft, setDraft] = useState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
   const [saving, setSaving] = useState(false);
-  const { data: catalog } = useCatalog();
-  const queryConnections = (catalog?.connections ?? []).filter((c) => !c.error && c.engine !== "mongo");
+  const { data: connectionList = [] } = useConnections();
+  const queryConnections = connectionList.filter((c) => c.engine !== "mongo");
   const [preview, setPreview] = useState<{ result?: QueryResult; error?: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
 
@@ -312,15 +312,15 @@ export function VariableFormCard({
                   <FieldLabel>Connection</FieldLabel>
                   <SearchableSelect
                     items={queryConnections}
-                    value={queryConnections.find((c) => c.connectionName === querySource.connections[0]) ?? null}
+                    value={queryConnections.find((c) => c.name === querySource.connections[0]) ?? null}
                     onChange={(c) =>
                       patchQuerySource({
-                        connections: c ? [c.connectionName] : [],
+                        connections: c ? [c.name] : [],
                         dialect: c?.engine === "mysql" ? "mysql" : "postgres",
                       })
                     }
-                    getValue={(c) => c.connectionName}
-                    getLabel={(c) => c.connectionName}
+                    getValue={(c) => c.name}
+                    getLabel={(c) => c.name}
                     placeholder="— connection —"
                     className="w-full"
                   />

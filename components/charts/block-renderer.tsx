@@ -11,7 +11,7 @@
 // component — the compiler points at this switch and nowhere else.
 import { memo } from "react";
 import type { BlockSpec, ChartLinkTarget, QueryResult } from "@/lib/types";
-import { ResultGrid } from "@/app/explore/ai/result-grid";
+import { ResultGrid } from "@/app/(app)/explore/ai/result-grid";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { GalleryResultView, KanbanResultView, RecordResultView } from "@/components/charts/result-card-views";
 import { recordHref } from "@/components/browse/use-schema-param";

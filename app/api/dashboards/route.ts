@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, updateDashboard, listDashboards, listPinnedDashboardIds } from "@/lib/metadata/store";
-import { requireUser, requireEditor, filterReadablePanels, assertOwnTeams } from "@/lib/auth/session";
+import { addDashboard, updateDashboard } from "@/lib/metadata/store";
+import { requireUser, requireEditor, assertOwnTeams } from "@/lib/auth/session";
+import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
 
 /**
@@ -24,15 +25,8 @@ export async function GET(req: Request) {
       Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_DASHBOARD_LIST_LIMIT),
     );
 
-    const pinned = listPinnedDashboardIds(user.id);
-    const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, limit });
-    let rows = page.rows.map((d) => ({ ...filterReadablePanels(user, d), pinned: pinned.has(d.id) }));
-    // Applied after the page, deliberately: pins are per-user state in a
-    // separate table, and the set is tiny (the sidebar shows five), so
-    // filtering here beats joining it into the visibility query.
-    if (pinnedOnly) rows = rows.filter((d) => d.pinned);
-
-    return ok(rows, { headers: { "X-Total-Count": String(pinnedOnly ? rows.length : page.total) } });
+    const { rows, total } = listDashboardsFor(user, { q, limit, pinnedOnly });
+    return ok(rows, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
   }
@@ -49,6 +43,7 @@ export async function POST(req: Request) {
         tags: z.array(z.string()).optional(),
         teamIds: z.array(z.string()).optional(),
         layout: z.enum(["grid", "solo"]).optional(),
+        showDatetime: z.boolean().optional(),
       })
       .parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
@@ -59,7 +54,10 @@ export async function POST(req: Request) {
       shared: body.shared,
       tags: body.tags,
       teamIds: body.teamIds,
-      options: { layout: body.layout ?? "grid" },
+      options: {
+        layout: body.layout ?? "grid",
+        showDatetime: body.showDatetime ?? false,
+      },
     });
     return ok(dashboard, { status: 201 });
   } catch (e) {

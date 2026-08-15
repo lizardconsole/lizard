@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -36,8 +37,11 @@ function useSuggestions(
 ) {
   return useQuery<string[]>({
     queryKey: [path, target.connection, target.schema, target.table, target.column, q, mode],
-    queryFn: async () => {
-      const res = await fetch(
+    // `signal` matters more here than elsewhere: this fires per keystroke, so
+    // without cancellation a slow response for "ab" can land after "abc" and
+    // repopulate the list with stale suggestions.
+    queryFn: ({ signal }) =>
+      request<string[]>(
         dataApiUrl({
           connection: target.connection,
           table: target.table,
@@ -45,10 +49,8 @@ function useSuggestions(
           schema: target.schema,
           params: { column: target.column, q, mode },
         }),
-      );
-      if (!res.ok) throw new Error(`${path} failed`);
-      return res.json();
-    },
+        { signal },
+      ),
     enabled,
   });
 }

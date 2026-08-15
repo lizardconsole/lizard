@@ -31,6 +31,7 @@ export async function GET(req: Request, { params }: Params) {
       otherSchema,
       otherTable,
       selfValue,
+      { signal: req.signal },
     );
     return ok({ rows, total });
   } catch (e) {

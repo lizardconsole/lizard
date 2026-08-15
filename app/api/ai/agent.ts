@@ -65,6 +65,8 @@ interface RunPlanningAgentOptions<TPlan> {
   // via the HTTP request's own AbortSignal, so cost stops accruing the
   // moment they ask it to, not just when the client stops listening.
   signal?: AbortSignal;
+  initialMessages?: ModelMessage[];
+  autoDetectRelations?: boolean;
 }
 
 const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
@@ -90,22 +92,22 @@ function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
 
 export async function* runPlanningAgent<
   TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
->(opts: RunPlanningAgentOptions<TPlan>): AsyncGenerator<AiAgentEvent<TPlan>, TPlan> {
-  const { question, scope, buildExtraRules, finalTool, signal } = opts;
+>(
+  opts: RunPlanningAgentOptions<TPlan>,
+): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+  const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages } = opts;
   const catalog = await getCatalog({ scope });
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
   const extraSystemRules = buildExtraRules(forcedConnection);
   const today = todayInZone(await requestTimezone());
 
-  // Each question is independent — no prior turns are replayed into the
-  // prompt. This isn't a chat: every request re-explores the schema from
-  // scratch anyway, so carrying old Q&A text forward would only add cost
-  // and risk the model conflating an unrelated earlier question.
-  const messages = [{ role: "user" as const, content: question }];
+  // Use initialMessages if provided (for retrying after query failures),
+  // otherwise default to a single user message.
+  const messages = initialMessages ?? [{ role: "user" as const, content: question }];
 
   const tools = {
-    ...createExplorationTools(catalog, scope),
+    ...createExplorationTools(catalog, scope, autoDetectRelations),
     [finalTool.name]: tool({
       description: finalTool.description,
       inputSchema: finalTool.schema,
@@ -216,5 +218,9 @@ export async function* runPlanningAgent<
     }
   }
   yield { type: "plan", plan };
-  return plan;
+  return {
+    plan,
+    responseMessages: result.responseMessages,
+    finalToolCallId: finalCall.toolCallId,
+  };
 }

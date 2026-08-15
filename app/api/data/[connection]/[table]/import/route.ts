@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: Params) {
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const { rows } = bodySchema.parse(await req.json());
-    const result = await bulkInsertRows(connection, schema, table, rows, user.id);
+    const result = await bulkInsertRows(connection, schema, table, rows, { signal: req.signal, actor: user.id });
     return ok(result);
   } catch (e) {
     if (e instanceof z.ZodError) {

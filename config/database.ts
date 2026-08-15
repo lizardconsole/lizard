@@ -34,7 +34,20 @@ export const MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S = 15;
 // How long getClient() waits for pool.connect()/pool.getConnection() before
 // giving up — a connection that looks idle to the pool but is actually dead
 // on the wire would otherwise hang here forever with nothing logged.
-export const DB_ACQUIRE_TIMEOUT_MS = 8_000;
+// Deliberately below POSTGRES_CONNECT_TIMEOUT_MS. pg-pool bounds the acquire
+// itself with that value, so at equal settings the two deadlines fired at the
+// same instant and whichever error surfaced was a coin flip. Ours wins the race
+// on purpose: pg's reads "timeout exceeded when trying to connect", while ours
+// names the connection and role — the difference between a usable log line and
+// a useless one across a fleet of this size. mysql2 has no acquire bound at
+// all, so there it is the only one.
+export const DB_ACQUIRE_TIMEOUT_MS = 7_000;
+
+// Total budget for the dedicated connection that carries a pg_cancel_backend /
+// KILL QUERY (see postgres/cancel.ts). Short because a cancel is only worth
+// issuing while the query is still running, and the caller has already given
+// up: past this we fall back to dropping the socket.
+export const DB_CANCEL_TIMEOUT_MS = 2_000;
 
 // ---------- DuckDB federation ----------
 
@@ -64,6 +77,10 @@ export const POOL_IDLE_TTL_MS = 10 * 60_000;
 // only has to be big enough to be worth reading.
 export const DEFAULT_CONNECTION_PAGE = 20;
 export const MAX_CONNECTION_PAGE = 100;
+
+// At or below this many connections total, pickers render a plain Select
+// (every option loaded once) instead of the search-as-you-type combobox.
+export const CONNECTION_PICKER_SELECT_THRESHOLD = 12;
 
 // ---------- introspection ----------
 

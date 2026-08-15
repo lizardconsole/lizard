@@ -15,7 +15,7 @@ import {
   getConnection,
   getColumnOverrides,
   listTableOverridesForConnection,
-  listVirtualFks,
+  listVirtualFksForConnection,
   logAudit,
 } from "@/lib/metadata/store";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -41,6 +41,15 @@ export function quoteIdent(name: string): string {
 
 // Back-compat alias — the rich condition type lives in lib/data/filters.
 export type Filter = FilterCondition;
+
+// Trailing options rather than a positional `signal`. These functions already
+// carry optional/defaulted parameters, and a required argument can't follow
+// those — so as a positional it had to be `signal?`, which a caller could drop
+// with no type error, silently leaving a per-keystroke scan running after the
+// client had gone.
+export interface QueryOptions {
+  signal: AbortSignal;
+}
 
 export interface ListParams {
   connection: string;
@@ -200,7 +209,7 @@ function selectColumnsFor(
 
 // ---------- list ----------
 
-export async function listRows(params: ListParams, signal: AbortSignal): Promise<RowListResponse> {
+export async function listRows(params: ListParams, { signal }: QueryOptions): Promise<RowListResponse> {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
@@ -209,14 +218,7 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
-  const client = await getClient(conn, "read", timezone);
-  // Same idea as the guarded-query path (lib/execute.ts's runSingle):
-  // destroying the connection is what actually gets an unindexed scan to
-  // stop burning the database's time once nobody's waiting on the result —
-  // a superseded filter/sort, a navigated-away-from table, or an explicit
-  // Escape shouldn't leave the old query running to completion for nothing.
-  const onAbort = () => client.cancel();
-  signal.addEventListener("abort", onAbort);
+  const client = await getClient(conn, "read", timezone, { signal });
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -272,7 +274,7 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
     const selectSql = selectCols.map((c) => dialect.quoteIdent(c)).join(", ");
 
     const sql = `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`;
-    const res = await client.query(sql, allValues);
+    const res = await client.query(sql, allValues, { signal });
     const hasMore = res.rows.length > pageSize;
     const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     normalizeTagColumns(rows, tagCols);
@@ -280,16 +282,15 @@ export async function listRows(params: ListParams, signal: AbortSignal): Promise
     // exact count for small tables, estimate for big ones
     let total: number | null = null;
     if (table.rowEstimate < 100_000) {
-      const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues);
+      const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues, { signal });
       total = Number(countRes.rows[0].n);
     } else if (!whereSql) {
       total = table.rowEstimate;
     }
 
-    const fkLabels = await fetchFkLabels(conn, table, rows);
+    const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
     return { rows, hasMore, total, fkLabels };
   } finally {
-    signal.removeEventListener("abort", onAbort);
     client.release();
   }
 }
@@ -336,7 +337,7 @@ function dayBounds(groupKey: unknown): { lower: string; upper: string } {
 // FK) — total rows fetched is capped at maxGroups * perGroup by first picking
 // which distinct groups to show, so a runaway group count can't blow up the
 // query the way a runaway group *size* used to.
-export async function listGroupedRows(params: GroupedListParams, signal: AbortSignal) {
+export async function listGroupedRows(params: GroupedListParams, { signal }: QueryOptions) {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
@@ -345,9 +346,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
-  const client = await getClient(conn, "read", timezone);
-  const onAbort = () => client.cancel();
-  signal.addEventListener("abort", onAbort);
+  const client = await getClient(conn, "read", timezone, { signal });
 
   try {
     assertColumn(table, params.groupBy);
@@ -405,7 +404,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
     //      a bounded index scan rather than a full-month sort.
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
-      const countRes = await client.query(countSql, allValues);
+      const countRes = await client.query(countSql, allValues, { signal });
       const dayRows = (countRes.rows as { __gk: unknown; n: string | number }[]).filter((r) => r.__gk != null);
       const groupCounts: Record<string, number> = {};
       for (const r of dayRows) groupCounts[String(r.__gk)] = Number(r.n);
@@ -444,7 +443,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
         const where = `WHERE ${[fc, sc, dayPred].filter(Boolean).join(" AND ")}`;
         subqueries.push(`(SELECT ${selectColsSql} FROM ${fqtn} t ${where} ORDER BY ${orderSql} LIMIT ${perGroup})`);
       }
-      const res = await client.query(subqueries.join(" UNION ALL "), fetchParams);
+      const res = await client.query(subqueries.join(" UNION ALL "), fetchParams, { signal });
       const rows = res.rows as Record<string, unknown>[];
       normalizeTagColumns(rows, tagCols);
       // No FK-label resolution for calendar — chips render the display value only.
@@ -453,7 +452,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
 
     // Step 1 — which distinct groups to show, bounded to maxGroups.
     const distinctSql = `SELECT DISTINCT ${groupExpr} AS __gk FROM ${fqtn} t ${whereSql} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
-    const distinctRes = await client.query(distinctSql, allValues);
+    const distinctRes = await client.query(distinctSql, allValues, { signal });
     const groupKeys = (distinctRes.rows as { __gk: unknown }[]).map((r) => r.__gk);
     if (groupKeys.length === 0) {
       return { rows: [], groupCounts: {}, fkLabels: {} };
@@ -489,7 +488,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
         SELECT ${selectColsSql}, ROW_NUMBER() OVER (PARTITION BY ${groupExpr} ORDER BY ${orderSql}) AS __group_rn
         FROM ${fqtn} t ${scopedWhereSql}
       ) __ranked WHERE __group_rn <= ${perGroup}`;
-    const res = await client.query(sql, scopedValues);
+    const res = await client.query(sql, scopedValues, { signal });
     const rows = res.rows.map((r) => {
       const { __group_rn: _rn, ...rest } = r as Record<string, unknown>;
       return rest;
@@ -499,7 +498,7 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
     // exact row count per shown group, so the UI can flag truncated groups
     // ("+N more") instead of silently dropping rows past `perGroup`.
     const countSql = `SELECT ${groupExpr} AS __group_key, count(*) AS n FROM ${fqtn} t ${scopedWhereSql} GROUP BY ${groupExpr}`;
-    const countRes = await client.query(countSql, scopedValues);
+    const countRes = await client.query(countSql, scopedValues, { signal });
     const groupCounts: Record<string, number> = {};
     for (const row of countRes.rows as { __group_key: unknown; n: string | number }[]) {
       const key = row.__group_key == null ? "" : String(row.__group_key);
@@ -507,10 +506,9 @@ export async function listGroupedRows(params: GroupedListParams, signal: AbortSi
     }
 
     // Kanban cards resolve FK labels (day grouping returned above).
-    const fkLabels = await fetchFkLabels(conn, table, rows);
+    const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
     return { rows, groupCounts, fkLabels };
   } finally {
-    signal.removeEventListener("abort", onAbort);
     client.release();
   }
 }
@@ -544,8 +542,7 @@ export interface ExportSpec {
 export async function runExport(
   spec: ExportSpec,
   sink: NodeJS.WritableStream,
-  signal: AbortSignal,
-  onProgress?: (rowsWritten: number) => void,
+  { signal, onProgress }: QueryOptions & { onProgress?: (rowsWritten: number) => void },
 ): Promise<{ rowCount: number; truncated: boolean }> {
   const { conn, table } = await resolveTable(spec.connection, spec.schema, spec.table);
   if (conn.engine === "mongo") {
@@ -554,12 +551,10 @@ export async function runExport(
   }
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   // A left/abandoned export is the worst case here: unlike a page of rows,
   // this can run to EXPORT_ROW_LIMIT unbounded — closing the tab or
   // clicking away should actually stop that scan, not just stop waiting on it.
-  const onAbort = () => client.cancel();
-  signal.addEventListener("abort", onAbort);
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -622,6 +617,7 @@ export async function runExport(
       const res = await client.query(
         `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`,
         allValues,
+        { signal },
       );
       const hasMore = res.rows.length > pageSize;
       const pageRows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
@@ -629,7 +625,7 @@ export async function runExport(
 
       let outputRows = pageRows;
       if (spec.labelColumns.length > 0) {
-        const fkLabels = await fetchFkLabels(conn, table, pageRows);
+        const fkLabels = await fetchFkLabels(conn, table, pageRows, { signal });
         outputRows = pageRows.map((row) => {
           const withLabels: Record<string, unknown> = { ...row };
           for (const col of spec.labelColumns) {
@@ -646,7 +642,6 @@ export async function runExport(
     writer.close();
     return { rowCount, truncated };
   } finally {
-    signal.removeEventListener("abort", onAbort);
     client.release();
   }
 }
@@ -665,6 +660,7 @@ export async function listLinkedRows(
   otherSchema: string | undefined,
   otherTableName: string,
   selfValue: unknown,
+  { signal }: QueryOptions,
 ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
   const { conn, table: junction } = await resolveTable(connection, junctionSchema, junctionTable);
   if (conn.engine === "mongo") {
@@ -684,7 +680,7 @@ export async function listLinkedRows(
   const display = displayColumnFor(conn, otherTable) ?? otherPk;
 
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const fqJunction = dialect.supportsSchemas
       ? `${dialect.quoteIdent(junction.schema)}.${dialect.quoteIdent(junctionTable)}`
@@ -707,7 +703,7 @@ export async function listLinkedRows(
     const countSql = `SELECT COUNT(*) AS __count
                       FROM ${fqJunction} j
                       WHERE ${whereSelf} = ${dialect.placeholder(1)}`;
-    const countRes = await client.query(countSql, [selfValue]);
+    const countRes = await client.query(countSql, [selfValue], { signal });
     const total = Number(countRes.rows[0]?.__count ?? 0);
 
     const sql = `SELECT j.*, ${selectDisplay} AS __label, ${selectOtherPk} AS __other_id
@@ -717,7 +713,7 @@ export async function listLinkedRows(
                  WHERE ${whereSelf} = ${dialect.placeholder(1)}
                  LIMIT ${LIMIT}`;
 
-    const res = await client.query(sql, [selfValue]);
+    const res = await client.query(sql, [selfValue], { signal });
     return { rows: res.rows, total };
   } finally {
     client.release();
@@ -764,8 +760,15 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
       constants: [],
     });
   }
-  // fromConnection/toConnection store connection ids, not names.
-  const vfks = listVirtualFks().filter((v) => vfkMatchesSource(v, conn.id, table.schema, table.name));
+  // fromConnection/toConnection store connection ids, not names. Narrowed in
+  // SQL rather than in memory: this runs on every listRows request, and
+  // vfkMatchesSource only ever keeps rows whose fromConnection is this
+  // connection — a strict subset of what the indexed query returns — so
+  // reading (and JSON-parsing) the other connections' relationships first was
+  // work whose result was always discarded.
+  const vfks = listVirtualFksForConnection(conn.id).filter((v) =>
+    vfkMatchesSource(v, conn.id, table.schema, table.name),
+  );
   for (const v of vfks) {
     if (v.pairs.length === 0) continue;
     // getConnection accepts either an id or a name, so this needs no change
@@ -799,6 +802,7 @@ export async function fetchFkLabels(
   conn: ConnectionConfig,
   table: TableInfo,
   rows: Record<string, unknown>[],
+  { signal }: QueryOptions,
 ): Promise<FkLabels> {
   const out: FkLabels = {};
   if (rows.length === 0) return out;
@@ -940,7 +944,7 @@ export async function fetchFkLabels(
           });
           const where = `WHERE ${[keyClause, ...constClause].join(" AND ")}`;
 
-          const client = await getClient(job.targetConn, "read", timezone);
+          const client = await getClient(job.targetConn, "read", timezone, { signal });
           try {
             const fqTable = targetDialect.supportsSchemas
               ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
@@ -953,6 +957,7 @@ export async function fetchFkLabels(
                FROM ${fqTable} t
                ${where}`,
               params,
+              { signal },
             );
 
             keyToLabel = new Map<string, string>();
@@ -1038,27 +1043,28 @@ export async function getRow(
   schema: string | undefined,
   tableName: string,
   pk: Record<string, unknown>,
+  { signal }: QueryOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoGetRow(conn, table, pk);
+    return m.mongoGetRow(conn, table, pk, signal);
   }
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
   const where = lookupWhere(table, pk, values, dialect);
   const timezone = await requestTimezone();
-  const client = await getClient(conn, "read", timezone);
+  const client = await getClient(conn, "read", timezone, { signal });
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
       : dialect.quoteIdent(tableName);
-    const res = await client.query(`SELECT * FROM ${fqtn} WHERE ${where}`, values);
+    const res = await client.query(`SELECT * FROM ${fqtn} WHERE ${where}`, values, { signal });
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
     normalizeTagColumns([row], tagCols);
-    const fkLabels = await fetchFkLabels(conn, table, [row]);
+    const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
     return { row, fkLabels };
   } finally {
     client.release();
@@ -1072,6 +1078,7 @@ export async function referenceOptions(
   tableName: string,
   refColumn: string,
   search: string,
+  { signal }: QueryOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   // MongoDB has no declared relationships, so there is no reference target to
@@ -1080,7 +1087,10 @@ export async function referenceOptions(
   assertColumn(table, refColumn);
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
+  // Same reasoning as listRows: this runs per keystroke of a reference
+  // search, and cancelling it client-side only stops the browser reading the
+  // reply — destroying the connection is what stops the scan.
   try {
     const params: unknown[] = [];
     let where = "";
@@ -1123,6 +1133,7 @@ export async function referenceOptions(
        FROM ${fqtn} ${where}
        ORDER BY 2 LIMIT 50`,
       params,
+      { signal },
     );
     return res.rows as { id: string; label: string }[];
   } finally {
@@ -1135,12 +1146,7 @@ export async function referenceOptions(
 // enum. Unlike referenceOptions, the result isn't a constraint: the widget
 // still accepts free text, these are just hints to reduce
 // typos/near-duplicates (e.g. "New York" vs "new york").
-export async function columnSuggestions(
-  connection: string,
-  schema: string | undefined,
-  tableName: string,
-  column: string,
-  search: string,
+export interface ColumnSuggestionsOptions extends QueryOptions {
   // "contains" (default) matches anywhere, case-insensitively — via
   // ILIKE/LOWER(CAST(...)) (see caseInsensitiveLike per dialect), which no
   // plain index can satisfy no matter the pattern shape. "prefix" is the
@@ -1148,13 +1154,23 @@ export async function columnSuggestions(
   // `LIKE 'search%'` against the raw column, sargable against a plain index
   // (assuming a byte/C-locale-comparable collation) — the whole point of
   // offering it is to avoid a full scan on a large indexed column.
-  mode: "contains" | "prefix" = "contains",
+  mode?: "contains" | "prefix";
   // 20 fits the autocomplete-as-you-type callers; the customize page's
   // "auto-fill options from data" button (which wants every distinct value
   // it can reasonably get, not just the first page) passes a much higher
   // cap explicitly. Clamped so a bad query param can't force an unbounded scan.
-  limit = 20,
+  limit?: number;
+}
+
+export async function columnSuggestions(
+  connection: string,
+  schema: string | undefined,
+  tableName: string,
+  column: string,
+  search: string,
+  opts: ColumnSuggestionsOptions,
 ) {
+  const { mode = "contains", limit = 20, signal } = opts;
   const cappedLimit = Math.min(Math.max(1, Math.trunc(limit) || 20), 1000);
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
@@ -1163,7 +1179,7 @@ export async function columnSuggestions(
   }
   assertColumn(table, column);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const params: unknown[] = [];
     const col = dialect.quoteIdent(column);
@@ -1189,6 +1205,7 @@ export async function columnSuggestions(
     const res = await client.query(
       `SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`,
       params,
+      { signal },
     );
     return (res.rows as { value: string }[]).map((r) => r.value);
   } finally {
@@ -1197,6 +1214,38 @@ export async function columnSuggestions(
 }
 
 // ---------- writes ----------
+
+// Why no write statement below is handed `{ signal }`, unlike every read in
+// this file.
+//
+// Cancellation here is not a graceful "cancel this statement" — DbClient.query
+// implements it by destroying the connection (pg's release(true), mysql2's
+// connection.destroy()). Inside a transaction that has two consequences:
+//   - The server rolls the open transaction back when the socket dies, so a
+//     cancelled INSERT can't half-apply. That part is safe.
+//   - But the rollback path is no longer reachable from *our* side: once the
+//     socket is gone, client.rollback() can't reach the server, so we can't
+//     make the outcome deterministic ourselves. An abort landing on COMMIT is
+//     the bad case — committed and not-committed become indistinguishable to
+//     us, on a request that has no reply channel left to report either.
+// A read discarded mid-flight costs nothing; a write does, and an aborted
+// fetch means "the browser tore the request down" (navigation, unmount,
+// double-submit guard), not "the user retracted the write". Both writes are
+// also already bounded — one row, or IMPORT_ROW_LIMIT rows in a single
+// transaction — so an abandoned one is a finite cost that finishes, not the
+// unbounded scan this cancellation work exists to stop.
+//
+// So the signal is honoured once, *before* BEGIN: a request already abandoned
+// by then never opens a transaction at all. After that the write runs to
+// completion.
+function assertNotAborted(signal: AbortSignal): void {
+  if (signal.aborted) throw new CrudError("Request cancelled before the write started", 499);
+}
+
+// The post-commit read-back below (MySQL, which has no RETURNING) deliberately
+// gets a signal that never fires: the row is already durable, so cancelling
+// the read would report a failure for a write that happened.
+const NEVER_ABORTED = new AbortController().signal;
 
 function friendlyDbError(e: unknown, dialect: Dialect): CrudError {
   if (e instanceof CrudError) return e;
@@ -1281,7 +1330,7 @@ export async function createRow(
   schema: string | undefined,
   tableName: string,
   data: Record<string, unknown>,
-  actor?: string,
+  { signal, actor }: QueryOptions & { actor?: string },
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
@@ -1308,6 +1357,7 @@ export async function createRow(
                VALUES (${placeholders.join(", ")})${returningClause}`;
   const client = await getClient(conn, "write", await requestTimezone());
   try {
+    assertNotAborted(signal);
     await client.beginTransaction();
     const res = await client.query(sql, values);
     await client.commit();
@@ -1340,7 +1390,7 @@ export async function createRow(
           pkObj[col] = data[col];
         }
       }
-      const { row } = await getRow(connection, schema, tableName, pkObj);
+      const { row } = await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED });
       return row;
     }
   } catch (e) {
@@ -1361,7 +1411,7 @@ export async function bulkInsertRows(
   schema: string | undefined,
   tableName: string,
   rows: Record<string, unknown>[],
-  actor?: string,
+  { signal, actor }: QueryOptions & { actor?: string },
 ): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) {
@@ -1387,6 +1437,7 @@ export async function bulkInsertRows(
   let inserted = 0;
   const errors: { row: number; message: string }[] = [];
   try {
+    assertNotAborted(signal);
     await client.beginTransaction();
     for (let i = 0; i < rows.length; i++) {
       const cols = writableColumns(table, rows[i]);
@@ -1495,7 +1546,7 @@ export async function updateRow(
     if (dialect.supportsReturning) {
       return res.rows[0];
     } else {
-      const { row } = await getRow(connection, schema, tableName, pk);
+      const { row } = await getRow(connection, schema, tableName, pk, { signal: NEVER_ABORTED });
       return row;
     }
   } catch (e) {

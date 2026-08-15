@@ -20,15 +20,11 @@ export async function GET(req: Request, { params }: Params) {
     if (!column) return fail(new Error("column query param is required"));
     const mode = url.searchParams.get("mode") === "prefix" ? "prefix" : "contains";
     const limitParam = url.searchParams.get("limit");
-    const options = await columnSuggestions(
-      connection,
-      schema,
-      table,
-      column,
-      url.searchParams.get("q") ?? "",
+    const options = await columnSuggestions(connection, schema, table, column, url.searchParams.get("q") ?? "", {
       mode,
-      limitParam ? Number(limitParam) : undefined,
-    );
+      limit: limitParam ? Number(limitParam) : undefined,
+      signal: req.signal,
+    });
     return ok(options);
   } catch (e) {
     return fail(e);

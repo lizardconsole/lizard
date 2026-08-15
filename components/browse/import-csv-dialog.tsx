@@ -5,7 +5,7 @@
 // expected and reported — one bad row shouldn't block the rest.
 import { useState } from "react";
 import Papa from "papaparse";
-import type { TableMeta } from "./useTableMeta";
+import type { TableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/ui/dialog";

@@ -30,7 +30,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, Loader2, Table2, Database, LayoutDashboard, Settings as SettingsIcon, Compass } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useCatalog } from "@/components/browse/use-catalog";
+import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { tableHref } from "@/components/browse/use-schema-param";
 import type { TableSearchResult } from "@/lib/data/table-search";
@@ -112,12 +112,9 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const debounced = useDebounced(raw, 250);
   const parsed = useMemo(() => parseQuery(debounced), [debounced]);
 
-  const { data: catalog } = useCatalog();
+  const { data: connectionList = [] } = useConnections();
   const { data: dashboards } = useDashboards({ enabled: open });
-  const connections = useMemo(
-    () => (catalog?.connections ?? []).filter((c) => !(c as { error?: string }).error),
-    [catalog],
-  );
+  const connections = connectionList;
 
   // Fresh input every time the palette opens, so a previous query doesn't linger.
   useEffect(() => {
@@ -172,12 +169,12 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
   const connectionItems = (match: (name: string) => boolean, cap = MAX_PER_SECTION): Item[] =>
     connections
-      .filter((c) => match(c.connectionName))
+      .filter((c) => match(c.name))
       .slice(0, cap)
       .map((c) => ({
-        key: `c-${c.connectionId}`,
-        href: `/browse/${c.connectionName}`,
-        label: c.connectionName,
+        key: `c-${c.id}`,
+        href: `/browse/${c.name}`,
+        label: c.name,
         sub: c.engine,
         icon: <Database className="size-3.5" />,
       }));

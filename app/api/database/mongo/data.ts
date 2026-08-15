@@ -1,13 +1,3 @@
-// MongoDB data/CRUD service — the document-store counterpart to the relational
-// SQL path in app/api/data/crud.ts. It is a *separate* implementation (Phase 9
-// decision 2: Mongo is not an extension of the relational base): the shared
-// crud.ts dispatches here by engine, and these functions return the exact same
-// shapes its route handlers already consume, so browse/CRUD stay uniform.
-//
-// Safety model: reads use only find/aggregate (never a write op) through the
-// read client and carry a maxTimeMS budget; writes go through the write client,
-// which requires write credentials. Field names are validated against the
-// sampled catalog before use; values are coerced to their BSON type.
 import type { Document } from "mongodb";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
 import type { ListParams, GroupedListParams, ExportSpec } from "@/app/api/data/crud";
@@ -165,7 +155,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   // A document store has no declared relationships of its own, but a virtual
   // FK can still point from a Mongo column to any other table/connection
   // (relational or Mongo) — resolve those the same way the relational path does.
-  const fkLabels = await fetchFkLabels(conn, table, rows);
+  const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
   return { rows, hasMore, total, fkLabels };
 }
 
@@ -269,7 +259,7 @@ export async function mongoListGroupedRows(
 
   // Kanban cards resolve FK labels (day grouping returned above), matching
   // listGroupedRows's relational counterpart.
-  const fkLabels = await fetchFkLabels(conn, table, outRows);
+  const fkLabels = await fetchFkLabels(conn, table, outRows, { signal });
   return { rows: outRows, groupCounts, fkLabels };
 }
 
@@ -331,7 +321,7 @@ export async function runMongoExport(
 
     let outputRows = pageRows;
     if (spec.labelColumns.length > 0) {
-      const fkLabels = await fetchFkLabels(conn, table, pageRows);
+      const fkLabels = await fetchFkLabels(conn, table, pageRows, { signal });
       outputRows = pageRows.map((row) => {
         const withLabels: Record<string, unknown> = { ...row };
         for (const col of spec.labelColumns) {
@@ -373,14 +363,19 @@ function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<strin
   return filter;
 }
 
-export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key: Record<string, unknown>) {
+export async function mongoGetRow(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  key: Record<string, unknown>,
+  signal: AbortSignal,
+) {
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
-  const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS });
+  const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS, signal });
   if (!doc) throw new CrudError("Row not found", 404);
   flattenPromotedColumns(doc, getColumnOverrides(conn.id, table.schema, table.name));
   const row = serializeDoc(doc, await requestTimezone());
-  const fkLabels = await fetchFkLabels(conn, table, [row]);
+  const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
   return { row, fkLabels };
 }
 

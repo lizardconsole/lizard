@@ -7,15 +7,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   ChevronRight,
+  CircleUser,
   Compass,
   Copy,
   Download,
   LayoutDashboard,
+  LogOut,
   MoreHorizontal,
-  Pencil,
+  Moon,
   Plus,
   Search,
   Settings as SettingsIcon,
+  Sun,
+  SunMoon,
   X,
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -25,6 +29,7 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -53,16 +58,17 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSchemaMeta } from "@/components/browse/useTableMeta";
+import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import {
-  ConnectionsCombobox,
+  ConnectionPicker,
   useConnectionSearch,
   type ConnectionOption,
-} from "@/components/connections/connections-combobox";
+} from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
+import { MAX_PINNED_DASHBOARDS } from "@/config";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
@@ -71,27 +77,44 @@ const NAV = [
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
-// Pinned dashboards/saved-queries shown under their nav item — capped so
-// pins can't crowd out the schema/table browser below.
-const MAX_PINNED = 5;
 
 function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
 }
 
+const THEME_CYCLE = ["light", "dark", "system"] as const;
+const THEME_ICON = { light: Sun, dark: Moon, system: SunMoon };
+
 function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const theme = resolvedTheme === "light" ? "light" : "dark";
+  const { theme, setTheme } = useTheme();
+  // next-themes reads the stored theme from localStorage, which the server
+  // cannot see — so it renders `undefined` there and the real value on the
+  // client's very first pass. Rendering that difference is a hydration
+  // mismatch (server "system" vs client "light"), and React recovers from it
+  // by regenerating the tree — which re-creates next-themes' own <script> and
+  // produces the second error alongside it. Holding the server's answer for
+  // one paint costs an icon swap and removes both.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const stored = mounted ? theme : undefined;
+  const current = THEME_CYCLE.includes(stored as (typeof THEME_CYCLE)[number])
+    ? (stored as (typeof THEME_CYCLE)[number])
+    : "system";
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(current) + 1) % THEME_CYCLE.length];
+  const Icon = THEME_ICON[current];
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      style={{ padding: "2px 8px" }}
-      title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-    >
-      {theme === "light" ? "🌙" : "☀️"}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button variant="ghost" size="sm" aria-label={`Theme: ${current}`} onClick={() => setTheme(next)}>
+            <Icon className="size-3.5" />
+          </Button>
+        }
+      />
+      <TooltipContent>
+        Theme: {current} (click for {next})
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -324,7 +347,7 @@ export function Sidebar() {
   // downloaded on every navigation to show at most five links.
   // Shares the ["dashboards"] cache with the list page, so renames/deletes/pin
   // toggles there invalidate this too.
-  const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED + 1 });
+  const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
   const pinnedDashboards = pinnedDashboardsData ?? [];
   // In-memory is enough: the sidebar never unmounts across navigation.
   const [pinsOpen, setPinsOpen] = useState(true);
@@ -417,9 +440,8 @@ export function Sidebar() {
     <SidebarShell collapsible="icon" className="border-r">
       <SidebarHeader className="border-b">
         <div className="flex items-center gap-2 px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          {/* The only thing left once collapsed — home is always reachable,
-              even with nothing else in the header (toggling back open is the
-              SidebarRail's job, on the sidebar's edge, or ⌘B). */}
+          {/* Home is always reachable, even collapsed. Expanding back out
+              collapsed uses the toggle in the footer, or ⌘B. */}
           <Link href="/" className="flex items-center gap-2 min-w-0" title="Home" aria-label="Home">
             {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
             <img src="/icon-64.png" alt="" width={20} height={20} className="shrink-0" />
@@ -429,7 +451,6 @@ export function Sidebar() {
           <div className="group-data-[collapsible=icon]:hidden">
             <ThemeToggle />
           </div>
-          <SidebarTrigger className="group-data-[collapsible=icon]:hidden" />
         </div>
       </SidebarHeader>
 
@@ -487,7 +508,7 @@ export function Sidebar() {
                   )}
                   {item.href === "/dashboards" && pinsOpen && pinnedDashboards.length > 0 && (
                     <SidebarMenuSub>
-                      {pinnedDashboards.slice(0, MAX_PINNED).map((d) => (
+                      {pinnedDashboards.slice(0, MAX_PINNED_DASHBOARDS).map((d) => (
                         <SidebarMenuSubItem key={d.id}>
                           <SidebarMenuSubButton
                             size="sm"
@@ -498,11 +519,11 @@ export function Sidebar() {
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
                       ))}
-                      {pinnedDashboards.length > MAX_PINNED && (
+                      {pinnedDashboards.length > MAX_PINNED_DASHBOARDS && (
                         <SidebarMenuSubItem>
                           <SidebarMenuSubButton size="sm" render={<Link href="/dashboards" />}>
                             <span style={{ color: "var(--muted-foreground-faint)" }}>
-                              +{pinnedDashboards.length - MAX_PINNED} more
+                              +{pinnedDashboards.length - MAX_PINNED_DASHBOARDS} more
                             </span>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
@@ -521,7 +542,7 @@ export function Sidebar() {
             a combobox/chip-list UI has no sensible icon-only rendering. */}
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Database</SidebarGroupLabel>
-          <ConnectionsCombobox
+          <ConnectionPicker
             value={conn}
             onChange={(c) => {
               if (!c) return;
@@ -742,7 +763,7 @@ export function Sidebar() {
 
       {/* user footer */}
       <SidebarFooter className="border-t">
-        <div className="flex items-center gap-2 px-1 py-1">
+        <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-stretch">
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
             <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
               {user?.name || user?.email}
@@ -751,34 +772,48 @@ export function Sidebar() {
               {user?.role}
             </p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0 group-data-[collapsible=icon]:hidden"
-            title="Profile"
-            nativeButton={false}
-            render={<Link href="/profile" />}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0"
-            title="Sign out"
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" });
-              qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
-              qc.setQueryData(["me"], { user: null });
-              router.replace("/login");
-            }}
-          >
-            ⏻
-          </Button>
+          <Tooltip>
+            <TooltipTrigger render={<SidebarTrigger variant="secondary" size="sm" className="shrink-0" />} />
+            <TooltipContent>Toggle sidebar (⌘B / Ctrl+B)</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  nativeButton={false}
+                  render={<Link href="/profile" />}
+                >
+                  <CircleUser className="size-3.5" />
+                </Button>
+              }
+            />
+            <TooltipContent>Profile</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={async () => {
+                    await fetch("/api/auth/logout", { method: "POST" });
+                    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+                    qc.setQueryData(["me"], { user: null });
+                    router.replace("/login");
+                  }}
+                >
+                  <LogOut className="size-3.5" />
+                </Button>
+              }
+            />
+            <TooltipContent>Sign out</TooltipContent>
+          </Tooltip>
         </div>
       </SidebarFooter>
-      {/* Collapsed mode drops the header's toggle button (see above) — this
-          is how you get back to expanded: click or drag the sidebar's edge. */}
       <SidebarRail />
     </SidebarShell>
   );

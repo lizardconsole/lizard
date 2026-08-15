@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   try {
     const body = querySchema.parse(await req.json());
     const user = await requireAllReadable(body.connections);
-    const result = await runGuardedQuery(body, user.id, req.signal);
+    const result = await runGuardedQuery(body, { actor: user.id, signal: req.signal });
     return ok(result);
   } catch (e) {
     if (e instanceof z.ZodError) {

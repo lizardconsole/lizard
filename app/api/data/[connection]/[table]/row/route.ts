@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: Params) {
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const pk = JSON.parse(url.searchParams.get("pk") ?? "{}");
-    const result = await getRow(connection, schema, table, pk);
+    const result = await getRow(connection, schema, table, pk, { signal: req.signal });
     return ok(result);
   } catch (e) {
     return fail(e);

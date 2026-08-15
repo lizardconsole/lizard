@@ -21,10 +21,19 @@ export async function GET(req: Request) {
   try {
     const mine = new URL(req.url).searchParams.get("mine");
     if (mine) {
-      // A non-admin only needs their own teams (dashboard-save team picker) —
-      // not the enriched registry below, which is scoped to what they can act on.
       const user = await requireUser();
-      return ok(listTeamsForUser(user.id));
+      const teams = listTeamsForUser(user.id);
+      const membersByTeam = listTeamMembersFor(teams.map((t) => t.id));
+      return ok(
+        teams.map((t) => {
+          const members = membersByTeam.get(t.id) ?? [];
+          return {
+            ...t,
+            managers: members.filter((m) => m.teamRole === "manager"),
+            myRole: members.find((m) => m.id === user.id)?.teamRole ?? "member",
+          };
+        }),
+      );
     }
     // Enriched (members+grants) listing: an admin sees every team; anyone
     // else sees only the team(s) they manage — a plain member has nothing

@@ -6,6 +6,8 @@
 // DbClient of this shape (see mongo/client.ts's getMongoDb), so it isn't part
 // of this contract.
 import { logQuery, type QueryLogContext } from "@/lib/logger";
+import { withTimeout } from "@/lib/timeout";
+import type { ConnectionConfig } from "@/lib/types";
 
 // Each connection row is a single physical database, so its id plus role is
 // a stable, sufficient identity for a pool — no need to fingerprint
@@ -20,12 +22,86 @@ export function poolKey(connectionId: string, role: Role): string {
   return `${connectionId}:${role}`;
 }
 
+// The write role falls back to the read credentials when a connection defines
+// only one account — kept here because the pools, and now the cancel path, all
+// need the identical resolution and a divergence would mean cancelling as the
+// wrong user (which Postgres rejects outright).
+export function roleCredentials(
+  conn: Pick<ConnectionConfig, "readUser" | "readPassword" | "writeUser" | "writePassword">,
+  role: Role,
+): { user: string; password: string } {
+  if (role === "read") return { user: conn.readUser, password: conn.readPassword };
+  return {
+    user: conn.writeUser || conn.readUser,
+    password: conn.writePassword ?? conn.readPassword,
+  };
+}
+
 // The uniform shape getPostgresClient/getMysqlClient hand back, so every
 // caller (crud.ts, execute.ts, global-search.ts, …) can stay engine-agnostic.
+// Registers `onAbort` for the life of one query. Returns the detach function
+// so a completed query doesn't leave a listener on a long-lived request signal.
+export function bindAbort(signal: AbortSignal | undefined, onAbort: () => void): () => void {
+  if (!signal) return () => {};
+  // Throws rather than firing onAbort: there is no in-flight query to cancel
+  // yet, and the previous version fell through to issue the statement anyway —
+  // on a connection onAbort had just torn down, leaving the caller's
+  // `finally { release() }` a silent no-op.
+  if (signal.aborted) throw new QueryCancelledError();
+  signal.addEventListener("abort", onAbort);
+  return () => signal.removeEventListener("abort", onAbort);
+}
+
+// Distinguishable from a driver error so callers can tell "the client left"
+// apart from "the database rejected this".
+export class QueryCancelledError extends Error {
+  constructor(message = "Query cancelled") {
+    super(message);
+    this.name = "QueryCancelledError";
+  }
+}
+
+// release() and cancel()'s fallback both dispose the connection, and whichever
+// gets there first has to win — that's what lets every call site keep a plain
+// `finally { client.release() }`. Double-disposal does not throw: it silently
+// corrupts pool accounting and resurfaces much later as acquire timeouts on the
+// 5-connection MySQL pool.
+export function once(): (fn: () => void) => void {
+  let done = false;
+  return (fn) => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+}
+
+// The one shape a signal travels in across this layer, so acquiring a client
+// and running a statement read the same at the call site. Optional here, unlike
+// crud.ts's QueryOptions, because several callers (the AI tools, lib/execute)
+// have no request to hang one off.
+export interface AbortOptions {
+  signal?: AbortSignal;
+}
+
 export interface DbClient {
+  /**
+   * `signal` cancels *this* statement through cancel() below — the only thing
+   * that actually stops an unindexed scan once nobody is waiting on it. Bound
+   * here rather than by callers registering their own abort listener: cancel()
+   * is our abstraction over two different driver mechanisms, and it shouldn't
+   * leak to every call site that could forget it.
+   *
+   * Pass it per statement, not once per client. cancel() acts only on a query
+   * that is in flight, so a caller holding one listener across several
+   * statements silently drops an abort that lands between them.
+   *
+   * Rejects with QueryCancelledError, without issuing anything, when `signal`
+   * is already aborted.
+   */
   query(
     sql: string,
     params?: unknown[],
+    opts?: AbortOptions,
   ): Promise<{
     rows: Record<string, any>[];
     rowCount: number;
@@ -33,12 +109,19 @@ export interface DbClient {
     insertId?: number;
   }>;
   release(): void;
-  // Abandons whatever query is currently in flight on this connection by
-  // destroying the underlying socket rather than gracefully finishing it —
-  // for a manual Stop button. The driver's pending query promise rejects as
-  // a result; callers should expect that instead of a normal result/error.
-  // Mutually exclusive with release(): whichever fires first wins, so a
-  // caller can always call release() in a `finally` without double-releasing.
+  /**
+   * Asks the server to abort whatever query is in flight on this connection,
+   * out of band — `pg_cancel_backend` / `KILL QUERY` issued on a *different*
+   * connection. The pending query promise rejects as a result; callers should
+   * expect that instead of a normal result/error.
+   *
+   * Fire-and-forget, and deliberately NOT a release: the connection stays the
+   * caller's, and their existing `finally { release() }` returns it to the pool
+   * once the cancelled query rejects. Releasing here as well would double-
+   * release. Only the fallback path (no backend id, or the cancel request
+   * itself failed) disposes the connection, and it shares release()'s one-shot
+   * latch so the two can never both fire.
+   */
   cancel(): void;
   beginTransaction(): Promise<void>;
   commit(): Promise<void>;
@@ -51,10 +134,15 @@ export interface DbClient {
 export function instrument(client: DbClient, ctx: QueryLogContext): DbClient {
   return {
     ...client,
-    async query(sql, params) {
+    // Rest-and-spread, not named parameters. Naming them is how this wrapper
+    // came to drop `opts` — and with it every `{ signal }` in the app — with no
+    // type error, since a 2-parameter function is assignable to the 3-parameter
+    // signature. Forwarding what it was given makes that unrepeatable.
+    async query(...args: Parameters<DbClient["query"]>) {
+      const [sql, params] = args;
       const startedAt = performance.now();
       try {
-        const res = await client.query(sql, params);
+        const res = await client.query(...args);
         logQuery(ctx, sql, params, performance.now() - startedAt, { rowCount: res.rowCount });
         return res;
       } catch (e) {
@@ -65,38 +153,37 @@ export function instrument(client: DbClient, ctx: QueryLogContext): DbClient {
   };
 }
 
-// pool.connect()/pool.getConnection() had no bound at all: a connection that
-// looks idle to the pool but is actually dead on the wire (dropped by a
-// firewall/LB, killed server-side) would hang here forever with nothing
-// logged, since instrument() only starts timing once a connection is already
-// in hand. If the acquire eventually does resolve after we've timed out,
-// release it immediately instead of leaking it out of the pool's limited
-// connection count.
+// Why this exists differs by engine, and the timeout is the lesser half of it.
+//
+// mysql2 does not bound waiting *in* the acquire queue at all: connectTimeout
+// covers establishing a new connection and queueLimit only rejects once the
+// queue is full, so a caller queued behind `connectionLimit` busy connections
+// waits indefinitely for one to be released. pg does bound it itself, via
+// connectionTimeoutMillis (pg-pool's own pending-queue timer), which the pool
+// already sets — so on Postgres `ms` mostly races a deadline pg would hit
+// anyway, and only the clearer message differs.
+//
+// `signal` is the part neither driver can do: pool.connect()/getConnection()
+// take a callback and nothing else, so a request that has already been
+// abandoned cannot stop waiting for a connection without this wrapper.
+//
+// Whatever the reason for giving up, the acquire is still in flight and will
+// still land — releasing it on arrival is what keeps it from leaking out of the
+// pool's limited connection count.
 export function acquireWithTimeout<T extends { release: () => void }>(
   acquire: Promise<T>,
   ms: number,
   message: string,
+  signal?: AbortSignal,
 ): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      reject(new Error(message));
-    }, ms);
-    acquire.then(
-      (conn) => {
-        clearTimeout(timer);
-        if (timedOut) {
-          conn.release();
-        } else {
-          resolve(conn);
-        }
-      },
-      (err) => {
-        clearTimeout(timer);
-        if (!timedOut) reject(err);
-      },
-    );
+  let abandoned = false;
+  const tracked = acquire.then((conn) => {
+    if (abandoned) conn.release();
+    return conn;
+  });
+  return withTimeout(tracked, ms, message, signal).catch((e) => {
+    abandoned = true;
+    throw e;
   });
 }
 

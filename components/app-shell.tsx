@@ -1,42 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
+// The authenticated chrome: sidebar, command palette, export progress.
+//
+// It used to also be the auth gate — rendering a full-screen "Loading…" until
+// a client-side /api/auth/me resolved, then redirecting in an effect if the
+// answer was "nobody", and special-casing /login and /~offline to render bare
+// because both sit under the same root layout. None of that is here anymore:
+// app/(app)/layout.tsx resolves the user server-side and redirects before
+// this renders, and the two bare pages live outside its route group. This
+// component is now only chrome, and it only ever renders for a signed-in user.
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "@/components/sidebar";
-import { useAuth } from "@/components/auth-context";
 import { CommandPaletteProvider, CommandPaletteTrigger } from "@/components/command-palette";
 import { AlertProvider } from "@/hooks/alert";
 import { ExportProgress } from "@/components/export-progress";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const { user, loading } = useAuth();
-  const isAuthPage = pathname === "/login";
-  // The service worker's offline fallback (see app/sw.ts) — it has to
-  // render with zero network, so it can't wait on (or redirect from) an
-  // auth check that itself needs a round trip.
-  const isOfflinePage = pathname === "/~offline";
-
-  useEffect(() => {
-    if (!loading && !user && !isAuthPage && !isOfflinePage) router.replace("/login");
-  }, [loading, user, isAuthPage, isOfflinePage, router]);
-
-  // login and offline pages render standalone (no chrome, no auth gate)
-  if (isAuthPage || isOfflinePage) return <>{children}</>;
-
-  if (loading || !user) {
-    return (
-      <div
-        className="h-screen flex items-center justify-center text-[13px]"
-        style={{ color: "var(--muted-foreground)" }}
-      >
-        {loading ? "Loading…" : "Redirecting to sign in…"}
-      </div>
-    );
-  }
-
   return (
     <AlertProvider>
       <ExportProgress />

@@ -6,7 +6,7 @@
 // endpoints — no new write path needed.
 import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTableMeta } from "./useTableMeta";
+import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import { Button } from "@/components/ui/button";

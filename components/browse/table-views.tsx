@@ -7,8 +7,8 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import type { TableMeta } from "./useTableMeta";
-import { formatCell } from "./useTableMeta";
+import type { TableMeta } from "./use-table-meta";
+import { formatCell } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { kanbanGroupColumns } from "./view-types";
 import { Card } from "@/components/ui/card";

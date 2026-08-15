@@ -13,9 +13,9 @@ const { getCatalog } = await import("@/lib/introspect/catalog");
 const { listRows, createRow, updateRow, deleteRow, getRow } = await import("@/app/api/data/crud");
 const { runGuardedQuery } = await import("@/lib/execute");
 
-// listRows now requires a real cancellation signal (see crud.ts) — tests
-// have no request to hang one off of, so a never-aborted one stands in.
-const noAbort = new AbortController().signal;
+// These take a required cancellation signal (see QueryOptions in crud.ts) —
+// tests have no request to hang one off of, so a never-aborted one stands in.
+const noAbort = { signal: new AbortController().signal };
 
 beforeAll(() => {
   initMetadataDb();
@@ -157,14 +157,20 @@ describe("CRUD", () => {
   });
 
   it("create → read → update → delete round-trip with validation", async () => {
-    const created = await createRow("users_service", "public", "customers", {
-      name: "Test Person",
-      email: `lizard-test-${Date.now()}@example.com`,
-      country: "NZ",
-    });
+    const created = await createRow(
+      "users_service",
+      "public",
+      "customers",
+      {
+        name: "Test Person",
+        email: `lizard-test-${Date.now()}@example.com`,
+        country: "NZ",
+      },
+      noAbort,
+    );
     expect(created.id).toBeDefined();
 
-    const { row } = await getRow("users_service", "public", "customers", { id: created.id });
+    const { row } = await getRow("users_service", "public", "customers", { id: created.id }, noAbort);
     expect(row.name).toBe("Test Person");
 
     const updated = await updateRow("users_service", "public", "customers", { id: created.id }, { country: "AU" });
@@ -175,8 +181,10 @@ describe("CRUD", () => {
   });
 
   it("surfaces constraint violations as friendly errors", async () => {
-    await expect(createRow("users_service", "public", "customers", { name: "No Email" })).rejects.toThrow(/required/i);
-    await expect(createRow("users_service", "crm", "leads", { status: "bogus" })).rejects.toThrow(
+    await expect(createRow("users_service", "public", "customers", { name: "No Email" }, noAbort)).rejects.toThrow(
+      /required/i,
+    );
+    await expect(createRow("users_service", "crm", "leads", { status: "bogus" }, noAbort)).rejects.toThrow(
       /check constraint|invalid/i,
     );
   });

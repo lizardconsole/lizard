@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ColumnMeta } from "./useTableMeta";
+import type { ColumnMeta } from "./use-table-meta";
 import type { FilterCondition, FilterOp, FilterSet, Combinator } from "@/lib/data/filters";
 import { isComplete, NO_VALUE_OPS } from "@/lib/data/filters";
 import { ReferencePickerModal } from "./reference-picker-modal";

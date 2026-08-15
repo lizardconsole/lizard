@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api-client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -46,11 +47,10 @@ export function TagInput({
   const [open, setOpen] = useState(false);
   const { data: suggestions } = useQuery<string[]>({
     queryKey: [path, connection, schema, table, column, search],
-    queryFn: async () => {
-      const res = await fetch(dataApiUrl({ connection, table, path, schema, params: { column, q: search } }));
-      if (!res.ok) throw new Error(`${path} failed`);
-      return res.json();
-    },
+    // Fires per keystroke — see the note in autocomplete-input on why an
+    // uncancelled response can repopulate the list with stale suggestions.
+    queryFn: ({ signal }) =>
+      request<string[]>(dataApiUrl({ connection, table, path, schema, params: { column, q: search } }), { signal }),
     enabled: open,
   });
   const suggestionItems = (suggestions ?? []).filter((s) => !items.includes(s));

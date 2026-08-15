@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import type { ColumnMeta } from "./useTableMeta";
+import type { ColumnMeta } from "./use-table-meta";
 
 // Filters the "Columns ▾" toggle list against a search term. Split out of
 // DataGrid (and memoized) so the label lookup — otherwise a `.find()` over

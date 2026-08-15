@@ -1,5 +1,5 @@
 import type { ConnectionConfig } from "@/lib/types";
-import type { Role, DbClient } from "./pools-helper";
+import type { Role, DbClient, AbortOptions } from "./pools-helper";
 import { getPostgresClient } from "./postgres/pool";
 import { getMysqlClient } from "@/app/api/database/mysql/pool";
 
@@ -12,10 +12,19 @@ import { getMysqlClient } from "@/app/api/database/mysql/pool";
 // that's exactly the bug (browse/CRUD queries rendering the wrong zone) an
 // omitted-timezone default here previously let happen unnoticed.
 
-export async function getClient(conn: ConnectionConfig, role: Role, timezone: string): Promise<DbClient> {
-  if (conn.engine === "postgres") return getPostgresClient(conn, role, timezone);
+// `opts.signal` aborts the *acquire* — the wait for a pool connection, which
+// under contention runs to DB_ACQUIRE_TIMEOUT_MS for a request that may already
+// be gone. Distinct from DbClient.query's signal, which cancels a statement
+// once a connection is in hand; both take the same shape deliberately.
+export async function getClient(
+  conn: ConnectionConfig,
+  role: Role,
+  timezone: string,
+  opts?: AbortOptions,
+): Promise<DbClient> {
+  if (conn.engine === "postgres") return getPostgresClient(conn, role, timezone, opts);
   if (conn.engine === "mysql") {
-    return getMysqlClient(conn, role, timezone);
+    return getMysqlClient(conn, role, timezone, opts);
   }
   throw new Error(`Engine "${conn.engine}" is not supported yet`);
 }

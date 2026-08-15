@@ -102,41 +102,25 @@ export interface LightSchemaCatalog {
   name: string;
 }
 
-export interface LightConnectionCatalog {
-  connectionId: string;
-  connectionName: string;
-  database: string;
-  engine: DbEngine;
-  // Freeform grouping labels (ConnectionConfig.tags), carried here so the home
-  // page can show and filter by them without a second fetch — the catalog is
-  // already the one query every page shares.
-  tags: string[];
-  // ConnectionConfig.readOnly. The server already refuses writes on such a
-  // connection (see the pools' role === "write" guards); this carries the same
-  // fact to the client so the UI never offers an edit/new affordance that is
-  // guaranteed to fail.
-  readOnly: boolean;
-  // This user's own effective write permission for this connection — already
-  // folds in `readOnly` (see lib/auth/store.ts's canWrite: admin bypasses team
-  // grants, viewer never writes, everyone else gets the union of every team
-  // they're in). useTableMeta's `writable` derives from this, not `readOnly`
-  // alone — a read-only team member (or a viewer) must never see write
-  // affordances for a connection that itself supports writes.
-  canWrite: boolean;
-  error?: string;
-  schemas: LightSchemaCatalog[];
-}
 
-export interface CatalogResponse {
-  connections: LightConnectionCatalog[];
-}
 
 // Response for `/api/catalog/[connection]?schema=…` — one schema's tables
 // plus the overrides/virtual-FKs for that connection (virtual FKs may point
 // at or come from other connections, but are still scoped to ones touching
 // this connection).
+// toConnection is a connection id, and its target may be any connection in
+// the fleet. Resolved server-side (an O(1) registry hit there) so the client
+// never has to search a connection list to render a reference — that search
+// only worked while the client held every connection.
+export interface ResolvedVirtualFk extends VirtualFk {
+  fromConnectionName: string;
+  fromConnectionEngine: DbEngine;
+  toConnectionName: string;
+  toConnectionEngine: DbEngine;
+}
+
 export interface SchemaDetail extends SchemaCatalog {
-  virtualFks: VirtualFk[];
+  virtualFks: ResolvedVirtualFk[];
   tableOverrides: TableOverride[];
   columnOverrides: ColumnOverride[];
 }

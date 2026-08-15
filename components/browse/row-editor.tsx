@@ -3,7 +3,7 @@
 // Right-side drawer with an auto-generated form for creating/editing a row.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { TableMeta, ColumnMeta } from "./useTableMeta";
+import type { TableMeta, ColumnMeta } from "./use-table-meta";
 import { effectiveKey, NUMERIC_UDTS } from "@/lib/introspect/heuristics";
 import { toBoolean, getLocalCurrency, getCurrencySymbol, type Widget } from "@/lib/data/widgets";
 import { dataApiUrl } from "./data-api";
