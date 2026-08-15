@@ -17,7 +17,7 @@ import {
   PreviewCardPopup,
 } from "@/components/ui/preview-card";
 import { Button } from "@/components/ui/button";
-import { useTableMeta, formatCell } from "./useTableMeta";
+import { useTableMeta, formatCell } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { recordHref } from "./use-schema-param";
 import { effectiveKey } from "@/lib/introspect/heuristics";

@@ -1,32 +1,24 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { request } from "@/lib/api-client";
+import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { DataSelect } from "@/components/ui/data-select";
-import { CONNECTION_PICKER_SELECT_THRESHOLD } from "@/config";
-import { DbEngine } from "@/lib/types";
+import { CONNECTION_PICKER_SELECT_THRESHOLD, DEFAULT_CONNECTION_PAGE } from "@/config";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useDebounceFn } from "@/hooks/use-debounce-fn";
 import { useEffect, useMemo, useState } from "react";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "../ui/combobox";
 import { Loader2 } from "lucide-react";
 
-export interface ConnectionOption {
-  id: string;
-  name: string;
-  engine: DbEngine;
-  database: string;
-}
+// The local copy predated tags/canWrite and would silently drop them.
+export type { ConnectionOption };
 
 const SPINNER_DELAY_MS = 250;
 
-export function useConnectionSearch(term: string, enabled: boolean, limit = 20) {
-  const query = useQuery<ConnectionOption[]>({
-    queryKey: ["connections", "search", term, limit],
-    queryFn: ({ signal }) => request<ConnectionOption[]>("/api/connections", { params: { q: term, limit }, signal }),
-    enabled,
-    staleTime: 60 * 60_000,
-  });
+// Delegates to useConnections rather than keying its own query, so the empty
+// term — what the picker shows before anyone types — is the key the layout
+// already hydrated.
+export function useConnectionSearch(term: string, enabled: boolean, limit = DEFAULT_CONNECTION_PAGE) {
+  const query = useConnections({ term, limit, enabled });
   const loading = useDebounced(query.isFetching, SPINNER_DELAY_MS);
   return { ...query, loading };
 }

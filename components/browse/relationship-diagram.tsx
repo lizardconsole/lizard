@@ -6,6 +6,11 @@
 // joined column — none of which ECharts' generic `graph` series can do.
 // Layout comes from dagre (lib/relationship-layout.ts), a layered algorithm
 // that reads better for FK relationships than force-directed jitter.
+//
+// The stylesheet is imported here rather than in the root layout so it ships
+// with this route's CSS instead of on every page — including /login, which
+// has no diagram on it.
+import "@xyflow/react/dist/style.css";
 import { useCallback, useMemo, useState } from "react";
 import {
   ReactFlow,

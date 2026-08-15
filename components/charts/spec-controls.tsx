@@ -21,9 +21,10 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from "@/components/ui/combobox";
-import { useCatalog } from "@/components/browse/use-catalog";
+import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { supportsSchemas } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { useSchemaMeta, connectionSupportsSchemas } from "@/components/browse/useTableMeta";
+import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 
 // Label sits outside its own bordered box — the same outside-label pattern
@@ -118,10 +119,12 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   // the connection drops it back to null. Row clicks only wire up once
   // connection/table/keyField/keyColumn are all non-empty.
   const link = spec.linkTo;
-  const { data: catalog } = useCatalog();
-  const linkConnections = (catalog?.connections ?? []).filter((c) => !c.error);
+  const { data: linkConnections = [] } = useConnections();
   const linkConnection = link?.connection ?? "";
-  const linkHasSchema = !!linkConnection && !!catalog && connectionSupportsSchemas(catalog, linkConnection);
+  // Resolved on its own rather than searched in the page above: a saved link
+  // may point at a connection that sorts past it.
+  const { connection: linkConn } = useConnection(linkConnection || undefined);
+  const linkHasSchema = !!linkConn && supportsSchemas(linkConn.engine);
   const { schemas: linkSchemas } = useConnectionSchemas(linkHasSchema ? linkConnection : undefined);
   const linkSchema = link?.schema ?? "";
   const { schemaMeta: linkSchemaMeta } = useSchemaMeta(
@@ -436,10 +439,10 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <label className="label">Connection</label>
             <DataSelect
               items={linkConnections}
-              value={linkConnections.find((c) => c.connectionName === linkConnection) ?? null}
-              onChange={(c) => setLink({ connection: c?.connectionName ?? "", schema: null, table: "", keyColumn: "" })}
-              getValue={(c) => c.connectionName}
-              getLabel={(c) => c.connectionName}
+              value={linkConn}
+              onChange={(c) => setLink({ connection: c?.name ?? "", schema: null, table: "", keyColumn: "" })}
+              getValue={(c) => c.name}
+              getLabel={(c) => c.name}
               placeholder="— none —"
               clearable
               className="w-full"

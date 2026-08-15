@@ -19,7 +19,7 @@ import { Copy, ExternalLink, CheckCircle2, XCircle, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import type { QueryResult } from "@/lib/types";
 import { NullValue } from "@/components/browse/null-value";
-import { formatCell } from "@/components/browse/useTableMeta";
+import { formatCell } from "@/components/browse/use-table-meta";
 
 export interface ResultViewProps {
   result: QueryResult;

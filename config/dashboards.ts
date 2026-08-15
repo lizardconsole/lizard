@@ -11,5 +11,10 @@ export const SAVED_RESULT_PANEL_WIDTH = 12;
 export const SAVED_RESULT_PANEL_HEIGHT = 12;
 
 // Dashboard-library list size, matching the connections registry's convention.
+// Pinned dashboards shown under the sidebar's nav item — capped so pins can't
+// crowd out the schema/table browser below. In config because the
+// authenticated layout seeds this exact page during its server render.
+export const MAX_PINNED_DASHBOARDS = 5;
+
 export const DEFAULT_DASHBOARD_LIST_LIMIT = 20;
 export const MAX_DASHBOARD_LIST_LIMIT = 100;

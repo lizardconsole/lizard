@@ -53,7 +53,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
       // FK points at, and the far end's schema/table/column names ride along
       // in the relationship — so cross-connection ones are dropped unless
       // both ends are readable.
-      virtualFks: listVirtualFksForConnection(conn.connectionId).filter(bothEndsReadable(readable)),
+      virtualFks: listVirtualFksForConnection(conn.connectionId)
+        .filter(bothEndsReadable(readable))
+        .flatMap((v) => {
+          const from = getConnection(v.fromConnection);
+          const to = getConnection(v.toConnection);
+          if (!from || !to) return [];
+          return [
+            {
+              ...v,
+              fromConnectionName: from.name,
+              fromConnectionEngine: from.engine,
+              toConnectionName: to.name,
+              toConnectionEngine: to.engine,
+            },
+          ];
+        }),
       tableOverrides: listTableOverridesForConnection(conn.connectionId),
       columnOverrides: listColumnOverridesForConnection(conn.connectionId),
     };

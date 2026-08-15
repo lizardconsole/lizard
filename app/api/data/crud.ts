@@ -15,7 +15,7 @@ import {
   getConnection,
   getColumnOverrides,
   listTableOverridesForConnection,
-  listVirtualFks,
+  listVirtualFksForConnection,
   logAudit,
 } from "@/lib/metadata/store";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -764,8 +764,15 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
       constants: [],
     });
   }
-  // fromConnection/toConnection store connection ids, not names.
-  const vfks = listVirtualFks().filter((v) => vfkMatchesSource(v, conn.id, table.schema, table.name));
+  // fromConnection/toConnection store connection ids, not names. Narrowed in
+  // SQL rather than in memory: this runs on every listRows request, and
+  // vfkMatchesSource only ever keeps rows whose fromConnection is this
+  // connection — a strict subset of what the indexed query returns — so
+  // reading (and JSON-parsing) the other connections' relationships first was
+  // work whose result was always discarded.
+  const vfks = listVirtualFksForConnection(conn.id).filter((v) =>
+    vfkMatchesSource(v, conn.id, table.schema, table.name),
+  );
   for (const v of vfks) {
     if (v.pairs.length === 0) continue;
     // getConnection accepts either an id or a name, so this needs no change

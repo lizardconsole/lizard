@@ -3,7 +3,7 @@
 // Phase 8.4 — which alternate views a table can offer, derived from its schema.
 import { Table, Kanban, GalleryHorizontal, Calendar, ListTree, type LucideIcon } from "lucide-react";
 import type { SavedView } from "@/lib/types";
-import type { TableMeta, ColumnMeta } from "./useTableMeta";
+import type { TableMeta, ColumnMeta } from "./use-table-meta";
 
 export type ViewType = "table" | "kanban" | "gallery" | "calendar" | "tree";
 

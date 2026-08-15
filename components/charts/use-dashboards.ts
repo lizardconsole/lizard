@@ -7,8 +7,9 @@
 // mutation that adds/renames/deletes a dashboard, so the key only lives here.
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Dashboard } from "@/lib/types";
-
-const DASHBOARDS_QUERY_KEY = ["dashboards"] as const;
+// Shared with the server: the authenticated layout seeds the sidebar's pinned
+// page under this same key.
+import { DASHBOARDS_QUERY_KEY, dashboardListKey } from "@/lib/query-keys";
 
 export interface UseDashboardsOptions {
   enabled?: boolean;
@@ -24,7 +25,7 @@ export interface UseDashboardsOptions {
 export function useDashboards(options?: UseDashboardsOptions) {
   const { enabled, q = "", limit, pinnedOnly = false } = options ?? {};
   return useQuery<Dashboard[]>({
-    queryKey: [...DASHBOARDS_QUERY_KEY, q, limit ?? null, pinnedOnly],
+    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly),
     queryFn: async () => {
       const params = new URLSearchParams();
       if (q) params.set("q", q);

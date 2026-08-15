@@ -5,7 +5,7 @@
 // and `filterSet`; this component owns the draft `searchInput` state.
 import { useState } from "react";
 import { Search, X, Loader2, Filter } from "lucide-react";
-import type { ColumnMeta } from "./useTableMeta";
+import type { ColumnMeta } from "./use-table-meta";
 import type { FilterSet } from "@/lib/data/filters";
 import { isComplete } from "@/lib/data/filters";
 import { FilterPanel, type FilterTarget } from "./filter-builder";

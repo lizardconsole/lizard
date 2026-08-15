@@ -5,7 +5,10 @@
 // "undefined" (the shape an optional filter like `q`/`schema` naturally
 // takes), so callers stop hand-building `?a=${encodeURIComponent(a)}&b=...`
 // strings themselves.
-export type RequestParams = Record<string, string | number | boolean | undefined | null>;
+// An array becomes one repeated key (?tags=a&tags=b), which is what
+// searchParams.getAll() reads on the server.
+export type RequestParamValue = string | number | boolean | undefined | null;
+export type RequestParams = Record<string, RequestParamValue | RequestParamValue[]>;
 
 export interface RequestOptions extends RequestInit {
   params?: RequestParams;
@@ -19,7 +22,10 @@ export function withParams(url: string, params: RequestParams | undefined): stri
   const qs = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null) continue;
-    qs.set(key, String(value));
+    for (const v of Array.isArray(value) ? value : [value]) {
+      if (v === undefined || v === null) continue;
+      qs.append(key, String(v));
+    }
   }
   const query = qs.toString();
   if (!query) return url;

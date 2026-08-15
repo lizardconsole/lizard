@@ -7,31 +7,19 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import type { LanguageModel } from "ai";
+// The env-only half lives in lib/ai/config so callers that just need "is AI
+// on?" — the authenticated layout, on every render — don't load the four
+// SDKs imported above. Re-exported here so existing importers of this module
+// are unaffected.
+import {
+  AI_API_KEY_ENV as API_KEY_ENV,
+  AI_DEFAULT_MODEL as DEFAULT_MODEL,
+  AiConfigError,
+  resolveProvider,
+  type AiProvider,
+} from "@/lib/ai/config";
 
-export type AiProvider = "anthropic" | "openai" | "google" | "deepseek";
-
-const PROVIDERS: AiProvider[] = ["anthropic", "openai", "google", "deepseek"];
-
-const DEFAULT_MODEL: Record<AiProvider, string> = {
-  anthropic: "claude-sonnet-5",
-  openai: "gpt-5",
-  google: "gemini-2.5-flash",
-  deepseek: "deepseek-chat",
-};
-
-const API_KEY_ENV: Record<AiProvider, string> = {
-  anthropic: "ANTHROPIC_API_KEY",
-  openai: "OPENAI_API_KEY",
-  google: "GOOGLE_GENERATIVE_AI_API_KEY",
-  deepseek: "DEEPSEEK_API_KEY",
-};
-
-export class AiConfigError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "AiConfigError";
-  }
-}
+export { AiConfigError, isAiConfigured, type AiProvider } from "@/lib/ai/config";
 
 type OpenAiApi = "responses" | "chat";
 const OPENAI_APIS: OpenAiApi[] = ["responses", "chat"];
@@ -65,23 +53,6 @@ function getOpenAiProvider() {
   return openaiProvider;
 }
 
-function resolveProvider(): AiProvider {
-  const raw = (process.env.LIZARD_AI_PROVIDER || "anthropic").trim().toLowerCase();
-  if ((PROVIDERS as string[]).includes(raw)) return raw as AiProvider;
-  throw new AiConfigError(`Unknown LIZARD_AI_PROVIDER "${raw}". Use one of: ${PROVIDERS.join(", ")}.`);
-}
-
-// Cheap enough to call per-request (env var reads only) — backs the
-// /api/ai/status route the client uses to decide whether to render any AI
-// entry point at all, instead of showing one that's guaranteed to error.
-export function isAiConfigured(): boolean {
-  try {
-    const provider = resolveProvider();
-    return !!process.env[API_KEY_ENV[provider]];
-  } catch {
-    return false; // unknown LIZARD_AI_PROVIDER value
-  }
-}
 
 export function getAiModel(): LanguageModel {
   const provider = resolveProvider();

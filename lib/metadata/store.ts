@@ -151,7 +151,29 @@ export interface ConnectionPickerRow {
   name: string;
   engine: DbEngine;
   database: string;
+  // Freeform grouping labels, so the home page can show and filter by them.
+  tags: string[];
+  // The connection's own capability — no write credentials means the pools
+  // refuse a write role outright. Callers pair it with the actor's permission
+  // (auth/store's canWrite) to decide whether to offer write affordances.
+  readOnly: boolean;
 }
+
+function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
+  return {
+    id: r.id as string,
+    name: r.name as string,
+    engine: r.engine as DbEngine,
+    database: r.database as string,
+    tags: r.tags ? JSON.parse(r.tags as string) : [],
+    readOnly: !!r.read_only,
+  };
+}
+
+// Every column a picker row needs and no more. Notably absent: read_password
+// and write_password, which rowToConnection would decrypt (twice per row, on
+// the event loop) to build a ConnectionConfig none of these callers touch.
+const PICKER_COLUMNS = "id, name, engine, database, tags, read_only";
 
 // Escapes SQLite LIKE wildcards in user input so a name/database containing
 // a literal % or _ doesn't act as one.
@@ -168,29 +190,82 @@ function likeEscape(s: string): string {
  * size are all applied in SQL so a large registry never gets pulled into JS
  * just to throw most of it away.
  */
-export function listConnectionOptions(opts: { q?: string; limit: number }): {
+export interface ConnectionOptionQuery {
+  /** Substring match against name and database. */
+  q?: string;
+  /** Narrowing: a row must carry *every* tag listed. */
+  tags?: string[];
+  /**
+   * The actor's readable connection ids, or "all" for an admin.
+   *
+   * Applied here in SQL rather than by the caller filtering the returned
+   * page. Filtering afterwards silently breaks paging: a user who can read 3
+   * of 1000 connections gets a page of 20 rows they mostly can't see,
+   * discards them, and is shown an empty list with a total of 1000.
+   */
+  readable: "all" | Set<string>;
+  limit: number;
+}
+
+export function listConnectionOptions(opts: ConnectionOptionQuery): {
   rows: ConnectionPickerRow[];
   total: number;
 } {
   const term = opts.q?.trim();
-  const where = term
-    ? "WHERE disabled = 0 AND (name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')"
-    : "WHERE disabled = 0";
-  const params = term ? [`%${likeEscape(term)}%`, `%${likeEscape(term)}%`] : [];
+  const tags = opts.tags?.filter(Boolean) ?? [];
+  const clauses = ["disabled = 0"];
+  const params: string[] = [];
 
+  if (term) {
+    clauses.push("(name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')");
+    params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
+  }
+  // Same one-EXISTS-per-tag shape as listConnectionsByTags, for the same
+  // reason: the SQL varies with how many tags are selected, not with how
+  // large the tag vocabulary is, so the statement cache stays small.
+  for (const tag of tags) {
+    clauses.push("EXISTS (SELECT 1 FROM json_each(connections.tags) WHERE value = ?)");
+    params.push(tag);
+  }
+  if (opts.readable !== "all") {
+    if (opts.readable.size === 0) return { rows: [], total: 0 };
+    // Bound as a single JSON array rather than N placeholders, so one grant
+    // more or less doesn't mint a new prepared statement.
+    clauses.push("id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify([...opts.readable]));
+  }
+
+  const where = `WHERE ${clauses.join(" AND ")}`;
   const total = (prepared(`SELECT COUNT(*) AS n FROM connections ${where}`).get(...params) as { n: number }).n;
   const rows = (
-    prepared(`SELECT id, name, engine, database FROM connections ${where} ORDER BY created_at LIMIT ?`).all(
+    prepared(`SELECT ${PICKER_COLUMNS} FROM connections ${where} ORDER BY created_at LIMIT ?`).all(
       ...params,
       opts.limit,
     ) as Record<string, unknown>[]
-  ).map((r) => ({
-    id: r.id as string,
-    name: r.name as string,
-    engine: r.engine as DbEngine,
-    database: r.database as string,
-  }));
+  ).map(rowToPicker);
   return { rows, total };
+}
+
+// One connection by id or name, for the pages that browse a specific one
+// rather than list them. Takes either key for the same reason getConnection
+// does, and resolves an id first so an id always wins a collision with
+// someone else's name.
+//
+// This exists because a bounded list cannot answer "which connection is
+// called X": the browse page and useTableMeta used to .find() their
+// connection inside the full catalog, which worked only because that catalog
+// was unbounded. Reading a page of 20 and searching it would resolve the
+// first 20 connections and silently fail for every one after — a bug that
+// only appears once a deployment outgrows the page size.
+export function getConnectionOption(idOrName: string): ConnectionPickerRow | null {
+  const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections WHERE id = ? AND disabled = 0`).get(idOrName) as
+    | Record<string, unknown>
+    | undefined;
+  if (byId) return rowToPicker(byId);
+  const byName = prepared(`SELECT ${PICKER_COLUMNS} FROM connections WHERE name = ? AND disabled = 0`).get(idOrName) as
+    | Record<string, unknown>
+    | undefined;
+  return byName ? rowToPicker(byName) : null;
 }
 
 export function listConnections(names?: string[]): ConnectionConfig[] {
@@ -332,6 +407,15 @@ function mapVirtualFkRow(r: Record<string, unknown>): VirtualFk {
 export function listVirtualFks(): VirtualFk[] {
   const rows = prepared("SELECT * FROM virtual_fks").all() as Record<string, unknown>[];
   return rows.map(mapVirtualFkRow);
+}
+
+// By primary key. The edit/delete routes used to reach for listVirtualFks()
+// and .find() the id out of it, which reads every relationship in the fleet
+// and JSON.parses each one's pairs/constants to keep one — synchronously, on
+// the event loop, on a path that already knows the exact key it wants.
+export function getVirtualFk(id: string): VirtualFk | null {
+  const row = prepared("SELECT * FROM virtual_fks WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  return row ? mapVirtualFkRow(row) : null;
 }
 
 // Virtual FKs touching one connection, either as source or target — used by

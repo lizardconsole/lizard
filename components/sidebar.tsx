@@ -58,7 +58,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSchemaMeta } from "@/components/browse/useTableMeta";
+import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import {
   ConnectionPicker,
   useConnectionSearch,
@@ -68,6 +68,7 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
+import { MAX_PINNED_DASHBOARDS } from "@/config";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
@@ -76,9 +77,6 @@ const NAV = [
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
-// Pinned dashboards/saved-queries shown under their nav item — capped so
-// pins can't crowd out the schema/table browser below.
-const MAX_PINNED = 5;
 
 function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
@@ -89,8 +87,18 @@ const THEME_ICON = { light: Sun, dark: Moon, system: SunMoon };
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
-  const current = THEME_CYCLE.includes(theme as (typeof THEME_CYCLE)[number])
-    ? (theme as (typeof THEME_CYCLE)[number])
+  // next-themes reads the stored theme from localStorage, which the server
+  // cannot see — so it renders `undefined` there and the real value on the
+  // client's very first pass. Rendering that difference is a hydration
+  // mismatch (server "system" vs client "light"), and React recovers from it
+  // by regenerating the tree — which re-creates next-themes' own <script> and
+  // produces the second error alongside it. Holding the server's answer for
+  // one paint costs an icon swap and removes both.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const stored = mounted ? theme : undefined;
+  const current = THEME_CYCLE.includes(stored as (typeof THEME_CYCLE)[number])
+    ? (stored as (typeof THEME_CYCLE)[number])
     : "system";
   const next = THEME_CYCLE[(THEME_CYCLE.indexOf(current) + 1) % THEME_CYCLE.length];
   const Icon = THEME_ICON[current];
@@ -339,7 +347,7 @@ export function Sidebar() {
   // downloaded on every navigation to show at most five links.
   // Shares the ["dashboards"] cache with the list page, so renames/deletes/pin
   // toggles there invalidate this too.
-  const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED + 1 });
+  const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
   const pinnedDashboards = pinnedDashboardsData ?? [];
   // In-memory is enough: the sidebar never unmounts across navigation.
   const [pinsOpen, setPinsOpen] = useState(true);
@@ -500,7 +508,7 @@ export function Sidebar() {
                   )}
                   {item.href === "/dashboards" && pinsOpen && pinnedDashboards.length > 0 && (
                     <SidebarMenuSub>
-                      {pinnedDashboards.slice(0, MAX_PINNED).map((d) => (
+                      {pinnedDashboards.slice(0, MAX_PINNED_DASHBOARDS).map((d) => (
                         <SidebarMenuSubItem key={d.id}>
                           <SidebarMenuSubButton
                             size="sm"
@@ -511,11 +519,11 @@ export function Sidebar() {
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
                       ))}
-                      {pinnedDashboards.length > MAX_PINNED && (
+                      {pinnedDashboards.length > MAX_PINNED_DASHBOARDS && (
                         <SidebarMenuSubItem>
                           <SidebarMenuSubButton size="sm" render={<Link href="/dashboards" />}>
                             <span style={{ color: "var(--muted-foreground-faint)" }}>
-                              +{pinnedDashboards.length - MAX_PINNED} more
+                              +{pinnedDashboards.length - MAX_PINNED_DASHBOARDS} more
                             </span>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>

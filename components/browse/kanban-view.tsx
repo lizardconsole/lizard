@@ -15,7 +15,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import type { TableMeta } from "./useTableMeta";
+import type { TableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { Card } from "@/components/ui/card";
 import type { FkLabels } from "@/lib/types";

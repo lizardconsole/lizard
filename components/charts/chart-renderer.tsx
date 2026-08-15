@@ -9,9 +9,9 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
-import { ResultGrid } from "@/app/explore/ai/result-grid";
+import { ResultGrid } from "@/app/(app)/explore/ai/result-grid";
 import { recordHref } from "@/components/browse/use-schema-param";
-import { useTheme, type ThemeName } from "@/components/useTheme";
+import { useTheme, type ThemeName } from "@/components/use-theme";
 
 // Categorical chart types where a click unambiguously names one x/category
 // value — wired to cross-filter a same-named dashboard variable. Axis charts
@@ -34,7 +34,11 @@ export interface EchartsExportHandle {
   dispatchAction?(action: Record<string, unknown>): void;
 }
 
-const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
+// ./echarts, not "echarts-for-react": that module registers only the series
+// and components used below. Measured on this build, that takes the chart
+// chunk from 1124KB/369KB gzipped to 698KB/232KB. Still lazy — charts are a
+// route-level feature, not something every page pays for.
+const ReactECharts = dynamic(() => import("./echarts"), { ssr: false });
 
 // Both palettes validated with the dataviz six-checks validator against their
 // surface (#11151f dark, #ffffff light). Fixed assignment order, never cycled.
