@@ -64,6 +64,10 @@ export async function* planQuery(
   autoDetectRelations = false,
   signal?: AbortSignal,
   initialMessages?: ModelMessage[],
+  // Narrows `scope` to just these schema names — see filterCatalogSchemas
+  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
+  // a single postgres connection.
+  schemas?: string[],
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   return yield* runPlanningAgent({
     question,
@@ -74,6 +78,7 @@ export async function* planQuery(
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
     initialMessages,
+    schemas,
   });
 }
 
@@ -103,6 +108,10 @@ export async function* planChart(
   autoDetectRelations = false,
   signal?: AbortSignal,
   initialMessages?: ModelMessage[],
+  // Narrows `scope` to just these schema names — see filterCatalogSchemas
+  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
+  // a single postgres connection.
+  schemas?: string[],
 ): AsyncGenerator<AiAgentEvent<BlockSpec>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: prompt,
@@ -113,6 +122,7 @@ export async function* planChart(
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
     initialMessages,
+    schemas,
   });
   // Stepped by hand rather than `yield*` so the plan event carries a finished
   // BlockSpec: the model emits the flat plan shape above, and a client

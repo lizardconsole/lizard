@@ -10,8 +10,9 @@ import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { useFlag } from "@/components/feature-flags";
-import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
-import { ConnectionScopeCombobox } from "@/components/connections/connections-combobox";
+import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -76,6 +77,16 @@ export function AddPanelModal({
     }
   }, [firstConnection]);
 
+  // Narrows scope to specific schemas — postgres only (see filterCatalogSchemas).
+  const singleConnection = scope.length === 1 ? scope[0] : null;
+  // useConnection, not .find() over catalogConnections (paginated).
+  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
+  const singleConnectionEngine = singleConnectionInfo?.engine;
+  const [schemaScope, setSchemaScope] = useState<string[]>([]);
+  useEffect(() => {
+    setSchemaScope([]);
+  }, [singleConnection]);
+
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
     if (target === "federated") return "duckdb";
     const conn = catalogConnections.find((c) => c.name === conns[0]);
@@ -96,6 +107,7 @@ export function AddPanelModal({
           connections: scope,
           variables: variables.length ? variables : undefined,
           autoDetectRelations,
+          schemas: schemaScope.length ? schemaScope : undefined,
         },
         generateSignal(),
       )) {
@@ -142,15 +154,15 @@ export function AddPanelModal({
     const spec =
       preview?.spec && tab === "sql"
         ? {
-          ...preview.spec,
-          query: {
-            ...preview.spec.query,
-            sql,
-            target: sqlTarget,
-            connections: sqlConns,
-            dialect: dialectFor(sqlTarget, sqlConns),
-          },
-        }
+            ...preview.spec,
+            query: {
+              ...preview.spec.query,
+              sql,
+              target: sqlTarget,
+              connections: sqlConns,
+              dialect: dialectFor(sqlTarget, sqlConns),
+            },
+          }
         : emptySpec();
     try {
       const res = await fetch("/api/query", {
@@ -182,7 +194,11 @@ export function AddPanelModal({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent showCloseButton fullScreen>
         <div className="min-h-0 flex-1 flex flex-col p-5">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="flex-1 min-h-0 flex flex-col min-w-0">
+          <Tabs
+            value={tab}
+            onValueChange={(v) => setTab(v as "ai" | "sql")}
+            className="flex-1 min-h-0 flex flex-col min-w-0"
+          >
             {aiEnabled && (
               <TabsList className="mb-4 shrink-0">
                 <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
@@ -193,8 +209,16 @@ export function AddPanelModal({
             <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8">
               <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                 <div className="min-w-64 flex-1">
-                  <ConnectionScopeCombobox value={scope} onChange={setScope} />
+                  <ConnectionScopePicker value={scope} onChange={setScope} />
                 </div>
+                {singleConnection && singleConnectionEngine === "postgres" && (
+                  <SchemaScopePicker
+                    connectionName={singleConnection}
+                    value={schemaScope}
+                    onChange={setSchemaScope}
+                    className="min-w-48"
+                  />
+                )}
                 <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
                   <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
                   Guess relations
@@ -329,10 +353,7 @@ export function AddPanelModal({
 
               <div className="flex-1 min-h-0 flex gap-5 min-w-0">
                 <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
-                  <div
-                    className="flex-1 min-h-0 panel p-3 flex flex-col"
-                    style={{ background: "var(--background)" }}
-                  >
+                  <div className="flex-1 min-h-0 panel p-3 flex flex-col" style={{ background: "var(--background)" }}>
                     <div
                       className="text-[11px] font-semibold tracking-wide uppercase mb-2 shrink-0"
                       style={{ color: "var(--muted-foreground-faint)" }}
@@ -370,7 +391,10 @@ export function AddPanelModal({
                           </details>
                         </div>
                       ) : (
-                        <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+                        <div
+                          className="flex-1 flex items-center justify-center text-[13px]"
+                          style={{ color: "var(--muted-foreground)" }}
+                        >
                           Run a preview to see your chart here.
                         </div>
                       )}

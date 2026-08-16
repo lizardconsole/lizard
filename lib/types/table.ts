@@ -98,11 +98,6 @@ export interface Catalog {
 // `/api/catalog/[connection]?schema=…`. Shared between the route handlers and
 // the client hooks so both sides stay in sync.
 
-export interface LightSchemaCatalog {
-  name: string;
-}
-
-
 
 // Response for `/api/catalog/[connection]?schema=…` — one schema's tables
 // plus the overrides/virtual-FKs for that connection (virtual FKs may point

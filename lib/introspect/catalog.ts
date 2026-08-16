@@ -150,10 +150,9 @@ export function invalidateCatalog(connectionId?: string): void {
 // actually selected — see that route for why: the old /api/catalog listed
 // every registered connection's schemas eagerly via full introspect(),
 // which meant one slow/unreachable connection stalled the whole app.
-export async function listSchemaNames(conn: ConnectionConfig): Promise<{ name: string }[]> {
-  if (conn.engine !== "postgres") return [{ name: conn.database }];
-  const schemaNames = await listPostgresSchemaNames(conn);
-  return schemaNames.map((name) => ({ name }));
+export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
+  if (conn.engine !== "postgres") return [conn.database];
+  return listPostgresSchemaNames(conn);
 }
 
 async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {

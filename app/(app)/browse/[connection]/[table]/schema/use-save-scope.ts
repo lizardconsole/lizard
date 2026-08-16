@@ -62,8 +62,7 @@ export function useSaveScope(
     scope,
     pattern,
     saveSchema: scope === "pattern" && pattern ? pattern : (meta?.resolvedSchema ?? ""),
-    matchedSchemas:
-      scope === "pattern" && pattern ? connSchemas.filter((s) => matchesGlob(pattern, s.name)).map((s) => s.name) : [],
+    matchedSchemas: scope === "pattern" && pattern ? connSchemas.filter((s) => matchesGlob(pattern, s)) : [],
     setScope: (next) =>
       setScopeParams({ scope: next, pattern: next === "schema" ? null : urlPattern || detectedPattern }),
     setPattern: (next) => setScopeParams({ scope: "pattern", pattern: next }),

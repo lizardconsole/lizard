@@ -16,7 +16,7 @@ import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { selectOptions } from "@/lib/introspect/heuristics";
-import { saveOverride, deleteColumnOverride } from "../../save-override";
+import { saveOverride, deleteColumnOverride } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";

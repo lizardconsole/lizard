@@ -1,12 +1,3 @@
-// Shared tool-calling core behind planQuery/planChart (./index.ts): the model
-// gets a schema description sized to the scope (./skeleton.ts) plus tools to
-// look up anything it's missing, and stops the loop by calling a
-// caller-supplied terminal tool whose input *is* the structured plan being
-// asked for (no separate structured-output pass needed).
-//
-// Exposed as an async generator so every caller can surface live progress:
-// both AI routes drive it with `yield*`, forwarding the events to one shared
-// client renderer (components/ai/agent-trace.tsx).
 import { generateText, tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
 import type { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
@@ -18,6 +9,7 @@ import { AI_MAX_EXPLORATION_STEPS, AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
 import { buildSkeleton } from "./skeleton";
+import { filterCatalogSchemas } from "./catalog-text";
 import { systemPrompt } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 
@@ -27,12 +19,6 @@ interface FinalTool<TPlan> {
   schema: z.ZodType<TPlan>;
 }
 
-// What target/dialect/connections must be when the UI scope has already
-// narrowed the question to exactly one connection — there's no ambiguity
-// left to ask the model to resolve. Mongo has no native SQL dialect, so a
-// mongo-only scope still has to go through the federated/duckdb engine (it
-// already handles a single attached connection fine); every other engine
-// maps straight to a "single" target in its own dialect.
 export interface ForcedConnection {
   name: string;
   target: QueryTarget;
@@ -67,6 +53,12 @@ interface RunPlanningAgentOptions<TPlan> {
   signal?: AbortSignal;
   initialMessages?: ModelMessage[];
   autoDetectRelations?: boolean;
+  // Narrows the catalog to just these schema names, within whatever
+  // connection(s) `scope` already named — see filterCatalogSchemas
+  // (./catalog-text.ts). The UI only ever sends this for a single postgres
+  // connection (the only engine with a real multi-schema namespace), but
+  // this stays engine-agnostic.
+  schemas?: string[];
 }
 
 const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
@@ -95,8 +87,8 @@ export async function* runPlanningAgent<
 >(
   opts: RunPlanningAgentOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
-  const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages } = opts;
-  const catalog = await getCatalog({ scope });
+  const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages, schemas } = opts;
+  const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
   const extraSystemRules = buildExtraRules(forcedConnection);

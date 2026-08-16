@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
-import { saveOverride } from "../../save-override";
+import { saveOverride } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";

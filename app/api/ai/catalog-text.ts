@@ -22,6 +22,24 @@ export function inScope(name: string, scope?: string[]): boolean {
   return !scope || scope.length === 0 || scope.includes(name);
 }
 
+/**
+ * Narrows one connection's schemas to `schemas` (by name); `catalog`
+ * unchanged if `schemas`/`scope` don't pin exactly one connection. Applied
+ * once in agent.ts's runPlanningAgent, after getCatalog() rather than
+ * inside it — that cache is keyed per connection id and shared across
+ * callers who may want different subsets.
+ */
+export function filterCatalogSchemas(catalog: Catalog, scope: string[], schemas?: string[]): Catalog {
+  if (!schemas || schemas.length === 0 || scope.length !== 1) return catalog;
+  const [connectionName] = scope;
+  return {
+    ...catalog,
+    connections: catalog.connections.map((c) =>
+      c.connectionName === connectionName ? { ...c, schemas: c.schemas.filter((s) => schemas.includes(s.name)) } : c,
+    ),
+  };
+}
+
 export interface FoundTable {
   conn: ConnectionCatalog;
   table: TableInfo;

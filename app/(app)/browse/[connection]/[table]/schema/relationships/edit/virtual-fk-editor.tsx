@@ -324,7 +324,7 @@ export function VirtualFkEditor({
                       <DataSelect
                         items={[
                           { value: SAME_SCHEMA, label: "Same schema as row" },
-                          ...toConnSchemas.map((s) => ({ value: s.name, label: s.name })),
+                          ...toConnSchemas.map((s) => ({ value: s, label: s })),
                         ]}
                         value={toSchema ? { value: toSchema, label: toSchema } : null}
                         disabled={!toConn}

@@ -82,50 +82,20 @@ export const MAX_CONNECTION_PAGE = 100;
 // (every option loaded once) instead of the search-as-you-type combobox.
 export const CONNECTION_PICKER_SELECT_THRESHOLD = 12;
 
+// Same idea, one level down: at or below this many schemas within one
+// connection, SchemaPicker renders a plain Select instead of a searchable
+// combobox — see components/connections/schema-picker.tsx.
+export const SCHEMA_PICKER_SELECT_THRESHOLD = 12;
+
 // ---------- introspection ----------
 
-// How long a connection's schema catalog (tables/columns/FKs) stays fresh.
-// Past this the cache serves the last known catalog *immediately* and
-// re-introspects in the background (see lib/introspect/catalog.ts), so this
-// is the staleness window, not a stall window — nothing waits on it except
-// the very first request for a connection. Schema edits made through Lizard
-// call invalidateCatalog() directly, so the TTL only covers changes made
-// out-of-band (a migration run elsewhere).
 export const CATALOG_CACHE_TTL_MS = 300_000;
 
-// How many connections may be introspected at once when a caller needs a
-// catalog spanning many of them.
-//
-// This matters most in a microservice-per-database fleet, where "the whole
-// catalog" can mean a thousand separate hosts: an unbounded fan-out opens a
-// thousand TCP handshakes and fires several thousand pg_catalog queries in
-// the same tick, which fails as a thundering herd well before any single
-// database is the bottleneck. Matches the concurrency global search already
-// uses for its own fan-out (lib/data/global-search.ts).
 export const CATALOG_INTROSPECT_CONCURRENCY = 8;
 
-// Rough ceiling on how much catalog is kept in memory, counted in columns
-// (a stand-in for bytes — columns dominate a catalog's footprint, and
-// counting them is free where measuring heap isn't).
-//
-// Bounding by *column count* rather than by number of connections is what
-// makes this hold across very different fleet shapes: a hundred connections
-// with enormous schemas and ten thousand microservice databases with a dozen
-// tables each both settle at a similar footprint, where a fixed entry count
-// either thrashes on one or blows up on the other.
 export const CATALOG_CACHE_MAX_COLUMNS = 400_000;
 
-// Caps one connection's introspection. Without it a connection that is
-// merely slow (rather than refusing connections outright, which the pool's
-// own connect timeout covers) blocks every caller that needs the catalog —
-// which for the AI routes means the whole request stalls before the model
-// has been asked anything at all. On timeout that connection is reported as
-// an error entry and the rest of the fleet proceeds.
 export const CATALOG_INTROSPECT_TIMEOUT_MS = 20_000;
 
 // ---------- query results ----------
-
-// Row cap enforced on every query result (single-connection and federated
-// alike) — keeps a runaway/unfiltered AI-generated query from returning an
-// unbounded result set.
 export const MAX_RESULT_ROWS = 1000;

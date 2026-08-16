@@ -50,7 +50,7 @@ async function introspectNames(conn: ConnectionConfig): Promise<TableNameEntry[]
 async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
   // listSchemaNames honors allowedSchemas and excludes system schemas — reuse
   // it rather than re-deriving the schema filter here.
-  const schemaNames = (await listSchemaNames(conn)).map((s) => s.name);
+  const schemaNames = await listSchemaNames(conn);
   if (schemaNames.length === 0) return [];
   const pool = getPool(conn, "read");
   const res = await pool.query<{ schema: string; name: string; kind: "table" | "view" }>(

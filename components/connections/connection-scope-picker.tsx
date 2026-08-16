@@ -17,7 +17,7 @@ import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
 import { cn } from "@/lib/utils";
 import { useConnectionSearch } from "./connection-picker";
 
-export interface ConnectionScopeComboboxProps {
+export interface ConnectionScopePickerProps {
   // Connection *names*, not ids — that's what the query APIs take, since a
   // plan names the connections it touches.
   value: string[];
@@ -36,13 +36,13 @@ export interface ConnectionScopeComboboxProps {
  * option to fall back on: every scoped feature now requires an explicit,
  * non-empty scope (see lib/introspect/catalog.ts's getCatalog).
  */
-export function ConnectionScopeCombobox({
+export function ConnectionScopePicker({
   value,
   onChange,
   max = AI_MAX_SCOPE_CONNECTIONS,
   placeholder = "Search connections…",
   className,
-}: ConnectionScopeComboboxProps) {
+}: ConnectionScopePickerProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
