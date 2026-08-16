@@ -10,15 +10,6 @@ import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
 
-const variableSchema = z.object({
-  name: z.string(),
-  label: z.string(),
-  type: z.string(),
-  value: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-});
-
 const bodySchema = z.object({
   question: z.string().min(1),
   connections: z
@@ -26,7 +17,6 @@ const bodySchema = z.object({
     .min(1, "Pick at least one connection to query.")
     .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
   autoDetectRelations: z.boolean().optional(),
-  variables: z.array(variableSchema).optional(),
 });
 
 // Covers the full tool-loop (several sequential LLM calls) plus the guarded
@@ -55,7 +45,6 @@ async function* runQuery(
       body.autoDetectRelations,
       signal,
       initialMessages,
-      body.variables,
     );
 
     yield { type: "phase", phase: "executing" };

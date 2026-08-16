@@ -6,10 +6,11 @@
 // SELECT. No DDL ever touches the user's databases. Lizard issues the
 // attachments itself — model SQL that tries to ATTACH/INSTALL/etc. is
 // rejected by the guard before it gets here.
-import { DuckDBInstance } from "@duckdb/node-api";
+import { DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import type { ConnectionConfig, QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
+import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
 
@@ -21,6 +22,10 @@ export async function runFederated(
   originalSql: string,
   signal?: AbortSignal,
   timezone?: string,
+  // Typed unknown[] at every call-site boundary above this (QueryRequest,
+  // DbClient.query) to stay driver-agnostic; narrowed to duckdb's own value
+  // type only here, right before handing it to runAndReadAll.
+  params?: unknown[],
 ): Promise<QueryResult> {
   if (signal?.aborted) throw new Error("Query cancelled");
   const started = Date.now();
@@ -44,11 +49,22 @@ export async function runFederated(
         `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`,
       );
     }
-    // With only one connection attached, default to it so unqualified table
-    // names work (e.g. `select * from users` instead of `conn1.test.users`)
-    // — qualification is only actually needed once there's more than one.
+    // With only one connection attached, default to it — and to its own
+    // default schema — so unqualified/`"schema"."table"` refs work the same
+    // way they would through that connection's native client (e.g. `select *
+    // from users` or `"public"."users"`, not `conn1.public.users`) —
+    // qualification is only actually needed once there's more than one
+    // connection. Pinning the schema too, not just the catalog, matters: a
+    // bare `USE <connection>` alone leaves DuckDB's default schema at
+    // whatever it falls back to internally, which doesn't exist in the
+    // attached database — and a caller-written "schema"."table" becomes
+    // ambiguous the moment that schema name coincides with the connection
+    // name, which happens routinely for Mongo/MySQL (their synthetic schema
+    // defaults to the connection's own database name).
     if (connections.length === 1) {
-      await db.run(`USE ${quoteIdentifier(connections[0].name)}`);
+      const conn = connections[0];
+      const schema = getDriver(conn.engine).defaultSchema(conn);
+      await db.run(`USE ${quoteIdentifier(conn.name)}.${quoteIdentifier(schema)}`);
     }
 
     // Match the session zone the single-connection path uses, so a federated
@@ -72,7 +88,7 @@ export async function runFederated(
     signal?.addEventListener("abort", interrupt);
 
     try {
-      const reader = await db.runAndReadAll(wrappedSql);
+      const reader = await db.runAndReadAll(wrappedSql, params as DuckDBValue[] | undefined);
       const columnNames = reader.columnNames();
       const columnTypes = reader.columnTypes().map((t) => String(t));
       const rawRows = reader.getRowObjectsJson() as Record<string, unknown>[];

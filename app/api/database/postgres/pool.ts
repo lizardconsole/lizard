@@ -25,14 +25,14 @@ import {
   bindAbort,
   once,
   type AbortOptions,
-} from "../pools-helper";
-import { PoolRegistry } from "../pool-registry";
+} from "../pool/pools-helper";
+import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
 
 // Re-exported so existing callers (crud.ts, execute.ts) keep importing the
 // client-shape type from the module that hands out getClient, without also
 // needing to know it's actually defined in pools-helper.ts.
-export type { DbClient } from "../pools-helper";
+export type { DbClient } from "../pool/pools-helper";
 
 // Return timestamps as raw strings instead of JS Date objects so the
 // machine's local timezone never shifts the value during parsing.

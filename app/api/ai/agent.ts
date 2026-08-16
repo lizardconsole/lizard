@@ -193,14 +193,24 @@ export async function* runPlanningAgent<
     );
   }
   yield { type: "phase", phase: "planning" };
-  const plan = finalTool.schema.parse(finalCall.input);
   // Belt and suspenders: when the UI scope already pins this to one
   // connection, don't trust the model to have gotten target/dialect right
-  // even though the prompt told it there was nothing to decide — enforce it.
+  // even though the prompt told it there was nothing to decide — enforce it
+  // on the *raw* input, before schema validation. Overriding only the
+  // already-parsed `plan` (as this used to) is too late for a mongo-scoped
+  // question: the model reasoning about the connection's real engine
+  // sometimes answers dialect: "mongo" instead of the federation engine's
+  // "duckdb" the schema actually requires, and that fails validation before
+  // this override ever runs — even though the value gets thrown away either
+  // way once forcedConnection is set.
+  const rawInput = finalCall.input as Record<string, unknown>;
   if (forcedConnection) {
-    plan.target = forcedConnection.target;
-    plan.dialect = forcedConnection.dialect;
-    plan.connections = [forcedConnection.name];
+    rawInput.target = forcedConnection.target;
+    rawInput.dialect = forcedConnection.dialect;
+    rawInput.connections = [forcedConnection.name];
+  }
+  const plan = finalTool.schema.parse(rawInput);
+  if (forcedConnection) {
     // The prompt for this case is deliberately terser (no single-vs-
     // federated bifurcation to explain) — if the model still wrote
     // federated-style connection-qualified table refs out of habit, the SQL

@@ -28,7 +28,7 @@ const planSchema = z.object({
   sql: z.string().min(1),
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
   explanation: z.string(),
-  chartTypeHint: z.enum(CHART_TYPE_HINTS).nullable(),
+  chartTypeHints: z.array(z.enum(CHART_TYPE_HINTS)).catch([]),
 });
 
 // The *model's* output shape, deliberately flat and deliberately not
@@ -64,14 +64,13 @@ export async function* planQuery(
   autoDetectRelations = false,
   signal?: AbortSignal,
   initialMessages?: ModelMessage[],
-  variables?: AiPromptVariable[],
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   return yield* runPlanningAgent({
     question,
     scope,
     autoDetectRelations,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHint: best-guess visualization (${CHART_TYPE_HINTS.join("/")}) if obvious from the question, else null.${formatVariableRules(variables)}`,
+      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: best-guess visualizations if obvious from the question`,
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
     initialMessages,

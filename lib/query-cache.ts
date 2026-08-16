@@ -12,7 +12,7 @@ const cache = new LRUCache<string, QueryResult>({
 });
 
 export function cacheKeyFor(
-  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect">,
+  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect" | "params">,
   connectionIds?: string[],
   // The session timezone the result was produced under. Part of the key
   // because it changes what the query returns: timestamptz values come back
@@ -27,6 +27,10 @@ export function cacheKeyFor(
     sql: req.sql,
     dialect: req.dialect,
     timezone,
+    // Same sql text with different bound values is a different result — omit
+    // the field entirely (JSON.stringify drops undefined) when unset, so
+    // existing keys for every caller that never sets params are unchanged.
+    params: req.params,
   });
 }
 

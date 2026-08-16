@@ -64,6 +64,16 @@ export class PoolRegistry<T> {
     return this.#entries.size;
   }
 
+  // For callers whose keys aren't enumerable in advance (e.g. a pool keyed
+  // by connectionId:timezone, where the set of timezones in use isn't known
+  // up front) and need to find-and-delete by a key prefix — see
+  // pool/mongo-duckdb.ts's closePools. Postgres/mysql's own closePools don't
+  // need this: their keys are just connectionId:role for a fixed, known set
+  // of roles.
+  keys(): IterableIterator<string> {
+    return this.#entries.keys();
+  }
+
   /**
    * Closes pools untouched for longer than `idleMs`.
    *

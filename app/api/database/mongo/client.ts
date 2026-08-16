@@ -7,7 +7,7 @@
 // credentials just like the relational engines.
 import { MongoClient, type Db } from "mongodb";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
-import { poolKey, type Role } from "../pools-helper";
+import { poolKey, type Role } from "../pool/pools-helper";
 import { logPoolError } from "@/lib/logger";
 
 // Per-operation time budget for reads. There is no connection-level equivalent

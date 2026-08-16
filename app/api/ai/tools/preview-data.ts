@@ -1,58 +1,63 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
+import { getDriver } from "@/app/api/database/registry";
 import { getConnection } from "@/lib/metadata/store";
 
+const DEFAULT_PAGE_SIZE = 5;
+const MAX_PAGE_SIZE = 20;
+
 function safeSerialize(val: any): string {
-  return JSON.stringify(
-    val,
-    (key, value) => (typeof value === "bigint" ? value.toString() : value),
-    2,
-  );
+  return JSON.stringify(val, (key, value) => (typeof value === "bigint" ? value.toString() : value), 2);
 }
 
 export function createPreviewDataTool() {
   return tool({
-    description:
-      "Preview up to 5 sample rows of a table to understand the format of columns, check column values, and identify matches.",
+    description: `Page through sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE} rows per page) on any connected engine — postgres, mysql, or mongo — to understand the format of columns, check values, and identify matches.`,
     inputSchema: z.object({
       connection: z.string(),
       schema: z.string().optional(),
       table: z.string(),
       columns: z.array(z.string()).optional(),
+      limit: z.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+      offset: z.number().int().min(0).optional(),
     }),
-    execute: async ({ connection, schema, table, columns }) => {
+    execute: async ({ connection, schema, table, columns, limit, offset }, { abortSignal }) => {
       const conn = getConnection(connection);
       if (!conn) {
         return `Connection "${connection}" not found.`;
       }
-      if (conn.engine !== "postgres" && conn.engine !== "mysql") {
-        return `Previewing data is not supported for ${conn.engine} connections.`;
-      }
 
-      const s = schema || "public";
+      const s = schema || getDriver(conn.engine).defaultSchema(conn);
+      // limit is already capped at MAX_PAGE_SIZE by the zod schema above.
+      const pageSize = limit ?? DEFAULT_PAGE_SIZE;
+      const start = offset ?? 0;
 
-      // Build safe quoted SQL query for preview
-      let sql = "";
-      if (conn.engine === "postgres") {
-        const quotedCols = columns && columns.length > 0 ? columns.map((c) => `"${c}"`).join(", ") : "*";
-        sql = `SELECT ${quotedCols} FROM "${s}"."${table}" LIMIT 5;`;
-      } else if (conn.engine === "mysql") {
+      let dataSql = "";
+      if (conn.engine === "mysql") {
         const quotedCols = columns && columns.length > 0 ? columns.map((c) => `\`${c}\``).join(", ") : "*";
-        sql = `SELECT ${quotedCols} FROM \`${table}\` LIMIT 5;`;
+        dataSql = `SELECT ${quotedCols} FROM \`${table}\` LIMIT ${pageSize} OFFSET ${start};`;
+      } else {
+        const quotedCols = columns && columns.length > 0 ? columns.map((c) => `"${c}"`).join(", ") : "*";
+        dataSql = `SELECT ${quotedCols} FROM "${s}"."${table}" LIMIT ${pageSize} OFFSET ${start};`;
       }
 
       try {
         const client = await getClient(conn, "read", "UTC");
+        let dataRows: Record<string, unknown>[];
         try {
-          const res = await client.query(sql);
-          if (res.rows.length === 0) {
-            return `Table ${s}.${table} is empty (0 rows found).`;
-          }
-          return `Sample rows from ${s}.${table}:\n\`\`\`json\n${safeSerialize(res.rows)}\n\`\`\``;
+          const dataRes = await client.query(dataSql, undefined, { signal: abortSignal });
+          dataRows = dataRes.rows;
         } finally {
           client.release();
         }
+
+        if (dataRows.length === 0) {
+          return start > 0
+            ? `No rows returned from ${s}.${table} at offset ${start} — the offset may be past the end. Try offset 0.`
+            : `Table ${s}.${table} is empty (0 rows found).`;
+        }
+        return `Rows ${start}-${start + dataRows.length - 1} from ${s}.${table}:\n\`\`\`json\n${safeSerialize(dataRows)}\n\`\`\``;
       } catch (e) {
         return `Failed to preview table data with database error: ${e instanceof Error ? e.message : String(e)}`;
       }
@@ -61,13 +66,19 @@ export function createPreviewDataTool() {
 }
 
 export function previewDataLabel(input: any): string {
-  const s = input.schema || "public";
-  return `Previewing sample data from ${s}.${input.table}`;
+  const conn = getConnection(input.connection);
+  const s = input.schema || (conn ? getDriver(conn.engine).defaultSchema(conn) : "public");
+  const offset = input.offset ?? 0;
+  return offset > 0
+    ? `Previewing ${s}.${input.table} (offset ${offset})`
+    : `Previewing sample data from ${s}.${input.table}`;
 }
 
 export function previewDataSummary(output: unknown): string {
   const text = String(output);
   if (text.includes("is empty")) return "empty table";
+  if (text.includes("No rows returned")) return "offset past end";
   if (text.includes("Failed to preview")) return "failed preview";
-  return "previewed sample rows";
+  const m = text.match(/^Rows (\d+)-(\d+) from/);
+  return m ? `previewed ${Number(m[2]) - Number(m[1]) + 1} rows` : "previewed sample rows";
 }

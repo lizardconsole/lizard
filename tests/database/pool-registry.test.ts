@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { PoolRegistry } from "@/app/api/database/pool-registry";
+import { PoolRegistry } from "@/app/api/database/pool/registry";
 
 const MINUTE = 60_000;
 
@@ -82,5 +82,29 @@ describe("PoolRegistry", () => {
     reg.clear();
     expect(reg.size).toBe(0);
     expect(closed.sort()).toEqual(["pool-a", "pool-b"]);
+  });
+
+  it("enumerates keys for callers that can't build them directly", () => {
+    // mongo/duckdb-pool.ts's closePools uses this to find every
+    // "connectionId:timezone" entry for a connection without knowing every
+    // timezone in use up front — unlike postgres/mysql's closePools, whose
+    // keys are just connectionId:role for a fixed, known set of roles.
+    const { reg } = registry();
+    reg.set("conn1:UTC", "pool-1-utc");
+    reg.set("conn1:America/New_York", "pool-1-ny");
+    reg.set("conn2:UTC", "pool-2-utc");
+    expect([...reg.keys()].sort()).toEqual(["conn1:America/New_York", "conn1:UTC", "conn2:UTC"]);
+  });
+
+  it("deletes by key prefix via keys(), the pattern closePools relies on", () => {
+    const { reg, closed } = registry();
+    reg.set("conn1:UTC", "pool-1-utc");
+    reg.set("conn1:America/New_York", "pool-1-ny");
+    reg.set("conn2:UTC", "pool-2-utc");
+    for (const key of reg.keys()) {
+      if (key.startsWith("conn1:")) reg.delete(key);
+    }
+    expect(closed.sort()).toEqual(["pool-1-ny", "pool-1-utc"]);
+    expect(reg.get("conn2:UTC")).toBe("pool-2-utc");
   });
 });
