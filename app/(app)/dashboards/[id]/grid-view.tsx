@@ -276,7 +276,12 @@ export function GridDashboardView({
   const duplicatePanelDraft = (p: Panel) => {
     setDraftPanels((prev) => [
       ...(prev ?? []),
-      { id: tempPanelId(), dashboardId: dash.id, spec: { ...p.spec, title: `${p.spec.title} (copy)` }, ...nextDraftPos() },
+      {
+        id: tempPanelId(),
+        dashboardId: dash.id,
+        spec: { ...p.spec, title: `${p.spec.title} (copy)` },
+        ...nextDraftPos(),
+      },
     ]);
     toast(`Duplicated "${p.spec.title}"`);
   };
@@ -446,7 +451,7 @@ export function GridDashboardView({
 
   const layout = useMemo<Layout>(
     () => [
-      ...visiblePanels.map((p) => ({ i: p.id, x: p.x, y: p.y, w: p.w, h: p.h, minW: 3, minH: 4 })),
+      ...visiblePanels.map((p) => ({ i: p.id, x: p.x, y: p.y, w: p.w, h: p.h, minW: 1, minH: 4 })),
       // Full width, one unit tall, and fixed at both — a row is a divider,
       // not something to size.
       ...rows.map((r) => ({

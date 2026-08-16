@@ -1,63 +1,75 @@
 "use client";
 
 import { useState } from "react";
-import { Search } from "lucide-react";
-import { Chip } from "@/components/ui/chip";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxList,
+  ComboboxItem,
+  ComboboxEmpty,
+} from "@/components/ui/combobox";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { cn } from "@/lib/utils";
-
-const FILTER_THRESHOLD = 8;
 
 export interface SchemaScopePickerProps {
   connectionName: string;
   value: string[];
   onChange: (next: string[]) => void;
+  placeholder?: string;
   className?: string;
 }
 
-export function SchemaScopePicker({ connectionName, value, onChange, className }: SchemaScopePickerProps) {
+// Combobox, not a chip-toggle list — a multi-tenant "org_*"-per-tenant
+// connection can have thousands of schemas, and only the popup renders the
+// full list (open on demand); a chip row would render all of them inline,
+// all the time.
+export function SchemaScopePicker({
+  connectionName,
+  value,
+  onChange,
+  placeholder = "All schemas",
+  className,
+}: SchemaScopePickerProps) {
   const { schemas, isLoading } = useConnectionSchemas(connectionName);
   const [search, setSearch] = useState("");
 
-  // Nothing to narrow down to — most postgres connections only have
-  // "public". Checked once loading settles rather than up front, so the
-  // common case doesn't flash a picker in and immediately hide it.
   if (!isLoading && schemas.length <= 1) return null;
   if (isLoading) return null;
 
-  const toggle = (s: string) => onChange(value.includes(s) ? value.filter((x) => x !== s) : [...value, s]);
-
-  const q = search.trim().toLowerCase();
-  const shown = q ? schemas.filter((s) => s.toLowerCase().includes(q)) : schemas;
-
   return (
-    <div className={cn("space-y-1", className)}>
-      {schemas.length > FILTER_THRESHOLD && (
-        <InputGroup className="h-7 shadow-none">
-          <InputGroupAddon align="inline-start">
-            <Search className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput
-            placeholder={`Filter ${schemas.length} schemas…`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="text-[12px]"
-          />
-        </InputGroup>
-      )}
-      <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto scrollbar-thin">
-        {shown.map((s) => (
-          <Chip key={s} active={value.includes(s)} onClick={() => toggle(s)}>
-            {s}
-          </Chip>
-        ))}
-        {shown.length === 0 && (
-          <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            No schemas match
-          </p>
-        )}
-      </div>
+    <div className={cn("relative", className)}>
+      <Combobox<string, true>
+        multiple
+        autoHighlight
+        items={schemas}
+        value={value}
+        onValueChange={(next) => {
+          onChange(next);
+          setSearch("");
+        }}
+        inputValue={search}
+        onInputValueChange={setSearch}
+      >
+        <ComboboxChips>
+          {value.map((name) => (
+            <ComboboxChip key={name}>{name}</ComboboxChip>
+          ))}
+          <ComboboxChipsInput placeholder={value.length ? "" : placeholder} />
+        </ComboboxChips>
+        <ComboboxContent className="w-full min-w-55">
+          <ComboboxEmpty className="py-2 text-xs text-muted-foreground text-center">No matching schemas</ComboboxEmpty>
+          <ComboboxList>
+            {(name: string) => (
+              <ComboboxItem key={name} value={name}>
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
     </div>
   );
 }
