@@ -77,7 +77,6 @@ const NAV = [
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
-
 function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
 }
@@ -548,7 +547,7 @@ export function Sidebar() {
               if (!c) return;
               setConn(c);
               setSelected(c.name);
-              router.push(`/browse/${c.name}`);
+              if (pathname.startsWith("/browse")) router.push(`/browse/${c.name}`);
             }}
             placeholder="Search databases…"
             clearable={false}
