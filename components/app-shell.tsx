@@ -9,13 +9,21 @@
 // app/(app)/layout.tsx resolves the user server-side and redirects before
 // this renders, and the two bare pages live outside its route group. This
 // component is now only chrome, and it only ever renders for a signed-in user.
+import { usePathname } from "next/navigation";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "@/components/sidebar";
 import { CommandPaletteProvider, CommandPaletteTrigger } from "@/components/command-palette";
 import { AlertProvider } from "@/hooks/alert";
 import { ExportProgress } from "@/components/export-progress";
+import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  // The Ask AI page owns its own full-height layout (fixed header/composer,
+  // internal scroll only in its message log) instead of scrolling as one tall
+  // padded column like every other page — so it alone skips the padding and
+  // outer scroll every other route gets.
+  const fullBleed = usePathname().startsWith("/ai");
+
   return (
     <AlertProvider>
       <ExportProgress />
@@ -26,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <Sidebar />
           <SidebarInset
-            className="relative h-screen overflow-auto scrollbar-thin p-4"
+            className={cn("relative h-screen scrollbar-thin", fullBleed ? "overflow-hidden p-0" : "overflow-auto p-4")}
             style={{ scrollbarGutter: "stable" }}
           >
             <CommandPaletteTrigger className="absolute right-4 top-2 z-20" />

@@ -9,7 +9,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
-import { ResultGrid } from "@/app/(app)/explore/ai/result-grid";
+import { ResultGrid } from "@/components/charts/result-grid";
 import { recordHref } from "@/components/browse/use-schema-param";
 import { useTheme, type ThemeName } from "@/components/use-theme";
 

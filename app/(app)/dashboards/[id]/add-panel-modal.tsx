@@ -22,7 +22,7 @@ import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceSt
 import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
 import { useSignal } from "@/hooks/use-signal";
 import { SpecControls } from "@/components/charts/spec-controls";
-import { ResultGrid as PreviewResultGrid } from "@/app/(app)/explore/ai/result-grid";
+import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
 import { DataSelect } from "@/components/ui/data-select";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
