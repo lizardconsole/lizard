@@ -4,7 +4,7 @@ import { deleteConnection, getConnection, updateConnection } from "@/lib/metadat
 import { connectionBaseSchema, redact } from "@/lib/connections-shared";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { testConnection } from "@/app/api/database/postgres/pool";
-import { closePools } from "@/app/api/database/pools";
+import { closePools } from "@/app/api/database/pool/pools";
 import { requireAdmin } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };

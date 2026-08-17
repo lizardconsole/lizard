@@ -5,7 +5,7 @@ import type { QueryRequest, QueryResult } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
-import { QueryCancelledError } from "@/app/api/database/pools-helper";
+import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
 import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
@@ -102,10 +102,14 @@ export async function runGuardedQuery(
   const guarded = guardSql(req.sql, req.dialect);
   const started = Date.now();
   try {
+    // req.params is only threaded to the federated (duckdb) path — no
+    // current caller sets it for target: "single", and runSingle's guard
+    // step runs a real AST parse (astChecks) whose placeholder handling
+    // hasn't been verified, unlike duckdb's lexical-only guard.
     const result =
       req.target === "single"
         ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal, timezone)
-        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone);
+        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params);
     logAudit({
       actor,
       action: req.target === "single" ? "query" : "federated_query",

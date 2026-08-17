@@ -134,7 +134,7 @@ export type BlockView = ChartView | TableView | KanbanView | GalleryView | Recor
  * Stable identifier for a view: its chart type, or "table".
  *
  * One string covers what several call sites each need — a React key, a lookup
- * into CHART_TYPES, and matching the AI's chartTypeHint (which is drawn from
+ * into CHART_TYPES, and matching the AI's chartTypeHints (which is drawn from
  * the same vocabulary, table included).
  */
 export function blockViewKey(view: BlockView): string {

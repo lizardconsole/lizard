@@ -1,6 +1,3 @@
-// One pg Pool per (connection, role). Read pools carry statement timeouts and
-// are the only pools AI/chart/list queries ever touch. Write pools exist only
-// for the CRUD service.
 import { Pool, types, type PoolClient } from "pg";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
 import { getConnection } from "@/lib/metadata/store";
@@ -25,14 +22,14 @@ import {
   bindAbort,
   once,
   type AbortOptions,
-} from "../pools-helper";
-import { PoolRegistry } from "../pool-registry";
+} from "../pool/pools-helper";
+import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
 
 // Re-exported so existing callers (crud.ts, execute.ts) keep importing the
 // client-shape type from the module that hands out getClient, without also
 // needing to know it's actually defined in pools-helper.ts.
-export type { DbClient } from "../pools-helper";
+export type { DbClient } from "../pool/pools-helper";
 
 // Return timestamps as raw strings instead of JS Date objects so the
 // machine's local timezone never shifts the value during parsing.
@@ -87,38 +84,20 @@ export function closePools(connectionId: string): void {
   }
 }
 
-// Session setup for a freshly-acquired pooled connection, awaited before the
-// client is ever handed to a caller. This used to run from the pool's "connect"
-// event instead — but pg-pool emits that and hands the same client to the next
-// waiter in the same synchronous tick without awaiting the listener, so nothing
-// stopped that caller's query firing while this one was still in flight: two
-// overlapping queries on one connection, which node-postgres warns about today
-// and refuses outright in pg@9.
 async function ensureSessionTimezone(client: PoolClient, timezone: string): Promise<void> {
   const stamped = client as unknown as TimezoneStamped;
-  // Every connection gets UTC as its floor the first time we see it, so it
-  // never inherits the database server's local zone.
+
   if (stamped[CLIENT_TIMEZONE] === undefined) {
     await client.query("SET timezone = 'UTC'");
     stamped[CLIENT_TIMEZONE] = "UTC";
   }
-  // Only when it actually differs — a pooled connection is almost always handed
-  // back to a request in the same zone, so in practice this fires once per
-  // backend and never again. That's the per-pool cost of keying pools by zone
-  // without the pool count.
+
   if (stamped[CLIENT_TIMEZONE] === timezone) return;
-  // set_config() rather than `SET TIME ZONE`, because it takes the zone as a
-  // bound parameter; SET's argument can't be parameterized, and this value
-  // originates in a client cookie.
+
   try {
     await client.query("SELECT set_config('TimeZone', $1, false)", [timezone]);
     stamped[CLIENT_TIMEZONE] = timezone;
   } catch {
-    // A zone `Intl` accepts (see lib/timezone.ts's validation) can still be one
-    // this server's zoneinfo doesn't carry — legacy tzdata aliases like
-    // "Asia/Calcutta" are a real example, still what some OSes report, rejected
-    // by Postgres's official Docker image. Falling back to the UTC floor set
-    // above beats failing the query outright over a display-only setting.
     stamped[CLIENT_TIMEZONE] = "UTC";
   }
 }

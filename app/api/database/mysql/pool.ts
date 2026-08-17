@@ -23,8 +23,8 @@ import {
   bindAbort,
   once,
   type AbortOptions,
-} from "../pools-helper";
-import { PoolRegistry } from "../pool-registry";
+} from "../pool/pools-helper";
+import { PoolRegistry } from "../pool/registry";
 import { cancelMysqlQuery } from "./cancel";
 import { toUtcOffset } from "@/lib/timezone";
 

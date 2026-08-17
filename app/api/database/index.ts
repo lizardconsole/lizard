@@ -1,7 +1,8 @@
 import type { ConnectionConfig } from "@/lib/types";
-import type { Role, DbClient, AbortOptions } from "./pools-helper";
+import type { Role, DbClient, AbortOptions } from "./pool/pools-helper";
 import { getPostgresClient } from "./postgres/pool";
 import { getMysqlClient } from "@/app/api/database/mysql/pool";
+import { MongoDuckdbClient } from "./mongo/duckdb-client";
 
 // Thin per-engine dispatcher — the actual connection-acquire/timezone-stamp/
 // instrument work lives in getPostgresClient below and mysql/pool.ts's
@@ -25,6 +26,16 @@ export async function getClient(
   if (conn.engine === "postgres") return getPostgresClient(conn, role, timezone, opts);
   if (conn.engine === "mysql") {
     return getMysqlClient(conn, role, timezone, opts);
+  }
+  if (conn.engine === "mongo") {
+    // Read-only: mongo's SQL access goes through a pooled duckdb federation
+    // instance (mongo/duckdb-pool.ts), which has no write path at all —
+    // there's no writable variant to hand back, unlike postgres/mysql's
+    // role-keyed pools.
+    if (role !== "read") {
+      throw new Error(`Engine "mongo" has no writable SQL client — use the native mongo driver for writes`);
+    }
+    return new MongoDuckdbClient(conn, timezone);
   }
   throw new Error(`Engine "${conn.engine}" is not supported yet`);
 }

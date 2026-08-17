@@ -99,11 +99,6 @@ export function UserCombobox({
   );
 }
 
-// Multi-select variant — chips + search, same shape as
-// components/connections/connections-combobox.tsx's ConnectionScopeCombobox.
-// Used where more than one person needs picking in one go (e.g. a new
-// team's managers), rather than the single-select-then-add-to-a-list pattern
-// MembersEditor uses for an already-existing team's roster.
 export function UsersCombobox({
   value,
   onChange,

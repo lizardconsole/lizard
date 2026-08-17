@@ -1,10 +1,5 @@
 "use client";
 
-// Multi-select team picker — chips + type-to-filter, same shape as
-// ConnectionScopeCombobox (components/connections/connections-combobox.tsx)
-// but filtered client-side over an already-fetched team list rather than a
-// server search: team counts run to dozens, not the thousands connections
-// can reach, so there's no separate search endpoint to call.
 import { useState } from "react";
 import {
   Combobox,
@@ -31,7 +26,13 @@ export interface TeamsComboboxProps {
   className?: string;
 }
 
-export function TeamsCombobox({ teams, value, onChange, placeholder = "Search teams…", className }: TeamsComboboxProps) {
+export function TeamsCombobox({
+  teams,
+  value,
+  onChange,
+  placeholder = "Search teams…",
+  className,
+}: TeamsComboboxProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
 

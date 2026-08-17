@@ -16,7 +16,6 @@ const CONNECTIONS_STALE_TIME_MS = 60 * 60_000;
 
 export interface UseConnectionsOptions {
   term?: string;
-  /** Narrowing: only connections carrying every one of these tags. */
   tags?: string[];
   limit?: number;
   enabled?: boolean;

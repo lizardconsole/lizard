@@ -3,7 +3,7 @@ import type { QueryResult, QueryTarget, SqlDialect } from "./query";
 import type { BlockSpec } from "./dashboard";
 
 // Chart forms suggestCharts() (lib/charts/suggest.ts) can actually produce —
-// what chartTypeHint below is allowed to pick from. Single source of truth:
+// what chartTypeHints below is allowed to pick from. Single source of truth:
 // reused by the submit_plan zod schema (app/api/ai/index.ts) and its prompt
 // text, so the model's allowed values can't drift from what the heuristic
 // (and turn-view.tsx's chart-type switcher) actually understands.
@@ -32,7 +32,10 @@ export interface AiQueryPlan {
   dialect: SqlDialect;
   explanation: string;
 
-  chartTypeHint: ChartTypeHint | null;
+  // Up to 2 best-guess visualizations, ordered by confidence — [] when
+  // nothing's obvious from the question. turn-view.tsx's chart-type switcher
+  // offers these plus the always-available table view.
+  chartTypeHints: ChartTypeHint[];
 }
 
 // What planQuery/planChart (app/api/ai/index.ts) return once their generator

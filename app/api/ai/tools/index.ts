@@ -17,6 +17,7 @@ export function createExplorationTools(catalog: Catalog, scope?: string[], autoD
     search_schema: createSearchSchemaTool(catalog, scope),
     describe_table: createDescribeTableTool(catalog),
     get_relations: createGetRelationsTool(catalog),
+    preview_data: createPreviewDataTool(),
   };
 
   if (!autoDetectRelations) {
@@ -26,7 +27,6 @@ export function createExplorationTools(catalog: Catalog, scope?: string[], autoD
   return {
     ...tools,
     test_relation: createTestRelationTool(),
-    preview_data: createPreviewDataTool(),
   };
 }
 

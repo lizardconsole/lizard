@@ -10,15 +10,6 @@ import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
 
-const variableSchema = z.object({
-  name: z.string(),
-  label: z.string(),
-  type: z.string(),
-  value: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-});
-
 const bodySchema = z.object({
   question: z.string().min(1),
   connections: z
@@ -26,7 +17,12 @@ const bodySchema = z.object({
     .min(1, "Pick at least one connection to query.")
     .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
   autoDetectRelations: z.boolean().optional(),
-  variables: z.array(variableSchema).optional(),
+  // Narrows `connections` to just these schema names — only meaningful (and
+  // only ever sent by the UI) for a single postgres connection.
+  schemas: z.array(z.string()).optional(),
+}).refine((b) => !b.schemas?.length || b.connections.length === 1, {
+  message: "schemas requires a single connection",
+  path: ["schemas"],
 });
 
 // Covers the full tool-loop (several sequential LLM calls) plus the guarded
@@ -55,7 +51,7 @@ async function* runQuery(
       body.autoDetectRelations,
       signal,
       initialMessages,
-      body.variables,
+      body.schemas,
     );
 
     yield { type: "phase", phase: "executing" };

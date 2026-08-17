@@ -13,8 +13,9 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
-import { ConnectionScopeCombobox } from "@/components/connections/connections-combobox";
-import { useConnections } from "@/components/connections/use-connections";
+import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
+import { useConnections, useConnection } from "@/components/connections/use-connections";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -114,6 +115,15 @@ export function AiTab({ savedQueryId }: AiTabProps) {
     }
   }, [firstConnection]);
 
+  // Narrows scope to specific schemas — postgres only (see filterCatalogSchemas).
+  const [schemaScope, setSchemaScope] = useState<string[]>([]);
+  // useConnection, not .find() over the (paginated) connections list.
+  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
+  const singleConnectionEngine = singleConnectionInfo?.engine;
+  useEffect(() => {
+    setSchemaScope([]);
+  }, [singleConnection]);
+
   // Restores the "guess relations" toggle per connection whenever the
   // single-connection scope changes (including the initial default above).
   useEffect(() => {
@@ -133,13 +143,14 @@ export function AiTab({ savedQueryId }: AiTabProps) {
     setTurn({ question: q, running: true, trace: INITIAL_TRACE });
     const applyToTurn = (event: AiQueryEvent) => setTurn((t) => (t ? applyEvent(t, event) : t));
     try {
-      // Each question is independent — no prior turns are sent as context.
-      // This isn't a chat: every request re-explores the schema from
-      // scratch anyway, so replaying old Q&A would only add cost and risk
-      // the model conflating an unrelated earlier question.
       for await (const event of streamAiEvents<AiQueryPlan>(
         "/api/ai/query",
-        { question: q, connections: scope, autoDetectRelations },
+        {
+          question: q,
+          connections: scope,
+          autoDetectRelations,
+          schemas: schemaScope.length ? schemaScope : undefined,
+        },
         signal(),
       )) {
         applyToTurn(event);
@@ -205,8 +216,16 @@ export function AiTab({ savedQueryId }: AiTabProps) {
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-64 flex-1">
-              <ConnectionScopeCombobox value={scope} onChange={setScope} />
+              <ConnectionScopePicker value={scope} onChange={setScope} />
             </div>
+            {singleConnection && singleConnectionEngine === "postgres" && (
+              <SchemaScopePicker
+                connectionName={singleConnection}
+                value={schemaScope}
+                onChange={setSchemaScope}
+                className="min-w-48"
+              />
+            )}
             {singleConnection && (
               <label
                 className="flex items-center gap-1.5 text-[12.5px] cursor-pointer"

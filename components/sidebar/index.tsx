@@ -2,43 +2,24 @@
 
 import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useTheme } from "next-themes";
 import {
   ChevronRight,
   CircleUser,
   Compass,
-  Copy,
-  Download,
   LayoutDashboard,
   LogOut,
-  MoreHorizontal,
-  Moon,
   Plus,
   Search,
   Settings as SettingsIcon,
-  Sun,
-  SunMoon,
   X,
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { useAuth } from "@/components/auth-context";
-import { tableHref, schemaHref } from "@/components/browse/use-schema-param";
-import { dataApiUrl } from "@/components/browse/data-api";
-import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
 import {
   Sidebar as SidebarShell,
   SidebarHeader,
@@ -57,18 +38,17 @@ import {
   SidebarTrigger,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import {
   ConnectionPicker,
   useConnectionSearch,
   type ConnectionOption,
 } from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { MAX_PINNED_DASHBOARDS } from "@/config";
+import { ThemeToggle } from "./theme-toggle";
+import { SchemaSection, TableListSkeleton } from "./schema-section";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
@@ -77,243 +57,8 @@ const NAV = [
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
-
 function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
-}
-
-const THEME_CYCLE = ["light", "dark", "system"] as const;
-const THEME_ICON = { light: Sun, dark: Moon, system: SunMoon };
-
-function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  // next-themes reads the stored theme from localStorage, which the server
-  // cannot see — so it renders `undefined` there and the real value on the
-  // client's very first pass. Rendering that difference is a hydration
-  // mismatch (server "system" vs client "light"), and React recovers from it
-  // by regenerating the tree — which re-creates next-themes' own <script> and
-  // produces the second error alongside it. Holding the server's answer for
-  // one paint costs an icon swap and removes both.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const stored = mounted ? theme : undefined;
-  const current = THEME_CYCLE.includes(stored as (typeof THEME_CYCLE)[number])
-    ? (stored as (typeof THEME_CYCLE)[number])
-    : "system";
-  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(current) + 1) % THEME_CYCLE.length];
-  const Icon = THEME_ICON[current];
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button variant="ghost" size="sm" aria-label={`Theme: ${current}`} onClick={() => setTheme(next)}>
-            <Icon className="size-3.5" />
-          </Button>
-        }
-      />
-      <TooltipContent>
-        Theme: {current} (click for {next})
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-// Everything reachable for one table. Navigation + export only: the row-level
-// mutations (import, new row) live on the table page because they're driven by
-// dialog state there, not by a link.
-function TableMenu({
-  connection,
-  schema,
-  table,
-  isView,
-}: {
-  connection: string;
-  // already resolved for URLs by the caller — undefined when the engine has none
-  schema: string | undefined;
-  table: string;
-  isView: boolean;
-}) {
-  const target = { connection, schema, table };
-  // No filter/sort context out here, unlike the table page's own Export button
-  // (which serializes the active view) — so this is deliberately the whole table.
-  const exportHref = dataApiUrl({ connection, table, path: "export", schema });
-  const qualified = schema ? `${schema}.${table}` : table;
-
-  return (
-    <DropdownMenuContent align="start" side="right" className="w-56">
-      {/* Base UI requires GroupLabel to sit inside a Group — and the label
-          names these navigation entries, so they share one. */}
-      <DropdownMenuGroup>
-        <DropdownMenuLabel className="truncate">
-          {qualified}
-          {isView && <span style={{ color: "var(--muted-foreground-faint)" }}> · view</span>}
-        </DropdownMenuLabel>
-
-        {/* Schema sections listed flat (no "Schema ›" submenu, which cost a
-            hover — a tap, on touch — to reach six short entries), and no
-            "Open": clicking the table row this menu hangs off already does. */}
-        {SCHEMA_TABS.map(({ seg, label, icon: Icon }) => (
-          <DropdownMenuItem key={seg} render={<Link href={schemaHref({ ...target, tab: seg })} />}>
-            <Icon className="size-3.5" /> {label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuGroup>
-
-      <DropdownMenuSeparator />
-      <DropdownMenuItem render={<a href={exportHref} download />}>
-        <Download className="size-3.5" /> Export all (CSV)
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(qualified)}>
-        <Copy className="size-3.5" /> Copy qualified name
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  );
-}
-
-function TableListSkeleton({ rows = 7 }: { rows?: number }) {
-  const widths = [72, 54, 83, 61, 76, 48, 68, 58, 79, 52];
-  return (
-    <div className="px-2.5 py-1 space-y-2" aria-hidden>
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-3.5 bg-foreground/10" style={{ width: `${widths[i % widths.length]}%` }} />
-      ))}
-    </div>
-  );
-}
-
-function SchemaSection({
-  connectionId,
-  connectionName,
-  schemaName,
-  includeSchemaInUrl,
-  tableQ,
-  showHidden,
-  onToggleHidden,
-  showDivider,
-  pathname,
-}: {
-  connectionId: string;
-  connectionName: string;
-  schemaName: string;
-  includeSchemaInUrl: boolean;
-  tableQ: string;
-  showHidden: boolean;
-  onToggleHidden: (v: boolean) => void;
-  showDivider: boolean;
-  pathname: string;
-}) {
-  const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connectionName, schemaName);
-
-  if (error) {
-    return (
-      <div className="px-2.5 py-1 text-[12px]" style={{ color: "var(--destructive)" }}>
-        {schemaName} — failed to load
-      </div>
-    );
-  }
-  // Only a genuinely pending fetch shows the skeleton. Once it settles, an
-  // empty schema is an empty state — not a loader that never resolves.
-  if (isLoading) {
-    return (
-      <div className="mb-1">
-        {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-        <TableListSkeleton />
-      </div>
-    );
-  }
-  if (!schemaData) return null;
-
-  const allTables = schemaData.tables.map((t) => {
-    const o = resolveTableOverride(schemaData.tableOverrides, connectionId, schemaName, t.name);
-    // `isView` is carried through so the table menu can label read-only
-    // sources honestly (views have no import/insert path).
-    return { name: t.name, label: o?.label || t.name, hidden: o?.hidden ?? false, isView: t.kind === "view" };
-  });
-  if (allTables.length === 0) {
-    return (
-      <div className="mb-1">
-        {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-        <p className="px-2.5 py-1 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          No tables.
-        </p>
-      </div>
-    );
-  }
-
-  const visibleTables = allTables
-    .filter((t) => !t.hidden)
-    .filter((t) => !tableQ || t.label.toLowerCase().includes(tableQ) || t.name.toLowerCase().includes(tableQ));
-  const hiddenTables = allTables
-    .filter((t) => t.hidden)
-    .filter((t) => !tableQ || t.label.toLowerCase().includes(tableQ) || t.name.toLowerCase().includes(tableQ));
-  // everything filtered out by the search box — the toolbar already says so
-  if (visibleTables.length === 0 && hiddenTables.length === 0) return null;
-
-  return (
-    <div className="mb-1">
-      {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-      <SidebarMenu>
-        {visibleTables.map((t) => {
-          const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
-          const urlSchema = includeSchemaInUrl ? schemaName : undefined;
-          const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name });
-          const active = pathname === path || pathname.startsWith(path + "/");
-          return (
-            <SidebarMenuItem key={t.name}>
-              <SidebarMenuButton
-                isActive={active}
-                render={<Link href={href} title={t.label !== t.name ? t.name : undefined} />}
-              >
-                {t.label}
-              </SidebarMenuButton>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<SidebarMenuAction showOnHover />}>
-                  <MoreHorizontal />
-                  <span className="sr-only">{t.label} actions</span>
-                </DropdownMenuTrigger>
-                <TableMenu connection={connectionName} schema={urlSchema} table={t.name} isView={t.isView} />
-              </DropdownMenu>
-            </SidebarMenuItem>
-          );
-        })}
-      </SidebarMenu>
-      {hiddenTables.length > 0 && !showHidden && (
-        <Button
-          variant="ghost"
-          className="flex items-center gap-1 px-2.5 py-1 text-[12px] w-full text-left rounded hoverable"
-          style={{ color: "var(--muted-foreground-faint)" }}
-          onClick={() => onToggleHidden(true)}
-        >
-          <span>⊘</span>
-          <span>{hiddenTables.length} hidden</span>
-        </Button>
-      )}
-      {showHidden &&
-        hiddenTables.map((t) => {
-          const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
-          const href = tableHref({
-            connection: connectionName,
-            schema: includeSchemaInUrl ? schemaName : undefined,
-            table: t.name,
-          });
-          const active = pathname === path || pathname.startsWith(path + "/");
-          return (
-            <Link
-              key={t.name}
-              href={href}
-              title={`${t.label !== t.name ? t.name + " · " : ""}hidden — open to customize`}
-              className="block rounded px-2.5 py-1 text-[14px] truncate line-through"
-              style={{
-                color: "var(--muted-foreground-faint)",
-                background: active ? "var(--sidebar-accent)" : undefined,
-              }}
-            >
-              {t.label}
-            </Link>
-          );
-        })}
-    </div>
-  );
 }
 
 export function Sidebar() {
@@ -388,8 +133,7 @@ export function Sidebar() {
   // conn.error: a broken connection now surfaces here, at the point it's
   // actually selected, rather than being probed up front for every
   // connection whether the user looks at it or not.
-  const { schemas: connSchemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(selected);
-  const allSchemas = useMemo(() => connSchemas.map((s) => s.name), [connSchemas]);
+  const { schemas: allSchemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(selected);
 
   // restore loaded schemas per connection (default: first schema, or the one in the URL)
   useEffect(() => {
@@ -548,7 +292,7 @@ export function Sidebar() {
               if (!c) return;
               setConn(c);
               setSelected(c.name);
-              router.push(`/browse/${c.name}`);
+              if (pathname.startsWith("/browse")) router.push(`/browse/${c.name}`);
             }}
             placeholder="Search databases…"
             clearable={false}

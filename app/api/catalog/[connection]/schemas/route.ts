@@ -3,7 +3,6 @@ import { requireUser } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import { listSchemaNames } from "@/lib/introspect/catalog";
-import type { LightSchemaCatalog } from "@/lib/types";
 import { NextResponse } from "next/server";
 
 // Cheap, connection-scoped schema name list — no table/column/FK
@@ -22,8 +21,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
     if (readable !== "all" && !readable.has(conn.id)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
-    const schemas: LightSchemaCatalog[] = await listSchemaNames(conn);
-    return ok({ schemas });
+    const schemas: string[] = await listSchemaNames(conn);
+    return ok(schemas);
   } catch (e) {
     return fail(e);
   }

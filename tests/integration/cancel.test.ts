@@ -17,7 +17,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 const { initMetadataDb, addConnection } = await import("@/lib/metadata/store");
 const { getPostgresClient, getPool } = await import("@/app/api/database/postgres/pool");
 const { getMysqlClient, getMysqlPool } = await import("@/app/api/database/mysql/pool");
-const { QueryCancelledError } = await import("@/app/api/database/pools-helper");
+const { QueryCancelledError } = await import("@/app/api/database/pool/pools-helper");
 import type { ConnectionConfig } from "@/lib/types";
 
 let pg: ConnectionConfig;

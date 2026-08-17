@@ -9,6 +9,8 @@ export interface QueryRequest {
   // If set, runGuardedQuery may serve a recent result from lib/query-cache
   // instead of re-executing (server-side TTL, seconds).
   cacheSeconds?: number;
+
+  params?: unknown[];
 }
 
 export interface QueryResultColumn {
@@ -25,9 +27,3 @@ export interface QueryResult {
   connections: string[]; // which connections were touched
   sql: string; // the SQL actually executed (pre-wrap)
 }
-
-// SavedQuery is gone. Saving a result from Explore now creates a *page* — a
-// one-block Dashboard (see lib/types/dashboard.ts) — so that a saved result
-// opens as something you read rather than a query you replay. Pages already
-// carry everything SavedQuery had (owner, shared, tags, pins) plus layout,
-// variables, refresh and result caching.

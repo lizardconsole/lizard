@@ -16,7 +16,7 @@
 import { Client } from "pg";
 import type { ConnectionConfig } from "@/lib/types";
 import { DB_CANCEL_TIMEOUT_MS } from "@/config";
-import { roleCredentials, type Role } from "../pools-helper";
+import { roleCredentials, type Role } from "../pool/pools-helper";
 import { withTimeout } from "@/lib/timeout";
 
 export async function cancelPostgresBackend(conn: ConnectionConfig, role: Role, processID: number): Promise<void> {

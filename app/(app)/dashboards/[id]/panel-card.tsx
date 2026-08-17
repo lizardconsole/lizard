@@ -164,7 +164,7 @@ export function PanelCard({
                 </DropdownMenuItem>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
-                    <CopyPlus className="size-3.5" /> Copy to dashboard
+                    <CopyPlus className="size-3.5" /> Copy to
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {otherDashboards.length === 0 && <DropdownMenuItem disabled>No other dashboards</DropdownMenuItem>}

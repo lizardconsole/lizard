@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
-import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
+import { useConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { SchemaSelect } from "@/components/browse/schema-select";
+import { SchemaPicker } from "@/components/connections/schema-picker";
 import { supportsSchemas, type TableInfo } from "@/lib/types";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import {
@@ -143,12 +143,12 @@ export default function ConnectionPage() {
   // /api/catalog/[connection]/schemas.
   const { schemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
 
-  const sortedSchemas = useMemo(() => schemas.slice().sort((a, b) => a.name.localeCompare(b.name)), [schemas]);
+  const sortedSchemas = useMemo(() => schemas.slice().sort((a, b) => a.localeCompare(b)), [schemas]);
 
   useEffect(() => {
-    if (activeSchema && sortedSchemas.some((s) => s.name === activeSchema)) return;
+    if (activeSchema && sortedSchemas.includes(activeSchema)) return;
     if (sortedSchemas.length === 0) return;
-    setActiveSchema(sortedSchemas.find((s) => s.name === "public")?.name ?? sortedSchemas[0].name);
+    setActiveSchema(sortedSchemas.find((s) => s === "public") ?? sortedSchemas[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedSchemas]);
 
@@ -198,8 +198,8 @@ export default function ConnectionPage() {
         </InputGroup>
 
         {multiSchema && (
-          <SchemaSelect
-            items={sortedSchemas}
+          <SchemaPicker
+            connectionName={conn.name}
             value={activeSchema}
             onChange={(name) => name && setActiveSchema(name)}
             className="w-48"

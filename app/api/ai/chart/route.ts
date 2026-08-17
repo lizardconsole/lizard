@@ -29,6 +29,12 @@ const bodySchema = z.object({
     .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
   variables: z.array(variableSchema).optional(),
   autoDetectRelations: z.boolean().optional(),
+  // Narrows `connections` to just these schema names — only meaningful (and
+  // only ever sent by the UI) for a single postgres connection.
+  schemas: z.array(z.string()).optional(),
+}).refine((b) => !b.schemas?.length || b.connections.length === 1, {
+  message: "schemas requires a single connection",
+  path: ["schemas"],
 });
 
 // Covers the full tool-loop (several sequential LLM calls) plus the guarded
@@ -57,6 +63,7 @@ async function* runChart(
       body.autoDetectRelations ?? false,
       signal,
       initialMessages,
+      body.schemas,
     );
 
     yield { type: "phase", phase: "executing" };

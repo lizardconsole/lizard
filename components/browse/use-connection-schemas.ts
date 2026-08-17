@@ -7,23 +7,36 @@
 // front the way /api/catalog used to. See app/api/catalog/[connection]/schemas.
 import { request } from "@/lib/api-client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { LightSchemaCatalog } from "@/lib/types";
+import { useConnection } from "@/components/connections/use-connections";
+import { supportsSchemas } from "@/lib/types";
 
 function queryKey(connectionName: string | undefined) {
   return ["connection-schemas", connectionName] as const;
 }
 
 export function useConnectionSchemas(connectionName: string | undefined) {
-  const query = useQuery<{ schemas: LightSchemaCatalog[] }>({
+  // useConnection, not useConnections() + .find() — the latter is
+  // page-bounded and would never resolve a connection outside that page.
+  const { connection: conn, isLoading: connLoading } = useConnection(connectionName);
+  // Waits for the lookup instead of fetching by default: enabled later
+  // flipping false doesn't abort an in-flight request, so firing eagerly
+  // would still pay for (and discard) a request on non-postgres connections.
+  const needsFetch = !connLoading && (!conn || supportsSchemas(conn.engine));
+
+  const query = useQuery<string[]>({
     queryKey: queryKey(connectionName),
     queryFn: ({ signal }) =>
-      request<{ schemas: LightSchemaCatalog[] }>(`/api/catalog/${encodeURIComponent(connectionName!)}/schemas`, {
+      request<string[]>(`/api/catalog/${encodeURIComponent(connectionName!)}/schemas`, {
         signal,
       }),
-    enabled: !!connectionName,
+    enabled: !!connectionName && needsFetch,
     staleTime: 60 * 60_000, // same horizon as useCatalog — schema names change rarely
   });
-  return { schemas: query.data?.schemas ?? [], isLoading: query.isLoading, error: query.error as Error | null };
+
+  if (conn && !supportsSchemas(conn.engine)) {
+    return { schemas: [conn.database], isLoading: false, error: null };
+  }
+  return { schemas: query.data ?? [], isLoading: connLoading || query.isLoading, error: query.error as Error | null };
 }
 
 useConnectionSchemas.invalidate = (qc: QueryClient, connectionName?: string) =>

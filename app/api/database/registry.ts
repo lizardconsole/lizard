@@ -6,6 +6,7 @@ import type { DbEngine } from "@/lib/types";
 import { EngineNotSupportedError, type Dialect, type Driver } from "@/app/api/database/driver";
 import { postgresDialect } from "@/app/api/database/postgres/dialect";
 import { mysqlDialect } from "@/app/api/database/mysql/dialect";
+import { introspectMongo } from "@/app/api/database/mongo/introspect";
 
 // Relational SQL-text primitives per engine.
 const DIALECTS: Partial<Record<DbEngine, Dialect>> = {
@@ -38,8 +39,7 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
   mongo: {
     engine: "mongo",
     dialect: null,
-    introspect: async (conn) => {
-      const { introspectMongo } = await import("@/app/api/database/mongo/introspect");
+    introspect: (conn) => {
       return introspectMongo(conn);
     },
     defaultSchema: (conn) => conn.database,

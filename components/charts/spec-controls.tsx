@@ -453,10 +453,10 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               <label className="label">Schema</label>
               <DataSelect
                 items={linkSchemas}
-                value={linkSchemas.find((s) => s.name === linkSchema) ?? null}
-                onChange={(s) => setLink({ schema: s?.name ?? null, table: "", keyColumn: "" })}
-                getValue={(s) => s.name}
-                getLabel={(s) => s.name}
+                value={linkSchemas.find((s) => s === linkSchema) ?? null}
+                onChange={(s) => setLink({ schema: s ?? null, table: "", keyColumn: "" })}
+                getValue={(s) => s}
+                getLabel={(s) => s}
                 placeholder="— select —"
                 className="w-full"
               />

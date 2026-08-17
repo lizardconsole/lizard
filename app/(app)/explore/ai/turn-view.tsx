@@ -55,13 +55,14 @@ function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggesti
 
 // Result card: renders the auto-picked chart plus a type switcher so a
 // wrong guess (heuristic or AI hint alike) is a click to fix, not a trip
-// through the full Visualize dialog. Defaults to the model's chartTypeHint
-// when it matches one of suggestCharts()'s own suggestions, else its top
-// pick; a manual click overrides both until the SQL itself changes. Mount
-// with `key={plan.sql}` from the caller so editing+rerunning the query (a
-// genuinely different result shape) gets a fresh instance — otherwise a
-// manual pick from before the edit would keep winning forever, since
-// "table" (always a valid suggestion) matches on every subsequent render.
+// through the full Visualize dialog. Defaults to the model's highest-
+// confidence chartTypeHints entry that matches one of suggestCharts()'s own
+// suggestions, else its top pick; a manual click overrides both until the
+// SQL itself changes. Mount with `key={plan.sql}` from the caller so
+// editing+rerunning the query (a genuinely different result shape) gets a
+// fresh instance — otherwise a manual pick from before the edit would keep
+// winning forever, since "table" (always a valid suggestion) matches on
+// every subsequent render.
 function ResultChart({
   question,
   plan,
@@ -77,17 +78,22 @@ function ResultChart({
   const [exporting, setExporting] = useState(false);
   const suggestions = useMemo(() => {
     const all = suggestCharts(result);
-    if (plan.chartTypeHint) {
-      // Only suggest the hinted chart type and the fallback table view
-      return all.filter((s) => blockViewKey(s.view) === plan.chartTypeHint || s.view.kind === "table");
+    if (plan.chartTypeHints.length > 0) {
+      // Only suggest the hinted chart types and the fallback table view
+      const hints: string[] = plan.chartTypeHints;
+      return all.filter((s) => hints.includes(blockViewKey(s.view)) || s.view.kind === "table");
     }
-    // No chart type hint returned from LLM: only allow table view
+    // No chart type hints returned from LLM: only allow table view
     return all.filter((s) => s.view.kind === "table");
-  }, [result, plan.chartTypeHint]);
+  }, [result, plan.chartTypeHints]);
 
   // Suggestions are identified by their view key ("bar", "table", …) rather
   // than by a chart type, since a table is now a view kind and not a chart.
-  const hinted = plan.chartTypeHint ? suggestions.find((s) => blockViewKey(s.view) === plan.chartTypeHint) : undefined;
+  // chartTypeHints is ordered by confidence, so the first hint with a
+  // matching suggestion wins.
+  const hinted = plan.chartTypeHints
+    .map((hint) => suggestions.find((s) => blockViewKey(s.view) === hint))
+    .find((s) => s !== undefined);
   const [picked, setPicked] = useState<string | null>(null);
   const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? hinted ?? suggestions[0];
 
