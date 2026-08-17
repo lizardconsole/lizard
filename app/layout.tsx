@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import NextTopLoader from "nextjs-toploader";
 import { SerwistProvider } from "@serwist/turbopack/react";
 
@@ -8,17 +8,12 @@ import { TimezoneCookie } from "@/components/timezone-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
-import { THEME_COLOR } from "@/lib/theme-color";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: "Lizard",
   description: "AI-native data console for your Postgres, MySQL, and MongoDB fleet",
-};
-
-export const viewport: Viewport = {
-  themeColor: THEME_COLOR.light,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
