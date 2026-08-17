@@ -1,8 +1,5 @@
 "use client";
-// Renders one Ask-AI turn: the trace timeline, the generated SQL, a loading
-// state while it executes, and the result/chart once it lands. Pure
-// presentation — AiTab owns the turn's data and how it gets there (the SSE
-// stream, rerun, save).
+
 import { useMemo, useState } from "react";
 import { Loader2, Star, Download } from "lucide-react";
 import type { AiQueryPlan, BlockSpec, QueryResult } from "@/lib/types";
@@ -78,11 +75,8 @@ function ResultChart({
   const [exporting, setExporting] = useState(false);
   const suggestions = useMemo(() => {
     const all = suggestCharts(result);
-    if (plan.chartTypeHints.length > 0) {
-      // Only suggest the hinted chart types and the fallback table view
-      const hints: string[] = plan.chartTypeHints;
-      return all.filter((s) => hints.includes(blockViewKey(s.view)) || s.view.kind === "table");
-    }
+
+    if (plan.chartTypeHints.length > 0) return all;
     // No chart type hints returned from LLM: only allow table view
     return all.filter((s) => s.view.kind === "table");
   }, [result, plan.chartTypeHints]);

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { currentUser } from "@/lib/auth/session";
 import { publicUser } from "@/lib/auth/public-user";
@@ -18,7 +19,10 @@ const PINNED_PAGE = MAX_PINNED_DASHBOARDS + 1;
 
 export default async function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) {
+    const pathname = (await headers()).get("x-pathname") ?? "/";
+    redirect(`/login?redirect=${encodeURIComponent(pathname)}`);
+  }
 
   const readable = readableConnectionIds(user);
   const { rows } = listConnectionOptions({ readable, limit: DEFAULT_CONNECTION_PAGE });

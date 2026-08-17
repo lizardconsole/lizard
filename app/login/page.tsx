@@ -1,16 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/api-client";
 import type { AuthUser } from "@/components/auth-context";
 
+// Only accept a same-origin relative path — anything else (protocol-relative
+// "//evil.com", absolute URLs) is an open-redirect vector, so fall back home.
+function safeRedirectTarget(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
+  return raw;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
+  const redirectTarget = safeRedirectTarget(useSearchParams().get("redirect"));
   const { data: setup } = useQuery<{ needsSetup: boolean }>({
     queryKey: ["needs-setup"],
     queryFn: () => request("/api/auth/setup"),
@@ -34,7 +42,7 @@ export default function LoginPage() {
       );
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       qc.setQueryData(["me"], { user });
-      router.replace("/");
+      router.replace(redirectTarget);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
