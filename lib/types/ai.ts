@@ -1,13 +1,21 @@
 import type { ModelMessage } from "ai";
 import type { QueryResult, QueryTarget, SqlDialect } from "./query";
-import type { BlockSpec } from "./dashboard";
+import { CHART_TYPES, type AiHintableChartType, type BlockSpec, type ChartType } from "./dashboard";
 
-// Chart forms suggestCharts() (lib/charts/suggest.ts) can actually produce —
-// what chartTypeHints below is allowed to pick from. Single source of truth:
-// reused by the submit_plan zod schema (app/api/ai/index.ts) and its prompt
-// text, so the model's allowed values can't drift from what the heuristic
-// (and turn-view.tsx's chart-type switcher) actually understands.
-export const CHART_TYPE_HINTS = ["stat", "line", "area", "bar", "pie", "table"] as const;
+// Chart forms suggestCharts() (lib/charts/suggest.ts) can actually produce,
+// plus the always-available table view — what chartTypeHints/chartType below
+// are allowed to pick from. Derived from CHART_TYPES' aiHint flag (the single
+// source of truth, in ./dashboard.ts) rather than listed again here, and
+// reused by both the submit_plan and prompt-to-chart zod schemas
+// (app/api/ai/index.ts) and their prompt text, so the model's allowed values
+// can't drift from what the heuristic (and turn-view.tsx's chart-type
+// switcher) actually understands.
+export const CHART_TYPE_HINTS = [
+  ...(Object.keys(CHART_TYPES) as ChartType[]).filter(
+    (t): t is AiHintableChartType => CHART_TYPES[t].aiHint,
+  ),
+  "table",
+] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
 
 // What the planning prompt actually reads about a variable (see

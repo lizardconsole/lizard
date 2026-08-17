@@ -13,6 +13,7 @@ import {
   type AiQueryPlan,
   type BlockSpec,
   type BlockView,
+  type ChartTypeHint,
   type PlanChartResult,
   type PlanQueryResult,
 } from "@/lib/types";
@@ -28,7 +29,9 @@ const planSchema = z.object({
   sql: z.string().min(1),
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
   explanation: z.string(),
-  chartTypeHints: z.array(z.enum(CHART_TYPE_HINTS)).catch([]),
+  chartTypeHints: z
+    .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
+    .catch([]),
 });
 
 // The *model's* output shape, deliberately flat and deliberately not
@@ -39,7 +42,7 @@ const planSchema = z.object({
 // converts it once, at the boundary.
 const chartPlanSchema = z.object({
   title: z.string(),
-  chartType: z.enum(["line", "bar", "pie", "stat", "table", "area"]),
+  chartType: z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]),
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),

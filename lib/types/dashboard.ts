@@ -7,22 +7,38 @@ import type { QueryTarget, SqlDialect } from "./query";
 // each type's option shape differs too much (pie's single x/y extraction,
 // stat/table needing no ECharts option at all) for a shared descriptor to
 // remove any of those branches.
+//
+// aiHint marks the forms suggestCharts() (lib/charts/suggest.ts) can
+// actually produce from a result shape — what the AI planner is allowed to
+// name in chartTypeHints/chartType (lib/types/ai.ts's CHART_TYPE_HINTS).
+// Flagged here, not listed again there, so a new stacked/scatter/etc.
+// variant can't silently start being offered to the model just by existing
+// in this record.
 export const CHART_TYPES = {
-  line: { label: "Line", needsXField: true, singleValueField: false },
-  area: { label: "Area", needsXField: true, singleValueField: false },
-  "area-stacked": { label: "Area (stacked)", needsXField: true, singleValueField: false },
-  bar: { label: "Bar", needsXField: true, singleValueField: false },
-  "bar-stacked": { label: "Bar (stacked)", needsXField: true, singleValueField: false },
-  "bar-horizontal": { label: "Bar (horizontal)", needsXField: true, singleValueField: false },
-  scatter: { label: "Scatter", needsXField: true, singleValueField: false },
-  pie: { label: "Pie", needsXField: true, singleValueField: true },
-  donut: { label: "Donut", needsXField: true, singleValueField: true },
-  heatmap: { label: "Heatmap", needsXField: true, singleValueField: true },
-  gauge: { label: "Gauge", needsXField: false, singleValueField: true },
-  stat: { label: "Stat", needsXField: false, singleValueField: true },
-} as const satisfies Record<string, { label: string; needsXField: boolean; singleValueField: boolean }>;
+  line: { label: "Line", needsXField: true, singleValueField: false, aiHint: true },
+  area: { label: "Area", needsXField: true, singleValueField: false, aiHint: true },
+  "area-stacked": { label: "Area (stacked)", needsXField: true, singleValueField: false, aiHint: false },
+  bar: { label: "Bar", needsXField: true, singleValueField: false, aiHint: true },
+  "bar-stacked": { label: "Bar (stacked)", needsXField: true, singleValueField: false, aiHint: false },
+  "bar-horizontal": { label: "Bar (horizontal)", needsXField: true, singleValueField: false, aiHint: false },
+  scatter: { label: "Scatter", needsXField: true, singleValueField: false, aiHint: false },
+  pie: { label: "Pie", needsXField: true, singleValueField: true, aiHint: true },
+  donut: { label: "Donut", needsXField: true, singleValueField: true, aiHint: false },
+  heatmap: { label: "Heatmap", needsXField: true, singleValueField: true, aiHint: false },
+  gauge: { label: "Gauge", needsXField: false, singleValueField: true, aiHint: false },
+  stat: { label: "Stat", needsXField: false, singleValueField: true, aiHint: true },
+} as const satisfies Record<
+  string,
+  { label: string; needsXField: boolean; singleValueField: boolean; aiHint: boolean }
+>;
 
 export type ChartType = keyof typeof CHART_TYPES;
+
+// Extracts exactly the ChartType keys flagged aiHint: true, as a literal
+// union — not a hand-listed one, so it can't drift from CHART_TYPES above.
+export type AiHintableChartType = {
+  [K in ChartType]: (typeof CHART_TYPES)[K]["aiHint"] extends true ? K : never;
+}[ChartType];
 
 // Row/point click on this panel navigates to the target table's record page
 // (component/browse's recordHref) instead of doing nothing. keyField is the
