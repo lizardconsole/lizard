@@ -8,6 +8,7 @@ import { TimezoneCookie } from "@/components/timezone-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
+import { THEME_COLOR } from "@/lib/theme-color";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#7c3aed",
+  themeColor: THEME_COLOR.light,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -25,16 +26,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className={cn("font-sans", geist.variable)}>
       <body className="antialiased">
         <NextTopLoader color="var(--color-primary)" />
-        {/* Registers the offline/app-shell service worker (app/sw.ts) — a
-            no-op in development so an active SW can't shadow live-reloaded
-            code while iterating. */}
         <SerwistProvider swUrl="/sw.js" disable={process.env.NODE_ENV === "development"}>
           <TimezoneCookie />
-          {/* Chrome (sidebar, command palette, auth) is not here — it wraps
-              only the authenticated group, in app/(app)/layout.tsx. This
-              layout stays free of dynamic APIs so /login and /~offline keep
-              prerendering as static HTML, which the service worker precaches
-              as its offline fallback. */}
           <Providers>{children}</Providers>
         </SerwistProvider>
         <Toaster />
