@@ -5,7 +5,7 @@ import { request } from "@/lib/api-client";
 // loading the whole table into a dropdown — a deployment with thousands of
 // users would otherwise ship all of them to the browser to fill one select.
 // Same async-search shape as components/browse/ref-combobox.tsx.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useDebounced } from "@/hooks/use-debounced";
@@ -27,19 +27,19 @@ export interface UserOption {
   name: string | null;
 }
 
-export function UserCombobox({
-  value,
-  onChange,
-  placeholder = "Any user…",
-  className,
-}: {
+export interface UserComboboxProps {
   // The selected user, held by the caller — so the label survives without a
   // second lookup when the current search no longer includes them.
   value: UserOption | null;
   onChange: (user: UserOption | null) => void;
   placeholder?: string;
   className?: string;
-}) {
+  // User ids to hide — for pickers feeding a roster the caller is building
+  // up, where an already-added user is a pickable no-op if it stays listed.
+  excludeIds?: ReadonlySet<string>;
+}
+
+export function UserCombobox({ value, onChange, placeholder = "Any user…", className, excludeIds }: UserComboboxProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(search, 250);
@@ -53,9 +53,16 @@ export function UserCombobox({
   });
   const loading = useDebounced(isFetching, 250);
 
+  // Filtered after the fetch, never in the query: exclusions only shrink the
+  // page the server already bounded. The selection itself is never hidden.
+  const items = useMemo(() => {
+    if (!excludeIds?.size) return users;
+    return users.filter((u) => u.id === value?.id || !excludeIds.has(u.id));
+  }, [users, excludeIds, value?.id]);
+
   return (
     <Combobox<UserOption>
-      items={users}
+      items={items}
       value={value}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={onChange}
