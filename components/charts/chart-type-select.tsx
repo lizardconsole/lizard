@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import type { ChartType } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types";
-import { useTheme } from "@/components/use-theme";
+import { useTheme } from "@/components/theme";
 import {
   Combobox,
   ComboboxInput,
