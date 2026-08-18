@@ -9,14 +9,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "../ui/combobox";
 import { Loader2 } from "lucide-react";
 
-// The local copy predated tags/canWrite and would silently drop them.
 export type { ConnectionOption };
 
 const SPINNER_DELAY_MS = 250;
 
-// Delegates to useConnections rather than keying its own query, so the empty
-// term — what the picker shows before anyone types — is the key the layout
-// already hydrated.
 export function useConnectionSearch(term: string, enabled: boolean, limit = DEFAULT_CONNECTION_PAGE) {
   const query = useConnections({ term, limit, enabled });
   const loading = useDebounced(query.isFetching, SPINNER_DELAY_MS);
@@ -73,8 +69,7 @@ export function ConnectionsCombobox({
           debouncedOnSearch("");
         }
       }}
-      // The server already matched; filtering again here would hide results it
-      // deliberately returned.
+
       filter={null}
       autoHighlight
       itemToStringLabel={(c) => c.name}
@@ -113,9 +108,10 @@ export interface ConnectionPickerProps {
   className?: string;
   clearable?: boolean;
   showDetail?: boolean;
+  excludeIds?: ReadonlySet<string>;
 }
 
-export function ConnectionPicker(props: ConnectionPickerProps) {
+export function ConnectionPicker({ excludeIds, ...props }: ConnectionPickerProps) {
   const [search, setSearch] = useState("");
   const { data: connections = [], loading, isLoading } = useConnectionSearch(search, true);
 
@@ -124,10 +120,16 @@ export function ConnectionPicker(props: ConnectionPickerProps) {
     if (search === "" && !isLoading) setTotal(connections.length);
   }, [search, isLoading, connections]);
 
+  const selectedId = props.value?.id;
+  const items = useMemo(() => {
+    if (!excludeIds?.size) return connections;
+    return connections.filter((c) => c.id === selectedId || !excludeIds.has(c.id));
+  }, [connections, excludeIds, selectedId]);
+
   if (total !== null && total <= CONNECTION_PICKER_SELECT_THRESHOLD) {
     return (
       <DataSelect
-        items={connections}
+        items={items}
         value={props.value}
         onChange={props.onChange}
         getValue={(c) => c.id}
@@ -145,9 +147,10 @@ export function ConnectionPicker(props: ConnectionPickerProps) {
         placeholder={props.placeholder ?? "Any connection…"}
         clearable={props.clearable ?? true}
         className={props.className}
+        disabled={items.length === 0}
       />
     );
   }
 
-  return <ConnectionsCombobox loading={loading} onSearch={setSearch} data={connections} {...props} />;
+  return <ConnectionsCombobox loading={loading} onSearch={setSearch} data={items} {...props} />;
 }

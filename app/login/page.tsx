@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,9 @@ function safeRedirectTarget(raw: string | null): string {
   return raw;
 }
 
-export default function LoginPage() {
+// useSearchParams() bails the whole tree up to the nearest Suspense boundary
+// out of prerendering, so it's isolated here rather than in the page export.
+function LoginForm() {
   const router = useRouter();
   const qc = useQueryClient();
   const redirectTarget = safeRedirectTarget(useSearchParams().get("redirect"));
@@ -106,5 +108,13 @@ export default function LoginPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }
