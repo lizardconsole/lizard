@@ -2,7 +2,7 @@
 // nothing here is mandatory config.
 import { search } from "fast-fuzzy";
 import type { ColumnInfo, ColumnOverride, TableInfo } from "@/lib/types";
-import { Widget } from "../data/widgets";
+import { type Widget } from "../data/widgets";
 export type { Widget };
 
 export const NUMERIC_UDTS = new Set(["int2", "int4", "int8", "float4", "float8", "numeric", "money", "oid"]);

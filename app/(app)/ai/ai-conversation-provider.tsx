@@ -1,10 +1,5 @@
 "use client";
 
-// Owns everything that must survive the /ai -> /ai/<id> navigation, and
-// renders the toolbar + composer that depend on it — a Next.js layout is
-// guaranteed not to remount across navigation within its own segment,
-// unlike a page. conversationId comes from useParams() here (not a page
-// prop), so this stays correct regardless of what the page below does.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
@@ -108,8 +103,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
       <div className="h-full flex flex-col">
         <div className="shrink-0 border-b px-4 pt-4 pb-3" style={{ borderColor: "var(--border)" }}>
           <Breadcrumbs className="mb-3" items={[{ label: "Home", link: "/" }, { label: "Ask AI" }]} />
-          <h1 className="text-[15px] font-semibold mb-2">Ask AI</h1>
-          <Card className="rounded-lg">
+          <Card>
             <CardContent className="flex flex-wrap items-center gap-2">
               <ConnectionScopeChips
                 value={scope}
@@ -170,7 +164,9 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
           <SheetContent className="flex flex-col">
             <SheetHeader>
               <SheetTitle>History</SheetTitle>
-              <SheetDescription>Past conversations — picking one reopens it and re-runs its last query.</SheetDescription>
+              <SheetDescription>
+                Past conversations — picking one reopens it and re-runs its last query.
+              </SheetDescription>
             </SheetHeader>
             <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4">
               <ConversationList

@@ -60,8 +60,6 @@ export function ConnectionScopePicker({
         items={items}
         value={value}
         onValueChange={(next) => {
-          // Capped here as well as in the route: silently dropping the
-          // overflow would look like the click didn't register.
           onChange(next.slice(0, max));
           setSearch("");
         }}

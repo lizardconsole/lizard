@@ -14,6 +14,7 @@ export type { ConnectionOption };
 // Only connection mutations change this, and they invalidate explicitly.
 const CONNECTIONS_STALE_TIME_MS = 60 * 60_000;
 
+const NO_DATA: ConnectionOption[] = [];
 export interface UseConnectionsOptions {
   term?: string;
   tags?: string[];
@@ -33,13 +34,15 @@ export function useConnections({
   limit = DEFAULT_CONNECTION_PAGE,
   enabled = true,
 }: UseConnectionsOptions = {}) {
-  return useQuery<ConnectionOption[]>({
+  const result = useQuery<ConnectionOption[]>({
     queryKey: connectionListKey(term, tags, limit),
     queryFn: ({ signal }) =>
       request<ConnectionOption[]>("/api/connections", { params: { q: term, tags, limit }, signal }),
     enabled,
     staleTime: CONNECTIONS_STALE_TIME_MS,
   });
+
+  return { ...result, data: result.data ?? NO_DATA };
 }
 
 /**

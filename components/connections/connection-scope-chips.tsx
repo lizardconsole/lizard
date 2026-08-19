@@ -12,6 +12,7 @@ import {
   ComboboxList,
   ComboboxItem,
   ComboboxEmpty,
+  useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
 import { cn } from "@/lib/utils";
@@ -25,13 +26,6 @@ export interface ConnectionScopeChipsProps {
   className?: string;
 }
 
-/**
- * Same multi-select connection scope as ConnectionScopePicker (same search,
- * same cap, same underlying Combobox), styled as standalone chips instead of
- * chips-in-a-bordered-box — for contexts like the Ask AI toolbar, where the
- * picker already sits inside its own card and a second nested border read as
- * one box too many.
- */
 export function ConnectionScopeChips({
   value,
   onChange,
@@ -42,6 +36,7 @@ export function ConnectionScopeChips({
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
+  const anchor = useComboboxAnchor();
   const atLimit = value.length >= max;
   const { data: found = [], loading } = useConnectionSearch(debouncedSearch, open && !atLimit);
 
@@ -56,8 +51,8 @@ export function ConnectionScopeChips({
         items={items}
         value={value}
         onValueChange={(next) => {
-          // Capped here as well as in the route: silently dropping the
-          // overflow would look like the click didn't register.
+          if (next.length === 0) return;
+
           onChange(next.slice(0, max));
           setSearch("");
         }}
@@ -65,27 +60,27 @@ export function ConnectionScopeChips({
         onInputValueChange={setSearch}
         open={open}
         onOpenChange={setOpen}
-        // The server already matched; filtering again would hide results it
-        // deliberately returned.
         filter={null}
       >
-        <ComboboxChips className="min-h-0 gap-1.5 rounded-none border-0 bg-transparent p-0 focus-within:ring-0">
+        <ComboboxChips className="min-h-0 gap-1.5 rounded-none border-0 bg-transparent p-0 focus-within:ring-0 dark:bg-transparent">
           {value.map((name) => (
             <ComboboxChip
               key={name}
+              showRemove={value.length > 1}
               className="h-6 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-primary [&_svg]:text-primary/70"
             >
               {name}
             </ComboboxChip>
           ))}
           <span
+            ref={anchor}
             className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-dashed px-2 has-[input:focus]:border-ring has-[input:focus]:ring-3 has-[input:focus]:ring-ring/50"
             style={{ borderColor: "var(--border)" }}
           >
             <Plus className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
             <ComboboxChipsInput
               placeholder={value.length ? "Add" : placeholder}
-              className="w-20 min-w-0 flex-none outline-none"
+              className="w-16 min-w-0 flex-none outline-none"
             />
           </span>
         </ComboboxChips>
@@ -93,7 +88,7 @@ export function ConnectionScopeChips({
         {loading && (
           <Loader2 className="pointer-events-none absolute top-1.5 right-2 size-3.5 animate-spin text-muted-foreground" />
         )}
-        <ComboboxContent className="w-full min-w-55">
+        <ComboboxContent anchor={anchor} align="end" className="w-60">
           <ComboboxEmpty className="py-2 text-xs text-muted-foreground text-center">
             {atLimit ? `Limit of ${max} connections reached` : "No matching connections"}
           </ComboboxEmpty>

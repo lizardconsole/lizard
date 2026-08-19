@@ -18,7 +18,7 @@ import {
   type PlanQueryResult,
 } from "@/lib/types";
 import { runPlanningAgent } from "./agent";
-import { sqlRules, CHART_RULES } from "./prompts/query";
+import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
 import { type ModelMessage } from "ai";
 
 // ---------- plans & validation ----------
@@ -32,12 +32,6 @@ const planSchema = z.object({
   chartTypeHints: z
     .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
     .catch([]),
-  // The field mapping for chartTypeHints[0] — see chartPlanSchema below,
-  // which asks for the same three fields on every plan since it always
-  // produces a chart. Here they only matter when chartTypeHints is non-empty;
-  // .catch() degrades to "no explicit mapping" (preview-pane.tsx falls back
-  // to its own heuristic) rather than failing the whole plan over a chart
-  // hint that was never required.
   xField: z.string().nullable().catch(null),
   yFields: z.array(z.string()).catch([]),
   seriesField: z.string().nullable().catch(null),
@@ -86,7 +80,7 @@ export async function* planQuery(
     scope,
     autoDetectRelations,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${CHART_RULES}`,
+      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`,
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
     initialMessages,
@@ -130,7 +124,7 @@ export async function* planChart(
     scope,
     autoDetectRelations,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
+      `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
     initialMessages,

@@ -80,6 +80,7 @@ export function tableHeader(t: TableInfo, qualifier = ""): string {
 export function formatColumn(c: ColumnInfo, t: TableInfo, widget?: string | null): string {
   const bits = [c.name, c.udtName];
   if (t.primaryKey.includes(c.name)) bits.push("pk");
+  else if (t.indexedColumns.includes(c.name)) bits.push("idx");
   const fk = t.foreignKeys.find((f) => f.columns.length === 1 && f.columns[0] === c.name);
   if (fk) bits.push(`fk→${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns[0]}`);
   // Covers native enums AND check-constraint value lists (e.g. status IN

@@ -7,11 +7,6 @@ import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { useAiConversationContext } from "../ai-conversation-provider";
 import type { Turn } from "../use-ai-conversation";
 
-// An existing (or in-progress) conversation — the real preview, as opposed
-// to app/(app)/ai/page.tsx's bare-route welcome view. Everything that must
-// survive /ai -> /ai/<id> navigation lives in the layout
-// (ai-conversation-provider.tsx) instead; this is just the preview and its
-// own local "save as dashboard" dialog state.
 export default function Page() {
   const { activeTurn, rerun, stop } = useAiConversationContext();
   const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);

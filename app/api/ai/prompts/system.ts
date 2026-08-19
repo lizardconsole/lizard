@@ -1,12 +1,3 @@
-// Base system-prompt wrapper shared by every planning-agent call (query and
-// chart alike): the model's role, the schema skeleton, tool-usage
-// instructions, and the strict-rules header. Caller-specific rules (see
-// ./query.ts) are appended at the end via extraSystemRules.
-//
-// Style note: written tersely on purpose — this is model input, not prose
-// for a human to read. Drop linking verbs (is/are/am) and articles where
-// the meaning survives without them; every extra word is extra tokens on
-// every step of the tool loop.
 import type { Skeleton, SkeletonDetail } from "../skeleton";
 
 // How hard to push toward answering in one turn, per skeleton tier (see
@@ -33,13 +24,13 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
 // full catalog, not this excerpt — becomes the mandatory first move rather
 // than an optional one.
 const TRUNCATED_GUIDANCE =
-  "The listing above is INCOMPLETE — it was cut off, and many tables are not shown. Never conclude a table doesn't exist because it's missing here. Start with search_schema (it covers everything, not just the listing) to locate tables, then describe_table them.";
+  "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_schema (full catalog) first, then describe_table.";
 
-export function systemPrompt(skeleton: Skeleton, extraSystemRules: string, finalToolName: string, today: string): string {
+export function systemPrompt(skeleton: Skeleton, extraSystemRules: string, finalToolName: string): string {
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
-  return `Lizard SQL planner. Today: ${today}.
+  return `Lizard SQL planner.
 
 ${skeleton.truncated ? "Schema (PARTIAL listing of table names — not all tables shown):" : HEADING[skeleton.detail]}
 

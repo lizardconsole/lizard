@@ -98,7 +98,8 @@ export async function* runPlanningAgent<
   // failure, or a genuine prior conversation the client round-tripped (see
   // app/api/ai/query/route.ts's `conversation` field) — otherwise default to
   // a single user message.
-  const messages = initialMessages ?? [{ role: "user" as const, content: question }];
+  // today in the user message keeps the system prompt stable for caching.
+  const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
 
   const tools = {
     ...createExplorationTools(catalog, scope, autoDetectRelations),
@@ -125,7 +126,7 @@ export async function* runPlanningAgent<
     system: [
       {
         role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, finalTool.name, today),
+        content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
           google: { thinking: { type: "disabled" } },

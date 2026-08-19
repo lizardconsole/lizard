@@ -52,13 +52,15 @@ function ExploreChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/search") ? "search" : "";
+  const activeTab = pathname.startsWith("/explore/sql")
+    ? "sql"
+    : pathname.startsWith("/explore/search")
+      ? "search"
+      : "";
 
   return (
     <div>
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Explore" }]} />
-      <h1 className="text-xl font-semibold mb-4">Explore</h1>
-
       <Tabs value={activeTab}>
         <div className="flex items-center gap-3 mb-4">
           <TabsList>
