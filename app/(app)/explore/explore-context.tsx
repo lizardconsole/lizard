@@ -7,8 +7,9 @@
 // which is what makes reload/bookmark/back actually work; this context is
 // only for restoring a client-only History entry (plain localStorage, no
 // stable id/URL of its own to navigate to). Ask AI has its own, separate
-// history/conversation state — see app/(app)/ai/use-ai-history.ts — since it
-// now lives outside this provider entirely.
+// conversation persistence — see app/(app)/ai/ai-conversations-store.ts —
+// since it now lives outside this provider entirely, with real per-
+// conversation URLs (app/(app)/ai/[conversationId]/page.tsx).
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 

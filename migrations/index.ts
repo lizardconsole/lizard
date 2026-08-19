@@ -21,6 +21,8 @@ import { migration as m0020 } from "./0020_column_overrides_extra";
 import { migration as m0021 } from "./0021_teams";
 import { migration as m0022 } from "./0022_dashboard_versions";
 import { migration as m0023 } from "./0023_export_jobs";
+import { migration as m0024 } from "./0024_user_prefs";
+import { migration as m0025 } from "./0025_user_conn_prefs";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -50,4 +52,6 @@ export const MIGRATIONS: Migration[] = [
   m0021,
   m0022,
   m0023,
+  m0024,
+  m0025,
 ];

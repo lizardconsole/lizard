@@ -34,6 +34,7 @@ import {
   AUDIT_FLUSH_MS,
   EXPORT_JOB_TTL_MINUTES,
   EXPORT_JOB_STALE_MINUTES,
+  METADATA_FK_ENFORCEMENT,
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
@@ -48,6 +49,12 @@ function getDb(): DatabaseSync {
   mkdirSync(dirname(DB_PATH), { recursive: true });
   db = new DatabaseSync(DB_PATH);
   db.exec("PRAGMA journal_mode = WAL;");
+  // Per-connection, not persisted in the file — must be set here on every
+  // open. Only ever enforces declared REFERENCES clauses (currently just
+  // user_conn_prefs -> connections); every pre-existing table has none, so
+  // this can't newly fail anything on an existing deployment regardless of
+  // the setting. See config/metadata-db.ts.
+  if (METADATA_FK_ENFORCEMENT) db.exec("PRAGMA foreign_keys = ON;");
   return db;
 }
 
@@ -773,6 +780,61 @@ export function setUserTablePref(
        ON CONFLICT (user_id, connection_id, schema_name, table_name)
        DO UPDATE SET prefs=excluded.prefs`,
   ).run(userId, connectionId, schema, table, JSON.stringify(current));
+}
+
+// ---------- generic user prefs ----------
+
+// A small per-user key/value store for page-level settings that aren't
+// scoped to one table/column (see user_table_prefs/user_column_prefs above
+// for those) — e.g. the Ask AI page's selected connection scope. Global
+// (not connection-scoped at all); see getUserConnPref/setUserConnPref below
+// for the connection-scoped sibling table.
+export function getUserPref(userId: string, key: string): unknown {
+  const row = prepared("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get(userId, key) as
+    | { value: string }
+    | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+}
+
+export function setUserPref(userId: string, key: string, value: unknown): void {
+  prepared(
+    `INSERT INTO user_prefs (user_id, key, value)
+       VALUES (?, ?, ?)
+       ON CONFLICT (user_id, key)
+       DO UPDATE SET value=excluded.value`,
+  ).run(userId, key, JSON.stringify(value));
+}
+
+// The connection-scoped sibling of getUserPref/setUserPref above — a
+// separate table (user_conn_prefs) rather than an optional connectionId here,
+// so connection_id there is always a real value with a real FK, never a
+// sentinel (see migrations/0025_user_conn_prefs.ts).
+export function getUserConnPref(userId: string, connectionId: string, key: string): unknown {
+  const row = prepared("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get(
+    userId,
+    connectionId,
+    key,
+  ) as { value: string } | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+}
+
+export function setUserConnPref(userId: string, connectionId: string, key: string, value: unknown): void {
+  prepared(
+    `INSERT INTO user_conn_prefs (user_id, connection_id, key, value)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (user_id, connection_id, key)
+       DO UPDATE SET value=excluded.value`,
+  ).run(userId, connectionId, key, JSON.stringify(value));
 }
 
 // ---------- record comments (Phase 8.9) ----------

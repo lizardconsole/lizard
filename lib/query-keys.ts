@@ -23,3 +23,13 @@ export const DASHBOARDS_QUERY_KEY = ["dashboards"] as const;
 
 export const dashboardListKey = (q: string, limit: number | null, pinnedOnly: boolean) =>
   [...DASHBOARDS_QUERY_KEY, q, limit, pinnedOnly] as const;
+
+// Generic per-user prefs (see lib/metadata/store.ts's getUserPref/setUserPref,
+// app/api/prefs/route.ts) — one key per page/feature-level setting, e.g. the
+// Ask AI page's selected connection scope. See hooks/use-pref.ts for the
+// hooks built on these.
+export const userPrefKey = (key: string) => ["userPref", key] as const;
+
+// The connection-scoped sibling (see getUserConnPref/setUserConnPref,
+// app/api/conn-prefs/route.ts).
+export const userConnPrefKey = (connectionId: string, key: string) => ["userConnPref", connectionId, key] as const;

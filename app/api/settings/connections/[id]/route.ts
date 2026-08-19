@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deleteConnection, getConnection, updateConnection } from "@/lib/metadata/store";
 import { connectionBaseSchema, redact } from "@/lib/connections-shared";
@@ -31,9 +30,6 @@ export async function PATCH(req: Request, { params }: Params) {
     const status = await testConnection(updated!);
     return ok({ ...redact(updated!), status });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

@@ -176,8 +176,11 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     });
   }
 
-  // Details view is always supported as an option for showing property sheets.
-  out.push({ view: { kind: "record" }, reason: "view details of a single record" });
+  // Details is a property sheet for one record — only makes sense when the
+  // result actually is a single row, unlike the other views above.
+  if (result.rows.length === 1) {
+    out.push({ view: { kind: "record" }, reason: "view details of a single record" });
+  }
 
   // Always last, always present: any result can be shown as its own rows.
   out.push({ view: { kind: "table", columns: null }, reason: "fallback" });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { planQuery } from "@/app/api/ai";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
-import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
+import type { AiQueryEvent, AiQueryPlan, PlanQueryResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
@@ -35,6 +35,23 @@ const bodySchema = z.object({
 // segment config is read statically, so it can't come from @/config.
 export const maxDuration = 120;
 
+// Condensed to question + a plain-text summary of the resolved plan — NOT
+// the raw tool-calls/tool-results/exploration reasoning that produced it.
+// That raw trace is what the model needs to correct itself within ONE
+// question's own retry-on-failure loop (see the retry branch below, which
+// still uses it), but replaying it across turns forever was actively
+// harmful, not just wasteful: the model would read back its own past
+// exploration and uncertainty ("wait, my previous plan assumed X, that was
+// a mistake...") and get confused about the CURRENT question by it. All a
+// follow-up needs is "what was asked and what query answered it" — the
+// summary carries the SQL itself, so "now filter to last quarter" still has
+// something concrete to extend.
+function summarizePlan(plan: AiQueryPlan): string {
+  const scope =
+    plan.target === "federated" ? `federated: ${plan.connections.join(", ")}` : `${plan.connections[0]} (${plan.dialect})`;
+  return `${plan.explanation}\n\nSQL (${scope}):\n${plan.sql}`;
+}
+
 // Planning + execution as one async-generator pipeline, yielding SSE events
 // (AiQueryEvent, shared verbatim with the client — see lib/types/ai.ts) as
 // they happen: which tables the AI is reading, the SQL it lands on, then the
@@ -45,12 +62,19 @@ async function* runQuery(
   actorId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
+  // The condensed history from prior turns (see summarizePlan above) — kept
+  // separate from initialMessages below, which mutates with raw retry
+  // context for THIS question only. Whatever happens during retries, the
+  // conversation this route yields on success is always "prior condensed
+  // history + this question + this turn's summary," never retry noise.
+  const priorConversation: ModelMessage[] = (body.conversation as ModelMessage[] | undefined) ?? [];
+
   // A client-sent conversation seeds the loop with prior turns plus this new
   // question, so the model picks up where the last turn left off. Absent a
   // conversation, this is undefined and planQuery falls back to a bare
   // question — same as before multi-turn existed.
   let initialMessages: ModelMessage[] | undefined = body.conversation
-    ? [...(body.conversation as ModelMessage[]), { role: "user" as const, content: body.question }]
+    ? [...priorConversation, { role: "user" as const, content: body.question }]
     : undefined;
   let attempts = 0;
 
@@ -70,25 +94,15 @@ async function* runQuery(
       await requireAllReadable(plan.connections);
       const { target, connections, sql, dialect } = plan;
       const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
-      // Mirrors the retry-path message shape below, but recording success —
-      // this is what the client holds and sends back as `conversation` on
-      // its next question in this session.
+      // What the client holds and sends back as `conversation` on its next
+      // question — condensed (see summarizePlan above), not the raw
+      // responseMessages/tool-result this turn's own planning produced.
       yield {
         type: "conversation",
         messages: [
-          ...(initialMessages ?? [{ role: "user" as const, content: body.question }]),
-          ...responseMessages,
-          {
-            role: "tool" as const,
-            content: [
-              {
-                type: "tool-result" as const,
-                toolCallId: finalToolCallId,
-                toolName: "submit_plan",
-                output: { type: "json" as const, value: { success: true } },
-              },
-            ],
-          },
+          ...priorConversation,
+          { role: "user" as const, content: body.question },
+          { role: "assistant" as const, content: summarizePlan(plan) },
         ],
       };
       yield { type: "result", result };
@@ -143,9 +157,6 @@ export async function POST(req: Request) {
     const { user, body } = await validateRequest(req, bodySchema);
     return sse(guardStream(runQuery(body, user.id, req.signal)));
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

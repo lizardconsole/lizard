@@ -1,12 +1,9 @@
 "use client";
 
-// The compact scrolling Q&A log between the preview pane and the pinned SQL
-// strip — one line per turn, click to make it the active one shown above.
-// Deliberately not a full transcript: every turn's plan/result already lives
-// in memory for the session, so switching is instant and needs no re-fetch.
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Turn } from "@/app/(app)/ai/use-ai-conversation";
+import type { Turn } from "./use-ai-conversation";
+import { useScrollToLatest } from "./use-scroll-to-latest";
 
 export function TurnLog({
   turns,
@@ -17,13 +14,15 @@ export function TurnLog({
   activeId: number | null;
   onSelect: (id: number) => void;
 }) {
+  // New turns append to the end (newest bubble at the bottom, chat-style) —
+  // keep that bubble in view instead of leaving the scroll position wherever
+  // it was when a follow-up question comes in.
+  const scrollRef = useScrollToLatest<HTMLDivElement>(turns[turns.length - 1]?.id);
+
   if (turns.length === 0) return null;
 
   return (
-    <div
-      className="shrink-0 max-h-36 overflow-y-auto scrollbar-thin border-t px-2 py-1.5"
-      style={{ borderColor: "var(--border)" }}
-    >
+    <div ref={scrollRef} className="shrink-0 max-h-20 overflow-y-auto scrollbar-thin px-3 py-1.5 flex flex-col items-end gap-1">
       {turns.map((t) => (
         <Button
           key={t.id}
@@ -31,19 +30,13 @@ export function TurnLog({
           size="sm"
           onClick={() => onSelect(t.id)}
           className={cn(
-            "w-full h-auto justify-start text-left px-2 py-1 text-[12.5px] truncate font-normal",
-            t.id === activeId && "bg-muted",
+            "h-auto max-w-[85%] shrink-0 cursor-pointer justify-start truncate rounded-2xl rounded-br-md px-3 py-1.5 text-left text-[12.5px] font-normal",
+            t.id === activeId ? "bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary" : "bg-muted",
           )}
         >
-          <span style={{ color: "var(--primary)" }}>›</span> {t.question}
+          {t.question}
           <span className="ml-2" style={{ color: "var(--muted-foreground-faint)" }}>
-            {t.running
-              ? "running…"
-              : t.error
-                ? "error"
-                : t.result
-                  ? `${t.result.rowCount.toLocaleString()} rows`
-                  : ""}
+            {t.running ? "running…" : t.error ? "error" : t.result ? `${t.result.rowCount.toLocaleString()} rows` : ""}
           </span>
         </Button>
       ))}

@@ -52,9 +52,6 @@ export async function PATCH(req: Request, { params }: Params) {
     const updated = patchSavedViewConfig(id, body.config);
     return ok(updated);
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

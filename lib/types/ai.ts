@@ -41,9 +41,19 @@ export interface AiQueryPlan {
   explanation: string;
 
   // Up to 2 best-guess visualizations, ordered by confidence — [] when
-  // nothing's obvious from the question. turn-view.tsx's chart-type switcher
-  // offers these plus the always-available table view.
+  // nothing's obvious from the question. preview-pane.tsx's chart-type
+  // switcher offers these plus the always-available table view.
   chartTypeHints: ChartTypeHint[];
+
+  // The field mapping for chartTypeHints[0] (the top pick) — the model's own
+  // answer to "which columns", not a client-side guess. null/[] when
+  // chartTypeHints is empty. Optional (not just nullable) so a plan decoded
+  // from an old localStorage history entry (predating these fields) still
+  // satisfies the type — preview-pane.tsx falls back to its own heuristic
+  // suggestion when they're missing.
+  xField?: string | null;
+  yFields?: string[];
+  seriesField?: string | null;
 }
 
 // What planQuery/planChart (app/api/ai/index.ts) return once their generator

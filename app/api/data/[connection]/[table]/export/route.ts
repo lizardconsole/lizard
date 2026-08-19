@@ -149,9 +149,6 @@ export async function POST(req: Request, { params }: Params) {
 
     return ok({ jobId: job.id }, { status: 202 });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

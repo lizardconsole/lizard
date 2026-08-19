@@ -35,9 +35,6 @@ export async function GET(req: Request) {
     const catalog = await getCatalog({ scope: connections });
     return ok({ result: getRelations(catalog, connections[0], schema, table).split("\n") });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

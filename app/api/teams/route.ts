@@ -63,9 +63,6 @@ export async function POST(req: Request) {
     logAudit({ actor: user.id, action: "team_created" });
     return ok(team, { status: 201 });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

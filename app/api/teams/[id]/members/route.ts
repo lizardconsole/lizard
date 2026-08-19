@@ -44,9 +44,6 @@ export async function POST(req: Request, { params }: Params) {
     logAudit({ actor: user.id, action: "team_member_added", sql: `${target.email} → ${team.name}` });
     return ok(listTeamMembers(id));
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }
@@ -65,9 +62,6 @@ export async function PATCH(req: Request, { params }: Params) {
     logAudit({ actor: user.id, action: "team_member_role_changed", sql: `${body.userId} → ${body.role}` });
     return ok(listTeamMembers(id));
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

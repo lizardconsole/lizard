@@ -18,9 +18,6 @@ export async function POST(req: Request) {
     const result = await runGuardedQuery(body, { actor: user.id, signal: req.signal });
     return ok(result);
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

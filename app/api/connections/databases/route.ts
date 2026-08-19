@@ -67,9 +67,6 @@ export async function POST(req: Request) {
     });
     return ok(databases);
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

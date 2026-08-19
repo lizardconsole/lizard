@@ -54,7 +54,6 @@ ${sharedRules(autoDetectRelations)}`;
 ${sharedRules(autoDetectRelations)}`;
 }
 
-export const CHART_RULES = `- xField/yFields: must be output columns of the SQL.
-- chartType: line/area for time series, bar for categorical comparisons, pie only ≤8 categories, stat for single value, table otherwise.
-- seriesField: optional categorical column, splits into series.
+export const CHART_RULES = `- xField/yFields: output columns of the SQL only.
+- pie only ≤8 categories. seriesField: categorical column to split by.
 - Aggregate to a sensible grain (e.g. monthly), ORDER BY x.`;

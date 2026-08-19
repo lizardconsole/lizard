@@ -30,9 +30,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch (e) {
     // A rejected spec is a bad request, not a server fault — and saying which
     // field was rejected is the difference between "500" and a fixable message.
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

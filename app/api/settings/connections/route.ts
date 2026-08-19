@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addConnection, listConnections, listConnectionsByTags, getConnection } from "@/lib/metadata/store";
 import { testConnection } from "../../database/postgres/pool";
@@ -101,9 +100,6 @@ export async function POST(req: Request) {
     const status = await testConnection(conn);
     return ok({ ...redact(conn), status }, { status: 201 });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }
