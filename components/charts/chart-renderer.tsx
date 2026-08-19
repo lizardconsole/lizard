@@ -9,9 +9,9 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
-import { ResultGrid } from "@/app/(app)/explore/ai/result-grid";
+import { ResultGrid } from "@/components/charts/result-grid";
 import { recordHref } from "@/components/browse/use-schema-param";
-import { useTheme, type ThemeName } from "@/components/use-theme";
+import { useTheme, type ThemeName } from "@/components/theme";
 
 // Categorical chart types where a click unambiguously names one x/category
 // value — wired to cross-filter a same-named dashboard variable. Axis charts
@@ -402,7 +402,7 @@ export function ChartRenderer({
     if (enableTimeBrush) instRef.current?.dispatchAction?.({ type: "brush", areas: [] });
   }, [option, enableTimeBrush]);
 
-  const isAxisChart =["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(
+  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(
     view.chartType,
   );
   // Axis charts with no X field would "render" a frame with zero points
@@ -474,7 +474,10 @@ export function ChartRenderer({
         : null;
 
     return (
-      <div className="flex flex-col items-center justify-center h-full px-2 gap-1 text-center" style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}>
+      <div
+        className="flex flex-col items-center justify-center h-full px-2 gap-1 text-center"
+        style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}
+      >
         <div className="flex items-baseline gap-2">
           <div className="text-4xl font-semibold tracking-tight" style={{ color: valueColor }}>
             {formatNumber(v)}
@@ -522,7 +525,14 @@ export function ChartRenderer({
       : undefined;
     // ~24px footer (row count / duration) renders below the scroll region —
     // reserve it so the whole grid stays inside a fixed-height panel.
-    return <ResultGrid result={result} maxRows={50} maxHeight={typeof height === "number" ? height - 24 : undefined} onRowClick={onRowClick} />;
+    return (
+      <ResultGrid
+        result={result}
+        maxRows={50}
+        maxHeight={typeof height === "number" ? height - 24 : undefined}
+        onRowClick={onRowClick}
+      />
+    );
   }
 
   const crossFilterField = !CROSS_FILTER_TYPES.has(view.chartType)

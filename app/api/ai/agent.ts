@@ -94,9 +94,12 @@ export async function* runPlanningAgent<
   const extraSystemRules = buildExtraRules(forcedConnection);
   const today = todayInZone(await requestTimezone());
 
-  // Use initialMessages if provided (for retrying after query failures),
-  // otherwise default to a single user message.
-  const messages = initialMessages ?? [{ role: "user" as const, content: question }];
+  // Use initialMessages if provided — either a same-turn retry after a query
+  // failure, or a genuine prior conversation the client round-tripped (see
+  // app/api/ai/query/route.ts's `conversation` field) — otherwise default to
+  // a single user message.
+  // today in the user message keeps the system prompt stable for caching.
+  const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
 
   const tools = {
     ...createExplorationTools(catalog, scope, autoDetectRelations),
@@ -123,12 +126,28 @@ export async function* runPlanningAgent<
     system: [
       {
         role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, finalTool.name, today),
+        content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
           google: { thinking: { type: "disabled" } },
         },
       },
+      // Not part of the cached block above (it varies per request, unlike
+      // the skeleton/rules, which are identical across every question asked
+      // against the same scope): without this, nothing tells the model
+      // `messages` might hold an earlier turn at all, so "and total orders"
+      // right after "how many customers per country?" got planned as if it
+      // were the very first thing anyone had asked — a fresh, unrelated
+      // count, not a follow-up sharing the prior question's scope.
+      ...(initialMessages
+        ? [
+            {
+              role: "system" as const,
+              content:
+                "messages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise.",
+            },
+          ]
+        : []),
     ],
     messages,
     tools,

@@ -18,7 +18,7 @@ import {
   type PlanQueryResult,
 } from "@/lib/types";
 import { runPlanningAgent } from "./agent";
-import { sqlRules, CHART_RULES } from "./prompts/query";
+import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
 import { type ModelMessage } from "ai";
 
 // ---------- plans & validation ----------
@@ -32,6 +32,9 @@ const planSchema = z.object({
   chartTypeHints: z
     .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
     .catch([]),
+  xField: z.string().nullable().catch(null),
+  yFields: z.array(z.string()).catch([]),
+  seriesField: z.string().nullable().catch(null),
 });
 
 // The *model's* output shape, deliberately flat and deliberately not
@@ -77,7 +80,7 @@ export async function* planQuery(
     scope,
     autoDetectRelations,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: best-guess visualizations if obvious from the question`,
+      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`,
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
     initialMessages,
@@ -121,7 +124,7 @@ export async function* planChart(
     scope,
     autoDetectRelations,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
+      `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
     initialMessages,

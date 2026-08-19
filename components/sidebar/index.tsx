@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
+  Sparkles,
   X,
 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -46,6 +47,7 @@ import {
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
+import { useFlag } from "@/components/feature-flags";
 import { MAX_PINNED_DASHBOARDS } from "@/config";
 import { ThemeToggle } from "./theme-toggle";
 import { SchemaSection, TableListSkeleton } from "./schema-section";
@@ -67,9 +69,10 @@ export function Sidebar() {
   const params = useParams<{ connection?: string; schema?: string }>();
   const qc = useQueryClient();
   const { user } = useAuth();
+  const aiEnabled = useFlag("ai");
   // ⌘K (the "Go to" palette) is owned by CommandPaletteProvider in the app
   // shell; here we only wire the router-navigation shortcuts. Explore
-  // (row-content search + SQL) is ⌘E.
+  // (row-content search + SQL) is ⌘E, Ask AI is ⌘I.
   // sidebar never unmounts across navigation (see the activeSchemaByConn
   // comment below), so this listener only needs registering once.
   useEffect(() => {
@@ -78,6 +81,9 @@ export function Sidebar() {
       if (e.key.toLowerCase() === "e") {
         e.preventDefault();
         router.push("/explore/sql");
+      } else if (e.key.toLowerCase() === "i" && aiEnabled) {
+        e.preventDefault();
+        router.push("/ai");
       } else if (e.key === ",") {
         e.preventDefault();
         router.push("/settings/connections");
@@ -85,7 +91,7 @@ export function Sidebar() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router]);
+  }, [router, aiEnabled]);
   // Pins are resolved server-side and capped. This used to fetch every
   // dashboard and filter to the pinned few in the browser — the sidebar
   // renders on every page, so at fleet scale that was the whole library
@@ -219,6 +225,22 @@ export function Sidebar() {
                   a page, and pinned pages already hang off the Dashboards nav
                   item below. */}
             </SidebarMenuItem>
+            {aiEnabled && (
+              <SidebarMenuItem>
+                <SidebarMenuButton isActive={pathname.startsWith("/ai")} render={<Link href="/ai" />}>
+                  <span className="w-4 text-center">
+                    <Sparkles className="size-3.5 inline" />
+                  </span>
+                  <span className="group-data-[collapsible=icon]:hidden">Ask AI</span>
+                  <span
+                    className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
+                    style={{ color: "var(--muted-foreground-faint)" }}
+                  >
+                    ⌘I
+                  </span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
             {NAV.map((item) => {
               // Every settings tab still counts as "on Settings" for the nav
               // highlight, not just the connections one this item links to.

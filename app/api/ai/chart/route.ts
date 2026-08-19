@@ -123,9 +123,6 @@ export async function POST(req: Request) {
     const { user, body } = await validateRequest(req, bodySchema);
     return sse(guardStream(runChart(body, user.id, req.signal)));
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

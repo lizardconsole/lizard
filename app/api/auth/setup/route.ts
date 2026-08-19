@@ -29,9 +29,6 @@ export async function POST(req: Request) {
     setSessionCookie(res, token);
     return res;
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

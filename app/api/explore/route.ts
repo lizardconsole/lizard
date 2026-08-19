@@ -37,9 +37,6 @@ export async function GET(req: Request) {
     const result = await runGlobalSearch(catalog.connections, q, sessionId, undefined, req.signal);
     return ok(result);
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

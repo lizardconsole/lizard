@@ -51,9 +51,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

@@ -1,8 +1,8 @@
 "use client";
 
-// "Save as dashboard" for both Explore tabs — a thin wrapper around the
-// shared save/duplicate dialog that supplies Explore's specifics: the panel
-// spec being saved, and the from-query endpoint.
+// "Save as dashboard" for Explore's SQL tab and the Ask AI page — a thin
+// wrapper around the shared save/duplicate dialog that supplies their
+// specifics: the panel spec being saved, and the from-query endpoint.
 //
 // This replaces the old Save-query dialog, which stored a SavedQuery that
 // could only ever be replayed. A dashboard renders its result the way the user was

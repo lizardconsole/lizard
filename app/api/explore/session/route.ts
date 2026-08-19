@@ -29,9 +29,6 @@ export async function POST(req: Request) {
     const catalog = await getCatalog({ scope: [connection] });
     return ok(createSearchSession(catalog.connections));
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

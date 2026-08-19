@@ -96,6 +96,7 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                       |
 | `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it |
 | `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                       |
+| `LIZARD_METADATA_FK_ENFORCEMENT`    | enforce declared foreign keys in the metadata SQLite (default `true`) — turn off only if an existing deployment's data isn't clean               |
 | `LIZARD_ADMIN_PASSWORD`             | optional single admin password; if set, the UI requires it to log in                                                                            |
 | `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)                                                                             |
 | `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                           |

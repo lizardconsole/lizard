@@ -19,12 +19,12 @@ function joinRule(autoDetectRelations: boolean): string {
   return "- Joins: real FK or declared VIRTUAL FK only (fk→ tags / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
 }
 
-function sharedRules(autoDetectRelations: boolean): string {
+function sharedRules(autoDetectRelations: boolean, includeExplanation = true): string {
   return [
     joinRule(autoDetectRelations),
     "- Enum values: exact match, as listed.",
     "- Top-N questions: explicit LIMIT. Keep result sets small, aggregate where sensible.",
-    "- explanation: 1-2 plain sentences — what the query does, which services touched.",
+    includeExplanation && "- explanation: 1-2 plain sentences — what the query does, which services touched.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -33,7 +33,11 @@ function sharedRules(autoDetectRelations: boolean): string {
 // When the UI scope has already pinned this to one connection there's
 // nothing left to decide — skip explaining the target/dialect bifurcation
 // and the (now-impossible, for non-mongo connections) federated case.
-export function sqlRules(forced: ForcedConnection | null, autoDetectRelations = false): string {
+export function sqlRules(
+  forced: ForcedConnection | null,
+  autoDetectRelations = false,
+  includeExplanation = true,
+): string {
   if (forced) {
     // Postgres schema.table is the obvious default — not worth a rule. MySQL
     // and DuckDB aren't: a model left to guess might over-qualify MySQL with
@@ -46,15 +50,19 @@ export function sqlRules(forced: ForcedConnection | null, autoDetectRelations = 
           ? "connection.schema.table (no native dialect — via federated engine)"
           : null;
     return `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}
-${sharedRules(autoDetectRelations)}`;
+${sharedRules(autoDetectRelations, includeExplanation)}`;
   }
   return `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema).
 - DuckDB ≈ Postgres — date_trunc/intervals/joins/CTEs all work; prefer ANSI SQL valid in both.
 - Cross-connection joins: no real FKs — use VIRTUAL FK hints / get_relations for join columns.
-${sharedRules(autoDetectRelations)}`;
+${sharedRules(autoDetectRelations, includeExplanation)}`;
 }
 
-export const CHART_RULES = `- xField/yFields: must be output columns of the SQL.
-- chartType: line/area for time series, bar for categorical comparisons, pie only ≤8 categories, stat for single value, table otherwise.
-- seriesField: optional categorical column, splits into series.
+// Minimal hint rules for planQuery — only what's needed to fill chartTypeHints/xField/yFields.
+export const QUERY_CHART_HINT_RULES = `- stat: single aggregate — one row, one value; chartTypeHints=["stat"], yFields=[that column].
+- xField/yFields: output columns of the SQL only.`;
+
+export const CHART_RULES = `- stat: single aggregate (COUNT/SUM/AVG/etc.) — one row, one value; chartType="stat", yFields=[that column].
+- xField/yFields: output columns of the SQL only.
+- pie only ≤8 categories. seriesField: categorical column to split by.
 - Aggregate to a sensible grain (e.g. monthly), ORDER BY x.`;

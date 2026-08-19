@@ -8,8 +8,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { useFlag } from "@/components/feature-flags";
-import { SavedDashboardsPanel } from "@/app/(app)/explore/ai/ai-tab";
+import { SavedDashboardsPanel } from "@/app/(app)/explore/saved-dashboards-panel";
 import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "@/app/(app)/explore/explore-context";
 
 function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect: (entry: HistoryEntry) => void }) {
@@ -50,17 +49,18 @@ function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect:
 }
 
 function ExploreChrome({ children }: { children: ReactNode }) {
-  const aiEnabled = useFlag("ai");
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/search") ? "search" : pathname.startsWith("/explore/ai") ? "ai" : "";
+  const activeTab = pathname.startsWith("/explore/sql")
+    ? "sql"
+    : pathname.startsWith("/explore/search")
+      ? "search"
+      : "";
 
   return (
     <div>
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Explore" }]} />
-      <h1 className="text-xl font-semibold mb-4">Explore</h1>
-
       <Tabs value={activeTab}>
         <div className="flex items-center gap-3 mb-4">
           <TabsList>
@@ -70,11 +70,6 @@ function ExploreChrome({ children }: { children: ReactNode }) {
             <TabsTrigger value="search" nativeButton={false} render={<Link href="/explore/search" />}>
               Search
             </TabsTrigger>
-            {aiEnabled && (
-              <TabsTrigger value="ai" nativeButton={false} render={<Link href="/explore/ai" />}>
-                Ask AI
-              </TabsTrigger>
-            )}
           </TabsList>
           <span className="flex-1" />
           <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => openDrawer("history")}>

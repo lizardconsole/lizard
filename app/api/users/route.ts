@@ -50,9 +50,6 @@ export async function POST(req: Request) {
     for (const teamId of body.teamIds ?? []) if (getTeamById(teamId)) addTeamMember(teamId, user.id);
     return ok(user, { status: 201 });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return fail(new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")));
-    }
     return fail(e);
   }
 }

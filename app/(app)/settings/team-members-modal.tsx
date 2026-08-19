@@ -3,12 +3,19 @@
 // Dedicated modal for a team's roster, with an explicit Save — see
 // access-grants-editor.tsx's comment for why this isn't a live-updating
 // inline panel any more.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { UserCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
 import { request } from "@/lib/api-client";
@@ -71,8 +78,12 @@ export function TeamMembersModal({
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(members);
 
+  // Doubles as the picker's exclusion set and addMember's dedupe, so neither
+  // re-scans the draft.
+  const memberIds = useMemo(() => new Set(draft.map((m) => m.id)), [draft]);
+
   const addMember = (u: UserOption) => {
-    if (draft.some((m) => m.id === u.id)) return;
+    if (memberIds.has(u.id)) return;
     setDraft((d) => [...d, { id: u.id, email: u.email, name: u.name, teamRole: "member" }]);
   };
   const removeMember = (id: string) => setDraft((d) => d.filter((m) => m.id !== id));
@@ -118,40 +129,53 @@ export function TeamMembersModal({
       <DialogContent showCloseButton className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Manage members</DialogTitle>
+          <DialogDescription>Managers can edit this roster and the team&apos;s connection grants.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          {draft.length === 0 && (
-            <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <div className="space-y-3">
+          {draft.length === 0 ? (
+            <p
+              className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
+              style={{ color: "var(--muted-foreground-faint)" }}
+            >
               No members yet.
             </p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {draft.map((m) => (
+                <li key={m.id} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
+                  <span className="min-w-0 flex-1 truncate">
+                    {m.name || m.email}
+                    {m.name && <span style={{ color: "var(--muted-foreground-faint)" }}> ({m.email})</span>}
+                  </span>
+                  <DataSelect
+                    items={ROLE_OPTIONS}
+                    value={ROLE_OPTIONS.find((o) => o.value === m.teamRole) ?? null}
+                    onChange={(o) => o && setRole(m.id, o.value)}
+                    getValue={(o) => o.value}
+                    getLabel={(o) => o.label}
+                    size="sm"
+                    className="w-auto"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Remove ${m.name || m.email}`}
+                    title="Remove from team"
+                    onClick={() => removeMember(m.id)}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
           )}
-          {draft.map((m) => (
-            <div key={m.id} className="flex items-center gap-2 text-[13px]">
-              <span className="flex-1 truncate">
-                {m.name || m.email}
-                {m.name && <span style={{ color: "var(--muted-foreground-faint)" }}> ({m.email})</span>}
-              </span>
-              <DataSelect
-                items={ROLE_OPTIONS}
-                value={ROLE_OPTIONS.find((o) => o.value === m.teamRole) ?? null}
-                onChange={(o) => o && setRole(m.id, o.value)}
-                getValue={(o) => o.value}
-                getLabel={(o) => o.label}
-                size="sm"
-                className="w-auto"
-              />
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove ${m.name || m.email}`}
-                title="Remove from team"
-                onClick={() => removeMember(m.id)}
-              >
-                <X className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-          <UserCombobox value={null} onChange={(u) => u && addMember(u)} placeholder="Add a member…" />
+          <UserCombobox
+            value={null}
+            onChange={(u) => u && addMember(u)}
+            placeholder="Add a member…"
+            className="w-full"
+            excludeIds={memberIds}
+          />
         </div>
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

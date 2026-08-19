@@ -1,8 +1,7 @@
-import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deleteVirtualFk, updateVirtualFk, getVirtualFk } from "@/lib/metadata/store";
 import { requireEditor } from "@/lib/auth/session";
-import { vfkSchema, zodMessage } from "../schema";
+import { vfkSchema } from "../schema";
 import { requireBothEnds } from "../access";
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -18,7 +17,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     await requireBothEnds(body);
     return ok(updateVirtualFk(id, body));
   } catch (e) {
-    if (e instanceof z.ZodError) return fail(zodMessage(e));
     return fail(e);
   }
 }

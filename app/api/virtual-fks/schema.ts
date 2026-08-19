@@ -25,7 +25,3 @@ export const vfkSchema = z.object({
   label: z.string().nullable().default(null),
   joinHint: z.string().nullable().default(null),
 });
-
-export function zodMessage(e: z.ZodError): Error {
-  return new Error(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-}
