@@ -12,8 +12,9 @@ import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
+import { request } from "@/lib/api-client";
 import { useSignal } from "@/hooks/use-signal";
-import { newConversationId, saveConversationMessages } from "./ai-conversations-store";
+import { newConversationId, saveConversationMessages, touchConversation } from "./ai-conversations-store";
 import { useConversationHydration } from "./use-conversation-hydration";
 import { usePersistConversation } from "./use-persist-conversation";
 
@@ -23,7 +24,15 @@ export interface Turn {
   plan?: AiQueryPlan;
   result?: QueryResult;
   error?: string;
+  // Broad: something is in flight for this turn (ask()'s whole lifecycle,
+  // or a plain runQuery) — used to disable/spin the query dialog's Run
+  // button regardless of source.
   running?: boolean;
+  // Narrow: runQuery specifically is in flight, set only by runQuery below
+  // (never by ask()). chat-log's own fallback loading indicator checks this
+  // instead of running — ask()'s execute phase already has the composer
+  // trace covering it, so this field is never true while ask() is running.
+  queryRunning?: boolean;
   trace?: TraceStep[];
 }
 
@@ -55,24 +64,21 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     setTurns((ts) => ts.map((t) => (t.id === id ? updater(t) : t)));
 
   const runQuery = async (id: number, plan: AiQueryPlan, sql: string) => {
-    updateTurn(id, (t) => ({ ...t, running: true }));
+    updateTurn(id, (t) => ({ ...t, running: true, queryRunning: true }));
     try {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target: plan.target, connections: plan.connections, sql, dialect: plan.dialect }),
-        signal: signal(),
-      });
-      const body = await res.json();
+      const result = await request.post<QueryResult>(
+        "/api/query",
+        { target: plan.target, connections: plan.connections, sql, dialect: plan.dialect },
+        { signal: signal() },
+      );
+      updateTurn(id, (t) => ({ ...t, running: false, queryRunning: false, plan: { ...plan, sql }, result, error: undefined }));
+    } catch (e) {
       updateTurn(id, (t) => ({
         ...t,
         running: false,
-        plan: { ...plan, sql },
-        result: res.ok ? body : undefined,
-        error: res.ok ? undefined : body.error,
+        queryRunning: false,
+        error: isAbortError(e) ? "Stopped." : String(e),
       }));
-    } catch (e) {
-      updateTurn(id, (t) => ({ ...t, running: false, error: isAbortError(e) ? "Stopped." : String(e) }));
     }
   };
 
@@ -123,6 +129,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
       markHydrated(idRef.current);
       onConversationId(idRef.current);
     }
+    touchConversation(idRef.current);
     const id = ++nextId.current;
     setTurns((ts) => [...ts, { id, question: q, running: true, trace: INITIAL_TRACE }]);
     setBusy(true);

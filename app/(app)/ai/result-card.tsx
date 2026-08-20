@@ -9,6 +9,7 @@ import { BlockRenderer } from "@/components/charts/block-renderer";
 import { VisualizeButton } from "@/components/charts/visualize-button";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/auth-context";
+import { feature } from "@/components/feature-flags";
 import { Card, CardContent } from "@/components/ui/card";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
@@ -94,9 +95,11 @@ export function ResultCard({
             />
             <span className="flex-1" />
             <VisualizeButton result={result} source={source} />
-            <Button variant="ghost" size="sm" onClick={() => setExporting(true)}>
-              <Download className="size-3.5" /> Export
-            </Button>
+            {feature("export") && (
+              <Button variant="ghost" size="sm" onClick={() => setExporting(true)}>
+                <Download className="size-3.5" /> Export
+              </Button>
+            )}
             {isEditor && (
               <Button variant="secondary" size="sm" onClick={() => onSave(active.view)}>
                 <Star className="size-3.5" /> Save query

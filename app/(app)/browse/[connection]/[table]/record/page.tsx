@@ -50,6 +50,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { ExportDialog } from "@/components/export-dialog";
+import { feature } from "@/components/feature-flags";
 
 function RelatedCard({
   title,
@@ -670,11 +671,9 @@ function HasManyCard({
         title={meta.label}
         subtitle={`${[source.connection, source.schema, source.table].filter(Boolean).join(".")} · via ${fkColumn}`}
         menu={[
-          {
-            label: "Export",
-            icon: <Download className="size-3.5" />,
-            onClick: () => setExporting(true),
-          },
+          ...(feature("export")
+            ? [{ label: "Export", icon: <Download className="size-3.5" />, onClick: () => setExporting(true) }]
+            : []),
           {
             label: "Open table",
             icon: <ArrowUpRight className="size-3.5" />,

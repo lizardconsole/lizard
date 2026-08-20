@@ -22,6 +22,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { useAuth, canManage } from "@/components/auth-context";
+import { feature } from "@/components/feature-flags";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
@@ -82,18 +83,20 @@ export default function DashboardsPage() {
               <Plus className="size-3.5" />
               New dashboard
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
-              >
-                <ChevronDown className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-40">
-                <DropdownMenuItem onClick={() => setImportingDash(true)}>
-                  <Upload className="size-3.5" /> Import dashboard
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {feature("import") && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
+                >
+                  <ChevronDown className="size-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                  <DropdownMenuItem onClick={() => setImportingDash(true)}>
+                    <Upload className="size-3.5" /> Import dashboard
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </ButtonGroup>
         )}
       </div>

@@ -44,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
+import { feature } from "@/components/feature-flags";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/api-client";
@@ -408,16 +409,18 @@ export default function TablePage() {
             <Columns3 className="size-3.5" /> Schema
           </Button>
           <ButtonGroup>
-            <Button
-              variant="secondary"
-              size="icon"
-              aria-label="Export"
-              title="Export"
-              onClick={() => setExporting(true)}
-            >
-              <Download className="size-3.5" />
-            </Button>
-            {meta.writable && (
+            {feature("export") && (
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label="Export"
+                title="Export"
+                onClick={() => setExporting(true)}
+              >
+                <Download className="size-3.5" />
+              </Button>
+            )}
+            {meta.writable && feature("import") && (
               <Button
                 variant="secondary"
                 size="icon"

@@ -9,7 +9,7 @@ import type { BlockSpec, DashboardVariable, QueryResult, SqlDialect } from "@/li
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
-import { useFlag } from "@/components/feature-flags";
+import { feature } from "@/components/feature-flags";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
@@ -47,7 +47,7 @@ export function AddPanelModal({
   onAdd: (spec: BlockSpec) => Promise<void> | void;
   onClose: () => void;
 }) {
-  const aiEnabled = useFlag("ai");
+  const aiEnabled = feature("ai");
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [autoDetectRelations, setAutoDetectRelations] = useState(false);
   const [prompt, setPrompt] = useState("");

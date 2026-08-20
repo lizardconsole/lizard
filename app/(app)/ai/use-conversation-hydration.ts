@@ -1,14 +1,5 @@
 "use client";
 
-// Loads a conversation from storage whenever the route's conversationId
-// changes, and eagerly re-runs just its last turn so the preview pane isn't
-// blank on open. Split out from use-ai-conversation.ts because this one
-// effect carries real edge-case weight of its own: it has to tell "the URL
-// changed because someone opened a different conversation" apart from "the
-// URL changed because ask() just minted this conversation's own id" (the
-// latter must not re-hydrate over the turn ask() just optimistically added
-// — see markHydrated below), and it has to survive React StrictMode's
-// dev-only mount→cleanup→remount cycle without getting stuck.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { ModelMessage } from "ai";
 import type { AiQueryPlan } from "@/lib/types";

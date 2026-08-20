@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import type { BlockSpec } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import { UserMessage } from "./user-message";
 import { AiMessage } from "./ai-message";
 import { ResultCard } from "./result-card";
@@ -40,12 +42,6 @@ export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
 
   return (
     <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto scrollbar-thin flex flex-col">
-      {/* mt-auto, not justify-end on the scroll container: a short
-          conversation sits flush against the composer below (closest to
-          where you're reading/typing) instead of stranded at the top with
-          dead space beneath it — like a real chat app. Once content
-          actually exceeds the pane's height the margin collapses to 0 and
-          this scrolls like a normal top-down log. */}
       <div className="mt-auto flex flex-col gap-3 px-4 py-3">
         {turns.map((turn) => {
           const resultOpen = openId === turn.id;
@@ -53,6 +49,22 @@ export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
             <div key={turn.id} className="flex flex-col gap-1.5">
               <UserMessage turn={turn} />
               <AiMessage turn={turn} onRun={(sql) => runTurn(turn, sql)} onStop={onStop} />
+              {/* queryRunning is set only by runQuery (the dialog's Run, or
+                  the hydration hook's eager reload) — never by ask(), whose
+                  own execute phase is already covered by the composer
+                  trace. No other gating needed. */}
+              {resultOpen && turn.queryRunning && (
+                <div
+                  className="flex items-center gap-2 py-2 pl-1 text-[13px]"
+                  style={{ color: "var(--muted-foreground)" }}
+                >
+                  <Loader2 className="size-4 animate-spin" />
+                  Running query…
+                  <Button variant="ghost" size="sm" onClick={onStop}>
+                    Stop
+                  </Button>
+                </div>
+              )}
               {resultOpen && turn.result && turn.plan && (
                 <ResultCard
                   question={turn.question}

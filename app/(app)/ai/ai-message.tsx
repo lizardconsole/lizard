@@ -41,7 +41,7 @@ export function AiMessage({ turn, onRun, onStop }: AiMessageProps) {
         <Sparkles className="size-3" style={{ color: "var(--primary)" }} />
       </div>
       <div
-        className="max-w-[85%] rounded-2xl border bg-card px-3 py-2 text-[12.5px]"
+        className="max-w-[85%] rounded-4xl border bg-card px-3 py-2 text-[12.5px] rounded-tl"
         style={{ borderColor: "var(--border)" }}
       >
         {turn.plan && <p style={{ color: "var(--muted-foreground)" }}>{turn.plan.explanation}</p>}

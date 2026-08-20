@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
-import { useFlag } from "@/components/feature-flags";
+import { feature } from "@/components/feature-flags";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { useConnectionTags } from "@/app/(app)/settings/use-connection-tags";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
@@ -52,7 +52,7 @@ const QUICK_LINKS: QuickLink[] = [
 
 export default function HomePage() {
   const { user } = useAuth();
-  const aiEnabled = useFlag("ai");
+  const aiEnabled = feature("ai");
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Narrowed server-side. Filtering the fetched page instead would filter a
   // page rather than the registry, so a tag whose connections all sort past

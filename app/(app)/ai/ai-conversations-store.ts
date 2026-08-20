@@ -72,6 +72,14 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
+function removeKey(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignore, same as writeJson above */
+  }
+}
+
 export function newConversationId(): string {
   return randomId();
 }
@@ -88,8 +96,9 @@ export function loadConversationMessages(id: string): ModelMessage[] | undefined
   return readJson<ModelMessage[]>(messagesKey(id)) ?? undefined;
 }
 
-// Upserts the light record + its index entry (most-recently-updated first).
-// Called on every turn change, same as any other client pref write here.
+// Upserts the light record + its index entry, sorted by updatedAt — not
+// prepended by call order, so a reactive save that doesn't bump updatedAt
+// can't reorder the drawer's list.
 export function saveConversation(record: ConversationRecord): void {
   writeJson(recordKey(record.id), record);
 
@@ -100,7 +109,18 @@ export function saveConversation(record: ConversationRecord): void {
     scope: record.scope,
     updatedAt: record.updatedAt,
   };
-  writeJson(INDEX_KEY, [summary, ...index].slice(0, INDEX_LIMIT));
+  writeJson(
+    INDEX_KEY,
+    [summary, ...index].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, INDEX_LIMIT),
+  );
+}
+
+// The only place updatedAt should advance — call when a question is
+// actually asked, not from reactive persistence.
+export function touchConversation(id: string): void {
+  const record = loadConversation(id);
+  if (!record) return;
+  saveConversation({ ...record, updatedAt: Date.now() });
 }
 
 // Separate from saveConversation: asking a follow-up updates the messages
@@ -123,4 +143,14 @@ export function saveConversationMessages(id: string, messages: ModelMessage[]): 
       /* ignore */
     }
   }
+}
+
+// Removes all three tiers for one conversation and its index entry.
+export function deleteConversation(id: string): void {
+  removeKey(recordKey(id));
+  removeKey(messagesKey(id));
+  writeJson(
+    INDEX_KEY,
+    listConversations().filter((c) => c.id !== id),
+  );
 }

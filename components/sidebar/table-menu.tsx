@@ -9,6 +9,7 @@ import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { schemaHref } from "@/components/browse/use-schema-param";
 import { saveOverride } from "@/components/browse/save-override";
 import { ExportDialog } from "@/components/export-dialog";
+import { feature } from "@/components/feature-flags";
 import {
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -129,13 +130,15 @@ export function TableMenu({
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={!meta}
-          onClick={() => setExporting(true)}
-          title={metaError ? `Couldn't load table info: ${metaError.message}` : undefined}
-        >
-          <Download className="size-3.5" /> Export…
-        </DropdownMenuItem>
+        {feature("export") && (
+          <DropdownMenuItem
+            disabled={!meta}
+            onClick={() => setExporting(true)}
+            title={metaError ? `Couldn't load table info: ${metaError.message}` : undefined}
+          >
+            <Download className="size-3.5" /> Export…
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(qualified)}>
           <Copy className="size-3.5" /> Copy qualified name
         </DropdownMenuItem>

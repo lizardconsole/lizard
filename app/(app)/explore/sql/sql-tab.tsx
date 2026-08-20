@@ -18,6 +18,7 @@ import { SaveDashboardDialog } from "@/app/(app)/save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
 import { useAuth } from "@/components/auth-context";
+import { feature } from "@/components/feature-flags";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "@/app/(app)/explore/explore-context";
 import type { BlockSpec, QueryResult, SqlDialect } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -287,9 +288,11 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
                 size="md"
               />
               <span className="flex-1" />
-              <Button size="sm" variant="ghost" onClick={() => setExporting(true)}>
-                <Download className="size-3.5" /> Export
-              </Button>
+              {feature("export") && (
+                <Button size="sm" variant="ghost" onClick={() => setExporting(true)}>
+                  <Download className="size-3.5" /> Export
+                </Button>
+              )}
             </div>
             <div className="h-[65vh] min-h-[340px] flex flex-col min-h-0">
               {active.view.kind === "table" ? (

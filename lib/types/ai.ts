@@ -11,9 +11,7 @@ import { CHART_TYPES, type AiHintableChartType, type BlockSpec, type ChartType }
 // can't drift from what the heuristic (and turn-view.tsx's chart-type
 // switcher) actually understands.
 export const CHART_TYPE_HINTS = [
-  ...(Object.keys(CHART_TYPES) as ChartType[]).filter(
-    (t): t is AiHintableChartType => CHART_TYPES[t].aiHint,
-  ),
+  ...(Object.keys(CHART_TYPES) as ChartType[]).filter((t): t is AiHintableChartType => CHART_TYPES[t].aiHint),
   "table",
 ] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
@@ -39,18 +37,7 @@ export interface AiQueryPlan {
   sql: string;
   dialect: SqlDialect;
   explanation: string;
-
-  // Up to 2 best-guess visualizations, ordered by confidence — [] when
-  // nothing's obvious from the question. preview-pane.tsx's chart-type
-  // switcher offers these plus the always-available table view.
   chartTypeHints: ChartTypeHint[];
-
-  // The field mapping for chartTypeHints[0] (the top pick) — the model's own
-  // answer to "which columns", not a client-side guess. null/[] when
-  // chartTypeHints is empty. Optional (not just nullable) so a plan decoded
-  // from an old localStorage history entry (predating these fields) still
-  // satisfies the type — preview-pane.tsx falls back to its own heuristic
-  // suggestion when they're missing.
   xField?: string | null;
   yFields?: string[];
   seriesField?: string | null;

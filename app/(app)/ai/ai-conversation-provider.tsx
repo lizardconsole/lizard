@@ -10,12 +10,10 @@ import { ConnectionScopeChips } from "@/components/connections/connection-scope-
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { SCOPE_PREF_KEY } from "./ai-pref-keys";
 import { Composer } from "./composer";
-import { ConversationList } from "./conversation-list";
+import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";
-import { listConversations, type ConversationSummary } from "./ai-conversations-store";
 
 interface AiConversationContextValue {
   turns: Turn[];
@@ -40,11 +38,6 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [schemaScope, setSchemaScope] = useState<string[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-
-  useEffect(() => {
-    if (drawerOpen) setConversations(listConversations());
-  }, [drawerOpen]);
 
   const { turns, busy, ask, rerun, startNew, stop, restoredScope } = useAiConversation({
     conversationId,
@@ -158,26 +151,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
           />
         </div>
 
-        <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <SheetContent className="flex flex-col">
-            <SheetHeader>
-              <SheetTitle>History</SheetTitle>
-              <SheetDescription>
-                Past conversations — picking one reopens it and re-runs its last query.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4">
-              <ConversationList
-                conversations={conversations}
-                activeId={conversationId}
-                onSelect={(id) => {
-                  router.push(`/ai/${id}`);
-                  setDrawerOpen(false);
-                }}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
+        <HistoryDrawer open={drawerOpen} onOpenChange={setDrawerOpen} activeId={conversationId} />
       </div>
     </AiConversationContext.Provider>
   );
