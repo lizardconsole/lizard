@@ -22,8 +22,12 @@ export function usePersistConversation(
   useEffect(() => {
     const id = idRef.current;
     if (!id || turns.length === 0) return;
-    const now = Date.now();
     const existing = loadConversation(id);
+    const now = Date.now();
+    // Preserves updatedAt rather than stamping it here — this fires on any
+    // turns/scope change, including just opening an existing conversation,
+    // and only touchConversation() (called from ask()) should move it in
+    // the drawer's recency order.
     saveConversation({
       id,
       title: turns[0].question.slice(0, TITLE_MAX_LEN),
@@ -31,7 +35,7 @@ export function usePersistConversation(
       schemaScope,
       turns: turns.map((t): ConversationTurn => ({ id: t.id, question: t.question, plan: t.plan })),
       createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
+      updatedAt: existing?.updatedAt ?? now,
     });
   }, [turns, scope, schemaScope]);
 }

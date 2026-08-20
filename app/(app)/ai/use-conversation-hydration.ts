@@ -1,14 +1,5 @@
 "use client";
 
-// Loads a conversation from storage whenever the route's conversationId
-// changes, and eagerly re-runs just its last turn so the preview pane isn't
-// blank on open. Split out from use-ai-conversation.ts because this one
-// effect carries real edge-case weight of its own: it has to tell "the URL
-// changed because someone opened a different conversation" apart from "the
-// URL changed because ask() just minted this conversation's own id" (the
-// latter must not re-hydrate over the turn ask() just optimistically added
-// — see markHydrated below), and it has to survive React StrictMode's
-// dev-only mount→cleanup→remount cycle without getting stuck.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { ModelMessage } from "ai";
 import type { AiQueryPlan } from "@/lib/types";
@@ -27,7 +18,6 @@ export interface UseConversationHydrationOptions {
   conversationRef: RefObject<ModelMessage[] | undefined>;
   stop: () => void;
   setTurns: (turns: Turn[]) => void;
-  setActiveId: (id: number | null) => void;
   setBusy: (busy: boolean) => void;
   runQuery: (id: number, plan: AiQueryPlan, sql: string) => Promise<void>;
 }
@@ -39,7 +29,6 @@ export function useConversationHydration({
   conversationRef,
   stop,
   setTurns,
-  setActiveId,
   setBusy,
   runQuery,
 }: UseConversationHydrationOptions) {
@@ -61,7 +50,6 @@ export function useConversationHydration({
 
     if (!conversationId) {
       setTurns([]);
-      setActiveId(null);
       conversationRef.current = undefined;
       setRestoredScope(null);
       return;
@@ -71,7 +59,6 @@ export function useConversationHydration({
     conversationRef.current = loadConversationMessages(conversationId);
     if (!record || record.turns.length === 0) {
       setTurns([]);
-      setActiveId(null);
       setRestoredScope(null);
       return;
     }
@@ -81,7 +68,6 @@ export function useConversationHydration({
     const hydrated: Turn[] = record.turns.map((t) => ({ id: t.id, question: t.question, plan: t.plan }));
     setTurns(hydrated);
     const last = hydrated[hydrated.length - 1];
-    setActiveId(last.id);
     if (last.plan) runQuery(last.id, last.plan, last.plan.sql);
 
     // Reset the guard on cleanup, not just set it on entry: StrictMode

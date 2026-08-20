@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { ArrowUp, Loader2, Sparkles } from "lucide-react";
 import { InputGroupTextarea } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
+import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
 import { cn } from "@/lib/utils";
 
 export interface ComposerProps {
@@ -24,6 +25,11 @@ export interface ComposerProps {
   onAutoDetectRelationsChange: (checked: boolean) => void;
   // Most-recent-first, for up-arrow recall (shell-history style).
   history: string[];
+  // The in-flight turn's trace, only while busy — a transient "thinking…"
+  // status that lives here instead of getting baked into that turn's AI
+  // message permanently. undefined/empty once done, so it disappears
+  // rather than lingering as a stale record on a finished message.
+  trace?: TraceStep[];
 }
 
 export function Composer({
@@ -36,6 +42,7 @@ export function Composer({
   autoDetectRelations,
   onAutoDetectRelationsChange,
   history,
+  trace,
 }: ComposerProps) {
   const [question, setQuestion] = useState("");
   // null = editing a fresh draft, not cycling. draftRef holds that draft so
@@ -54,6 +61,11 @@ export function Composer({
 
   return (
     <div className="shrink-0 flex flex-col items-center gap-1.5 px-3 pb-3 pt-1.5">
+      {busy && trace && trace.length > 0 && (
+        <div className="w-full max-w-3xl px-1">
+          <AgentTrace steps={trace} running={busy} />
+        </div>
+      )}
       {showAutoDetectRelations && (
         <div className="w-full max-w-3xl flex justify-end">
           <label

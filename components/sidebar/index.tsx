@@ -47,7 +47,7 @@ import {
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import { useFlag } from "@/components/feature-flags";
+import { feature } from "@/components/feature-flags";
 import { MAX_PINNED_DASHBOARDS } from "@/config";
 import { ThemeToggle } from "./theme-toggle";
 import { SchemaSection, TableListSkeleton } from "./schema-section";
@@ -69,7 +69,7 @@ export function Sidebar() {
   const params = useParams<{ connection?: string; schema?: string }>();
   const qc = useQueryClient();
   const { user } = useAuth();
-  const aiEnabled = useFlag("ai");
+  const aiEnabled = feature("ai");
   // ⌘K (the "Go to" palette) is owned by CommandPaletteProvider in the app
   // shell; here we only wire the router-navigation shortcuts. Explore
   // (row-content search + SQL) is ⌘E, Ask AI is ⌘I.

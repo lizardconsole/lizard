@@ -15,8 +15,19 @@ interface ResultGridProps {
   maxRows?: number;
   maxHeight?: number | string;
   onRowClick?: (row: Record<string, unknown>) => void;
+  // Off for a caller that renders its own row-count/duration status line
+  // elsewhere (e.g. below a card whose overflow-hidden would otherwise clip
+  // this one) — on by default since most callers (dashboard panels, Explore)
+  // have no status line of their own and rely on this being it.
+  showFooter?: boolean;
 }
-export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick }: ResultGridProps) {
+export const ResultGrid = memo(function ResultGrid({
+  result,
+  maxRows = 100,
+  maxHeight,
+  onRowClick,
+  showFooter = true,
+}: ResultGridProps) {
   const rows = result.rows.slice(0, maxRows);
   const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null);
   return (
@@ -82,13 +93,15 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
           </p>
         )}
       </div>
-      <div className="flex gap-3 mt-1.5 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-        <span>
-          {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
-        </span>
-        <span>{result.durationMs} ms</span>
-        {result.rowCount > maxRows && <span>showing first {maxRows}</span>}
-      </div>
+      {showFooter && (
+        <div className="flex gap-3 mt-1.5 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <span>
+            {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
+          </span>
+          <span>{result.durationMs} ms</span>
+          {result.rowCount > maxRows && <span>showing first {maxRows}</span>}
+        </div>
+      )}
       <RowDetailDialog row={detailRow} onClose={() => setDetailRow(null)} />
     </div>
   );

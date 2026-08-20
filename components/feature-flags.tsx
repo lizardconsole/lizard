@@ -11,7 +11,7 @@ import type { FeatureFlags } from "@/lib/flags";
 // Every flag defaults off, so an entry point never flashes in before the
 // server's value arrives. Adding a field to FeatureFlags will fail to compile
 // here until it gets a default, which is the point.
-let flags: FeatureFlags = { ai: false };
+let flags: FeatureFlags = { ai: false, export: false, import: false };
 
 // A wrapper, not a sibling, so the values are set before any consumer renders.
 export function FeatureFlagsProvider({ value, children }: { value: FeatureFlags; children: React.ReactNode }) {
@@ -19,6 +19,10 @@ export function FeatureFlagsProvider({ value, children }: { value: FeatureFlags;
   return children;
 }
 
-export function useFlag<K extends keyof FeatureFlags>(flag: K): FeatureFlags[K] {
+// Not "useFlag": there's no hook state involved (no useState/useContext) —
+// it's a synchronous read of module state, safe to call anywhere, not just
+// component bodies. A "use" prefix would misleadingly imply React hook
+// semantics (rules-of-hooks, reactivity) that don't apply here.
+export function feature<K extends keyof FeatureFlags>(flag: K): FeatureFlags[K] {
   return flags[flag];
 }

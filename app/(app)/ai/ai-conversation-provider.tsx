@@ -10,16 +10,13 @@ import { ConnectionScopeChips } from "@/components/connections/connection-scope-
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { SCOPE_PREF_KEY } from "./ai-pref-keys";
-import { TurnLog } from "./turn-log";
 import { Composer } from "./composer";
-import { ConversationList } from "./conversation-list";
+import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";
-import { listConversations, type ConversationSummary } from "./ai-conversations-store";
 
 interface AiConversationContextValue {
-  activeTurn: Turn | undefined;
+  turns: Turn[];
   ask: (question: string) => void;
   rerun: (id: number, sql: string) => Promise<void>;
   stop: () => void;
@@ -41,19 +38,13 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [schemaScope, setSchemaScope] = useState<string[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
 
-  useEffect(() => {
-    if (drawerOpen) setConversations(listConversations());
-  }, [drawerOpen]);
-
-  const { turns, activeId, setActiveId, activeTurn, busy, ask, rerun, startNew, stop, restoredScope } =
-    useAiConversation({
-      conversationId,
-      scope,
-      schemaScope,
-      onConversationId: (id) => router.replace(`/ai/${id}`),
-    });
+  const { turns, busy, ask, rerun, startNew, stop, restoredScope } = useAiConversation({
+    conversationId,
+    scope,
+    schemaScope,
+    onConversationId: (id) => router.replace(`/ai/${id}`),
+  });
 
   useEffect(() => {
     if (!restoredScope) return;
@@ -94,7 +85,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   return (
     <AiConversationContext.Provider
       value={{
-        activeTurn,
+        turns,
         ask: (question) => ask(question, askOptions),
         rerun,
         stop,
@@ -146,7 +137,6 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             the composer's own pill + shadow is what reads as "pinned",
             floating directly on the page background the same as the rest. */}
         <div className="shrink-0">
-          <TurnLog turns={turns} activeId={activeId} onSelect={setActiveId} />
           <Composer
             disabled={scope.length === 0}
             busy={busy}
@@ -157,29 +147,11 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             autoDetectRelations={autoDetectRelations}
             onAutoDetectRelationsChange={setAutoDetectRelations}
             history={questionHistory}
+            trace={turns[turns.length - 1]?.trace}
           />
         </div>
 
-        <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <SheetContent className="flex flex-col">
-            <SheetHeader>
-              <SheetTitle>History</SheetTitle>
-              <SheetDescription>
-                Past conversations — picking one reopens it and re-runs its last query.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4">
-              <ConversationList
-                conversations={conversations}
-                activeId={conversationId}
-                onSelect={(id) => {
-                  router.push(`/ai/${id}`);
-                  setDrawerOpen(false);
-                }}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
+        <HistoryDrawer open={drawerOpen} onOpenChange={setDrawerOpen} activeId={conversationId} />
       </div>
     </AiConversationContext.Provider>
   );
