@@ -27,7 +27,6 @@ export interface UseConversationHydrationOptions {
   conversationRef: RefObject<ModelMessage[] | undefined>;
   stop: () => void;
   setTurns: (turns: Turn[]) => void;
-  setActiveId: (id: number | null) => void;
   setBusy: (busy: boolean) => void;
   runQuery: (id: number, plan: AiQueryPlan, sql: string) => Promise<void>;
 }
@@ -39,7 +38,6 @@ export function useConversationHydration({
   conversationRef,
   stop,
   setTurns,
-  setActiveId,
   setBusy,
   runQuery,
 }: UseConversationHydrationOptions) {
@@ -61,7 +59,6 @@ export function useConversationHydration({
 
     if (!conversationId) {
       setTurns([]);
-      setActiveId(null);
       conversationRef.current = undefined;
       setRestoredScope(null);
       return;
@@ -71,7 +68,6 @@ export function useConversationHydration({
     conversationRef.current = loadConversationMessages(conversationId);
     if (!record || record.turns.length === 0) {
       setTurns([]);
-      setActiveId(null);
       setRestoredScope(null);
       return;
     }
@@ -81,7 +77,6 @@ export function useConversationHydration({
     const hydrated: Turn[] = record.turns.map((t) => ({ id: t.id, question: t.question, plan: t.plan }));
     setTurns(hydrated);
     const last = hydrated[hydrated.length - 1];
-    setActiveId(last.id);
     if (last.plan) runQuery(last.id, last.plan, last.plan.sql);
 
     // Reset the guard on cleanup, not just set it on entry: StrictMode

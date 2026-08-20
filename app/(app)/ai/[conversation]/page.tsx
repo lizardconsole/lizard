@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import type { BlockSpec } from "@/lib/types";
-import { PreviewPane } from "../preview-pane";
+import { ChatLog } from "../chat-log";
 import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { useAiConversationContext } from "../ai-conversation-provider";
 import type { Turn } from "../use-ai-conversation";
 
 export default function Page() {
-  const { activeTurn, rerun, stop } = useAiConversationContext();
+  const { turns, rerun, stop } = useAiConversationContext();
   const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);
 
   const savingSpec: BlockSpec | null =
@@ -29,13 +29,7 @@ export default function Page() {
 
   return (
     <>
-      <PreviewPane
-        key={activeTurn?.id ?? "empty"}
-        turn={activeTurn}
-        onSave={(turn, view) => setSavingTurn({ turn, view })}
-        onRun={(sql) => (activeTurn ? rerun(activeTurn.id, sql) : Promise.resolve())}
-        onStop={stop}
-      />
+      <ChatLog turns={turns} onSave={(turn, view) => setSavingTurn({ turn, view })} rerun={rerun} onStop={stop} />
       <SaveDashboardDialog
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}

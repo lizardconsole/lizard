@@ -30,6 +30,10 @@ export interface BlockRendererProps {
   onCrossFilter?: (field: string, value: string) => void;
   onTimeRangeSelect?: (from: string, to: string) => void;
   onReady?: (instance: EchartsExportHandle) => void;
+  // Table view only: suppress ResultGrid's own row-count/duration footer,
+  // for a caller that renders its own status line elsewhere instead (so
+  // every view kind gets it in the same place, not just table).
+  hideTableFooter?: boolean;
 }
 
 /** Row-click navigation to a real record, when the block declares a linkTo. */
@@ -48,7 +52,15 @@ function useRowLink(linkTo: ChartLinkTarget | null) {
   };
 }
 
-export const BlockRenderer = memo(function BlockRenderer({ spec, result, height = "100%", onCrossFilter, onTimeRangeSelect, onReady }: BlockRendererProps) {
+export const BlockRenderer = memo(function BlockRenderer({
+  spec,
+  result,
+  height = "100%",
+  onCrossFilter,
+  onTimeRangeSelect,
+  onReady,
+  hideTableFooter,
+}: BlockRendererProps) {
   // Omitted means "fill the container" — a grid panel knows its pixel height
   // from panel.h, a solo page doesn't and doesn't need to: its box already has
   // one in CSS. Only ECharts insists on a number.
@@ -65,6 +77,7 @@ export const BlockRenderer = memo(function BlockRenderer({ spec, result, height 
           maxRows={50}
           maxHeight={typeof height === "number" ? height - GRID_FOOTER_PX : undefined}
           onRowClick={onRowClick}
+          showFooter={!hideTableFooter}
         />
       );
     }

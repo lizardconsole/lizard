@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ChartColumn, Plus } from "lucide-react";
 import type { BlockSpec, QueryRequest, QueryResult } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
 import { suggestCharts } from "@/lib/charts/suggest";
@@ -97,7 +97,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
   return (
     <>
       <Button variant="secondary" size="sm" onClick={openModal}>
-        📊 Visualize
+        <ChartColumn className="size-3.5" /> Visualize
       </Button>
       {open && spec && (
         <Dialog open onOpenChange={setOpen}>
