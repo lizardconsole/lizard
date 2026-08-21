@@ -34,7 +34,6 @@ import {
   AUDIT_FLUSH_MS,
   EXPORT_JOB_TTL_MINUTES,
   EXPORT_JOB_STALE_MINUTES,
-  METADATA_FK_ENFORCEMENT,
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
@@ -48,13 +47,7 @@ function getDb(): DatabaseSync {
   if (db) return db;
   mkdirSync(dirname(DB_PATH), { recursive: true });
   db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
-  // Per-connection, not persisted in the file — must be set here on every
-  // open. Only ever enforces declared REFERENCES clauses (currently just
-  // user_conn_prefs -> connections); every pre-existing table has none, so
-  // this can't newly fail anything on an existing deployment regardless of
-  // the setting. See config/metadata-db.ts.
-  if (METADATA_FK_ENFORCEMENT) db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   return db;
 }
 
@@ -72,24 +65,12 @@ export function exportsDir(): string {
   return dir;
 }
 
-// Opens the metadata DB and applies any pending migrations. Called once from
-// instrumentation.ts at process startup, so migrations run before the first
-// request instead of lazily inside it. Safe to call again — the module-level
-// `db` cache means later calls (including getDb() elsewhere) are a no-op;
-// this also acts as a fallback for contexts that don't run instrumentation
-// (tests, scripts).
 export function initMetadataDb(): void {
   const db = getDb();
   runMigrations(db, MIGRATIONS);
-  // A migration can rewrite a table under any statement compiled beforehand,
-  // and this may run after the module has already served a read (tests,
-  // scripts, a second call).
   resetMetadataCaches();
 }
 
-// Compiled-statement cache, shared with lib/auth/store.ts so both halves of the
-// metadata DB reuse one set of statements. See ./cache for why this is a plain
-// Map rather than an LRU.
 const { prepared, clear: clearStatements } = createStatementCache(getDb);
 export { prepared };
 
@@ -266,12 +247,10 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
 // only appears once a deployment outgrows the page size.
 export function getConnectionOption(idOrName: string): ConnectionPickerRow | null {
   const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections WHERE id = ? AND disabled = 0`).get(idOrName) as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   if (byId) return rowToPicker(byId);
   const byName = prepared(`SELECT ${PICKER_COLUMNS} FROM connections WHERE name = ? AND disabled = 0`).get(idOrName) as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   return byName ? rowToPicker(byName) : null;
 }
 
@@ -791,8 +770,7 @@ export function setUserTablePref(
 // for the connection-scoped sibling table.
 export function getUserPref(userId: string, key: string): unknown {
   const row = prepared("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get(userId, key) as
-    | { value: string }
-    | undefined;
+    { value: string } | undefined;
   if (!row) return null;
   try {
     return JSON.parse(row.value);

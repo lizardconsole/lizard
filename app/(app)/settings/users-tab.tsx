@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
@@ -48,6 +48,8 @@ function RoleBadge({ role }: { role: Role }) {
 
 function EditUserForm({ user, allTeams, onDone }: { user: UserRow; allTeams: TeamOption[]; onDone: () => void }) {
   const qc = useQueryClient();
+  const nameId = useId();
+  const passwordId = useId();
   const [name, setName] = useState(user.name ?? "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>(user.role);
@@ -82,13 +84,20 @@ function EditUserForm({ user, allTeams, onDone }: { user: UserRow; allTeams: Tea
     <div className="mt-2 space-y-2">
       <div className="grid grid-cols-3 gap-2">
         <div>
-          <label className="label">Name</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="label" htmlFor={nameId}>
+            Name
+          </label>
+          <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="label">New password</label>
+          <label className="label" htmlFor={passwordId}>
+            New password
+          </label>
           <Input
+            id={passwordId}
+            name="new-password"
             type="password"
+            autoComplete="new-password"
             placeholder="leave blank to keep current"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -247,6 +256,9 @@ function UserCard({
 }
 
 function CreateUserForm({ teams, onCreated }: { teams: TeamOption[]; onCreated: () => void }) {
+  const emailId = useId();
+  const nameId = useId();
+  const passwordId = useId();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -289,16 +301,37 @@ function CreateUserForm({ teams, onCreated }: { teams: TeamOption[]; onCreated: 
       </p>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Email *</label>
-          <Input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label className="label" htmlFor={emailId}>
+            Email *
+          </label>
+          <Input
+            id={emailId}
+            name="email"
+            type="email"
+            autoComplete="email"
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </div>
         <div>
-          <label className="label">Name (optional)</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="label" htmlFor={nameId}>
+            Name (optional)
+          </label>
+          <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="label">Password * (min 8 chars)</label>
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <label className="label" htmlFor={passwordId}>
+            Password * (min 8 chars)
+          </label>
+          <Input
+            id={passwordId}
+            name="new-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
         </div>
         <div>
           <label className="label">Role</label>
