@@ -27,6 +27,17 @@ export interface UserOption {
   name: string | null;
 }
 
+// Stacked, not inline: the popup is only as wide as its anchor, so the parens
+// form cropped mid-word.
+function UserLabel({ user }: { user: UserOption }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col items-start">
+      <span className="w-full truncate">{user.email}</span>
+      {user.name && <span className="w-full truncate text-[11px] text-muted-foreground">{user.name}</span>}
+    </span>
+  );
+}
+
 export interface UserComboboxProps {
   // The selected user, held by the caller — so the label survives without a
   // second lookup when the current search no longer includes them.
@@ -96,8 +107,7 @@ export function UserCombobox({ value, onChange, placeholder = "Any user…", cla
         <ComboboxList>
           {(u: UserOption) => (
             <ComboboxItem key={u.id} value={u}>
-              {u.email}
-              {u.name && <span className="text-muted-foreground"> ({u.name})</span>}
+              <UserLabel user={u} />
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -164,10 +174,7 @@ export function UsersCombobox({
           <ComboboxList>
             {(u: UserOption) => (
               <ComboboxItem key={u.id} value={u}>
-                <span className="min-w-0 flex-1 truncate">
-                  {u.email}
-                  {u.name && <span className="text-muted-foreground"> ({u.name})</span>}
-                </span>
+                <UserLabel user={u} />
               </ComboboxItem>
             )}
           </ComboboxList>

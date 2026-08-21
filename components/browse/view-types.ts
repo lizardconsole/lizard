@@ -2,6 +2,7 @@
 
 // Phase 8.4 — which alternate views a table can offer, derived from its schema.
 import { Table, Kanban, GalleryHorizontal, Calendar, ListTree, type LucideIcon } from "lucide-react";
+import { isSmallTable } from "@/lib/row-estimate";
 import type { SavedView } from "@/lib/types";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
 
@@ -40,7 +41,7 @@ const SMALL_TABLE_ROW_THRESHOLD = 100_000;
 // data actually has) — listGroupedRows discovers group values dynamically
 // server-side, so there's no need for a pre-declared list here either.
 export function kanbanGroupColumns(meta: TableMeta): ColumnMeta[] {
-  const smallTable = meta.table.rowEstimate < SMALL_TABLE_ROW_THRESHOLD;
+  const smallTable = isSmallTable(meta.table.rowEstimate, SMALL_TABLE_ROW_THRESHOLD);
   return meta.columns.filter(
     (c) =>
       !c.hidden &&

@@ -1,14 +1,14 @@
 "use client";
 
-// Create/edit a connection. Supports pasting a full connection URI
-// (postgres://, mysql://, mongodb://), and a "Test connection" probe that runs
-// before saving.
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAction } from "@/hooks/use-action";
+import { isAbortError } from "@/lib/is-abort-error";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
@@ -193,37 +193,44 @@ export function ConnectionForm({
     }));
   };
 
-  const testMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/connections/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          connectionId: initial ? initial.id : undefined,
-          engine: form.engine,
-          host: form.host,
-          port: Number(form.port),
-          database: form.database,
-          readUser: form.readUser,
-          readPassword: form.readPassword,
-          writeUser: wUser,
-          writePassword: wPass,
-          ssl: form.ssl,
-          readOnly: isUriTab ? uriAccess === "readonly" : form.readOnly,
-          options: form.options || null,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Test failed");
+  // The test dials the customer's database, so it can sit on a driver timeout
+  // for a long time against an unreachable host — the one call in this form
+  // the user needs a way out of.
+  const test = useAction((_: void, signal) =>
+    request.post<{ read: string | null; write: string | null }>(
+      "/api/connections/test",
+      {
+        connectionId: initial ? initial.id : undefined,
+        engine: form.engine,
+        host: form.host,
+        port: Number(form.port),
+        database: form.database,
+        readUser: form.readUser,
+        readPassword: form.readPassword,
+        writeUser: wUser,
+        writePassword: wPass,
+        ssl: form.ssl,
+        readOnly: isUriTab ? uriAccess === "readonly" : form.readOnly,
+        options: form.options || null,
+      },
+      { signal },
+    ),
+  );
 
-      return body as { read: string | null; write: string | null };
-    },
-    onSuccess: (r) => {
-      setTestResult(r);
-      setError(null);
-    },
-    onError: (e: Error) => setError(e.message),
-  });
+  // Handled here rather than left to reject, so the failure lands in the form's
+  // own error line instead of a toast — and settling either way means the
+  // button sees a resolved promise and stays quiet. A cancel the user asked
+  // for isn't a failure worth reporting at all.
+  const runTest = () =>
+    test().then(
+      (r) => {
+        setTestResult(r);
+        setError(null);
+      },
+      (e) => {
+        if (!isAbortError(e)) setError(e instanceof Error ? e.message : String(e));
+      },
+    );
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -540,19 +547,40 @@ export function ConnectionForm({
         )}
 
         <div className="flex items-center gap-2 mt-4">
-          <Button
+          {/* mutateAsync (not mutate) so the button sees the promise and owns
+              the spinner; the .catch keeps its failure toast quiet, since
+              onError already renders the message inline below the form. */}
+          <AsyncButton
             variant="secondary"
-            disabled={testMutation.isPending || !form.host}
-            onClick={() => testMutation.mutate()}
+            disabled={!form.host}
+            onCancel={test.abort}
+            cancelLabel="Cancel test"
+            onClick={runTest}
           >
-            {testMutation.isPending ? "Testing…" : "Test connection"}
-          </Button>
+            Test connection
+          </AsyncButton>
           <span className="flex-1" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-            {saveMutation.isPending ? "Saving…" : mode === "create" ? "Save connection" : "Save changes"}
+          {/* Reads "Continue" mid-test: saving doesn't depend on the result, so
+              a test still hanging on an unreachable host shouldn't hold the
+              form hostage. Drops the in-flight test on the way out — nobody is
+              waiting on it once the connection is saved. */}
+          <Button
+            disabled={saveMutation.isPending}
+            onClick={() => {
+              test.abort();
+              saveMutation.mutate();
+            }}
+          >
+            {saveMutation.isPending
+              ? "Saving…"
+              : test.pending
+                ? "Continue"
+                : mode === "create"
+                  ? "Save connection"
+                  : "Save changes"}
           </Button>
         </div>
       </DialogContent>

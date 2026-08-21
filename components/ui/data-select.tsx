@@ -32,6 +32,7 @@ export function DataSelect<T, V>({
   onChange,
   getValue = (item: T) => (item as { value: V }).value,
   getLabel = (item: T) => (item as { label: React.ReactNode }).label,
+  getTriggerLabel = getLabel,
   placeholder = "Select…",
   label,
   clearable = false,
@@ -46,6 +47,7 @@ export function DataSelect<T, V>({
   onChange: (item: T | null) => void;
   getValue?: (item: T) => V;
   getLabel?: (item: T) => React.ReactNode;
+  getTriggerLabel?: (item: T) => React.ReactNode;
   placeholder?: string;
   label?: React.ReactNode;
   // adds a leading option that clears the selection back to null
@@ -58,9 +60,10 @@ export function DataSelect<T, V>({
 }) {
   const selected = value ? getValue(value) : clearable ? NONE : undefined;
   // lets <SelectValue> resolve the trigger label instead of showing the raw value
+  // Feeds <SelectValue> only — the popup rows below render getLabel directly.
   const selectItems = [
     ...(clearable ? [{ value: NONE, label: clearLabel }] : []),
-    ...items.map((item) => ({ value: getValue(item), label: getLabel(item) })),
+    ...items.map((item) => ({ value: getValue(item), label: getTriggerLabel(item) })),
   ];
 
   return (

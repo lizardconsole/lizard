@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSmallTable } from "@/lib/row-estimate";
 import { PassThrough } from "node:stream";
 import { Readable } from "node:stream";
 import { createWriteStream } from "node:fs";
@@ -68,18 +69,7 @@ export async function POST(req: Request, { params }: Params) {
     const contentType = body.format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8";
     const rowEstimate = await estimateRowCount(connection, schema, table);
 
-    if (rowEstimate <= EXPORT_ROW_LIMIT) {
-      // Direct: PassThrough bridges runExport's Node WritableStream side to
-      // the Web ReadableStream a Response body needs — runExport writes into
-      // it as rows arrive, the response streams them out concurrently, so
-      // headers go out immediately rather than waiting on the whole export.
-      // That does mean truncation can't be reported via a response header
-      // the way the old buffered version did (headers are already sent by
-      // the time the row count is known) — acceptable here because the
-      // direct path only runs when the *whole table* fits under
-      // EXPORT_ROW_LIMIT, so hitting the cap this way would mean the cached
-      // estimate was stale, not the common case this feature targets. The
-      // queued path below reports its own row_count/row_limit via job status.
+    if (isSmallTable(rowEstimate, EXPORT_ROW_LIMIT + 1)) {
       const pass = new PassThrough();
       runExport(spec, pass, { signal: req.signal }).then(
         () => pass.end(),

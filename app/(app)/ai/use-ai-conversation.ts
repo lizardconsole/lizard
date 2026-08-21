@@ -11,7 +11,8 @@ import { useRef, useState } from "react";
 import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
+import { streamAiEvents } from "@/components/ai/ai-stream";
+import { isAbortError } from "@/lib/is-abort-error";
 import { request } from "@/lib/api-client";
 import { useSignal } from "@/hooks/use-signal";
 import { newConversationId, saveConversationMessages, touchConversation } from "./ai-conversations-store";
@@ -55,7 +56,10 @@ interface UseAiConversationOptions {
 export function useAiConversation({ conversationId, scope, schemaScope, onConversationId }: UseAiConversationOptions) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
-  const [signal, stop] = useSignal();
+  const signal = useSignal();
+  // Named alias: `stop` is this hook's own exported API, not a second name
+  // for the controller.
+  const stop = signal.abort;
   const nextId = useRef(0);
   const idRef = useRef(conversationId);
   const conversationRef = useRef<ModelMessage[] | undefined>(undefined);

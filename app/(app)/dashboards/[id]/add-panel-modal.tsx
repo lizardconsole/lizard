@@ -19,7 +19,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { streamAiEvents, isAbortError } from "@/components/ai/ai-stream";
+import { streamAiEvents } from "@/components/ai/ai-stream";
+import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
@@ -58,8 +59,8 @@ export function AddPanelModal({
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const [generateSignal, stopGenerate] = useSignal();
-  const [runSqlSignal] = useSignal();
+  const generateSignal = useSignal();
+  const runSqlSignal = useSignal();
 
   const { data: connectionList = [] } = useConnections();
   const catalogConnections = connectionList;
@@ -232,7 +233,7 @@ export function AddPanelModal({
                   onKeyDown={(e) => e.key === "Enter" && generate()}
                 />
                 {busy ? (
-                  <Button variant="secondary" onClick={stopGenerate}>
+                  <Button variant="secondary" onClick={generateSignal.abort}>
                     Stop
                   </Button>
                 ) : (
@@ -412,9 +413,16 @@ export function AddPanelModal({
                       onChange={setSql}
                       minRows={5}
                     />
-                    <Button disabled={busy || !sql.trim() || sqlConns.length === 0} onClick={runSql}>
-                      {busy ? "Running…" : "Run preview"}
-                    </Button>
+                    {/* Runs against a customer database, so it gets the same
+                        way out the Generate button has. */}
+                    <AsyncButton
+                      disabled={!sql.trim() || sqlConns.length === 0}
+                      onClick={runSql}
+                      onCancel={runSqlSignal.abort}
+                      cancelLabel="Cancel query"
+                    >
+                      Run preview
+                    </AsyncButton>
                   </div>
                 </div>
 

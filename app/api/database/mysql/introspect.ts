@@ -7,6 +7,7 @@
 // varchar, timestamp, bool, …) so the existing widget/display heuristics in
 // lib/introspect/heuristics.ts work unchanged.
 import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, ForeignKeyInfo, TableInfo } from "@/lib/types";
+import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { getMysqlPool } from "./pool";
 
 type Row = Record<string, unknown>;
@@ -18,7 +19,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
   const [tablesRes] = await pool.query(
     `SELECT table_name AS name,
             CASE table_type WHEN 'VIEW' THEN 'view' ELSE 'table' END AS kind,
-            COALESCE(table_rows, 0) AS row_estimate,
+            COALESCE(table_rows, -1) AS row_estimate,
             NULLIF(table_comment, '') AS comment
      FROM information_schema.tables
      WHERE table_schema = ?
@@ -77,7 +78,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
       name: t.name as string,
       kind: t.kind === "view" ? "view" : "table",
       comment: (t.comment as string) ?? null,
-      rowEstimate: Number(t.row_estimate ?? 0),
+      rowEstimate: Number(t.row_estimate ?? ROW_ESTIMATE_UNKNOWN),
       columns: [],
       primaryKey: [],
       foreignKeys: [],

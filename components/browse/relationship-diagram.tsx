@@ -11,6 +11,7 @@
 // with this route's CSS instead of on every page — including /login, which
 // has no diagram on it.
 import "@xyflow/react/dist/style.css";
+import { formatRowEstimate } from "@/lib/row-estimate";
 import { useCallback, useMemo, useState } from "react";
 import {
   ReactFlow,
@@ -143,6 +144,8 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
     );
   }
 
+  const rowEstimate = node.rowEstimate === undefined ? null : formatRowEstimate(node.rowEstimate);
+
   return (
     <div
       className="rounded-lg border overflow-hidden"
@@ -162,9 +165,9 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
         }}
       >
         {node.table}
-        {node.rowEstimate !== undefined && (
+        {rowEstimate && (
           <span className="ml-1.5 font-normal text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            ≈{node.rowEstimate.toLocaleString()}
+            ≈{rowEstimate}
           </span>
         )}
       </div>

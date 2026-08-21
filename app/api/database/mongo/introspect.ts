@@ -1,13 +1,5 @@
-// MongoDB introspection → Lizard's normalized ConnectionCatalog. Mongo has no
-// declared schema: each collection's shape is *inferred* by sampling documents
-// (§5.6 / Phase 9D "sampling-based introspection"). A Mongo connection targets
-// one database, reported as a single synthetic schema named after that database
-// — matching the MySQL convention (app/api/database/mysql/introspect.ts) so the
-// connection → schema → table model and every downstream heuristic stay uniform.
-//
-// Inferred BSON types are mapped to the Postgres-style udtNames the shared
-// widget/display heuristics (lib/introspect/heuristics.ts) already understand.
 import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, TableInfo } from "@/lib/types";
+import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { ObjectId, Decimal128, Long, type Document } from "mongodb";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 
@@ -71,11 +63,11 @@ async function introspectCollection(
   const columns = inferColumns(docs);
 
   // Row estimate — cheap metadata count, not an exact scan.
-  let rowEstimate = 0;
+  let rowEstimate = ROW_ESTIMATE_UNKNOWN;
   try {
     rowEstimate = kind === "view" ? 0 : await coll.estimatedDocumentCount({ maxTimeMS: READ_MAX_TIME_MS });
   } catch {
-    /* estimate is best-effort */
+    /* unknown, not empty — see lib/row-estimate.ts */
   }
 
   // Indexed fields (top-level keys of every index) drive global search's

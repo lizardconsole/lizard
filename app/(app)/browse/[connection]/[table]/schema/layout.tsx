@@ -3,6 +3,7 @@
 // Every section is a nested route (…/schema/columns), and so is edit mode
 // (…/schema/columns/edit).
 import Link from "next/link";
+import { formatRowEstimate } from "@/lib/row-estimate";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,8 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
       </Pad>
     );
 
+  const rowEstimate = formatRowEstimate(meta.table.rowEstimate);
+
   return (
     // The graph is a canvas — the extra room is the point of that tab.
     <div className={active.seg === "graph" ? undefined : "container"}>
@@ -84,9 +87,11 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
               {meta.table.comment}
             </p>
           )}
-          <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-            ≈{meta.table.rowEstimate.toLocaleString()} rows
-          </p>
+          {rowEstimate && (
+            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+              ≈{rowEstimate} rows
+            </p>
+          )}
         </div>
       </div>
 

@@ -198,7 +198,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   const tablesRes = await pool.query(
     `SELECT n.nspname AS schema, c.relname AS name,
             CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END AS kind,
-            GREATEST(c.reltuples, 0)::bigint AS row_estimate,
+            c.reltuples::bigint AS row_estimate,
             obj_description(c.oid, 'pg_class') AS comment
      FROM pg_class c
      JOIN pg_namespace n ON n.oid = c.relnamespace
