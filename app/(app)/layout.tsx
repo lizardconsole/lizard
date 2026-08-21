@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { currentUser } from "@/lib/auth/session";
 import { publicUser } from "@/lib/auth/public-user";
-import { readableConnectionIds, canWrite } from "@/lib/auth/store";
+import { readableConnectionIds, canWrite, listTeamRolesForUser } from "@/lib/auth/store";
 import { listConnectionOptions } from "@/lib/metadata/store";
 import { toConnectionOption } from "@/lib/metadata/connection-option";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
@@ -30,7 +30,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   // Not prefetchQuery: every payload here is a synchronous read of the local
   // metadata DB or of env, so there is nothing to await.
   const qc = new QueryClient();
-  qc.setQueryData(ME_QUERY_KEY, { user: publicUser(user) });
+  qc.setQueryData(ME_QUERY_KEY, { user: publicUser(user, listTeamRolesForUser(user.id)) });
   qc.setQueryData(
     connectionListKey("", [], DEFAULT_CONNECTION_PAGE),
     rows.map((c) => toConnectionOption(c, canWrite(user, c.id))),

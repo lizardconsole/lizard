@@ -1,19 +1,10 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, updateDashboard } from "@/lib/metadata/store";
-import { requireUser, requireEditor, assertOwnTeams } from "@/lib/auth/session";
+import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
 
-/**
- * A bounded page of dashboards the caller can see.
- *
- * Never the whole table: this backs both the library page and the sidebar's
- * pinned shortcut, and at a database per microservice a fleet accumulates
- * pages the same way it accumulates connections. `pinned=1` narrows to the
- * caller's pins server-side — the sidebar used to fetch every dashboard and
- * filter to five in the browser.
- */
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
@@ -34,7 +25,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireEditor();
+    const user = await requireAnyTeamEditor();
     const body = z
       .object({
         name: z.string().min(1),

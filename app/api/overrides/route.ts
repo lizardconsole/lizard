@@ -7,7 +7,7 @@ import {
   setColumnOverride,
   deleteColumnOverride,
 } from "@/lib/metadata/store";
-import { requireUser, requireEditor, requireConnectionAccess } from "@/lib/auth/session";
+import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 
@@ -66,12 +66,12 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    await requireEditor();
     const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
-    // Editor alone isn't enough: the row is addressed by connectionId, so
-    // without this an editor granted one connection could flip `redacted`,
-    // `hidden` or `primaryKey` on any column of any other one.
-    await requireConnectionAccess(body.connectionId, "read");
+    // The row is addressed by connectionId, so this has to check that exact
+    // connection — a blanket editor check would let an editor of one
+    // connection flip `redacted`, `hidden`, or `primaryKey` on any column of
+    // any other one.
+    await requireConnectionAccess(body.connectionId, "write");
     if (body.kind === "table") {
       setTableOverride(body);
       // the resolved searchable-table cache doesn't know this specific write
@@ -95,7 +95,6 @@ export async function POST(req: Request) {
 // reset its fields.
 export async function DELETE(req: Request) {
   try {
-    await requireEditor();
     const url = new URL(req.url);
     const connectionId = url.searchParams.get("connectionId");
     const schema = url.searchParams.get("schema");
@@ -104,7 +103,7 @@ export async function DELETE(req: Request) {
     if (!connectionId || !schema || !table || !column) {
       return fail(new Error("connectionId, schema, table, and column are all required"));
     }
-    await requireConnectionAccess(connectionId, "read");
+    await requireConnectionAccess(connectionId, "write");
     deleteColumnOverride(connectionId, schema, table, column);
     return ok({ deleted: true });
   } catch (e) {

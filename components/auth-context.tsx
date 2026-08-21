@@ -19,7 +19,7 @@ interface AuthValue {
   // refetch that a refresh() invalidation triggers.
   loading: boolean;
   isAdmin: boolean;
-  isEditor: boolean; // admin or editor
+  isEditor: boolean; // admin, or editor/manager on at least one team
   refresh: () => void;
 }
 
@@ -64,7 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading: isLoading,
         isAdmin: user?.role === "admin",
-        isEditor: user?.role === "admin" || user?.role === "editor",
+        isEditor: user?.role === "admin" || !!user?.teams.some((t) => t.role === "editor" || t.role === "manager"),
         refresh: () => qc.invalidateQueries({ queryKey: ME_QUERY_KEY }),
       }}
     >

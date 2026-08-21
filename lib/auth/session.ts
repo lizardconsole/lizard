@@ -11,7 +11,9 @@ import {
   readableConnectionIds,
   isTeamMember,
   isTeamManager,
+  isTeamEditor,
   listTeamsForUser,
+  listTeamRolesForUser,
 } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import type { Dashboard } from "@/lib/types";
@@ -44,9 +46,16 @@ export async function requireAdmin(): Promise<User> {
   return user;
 }
 
-export async function requireEditor(): Promise<User> {
+// No global editor tier exists anymore — capability is per-connection
+// (requireConnectionAccess) or per-dashboard (below). This is for the one
+// remaining case that's neither: creating a *new* dashboard, before it has
+// any teamIds to check against.
+export async function requireAnyTeamEditor(): Promise<User> {
   const user = await requireUser();
-  if (user.role === "viewer") throw new AuthError("Editor access required", 403);
+  if (user.role === "admin") return user;
+  if (!listTeamRolesForUser(user.id).some((t) => t.role === "editor" || t.role === "manager")) {
+    throw new AuthError("Editor access required", 403);
+  }
   return user;
 }
 
@@ -115,6 +124,18 @@ export async function assertOwnTeams(user: User, teamIds: string[]): Promise<voi
 export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared" | "teamIds">): boolean {
   if (dashboard.shared || dashboard.ownerId === user.id || user.role === "admin") return true;
   return dashboard.teamIds.some((teamId) => isTeamMember(teamId, user.id));
+}
+
+// Edit-capable version of canAccessDashboard, replacing the old requireEditor
+// + canAccessDashboard pair: the owner or an admin may always edit; anyone
+// else needs editor/manager on at least one of the dashboard's own teams —
+// merely being a (reader) member of a team it's shared with is enough to
+// view it, not to change it.
+export function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId" | "teamIds">): void {
+  if (user.role === "admin" || dashboard.ownerId === user.id) return;
+  if (!dashboard.teamIds.some((teamId) => isTeamEditor(teamId, user.id))) {
+    throw new AuthError("You do not have edit access to this dashboard", 403);
+  }
 }
 
 // Dashboard reads aren't gated by role (any authenticated user can list/view

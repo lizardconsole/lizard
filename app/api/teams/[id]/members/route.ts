@@ -16,7 +16,7 @@ import { logAudit } from "@/lib/metadata/store";
 type Params = { params: Promise<{ id: string }> };
 
 const postSchema = z.object({ userId: z.string() });
-const patchSchema = z.object({ userId: z.string(), role: z.enum(["member", "manager"]) });
+const patchSchema = z.object({ userId: z.string(), role: z.enum(["reader", "editor", "manager"]) });
 
 export async function GET(_req: Request, { params }: Params) {
   try {
@@ -55,7 +55,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const { id } = await params;
     const user = await requireTeamManager(id);
     const body = patchSchema.parse(await req.json());
-    if (body.role === "member" && isTeamManager(id, body.userId) && countTeamManagers(id) <= 1) {
+    if (body.role !== "manager" && isTeamManager(id, body.userId) && countTeamManagers(id) <= 1) {
       return fail(new Error("This team needs at least one manager — promote someone else first"));
     }
     setTeamMemberRole(id, body.userId, body.role);

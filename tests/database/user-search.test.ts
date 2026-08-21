@@ -16,8 +16,8 @@ describe("searchUsers", () => {
   beforeAll(() => {
     store.initMetadataDb();
     auth.createUser({ email: "ana@corp.com", password: "pw12345678", name: "Ana Ortiz", role: "admin" });
-    auth.createUser({ email: "bob@corp.com", password: "pw12345678", name: "Bob Reyes", role: "editor" });
-    auth.createUser({ email: "svc_bot@other.io", password: "pw12345678", name: null, role: "viewer" });
+    auth.createUser({ email: "bob@corp.com", password: "pw12345678", name: "Bob Reyes", role: "user" });
+    auth.createUser({ email: "svc_bot@other.io", password: "pw12345678", name: null, role: "user" });
   });
 
   it("matches on email", () => {

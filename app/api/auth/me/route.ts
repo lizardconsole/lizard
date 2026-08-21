@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { currentUser, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { publicUser } from "@/lib/auth/public-user";
-import { updateUser, verifyPassword } from "@/lib/auth/store";
+import { updateUser, verifyPassword, listTeamRolesForUser } from "@/lib/auth/store";
 import { getMetaDb } from "@/lib/metadata/store";
 import { clearSessionCookie } from "@/lib/auth/cookie";
 import { fail, ok } from "@/lib/api";
@@ -14,7 +14,7 @@ export async function GET() {
     if ((await cookies()).has(SESSION_COOKIE)) clearSessionCookie(res);
     return res;
   }
-  return NextResponse.json({ user: publicUser(user) });
+  return NextResponse.json({ user: publicUser(user, listTeamRolesForUser(user.id)) });
 }
 
 export async function PATCH(req: Request) {
@@ -38,7 +38,7 @@ export async function PATCH(req: Request) {
     }
 
     const updated = updateUser(user.id, fields);
-    return ok({ user: updated ? publicUser(updated) : null });
+    return ok({ user: updated ? publicUser(updated, listTeamRolesForUser(updated.id)) : null });
   } catch (e) {
     return fail(e);
   }

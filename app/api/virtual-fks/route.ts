@@ -1,6 +1,6 @@
 import { ok, fail } from "@/lib/api";
 import { addVirtualFk, listVirtualFks } from "@/lib/metadata/store";
-import { requireUser, requireEditor } from "@/lib/auth/session";
+import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { vfkSchema } from "./schema";
 import { requireBothEnds, bothEndsReadable } from "./access";
@@ -16,9 +16,12 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    await requireEditor();
     const body = vfkSchema.parse(await req.json());
+    // requireBothEnds only asserts read (see access.ts) — the "from" side is
+    // what's actually being annotated with a new relationship, so it also
+    // needs write.
     await requireBothEnds(body);
+    await requireConnectionAccess(body.fromConnection, "write");
     return ok(addVirtualFk(body), { status: 201 });
   } catch (e) {
     return fail(e);

@@ -2,15 +2,15 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addPanel, getDashboard, updateDashboard } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { AuthError, requireEditor, requireAllReadable, canAccessDashboard } from "@/lib/auth/session";
+import { requireUser, requireAllReadable, assertDashboardEditAccess } from "@/lib/auth/session";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireEditor();
+    const user = await requireUser();
     const { id } = await params;
     const dash = getDashboard(id);
     if (!dash) return fail(new Error("Dashboard not found"));
-    if (!canAccessDashboard(user, dash)) throw new AuthError("You do not have access to this dashboard", 403);
+    assertDashboardEditAccess(user, dash);
     const body = z
       .object({
         spec: blockSpecSchema,

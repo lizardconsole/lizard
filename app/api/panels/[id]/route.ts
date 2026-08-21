@@ -2,21 +2,21 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deletePanel, getDashboard, getPanelDashboardId, updatePanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { AuthError, requireEditor, requireAllReadable, canAccessDashboard } from "@/lib/auth/session";
+import { requireUser, requireAllReadable, assertDashboardEditAccess } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
 
-async function requirePanelDashboardAccess(user: Awaited<ReturnType<typeof requireEditor>>, panelId: string) {
+async function requirePanelDashboardAccess(user: Awaited<ReturnType<typeof requireUser>>, panelId: string) {
   const dashboardId = getPanelDashboardId(panelId);
   if (!dashboardId) throw new Error("Panel not found");
   const dash = getDashboard(dashboardId);
   if (!dash) throw new Error("Panel not found");
-  if (!canAccessDashboard(user, dash)) throw new AuthError("You do not have access to this dashboard", 403);
+  assertDashboardEditAccess(user, dash);
 }
 
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    const user = await requireEditor();
+    const user = await requireUser();
     const { id } = await params;
     await requirePanelDashboardAccess(user, id);
     // Validated rather than cast: this writes straight into stored panel
@@ -42,7 +42,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    const user = await requireEditor();
+    const user = await requireUser();
     const { id } = await params;
     await requirePanelDashboardAccess(user, id);
     deletePanel(id);

@@ -5,7 +5,7 @@
 import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { prepared } from "@/lib/metadata/store";
 
-export type Role = "admin" | "editor" | "viewer";
+export type Role = "admin" | "user";
 export type Access = "read" | "write";
 
 export interface User {
@@ -24,10 +24,14 @@ export interface Team {
   createdAt: string;
 }
 
-// 'manager' can run the team's own day-to-day roster/grants without a global
-// admin — see requireTeamManager in lib/auth/session.ts. Creating/renaming/
-// deleting the team itself stays admin-only regardless of this role.
-export type TeamRole = "member" | "manager";
+// Two independent gates on a connection: this role decides whether a member
+// can write at all (reader never can; editor/manager can), and the team's
+// own per-connection Access grant is a ceiling on top of that ("write" role
+// still can't write a connection the team only has "read" on). 'manager'
+// additionally runs the team's own day-to-day roster/connections without a
+// global admin — see requireTeamManager in lib/auth/session.ts. Creating/
+// renaming/deleting the team itself stays admin-only regardless of this role.
+export type TeamRole = "reader" | "editor" | "manager";
 
 export interface TeamMember extends User {
   teamRole: TeamRole;
@@ -96,6 +100,56 @@ export function searchUsers(q: string, limit = 20): User[] {
      ORDER BY email LIMIT ?`,
   ).all(term, term, limit) as Record<string, unknown>[];
   return rows.map(rowToUser);
+}
+
+export interface ListUsersPageOptions {
+  q?: string;
+  role?: Role;
+  teamId?: string;
+  teamRole?: TeamRole;
+  limit: number;
+  offset: number;
+}
+
+export interface UsersPage {
+  rows: User[];
+  total: number;
+}
+
+// Filtered, paginated listing for Settings > Users — same LIKE-escaping as
+// searchUsers, plus optional role/team scoping so "editors on Pharmacy" is a
+// query, not a client-side scan of every user. DISTINCT because a bare
+// teamRole filter (no teamId) joins team_members without constraining which
+// team, so a user with that role on two teams would otherwise repeat.
+export function listUsersPage(opts: ListUsersPageOptions): UsersPage {
+  const clauses: string[] = [];
+  const params: string[] = [];
+  const join = opts.teamId || opts.teamRole ? "JOIN team_members tm ON tm.user_id = u.id" : "";
+  if (opts.teamId) {
+    clauses.push("tm.team_id = ?");
+    params.push(opts.teamId);
+  }
+  if (opts.teamRole) {
+    clauses.push("tm.role = ?");
+    params.push(opts.teamRole);
+  }
+  if (opts.q) {
+    const term = `%${opts.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    clauses.push("(u.email LIKE ? ESCAPE '\\' OR COALESCE(u.name, '') LIKE ? ESCAPE '\\')");
+    params.push(term, term);
+  }
+  if (opts.role) {
+    clauses.push("u.role = ?");
+    params.push(opts.role);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const rows = prepared(
+    `SELECT DISTINCT u.* FROM users u ${join} ${where} ORDER BY u.created_at LIMIT ? OFFSET ?`,
+  ).all(...params, opts.limit, opts.offset) as Record<string, unknown>[];
+  const total = (
+    prepared(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get(...params) as { n: number }
+  ).n;
+  return { rows: rows.map(rowToUser), total };
 }
 
 export function getUserById(id: string): User | null {
@@ -185,6 +239,56 @@ export function listTeams(): Team[] {
   return rows.map(rowToTeam);
 }
 
+// Name search for pickers (e.g. assigning a user to a team from Settings >
+// Users) — same reasoning as searchUsers: never ship the whole registry to
+// the client just to fill one combobox.
+export function searchTeams(q: string, limit = 20): Team[] {
+  const term = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const rows = prepared(`SELECT * FROM teams WHERE name LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?`).all(
+    term,
+    limit,
+  ) as Record<string, unknown>[];
+  return rows.map(rowToTeam);
+}
+
+export interface ListTeamsPageOptions {
+  q?: string;
+  managerUserId?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface TeamsPage {
+  rows: Team[];
+  total: number;
+}
+
+// Filtered, paginated listing for Settings > Teams — managerUserId scopes to
+// what one non-admin manages (mirrors listManagedTeams); omit it for the
+// admin, unscoped view.
+export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
+  const clauses: string[] = [];
+  const params: string[] = [];
+  let join = "";
+  if (opts.managerUserId) {
+    join = "JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = ? AND tm.role = 'manager'";
+    params.push(opts.managerUserId);
+  }
+  if (opts.q) {
+    const term = `%${opts.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    clauses.push("t.name LIKE ? ESCAPE '\\'");
+    params.push(term);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const rows = prepared(`SELECT t.* FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`).all(
+    ...params,
+    opts.limit,
+    opts.offset,
+  ) as Record<string, unknown>[];
+  const total = (prepared(`SELECT COUNT(*) AS n FROM teams t ${join} ${where}`).get(...params) as { n: number }).n;
+  return { rows: rows.map(rowToTeam), total };
+}
+
 export function getTeamById(id: string): Team | null {
   const r = prepared("SELECT * FROM teams WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   return r ? rowToTeam(r) : null;
@@ -270,6 +374,17 @@ export function listTeamsForUser(userId: string): Team[] {
   return rows.map(rowToTeam);
 }
 
+// Team name + this user's own role in it — without a team, a plain "user"
+// role has no access at all, so this (not the global role) is the summary
+// that actually matters on a user's row in Settings > Users.
+export function listTeamsWithRoleForUser(userId: string): { id: string; name: string; role: TeamRole }[] {
+  const rows = prepared(
+    `SELECT t.id, t.name, tm.role FROM teams t JOIN team_members tm ON tm.team_id = t.id
+     WHERE tm.user_id = ? ORDER BY t.name`,
+  ).all(userId) as { id: string; name: string; role: TeamRole }[];
+  return rows;
+}
+
 // Just the teams this user manages — the non-admin view of Settings > Teams
 // (a plain member has nothing to configure there, only managers and admins do).
 export function listManagedTeams(userId: string): Team[] {
@@ -280,7 +395,7 @@ export function listManagedTeams(userId: string): Team[] {
   return rows.map(rowToTeam);
 }
 
-export function addTeamMember(teamId: string, userId: string, role: TeamRole = "member"): void {
+export function addTeamMember(teamId: string, userId: string, role: TeamRole = "reader"): void {
   prepared(
     "INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (team_id, user_id) DO NOTHING",
   ).run(teamId, userId, role);
@@ -301,6 +416,14 @@ export function isTeamManager(teamId: string, userId: string): boolean {
   );
 }
 
+// editor or manager — the role tier that can write, as opposed to isTeamMember
+// (any role, read-only membership) and isTeamManager (roster/grant admin).
+export function isTeamEditor(teamId: string, userId: string): boolean {
+  return !!prepared(
+    "SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1",
+  ).get(teamId, userId);
+}
+
 // Guards "don't let a team go manager-less" — demoting or removing the last
 // manager would leave a team only a global admin could ever staff again.
 export function countTeamManagers(teamId: string): number {
@@ -313,6 +436,15 @@ export function countTeamManagers(teamId: string): number {
 
 export function setTeamMemberRole(teamId: string, userId: string, role: TeamRole): void {
   prepared("UPDATE team_members SET role = ? WHERE team_id = ? AND user_id = ?").run(role, teamId, userId);
+}
+
+// Lean id+role pairs for the current user's own memberships — feeds
+// publicUser()'s isEditor-equivalent client-side computation, which needs
+// nothing heavier than this.
+export function listTeamRolesForUser(userId: string): { id: string; role: TeamRole }[] {
+  const rows = prepared("SELECT team_id, role FROM team_members WHERE user_id = ?").all(userId) as
+    { team_id: string; role: TeamRole }[];
+  return rows.map((r) => ({ id: r.team_id, role: r.role }));
 }
 
 // ---------- team connection grants ----------
@@ -362,9 +494,13 @@ export function setTeamGrant(teamId: string, connectionId: string, access: Acces
   ).run(teamId, connectionId, access);
 }
 
-// Effective permissions. Admins bypass team grants entirely; viewers can
-// never write. Everyone else's access is the union of every team they're a
-// member of — no per-user grant exists anymore, access is teams-only.
+// Effective permissions. Admins bypass team grants entirely. Everyone else's
+// access is the union of every team they're a member of — no per-user grant
+// exists anymore, access is teams-only. Read only needs membership (any
+// TeamRole); write needs both the team's own Access grant AND the member's
+// own role to clear editor/manager — a bare "user" has no ceiling of their
+// own, only a floor of zero, so it's the team-connection Access grant and
+// role that do all the work.
 export function canRead(user: User, connectionId: string): boolean {
   if (user.role === "admin") return true;
   return !!prepared(
@@ -374,11 +510,11 @@ export function canRead(user: User, connectionId: string): boolean {
 }
 
 export function canWrite(user: User, connectionId: string): boolean {
-  if (user.role === "viewer") return false;
   if (user.role === "admin") return true;
   return !!prepared(
     `SELECT 1 FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
-     WHERE tm.user_id = ? AND tc.connection_id = ? AND tc.access = 'write' LIMIT 1`,
+     WHERE tm.user_id = ? AND tc.connection_id = ? AND tc.access = 'write'
+       AND tm.role IN ('editor', 'manager') LIMIT 1`,
   ).get(user.id, connectionId);
 }
 

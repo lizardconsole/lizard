@@ -8,7 +8,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const patchSchema = z.object({
   name: z.string().nullable().optional(),
-  role: z.enum(["admin", "editor", "viewer"]).optional(),
+  role: z.enum(["admin", "user"]).optional(),
   disabled: z.boolean().optional(),
   password: z.string().min(8).optional(),
 });

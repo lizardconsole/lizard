@@ -36,10 +36,10 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0];
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
 
-  // Customizing table/column metadata is an editor+ action (requireEditor on
-  // the overrides API) — a viewer landing on an /edit URL directly (bookmark,
-  // typed path) bounces back to the read view rather than a page whose every
-  // save would 403 in place.
+  // Customizing table/column metadata needs write access to the connection
+  // (requireConnectionAccess(..., "write") on the overrides API) — a reader
+  // landing on an /edit URL directly (bookmark, typed path) bounces back to
+  // the read view rather than a page whose every save would 403 in place.
   useRequireAccess(!edit || isEditor, {
     loading: authLoading,
     fallback: schemaHref({ connection, schema: meta?.schema ?? schema, table, tab: seg, search: scopeOnly(searchParams) }),
