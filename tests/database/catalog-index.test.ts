@@ -16,6 +16,7 @@ function table(schema: string, name: string, over: Partial<TableInfo> = {}): Tab
     uniqueConstraints: [],
     checkConstraints: [],
     indexedColumns: [],
+    indexes: [],
     ...over,
   };
 }

@@ -6,8 +6,16 @@
 // MySQL type names are normalized to Postgres-style udtNames (int4, int8,
 // varchar, timestamp, bool, …) so the existing widget/display heuristics in
 // lib/introspect/heuristics.ts work unchanged.
-import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, ForeignKeyInfo, TableInfo } from "@/lib/types";
+import type {
+  ConnectionCatalog,
+  ConnectionConfig,
+  ColumnInfo,
+  ForeignKeyInfo,
+  IndexInfo,
+  TableInfo,
+} from "@/lib/types";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
+import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getMysqlPool } from "./pool";
 
 type Row = Record<string, unknown>;
@@ -61,13 +69,14 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     [db],
   );
 
-  // every column covered by any index (PK/unique/plain KEY alike) —
-  // information_schema.statistics has one row per (index, column); DISTINCT
-  // collapses a column indexed by multiple indexes to one row.
+  // One row per (index, column); grouped into IndexInfo below, from which
+  // indexedColumns is then derived so the two can't disagree.
   const [indexRes] = await pool.query(
-    `SELECT DISTINCT table_name AS table_name, column_name AS column_name
+    `SELECT table_name AS table_name, index_name AS index_name, column_name AS column_name,
+            seq_in_index AS seq_in_index, non_unique AS non_unique, index_type AS index_type
      FROM information_schema.statistics
-     WHERE table_schema = ?`,
+     WHERE table_schema = ?
+     ORDER BY table_name, index_name, seq_in_index`,
     [db],
   );
 
@@ -85,6 +94,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
       uniqueConstraints: [],
       checkConstraints: [],
       indexedColumns: [],
+      indexes: [],
     });
   }
 
@@ -168,9 +178,32 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     }
   }
 
+  const idxAcc = new Map<string, IndexInfo>();
   for (const r of indexRes as Row[]) {
-    const table = tableMap.get(r.table_name as string);
-    if (table) table.indexedColumns.push(r.column_name as string);
+    const tableName = r.table_name as string;
+    const table = tableMap.get(tableName);
+    if (!table) continue;
+    const indexName = r.index_name as string;
+    const key = `${tableName}::${indexName}`;
+    let idx = idxAcc.get(key);
+    if (!idx) {
+      idx = {
+        name: indexName,
+        columns: [],
+        unique: Number(r.non_unique) === 0,
+        primary: indexName === "PRIMARY",
+        method: ((r.index_type as string) ?? "").toLowerCase(),
+        // MySQL has no partial indexes.
+        partial: false,
+      };
+      idxAcc.set(key, idx);
+      table.indexes.push(idx);
+    }
+    // Ordered by seq_in_index in the query, so push preserves index order.
+    idx.columns.push(r.column_name as string);
+  }
+  for (const table of tableMap.values()) {
+    table.indexedColumns = leadingIndexColumns(table.indexes);
   }
 
   const tables = [...tableMap.values()];

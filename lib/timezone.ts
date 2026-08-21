@@ -286,6 +286,22 @@ export function todayInZone(timezone: string, at: Date = new Date()): string {
 }
 
 /**
+ * Renders a UTC "YYYY-MM-DD HH:MM:SS" into `timezone`, same shape out.
+ *
+ * For timestamps out of the metadata store: SQLite's `datetime('now')` is UTC
+ * and carries no zone marker, and SQLite has no session timezone, so this one
+ * store can't follow the engine-converts rule at the top of this file.
+ *
+ * sv-SE because its locale format is already `YYYY-MM-DD HH:mm:ss` — the shape
+ * the column is stored in — so no part-by-part reassembly is needed.
+ */
+export function formatUtcInZone(utc: string, timezone: string): string {
+  const at = new Date(`${utc.replace(" ", "T")}Z`);
+  if (Number.isNaN(at.getTime())) return utc;
+  return at.toLocaleString("sv-SE", { timeZone: timezone });
+}
+
+/**
  * The current request's timezone, from the cookie the client sets.
  *
  * Falls back to UTC outside a request scope — scripts, tests, and anything

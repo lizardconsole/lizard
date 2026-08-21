@@ -243,10 +243,12 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
+      // No explicit NULLS clause: a btree scanned backwards yields DESC/NULLS
+      // FIRST, which is already Postgres' default for DESC. Asking for NULLS
+      // LAST matches no scan direction, so the planner drops the index and
+      // sorts the whole table — 171ms vs a 30s timeout on journey_sdk_logs.
+      // ASC is unaffected either way; NULLS LAST is its default.
       orderSql = `ORDER BY ${dialect.quoteIdent(params.sort)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
-      if (dialect.engine === "postgres") {
-        orderSql += " NULLS LAST";
-      }
     } else if (fallbackSort) {
       orderSql = `ORDER BY ${dialect.quoteIdent(fallbackSort.column)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isSmallTable } from "@/lib/row-estimate";
+import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { PassThrough } from "node:stream";
 import { Readable } from "node:stream";
 import { createWriteStream } from "node:fs";
@@ -69,7 +69,8 @@ export async function POST(req: Request, { params }: Params) {
     const contentType = body.format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8";
     const rowEstimate = await estimateRowCount(connection, schema, table);
 
-    if (isSmallTable(rowEstimate, EXPORT_ROW_LIMIT + 1)) {
+    // An unknown estimate queues rather than streams — see lib/row-estimate.ts.
+    if (isRowEstimateKnown(rowEstimate) && rowEstimate <= EXPORT_ROW_LIMIT) {
       const pass = new PassThrough();
       runExport(spec, pass, { signal: req.signal }).then(
         () => pass.end(),
