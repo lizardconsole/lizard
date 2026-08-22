@@ -112,6 +112,7 @@ export interface ConnectionPickerProps {
   value: ConnectionOption | null;
   onChange: (connection: ConnectionOption | null) => void;
   placeholder?: string;
+  clearLabel?: React.ReactNode;
   className?: string;
   clearable?: boolean;
   showDetail?: boolean;
@@ -144,6 +145,7 @@ export function ConnectionPicker({ excludeIds, ...props }: ConnectionPickerProps
         getTriggerLabel={(c) => c.name}
         placeholder={props.placeholder ?? "Any connection…"}
         clearable={props.clearable ?? true}
+        clearLabel={props.clearLabel ?? props.placeholder ?? "Any connection…"}
         className={props.className}
         disabled={items.length === 0}
       />

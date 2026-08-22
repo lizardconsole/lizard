@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { streamAiEvents } from "@/components/ai/ai-stream";
+import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
 import { SpecControls } from "@/components/charts/spec-controls";
@@ -50,7 +51,6 @@ export function AddPanelModal({
 }) {
   const aiEnabled = feature("ai");
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
-  const [autoDetectRelations, setAutoDetectRelations] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState<string[]>([]);
   const [sql, setSql] = useState("");
@@ -83,10 +83,11 @@ export function AddPanelModal({
   // useConnection, not .find() over catalogConnections (paginated).
   const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
   const singleConnectionEngine = singleConnectionInfo?.engine;
-  const [schemaScope, setSchemaScope] = useState<string[]>([]);
-  useEffect(() => {
-    setSchemaScope([]);
-  }, [singleConnection]);
+
+  const { schemaScope, setSchemaScope, autoDetectRelations, setAutoDetectRelations } = useAiScopePrefs(
+    scope,
+    singleConnectionInfo?.id ?? null,
+  );
 
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
     if (target === "federated") return "duckdb";

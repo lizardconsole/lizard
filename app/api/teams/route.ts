@@ -9,7 +9,7 @@ import {
   createTeam,
   type ListTeamsPageOptions,
 } from "@/lib/auth/store";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit, getConnection } from "@/lib/metadata/store";
 
 const createSchema = z.object({
   name: z.string().min(1),
@@ -45,11 +45,18 @@ export async function GET(req: Request) {
     // management can be delegated.
     const user = await requireUser();
     const q = url.searchParams.get("q") ?? "";
+    const tags = url.searchParams.getAll("tags");
+    // Accepts either the connection's id or its name (getConnection resolves
+    // both) — the client sends the name it already has from the picker.
+    const connectionParam = url.searchParams.get("connection");
+    const connectionId = connectionParam ? (getConnection(connectionParam)?.id ?? "__none__") : undefined;
     const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(url.searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE));
     const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
     const pageOptions: ListTeamsPageOptions = {
       q,
       managerUserId: user.role === "admin" ? undefined : user.id,
+      tags,
+      connectionId,
       limit: pageSize,
       offset: (page - 1) * pageSize,
     };

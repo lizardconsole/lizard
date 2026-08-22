@@ -10,7 +10,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
+import { ChipSelect } from "@/components/ui/chip-select";
 import { TagsInput } from "@/components/ui/tags-input";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
+import { useConnection } from "@/components/connections/use-connections";
 import { UsersCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
 import { AccessGrantsEditor, type Grant } from "@/app/(app)/settings/access-grants-editor";
 import { TeamMembersModal, type TeamMemberDraft } from "@/app/(app)/settings/team-members-modal";
@@ -101,8 +104,8 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
             {team.name}
           </span>
           <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-            {team.members.length} member{team.members.length !== 1 ? "s" : ""} ·{" "}
-            {team.grants.length} connection{team.grants.length !== 1 ? "s" : ""} granted
+            {team.members.length} member{team.members.length !== 1 ? "s" : ""} · {team.grants.length} connection
+            {team.grants.length !== 1 ? "s" : ""} granted
           </p>
           {team.tags.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap mt-1.5">
@@ -173,8 +176,15 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
   );
 }
 
-function CreateTeamForm({ onCreated }: { onCreated: () => void }) {
-  const [open, setOpen] = useState(false);
+function CreateTeamForm({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: () => void;
+}) {
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [managers, setManagers] = useState<UserOption[]>([]);
@@ -191,7 +201,7 @@ function CreateTeamForm({ onCreated }: { onCreated: () => void }) {
     setTags([]);
     setManagers([]);
     setError(null);
-    setOpen(false);
+    onOpenChange(false);
   };
 
   const submit = () =>
@@ -201,9 +211,7 @@ function CreateTeamForm({ onCreated }: { onCreated: () => void }) {
       onCreated();
     });
 
-  if (!open) {
-    return <Button onClick={() => setOpen(true)}>+ New team</Button>;
-  }
+  if (!open) return null;
 
   return (
     <Card className="p-4 space-y-3">
@@ -244,8 +252,12 @@ export function TeamsTab() {
   const { isAdmin } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [createOpen, setCreateOpen] = useState(false);
 
   const urlQ = searchParams.get("q") ?? "";
+  const tagFilter = searchParams.getAll("tags");
+  const connectionFilter = searchParams.get("connection");
+  const { connection: connectionFilterInfo } = useConnection(connectionFilter ?? undefined);
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   function updateParams(patch: Record<string, string | null>) {
@@ -257,6 +269,14 @@ export function TeamsTab() {
     router.replace(`?${next.toString()}`, { scroll: false });
   }
 
+  function setTagFilter(next: string[]) {
+    const params = new URLSearchParams(searchParams);
+    params.delete("tags");
+    next.forEach((t) => params.append("tags", t));
+    params.delete("page");
+    router.replace(`?${params.toString()}`, { scroll: false });
+  }
+
   const [searchDraft, setSearchDraft] = useState(urlQ);
   const debouncedSearch = useDebounced(searchDraft, 300);
   useEffect(() => {
@@ -264,13 +284,21 @@ export function TeamsTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
+  const { data: allTags = [] } = useQuery<string[]>({
+    queryKey: ["teams", "tags"],
+    queryFn: () => request("/api/teams/tags"),
+  });
+
   // Admin gets every team; a team manager gets only what they manage — the
   // route (GET /api/teams) does the scoping, this just renders whatever
   // comes back.
   const { data, isLoading } = useQuery<{ rows: TeamRow[]; total: number }>({
-    queryKey: [...TEAMS_QUERY_KEY, urlQ, page],
+    queryKey: [...TEAMS_QUERY_KEY, urlQ, tagFilter, connectionFilter, page],
     queryFn: async ({ signal }) => {
-      const res = await fetch(withParams("/api/teams", { q: urlQ, page, pageSize: PAGE_SIZE }), { signal });
+      const res = await fetch(
+        withParams("/api/teams", { q: urlQ, tags: tagFilter, connection: connectionFilter, page, pageSize: PAGE_SIZE }),
+        { signal },
+      );
       const rows = (await res.json()) as TeamRow[];
       const total = Number(res.headers.get("X-Total-Count")) || rows.length;
       return { rows, total };
@@ -291,20 +319,57 @@ export function TeamsTab() {
         </p>
       </div>
 
-      {isAdmin && <CreateTeamForm onCreated={() => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY })} />}
-
-      <div className="flex justify-end">
-        <InputGroup className="max-w-64">
-          <InputGroupAddon>
-            <Search className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={searchDraft}
-            onChange={(e) => setSearchDraft(e.target.value)}
-            placeholder="Search teams by name…"
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <InputGroup className="max-w-64">
+            <InputGroupAddon>
+              <Search className="size-3.5" />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+              placeholder="Search teams by name…"
+            />
+          </InputGroup>
+          <ConnectionPicker
+            value={connectionFilterInfo}
+            onChange={(c) => updateParams({ connection: c?.name ?? null, page: null })}
+            placeholder="Any connection"
+            className="w-auto bg-card"
           />
-        </InputGroup>
+        </div>
+        {isAdmin && !createOpen && <Button onClick={() => setCreateOpen(true)}>+ New team</Button>}
       </div>
+
+      {allTags.length > 0 && (
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
+            Filter by tag
+          </span>
+          <ChipSelect
+            multiple
+            items={allTags}
+            getKey={(t) => t}
+            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
+            value={tagFilter}
+            onChange={setTagFilter}
+            className="flex-1"
+          />
+          {tagFilter.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+
+      {isAdmin && (
+        <CreateTeamForm
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          onCreated={() => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY })}
+        />
+      )}
 
       {isLoading ? (
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>

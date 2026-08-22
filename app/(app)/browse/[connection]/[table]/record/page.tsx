@@ -23,6 +23,7 @@ import { useSchemaParam, tableHref, recordHref } from "@/components/browse/use-s
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
 import { Button } from "@/components/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -971,9 +972,14 @@ function RecordView() {
         <span className="flex-1" />
         {meta.writable && (
           <>
-            <Button variant="secondary" onClick={() => setEditing(true)}>
-              <Pencil className="size-3.5" /> Edit
-            </Button>
+            <ButtonGroup>
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                <Pencil className="size-3.5" /> Edit
+              </Button>
+              <Button variant="secondary" onClick={() => setDuplicating(true)}>
+                <Copy className="size-3.5" /> Duplicate
+              </Button>
+            </ButtonGroup>
             <Button variant="destructive" onClick={handleDelete}>
               Delete
             </Button>

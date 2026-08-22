@@ -72,6 +72,7 @@ export default function TablePage() {
   const { page, sort, sortDir, filterSet, search, setPage, setSort, setSortDir, setFilterSet, setSearch } =
     useGridState(gridKey);
   const [editing, setEditing] = useState<Record<string, unknown> | null | "new">();
+  const [duplicating, setDuplicating] = useState<Record<string, unknown> | null>(null);
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
@@ -579,6 +580,7 @@ export default function TablePage() {
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
           onEdit={rowKey.length > 0 && meta.writable ? (row) => setEditing(row) : undefined}
+          onDuplicate={rowKey.length > 0 && meta.writable ? (row) => setDuplicating(row) : undefined}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}
@@ -668,6 +670,9 @@ export default function TablePage() {
           refetchOnOpen={editing !== "new"}
           onClose={() => setEditing(undefined)}
         />
+      )}
+      {duplicating && (
+        <RowEditor meta={meta} row={null} duplicateFrom={duplicating} onClose={() => setDuplicating(null)} />
       )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (

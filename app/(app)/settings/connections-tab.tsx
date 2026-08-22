@@ -137,8 +137,24 @@ export function ConnectionsTab() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <h2 className="text-lg font-semibold">Connections</h2>
+      <h2 className="text-lg font-semibold">Connections</h2>
+      <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
+        Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the
+        fields, test it, then Lizard introspects every schema and makes the whole fleet browsable, editable, and
+        queryable.
+      </p>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <InputGroup className="max-w-96">
+          <InputGroupAddon align="inline-start">
+            <Search className="size-3.5" />
+          </InputGroupAddon>
+          <InputGroupInput
+            placeholder="Search connections by name or database…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </InputGroup>
         {isAdmin && (
           <Button
             onClick={() => {
@@ -150,22 +166,6 @@ export function ConnectionsTab() {
           </Button>
         )}
       </div>
-      <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
-        Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the
-        fields, test it, then Lizard introspects every schema and makes the whole fleet browsable, editable, and
-        queryable.
-      </p>
-
-      <InputGroup className="mb-4 max-w-96">
-        <InputGroupAddon align="inline-start">
-          <Search className="size-3.5" />
-        </InputGroupAddon>
-        <InputGroupInput
-          placeholder="Search connections by name or database…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </InputGroup>
 
       {allTags.length > 0 && (
         <div className="flex items-center gap-2 mb-4">

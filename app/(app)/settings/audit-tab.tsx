@@ -139,54 +139,54 @@ export function AuditTab() {
           {retentionSummary(data?.retention)}
         </span>
       </p>
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <UserCombobox value={actorUser} onChange={setActorUser} placeholder="Any actor…" className="w-56" />
+        <DataSelect
+          items={ACTIONS}
+          value={ACTIONS.find((a) => a.value === action) ?? null}
+          onChange={(a) => setAction(a?.value ?? null)}
+          placeholder="Any action"
+          clearable
+          clearLabel="Any action"
+          size="sm"
+          className="w-40 bg-card"
+        />
+
+        <ConnectionPicker
+          value={connectionOption}
+          onChange={setConnectionOption}
+          placeholder="Any connection…"
+          className="w-56 bg-card"
+        />
+
+        <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
+          <Checkbox checked={errorsOnly} onCheckedChange={(v) => setErrorsOnly(v === true)} className="bg-card" />
+          Errors only
+        </label>
+
+        {filtered && (
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+
+        {/* A refetch keeps the previous page on screen (keepPreviousData), so
+          without this the table just sits there looking stale while a filter
+          change is in flight. Not shown for the 10s background poll, which
+          nobody asked for and shouldn't twitch the UI. */}
+        {isFetching && !isPending && (
+          <span
+            className="inline-flex items-center gap-1.5 text-[13px]"
+            style={{ color: "var(--muted-foreground)" }}
+            role="status"
+          >
+            <Loader2 className="size-3.5 animate-spin" />
+            Loading…
+          </span>
+        )}
+      </div>
+
       <Card className="p-0 gap-0 w-full">
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-          <UserCombobox value={actorUser} onChange={setActorUser} placeholder="Any actor…" className="w-56" />
-          <DataSelect
-            items={ACTIONS}
-            value={ACTIONS.find((a) => a.value === action) ?? null}
-            onChange={(a) => setAction(a?.value ?? null)}
-            placeholder="Any action"
-            clearable
-            clearLabel="Any action"
-            size="sm"
-            className="w-40"
-          />
-
-          <ConnectionPicker
-            value={connectionOption}
-            onChange={setConnectionOption}
-            placeholder="Any connection…"
-            className="w-56"
-          />
-
-          <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
-            <Checkbox checked={errorsOnly} onCheckedChange={(v) => setErrorsOnly(v === true)} />
-            Errors only
-          </label>
-
-          {filtered && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          )}
-
-          {/* A refetch keeps the previous page on screen (keepPreviousData), so
-            without this the table just sits there looking stale while a filter
-            change is in flight. Not shown for the 10s background poll, which
-            nobody asked for and shouldn't twitch the UI. */}
-          {isFetching && !isPending && (
-            <span
-              className="inline-flex items-center gap-1.5 text-[13px]"
-              style={{ color: "var(--muted-foreground)" }}
-              role="status"
-            >
-              <Loader2 className="size-3.5 animate-spin" />
-              Loading…
-            </span>
-          )}
-        </div>
-
         <div className="overflow-x-auto scrollbar-thin">
           <Table>
             <TableHeader>

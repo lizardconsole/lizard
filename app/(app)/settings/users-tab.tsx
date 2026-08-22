@@ -439,11 +439,18 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
   );
 }
 
-function CreateUserForm({ onCreated }: { onCreated: () => void }) {
+function CreateUserForm({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: () => void;
+}) {
   const emailId = useId();
   const nameId = useId();
   const passwordId = useId();
-  const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -458,7 +465,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
     setRole("user");
     setSelectedTeams([]);
     setError(null);
-    setOpen(false);
+    onOpenChange(false);
   };
 
   const submit = () =>
@@ -474,9 +481,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
       onCreated();
     });
 
-  if (!open) {
-    return <Button onClick={() => setOpen(true)}>+ New user</Button>;
-  }
+  if (!open) return null;
 
   return (
     <Card className="p-4 space-y-3">
@@ -568,6 +573,7 @@ export function UsersTab() {
   const qc = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [createOpen, setCreateOpen] = useState(false);
 
   // Search/filters/page all live in the URL — reloading, sharing a link, or
   // hitting back after opening a user restores the same slice of the list
@@ -626,38 +632,45 @@ export function UsersTab() {
         </div>
       </div>
 
-      <CreateUserForm onCreated={() => qc.invalidateQueries({ queryKey: ["users"] })} />
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <InputGroup className="max-w-64">
-          <InputGroupAddon>
-            <Search className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={searchDraft}
-            onChange={(e) => setSearchDraft(e.target.value)}
-            placeholder="Search by name or email…"
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <InputGroup className="max-w-64">
+            <InputGroupAddon>
+              <Search className="size-3.5" />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+              placeholder="Search by name or email…"
+            />
+          </InputGroup>
+          <DataSelect
+            items={ROLE_FILTER_OPTIONS}
+            value={ROLE_FILTER_OPTIONS.find((o) => o.value === roleFilter) ?? null}
+            onChange={(o) => updateParams({ role: o?.value ?? null, page: null })}
+            placeholder="Any role"
+            clearable
+            clearLabel="Any role"
+            className="w-auto bg-card"
           />
-        </InputGroup>
-        <DataSelect
-          items={ROLE_FILTER_OPTIONS}
-          value={ROLE_FILTER_OPTIONS.find((o) => o.value === roleFilter) ?? null}
-          onChange={(o) => updateParams({ role: o?.value ?? null, page: null })}
-          placeholder="Any role"
-          clearable
-          clearLabel="Any role"
-          className="w-auto"
-        />
-        <DataSelect
-          items={TEAM_ROLE_FILTER_OPTIONS}
-          value={TEAM_ROLE_FILTER_OPTIONS.find((o) => o.value === teamRoleFilter) ?? null}
-          onChange={(o) => updateParams({ teamRole: o?.value ?? null, page: null })}
-          placeholder="Any permission"
-          clearable
-          clearLabel="Any permission"
-          className="w-auto"
-        />
+          <DataSelect
+            items={TEAM_ROLE_FILTER_OPTIONS}
+            value={TEAM_ROLE_FILTER_OPTIONS.find((o) => o.value === teamRoleFilter) ?? null}
+            onChange={(o) => updateParams({ teamRole: o?.value ?? null, page: null })}
+            placeholder="Any permission"
+            clearable
+            clearLabel="Any permission"
+            className="w-auto bg-card"
+          />
+        </div>
+        {isAdmin && !createOpen && <Button onClick={() => setCreateOpen(true)}>+ New user</Button>}
       </div>
+
+      <CreateUserForm
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={() => qc.invalidateQueries({ queryKey: ["users"] })}
+      />
 
       {usersLoading ? (
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>

@@ -143,9 +143,11 @@ export function listUsersPage(opts: ListUsersPageOptions): UsersPage {
     params.push(opts.role);
   }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = prepared(
-    `SELECT DISTINCT u.* FROM users u ${join} ${where} ORDER BY u.created_at LIMIT ? OFFSET ?`,
-  ).all(...params, opts.limit, opts.offset) as Record<string, unknown>[];
+  const rows = prepared(`SELECT DISTINCT u.* FROM users u ${join} ${where} ORDER BY u.created_at LIMIT ? OFFSET ?`).all(
+    ...params,
+    opts.limit,
+    opts.offset,
+  ) as Record<string, unknown>[];
   const total = (
     prepared(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get(...params) as { n: number }
   ).n;
@@ -254,6 +256,8 @@ export function searchTeams(q: string, limit = 20): Team[] {
 export interface ListTeamsPageOptions {
   q?: string;
   managerUserId?: string;
+  tags?: string[];
+  connectionId?: string;
   limit: number;
   offset: number;
 }
@@ -279,6 +283,16 @@ export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
     clauses.push("t.name LIKE ? ESCAPE '\\'");
     params.push(term);
   }
+  // One EXISTS per tag (AND'd) — a team must carry every selected tag, same
+  // shape as listConnectionsByTags.
+  for (const tag of opts.tags ?? []) {
+    clauses.push("EXISTS (SELECT 1 FROM json_each(t.tags) WHERE value = ?)");
+    params.push(tag);
+  }
+  if (opts.connectionId) {
+    clauses.push("EXISTS (SELECT 1 FROM team_connections tc WHERE tc.team_id = t.id AND tc.connection_id = ?)");
+    params.push(opts.connectionId);
+  }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = prepared(`SELECT t.* FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`).all(
     ...params,
@@ -303,12 +317,6 @@ export function listTeamTags(): string[] {
   return rows.map((r) => r.tag);
 }
 
-// creatorId is auto-added as the team's first manager — a team with zero
-// managers would be stuck waiting on a global admin just to get staffed.
-// Explicit managerIds win outright — an admin creating a team on someone
-// else's behalf shouldn't be permanently stuck as one of its members just
-// for having clicked "create". Falls back to the creator only when no
-// managers were picked, so a team is never created with none at all.
 export function createTeam(input: { name: string; tags?: string[] }, creatorId: string, managerIds?: string[]): Team {
   const id = randomUUID();
   prepared("INSERT INTO teams (id, name, tags) VALUES (?, ?, ?)").run(id, input.name, JSON.stringify(input.tags ?? []));
@@ -442,8 +450,10 @@ export function setTeamMemberRole(teamId: string, userId: string, role: TeamRole
 // publicUser()'s isEditor-equivalent client-side computation, which needs
 // nothing heavier than this.
 export function listTeamRolesForUser(userId: string): { id: string; role: TeamRole }[] {
-  const rows = prepared("SELECT team_id, role FROM team_members WHERE user_id = ?").all(userId) as
-    { team_id: string; role: TeamRole }[];
+  const rows = prepared("SELECT team_id, role FROM team_members WHERE user_id = ?").all(userId) as {
+    team_id: string;
+    role: TeamRole;
+  }[];
   return rows.map((r) => ({ id: r.team_id, role: r.role }));
 }
 
@@ -475,7 +485,11 @@ export function listTeamGrantsFor(teamIds: string[]): Map<string, TeamGrant[]> {
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id IN (${placeholders})`,
   ).all(...teamIds) as { team_id: string; connection_id: string; access: Access; connection_name: string | null }[];
   for (const r of rows) {
-    const grant = { connectionId: r.connection_id, connectionName: r.connection_name ?? r.connection_id, access: r.access };
+    const grant = {
+      connectionId: r.connection_id,
+      connectionName: r.connection_name ?? r.connection_id,
+      access: r.access,
+    };
     const bucket = byTeam.get(r.team_id);
     if (bucket) bucket.push(grant);
     else byTeam.set(r.team_id, [grant]);
