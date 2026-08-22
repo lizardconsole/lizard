@@ -14,7 +14,7 @@ export const migration: Migration = {
   up: () => [
     `CREATE TABLE dashboard_versions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      dashboard_id TEXT NOT NULL REFERENCES dashboards(id),
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       created_by TEXT,
       snapshot TEXT NOT NULL

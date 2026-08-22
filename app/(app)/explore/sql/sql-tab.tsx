@@ -7,8 +7,13 @@
 // null), so selecting a Mongo connection always runs through the federated
 // DuckDB path under the hood, regardless of the mode toggle below.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Play, Star, Download } from "lucide-react";
+import { Play, Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
+import { useAction } from "@/hooks/use-action";
+import { useKey } from "@/hooks/use-key";
+import { isAbortError } from "@/lib/is-abort-error";
+import { request } from "@/lib/api-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
@@ -92,10 +97,8 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
   const selected = connections.find((c) => c.name === selectedNames[0]) ?? null;
   const canRun = mode === "single" ? !!selected : selectedNames.length > 0;
   const federated =
-    mode === "federated" ||
-    selectedNames.some((n) => connections.find((c) => c.name === n)?.engine === "mongo");
+    mode === "federated" || selectedNames.some((n) => connections.find((c) => c.name === n)?.engine === "mongo");
 
-  const [running, setRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,11 +137,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
         }
       : null;
 
-  // Accepts overrides so a just-restored/just-loaded query can auto-run
-  // without waiting a render for setMode/setSelectedNames/setSql's state
-  // updates to land — the values passed in ARE what was just set, read
-  // directly rather than through state that may not have committed yet.
-  const run = async (overrides?: RunOverrides) => {
+  const runAction = useAction(async (overrides: RunOverrides | undefined, signal) => {
     const runSql = overrides?.sql ?? sql;
     const runMode = overrides?.mode ?? mode;
     const runSelectedNames = overrides?.selectedNames ?? selectedNames;
@@ -148,49 +147,28 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
       runMode === "federated" ||
       runSelectedNames.some((n) => connections.find((c) => c.name === n)?.engine === "mongo");
 
-    if (!runCanRun || !runSql.trim() || running) return;
+    if (!runCanRun || !runSql.trim()) return;
     recordHistory({ type: "sql", text: runSql, mode: runMode, connections: runSelectedNames });
-    setRunning(true);
     setError(null);
     try {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const body = await request.post<QueryResult>(
+        "/api/query",
+        {
           target: runFederated ? "federated" : "single",
           connections: runSelectedNames,
           sql: runSql,
           dialect: runFederated ? "duckdb" : runSelected!.engine,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        setResult(null);
-        setError(body.error ?? "Query failed");
-      } else {
-        setResult(body);
-      }
+        },
+        { signal },
+      );
+      setResult(body);
     } catch (e) {
       setResult(null);
-      setError(String(e));
-    } finally {
-      setRunning(false);
+      if (!isAbortError(e)) setError(e instanceof Error ? e.message : String(e));
     }
-  };
+  });
 
-  const runRef = useRef(run);
-  runRef.current = run;
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-        e.preventDefault();
-        runRef.current();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  useKey("Enter", () => runAction(undefined), { meta: true });
 
   return (
     <div className="space-y-3">
@@ -224,11 +202,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
                   </p>
                 )}
                 {visibleConnections.map((c) => (
-                  <Chip
-                    key={c.id}
-                    active={selectedNames.includes(c.name)}
-                    onClick={() => toggleConnection(c.name)}
-                  >
+                  <Chip key={c.id} active={selectedNames.includes(c.name)} onClick={() => toggleConnection(c.name)}>
                     {c.name}
                   </Chip>
                 ))}
@@ -252,16 +226,19 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
             minRows={3}
           />
           <div className="flex items-center gap-2">
-            <Button
+            <AsyncButton
               size="sm"
-              onClick={() => run()}
-              disabled={!canRun || !sql.trim() || running}
+              onClick={() => runAction(undefined)}
+              onCancel={runAction.abort}
+              cancelLabel="Cancel"
+              pending={runAction.pending}
+              disabled={!canRun || !sql.trim()}
               title="Run query (⌘Enter)"
             >
-              {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+              <Play className="size-3.5" />
               Run
               <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
-            </Button>
+            </AsyncButton>
             {/* Saves the query as a dashboard — an editor+ write. */}
             {isEditor && (
               <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>

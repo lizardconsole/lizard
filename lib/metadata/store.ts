@@ -1160,6 +1160,7 @@ export function deleteDashboard(id: string): void {
   prepared("DELETE FROM panels WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboard_pins WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
+  prepared("DELETE FROM dashboard_versions WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboards WHERE id = ?").run(id);
 }
 
