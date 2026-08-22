@@ -135,6 +135,27 @@ describe("audit filters", () => {
     expect(sqls(store.listAudit(50, 0, { actor: "u-ana", errorsOnly: true }))).toEqual([]);
   });
 
+  it("filters by created_at date range", () => {
+    store.logAudit({ actor: "u-old", action: "query", sql: "old1" });
+    store.logAudit({ actor: "u-mid", action: "query", sql: "mid1" });
+    store.logAudit({ actor: "u-new", action: "query", sql: "new1" });
+    store.flushAudit();
+    const db = store.getMetaDb();
+    db.prepare("UPDATE audit_log SET created_at = ? WHERE sql = ?").run("2020-01-01 10:00:00", "old1");
+    db.prepare("UPDATE audit_log SET created_at = ? WHERE sql = ?").run("2020-06-15 10:00:00", "mid1");
+    db.prepare("UPDATE audit_log SET created_at = ? WHERE sql = ?").run("2021-01-01 10:00:00", "new1");
+
+    // Paired with a bound on the other end so the beforeEach's now()-dated
+    // baseline rows (an open-ended "from" would otherwise still include)
+    // stay out of range.
+    expect(sqls(store.listAudit(50, 0, { from: "2020-06-01", to: "2021-12-31" }))).toEqual(["mid1", "new1"]);
+    expect(sqls(store.listAudit(50, 0, { from: "2019-01-01", to: "2020-06-30" }))).toEqual(["mid1", "old1"]);
+    expect(sqls(store.listAudit(50, 0, { from: "2020-06-01", to: "2020-06-30" }))).toEqual(["mid1"]);
+    // A bare date is the whole-day shorthand (see lib/day-bounds.ts) — the
+    // 10:00 entry on the 15th must still fall inside "from 15th to 15th".
+    expect(sqls(store.listAudit(50, 0, { from: "2020-06-15", to: "2020-06-15" }))).toEqual(["mid1"]);
+  });
+
   it("paginates within a filter", () => {
     const page0 = store.listAudit(2, 0, { actor: "u-bob" });
     const page1 = store.listAudit(2, 2, { actor: "u-bob" });

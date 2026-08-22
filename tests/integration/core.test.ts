@@ -192,37 +192,46 @@ describe("CRUD", () => {
 
 describe("guarded query execution", () => {
   it("runs a single-connection query read-only with row cap", async () => {
-    const res = await runGuardedQuery({
-      target: "single",
-      connections: ["users_service"],
-      sql: "SELECT country, count(*) AS n FROM customers GROUP BY 1 ORDER BY n DESC",
-      dialect: "postgres",
-    });
+    const res = await runGuardedQuery(
+      {
+        target: "single",
+        connections: ["users_service"],
+        sql: "SELECT country, count(*) AS n FROM customers GROUP BY 1 ORDER BY n DESC",
+        dialect: "postgres",
+      },
+      noAbort,
+    );
     expect(res.rows.length).toBeGreaterThan(3);
     expect(res.connections).toEqual(["users_service"]);
   });
 
   it("blocks writes even if they somehow reach execution", async () => {
     await expect(
-      runGuardedQuery({
-        target: "single",
-        connections: ["users_service"],
-        sql: "DELETE FROM customers",
-        dialect: "postgres",
-      }),
+      runGuardedQuery(
+        {
+          target: "single",
+          connections: ["users_service"],
+          sql: "DELETE FROM customers",
+          dialect: "postgres",
+        },
+        noAbort,
+      ),
     ).rejects.toThrow(/Forbidden|Only SELECT/);
   });
 
   it("federates a cross-database join through DuckDB", async () => {
-    const res = await runGuardedQuery({
-      target: "federated",
-      connections: ["users_service", "orders_service"],
-      sql: `SELECT c.country, count(o.id) AS orders, sum(o.total_cents) AS revenue_cents
+    const res = await runGuardedQuery(
+      {
+        target: "federated",
+        connections: ["users_service", "orders_service"],
+        sql: `SELECT c.country, count(o.id) AS orders, sum(o.total_cents) AS revenue_cents
             FROM users_service.public.customers c
             JOIN orders_service.public.orders o ON o.customer_id = c.id
             GROUP BY c.country ORDER BY revenue_cents DESC`,
-      dialect: "duckdb",
-    });
+        dialect: "duckdb",
+      },
+      noAbort,
+    );
     expect(res.rows.length).toBeGreaterThan(3);
     expect(res.connections).toEqual(["users_service", "orders_service"]);
     expect(Number(res.rows[0].revenue_cents)).toBeGreaterThan(0);
@@ -230,7 +239,7 @@ describe("guarded query execution", () => {
 
   it("rejects unknown connections", async () => {
     await expect(
-      runGuardedQuery({ target: "single", connections: ["nope"], sql: "SELECT 1", dialect: "postgres" }),
+      runGuardedQuery({ target: "single", connections: ["nope"], sql: "SELECT 1", dialect: "postgres" }, noAbort),
     ).rejects.toThrow(/Unknown connection/);
   });
 });

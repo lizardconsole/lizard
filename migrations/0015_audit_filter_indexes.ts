@@ -12,14 +12,17 @@ import type { Migration } from "./runner";
 //  - error: a partial index, so it covers only the handful of failed entries
 //    instead of every row — the "errors only" filter is the most selective one
 //    offered, and therefore the one that would otherwise scan furthest.
-//
-// `action` needs none: it has a handful of distinct values, so an index on it
-// isn't selective, and the existing (created_at, action) index already covers
-// the retention queries that do filter on it.
+//  - action: not selective for the high-volume values (query/query_cached
+//    dominate most logs), but it's a full scan otherwise for a bare "Any
+//    action" filter with nothing else narrowing it, and it's still a clear
+//    win for the rare ones (team_created, user_role_changed, ...). Worth it
+//    once the table is expected to run into the hundreds of thousands of
+//    rows, even though a low-cardinality column wouldn't normally earn one.
 export const migration: Migration = {
   id: "0015_audit_filter_indexes",
   up: () => [
     `CREATE INDEX IF NOT EXISTS idx_audit_log_actor ON audit_log (actor, id)`,
     `CREATE INDEX IF NOT EXISTS idx_audit_log_error ON audit_log (id) WHERE error IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log (action, id)`,
   ],
 };

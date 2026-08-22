@@ -37,6 +37,7 @@ import {
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
+import { isDateOnly, dayStart, dayEnd } from "@/lib/day-bounds";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
@@ -1423,6 +1424,13 @@ export interface AuditFilters {
   action?: string; // exact
   connection?: string; // one connection id out of the JSON array in `connections`
   errorsOnly?: boolean;
+  // Inclusive bounds on created_at. A bare "YYYY-MM-DD" expands to the whole
+  // day (see lib/day-bounds.ts) — same "no time means the whole day" rule
+  // the dashboard date-range variable uses. Compared as literal strings
+  // against created_at (UTC), with no timezone conversion — also matching
+  // the dashboard variable, which substitutes these straight into SQL as-is.
+  from?: string;
+  to?: string;
 }
 
 export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
@@ -1449,6 +1457,14 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
   }
   if (filters.errorsOnly) {
     where.push("a.error IS NOT NULL");
+  }
+  if (filters.from) {
+    where.push("a.created_at >= ?");
+    params.push(isDateOnly(filters.from) ? dayStart(filters.from) : filters.from);
+  }
+  if (filters.to) {
+    where.push("a.created_at <= ?");
+    params.push(isDateOnly(filters.to) ? dayEnd(filters.to) : filters.to);
   }
   // Built by concatenation, but only from fixed fragments — every value is
   // bound. That also keeps the statement cache finite: there are 16 possible

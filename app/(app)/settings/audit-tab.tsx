@@ -14,6 +14,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
+import { DateRangeField } from "@/components/charts/variable-controls";
 import type { AuditRow } from "@/lib/types";
 
 interface AuditResponse {
@@ -89,17 +90,19 @@ export function AuditTab() {
   const [connectionOption, setConnectionOption] = useState<ConnectionOption | null>(null);
   const connection = connectionOption?.id ?? null;
   const [errorsOnly, setErrorsOnly] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   // The column stores a user id, so the filter is an exact match on it — the
   // picker hands over the id directly rather than resolving anything by name.
-  const filters = { actor, action, connection, errorsOnly };
-  const filtered = !!(actor || action || connection || errorsOnly);
+  const filters = { actor, action, connection, errorsOnly, from, to };
+  const filtered = !!(actor || action || connection || errorsOnly || from || to);
 
   // Page 3 of the old filter is meaningless under a new one, and would show an
   // empty table rather than the matches sitting on page 0.
   useEffect(() => {
     setPage(0);
-  }, [actor, action, connection, errorsOnly]);
+  }, [actor, action, connection, errorsOnly, from, to]);
 
   const { data, isPending, isFetching } = useQuery<AuditResponse>({
     queryKey: ["audit", page, filters],
@@ -112,6 +115,8 @@ export function AuditTab() {
           action: action || undefined,
           connection: connection || undefined,
           errorsOnly: errorsOnly ? "true" : undefined,
+          from: from || undefined,
+          to: to || undefined,
         },
         signal,
       }),
@@ -127,6 +132,8 @@ export function AuditTab() {
     setAction(null);
     setConnectionOption(null);
     setErrorsOnly(false);
+    setFrom("");
+    setTo("");
   }
 
   return (
@@ -157,6 +164,17 @@ export function AuditTab() {
           onChange={setConnectionOption}
           placeholder="Any connection…"
           className="w-56 bg-card"
+        />
+
+        <DateRangeField
+          from={from}
+          to={to}
+          includeTime
+          onChange={(r) => {
+            setFrom(r.from);
+            setTo(r.to);
+          }}
+          triggerClassName="bg-card dark:bg-card h-8 rounded-lg border-input dark:border-input text-sm"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">

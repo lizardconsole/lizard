@@ -53,7 +53,9 @@ export { GuardError };
 export async function runGuardedQuery(
   req: QueryRequest,
   // actor: the acting user's id — see the `actor` column in lib/metadata/store.
-  { actor, signal }: { actor?: string; signal?: AbortSignal } = {},
+  // signal is required — every caller runs against a customer database, and
+  // none of them should be able to forget to make that cancellable.
+  { actor, signal }: { actor?: string; signal: AbortSignal },
 ): Promise<QueryResult> {
   // Resolved once per query and threaded down rather than read again deeper:
   // it belongs to the request, and the cache key below has to be computed
