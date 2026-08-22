@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { getSavedView, getSavedViewOwner, deleteSavedView, patchSavedViewConfig } from "@/lib/metadata/store";
-import { requireUser, requireEditor, AuthError } from "@/lib/auth/session";
+import { requireUser, requireConnectionAccess, AuthError } from "@/lib/auth/session";
 import { configSchema } from "../route";
 
 type Params = { params: Promise<{ id: string }> };
@@ -30,17 +30,17 @@ const patchSchema = z.object({ config: configSchema.partial() });
 //
 // Permission differs by what the row actually represents: a built-in-view
 // override or the per-table settings row (config.builtIn) is shared,
-// table-wide configuration — like table_overrides, any editor may change it,
-// not just whoever happened to create the row when it was first touched. A
-// real user-created saved view keeps the same "owner or admin" rule DELETE
-// already uses.
+// table-wide configuration — like table_overrides, writable by anyone with
+// write access to the connection, not just whoever happened to create the
+// row when it was first touched. A real user-created saved view keeps the
+// same "owner or admin" rule DELETE already uses.
 export async function PATCH(req: Request, { params }: Params) {
   try {
     const { id } = await params;
     const existing = getSavedView(id);
     if (!existing) return fail(new Error("No such view"));
     if (existing.config.builtIn) {
-      await requireEditor();
+      await requireConnectionAccess(existing.connectionId, "write");
     } else {
       const user = await requireUser();
       const owner = getSavedViewOwner(id);

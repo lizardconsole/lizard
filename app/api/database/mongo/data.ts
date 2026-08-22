@@ -1,4 +1,6 @@
 import type { Document } from "mongodb";
+import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
+import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
 import type { ListParams, GroupedListParams, ExportSpec } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
@@ -21,12 +23,6 @@ import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
 
-// Promoted nested-path columns (see column-overrides-editor.tsx's "Add
-// column" and useTableMeta.tsx's promotion pass) need their value flattened
-// onto the raw doc before serialization: a grid/record-editor cell reads
-// `row[colName]` (a flat bracket lookup), but the real value lives nested
-// (doc.account.id), not under a literal "account.id" key, until this runs.
-// Mutates in place — safe since callers always own a doc fresh off the wire.
 function flattenPromotedColumns(doc: Document, overrides: ColumnOverride[]): void {
   for (const o of overrides) {
     if (o.extra.virtual) (doc as Record<string, unknown>)[o.column] = getPath(doc, o.column);
@@ -146,9 +142,9 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   // every page, and blowing the maxTimeMS budget failed the whole browse
   // instead of just leaving the total unknown, which the UI already handles.
   let total: number | null = null;
-  if (table.rowEstimate < 100_000) {
+  if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
     total = await coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS, signal });
-  } else if (Object.keys(where).length === 0) {
+  } else if (Object.keys(where).length === 0 && isRowEstimateKnown(table.rowEstimate)) {
     total = table.rowEstimate;
   }
 

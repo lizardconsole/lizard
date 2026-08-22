@@ -19,6 +19,21 @@ export function useConnectionSearch(term: string, enabled: boolean, limit = DEFA
   return { ...query, loading };
 }
 
+// Stacked, not inline: the popup is only as wide as its anchor, so the parens
+// form cropped mid-word.
+function ConnectionLabel({ connection, showDetail }: { connection: ConnectionOption; showDetail: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col items-start">
+      <span className="w-full truncate">{connection.name}</span>
+      {showDetail && (
+        <span className="w-full truncate text-[11px] text-muted-foreground">
+          {connection.engine}/{connection.database}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export interface ConnectionsComboboxProps {
   value: ConnectionOption | null;
   onChange: (connection: ConnectionOption | null) => void;
@@ -84,15 +99,7 @@ export function ConnectionsCombobox({
         <ComboboxList>
           {(c: ConnectionOption) => (
             <ComboboxItem key={c.id} value={c}>
-              <span className="min-w-0 flex-1 truncate">
-                {c.name}
-                {showDetail && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    ({c.engine}/{c.database})
-                  </span>
-                )}
-              </span>
+              <ConnectionLabel connection={c} showDetail={showDetail} />
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -105,6 +112,7 @@ export interface ConnectionPickerProps {
   value: ConnectionOption | null;
   onChange: (connection: ConnectionOption | null) => void;
   placeholder?: string;
+  clearLabel?: React.ReactNode;
   className?: string;
   clearable?: boolean;
   showDetail?: boolean;
@@ -133,19 +141,11 @@ export function ConnectionPicker({ excludeIds, ...props }: ConnectionPickerProps
         value={props.value}
         onChange={props.onChange}
         getValue={(c) => c.id}
-        getLabel={(c) => (
-          <>
-            {c.name}
-            {props.showDetail !== false && (
-              <span className="text-muted-foreground">
-                {" "}
-                ({c.engine}/{c.database})
-              </span>
-            )}
-          </>
-        )}
+        getLabel={(c) => <ConnectionLabel connection={c} showDetail={props.showDetail !== false} />}
+        getTriggerLabel={(c) => c.name}
         placeholder={props.placeholder ?? "Any connection…"}
         clearable={props.clearable ?? true}
+        clearLabel={props.clearLabel ?? props.placeholder ?? "Any connection…"}
         className={props.className}
         disabled={items.length === 0}
       />

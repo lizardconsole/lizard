@@ -9,6 +9,7 @@
 // goes straight into the model's context, where a JSON array of objects
 // would repeat every key name per row for no benefit the model needs.
 import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/types";
+import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
 
@@ -67,7 +68,8 @@ export function connectionNameResolver(catalog: Catalog): (id: string) => string
 /** `public.orders (~12000 rows, view) — comment`, without the connection prefix. */
 export function tableHeader(t: TableInfo, qualifier = ""): string {
   const comment = t.comment ? ` — ${t.comment}` : "";
-  return `${qualifier}${t.schema}.${t.name} (~${t.rowEstimate} rows${t.kind === "view" ? ", view" : ""})${comment}`;
+  const rows = isRowEstimateKnown(t.rowEstimate) ? `~${t.rowEstimate} rows` : "row count unknown";
+  return `${qualifier}${t.schema}.${t.name} (${rows}${t.kind === "view" ? ", view" : ""})${comment}`;
 }
 
 /**

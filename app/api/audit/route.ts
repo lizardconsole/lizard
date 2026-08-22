@@ -1,6 +1,7 @@
 import { ok, fail } from "@/lib/api";
 import { listAudit } from "@/lib/metadata/store";
 import { requireAdmin } from "@/lib/auth/session";
+import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 import { AUDIT_READ_RETENTION_DAYS, AUDIT_WRITE_RETENTION_DAYS, AUDIT_MAX_ROWS } from "@/config";
 
 const MAX_PAGE_SIZE = 200;
@@ -25,8 +26,12 @@ export async function GET(req: Request) {
     const hasMore = rows.length > pageSize;
     const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
 
+    // Rendered here, not by the client: the metadata store is SQLite, which
+    // has no session timezone to do it the way the SQL engines do.
+    const timezone = await requestTimezone();
+
     return ok({
-      rows: pageRows,
+      rows: pageRows.map((r) => ({ ...r, created_at: formatUtcInZone(r.created_at, timezone) })),
       hasMore,
       // Surfaced so the tab can say what the log does *not* contain — an
       // absence of old entries must not read as an absence of activity.

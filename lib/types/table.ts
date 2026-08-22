@@ -63,11 +63,26 @@ export interface TableInfo {
   foreignKeys: ForeignKeyInfo[];
   uniqueConstraints: string[][];
   checkConstraints: CheckConstraintInfo[];
-  // every column covered by any index (PK, unique, or plain/secondary) —
-  // the cheap-to-search set global search narrows to (see
-  // lib/data/global-search.ts). Not tied to a specific index/constraint,
-  // just "is this column indexed at all".
+  // Leading columns of the non-partial indexes — the set an ORDER BY or an
+  // equality filter can actually ride an index on, which is what global search
+  // (lib/data/global-search.ts) and the browse sort heuristic narrow to. A
+  // column sitting second in a composite index is NOT here: a btree is only
+  // ordered by its first column. Derived from `indexes` below.
   indexedColumns: string[];
+  // Every index, in full. Empty when the engine couldn't report them.
+  indexes: IndexInfo[];
+}
+
+export interface IndexInfo {
+  name: string;
+  // Key columns in index order. An expression appears as "(expression)".
+  columns: string[];
+  unique: boolean;
+  primary: boolean;
+  // btree, gin, hash, … — "" when the engine doesn't say.
+  method: string;
+  // Covers only part of the table, so an unfiltered scan can't use it.
+  partial: boolean;
 }
 
 export interface SchemaCatalog {

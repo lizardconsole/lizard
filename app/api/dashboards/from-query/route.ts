@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { requireEditor, requireAllReadable, assertOwnTeams } from "@/lib/auth/session";
+import { requireAnyTeamEditor, requireAllReadable, assertOwnTeams } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
 
 // Saving from Explore creates a one-panel dashboard, not a saved query. That
@@ -23,7 +23,7 @@ const bodySchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireEditor();
+    const user = await requireAnyTeamEditor();
     const body = bodySchema.parse(await req.json());
     // The spec carries connection names straight from the client, so authorize
     // them before persisting anything that would later be executed.

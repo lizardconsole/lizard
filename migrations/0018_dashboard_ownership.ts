@@ -29,8 +29,6 @@ export const migration: Migration = {
     `ALTER TABLE dashboards ADD COLUMN shared INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE dashboards ADD COLUMN tags TEXT`,
     `CREATE INDEX idx_dashboards_tags ON dashboards(json_extract(tags, '$'))`,
-    // Visibility is filtered on every list read (shared, or your own).
     `CREATE INDEX idx_dashboards_visibility ON dashboards (shared, owner_id)`,
-    `DELETE FROM panels`,
   ],
 };

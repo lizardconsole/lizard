@@ -19,7 +19,7 @@
 // MembersEditor's UserCombobox for the same reason.
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +31,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
 import { request } from "@/lib/api-client";
 
@@ -44,9 +45,13 @@ export interface Grant {
 
 // Capitalized to match the role labels in team-members-modal.tsx — the two
 // modals sit next to each other behind adjacent buttons on the same team row.
+// This is a ceiling on top of each member's own role (see
+// lib/auth/store.ts's canWrite): "Read" forces the connection read-only for
+// everyone on the team, even a manager; "Read + write" only *allows*
+// editor/manager members to write — a reader still can't, regardless.
 const ACCESS_OPTIONS: { value: Access; label: string }[] = [
-  { value: "read", label: "Read" },
-  { value: "write", label: "Read + write" },
+  { value: "read", label: "Read (read-only for everyone)" },
+  { value: "write", label: "Read + write (editors/managers)" },
 ];
 
 export function AccessGrantsEditor({
@@ -66,15 +71,27 @@ export function AccessGrantsEditor({
 }) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Grant[]>(grants);
+  const [search, setSearch] = useState("");
 
   // Re-seeds only when the dialog opens (not on every `grants` change while
   // it's open) — a background refetch mid-edit must not discard the draft.
   useEffect(() => {
-    if (open) setDraft(grants);
+    if (open) {
+      setDraft(grants);
+      setSearch("");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(grants);
+
+  // Client-side, over the already-loaded grant list — bounded per team, same
+  // reasoning as TeamMembersModal's search.
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return draft;
+    return draft.filter((g) => g.connectionName.toLowerCase().includes(term));
+  }, [draft, search]);
 
   // Doubles as the picker's exclusion set and addGrant's dedupe check, so
   // neither re-scans the draft. Memoized on the draft rather than rebuilt per
@@ -107,9 +124,26 @@ export function AccessGrantsEditor({
       <DialogContent showCloseButton className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Manage connection access</DialogTitle>
-          <DialogDescription>Everyone on this team inherits the connections granted here.</DialogDescription>
+          <DialogDescription>
+            Sets a ceiling per connection for this team. Write still requires the member&apos;s own role to be
+            editor or manager.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.length > 0 && (
+            <div className="flex justify-end">
+              <InputGroup className="max-w-64">
+                <InputGroupAddon>
+                  <Search className="size-3.5" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search connections…"
+                />
+              </InputGroup>
+            </div>
+          )}
           {draft.length === 0 ? (
             <p
               className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
@@ -117,9 +151,16 @@ export function AccessGrantsEditor({
             >
               No connections granted yet.
             </p>
+          ) : visible.length === 0 ? (
+            <p
+              className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
+              style={{ color: "var(--muted-foreground-faint)" }}
+            >
+              No connections match &quot;{search}&quot;.
+            </p>
           ) : (
             <ul className="divide-y rounded-lg border">
-              {draft.map((g) => (
+              {visible.map((g) => (
                 <li key={g.connectionId} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
                   <span className="min-w-0 flex-1 truncate">{g.connectionName}</span>
                   <DataSelect

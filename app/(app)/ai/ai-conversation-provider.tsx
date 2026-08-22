@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
-import { usePref, useConnPref } from "@/hooks/use-pref";
+import { usePref } from "@/hooks/use-pref";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConnectionScopeChips } from "@/components/connections/connection-scope-chips";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
@@ -14,6 +15,7 @@ import { SCOPE_PREF_KEY } from "./ai-pref-keys";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";
+import { useRestoreScope } from "./use-restore-scope";
 
 interface AiConversationContextValue {
   turns: Turn[];
@@ -36,8 +38,17 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const conversationId = params.conversation ?? null;
 
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
-  const [schemaScope, setSchemaScope] = useState<string[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const singleConnection = scope.length === 1 ? scope[0] : null;
+  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
+  const singleConnectionEngine = singleConnectionInfo?.engine;
+  const singleConnectionId = singleConnectionInfo?.id ?? null;
+
+  const { schemaScope, setSchemaScope, autoDetectRelations, setAutoDetectRelations } = useAiScopePrefs(
+    scope,
+    singleConnectionId,
+  );
 
   const { turns, busy, ask, rerun, startNew, stop, restoredScope } = useAiConversation({
     conversationId,
@@ -46,12 +57,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
     onConversationId: (id) => router.replace(`/ai/${id}`),
   });
 
-  useEffect(() => {
-    if (!restoredScope) return;
-    setScope(restoredScope.scope);
-    setSchemaScope(restoredScope.schemaScope);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restoredScope]);
+  useRestoreScope(restoredScope, setScope);
 
   const { data: firstConnection } = useConnections();
   const didDefaultScope = useRef(scope.length > 0);
@@ -62,17 +68,6 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
       setScope([first]);
     }
   }, [firstConnection]);
-
-  const singleConnection = scope.length === 1 ? scope[0] : null;
-  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
-  const singleConnectionEngine = singleConnectionInfo?.engine;
-
-  const [autoDetectRelations, setAutoDetectRelations] = useConnPref<boolean>(
-    singleConnection ?? "",
-    "autoDetectRelations",
-    false,
-    { enabled: !!singleConnection },
-  );
 
   const askOptions = {
     connections: scope,
@@ -98,10 +93,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             <CardContent className="flex flex-wrap items-center gap-2">
               <ConnectionScopeChips
                 value={scope}
-                onChange={(next) => {
-                  setScope(next);
-                  setSchemaScope([]);
-                }}
+                onChange={setScope}
                 className="min-w-56"
               />
               {singleConnection && singleConnectionEngine === "postgres" && (

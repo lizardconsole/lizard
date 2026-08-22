@@ -2,14 +2,14 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireUser, requireAdmin } from "@/lib/auth/session";
 import {
-  listTeams,
+  listTeamsPage,
   listTeamsForUser,
-  listManagedTeams,
   listTeamMembersFor,
   listTeamGrantsFor,
   createTeam,
+  type ListTeamsPageOptions,
 } from "@/lib/auth/store";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit, getConnection } from "@/lib/metadata/store";
 
 const createSchema = z.object({
   name: z.string().min(1),
@@ -17,9 +17,13 @@ const createSchema = z.object({
   managerIds: z.array(z.string()).optional(),
 });
 
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
 export async function GET(req: Request) {
   try {
-    const mine = new URL(req.url).searchParams.get("mine");
+    const url = new URL(req.url);
+    const mine = url.searchParams.get("mine");
     if (mine) {
       const user = await requireUser();
       const teams = listTeamsForUser(user.id);
@@ -30,7 +34,7 @@ export async function GET(req: Request) {
           return {
             ...t,
             managers: members.filter((m) => m.teamRole === "manager"),
-            myRole: members.find((m) => m.id === user.id)?.teamRole ?? "member",
+            myRole: members.find((m) => m.id === user.id)?.teamRole ?? "reader",
           };
         }),
       );
@@ -40,7 +44,23 @@ export async function GET(req: Request) {
     // to configure here, and the Teams tab is reachable by anyone now that
     // management can be delegated.
     const user = await requireUser();
-    const all = user.role === "admin" ? listTeams() : listManagedTeams(user.id);
+    const q = url.searchParams.get("q") ?? "";
+    const tags = url.searchParams.getAll("tags");
+    // Accepts either the connection's id or its name (getConnection resolves
+    // both) — the client sends the name it already has from the picker.
+    const connectionParam = url.searchParams.get("connection");
+    const connectionId = connectionParam ? (getConnection(connectionParam)?.id ?? "__none__") : undefined;
+    const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(url.searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE));
+    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+    const pageOptions: ListTeamsPageOptions = {
+      q,
+      managerUserId: user.role === "admin" ? undefined : user.id,
+      tags,
+      connectionId,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    };
+    const { rows: all, total } = listTeamsPage(pageOptions);
     const ids = all.map((t) => t.id);
     const membersByTeam = listTeamMembersFor(ids);
     const grantsByTeam = listTeamGrantsFor(ids);
@@ -49,7 +69,7 @@ export async function GET(req: Request) {
       members: membersByTeam.get(t.id) ?? [],
       grants: grantsByTeam.get(t.id) ?? [],
     }));
-    return ok(teams);
+    return ok(teams, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
   }

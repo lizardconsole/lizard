@@ -1,6 +1,7 @@
 import { ok, fail } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { listExportJobsForUser, getConnection } from "@/lib/metadata/store";
+import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 
 // A user's own export job history — the Exports settings tab. No connection
 // access re-check here (unlike status/download): this only lists jobs *this*
@@ -11,6 +12,9 @@ export async function GET() {
   try {
     const user = await requireUser();
     const jobs = listExportJobsForUser(user.id);
+    // Stored UTC by SQLite, which has no session timezone to convert it — so
+    // it's rendered here, like the audit log's.
+    const timezone = await requestTimezone();
     return ok(
       jobs.map((j) => ({
         id: j.id,
@@ -24,8 +28,8 @@ export async function GET() {
         status: j.status,
         rowCount: j.rowCount,
         error: j.error,
-        createdAt: j.createdAt,
-        completedAt: j.completedAt,
+        createdAt: formatUtcInZone(j.createdAt, timezone),
+        completedAt: j.completedAt ? formatUtcInZone(j.completedAt, timezone) : j.completedAt,
       })),
     );
   } catch (e) {

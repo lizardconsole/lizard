@@ -18,7 +18,7 @@ interface MyTeam {
   name: string;
   tags: string[];
   managers: { id: string; name: string | null; email: string }[];
-  myRole: "member" | "manager";
+  myRole: "reader" | "editor" | "manager";
 }
 
 function SettingsRow({
@@ -257,7 +257,13 @@ export default function ProfilePage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[13px] font-medium truncate">{team.name}</span>
-                      {team.myRole === "manager" && <Badge variant="secondary">Manager</Badge>}
+                      {/* Always shown, not just for manager: reader vs editor
+                          is the difference between "can view this team's
+                          connections" and "can also write to them" — worth
+                          seeing at a glance here too. */}
+                      <Badge variant={team.myRole === "manager" ? "secondary" : "outline"}>
+                        {team.myRole === "manager" ? "Manager" : team.myRole === "editor" ? "Editor" : "Reader"}
+                      </Badge>
                       {team.tags.map((t) => (
                         <Badge key={t} variant="outline">
                           {t}

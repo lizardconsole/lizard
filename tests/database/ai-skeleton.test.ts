@@ -34,6 +34,7 @@ function table(name: string, columns: ColumnInfo[], over: Partial<TableInfo> = {
     uniqueConstraints: [],
     checkConstraints: [],
     indexedColumns: [],
+    indexes: [],
     ...over,
   };
 }

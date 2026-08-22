@@ -232,7 +232,7 @@ export default function DashboardSettingsPage() {
   const confirmRestore = useConfirm({ confirmLabel: "Restore", destructive: false });
   const restoreVersion = async (version: DashboardVersionSummary) => {
     const ok = await confirmRestore("Replace the current dashboard with this version?", {
-      description: `This replaces every current panel with the ${version.panelCount} panel${version.panelCount === 1 ? "" : "s"} from the version saved ${new Date(version.createdAt).toLocaleString()}. This can't be undone.`,
+      description: `This replaces every current panel with the ${version.panelCount} panel${version.panelCount === 1 ? "" : "s"} from the version saved ${version.createdAt}. This can't be undone.`,
     });
     if (!ok) return;
     setRestoring(true);
@@ -763,7 +763,10 @@ export default function DashboardSettingsPage() {
                 <div className="flex items-center gap-3">
                   <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-medium">{new Date(v.createdAt).toLocaleString()}</div>
+                    {/* Already in the viewer's zone — see the route. Parsing it
+                        back into a Date would read the zoneless string as local
+                        and shift it a second time. */}
+                    <div className="text-[13px] font-medium">{v.createdAt}</div>
                     <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
                       {v.panelCount} panel{v.panelCount === 1 ? "" : "s"}
                       {v.createdByName ? ` · saved by ${v.createdByName}` : ""}
@@ -791,7 +794,7 @@ export default function DashboardSettingsPage() {
         description="Copies every panel and variable from this version. The copy belongs to you."
         defaultName={
           creatingFromVersion
-            ? `${creatingFromVersion.snapshot.name} (${new Date(creatingFromVersion.createdAt).toLocaleString()})`
+            ? `${creatingFromVersion.snapshot.name} (${creatingFromVersion.createdAt})`
             : ""
         }
         defaultTags={dash.tags}

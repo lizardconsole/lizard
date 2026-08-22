@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard, updateDashboard } from "@/lib/metadata/store";
-import { AuthError, requireEditor, filterReadablePanels, canAccessDashboard, assertOwnTeams } from "@/lib/auth/session";
+import {
+  AuthError,
+  requireAnyTeamEditor,
+  filterReadablePanels,
+  canAccessDashboard,
+  assertOwnTeams,
+} from "@/lib/auth/session";
 
 // "Save as": copy a page, its blocks, and its layout under a new name. The
 // copy belongs to whoever made it, not to the original's owner — it's a new
@@ -22,7 +28,7 @@ const bodySchema = z.object({
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireEditor();
+    const user = await requireAnyTeamEditor();
     const { id } = await params;
     const raw = getDashboard(id);
     if (!raw) return fail(new Error("Page not found"));

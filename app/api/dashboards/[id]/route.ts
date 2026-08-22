@@ -4,9 +4,9 @@ import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds 
 import {
   AuthError,
   requireUser,
-  requireEditor,
   filterReadablePanels,
   canAccessDashboard,
+  assertDashboardEditAccess,
   assertOwnTeams,
 } from "@/lib/auth/session";
 
@@ -27,11 +27,11 @@ export async function GET(_req: Request, { params }: Params) {
 
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    const user = await requireEditor();
+    const user = await requireUser();
     const { id } = await params;
     const existing = getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
-    if (!canAccessDashboard(user, existing)) throw new AuthError("You do not have access to this dashboard", 403);
+    assertDashboardEditAccess(user, existing);
     const body = dashboardPatchSchema.parse(await req.json());
     if (body.teamIds !== undefined) await assertOwnTeams(user, body.teamIds);
     updateDashboard(id, body);
@@ -43,11 +43,11 @@ export async function PATCH(req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    const user = await requireEditor();
+    const user = await requireUser();
     const { id } = await params;
     const existing = getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
-    if (!canAccessDashboard(user, existing)) throw new AuthError("You do not have access to this dashboard", 403);
+    assertDashboardEditAccess(user, existing);
     deleteDashboard(id);
     return ok({ deleted: true });
   } catch (e) {

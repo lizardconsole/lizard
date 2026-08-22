@@ -3,6 +3,7 @@
 // Every section is a nested route (…/schema/columns), and so is edit mode
 // (…/schema/columns/edit).
 import Link from "next/link";
+import { formatRowEstimate } from "@/lib/row-estimate";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -35,10 +36,10 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0];
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
 
-  // Customizing table/column metadata is an editor+ action (requireEditor on
-  // the overrides API) — a viewer landing on an /edit URL directly (bookmark,
-  // typed path) bounces back to the read view rather than a page whose every
-  // save would 403 in place.
+  // Customizing table/column metadata needs write access to the connection
+  // (requireConnectionAccess(..., "write") on the overrides API) — a reader
+  // landing on an /edit URL directly (bookmark, typed path) bounces back to
+  // the read view rather than a page whose every save would 403 in place.
   useRequireAccess(!edit || isEditor, {
     loading: authLoading,
     fallback: schemaHref({ connection, schema: meta?.schema ?? schema, table, tab: seg, search: scopeOnly(searchParams) }),
@@ -55,6 +56,8 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
         </Link>
       </Pad>
     );
+
+  const rowEstimate = formatRowEstimate(meta.table.rowEstimate);
 
   return (
     // The graph is a canvas — the extra room is the point of that tab.
@@ -84,9 +87,11 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
               {meta.table.comment}
             </p>
           )}
-          <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-            ≈{meta.table.rowEstimate.toLocaleString()} rows
-          </p>
+          {rowEstimate && (
+            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+              ≈{rowEstimate} rows
+            </p>
+          )}
         </div>
       </div>
 

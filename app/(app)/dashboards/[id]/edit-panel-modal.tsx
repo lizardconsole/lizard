@@ -6,11 +6,12 @@ import { BlockRenderer } from "@/components/charts/block-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
-import { useSignal } from "@/hooks/use-signal";
+import { useAction } from "@/hooks/use-action";
+import { request } from "@/lib/api-client";
+import { isAbortError } from "@/lib/is-abort-error";
 
 export function EditPanelModal({
   panel,
@@ -27,31 +28,29 @@ export function EditPanelModal({
   const [sql, setSql] = useState(panel.spec.query.sql);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [signal] = useSignal();
-
-  const run = async (s: BlockSpec) => {
-    setBusy(true);
+  const run = useAction(async (s: BlockSpec, signal) => {
     setQueryError(null);
     try {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target: s.query.target,
-          connections: s.query.connections,
-          sql: substituteVariables(s.query.sql, variables),
-          dialect: s.query.dialect,
-        }),
-        signal: signal(),
-      });
-      const body = await res.json();
-      if (!res.ok) setQueryError(body.error ?? "query failed");
-      else setResult(body);
-    } finally {
-      setBusy(false);
+      setResult(
+        await request.post<QueryResult>(
+          "/api/query",
+          {
+            target: s.query.target,
+            connections: s.query.connections,
+            sql: substituteVariables(s.query.sql, variables),
+            dialect: s.query.dialect,
+          },
+          { signal },
+        ),
+      );
+    } catch (e) {
+      // Caught rather than rethrown: the mount effect below calls this with
+      // nowhere to put a rejection, and a query failure belongs in the panel
+      // as text, not as an unhandled promise.
+      if (!isAbortError(e)) setQueryError(e instanceof Error ? e.message : "query failed");
     }
-  };
+  });
+  const busy = run.pending;
 
   useEffect(() => {
     run(panel.spec);
@@ -59,10 +58,11 @@ export function EditPanelModal({
   }, []);
 
   const sqlDirty = sql !== spec.query.sql;
+  // Returns the promise so the button can own the spinner and offer the cancel.
   const runEdited = () => {
     const next = { ...spec, query: { ...spec.query, sql } };
     setSpec(next);
-    run(next);
+    return run(next);
   };
 
   const save = async () => {
@@ -102,9 +102,15 @@ export function EditPanelModal({
               <div className="shrink-0 space-y-2">
                 <SqlEditor value={sql} onChange={setSql} minRows={5} />
                 <div className="flex items-center gap-2">
-                  <Button variant="secondary" disabled={busy || !sql.trim()} onClick={runEdited}>
-                    {busy ? "Running…" : "Run preview"}
-                  </Button>
+                  <AsyncButton
+                    variant="secondary"
+                    disabled={!sql.trim()}
+                    onClick={runEdited}
+                    onCancel={run.abort}
+                    cancelLabel="Cancel query"
+                  >
+                    Run preview
+                  </AsyncButton>
                   {sqlDirty && (
                     <span className="text-[12px]" style={{ color: "var(--warning)" }}>
                       SQL changed — run preview before saving

@@ -99,3 +99,7 @@ export const CATALOG_INTROSPECT_TIMEOUT_MS = 20_000;
 
 // ---------- query results ----------
 export const MAX_RESULT_ROWS = 1000;
+
+// Above this, a browse reports the cached estimate instead of running an exact
+// count(*) — which is a full scan on both Postgres and Mongo.
+export const EXACT_COUNT_ROW_LIMIT = 100_000;

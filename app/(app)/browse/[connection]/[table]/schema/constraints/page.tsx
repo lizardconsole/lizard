@@ -45,20 +45,41 @@ export default function ConstraintsTab() {
         )}
       </Section>
 
-      <Section label="Indexed columns">
-        {meta.table.indexedColumns.length === 0 ? (
+      <Section label="Indexes" className="sm:col-span-2">
+        {meta.table.indexes.length === 0 ? (
           <Empty>None known.</Empty>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {meta.table.indexedColumns.map((c) => (
-              <span key={c} className="tag">
-                {c}
-              </span>
+          <ul className="divide-y rounded-lg border">
+            {meta.table.indexes.map((idx) => (
+              <li key={idx.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-[12.5px]">
+                <span className="code">{idx.name}</span>
+                <span className="min-w-0 flex-1" style={{ color: "var(--muted-foreground)" }}>
+                  ({idx.columns.join(", ")})
+                </span>
+                {idx.primary && <span className="tag">primary</span>}
+                {idx.unique && !idx.primary && <span className="tag">unique</span>}
+                {/* Sorting or filtering on anything but columns[0] can't ride
+                    this index, which is the difference between a fast browse
+                    and a full-table sort. */}
+                {idx.columns.length > 1 && (
+                  <span className="tag" title={`Only "${idx.columns[0]}" is usable for sorting or ranging`}>
+                    composite
+                  </span>
+                )}
+                {idx.partial && (
+                  <span className="tag" title="Covers only part of the table — an unfiltered scan can't use it">
+                    partial
+                  </span>
+                )}
+                {idx.method && idx.method !== "btree" && <span className="tag">{idx.method}</span>}
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-        <p className="text-[11px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-          Columns covered by some index — not a full index list (name/uniqueness/order aren&apos;t tracked yet).
+        <p className="text-[11px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+          Sortable and searchable columns:{" "}
+          {meta.table.indexedColumns.length === 0 ? "none" : meta.table.indexedColumns.join(", ")} — the leading column
+          of each non-partial index.
         </p>
       </Section>
     </Card>
@@ -68,11 +89,12 @@ export default function ConstraintsTab() {
 interface SectionProps {
   label: string;
   children: React.ReactNode;
+  className?: string;
 }
 
-function Section({ label, children }: SectionProps) {
+function Section({ label, children, className }: SectionProps) {
   return (
-    <div>
+    <div className={className}>
       <div
         className="text-[11px] font-semibold uppercase tracking-wider mb-1.5"
         style={{ color: "var(--muted-foreground-faint)" }}

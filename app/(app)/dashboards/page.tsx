@@ -69,14 +69,21 @@ export default function DashboardsPage() {
   return (
     <div className="container mx-auto">
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Dashboards" }]} />
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <h1 className="text-xl font-semibold mb-1">Dashboards</h1>
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or
-            several at once.
-          </p>
-        </div>
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold mb-1">Dashboards</h1>
+        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or
+          several at once.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <InputGroup className="max-w-96">
+          <InputGroupAddon align="inline-start">
+            <Search className="size-3.5" />
+          </InputGroupAddon>
+          <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </InputGroup>
         {isEditor && (
           <ButtonGroup>
             <Button size="sm" onClick={() => setCreating(true)}>
@@ -101,16 +108,9 @@ export default function DashboardsPage() {
         )}
       </div>
 
-      <InputGroup className="mb-3 max-w-96">
-        <InputGroupAddon align="inline-start">
-          <Search className="size-3.5" />
-        </InputGroupAddon>
-        <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </InputGroup>
-
       {(allTags?.length ?? 0) > 0 && (
-        <div className="flex items-start gap-2 mb-4">
-          <span className="text-[12.5px] shrink-0 pt-1" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
             Filter by tag
           </span>
           <ChipSelect

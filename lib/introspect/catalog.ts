@@ -12,6 +12,7 @@ import type {
   CheckConstraintInfo,
 } from "@/lib/types";
 import { LRUCache } from "lru-cache";
+import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -198,7 +199,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   const tablesRes = await pool.query(
     `SELECT n.nspname AS schema, c.relname AS name,
             CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END AS kind,
-            GREATEST(c.reltuples, 0)::bigint AS row_estimate,
+            c.reltuples::bigint AS row_estimate,
             obj_description(c.oid, 'pg_class') AS comment
      FROM pg_class c
      JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -252,15 +253,27 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     [schemaNames],
   );
 
+  // Key columns only (ord <= indnkeyatts drops INCLUDE payload), in index
+  // order. indexedColumns is derived from this below rather than queried
+  // separately, so the two can't disagree.
   const indexRes = await pool.query(
     `SELECT n.nspname AS schema, rel.relname AS table,
-            array_agg(DISTINCT a.attname::text) AS columns
+            ic.relname AS name,
+            idx.indisunique AS is_unique,
+            idx.indisprimary AS is_primary,
+            am.amname AS method,
+            (idx.indpred IS NOT NULL) AS is_partial,
+            (SELECT array_agg(COALESCE(a.attname::text, '(expression)') ORDER BY k.ord)
+               FROM unnest(idx.indkey) WITH ORDINALITY AS k(attnum, ord)
+               LEFT JOIN pg_attribute a
+                 ON a.attrelid = idx.indrelid AND a.attnum = k.attnum AND k.attnum > 0
+              WHERE k.ord <= idx.indnkeyatts) AS columns
      FROM pg_index idx
      JOIN pg_class rel ON rel.oid = idx.indrelid
+     JOIN pg_class ic ON ic.oid = idx.indexrelid
+     JOIN pg_am am ON am.oid = ic.relam
      JOIN pg_namespace n ON n.oid = rel.relnamespace
-     JOIN pg_attribute a ON a.attrelid = idx.indrelid AND a.attnum = ANY(idx.indkey) AND a.attnum > 0
-     WHERE n.nspname = ANY($1)
-     GROUP BY n.nspname, rel.relname`,
+     WHERE n.nspname = ANY($1)`,
     [schemaNames],
   );
 
@@ -279,6 +292,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       uniqueConstraints: [],
       checkConstraints: [],
       indexedColumns: [],
+      indexes: [],
     });
   }
 
@@ -330,7 +344,18 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
 
   for (const r of indexRes.rows) {
     const table = tableMap.get(`${r.schema}.${r.table}`);
-    if (table && r.columns) table.indexedColumns = r.columns;
+    if (!table || !r.columns) continue;
+    table.indexes.push({
+      name: r.name,
+      columns: r.columns,
+      unique: r.is_unique,
+      primary: r.is_primary,
+      method: r.method ?? "",
+      partial: r.is_partial,
+    });
+  }
+  for (const table of tableMap.values()) {
+    table.indexedColumns = leadingIndexColumns(table.indexes);
   }
 
   const bySchema = new Map<string, SchemaCatalog>();

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { getDashboard, updatePanelLayout } from "@/lib/metadata/store";
-import { AuthError, requireEditor, canAccessDashboard } from "@/lib/auth/session";
+import { requireUser, assertDashboardEditAccess } from "@/lib/auth/session";
 
 const bodySchema = z.object({
   panels: z
@@ -19,11 +19,11 @@ const bodySchema = z.object({
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireEditor();
+    const user = await requireUser();
     const { id } = await params;
     const dash = getDashboard(id);
     if (!dash) return fail(new Error("Dashboard not found"));
-    if (!canAccessDashboard(user, dash)) throw new AuthError("You do not have access to this dashboard", 403);
+    assertDashboardEditAccess(user, dash);
     const { panels } = bodySchema.parse(await req.json());
     updatePanelLayout(id, panels);
     return ok({ updated: true });

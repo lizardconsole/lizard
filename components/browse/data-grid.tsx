@@ -23,12 +23,13 @@ import {
   type RowSelectionState,
   type Updater,
 } from "@tanstack/react-table";
-import { Columns3, Eye, Pencil } from "lucide-react";
+import { Columns3, Copy, Eye, Pencil } from "lucide-react";
 import type { ColumnMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
 import { ReferenceHoverPreview } from "./reference-hover-preview";
 import { RedactedValue } from "./redacted-value";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -60,6 +61,7 @@ interface Props {
   rowClickable?: boolean;
   viewHref?: (row: Row) => string;
   onEdit?: (row: Row) => void;
+  onDuplicate?: (row: Row) => void;
   maxHeight?: string;
   isLoading?: boolean;
   isFetching?: boolean;
@@ -119,6 +121,7 @@ function DataGridImpl({
   rowClickable,
   viewHref,
   onEdit,
+  onDuplicate,
   maxHeight = "calc(100vh - 240px)",
   isLoading = false,
   isFetching = false,
@@ -214,43 +217,57 @@ function DataGridImpl({
           },
         }),
       ),
-      ...(viewHref || onEdit
+      ...(viewHref || onEdit || onDuplicate
         ? [
             helper.display({
               id: "__actions",
-              size: 96,
+              size: viewHref && onEdit && onDuplicate ? 132 : 96,
               header: () => null,
               cell: ({ row }) => (
-                <div className="flex items-center justify-end gap-1">
-                  {viewHref && (
-                    <Button
-                      variant="ghost"
-                      title="View"
-                      nativeButton={false}
-                      render={<Link href={viewHref(row.original)} onClick={(e) => e.stopPropagation()} />}
-                    >
-                      <Eye />
-                    </Button>
-                  )}
-                  {onEdit && (
-                    <Button
-                      variant="ghost"
-                      title="Edit"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEdit(row.original);
-                      }}
-                    >
-                      <Pencil />
-                    </Button>
-                  )}
+                <div className="flex items-center justify-end">
+                  <ButtonGroup>
+                    {viewHref && (
+                      <Button
+                        variant="secondary"
+                        title="View"
+                        nativeButton={false}
+                        render={<Link href={viewHref(row.original)} onClick={(e) => e.stopPropagation()} />}
+                      >
+                        <Eye />
+                      </Button>
+                    )}
+                    {onEdit && (
+                      <Button
+                        variant="secondary"
+                        title="Edit"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEdit(row.original);
+                        }}
+                      >
+                        <Pencil />
+                      </Button>
+                    )}
+                    {onDuplicate && (
+                      <Button
+                        variant="secondary"
+                        title="Duplicate"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDuplicate(row.original);
+                        }}
+                      >
+                        <Copy />
+                      </Button>
+                    )}
+                  </ButtonGroup>
                 </div>
               ),
             }) as ColumnDef<Row>,
           ]
         : []),
     ],
-    [columns, fkLabels, onSelectionChange, viewHref, onEdit],
+    [columns, fkLabels, onSelectionChange, viewHref, onEdit, onDuplicate],
   );
 
   const table = useReactTable({

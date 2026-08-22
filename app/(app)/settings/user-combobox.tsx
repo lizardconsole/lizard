@@ -1,7 +1,7 @@
 "use client";
 
 import { request } from "@/lib/api-client";
-// Searchable user picker. Queries /api/users?q= as you type rather than
+// Searchable user picker. Queries /api/users/search?q= as you type rather than
 // loading the whole table into a dropdown — a deployment with thousands of
 // users would otherwise ship all of them to the browser to fill one select.
 // Same async-search shape as components/browse/ref-combobox.tsx.
@@ -27,6 +27,17 @@ export interface UserOption {
   name: string | null;
 }
 
+// Stacked, not inline: the popup is only as wide as its anchor, so the parens
+// form cropped mid-word.
+function UserLabel({ user }: { user: UserOption }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col items-start">
+      <span className="w-full truncate">{user.email}</span>
+      {user.name && <span className="w-full truncate text-[11px] text-muted-foreground">{user.name}</span>}
+    </span>
+  );
+}
+
 export interface UserComboboxProps {
   // The selected user, held by the caller — so the label survives without a
   // second lookup when the current search no longer includes them.
@@ -46,7 +57,7 @@ export function UserCombobox({ value, onChange, placeholder = "Any user…", cla
 
   const { data: users = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: ({ signal }) => request<UserOption[]>("/api/users", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
     // Only while the list is open: a closed picker shouldn't hold a query, and
     // the caller already has the label for whatever is selected.
     enabled: open,
@@ -96,8 +107,7 @@ export function UserCombobox({ value, onChange, placeholder = "Any user…", cla
         <ComboboxList>
           {(u: UserOption) => (
             <ComboboxItem key={u.id} value={u}>
-              {u.email}
-              {u.name && <span className="text-muted-foreground"> ({u.name})</span>}
+              <UserLabel user={u} />
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -123,7 +133,7 @@ export function UsersCombobox({
 
   const { data: found = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: ({ signal }) => request<UserOption[]>("/api/users", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);
@@ -164,10 +174,7 @@ export function UsersCombobox({
           <ComboboxList>
             {(u: UserOption) => (
               <ComboboxItem key={u.id} value={u}>
-                <span className="min-w-0 flex-1 truncate">
-                  {u.email}
-                  {u.name && <span className="text-muted-foreground"> ({u.name})</span>}
-                </span>
+                <UserLabel user={u} />
               </ComboboxItem>
             )}
           </ComboboxList>

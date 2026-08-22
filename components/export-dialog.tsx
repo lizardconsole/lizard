@@ -75,7 +75,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
   const [labelColumns, setLabelColumns] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [signal, abort] = useSignal();
+  const signal = useSignal();
 
   const fkColumns = source.kind === "table" ? source.meta.columns.filter((c) => c.ref !== null) : [];
   const filename =
@@ -155,7 +155,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
   }
 
   function handleClose() {
-    abort();
+    signal.abort();
     onClose();
   }
 

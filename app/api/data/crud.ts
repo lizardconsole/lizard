@@ -3,6 +3,8 @@
 // values are parameterized. Writes go through the connection's write role
 // inside a transaction and always target exactly one connection.
 import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
+import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
+import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
@@ -241,10 +243,12 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
+      // No explicit NULLS clause: a btree scanned backwards yields DESC/NULLS
+      // FIRST, which is already Postgres' default for DESC. Asking for NULLS
+      // LAST matches no scan direction, so the planner drops the index and
+      // sorts the whole table — 171ms vs a 30s timeout on journey_sdk_logs.
+      // ASC is unaffected either way; NULLS LAST is its default.
       orderSql = `ORDER BY ${dialect.quoteIdent(params.sort)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
-      if (dialect.engine === "postgres") {
-        orderSql += " NULLS LAST";
-      }
     } else if (fallbackSort) {
       orderSql = `ORDER BY ${dialect.quoteIdent(fallbackSort.column)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
@@ -279,12 +283,13 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     normalizeTagColumns(rows, tagCols);
 
-    // exact count for small tables, estimate for big ones
+    // exact count only for tables known to be small — an unknown estimate is
+    // never counted, since count(*) is a full scan and unknown skews large.
     let total: number | null = null;
-    if (table.rowEstimate < 100_000) {
+    if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
       const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues, { signal });
       total = Number(countRes.rows[0].n);
-    } else if (!whereSql) {
+    } else if (!whereSql && isRowEstimateKnown(table.rowEstimate)) {
       total = table.rowEstimate;
     }
 

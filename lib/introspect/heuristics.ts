@@ -1,7 +1,7 @@
 // UI heuristics derived from the schema model (§5.1). Overrides refine these;
 // nothing here is mandatory config.
 import { search } from "fast-fuzzy";
-import type { ColumnInfo, ColumnOverride, TableInfo } from "@/lib/types";
+import type { ColumnInfo, ColumnOverride, IndexInfo, TableInfo } from "@/lib/types";
 import { type Widget } from "../data/widgets";
 export type { Widget };
 
@@ -40,6 +40,19 @@ const DISPLAY_NAME_CANDIDATES = ["name", "title", "label", "email", "username", 
 // constraint — Laravel-style pivot tables (user_id, post_id, no declared PK)
 // commonly have a unique composite index instead. Returns [] if neither
 // exists, meaning no single row can be reliably targeted for edit/delete.
+// The columns an unfiltered ORDER BY or equality filter can ride an index on:
+// the leading key column of each non-partial index. A trailing composite
+// column doesn't qualify — a btree is ordered by its first column only, so
+// ORDER BY on the second forces a full sort.
+export function leadingIndexColumns(indexes: IndexInfo[]): string[] {
+  const lead = new Set<string>();
+  for (const idx of indexes) {
+    const first = idx.columns[0];
+    if (!idx.partial && first && first !== "(expression)") lead.add(first);
+  }
+  return [...lead];
+}
+
 export function effectiveKey(table: TableInfo): string[] {
   if (table.primaryKey.length > 0) return table.primaryKey;
   return table.uniqueConstraints[0] ?? [];

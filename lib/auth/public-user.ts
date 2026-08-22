@@ -7,17 +7,21 @@
 // the React Query cache, and /api/auth/me returns the same shape for the
 // refresh path. Both go through publicUser(), so a field added to User is
 // never accidentally exposed by one caller and not the other.
-import type { User } from "@/lib/auth/store";
+import type { User, TeamRole } from "@/lib/auth/store";
 
-export type Role = "admin" | "editor" | "viewer";
+export type Role = "admin" | "user";
 
 export interface AuthUser {
   id: string;
   email: string;
   name: string | null;
   role: Role;
+  // The caller (server-side) fetches this via listTeamRolesForUser — kept as
+  // a parameter rather than queried in here so this file stays a pure
+  // mapping with no DB dependency of its own (see the file-level comment).
+  teams: { id: string; role: TeamRole }[];
 }
 
-export function publicUser(user: User): AuthUser {
-  return { id: user.id, email: user.email, name: user.name, role: user.role };
+export function publicUser(user: User, teams: { id: string; role: TeamRole }[] = []): AuthUser {
+  return { id: user.id, email: user.email, name: user.name, role: user.role, teams };
 }

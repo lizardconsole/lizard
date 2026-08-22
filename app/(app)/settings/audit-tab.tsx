@@ -139,9 +139,8 @@ export function AuditTab() {
           {retentionSummary(data?.retention)}
         </span>
       </p>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      <div className="flex flex-wrap items-center gap-2 mb-4">
         <UserCombobox value={actorUser} onChange={setActorUser} placeholder="Any actor…" className="w-56" />
-
         <DataSelect
           items={ACTIONS}
           value={ACTIONS.find((a) => a.value === action) ?? null}
@@ -150,18 +149,18 @@ export function AuditTab() {
           clearable
           clearLabel="Any action"
           size="sm"
-          className="w-40"
+          className="w-40 bg-card"
         />
 
         <ConnectionPicker
           value={connectionOption}
           onChange={setConnectionOption}
           placeholder="Any connection…"
-          className="w-56"
+          className="w-56 bg-card"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
-          <Checkbox checked={errorsOnly} onCheckedChange={(v) => setErrorsOnly(v === true)} />
+          <Checkbox checked={errorsOnly} onCheckedChange={(v) => setErrorsOnly(v === true)} className="bg-card" />
           Errors only
         </label>
 
@@ -172,9 +171,9 @@ export function AuditTab() {
         )}
 
         {/* A refetch keeps the previous page on screen (keepPreviousData), so
-            without this the table just sits there looking stale while a filter
-            change is in flight. Not shown for the 10s background poll, which
-            nobody asked for and shouldn't twitch the UI. */}
+          without this the table just sits there looking stale while a filter
+          change is in flight. Not shown for the 10s background poll, which
+          nobody asked for and shouldn't twitch the UI. */}
         {isFetching && !isPending && (
           <span
             className="inline-flex items-center gap-1.5 text-[13px]"
@@ -187,74 +186,80 @@ export function AuditTab() {
         )}
       </div>
 
-      <Card className="p-0 overflow-x-auto scrollbar-thin w-full">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Actor</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Connections</TableHead>
-              <TableHead>SQL</TableHead>
-              <TableHead>Rows</TableHead>
-              <TableHead>ms</TableHead>
-              <TableHead>Error</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {/* First load has nothing to keep on screen, so the table renders
+      <Card className="p-0 gap-0 w-full">
+        <div className="overflow-x-auto scrollbar-thin">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Actor</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Connections</TableHead>
+                <TableHead>SQL</TableHead>
+                <TableHead>Rows</TableHead>
+                <TableHead>ms</TableHead>
+                <TableHead>Error</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {/* First load has nothing to keep on screen, so the table renders
                 its own shape rather than collapsing to an empty card. */}
-            {isPending &&
-              Array.from({ length: 8 }, (_, i) => (
-                <TableRow key={`skeleton-${i}`} aria-hidden>
-                  <TableCell>
-                    <Skeleton className="h-4 w-32" />
+              {isPending &&
+                Array.from({ length: 8 }, (_, i) => (
+                  <TableRow key={`skeleton-${i}`} aria-hidden>
+                    <TableCell>
+                      <Skeleton className="h-4 w-32" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-28" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-5 w-16 rounded-4xl" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-64" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-8" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-8" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-12" />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              {rows?.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell style={{ color: "var(--muted-foreground)" }}>{r.created_at}</TableCell>
+                  <TableCell className="max-w-56 truncate" title={actorLabel(r)}>
+                    {actorLabel(r)}
                   </TableCell>
                   <TableCell>
-                    <Skeleton className="h-4 w-28" />
+                    <span className="tag">{r.action}</span>
                   </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-5 w-16 rounded-4xl" />
+                  <TableCell className="code">{connectionLabels(r.connection_names)}</TableCell>
+                  <TableCell className="code max-w-md truncate" title={r.sql ?? ""}>
+                    {r.sql}
                   </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-20" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-64" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-8" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-8" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-12" />
+                  <TableCell>{r.row_count ?? ""}</TableCell>
+                  <TableCell style={{ color: "var(--muted-foreground)" }}>{r.duration_ms ?? ""}</TableCell>
+                  <TableCell
+                    className="max-w-xs truncate"
+                    style={{ color: "var(--destructive)" }}
+                    title={r.error ?? ""}
+                  >
+                    {r.error ? r.error.slice(0, 60) : ""}
                   </TableCell>
                 </TableRow>
               ))}
-            {rows?.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell style={{ color: "var(--muted-foreground)" }}>{r.created_at}</TableCell>
-                <TableCell className="max-w-56 truncate" title={actorLabel(r)}>
-                  {actorLabel(r)}
-                </TableCell>
-                <TableCell>
-                  <span className="tag">{r.action}</span>
-                </TableCell>
-                <TableCell className="code">{connectionLabels(r.connection_names)}</TableCell>
-                <TableCell className="code max-w-md truncate" title={r.sql ?? ""}>
-                  {r.sql}
-                </TableCell>
-                <TableCell>{r.row_count ?? ""}</TableCell>
-                <TableCell style={{ color: "var(--muted-foreground)" }}>{r.duration_ms ?? ""}</TableCell>
-                <TableCell className="max-w-xs truncate" style={{ color: "var(--destructive)" }} title={r.error ?? ""}>
-                  {r.error ? r.error.slice(0, 60) : ""}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableBody>
+          </Table>
+        </div>
         {rows?.length === 0 && (
           <p className="px-5 py-8 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
             {/* "No matches" and "nothing happened" mean very different things in

@@ -10,10 +10,6 @@
 // way instead of inverting into a callback.
 import type { AiStreamEvent } from "@/lib/types";
 
-export function isAbortError(e: unknown): boolean {
-  return e instanceof DOMException && e.name === "AbortError";
-}
-
 /**
  * POSTs `body` and yields each event as it arrives.
  *

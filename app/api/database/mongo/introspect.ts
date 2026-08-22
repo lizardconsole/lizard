@@ -1,13 +1,6 @@
-// MongoDB introspection → Lizard's normalized ConnectionCatalog. Mongo has no
-// declared schema: each collection's shape is *inferred* by sampling documents
-// (§5.6 / Phase 9D "sampling-based introspection"). A Mongo connection targets
-// one database, reported as a single synthetic schema named after that database
-// — matching the MySQL convention (app/api/database/mysql/introspect.ts) so the
-// connection → schema → table model and every downstream heuristic stay uniform.
-//
-// Inferred BSON types are mapped to the Postgres-style udtNames the shared
-// widget/display heuristics (lib/introspect/heuristics.ts) already understand.
-import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, TableInfo } from "@/lib/types";
+import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, IndexInfo, TableInfo } from "@/lib/types";
+import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
+import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { ObjectId, Decimal128, Long, type Document } from "mongodb";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 
@@ -71,31 +64,31 @@ async function introspectCollection(
   const columns = inferColumns(docs);
 
   // Row estimate — cheap metadata count, not an exact scan.
-  let rowEstimate = 0;
+  let rowEstimate = ROW_ESTIMATE_UNKNOWN;
   try {
     rowEstimate = kind === "view" ? 0 : await coll.estimatedDocumentCount({ maxTimeMS: READ_MAX_TIME_MS });
   } catch {
-    /* estimate is best-effort */
+    /* unknown, not empty — see lib/row-estimate.ts */
   }
 
-  // Indexed fields (top-level keys of every index) drive global search's
-  // cheap-to-search set, exactly like the relational indexedColumns.
-  const indexedColumns: string[] = [];
+  const indexes: IndexInfo[] = [];
   try {
-    const indexes = await coll.indexes();
-    const seen = new Set<string>();
-    for (const idx of indexes) {
-      for (const key of Object.keys(idx.key ?? {})) {
-        const top = key.split(".")[0];
-        if (!seen.has(top)) {
-          seen.add(top);
-          indexedColumns.push(top);
-        }
-      }
+    for (const idx of await coll.indexes()) {
+      const keys = Object.keys(idx.key ?? {});
+      if (keys.length === 0) continue;
+      indexes.push({
+        name: idx.name ?? keys.join("_"),
+        columns: keys.map((k) => k.split(".")[0]),
+        unique: idx.unique === true,
+        primary: idx.name === "_id_",
+        // A non-1/-1 key value is the index type (text, 2dsphere, hashed, …).
+        method: typeof idx.key?.[keys[0]] === "string" ? String(idx.key[keys[0]]) : "btree",
+        partial: idx.partialFilterExpression !== undefined,
+      });
     }
   } catch {
     /* _id is always indexed even if listing fails */
-    indexedColumns.push("_id");
+    indexes.push({ name: "_id_", columns: ["_id"], unique: true, primary: true, method: "btree", partial: false });
   }
 
   return {
@@ -109,7 +102,8 @@ async function introspectCollection(
     foreignKeys: [], // no declared relationships in a document store
     uniqueConstraints: [],
     checkConstraints: [],
-    indexedColumns,
+    indexedColumns: leadingIndexColumns(indexes),
+    indexes,
   };
 }
 
