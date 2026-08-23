@@ -9,7 +9,7 @@ process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-compu
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection, setColumnOverride } = await import("@/lib/metadata/store");
-const { listRows, resolveTable } = await import("@/app/api/data/crud");
+const { listRows, getRow, resolveTable } = await import("@/app/api/data/crud");
 const { getClient } = await import("@/app/api/database");
 const { getDialect } = await import("@/app/api/database/registry");
 const { assertSafeFragment } = await import("@/lib/guard/expr-guard");
@@ -99,6 +99,22 @@ describe("computed virtual column (listRows)", () => {
     );
     const values = res.rows.map((r) => Number(r[EXPR]));
     expect(values).toEqual([...values].sort((a, b) => b - a));
+  });
+});
+
+describe("computed virtual column (getRow)", () => {
+  // Regression: getRow used a bare `SELECT *`, which only expands to real
+  // physical columns — a virtual/computed column has none, so it silently
+  // came back missing on the record detail/edit page even though listRows
+  // (a different, explicit-column-list code path) already had it right.
+  it("carries the computed value, not null, on a single-row fetch", async () => {
+    const first = await listRows(
+      { connection: "orders_service", schema: "public", table: "orders", page: 0, pageSize: 1, sort: "id", sortDir: "asc" },
+      noAbort,
+    );
+    const targetId = Number(first.rows[0].id);
+    const { row } = await getRow("orders_service", "public", "orders", { id: targetId }, noAbort);
+    expect(row[EXPR]).toBe(targetId * 2);
   });
 });
 

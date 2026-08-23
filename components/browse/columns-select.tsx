@@ -1,11 +1,5 @@
 "use client";
 
-// Shared searchable column picker — every "pick a column" dropdown in the app
-// (chart field pickers, virtual-FK join columns, etc.) renders through this
-// instead of repeating the Combobox boilerplate, so a table with hundreds of
-// columns stays searchable everywhere. Works against the caller's real column
-// object (ColumnInfo, QueryResultColumn, ...), not a bare name string — the
-// caller never has to re-`.find()` an item by name after picking it.
 import {
   Combobox,
   ComboboxInput,
@@ -24,6 +18,7 @@ export function ColumnsSelect<T extends { name: string }>({
   className,
   disabled,
   clearable,
+  getLabel = (item: T) => item.name,
 }: {
   items: T[];
   value: T | null;
@@ -33,14 +28,16 @@ export function ColumnsSelect<T extends { name: string }>({
   className?: string;
   disabled?: boolean;
   clearable?: boolean;
+  getLabel?: (item: T) => string;
 }) {
-  const names = items.map((c) => c.name);
   return (
-    <Combobox
-      items={names}
-      value={value?.name ?? null}
-      onValueChange={(name) => onChange(items.find((c) => c.name === name) ?? null)}
+    <Combobox<T>
+      items={items}
+      value={value}
+      isItemEqualToValue={(a, b) => a.name === b.name}
+      onValueChange={onChange}
       disabled={disabled}
+      itemToStringLabel={getLabel}
     >
       <ComboboxInput
         placeholder={placeholder}
@@ -51,9 +48,9 @@ export function ColumnsSelect<T extends { name: string }>({
       <ComboboxContent>
         <ComboboxEmpty>{emptyText}</ComboboxEmpty>
         <ComboboxList>
-          {(name) => (
-            <ComboboxItem key={name} value={name}>
-              {name}
+          {(item: T) => (
+            <ComboboxItem key={item.name} value={item}>
+              {getLabel(item)}
             </ComboboxItem>
           )}
         </ComboboxList>

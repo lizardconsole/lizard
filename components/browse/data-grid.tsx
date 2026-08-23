@@ -42,6 +42,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useColumnSearch } from "./use-column-search";
 
 type Row = Record<string, unknown>;
@@ -422,38 +423,49 @@ function DataGridImpl({
                     const cm = columns.find((c) => c.col.name === header.column.id)!;
                     const active = sort === header.column.id;
                     return (
-                      <TableHead
-                        key={header.id}
-                        className="sticky top-0 z-1 overflow-hidden bg-card"
-                        style={{ width: w, minWidth: w, maxWidth: w }}
-                        title={`${cm.col.dataType}${cm.col.nullable ? "" : " · not null"}`}
-                      >
-                        <span
-                          className="block cursor-pointer truncate pr-3"
-                          onClick={() => onToggleSort(header.column.id)}
-                        >
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                          {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
-                        </span>
-                        {/* The grab area stays a comfortable 4px, but its
-                            right edge draws a 1px rule so every column shows a
-                            divider at rest. That was invisible before —
-                            transparent until hover — so the header read as one
-                            undivided strip and nothing suggested the columns
-                            could be resized at all. Tints on hover, goes solid
-                            while dragging. */}
-                        <span
-                          onMouseDown={header.getResizeHandler()}
-                          onTouchStart={header.getResizeHandler()}
-                          onDoubleClick={() => header.column.resetSize()}
-                          onClick={(e) => e.stopPropagation()}
-                          className={`absolute top-0 right-0 z-2 h-full w-1 cursor-col-resize touch-none border-r select-none transition-colors ${
-                            header.column.getIsResizing()
-                              ? "border-primary bg-primary/20"
-                              : "border-border hover:border-primary/60 hover:bg-primary/10"
-                          }`}
+                      <Tooltip key={header.id}>
+                        <TooltipTrigger
+                          render={
+                            <TableHead
+                              className="sticky top-0 z-1 overflow-hidden bg-card"
+                              style={{ width: w, minWidth: w, maxWidth: w }}
+                            >
+                              <span
+                                className="block cursor-pointer truncate pr-3"
+                                onClick={() => onToggleSort(header.column.id)}
+                              >
+                                {flexRender(header.column.columnDef.header, header.getContext())}
+                                {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
+                              </span>
+                              {/* The grab area stays a comfortable 4px, but its
+                                  right edge draws a 1px rule so every column shows a
+                                  divider at rest. That was invisible before —
+                                  transparent until hover — so the header read as one
+                                  undivided strip and nothing suggested the columns
+                                  could be resized at all. Tints on hover, goes solid
+                                  while dragging. */}
+                              <span
+                                onMouseDown={header.getResizeHandler()}
+                                onTouchStart={header.getResizeHandler()}
+                                onDoubleClick={() => header.column.resetSize()}
+                                onClick={(e) => e.stopPropagation()}
+                                className={`absolute top-0 right-0 z-2 h-full w-1 cursor-col-resize touch-none border-r select-none transition-colors ${
+                                  header.column.getIsResizing()
+                                    ? "border-primary bg-primary/20"
+                                    : "border-border hover:border-primary/60 hover:bg-primary/10"
+                                }`}
+                              />
+                            </TableHead>
+                          }
                         />
-                      </TableHead>
+                        <TooltipContent className="flex-col items-start gap-0.5">
+                          <span className="max-w-64 truncate">{cm.col.name}</span>
+                          <span className="max-w-64 truncate text-background/95">
+                            {cm.col.dataType}
+                            {cm.col.nullable ? "" : " · not null"}
+                          </span>
+                        </TooltipContent>
+                      </Tooltip>
                     );
                   })}
                 </TableRow>

@@ -445,6 +445,7 @@ function ConditionRow({
         items={columns.map((c) => c.col)}
         value={cm.col}
         onChange={(col) => col && setCol(col.name)}
+        getLabel={(col) => columns.find((c) => c.col.name === col.name)?.label ?? col.name}
         className="w-40 shrink-0"
       />
       <DataSelect

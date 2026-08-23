@@ -114,14 +114,7 @@ export async function resolveTable(connectionName: string, schema: string | unde
   return { conn, table: promoteColumns(tbl, overrides) };
 }
 
-// Cheap (already-cached catalog lookup, no live query) — the direct-vs-queued
-// export decision uses this the same way listRows/mongoListRows already
-// trust it for their own exact-count-vs-estimate branch.
-export async function estimateRowCount(
-  connection: string,
-  schema: string | undefined,
-  table: string,
-): Promise<number> {
+export async function estimateRowCount(connection: string, schema: string | undefined, table: string): Promise<number> {
   const { table: t } = await resolveTable(connection, schema, table);
   return t.rowEstimate;
 }
@@ -213,9 +206,7 @@ function selectColumnsFor(
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
   const wanted = requested?.length ? new Set(requested) : null;
 
-  return table.columns.filter(
-    (c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))),
-  );
+  return table.columns.filter((c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))));
 }
 
 // ---------- list ----------
@@ -259,7 +250,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
       // ASC is unaffected either way; NULLS LAST is its default.
       orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, params.sort)!)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
-      orderSql = `ORDER BY ${dialect.quoteIdent(fallbackSort.column)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, fallbackSort.column)!)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
       orderSql = `ORDER BY ${effectiveKey(table)
         .map((c) => dialect.quoteIdent(c))
@@ -378,10 +369,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       tagCols,
     );
     const allValues: unknown[] = [...filterValues];
-
-    // Always AND'd — reusing buildFilterClause's own "and" combinator here,
-    // independent of the user's `combinator` above, is what keeps this from
-    // being OR'd away when the user's own filters are combined with "or".
     let dateRangeClause = "";
     if (params.dateRange) {
       const { clause, values } = buildFilterClause(
@@ -410,7 +397,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       assertColumn(table, params.sort);
       orderSql = `${renderColumnRef(dialect, findColumn(table, params.sort)!)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
-      orderSql = `${dialect.quoteIdent(fallbackSort.column)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `${renderColumnRef(dialect, findColumn(table, fallbackSort.column)!)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
       orderSql = effectiveKey(table)
         .map((c) => dialect.quoteIdent(c))
@@ -428,16 +415,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
     const perGroup = Math.min(Math.max(params.perGroup, 1), 200);
     const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
-
-    // ---- Calendar (day grouping) — index-friendly per-day fetch ----
-    // Day grouping is only ever offered on an *indexed* date column (see
-    // dateColumns in components/browse/view-types.ts). That lets the calendar
-    // avoid the window-function path below — which reads and sorts the entire
-    // visible month to keep a handful of rows per day. Instead:
-    //   1) one grouped scan yields the day keys AND their exact counts, and
-    //   2) each day's top-N is fetched via a sargable range predicate
-    //      (col >= day AND col < day+1) in a single UNION ALL, so every day is
-    //      a bounded index scan rather than a full-month sort.
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
       const countRes = await client.query(countSql, allValues, { signal });
@@ -452,8 +429,8 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
           [...effectiveKey(table), displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c),
         ),
       ];
-      const selectColsSql = selectCols.map((c) => `t.${dialect.quoteIdent(c)}`).join(", ");
-      const dateCol = dialect.quoteIdent(params.groupBy);
+      const selectColsSql = selectCols.map((c) => renderSelectItem(dialect, findColumn(table, c)!, "t")).join(", ");
+      const dateCol = renderColumnRef(dialect, findColumn(table, params.groupBy)!, "t");
 
       const fetchParams: unknown[] = [];
       const subqueries: string[] = [];
@@ -475,7 +452,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
         const lo = dialect.placeholder(fetchParams.length);
         fetchParams.push(upper);
         const up = dialect.placeholder(fetchParams.length);
-        const dayPred = `t.${dateCol} >= ${lo} AND t.${dateCol} < ${up}`;
+        const dayPred = `${dateCol} >= ${lo} AND ${dateCol} < ${up}`;
         const where = `WHERE ${[fc, sc, dayPred].filter(Boolean).join(" AND ")}`;
         subqueries.push(`(SELECT ${selectColsSql} FROM ${fqtn} t ${where} ORDER BY ${orderSql} LIMIT ${perGroup})`);
       }
@@ -730,7 +707,8 @@ export async function listLinkedRows(
     // Only the projected values are cast to text (the client renders them as
     // labels). The join and the filter compare bare columns so both sides can
     // use their indexes — an FK and the PK it references already share a type.
-    const selectDisplay = dialect.castToText(`o.${dialect.quoteIdent(display)}`);
+    const displayCol = otherTable.columns.find((c) => c.name === display)!;
+    const selectDisplay = dialect.castToText(renderColumnRef(dialect, displayCol, "o"));
     const selectOtherPk = dialect.castToText(`o.${dialect.quoteIdent(otherPk)}`);
     const joinOnOther = `o.${dialect.quoteIdent(otherPk)}`;
     const joinOnJunction = `j.${dialect.quoteIdent(otherFkColumn)}`;
@@ -946,22 +924,7 @@ export async function fetchFkLabels(
         } else {
           const targetDialect = getDialect(job.targetConn.engine);
           const params: unknown[] = [];
-          // Compare the raw column, never a cast of it — a cast is not
-          // sargable and turns each label lookup into a full scan.
           const targetExpr = (col: string) => `t.${targetDialect.quoteIdent(col)}`;
-
-          // The keys are an IN filter, not a joined table: every projected
-          // value comes from `t` itself, so the keys only ever needed to
-          // narrow it.
-          //
-          // Bind them bare. A parameter compared against a bare column is
-          // *coercible* — the engine adopts the column's own type and
-          // collation. Wrapping it in a cast (`CAST(? AS CHAR)`) instead
-          // gives the value the connection's default collation with implicit
-          // coercibility, and MySQL then refuses to compare it against an
-          // implicitly-collated column of any other collation: "illegal mix
-          // of collations". Which is every utf8mb4_unicode_ci column on a
-          // MySQL 8 server, whose connection default is utf8mb4_0900_ai_ci.
           const rowExprs = tuples.map((tuple) => {
             const cols = tuple.map((val) => {
               params.push(val);
@@ -988,7 +951,8 @@ export async function fetchFkLabels(
               ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
               : targetDialect.quoteIdent(job.table);
 
-            const selectDisplay = targetDialect.castToText(`t.${targetDialect.quoteIdent(display)}`);
+            const displayCol = targetTable.columns.find((c) => c.name === display)!;
+            const selectDisplay = targetDialect.castToText(renderColumnRef(targetDialect, displayCol, "t"));
 
             const res = await client.query(
               `SELECT ${selectKeys.join(", ")}, ${selectDisplay} AS label
@@ -1014,9 +978,6 @@ export async function fetchFkLabels(
           for (const rowKey of rowKeys) labels[rowKey] = label;
         }
         if (Object.keys(labels).length === 0) return;
-
-        // Merge: several relations may label the same column (one per
-        // polymorphic type); they share keyColumns so the keys never collide.
         const existing = out[job.displayColumn];
         if (existing) Object.assign(existing.labels, labels);
         else out[job.displayColumn] = { keyColumns, labels };
@@ -1031,15 +992,6 @@ export async function fetchFkLabels(
 // ---------- single row ----------
 
 function pkWhere(table: TableInfo, pk: Record<string, unknown>, values: unknown[], dialect: Dialect): string {
-  // Falls back to the first unique constraint when there's no declared
-  // primary key — Laravel-style pivot tables (user_id, post_id) commonly
-  // have a unique composite index instead of a formal PK. And when a table
-  // has NEITHER (some pivot tables only get plain, non-unique indexes on
-  // each FK column), fall back further to whatever columns the caller
-  // supplied in `pk` — still identifier-validated, just not DB-enforced as
-  // unique. Matching every row that happens to share those values is the
-  // correct behavior for e.g. an M2M "unlink", which already knows the FK
-  // pair is the relationship's real identity regardless of a DB constraint.
   const key = effectiveKey(table);
   if (key.length > 0) {
     const parts = key.map((col) => {
@@ -1054,7 +1006,7 @@ function pkWhere(table: TableInfo, pk: Record<string, unknown>, values: unknown[
   const parts = cols.map((col) => {
     assertColumn(table, col);
     values.push(pk[col]);
-    return equalsParam(dialect.quoteIdent(col), dialect.placeholder(values.length));
+    return equalsParam(renderColumnRef(dialect, findColumn(table, col)!), dialect.placeholder(values.length));
   });
   return parts.join(" AND ");
 }
@@ -1071,7 +1023,7 @@ function lookupWhere(table: TableInfo, key: Record<string, unknown>, values: unk
   const parts = cols.map((col) => {
     assertColumn(table, col);
     values.push(key[col]);
-    return equalsParam(dialect.quoteIdent(col), dialect.placeholder(values.length));
+    return equalsParam(renderColumnRef(dialect, findColumn(table, col)!), dialect.placeholder(values.length));
   });
   return parts.join(" AND ");
 }
@@ -1097,7 +1049,8 @@ export async function getRow(
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
       : dialect.quoteIdent(tableName);
-    const res = await client.query(`SELECT * FROM ${fqtn} WHERE ${where}`, values, { signal });
+    const selectSql = table.columns.map((c) => renderSelectItem(dialect, c)).join(", ");
+    const res = await client.query(`SELECT ${selectSql} FROM ${fqtn} WHERE ${where}`, values, { signal });
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
@@ -1164,7 +1117,8 @@ export async function referenceOptions(
       : dialect.quoteIdent(tableName);
 
     const selectId = dialect.castToText(dialect.quoteIdent(refColumn));
-    const selectLabel = dialect.castToText(dialect.quoteIdent(display));
+    const displayCol = table.columns.find((c) => c.name === display)!;
+    const selectLabel = dialect.castToText(renderColumnRef(dialect, displayCol));
 
     const res = await client.query(
       `SELECT ${selectId} AS id, ${selectLabel} AS label
@@ -1220,20 +1174,15 @@ export async function columnSuggestions(
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const params: unknown[] = [];
-    const col = dialect.quoteIdent(column);
-    const colInfo = table.columns.find((c) => c.name === column);
-    const colExpr = colInfo && isTextLikeUdt(colInfo.udtName) ? col : dialect.castToText(col);
+    const colInfo = table.columns.find((c) => c.name === column)!;
+    const col = renderColumnRef(dialect, colInfo);
+    const colExpr = isTextLikeUdt(colInfo.udtName) ? col : dialect.castToText(col);
     let where = `WHERE ${col} IS NOT NULL`;
     if (search && mode === "prefix") {
       params.push(`${escapeLike(search, dialect.likeEscapeChar)}%`);
       where += ` AND ${colExpr} LIKE ${dialect.placeholder(params.length)}`;
     } else if (search) {
-      // escaped for the same reason as the prefix branch above — `%`/`_` in the
-      // term are literal characters the user typed, not wildcards.
       params.push(`%${escapeLike(search, dialect.likeEscapeChar)}%`);
-      // caseInsensitiveLike casts to text/CHAR itself — pass the bare column,
-      // not colExpr (already cast for the SELECT/prefix-LIKE uses below), or
-      // a non-text column would get cast twice (`col::text::text ILIKE`).
       where += ` AND ${dialect.caseInsensitiveLike(col, dialect.placeholder(params.length))}`;
     }
     const fqtn = dialect.supportsSchemas
@@ -1250,32 +1199,6 @@ export async function columnSuggestions(
     client.release();
   }
 }
-
-// ---------- writes ----------
-
-// Why no write statement below is handed `{ signal }`, unlike every read in
-// this file.
-//
-// Cancellation here is not a graceful "cancel this statement" — DbClient.query
-// implements it by destroying the connection (pg's release(true), mysql2's
-// connection.destroy()). Inside a transaction that has two consequences:
-//   - The server rolls the open transaction back when the socket dies, so a
-//     cancelled INSERT can't half-apply. That part is safe.
-//   - But the rollback path is no longer reachable from *our* side: once the
-//     socket is gone, client.rollback() can't reach the server, so we can't
-//     make the outcome deterministic ourselves. An abort landing on COMMIT is
-//     the bad case — committed and not-committed become indistinguishable to
-//     us, on a request that has no reply channel left to report either.
-// A read discarded mid-flight costs nothing; a write does, and an aborted
-// fetch means "the browser tore the request down" (navigation, unmount,
-// double-submit guard), not "the user retracted the write". Both writes are
-// also already bounded — one row, or IMPORT_ROW_LIMIT rows in a single
-// transaction — so an abandoned one is a finite cost that finishes, not the
-// unbounded scan this cancellation work exists to stop.
-//
-// So the signal is honoured once, *before* BEGIN: a request already abandoned
-// by then never opens a transaction at all. After that the write runs to
-// completion.
 function assertNotAborted(signal: AbortSignal): void {
   if (signal.aborted) throw new CrudError("Request cancelled before the write started", 499);
 }
@@ -1310,17 +1233,6 @@ function coerceValue(table: TableInfo, column: string, value: unknown, jsonOverr
   return value;
 }
 
-// One fetch of column overrides, split by widget — avoids callers that need
-// more than one widget's columns (e.g. listRows below wants "tag") hitting
-// the metadata store separately for each.
-//  - json: widget override forces "json" (e.g. a text column storing
-//    serialized JSON) — needs the same stringify-before-write treatment as a
-//    real json/jsonb column even though its introspected udtName is "text".
-//  - tag: widget override is "tag" — the client always treats these as
-//    string[], but the raw driver value is a real array only for a genuine
-//    json/jsonb column; for plain text/varchar it's the JSON *text*
-//    instead. Normalized to string[] on read (see normalizeTagColumns) so
-//    every reader can just assume an array.
 function widgetOverrideColumns(
   connectionId: string,
   schema: string,
@@ -1375,9 +1287,6 @@ export async function createRow(
   const cols = writableColumns(table, data);
   if (cols.length === 0) throw new CrudError("No writable columns in payload");
   const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
-  // tag columns get the same stringify-if-object treatment as json ones —
-  // a real json/jsonb column accepts the array natively; a plain text
-  // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const placeholders = cols.map((_, i) => dialect.placeholder(i + 1));
@@ -1414,18 +1323,10 @@ export async function createRow(
           pkObj[pkCol] = data[pkCol];
         }
       } else {
-        // No PK or unique constraint (e.g. a Laravel-style pivot table with
-        // only plain, non-unique indexes) — fall back to matching on every
-        // column the caller actually inserted, which for a junction-table
-        // link is exactly the FK pair, its real identity regardless of a
-        // DB constraint.
         for (const col of Object.keys(data)) {
           pkObj[col] = data[col];
         }
       }
-      // The row is already durable at this point (commit above succeeded) —
-      // cancelling this read-back would report a failure for a write that
-      // actually happened, so it deliberately ignores the caller's signal.
       const { row } = await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED });
       return row;
     }
@@ -1660,13 +1561,11 @@ export async function distinctColumnValues(
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
       : dialect.quoteIdent(tableName);
+    const col = renderColumnRef(dialect, findColumn(table, columnName)!);
 
-    const res = await client.query(
-      `SELECT ${dialect.quoteIdent(columnName)} AS value FROM ${fqtn}
-       WHERE ${dialect.quoteIdent(columnName)} IS NOT NULL LIMIT 500`,
-      [],
-      { signal },
-    );
+    const res = await client.query(`SELECT ${col} AS value FROM ${fqtn} WHERE ${col} IS NOT NULL LIMIT 500`, [], {
+      signal,
+    });
     const seen = new Set<string>();
     for (const row of res.rows as { value: unknown }[]) {
       let arr: unknown;
