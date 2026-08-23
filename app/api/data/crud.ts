@@ -32,7 +32,13 @@ import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
-import { renderColumnRef, renderSelectItem } from "@/lib/data/column-sql";
+import {
+  renderColumnRef,
+  renderSelectItem,
+  columnRefByName,
+  selectItemRefByName,
+  columnIndex,
+} from "@/lib/data/column-sql";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
@@ -123,6 +129,29 @@ function assertColumn(table: TableInfo, column: string): void {
   if (!table.columns.some((c) => c.name === column)) {
     throw new CrudError(`Unknown column: ${column}`);
   }
+}
+
+function requireColumnRef(table: TableInfo, name: string, dialect: Dialect, tableAlias?: string): string {
+  const ref = columnRefByName(table, name, dialect, tableAlias);
+  if (ref === undefined) throw new CrudError(`Unknown column: ${name}`);
+  return ref;
+}
+
+function requireSelectItemRef(table: TableInfo, name: string, dialect: Dialect, tableAlias?: string): string {
+  const ref = selectItemRefByName(table, name, dialect, tableAlias);
+  if (ref === undefined) throw new CrudError(`Unknown column: ${name}`);
+  return ref;
+}
+
+function requireIndexedColumnRef(
+  index: Map<string, ColumnInfo>,
+  name: string,
+  dialect: Dialect,
+  tableAlias?: string,
+): string {
+  const col = index.get(name);
+  if (!col) throw new CrudError(`Unknown column: ${name}`);
+  return renderColumnRef(dialect, col, tableAlias);
 }
 
 export function displayColumnFor(conn: ConnectionConfig, table: TableInfo): string | null {
@@ -248,12 +277,12 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
       // LAST matches no scan direction, so the planner drops the index and
       // sorts the whole table — 171ms vs a 30s timeout on journey_sdk_logs.
       // ASC is unaffected either way; NULLS LAST is its default.
-      orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, params.sort)!)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `ORDER BY ${requireColumnRef(table, params.sort, dialect)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
-      orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, fallbackSort.column)!)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `ORDER BY ${requireColumnRef(table, fallbackSort.column, dialect)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
       orderSql = `ORDER BY ${effectiveKey(table)
-        .map((c) => dialect.quoteIdent(c))
+        .map((c) => requireColumnRef(table, c, dialect))
         .join(", ")}`;
     }
 
@@ -395,18 +424,18 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
-      orderSql = `${renderColumnRef(dialect, findColumn(table, params.sort)!)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `${requireColumnRef(table, params.sort, dialect)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
-      orderSql = `${renderColumnRef(dialect, findColumn(table, fallbackSort.column)!)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `${requireColumnRef(table, fallbackSort.column, dialect)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
       orderSql = effectiveKey(table)
-        .map((c) => dialect.quoteIdent(c))
+        .map((c) => requireColumnRef(table, c, dialect))
         .join(", ");
     } else {
-      orderSql = renderColumnRef(dialect, findColumn(table, params.groupBy)!);
+      orderSql = requireColumnRef(table, params.groupBy, dialect);
     }
 
-    const groupByRef = renderColumnRef(dialect, findColumn(table, params.groupBy)!);
+    const groupByRef = requireColumnRef(table, params.groupBy, dialect);
     const groupExpr = params.groupKind === "day" ? dialect.dateTrunc(groupByRef) : groupByRef;
 
     const fqtn = dialect.supportsSchemas
@@ -429,8 +458,8 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
           [...effectiveKey(table), displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c),
         ),
       ];
-      const selectColsSql = selectCols.map((c) => renderSelectItem(dialect, findColumn(table, c)!, "t")).join(", ");
-      const dateCol = renderColumnRef(dialect, findColumn(table, params.groupBy)!, "t");
+      const selectColsSql = selectCols.map((c) => requireSelectItemRef(table, c, dialect, "t")).join(", ");
+      const dateCol = requireColumnRef(table, params.groupBy, dialect, "t");
 
       const fetchParams: unknown[] = [];
       const subqueries: string[] = [];
@@ -589,13 +618,13 @@ export async function runExport(
     let orderSql = "";
     if (spec.sort) {
       assertColumn(table, spec.sort);
-      orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, spec.sort)!)} ${spec.sortDir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `ORDER BY ${requireColumnRef(table, spec.sort, dialect)} ${spec.sortDir === "desc" ? "DESC" : "ASC"}`;
       if (dialect.engine === "postgres") {
         orderSql += " NULLS LAST";
       }
     } else if (effectiveKey(table).length > 0) {
       orderSql = `ORDER BY ${effectiveKey(table)
-        .map((c) => dialect.quoteIdent(c))
+        .map((c) => requireColumnRef(table, c, dialect))
         .join(", ")}`;
     }
 
@@ -686,10 +715,11 @@ export async function listLinkedRows(
 
   const catalog = await getConnectionCatalog(conn);
   const resolvedOtherSchema = otherSchema || (supportsSchemas(conn.engine) ? "public" : conn.database);
-  const otherTable = catalog.schemas
+  const rawOtherTable = catalog.schemas
     .find((s) => s.name === resolvedOtherSchema)
     ?.tables.find((t) => t.name === otherTableName);
-  if (!otherTable) throw new CrudError("Unknown target table", 404);
+  if (!rawOtherTable) throw new CrudError("Unknown target table", 404);
+  const otherTable = promoteColumns(rawOtherTable, getColumnOverrides(conn.id, resolvedOtherSchema, otherTableName));
   const otherPk = effectiveKey(otherTable)[0];
   if (!otherPk) throw new CrudError("Target table has no primary key or unique constraint", 400);
   const display = displayColumnFor(conn, otherTable) ?? otherPk;
@@ -707,12 +737,11 @@ export async function listLinkedRows(
     // Only the projected values are cast to text (the client renders them as
     // labels). The join and the filter compare bare columns so both sides can
     // use their indexes — an FK and the PK it references already share a type.
-    const displayCol = otherTable.columns.find((c) => c.name === display)!;
-    const selectDisplay = dialect.castToText(renderColumnRef(dialect, displayCol, "o"));
-    const selectOtherPk = dialect.castToText(`o.${dialect.quoteIdent(otherPk)}`);
-    const joinOnOther = `o.${dialect.quoteIdent(otherPk)}`;
-    const joinOnJunction = `j.${dialect.quoteIdent(otherFkColumn)}`;
-    const whereSelf = `j.${dialect.quoteIdent(selfFkColumn)}`;
+    const selectDisplay = dialect.castToText(requireColumnRef(otherTable, display, dialect, "o"));
+    const selectOtherPk = dialect.castToText(requireColumnRef(otherTable, otherPk, dialect, "o"));
+    const joinOnOther = requireColumnRef(otherTable, otherPk, dialect, "o");
+    const joinOnJunction = requireColumnRef(junction, otherFkColumn, dialect, "j");
+    const whereSelf = requireColumnRef(junction, selfFkColumn, dialect, "j");
 
     const LIMIT = 50;
 
@@ -924,7 +953,7 @@ export async function fetchFkLabels(
         } else {
           const targetDialect = getDialect(job.targetConn.engine);
           const params: unknown[] = [];
-          const targetExpr = (col: string) => `t.${targetDialect.quoteIdent(col)}`;
+          const targetExpr = (col: string) => requireColumnRef(targetTable, col, targetDialect, "t");
           const rowExprs = tuples.map((tuple) => {
             const cols = tuple.map((val) => {
               params.push(val);
@@ -951,8 +980,7 @@ export async function fetchFkLabels(
               ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
               : targetDialect.quoteIdent(job.table);
 
-            const displayCol = targetTable.columns.find((c) => c.name === display)!;
-            const selectDisplay = targetDialect.castToText(renderColumnRef(targetDialect, displayCol, "t"));
+            const selectDisplay = targetDialect.castToText(requireColumnRef(targetTable, display, targetDialect, "t"));
 
             const res = await client.query(
               `SELECT ${selectKeys.join(", ")}, ${selectDisplay} AS label
@@ -997,16 +1025,15 @@ function pkWhere(table: TableInfo, pk: Record<string, unknown>, values: unknown[
     const parts = key.map((col) => {
       if (!(col in pk)) throw new CrudError(`Missing key part: ${col}`);
       values.push(pk[col]);
-      return equalsParam(dialect.quoteIdent(col), dialect.placeholder(values.length));
+      return equalsParam(requireColumnRef(table, col, dialect), dialect.placeholder(values.length));
     });
     return parts.join(" AND ");
   }
   const cols = Object.keys(pk);
   if (cols.length === 0) throw new CrudError("Table has no primary key or unique constraint; editing is not supported");
   const parts = cols.map((col) => {
-    assertColumn(table, col);
     values.push(pk[col]);
-    return equalsParam(renderColumnRef(dialect, findColumn(table, col)!), dialect.placeholder(values.length));
+    return equalsParam(requireColumnRef(table, col, dialect), dialect.placeholder(values.length));
   });
   return parts.join(" AND ");
 }
@@ -1021,9 +1048,8 @@ function lookupWhere(table: TableInfo, key: Record<string, unknown>, values: unk
   const cols = Object.keys(key);
   if (cols.length === 0) throw new CrudError("No lookup key provided");
   const parts = cols.map((col) => {
-    assertColumn(table, col);
     values.push(key[col]);
-    return equalsParam(renderColumnRef(dialect, findColumn(table, col)!), dialect.placeholder(values.length));
+    return equalsParam(requireColumnRef(table, col, dialect), dialect.placeholder(values.length));
   });
   return parts.join(" AND ");
 }
@@ -1076,6 +1102,7 @@ export async function referenceOptions(
   // search here; the picker widget won't be offered for Mongo columns anyway.
   if (conn.engine === "mongo") return [] as { id: string; label: string }[];
   assertColumn(table, refColumn);
+  const refCol = findColumn(table, refColumn)!;
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
@@ -1106,17 +1133,17 @@ export async function referenceOptions(
       const pattern = `%${escapeLike(search, dialect.likeEscapeChar)}%`;
       if (display !== refColumn && table.indexedColumns.includes(display)) {
         params.push(pattern);
-        matches.push(dialect.caseInsensitiveLike(dialect.quoteIdent(display), dialect.placeholder(params.length)));
+        matches.push(dialect.caseInsensitiveLike(requireColumnRef(table, display, dialect), dialect.placeholder(params.length)));
       }
       params.push(pattern);
-      matches.push(dialect.caseInsensitiveLike(dialect.quoteIdent(refColumn), dialect.placeholder(params.length)));
+      matches.push(dialect.caseInsensitiveLike(renderColumnRef(dialect, refCol), dialect.placeholder(params.length)));
       where = `WHERE ${matches.join(" OR ")}`;
     }
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
       : dialect.quoteIdent(tableName);
 
-    const selectId = dialect.castToText(dialect.quoteIdent(refColumn));
+    const selectId = dialect.castToText(renderColumnRef(dialect, refCol));
     const displayCol = table.columns.find((c) => c.name === display)!;
     const selectLabel = dialect.castToText(renderColumnRef(dialect, displayCol));
 
@@ -1295,7 +1322,8 @@ export async function createRow(
     : dialect.quoteIdent(tableName);
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
-  const sql = `INSERT INTO ${fqtn} (${cols.map((c) => dialect.quoteIdent(c)).join(", ")})
+  const insertIndex = columnIndex(table);
+  const sql = `INSERT INTO ${fqtn} (${cols.map((c) => requireIndexedColumnRef(insertIndex, c, dialect)).join(", ")})
                VALUES (${placeholders.join(", ")})${returningClause}`;
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   try {
@@ -1373,6 +1401,7 @@ export async function bulkInsertRows(
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   let inserted = 0;
   const errors: { row: number; message: string }[] = [];
+  const insertIndex = columnIndex(table);
   try {
     assertNotAborted(signal);
     await client.beginTransaction();
@@ -1387,7 +1416,7 @@ export async function bulkInsertRows(
       await client.query("SAVEPOINT import_row", undefined, { signal });
       try {
         await client.query(
-          `INSERT INTO ${fqtn} (${cols.map((c) => dialect.quoteIdent(c)).join(", ")}) VALUES (${placeholders.join(", ")})`,
+          `INSERT INTO ${fqtn} (${cols.map((c) => requireIndexedColumnRef(insertIndex, c, dialect)).join(", ")}) VALUES (${placeholders.join(", ")})`,
           values,
           { signal },
         );
@@ -1442,16 +1471,18 @@ export async function updateRow(
   // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values: unknown[] = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
-  const sets = cols.map((c, i) => `${dialect.quoteIdent(c)} = ${dialect.placeholder(i + 1)}`);
+  const updateIndex = columnIndex(table);
+  const sets = cols.map((c, i) => `${requireIndexedColumnRef(updateIndex, c, dialect)} = ${dialect.placeholder(i + 1)}`);
   let where = pkWhere(table, pk, values, dialect);
   // optimistic concurrency when the table has a recognisable timestamp column
   const updatedAtCol = findUpdatedAtColumn(table.columns);
   if (expectedUpdatedAt && updatedAtCol) {
     values.push(expectedUpdatedAt);
+    const updatedAtRef = requireIndexedColumnRef(updateIndex, updatedAtCol, dialect);
     if (dialect.engine === "postgres") {
-      where += ` AND date_trunc('milliseconds', ${dialect.quoteIdent(updatedAtCol)}::timestamptz) = date_trunc('milliseconds', ${dialect.placeholder(values.length)}::timestamptz)`;
+      where += ` AND date_trunc('milliseconds', ${updatedAtRef}::timestamptz) = date_trunc('milliseconds', ${dialect.placeholder(values.length)}::timestamptz)`;
     } else if (dialect.engine === "mysql") {
-      where += ` AND CAST(${dialect.quoteIdent(updatedAtCol)} AS DATETIME(3)) = CAST(${dialect.placeholder(values.length)} AS DATETIME(3))`;
+      where += ` AND CAST(${updatedAtRef} AS DATETIME(3)) = CAST(${dialect.placeholder(values.length)} AS DATETIME(3))`;
     }
   }
   const fqtn = dialect.supportsSchemas

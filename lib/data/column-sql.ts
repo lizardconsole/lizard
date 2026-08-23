@@ -4,7 +4,7 @@
 // ORDER BY site in app/api/data/crud.ts and lib/data/filters.ts so none of
 // them has to special-case virtual columns on its own.
 import type { Dialect } from "@/app/api/database/driver";
-import type { ColumnInfo } from "@/lib/types";
+import type { ColumnInfo, TableInfo } from "@/lib/types";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 
 export function renderColumnRef(dialect: Dialect, col: ColumnInfo, tableAlias?: string): string {
@@ -22,4 +22,28 @@ export function renderSelectItem(dialect: Dialect, col: ColumnInfo, tableAlias?:
   // driver would hand back a driver-chosen name (?column?/col_0), breaking
   // every downstream row-keying assumption.
   return `(${assertSafeFragment(col.name)}) AS ${dialect.quoteIdent(col.name)}`;
+}
+
+export function columnRefByName(
+  table: TableInfo,
+  name: string,
+  dialect: Dialect,
+  tableAlias?: string,
+): string | undefined {
+  const col = table.columns.find((c) => c.name === name);
+  return col && renderColumnRef(dialect, col, tableAlias);
+}
+
+export function selectItemRefByName(
+  table: TableInfo,
+  name: string,
+  dialect: Dialect,
+  tableAlias?: string,
+): string | undefined {
+  const col = table.columns.find((c) => c.name === name);
+  return col && renderSelectItem(dialect, col, tableAlias);
+}
+
+export function columnIndex(table: TableInfo): Map<string, ColumnInfo> {
+  return new Map(table.columns.map((c) => [c.name, c]));
 }
