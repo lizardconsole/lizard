@@ -19,6 +19,9 @@ export interface ColumnInfo {
   nullable: boolean;
   default: string | null;
   isGenerated: boolean;
+  // Synthesized by promoteColumns from extra.virtual — name is a raw SQL
+  // expression to render, not a real identifier.
+  virtual?: boolean;
   ordinal: number;
   comment: string | null;
   enumValues: string[] | null;

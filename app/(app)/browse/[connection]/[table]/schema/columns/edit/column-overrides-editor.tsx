@@ -15,17 +15,17 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
-import { selectOptions } from "@/lib/introspect/heuristics";
-import { saveOverride, deleteColumnOverride } from "@/components/browse/save-override";
+import { selectOptions, optionValue, optionLabel } from "@/lib/introspect/heuristics";
+import { saveOverride, deleteColumnOverride, validateComputedColumn } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/dialog";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { WidgetSelect, type WidgetOption } from "@/components/browse/widget-select";
 import { ColumnHeader, ColumnFacts } from "../column-facts";
 import type { TableMeta } from "@/components/browse/use-table-meta";
-import type { ColumnOverride } from "@/lib/types";
+import type { ColumnOverride, ColumnOptionEntry, DbEngine } from "@/lib/types";
 import { widgets, widgetIcons } from "@/lib/data/widgets";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
@@ -47,17 +47,17 @@ const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
 
 // A column's allowed values, each with an optional display label ("m" → "Male").
 // `editable` is false for a native enum/check-IN constraint: the DB owns that
-// value set, so only its labels can change here.
+// value set, so only its labels can change here — a bare string entry
+// (ColumnOptionEntry) carries no label, {name, label} does.
 interface OptionsEditorProps {
-  options: string[];
-  optionLabels: Record<string, string>;
+  options: ColumnOptionEntry[];
   editable: boolean;
-  onChange: (options: string[], optionLabels: Record<string, string>) => void;
+  onChange: (options: ColumnOptionEntry[]) => void;
   // Loads the column's actual distinct values instead of typing each by hand.
   onAutoFill?: () => Promise<string[]>;
 }
 
-function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }: OptionsEditorProps) {
+function OptionsEditor({ options, editable, onChange, onAutoFill }: OptionsEditorProps) {
   const [draft, setDraft] = useState("");
   return (
     <div className="space-y-2">
@@ -68,7 +68,7 @@ function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }
           size="sm"
           onClick={() =>
             onAutoFill().then((values) =>
-              onChange([...options, ...values.filter((v) => !options.includes(v))], optionLabels),
+              onChange([...options, ...values.filter((v) => !options.some((o) => optionValue(o) === v))]),
             )
           }
         >
@@ -84,39 +84,33 @@ function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }
             editable ? "grid-cols-[max-content_1fr_auto]" : "grid-cols-[max-content_1fr]"
           }`}
         >
-          {options.map((o) => (
-            <Fragment key={o}>
-              <span className="code text-[12px] truncate max-w-52" title={o}>
-                {o}
-              </span>
-              <Input
-                placeholder="label"
-                value={optionLabels[o] ?? ""}
-                onChange={(e) => {
-                  const next = { ...optionLabels };
-                  if (e.target.value) next[o] = e.target.value;
-                  else delete next[o];
-                  onChange(options, next);
-                }}
-              />
-              {editable && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => {
-                    const nextLabels = { ...optionLabels };
-                    delete nextLabels[o];
-                    onChange(
-                      options.filter((x) => x !== o),
-                      nextLabels,
-                    );
+          {options.map((o) => {
+            const value = optionValue(o);
+            return (
+              <Fragment key={value}>
+                <span className="code text-[12px] truncate max-w-52" title={value}>
+                  {value}
+                </span>
+                <Input
+                  placeholder="label"
+                  value={optionLabel(o) ?? ""}
+                  onChange={(e) => {
+                    const next: ColumnOptionEntry = e.target.value ? { name: value, label: e.target.value } : value;
+                    onChange(options.map((x) => (optionValue(x) === value ? next : x)));
                   }}
-                >
-                  <X />
-                </Button>
-              )}
-            </Fragment>
-          ))}
+                />
+                {editable && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => onChange(options.filter((x) => optionValue(x) !== value))}
+                  >
+                    <X />
+                  </Button>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
       )}
       {editable && (
@@ -127,7 +121,7 @@ function OptionsEditor({ options, optionLabels, editable, onChange, onAutoFill }
           onKeyDown={(e) => {
             if (e.key === "Enter" && draft.trim()) {
               e.preventDefault();
-              if (!options.includes(draft.trim())) onChange([...options, draft.trim()], optionLabels);
+              if (!options.some((o) => optionValue(o) === draft.trim())) onChange([...options, draft.trim()]);
               setDraft("");
             }
           }}
@@ -151,21 +145,37 @@ interface NewColumnDraft {
   redacted: boolean;
 }
 
-// Mongo-only: promotes a nested sub-document path (e.g. "account.id") into a
-// real column by saving a plain ColumnOverride whose `column` is that dotted
-// path and whose `label` is the friendly display name — see
-// useTableMeta.tsx's `buildTableMeta` for the promotion this triggers.
-// Collects the same fields as an existing column's card (below), all at
-// once, rather than a bare name+label followed by a second editing pass. A
-// path introspection hasn't sampled yet still works — see the "no data yet"
-// case in the promotion doc comment.
+// Adds a column that isn't a real one: a promoted Mongo nested sub-document
+// path (e.g. "account.id") or, for postgres/mysql, a computed SQL expression
+// (e.g. CONCAT_WS(' ', first_name, last_name)), tested against the real
+// table before it can be added — see validate-computed-column and
+// lib/data/column-sql.ts, which render this same `name` string as the
+// column's SELECT/WHERE/ORDER BY expression. Either way it's saved as a
+// plain ColumnOverride whose `column` is that definition string and whose
+// `label` is the friendly display name — see useTableMeta.tsx's
+// `buildTableMeta` for the promotion this triggers. Collects the same fields
+// as an existing column's card (below), all at once, rather than a bare
+// name+label followed by a second editing pass.
 function AddColumnDialog({
+  engine,
+  connection,
+  schema,
+  table,
   existingNames,
   onAdd,
 }: {
+  engine: DbEngine;
+  connection: string;
+  schema?: string;
+  table: string;
   existingNames: string[];
   onAdd: (draft: NewColumnDraft) => void;
 }) {
+  const isMongo = engine === "mongo";
+  // readonly is fixed true, not a toggle — this column's value comes from
+  // its definition above, not direct edits, and the row editor would
+  // silently discard an edit to it anyway (writableColumns in crud.ts gates
+  // on isGenerated, not this override's readonly field).
   const empty: NewColumnDraft = {
     name: "",
     label: "",
@@ -173,11 +183,12 @@ function AddColumnDialog({
     hidden: false,
     hiddenInGrid: false,
     showOnCard: false,
-    readonly: false,
+    readonly: true,
     redacted: false,
   };
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<NewColumnDraft>(empty);
+  const [error, setError] = useState<string | null>(null);
 
   const trimmedName = draft.name.trim();
   const canAdd = trimmedName.length > 0 && !existingNames.includes(trimmedName);
@@ -185,15 +196,18 @@ function AddColumnDialog({
   return (
     <>
       <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        + Add column
+        + Add {isMongo ? "column" : "computed column"}
       </Button>
       <Dialog
         open={open}
         onOpenChange={(o) => {
           setOpen(o);
-          if (!o) setDraft(empty);
+          if (!o) {
+            setDraft(empty);
+            setError(null);
+          }
         }}
-        title="Add column"
+        title={isMongo ? "Add column" : "Add computed column"}
         resizable
         width="min(90vw, 28rem)"
         minWidth={320}
@@ -201,10 +215,18 @@ function AddColumnDialog({
           <Button
             size="sm"
             disabled={!canAdd}
-            onClick={() => {
+            onClick={async () => {
+              if (!isMongo) {
+                const res = await validateComputedColumn({ connection, schema, table, expression: trimmedName });
+                if (!res.ok) {
+                  setError(res.error);
+                  return;
+                }
+              }
               onAdd({ ...draft, name: trimmedName, label: draft.label.trim() });
               setOpen(false);
               setDraft(empty);
+              setError(null);
             }}
           >
             Add
@@ -213,13 +235,33 @@ function AddColumnDialog({
       >
         <div className="space-y-3">
           <div>
-            <label className="label">Nested path</label>
-            <Input
-              placeholder="e.g. account.id"
-              value={draft.name}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-              autoFocus
-            />
+            <label className="label">{isMongo ? "Nested path" : "SQL expression"}</label>
+            {isMongo ? (
+              <Input
+                placeholder="e.g. account.id"
+                value={draft.name}
+                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                autoFocus
+              />
+            ) : (
+              <>
+                <Textarea
+                  placeholder="e.g. CONCAT_WS(' ', first_name, last_name)"
+                  value={draft.name}
+                  onChange={(e) => {
+                    setDraft((d) => ({ ...d, name: e.target.value }));
+                    setError(null);
+                  }}
+                  className="code"
+                  autoFocus
+                />
+                {error && (
+                  <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
+                    {error}
+                  </p>
+                )}
+              </>
+            )}
           </div>
           <div className="flex gap-1">
             <Input
@@ -261,14 +303,6 @@ function AddColumnDialog({
                 onChange={(e) => setDraft((d) => ({ ...d, showOnCard: e.target.checked }))}
               />
               show on card
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.readonly}
-                onChange={(e) => setDraft((d) => ({ ...d, readonly: e.target.checked }))}
-              />
-              readonly
             </label>
             <label className="flex items-center gap-1">
               <input
@@ -320,11 +354,12 @@ export function ColumnOverridesEditor({
       showOnCard: findOv(cm.col.name)?.showOnCard ?? false,
       readonly: findOv(cm.col.name)?.readonly ?? false,
       redacted: findOv(cm.col.name)?.redacted ?? cm.redacted,
-      // fixed by the DB schema — value set can't be added to/removed here
+      // fixed by the DB schema — value set can't be added to/removed here,
+      // only labeled (see customOptions/OptionsEditor's editable prop)
       nativeOptions: selectOptions(meta.table, cm.col),
-      // only meaningful (and only ever saved) when nativeOptions is null
+      // the full custom value set when nativeOptions is null, else just the
+      // (possibly empty) subset of native values that have a custom label
       customOptions: findOv(cm.col.name)?.options ?? [],
-      optionLabels: findOv(cm.col.name)?.optionLabels ?? {},
       virtual: findOv(cm.col.name)?.extra.virtual ?? false,
       order: i,
     }));
@@ -391,8 +426,7 @@ export function ColumnOverridesEditor({
         redacted: c.redacted,
         sortOrder: c.order,
         help: null,
-        options: c.nativeOptions ? null : c.customOptions.length ? c.customOptions : null,
-        optionLabels: Object.keys(c.optionLabels).length ? c.optionLabels : null,
+        options: c.customOptions.length ? c.customOptions : null,
         extra: { virtual: c.virtual },
       });
     }
@@ -433,24 +467,19 @@ export function ColumnOverridesEditor({
           onSearch={setColFilter}
           toolbar={
             <div className="flex items-center gap-2">
-              {meta.engine === "mongo" && (
-                <AddColumnDialog
-                  existingNames={cols.map((c) => c.name)}
-                  onAdd={(draft) =>
-                    setCols((s) => [
-                      ...s,
-                      {
-                        ...draft,
-                        nativeOptions: null,
-                        customOptions: [],
-                        optionLabels: {},
-                        virtual: true,
-                        order: s.length,
-                      },
-                    ])
-                  }
-                />
-              )}
+              <AddColumnDialog
+                engine={meta.engine}
+                connection={meta.connection}
+                schema={meta.schema}
+                table={meta.table.name}
+                existingNames={cols.map((c) => c.name)}
+                onAdd={(draft) =>
+                  setCols((s) => [
+                    ...s,
+                    { ...draft, nativeOptions: null, customOptions: [], virtual: true, order: s.length },
+                  ])
+                }
+              />
               <WidgetsHelpDialog />
             </div>
           }
@@ -516,6 +545,15 @@ export function ColumnOverridesEditor({
                         showComment={false}
                       />
                     </div>
+                    {c.virtual && (
+                      <span
+                        className="tag mt-1.5"
+                        style={{ color: "var(--foreground)" }}
+                        title={meta.engine === "mongo" ? "Nested Mongo path" : "SQL expression"}
+                      >
+                        {meta.engine === "mongo" ? "virtual" : "computed"}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-2">
@@ -598,16 +636,18 @@ export function ColumnOverridesEditor({
                           />
                           show on card
                         </label>
-                        <label className="flex items-center gap-1">
-                          <input
-                            type="checkbox"
-                            checked={c.readonly}
-                            onChange={(e) =>
-                              setCols((s) => s.map((x, j) => (j === i ? { ...x, readonly: e.target.checked } : x)))
-                            }
-                          />
-                          readonly
-                        </label>
+                        {!c.virtual && (
+                          <label className="flex items-center gap-1">
+                            <input
+                              type="checkbox"
+                              checked={c.readonly}
+                              onChange={(e) =>
+                                setCols((s) => s.map((x, j) => (j === i ? { ...x, readonly: e.target.checked } : x)))
+                              }
+                            />
+                            readonly
+                          </label>
+                        )}
                         <label className="flex items-center gap-1">
                           <input
                             type="checkbox"
@@ -672,14 +712,20 @@ export function ColumnOverridesEditor({
       >
         {dialogCol && (
           <OptionsEditor
-            options={dialogCol.nativeOptions ?? dialogCol.customOptions}
-            optionLabels={dialogCol.optionLabels}
+            // Native: every native value, with any saved label overlaid —
+            // customOptions only ever holds the labeled subset in that case.
+            // Custom: the full value list as saved.
+            options={
+              dialogCol.nativeOptions
+                ? dialogCol.nativeOptions.map((v) => dialogCol.customOptions.find((o) => optionValue(o) === v) ?? v)
+                : dialogCol.customOptions
+            }
             editable={dialogCol.nativeOptions === null}
-            onChange={(options, optionLabels) =>
+            onChange={(options) =>
               setCols((s) =>
                 s.map((x) =>
                   x.name === dialogCol.name
-                    ? { ...x, customOptions: x.nativeOptions ? x.customOptions : options, optionLabels }
+                    ? { ...x, customOptions: x.nativeOptions ? options.filter((o) => optionLabel(o)) : options }
                     : x,
                 ),
               )

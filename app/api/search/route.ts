@@ -1,8 +1,15 @@
-import { ok, fail } from "@/lib/api";
+import { z } from "zod";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { listConnections } from "@/lib/metadata/store";
 import { runTableSearch } from "@/lib/data/table-search";
+
+const getQuery = createSearchParams({
+  q: z.string().trim().default(""),
+  connection: z.string().trim().toLowerCase().default(""),
+  schema: z.string().trim().default(""),
+});
 
 // GET ?q=&connection=&schema= — table NAME search for the ⌘K navigation
 // palette. Nothing to do with row content (that's /api/explore now): it only
@@ -15,10 +22,7 @@ import { runTableSearch } from "@/lib/data/table-search";
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const url = new URL(req.url);
-    const q = url.searchParams.get("q")?.trim() ?? "";
-    const connectionPrefix = url.searchParams.get("connection")?.trim().toLowerCase() ?? "";
-    const schema = url.searchParams.get("schema")?.trim() ?? "";
+    const { q, connection: connectionPrefix, schema } = getQuery(new URL(req.url));
 
     // With neither a real query nor a connection scope there's nothing bounded
     // to return — the palette searches the cheap client-side sets (connection

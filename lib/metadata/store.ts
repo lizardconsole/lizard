@@ -13,6 +13,7 @@ import type {
   TableOverride,
   ColumnOverride,
   ColumnOverrideExtra,
+  ColumnOptionEntry,
   RecordComment,
   SavedView,
   Dashboard,
@@ -37,6 +38,7 @@ import {
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
+import { isDateOnly, dayStart, dayEnd } from "@/lib/day-bounds";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
@@ -590,8 +592,7 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
     redacted: !!r.redacted,
     sortOrder: r.sort_order as number | null,
     help: (r.help as string) || null,
-    options: parseJsonColumn<string[]>(r.options),
-    optionLabels: parseJsonColumn<Record<string, string>>(r.option_labels),
+    options: parseJsonColumn<ColumnOptionEntry[]>(r.options),
     extra: { ...DEFAULT_COLUMN_OVERRIDE_EXTRA, ...parseJsonColumn<Partial<ColumnOverrideExtra>>(r.extra) },
   };
 }
@@ -622,13 +623,13 @@ export function getColumnOverrides(connectionId: string, schema: string, table: 
 
 export function setColumnOverride(o: ColumnOverride): void {
   prepared(
-    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels, extra)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name, column_name)
        DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
                      show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
-                     options=excluded.options, option_labels=excluded.option_labels, extra=excluded.extra`,
+                     options=excluded.options, extra=excluded.extra`,
   ).run(
     o.connectionId,
     o.schema,
@@ -644,7 +645,6 @@ export function setColumnOverride(o: ColumnOverride): void {
     o.sortOrder,
     o.help,
     o.options ? JSON.stringify(o.options) : null,
-    o.optionLabels ? JSON.stringify(o.optionLabels) : null,
     JSON.stringify(o.extra),
   );
   listColumnOverridesForConnection.invalidate(o.connectionId);
@@ -1160,6 +1160,7 @@ export function deleteDashboard(id: string): void {
   prepared("DELETE FROM panels WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboard_pins WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
+  prepared("DELETE FROM dashboard_versions WHERE dashboard_id = ?").run(id);
   prepared("DELETE FROM dashboards WHERE id = ?").run(id);
 }
 
@@ -1422,6 +1423,13 @@ export interface AuditFilters {
   action?: string; // exact
   connection?: string; // one connection id out of the JSON array in `connections`
   errorsOnly?: boolean;
+  // Inclusive bounds on created_at. A bare "YYYY-MM-DD" expands to the whole
+  // day (see lib/day-bounds.ts) — same "no time means the whole day" rule
+  // the dashboard date-range variable uses. Compared as literal strings
+  // against created_at (UTC), with no timezone conversion — also matching
+  // the dashboard variable, which substitutes these straight into SQL as-is.
+  from?: string;
+  to?: string;
 }
 
 export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
@@ -1448,6 +1456,14 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
   }
   if (filters.errorsOnly) {
     where.push("a.error IS NOT NULL");
+  }
+  if (filters.from) {
+    where.push("a.created_at >= ?");
+    params.push(isDateOnly(filters.from) ? dayStart(filters.from) : filters.from);
+  }
+  if (filters.to) {
+    where.push("a.created_at <= ?");
+    params.push(isDateOnly(filters.to) ? dayEnd(filters.to) : filters.to);
   }
   // Built by concatenation, but only from fixed fragments — every value is
   // bound. That also keeps the statement cache finite: there are 16 possible

@@ -3,30 +3,35 @@
 // The styled primitive from ui/button, plus: return a promise from onClick and
 // it shows a pending state and toasts a failure. Return nothing and it's the
 // primitive.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Button as BaseButton } from "@/components/ui/button";
 import { isAbortError } from "@/lib/is-abort-error";
+import { useControllableState } from "@/hooks/use-controllable-state";
 
 type BaseProps = React.ComponentProps<typeof BaseButton>;
 
 interface ButtonProps extends Omit<BaseProps, "onClick"> {
-  // Return a promise and the button handles the pending state and the toast.
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown;
-  // Supply this and the button stays live while pending, becoming its own stop
-  // control: same element, same place, clicking it cancels. For work that can
-  // actually be abandoned — a request against a customer database, not an
-  // internal write that returns either way.
+
   onCancel?: () => void;
-  // What the button says once it's cancellable. Say what the click does, not
-  // what's happening ("Cancel test", not "Testing…") — the spinner already
-  // reports the second.
+
   cancelLabel?: string;
+
+  pending?: boolean;
 }
 
-export function Button({ onClick, onCancel, cancelLabel = "Cancel", disabled, children, ...props }: ButtonProps) {
-  const [pending, setPending] = useState(false);
+export function Button({
+  onClick,
+  onCancel,
+  cancelLabel,
+  disabled,
+  children,
+  pending: controlledPending,
+  ...props
+}: ButtonProps) {
+  const [pending, setPending] = useControllableState(controlledPending, false);
   // A click can outlive its button (a save that navigates away).
   const alive = useRef(true);
   useEffect(() => {
@@ -39,8 +44,8 @@ export function Button({ onClick, onCancel, cancelLabel = "Cancel", disabled, ch
   const cancellable = pending && Boolean(onCancel);
 
   async function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-    // A second click on a cancellable button is the cancel. Without onCancel a
-    // pending button is inert, as before.
+    if (props.type === "submit") event.preventDefault();
+
     if (pending) {
       onCancel?.();
       return;
@@ -70,7 +75,7 @@ export function Button({ onClick, onCancel, cancelLabel = "Cancel", disabled, ch
       onClick={handleClick as BaseProps["onClick"]}
     >
       {pending && <Loader2 className="animate-spin" />}
-      {cancellable ? cancelLabel : children}
+      {cancellable && cancelLabel ? cancelLabel : children}
     </BaseButton>
   );
 }

@@ -10,7 +10,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection, addVirtualFk } = await import("@/lib/metadata/store");
 const { getCatalog } = await import("@/lib/introspect/catalog");
-const { listRows, createRow, updateRow, deleteRow, getRow } = await import("@/app/api/data/crud");
+const { listRows, listGroupedRows, createRow, updateRow, deleteRow, getRow } = await import("@/app/api/data/crud");
 const { runGuardedQuery } = await import("@/lib/execute");
 
 // These take a required cancellation signal (see QueryOptions in crud.ts) —
@@ -113,6 +113,50 @@ describe("CRUD", () => {
     expect(filtered.rows.every((r) => r.country === "DE")).toBe(true);
   });
 
+  it("keeps the calendar's month bound AND'd even when the user's own filters are combined with OR", async () => {
+    // total_cents >= 0 is true for every order, so an unguarded OR would let
+    // it swallow the (otherwise all-excluding) date range below — the bug
+    // this regression test is for.
+    const alwaysTrueFilter = [{ column: "total_cents" as const, op: "gte" as const, value: 0 }];
+
+    const impossibleMonth = await listGroupedRows(
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        groupBy: "created_at",
+        groupKind: "day",
+        perGroup: 10,
+        maxGroups: 10,
+        filters: alwaysTrueFilter,
+        combinator: "or",
+        dateRange: { column: "created_at", gte: "2999-01-01 00:00:00", lt: "2999-02-01 00:00:00" },
+      },
+      noAbort,
+    );
+    expect(impossibleMonth.rows).toHaveLength(0);
+    expect(Object.keys(impossibleMonth.groupCounts)).toHaveLength(0);
+
+    // Sanity check: a date range that does cover the seeded data still
+    // returns rows — the fix isn't just excluding everything unconditionally.
+    const wideOpen = await listGroupedRows(
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        groupBy: "created_at",
+        groupKind: "day",
+        perGroup: 10,
+        maxGroups: 10,
+        filters: alwaysTrueFilter,
+        combinator: "or",
+        dateRange: { column: "created_at", gte: "1970-01-01 00:00:00", lt: "2999-01-01 00:00:00" },
+      },
+      noAbort,
+    );
+    expect(wideOpen.rows.length).toBeGreaterThan(0);
+  });
+
   it("narrows the SELECT to requested columns, keeping what the response needs", async () => {
     const all = await listRows({
       connection: "orders_service",
@@ -173,10 +217,17 @@ describe("CRUD", () => {
     const { row } = await getRow("users_service", "public", "customers", { id: created.id }, noAbort);
     expect(row.name).toBe("Test Person");
 
-    const updated = await updateRow("users_service", "public", "customers", { id: created.id }, { country: "AU" });
+    const updated = await updateRow(
+      "users_service",
+      "public",
+      "customers",
+      { id: created.id },
+      { country: "AU" },
+      noAbort,
+    );
     expect(updated.country).toBe("AU");
 
-    const del = await deleteRow("users_service", "public", "customers", { id: created.id });
+    const del = await deleteRow("users_service", "public", "customers", { id: created.id }, noAbort);
     expect(del.deleted).toBe(1);
   });
 
@@ -192,37 +243,46 @@ describe("CRUD", () => {
 
 describe("guarded query execution", () => {
   it("runs a single-connection query read-only with row cap", async () => {
-    const res = await runGuardedQuery({
-      target: "single",
-      connections: ["users_service"],
-      sql: "SELECT country, count(*) AS n FROM customers GROUP BY 1 ORDER BY n DESC",
-      dialect: "postgres",
-    });
+    const res = await runGuardedQuery(
+      {
+        target: "single",
+        connections: ["users_service"],
+        sql: "SELECT country, count(*) AS n FROM customers GROUP BY 1 ORDER BY n DESC",
+        dialect: "postgres",
+      },
+      noAbort,
+    );
     expect(res.rows.length).toBeGreaterThan(3);
     expect(res.connections).toEqual(["users_service"]);
   });
 
   it("blocks writes even if they somehow reach execution", async () => {
     await expect(
-      runGuardedQuery({
-        target: "single",
-        connections: ["users_service"],
-        sql: "DELETE FROM customers",
-        dialect: "postgres",
-      }),
+      runGuardedQuery(
+        {
+          target: "single",
+          connections: ["users_service"],
+          sql: "DELETE FROM customers",
+          dialect: "postgres",
+        },
+        noAbort,
+      ),
     ).rejects.toThrow(/Forbidden|Only SELECT/);
   });
 
   it("federates a cross-database join through DuckDB", async () => {
-    const res = await runGuardedQuery({
-      target: "federated",
-      connections: ["users_service", "orders_service"],
-      sql: `SELECT c.country, count(o.id) AS orders, sum(o.total_cents) AS revenue_cents
+    const res = await runGuardedQuery(
+      {
+        target: "federated",
+        connections: ["users_service", "orders_service"],
+        sql: `SELECT c.country, count(o.id) AS orders, sum(o.total_cents) AS revenue_cents
             FROM users_service.public.customers c
             JOIN orders_service.public.orders o ON o.customer_id = c.id
             GROUP BY c.country ORDER BY revenue_cents DESC`,
-      dialect: "duckdb",
-    });
+        dialect: "duckdb",
+      },
+      noAbort,
+    );
     expect(res.rows.length).toBeGreaterThan(3);
     expect(res.connections).toEqual(["users_service", "orders_service"]);
     expect(Number(res.rows[0].revenue_cents)).toBeGreaterThan(0);
@@ -230,7 +290,7 @@ describe("guarded query execution", () => {
 
   it("rejects unknown connections", async () => {
     await expect(
-      runGuardedQuery({ target: "single", connections: ["nope"], sql: "SELECT 1", dialect: "postgres" }),
+      runGuardedQuery({ target: "single", connections: ["nope"], sql: "SELECT 1", dialect: "postgres" }, noAbort),
     ).rejects.toThrow(/Unknown connection/);
   });
 });

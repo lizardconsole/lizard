@@ -21,6 +21,7 @@ import { useDebounced } from "@/hooks/use-debounced";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { request } from "@/lib/api-client";
+import { tagChipStyle } from "@/lib/data/tag-colors";
 
 interface ConnectionStatus {
   read: string | null;
@@ -255,7 +256,7 @@ export function ConnectionsTab() {
                     {c.tags?.length > 0 && (
                       <div className="flex items-center gap-1 flex-wrap mt-1.5">
                         {c.tags.map((tag) => (
-                          <Badge key={tag} variant="secondary" className="shrink-0">
+                          <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                             {tag}
                           </Badge>
                         ))}

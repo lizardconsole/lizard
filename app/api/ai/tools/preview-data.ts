@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
@@ -22,7 +23,8 @@ export function createPreviewDataTool() {
       limit: z.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
       offset: z.number().int().min(0).optional(),
     }),
-    execute: async ({ connection, schema, table, columns, limit, offset }, { abortSignal }) => {
+    execute: async ({ connection, schema, table, columns, limit, offset }, { abortSignal: signal }) => {
+      assert(signal, "preview_data executed without an abortSignal");
       const conn = getConnection(connection);
       if (!conn) {
         return `Connection "${connection}" not found.`;
@@ -43,10 +45,10 @@ export function createPreviewDataTool() {
       }
 
       try {
-        const client = await getClient(conn, "read", "UTC");
+        const client = await getClient(conn, "read", "UTC", { signal });
         let dataRows: Record<string, unknown>[];
         try {
-          const dataRes = await client.query(dataSql, undefined, { signal: abortSignal });
+          const dataRes = await client.query(dataSql, undefined, { signal });
           dataRows = dataRes.rows;
         } finally {
           client.release();

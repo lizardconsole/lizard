@@ -37,7 +37,7 @@ export const migration: Migration = {
       row_count INTEGER,
       file_path TEXT,
       error TEXT,
-      user_id TEXT NOT NULL REFERENCES users(id),
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       completed_at TEXT
     )`,

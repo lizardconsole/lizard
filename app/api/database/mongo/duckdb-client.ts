@@ -15,12 +15,12 @@
 // executed SQL in the app — the guard, not the caller, is the security
 // boundary (see app/api/ai/index.ts's header comment).
 import { type DuckDBValue } from "@duckdb/node-api";
-import type { ConnectionConfig } from "@/lib/types";
+import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
 import { withTimeout } from "@/lib/timeout";
 import { getPooledMongoDuckDBInstance } from "./duckdb-pool";
-import { bindAbort, QueryCancelledError, type DbClient, type AbortOptions } from "../pool/pools-helper";
+import { bindAbort, QueryCancelledError, type DbClient } from "../pool/pools-helper";
 
 export class MongoDuckdbClient implements DbClient {
   // timezone is a constructor arg, not resolved per-query, so it matches
@@ -37,8 +37,8 @@ export class MongoDuckdbClient implements DbClient {
   // Table refs need no special casing: the pooled instance's USE (see
   // duckdb-pool.ts) pins both catalog and default schema, so a plain
   // "schema"."table" resolves the same way it would for postgres.
-  async query(sql: string, params?: unknown[], opts?: AbortOptions) {
-    if (opts?.signal?.aborted) throw new QueryCancelledError();
+  async query(sql: string, params: unknown[] | undefined, opts: AbortOptions) {
+    if (opts.signal.aborted) throw new QueryCancelledError();
     const { wrappedSql } = guardSql(sql, "duckdb");
     // Bounded and cancellable: a cold ATTACH (a real network round-trip to
     // the mongo host) can hang, and without this the caller's signal and
@@ -51,7 +51,7 @@ export class MongoDuckdbClient implements DbClient {
       getPooledMongoDuckDBInstance(this.conn, this.timezone),
       FEDERATED_QUERY_TIMEOUT_MS,
       `Timed out attaching mongo connection "${this.conn.name}"`,
-      opts?.signal,
+      { signal: opts.signal },
     );
     const session = await instance.connect();
     try {
@@ -63,7 +63,7 @@ export class MongoDuckdbClient implements DbClient {
       // withTimeout, so a slow attach doesn't eat into the time this query
       // gets to actually run.
       const deadline = AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS);
-      const signal = opts?.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
+      const signal = AbortSignal.any([opts.signal, deadline]);
       const detach = bindAbort(signal, () => {
         try {
           session.interrupt();

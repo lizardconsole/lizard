@@ -9,7 +9,8 @@ import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo, VirtualFk, ResolvedVirtualFk } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
-import { effectiveKey, guessRelationshipColumns } from "@/lib/introspect/heuristics";
+import { effectiveKey, guessRelationshipColumns, promoteColumns } from "@/lib/introspect/heuristics";
+import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -109,7 +110,19 @@ export function VirtualFkEditor({
   // schema in the target connection as a stand-in.
   const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
-  const targetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
+  const rawTargetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
+  // Splices in computed/virtual columns the same way meta.table (the source
+  // side) already does — otherwise a virtual-FK join could never target one.
+  const targetTable = useMemo(
+    () =>
+      rawTargetTable && targetSchemaMeta && toConn
+        ? promoteColumns(
+            rawTargetTable,
+            resolveColumnOverrides(targetSchemaMeta.columnOverrides, toConn.id, repSchemaName ?? "", toTable),
+          )
+        : rawTargetTable,
+    [rawTargetTable, targetSchemaMeta, toConn, repSchemaName, toTable],
+  );
 
   const targetColumns = targetTable?.columns ?? [];
   // O(1) name lookups for the join-pair pickers below instead of re-scanning

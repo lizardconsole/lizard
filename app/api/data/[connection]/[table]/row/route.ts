@@ -26,7 +26,11 @@ export async function PATCH(req: Request, { params }: Params) {
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const body = await req.json();
-    const row = await updateRow(connection, schema, table, body.pk, body.data, body.expectedUpdatedAt, user.id);
+    const row = await updateRow(connection, schema, table, body.pk, body.data, {
+      expectedUpdatedAt: body.expectedUpdatedAt,
+      signal: req.signal,
+      actor: user.id,
+    });
     return ok({ row });
   } catch (e) {
     return fail(e);
@@ -40,7 +44,7 @@ export async function DELETE(req: Request, { params }: Params) {
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const body = await req.json();
-    const result = await deleteRow(connection, schema, table, body.pk, user.id);
+    const result = await deleteRow(connection, schema, table, body.pk, { signal: req.signal, actor: user.id });
     return ok(result);
   } catch (e) {
     return fail(e);

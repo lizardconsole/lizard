@@ -5,6 +5,7 @@ import type { TableInfo } from "@/lib/types";
 import { isArrayColumn, arrayElementUdt, NUMERIC_UDTS, TEXT_UDTS } from "@/lib/introspect/heuristics";
 import { dayStart, isDateOnly, nextDay } from "@/lib/day-bounds";
 import type { Dialect } from "@/app/api/database/driver";
+import { renderColumnRef } from "@/lib/data/column-sql";
 
 export type FilterOp =
   | "eq"
@@ -146,9 +147,10 @@ export function buildFilterClause(
     bindsNative(cast.type, raw) ? push(raw) : dialect.cast(push(String(raw)), cast.type, cast.schema);
 
   for (const f of conditions) {
-    if (!table.columns.some((c) => c.name === f.column)) continue;
+    const colInfo = table.columns.find((c) => c.name === f.column);
+    if (!colInfo) continue;
     if (!isComplete(f)) continue;
-    const col = dialect.quoteIdent(f.column);
+    const col = renderColumnRef(dialect, colInfo);
     const cast = castType(table, f.column);
     const isTimestampCol = isTimestampColumn(table, f.column);
 

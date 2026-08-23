@@ -8,6 +8,7 @@ export interface GridState {
   sort: string | undefined;
   sortDir: "asc" | "desc";
   filterSet: FilterSet;
+  filterOpen: boolean;
   search: string;
 }
 
@@ -17,6 +18,7 @@ function defaultGridState(): GridState {
     sort: undefined,
     sortDir: "asc",
     filterSet: { combinator: "and", conditions: [] },
+    filterOpen: false,
     search: "",
   };
 }
@@ -57,6 +59,7 @@ export function useGridState(key: string) {
     setSort: makeSetter("sort"),
     setSortDir: makeSetter("sortDir"),
     setFilterSet: makeSetter("filterSet"),
+    setFilterOpen: makeSetter("filterOpen"),
     setSearch: makeSetter("search"),
   };
 }

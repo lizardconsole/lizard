@@ -1,26 +1,29 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { listRecordComments, addRecordComment, canonicalPkKey } from "@/lib/metadata/store";
 import { requireConnectionAccess } from "@/lib/auth/session";
+
+const getQuery = createSearchParams({
+  connectionId: z.string().optional(),
+  schema: z.string().optional(),
+  table: z.string().optional(),
+  pk: z.string().optional(),
+});
 
 // Per-record comments (Phase 8.9). Lizard-side only; the target DB is never
 // touched. Keyed by a canonical PK string so any caller referencing the same
 // row sees the same thread.
 export async function GET(req: Request) {
   try {
-    const url = new URL(req.url);
-    const connectionId = url.searchParams.get("connectionId") ?? "";
-    const schema = url.searchParams.get("schema") ?? "";
-    const table = url.searchParams.get("table") ?? "";
-    const pkRaw = url.searchParams.get("pk");
-    if (!connectionId || !schema || !table || !pkRaw) {
+    const query = getQuery(new URL(req.url));
+    if (!query.connectionId || !query.schema || !query.table || !query.pk) {
       return fail(new Error("connectionId, schema, table and pk are required"));
     }
     // Comment text routinely quotes the row it's attached to, so a thread is
     // only readable by someone who could read that row in the first place.
-    await requireConnectionAccess(connectionId, "read");
-    const pkKey = canonicalPkKey(JSON.parse(pkRaw));
-    return ok(listRecordComments(connectionId, schema, table, pkKey));
+    await requireConnectionAccess(query.connectionId, "read");
+    const pkKey = canonicalPkKey(JSON.parse(query.pk));
+    return ok(listRecordComments(query.connectionId, query.schema, query.table, pkKey));
   } catch (e) {
     return fail(e);
   }

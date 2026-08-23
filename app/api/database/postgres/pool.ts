@@ -1,5 +1,5 @@
 import { Pool, types, type PoolClient } from "pg";
-import type { ConnectionConfig, DbEngine } from "@/lib/types";
+import type { ConnectionConfig, DbEngine, AbortOptions } from "@/lib/types";
 import { getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
@@ -21,7 +21,6 @@ import {
   type TimezoneStamped,
   bindAbort,
   once,
-  type AbortOptions,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
@@ -112,7 +111,7 @@ export async function getPostgresClient(
   conn: ConnectionConfig,
   role: Role,
   timezone: string,
-  opts?: AbortOptions,
+  opts: AbortOptions,
 ): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getPool(conn, role);
@@ -123,7 +122,7 @@ export async function getPostgresClient(
       pool.connect(),
       DB_ACQUIRE_TIMEOUT_MS,
       `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
-      opts?.signal,
+      opts,
     );
   } catch (e) {
     logAcquire(ctx, performance.now() - acquireStartedAt, e);
@@ -177,7 +176,7 @@ export async function getPostgresClient(
         const current = { active: true };
         // Before anything is marked in flight: bindAbort throws on an
         // already-aborted signal, and there is nothing to unwind yet.
-        const detach = bindAbort(opts?.signal, cancel);
+        const detach = bindAbort(opts.signal, cancel);
         inFlight = current;
         try {
           const res = await client.query(sql, params);

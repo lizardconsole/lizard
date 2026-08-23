@@ -26,27 +26,43 @@ interface ColumnHeaderProps {
 }
 
 export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
+  // A custom label leads (it's what a reader actually wants to know); the
+  // real column name — which can be a long raw SQL expression for a
+  // computed column — drops to a second, more space-tolerant row instead of
+  // competing with the label for the same line. No custom label means
+  // there's nothing to show below, so the name alone stays the title.
+  const hasLabel = !!label && label !== col.name;
   return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-1.5 min-w-0">
-        {isPk && (
-          <KeyRound className="size-3.5 shrink-0" style={{ color: "var(--warning)" }} aria-label="primary key" />
-        )}
-        <span className="code font-medium truncate" style={{ fontSize: 12.5 }} title={col.name}>
-          {col.name}
-        </span>
-        {label && label !== col.name && (
-          <span className="tag shrink-0 max-w-40 truncate" title={`Shown as "${label}"`}>
-            {label}
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isPk && (
+            <KeyRound className="size-3.5 shrink-0" style={{ color: "var(--warning)" }} aria-label="primary key" />
+          )}
+          <span
+            className={hasLabel ? "font-medium truncate" : "code font-medium truncate"}
+            style={{ fontSize: 12.5 }}
+            title={hasLabel ? label : col.name}
+          >
+            {hasLabel ? label : col.name}
           </span>
-        )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="tag max-w-40 truncate" style={{ color: "var(--foreground)" }} title={col.dataType}>
+            {col.dataType}
+          </span>
+          {actions}
+        </div>
       </div>
-      <div className="flex items-center gap-1.5 shrink-0">
-        <span className="tag max-w-40 truncate" style={{ color: "var(--foreground)" }} title={col.dataType}>
-          {col.dataType}
-        </span>
-        {actions}
-      </div>
+      {hasLabel && (
+        <div
+          className="code truncate mt-0.5"
+          style={{ fontSize: 11, color: "var(--muted-foreground)" }}
+          title={col.name}
+        >
+          {col.name}
+        </div>
+      )}
     </div>
   );
 }

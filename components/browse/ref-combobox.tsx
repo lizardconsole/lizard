@@ -97,16 +97,6 @@ export interface RefComboboxProps {
   target: RefTarget;
   value?: string | null;
   onSelect: (id: string, label: string | null) => void;
-  /**
-   * Whether the input offers an X to empty the selection.
-   *
-   * Named for what it does, not for the column: the two callers want it for
-   * different reasons. The row editor clears to write NULL, so it passes the
-   * column's nullability; a filter clears to drop the condition's value, which
-   * is always allowed. It was called `nullable`, so the filter passed column
-   * nullability too and then rendered its *own* Clear button beside the input
-   * — two X's on any nullable reference column.
-   */
   clearable?: boolean;
   placeholder?: string;
   className?: string;
@@ -136,17 +126,11 @@ export function RefCombobox({ target, value, onSelect, clearable = false, placeh
       value={selected}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={(o) => onSelect(o?.id ?? "", o?.label ?? null)}
-      // Controlled, so `search` only ever holds what the user actually typed.
-      // Uncontrolled, the combobox echoes the selection's label back through
-      // onInputValueChange and it becomes indistinguishable from typing —
-      // which is what fed the synthetic option above.
       inputValue={open ? search : (selected?.label ?? "")}
       onInputValueChange={setSearch}
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        // Each opening starts a fresh search rather than pre-filling with the
-        // current selection's label.
         if (next) setSearch("");
       }}
       filter={null}
@@ -154,9 +138,6 @@ export function RefCombobox({ target, value, onSelect, clearable = false, placeh
       itemToStringLabel={(o) => o.label}
     >
       <ComboboxInput placeholder={placeholder ?? `Search ${target.table}…`} className={className} showClear={clearable}>
-        {/* Out of the layout flow and delayed: an addon that mounts on every
-            keystroke changes the input's width, and the popup is sized from it
-            (--anchor-width), so the dropdown jumps as results stream in. */}
         {loading && (
           <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
         )}

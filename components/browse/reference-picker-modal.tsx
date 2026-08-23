@@ -39,6 +39,7 @@ export function ReferencePickerModal({
     combinator: "and",
     conditions: [],
   });
+  const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");
   const pageSize = 25;
 
@@ -115,6 +116,8 @@ export function ReferencePickerModal({
               setFilterSet(s);
               setPage(0);
             }}
+            filterOpen={filterOpen}
+            onFilterOpenChange={setFilterOpen}
             search={search}
             onSearchChange={(s) => {
               setSearch(s);

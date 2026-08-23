@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import {
   listTableOverrides,
   listColumnOverrides,
@@ -40,8 +40,10 @@ const columnOverrideSchema = z.object({
   redacted: z.boolean().default(false),
   sortOrder: z.number().nullable().default(null),
   help: z.string().nullable().default(null),
-  options: z.array(z.string()).nullable().default(null),
-  optionLabels: z.record(z.string(), z.string()).nullable().default(null),
+  options: z
+    .array(z.union([z.string(), z.object({ name: z.string(), label: z.string() })]))
+    .nullable()
+    .default(null),
   extra: z.object({ virtual: z.boolean().default(false) }).default({ virtual: false }),
 });
 
@@ -93,18 +95,21 @@ export async function POST(req: Request) {
 // "Add column"): unlike an ordinary column, its override row *is* the thing
 // that makes it a column at all, so "remove it" has to delete the row, not
 // reset its fields.
+const deleteQuery = createSearchParams({
+  connectionId: z.string().optional(),
+  schema: z.string().optional(),
+  table: z.string().optional(),
+  column: z.string().optional(),
+});
+
 export async function DELETE(req: Request) {
   try {
-    const url = new URL(req.url);
-    const connectionId = url.searchParams.get("connectionId");
-    const schema = url.searchParams.get("schema");
-    const table = url.searchParams.get("table");
-    const column = url.searchParams.get("column");
-    if (!connectionId || !schema || !table || !column) {
+    const query = deleteQuery(new URL(req.url));
+    if (!query.connectionId || !query.schema || !query.table || !query.column) {
       return fail(new Error("connectionId, schema, table, and column are all required"));
     }
-    await requireConnectionAccess(connectionId, "write");
-    deleteColumnOverride(connectionId, schema, table, column);
+    await requireConnectionAccess(query.connectionId, "write");
+    deleteColumnOverride(query.connectionId, query.schema, query.table, query.column);
     return ok({ deleted: true });
   } catch (e) {
     return fail(e);

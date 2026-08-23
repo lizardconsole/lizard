@@ -12,7 +12,9 @@ export async function GET(req: Request, { params }: Params) {
     const schema = url.searchParams.get("schema") ?? undefined;
     const column = url.searchParams.get("column");
     if (!column) return fail(new Error("column query param is required"));
-    const options = await distinctColumnValues(connection, schema, table, column, url.searchParams.get("q") ?? "");
+    const options = await distinctColumnValues(connection, schema, table, column, url.searchParams.get("q") ?? "", {
+      signal: req.signal,
+    });
     return ok(options);
   } catch (e) {
     return fail(e);

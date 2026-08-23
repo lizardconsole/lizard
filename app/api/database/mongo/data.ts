@@ -46,9 +46,9 @@ function dayKeyInZone(d: Date, timezone: string): string {
 }
 // crud.ts imports this module only via a runtime dynamic import (never at its
 // top level), so this static import back into it is fully evaluated by the time
-// any function here runs — no load-order cycle — and reusing CrudError means
-// lib/api.ts's `fail()` maps our errors to the right HTTP status.
-import { CrudError, fetchFkLabels } from "@/app/api/data/crud";
+// any function here runs — no load-order cycle.
+import { fetchFkLabels } from "@/app/api/data/crud";
+import { CrudError } from "@/lib/errors";
 
 function assertColumn(table: TableInfo, column: string): void {
   if (!hasColumn(table, column)) {
@@ -177,10 +177,27 @@ export async function mongoListGroupedRows(
   // per-day fetch. The calendar only offers indexed date fields, so each
   // range find rides that index.
   if (params.groupKind === "day") {
+    // Always AND'd — independent of the user's own `combinator` above, same
+    // reasoning as the relational path's dateRangeClause (crud.ts's
+    // listGroupedRows): this bounds which month is being browsed, not a
+    // filter condition the user chose to OR against their others.
+    const dayMatch = params.dateRange
+      ? andFilters(
+          where,
+          buildMongoFilter(
+            table,
+            [
+              { column: params.dateRange.column, op: "gte", value: params.dateRange.gte },
+              { column: params.dateRange.column, op: "lt", value: params.dateRange.lt },
+            ],
+            "and",
+          ),
+        )
+      : where;
     const grouped = await coll
       .aggregate(
         [
-          { $match: where },
+          { $match: dayMatch },
           {
             $group: {
               _id: { $dateTrunc: { date: `$${params.groupBy}`, unit: "day", timezone } },

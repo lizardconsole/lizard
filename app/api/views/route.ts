@@ -1,24 +1,27 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { listSavedViews, addSavedView } from "@/lib/metadata/store";
 import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
+
+const getQuery = createSearchParams({
+  connectionId: z.string().optional(),
+  schema: z.string().optional(),
+  table: z.string().optional(),
+});
 
 // Saved views (Phase 8.3): named filter/sort/columns/view-type per table.
 // Lizard-side only. A view is visible if shared or owned by the requester.
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const url = new URL(req.url);
-    const connectionId = url.searchParams.get("connectionId") ?? "";
-    const schema = url.searchParams.get("schema") ?? "";
-    const table = url.searchParams.get("table") ?? "";
-    if (!connectionId || !schema || !table) {
+    const query = getQuery(new URL(req.url));
+    if (!query.connectionId || !query.schema || !query.table) {
       return fail(new Error("connectionId, schema and table are required"));
     }
     // A view carries saved filter values and column lists for its table, so
     // it's only readable by someone who can read that connection.
-    await requireConnectionAccess(connectionId, "read");
-    return ok(listSavedViews(user.id, connectionId, schema, table));
+    await requireConnectionAccess(query.connectionId, "read");
+    return ok(listSavedViews(user.id, query.connectionId, query.schema, query.table));
   } catch (e) {
     return fail(e);
   }
@@ -36,10 +39,6 @@ export const configSchema = z.object({
   viewType: z.enum(["table", "kanban", "gallery", "calendar", "tree"]).optional(),
   groupBy: z.string().nullable().optional(),
   refreshMs: z.number().optional(),
-  // View-visibility system (see lib/types/views.ts's SavedViewConfig) —
-  // reuses this same saved_views row/config mechanism for built-in view
-  // hide/show overrides and one per-table settings row, not just real
-  // user-created saved views.
   builtIn: z.boolean().optional(),
   hidden: z.boolean().optional(),
   maxInlineViews: z.number().int().min(1).optional(),
@@ -57,13 +56,6 @@ const postSchema = z.object({
 export async function POST(req: Request) {
   try {
     const b = postSchema.parse(await req.json());
-    // A built-in-view override or the per-table settings row is shared,
-    // table-wide configuration (like table_overrides) — writable by anyone
-    // with write access to the connection, not just whoever gets there
-    // first. A real personal saved view only needs read access (it can be
-    // private to its owner). `shared` is client-supplied, so it has to be
-    // part of that test: without it, a mere-read user could POST
-    // shared:true and publish a table-wide view to the whole org.
     const user = await requireUser();
     await requireConnectionAccess(b.connectionId, b.config.builtIn || b.shared ? "write" : "read");
     const created = addSavedView({

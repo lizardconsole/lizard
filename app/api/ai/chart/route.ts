@@ -59,11 +59,13 @@ async function* runChart(
     const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(
       body.prompt,
       body.connections,
-      body.variables,
-      body.autoDetectRelations ?? false,
-      signal,
-      initialMessages,
-      body.schemas,
+      {
+        variables: body.variables,
+        autoDetectRelations: body.autoDetectRelations ?? false,
+        signal,
+        initialMessages,
+        schemas: body.schemas,
+      },
     );
 
     yield { type: "phase", phase: "executing" };

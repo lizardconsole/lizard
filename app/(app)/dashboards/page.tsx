@@ -4,7 +4,7 @@ import { request } from "@/lib/api-client";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Lock, Plus, Search, Upload, Users, X } from "lucide-react";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
@@ -13,6 +13,7 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useDebounced } from "@/hooks/use-debounced";
+import { useAction } from "@/hooks/use-action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
 import {
@@ -58,13 +59,7 @@ export default function DashboardsPage() {
     router.push(`/dashboards/${dashboard.id}?edit=true`);
   };
 
-  const deleteDashboard = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/dashboards/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete dashboard");
-    },
-    onSuccess: () => useDashboards.invalidate(qc),
-  });
+  const deleteDashboard = useAction((id: string) => request.del(`/api/dashboards/${id}`));
 
   return (
     <div className="container mx-auto">
@@ -208,7 +203,8 @@ export default function DashboardsPage() {
                         }))
                       )
                         return;
-                      deleteDashboard.mutate(d.id);
+                      await deleteDashboard(d.id);
+                      useDashboards.invalidate(qc);
                     }}
                   >
                     <X className="size-3.5" />

@@ -50,7 +50,7 @@ interface RunPlanningAgentOptions<TPlan> {
   // abortSignal support) — the caller wires this to the client's Stop button
   // via the HTTP request's own AbortSignal, so cost stops accruing the
   // moment they ask it to, not just when the client stops listening.
-  signal?: AbortSignal;
+  signal: AbortSignal;
   initialMessages?: ModelMessage[];
   autoDetectRelations?: boolean;
   // Narrows the catalog to just these schema names, within whatever

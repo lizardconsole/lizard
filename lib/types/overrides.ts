@@ -82,15 +82,19 @@ export interface ColumnOverride {
   redacted: boolean;
   sortOrder: number | null;
   help: string | null;
-  // explicit allowed values for a column with no native enum/check
+  // Explicit allowed values for a column with no native enum/check
   // constraint — setting this activates the "select" widget even without
-  // also setting `widget` explicitly.
-  options: string[] | null;
-  // raw value -> display label (e.g. "m" -> "Male"), for a column that's
-  // enum-like either natively or via `options` above.
-  optionLabels: Record<string, string> | null;
+  // also setting `widget` explicitly. A bare string carries no custom label
+  // (shown as-is); `{name, label}` overrides the display label for that
+  // value — used both for a fully custom value set and, for a column that's
+  // enum-like natively, to attach labels on top of the native value list
+  // (see column-overrides-editor.tsx's OptionsEditor and use-table-meta.tsx's
+  // merge for how the two cases are told apart: native or not).
+  options: ColumnOptionEntry[] | null;
   extra: ColumnOverrideExtra;
 }
+
+export type ColumnOptionEntry = string | { name: string; label: string };
 
 export interface ColumnOverrideExtra {
   virtual: boolean;

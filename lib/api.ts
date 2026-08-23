@@ -1,11 +1,40 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { GuardError } from "@/lib/guard/guard";
-import { CrudError } from "@/app/api/data/crud";
+import { CrudError } from "@/lib/errors";
 import { AuthError } from "@/lib/auth/session";
 
 export function ok(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
+}
+
+function isArraySchema(field: unknown): boolean {
+  let current: unknown = field;
+  while (current) {
+    if (current instanceof z.ZodArray) return true;
+    if (typeof (current as { unwrap?: unknown }).unwrap !== "function") return false;
+    current = (current as { unwrap: () => unknown }).unwrap();
+  }
+  return false;
+}
+
+export function createSearchParams<Shape extends z.ZodRawShape>(
+  shape: Shape,
+): (url: URL) => z.infer<z.ZodObject<Shape>> {
+  const schema = z.object(shape);
+  const fields = Object.entries(shape).map(([key, field]) => [key, isArraySchema(field)] as const);
+  return function getParams(url: URL) {
+    const raw: Record<string, string | string[] | undefined> = {};
+    for (const [key, isArray] of fields) {
+      if (isArray) {
+        const values = url.searchParams.getAll(key);
+        raw[key] = values.length > 0 ? values : undefined;
+      } else {
+        raw[key] = url.searchParams.get(key) ?? undefined;
+      }
+    }
+    return schema.parse(raw);
+  };
 }
 
 // One "path: message" line per issue — e.g. "connectionId: Required".

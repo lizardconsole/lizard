@@ -20,14 +20,14 @@ export async function runFederated(
   connections: ConnectionConfig[],
   wrappedSql: string,
   originalSql: string,
-  signal?: AbortSignal,
+  signal: AbortSignal,
   timezone?: string,
   // Typed unknown[] at every call-site boundary above this (QueryRequest,
   // DbClient.query) to stay driver-agnostic; narrowed to duckdb's own value
   // type only here, right before handing it to runAndReadAll.
   params?: unknown[],
 ): Promise<QueryResult> {
-  if (signal?.aborted) throw new Error("Query cancelled");
+  if (signal.aborted) throw new Error("Query cancelled");
   const started = Date.now();
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();
@@ -85,7 +85,7 @@ export async function runFederated(
       }
     };
     const timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
-    signal?.addEventListener("abort", interrupt);
+    signal.addEventListener("abort", interrupt);
 
     try {
       const reader = await db.runAndReadAll(wrappedSql, params as DuckDBValue[] | undefined);
@@ -105,7 +105,7 @@ export async function runFederated(
       };
     } finally {
       clearTimeout(timer);
-      signal?.removeEventListener("abort", interrupt);
+      signal.removeEventListener("abort", interrupt);
     }
   } finally {
     try {

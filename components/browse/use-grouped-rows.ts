@@ -65,22 +65,18 @@ export function useGroupedRows(args: {
   const perGroup = isCalendar ? CALENDAR_PER_GROUP : KANBAN_PER_GROUP;
   const maxGroups = isCalendar ? CALENDAR_MAX_GROUPS : KANBAN_MAX_GROUPS;
 
-  const conditions: FilterCondition[] =
+  // Kept separate from args.filters/args.combinator (not merged into one
+  // array) so the visible-month bound stays AND'd on the server regardless
+  // of the user's own filter combinator — see listGroupedRows's
+  // dateRangeClause.
+  const dateRange =
     isCalendar && args.dateField
-      ? [
-          ...args.filters,
-          {
-            column: args.dateField,
-            op: "gte",
-            value: monthStart(args.calendarCursor.y, args.calendarCursor.m),
-          },
-          {
-            column: args.dateField,
-            op: "lt",
-            value: monthStart(args.calendarCursor.y, args.calendarCursor.m + 1),
-          },
-        ]
-      : args.filters;
+      ? {
+          column: args.dateField,
+          gte: monthStart(args.calendarCursor.y, args.calendarCursor.m),
+          lt: monthStart(args.calendarCursor.y, args.calendarCursor.m + 1),
+        }
+      : undefined;
 
   return useQuery<GroupedListResponse>({
     queryKey: [
@@ -94,7 +90,9 @@ export function useGroupedRows(args: {
       maxGroups,
       args.sort,
       args.sortDir,
-      conditions,
+      args.filters,
+      args.combinator,
+      dateRange,
       args.search,
     ],
     queryFn: async ({ signal }) => {
@@ -104,7 +102,10 @@ export function useGroupedRows(args: {
         perGroup: String(perGroup),
         maxGroups: String(maxGroups),
         ...(args.sort ? { sort: args.sort, sortDir: args.sortDir ?? "asc" } : {}),
-        ...(conditions.length ? { filters: JSON.stringify(conditions), combinator: args.combinator } : {}),
+        ...(args.filters.length ? { filters: JSON.stringify(args.filters), combinator: args.combinator } : {}),
+        ...(dateRange
+          ? { dateRangeColumn: dateRange.column, dateRangeGte: dateRange.gte, dateRangeLt: dateRange.lt }
+          : {}),
         ...(args.search ? { search: args.search } : {}),
       });
       const res = await fetch(

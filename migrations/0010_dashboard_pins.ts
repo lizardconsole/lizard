@@ -7,8 +7,8 @@ export const migration: Migration = {
   id: "0010_dashboard_pins",
   up: () => `
     CREATE TABLE IF NOT EXISTS dashboard_pins (
-      user_id TEXT NOT NULL REFERENCES users(id),
-      dashboard_id TEXT NOT NULL REFERENCES dashboards(id),
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (user_id, dashboard_id)
     )

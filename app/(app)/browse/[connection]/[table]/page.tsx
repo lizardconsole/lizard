@@ -69,8 +69,20 @@ export default function TablePage() {
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
   const gridKey = `${params.connection}|${schema ?? ""}|${params.table}`;
-  const { page, sort, sortDir, filterSet, search, setPage, setSort, setSortDir, setFilterSet, setSearch } =
-    useGridState(gridKey);
+  const {
+    page,
+    sort,
+    sortDir,
+    filterSet,
+    filterOpen,
+    search,
+    setPage,
+    setSort,
+    setSortDir,
+    setFilterSet,
+    setFilterOpen,
+    setSearch,
+  } = useGridState(gridKey);
   const [editing, setEditing] = useState<Record<string, unknown> | null | "new">();
   const [duplicating, setDuplicating] = useState<Record<string, unknown> | null>(null);
   const [viewType, setViewType] = useState<ViewType>("table");
@@ -453,6 +465,8 @@ export default function TablePage() {
             setFilterSet(s);
             setPage(0);
           }}
+          filterOpen={filterOpen}
+          onFilterOpenChange={setFilterOpen}
           search={search}
           onSearchChange={(s) => {
             setSearch(s);

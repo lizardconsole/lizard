@@ -16,22 +16,22 @@ export const migration: Migration = {
     // requireTeamManager in lib/auth/session.ts). Creating/renaming/deleting
     // the team itself stays admin-only regardless of this role.
     `CREATE TABLE team_members (
-      team_id TEXT NOT NULL REFERENCES teams(id),
-      user_id TEXT NOT NULL REFERENCES users(id),
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       role TEXT NOT NULL DEFAULT 'member',
       PRIMARY KEY (team_id, user_id)
     )`,
     `CREATE INDEX idx_team_members_user ON team_members(user_id)`,
     `CREATE TABLE team_connections (
-      team_id TEXT NOT NULL REFERENCES teams(id),
-      connection_id TEXT NOT NULL,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
       access TEXT NOT NULL DEFAULT 'read',
       PRIMARY KEY (team_id, connection_id)
     )`,
     `CREATE INDEX idx_team_connections_connection ON team_connections(connection_id)`,
     `CREATE TABLE dashboard_teams (
-      dashboard_id TEXT NOT NULL REFERENCES dashboards(id),
-      team_id TEXT NOT NULL REFERENCES teams(id),
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
       PRIMARY KEY (dashboard_id, team_id)
     )`,
     `CREATE INDEX idx_dashboard_teams_team ON dashboard_teams(team_id)`,
