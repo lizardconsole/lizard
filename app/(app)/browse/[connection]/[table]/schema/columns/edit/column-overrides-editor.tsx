@@ -18,7 +18,6 @@ import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { selectOptions, optionValue, optionLabel } from "@/lib/introspect/heuristics";
 import { saveOverride, deleteColumnOverride, validateComputedColumn } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/dialog";
@@ -179,7 +178,13 @@ function Expression({
 
   return (
     <>
-      <Textarea placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="code" autoFocus />
+      <Textarea
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="code"
+        autoFocus
+      />
       <div className="mt-1.5 flex items-center gap-2">
         <Button
           type="button"
@@ -757,9 +762,7 @@ export function ColumnOverridesEditor({
             // Custom: the full value list as saved.
             options={
               dialogCol.nativeOptions
-                ? dialogCol.nativeOptions.map(
-                    (v) => dialogCol.customOptions.find((o) => optionValue(o) === v) ?? v,
-                  )
+                ? dialogCol.nativeOptions.map((v) => dialogCol.customOptions.find((o) => optionValue(o) === v) ?? v)
                 : dialogCol.customOptions
             }
             editable={dialogCol.nativeOptions === null}
