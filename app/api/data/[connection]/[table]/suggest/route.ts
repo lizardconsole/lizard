@@ -1,8 +1,17 @@
-import { ok, fail } from "@/lib/api";
+import { z } from "zod";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { columnSuggestions } from "@/app/api/data/crud";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ connection: string; table: string }> };
+
+const getQuery = createSearchParams({
+  schema: z.string().optional(),
+  column: z.string().optional(),
+  mode: z.string().optional(),
+  limit: z.coerce.number().optional().catch(undefined),
+  q: z.string().default(""),
+});
 
 // Autocomplete suggestions: GET ?column=<column>&q=<search>&mode=<contains|prefix>&limit=<n>
 // — distinct existing values of that column, for the "autocomplete" widget.
@@ -14,15 +23,12 @@ export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
     await requireConnectionAccess(connection, "read");
-    const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
-    const column = url.searchParams.get("column");
-    if (!column) return fail(new Error("column query param is required"));
-    const mode = url.searchParams.get("mode") === "prefix" ? "prefix" : "contains";
-    const limitParam = url.searchParams.get("limit");
-    const options = await columnSuggestions(connection, schema, table, column, url.searchParams.get("q") ?? "", {
+    const query = getQuery(new URL(req.url));
+    if (!query.column) return fail(new Error("column query param is required"));
+    const mode = query.mode === "prefix" ? "prefix" : "contains";
+    const options = await columnSuggestions(connection, query.schema, table, query.column, query.q, {
       mode,
-      limit: limitParam ? Number(limitParam) : undefined,
+      limit: query.limit,
       signal: req.signal,
     });
     return ok(options);

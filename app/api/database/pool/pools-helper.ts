@@ -7,7 +7,7 @@
 // of this contract.
 import { logQuery, type QueryLogContext } from "@/lib/logger";
 import { withTimeout } from "@/lib/timeout";
-import type { ConnectionConfig } from "@/lib/types";
+import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 
 // Each connection row is a single physical database, so its id plus role is
 // a stable, sufficient identity for a pool — no need to fingerprint
@@ -75,14 +75,6 @@ export function once(): (fn: () => void) => void {
   };
 }
 
-// The one shape a signal travels in across this layer, so acquiring a client
-// and running a statement read the same at the call site. Optional here, unlike
-// crud.ts's QueryOptions, because several callers (the AI tools, lib/execute)
-// have no request to hang one off.
-export interface AbortOptions {
-  signal?: AbortSignal;
-}
-
 export interface DbClient {
   /**
    * `signal` cancels *this* statement through cancel() below — the only thing
@@ -100,8 +92,8 @@ export interface DbClient {
    */
   query(
     sql: string,
-    params?: unknown[],
-    opts?: AbortOptions,
+    params: unknown[] | undefined,
+    opts: AbortOptions,
   ): Promise<{
     rows: Record<string, any>[];
     rowCount: number;
@@ -174,14 +166,14 @@ export function acquireWithTimeout<T extends { release: () => void }>(
   acquire: Promise<T>,
   ms: number,
   message: string,
-  signal?: AbortSignal,
+  opts: AbortOptions,
 ): Promise<T> {
   let abandoned = false;
   const tracked = acquire.then((conn) => {
     if (abandoned) conn.release();
     return conn;
   });
-  return withTimeout(tracked, ms, message, signal).catch((e) => {
+  return withTimeout(tracked, ms, message, opts).catch((e) => {
     abandoned = true;
     throw e;
   });

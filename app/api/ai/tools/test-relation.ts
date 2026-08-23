@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
@@ -16,7 +17,11 @@ export function createTestRelationTool() {
       table2: z.string(),
       column2: z.string(),
     }),
-    execute: async ({ connection, schema1, table1, column1, schema2, table2, column2 }) => {
+    execute: async (
+      { connection, schema1, table1, column1, schema2, table2, column2 },
+      { abortSignal: signal },
+    ) => {
+      assert(signal, "test_relation executed without an abortSignal");
       const conn = getConnection(connection);
       if (!conn) {
         return `Connection "${connection}" not found.`;
@@ -37,9 +42,9 @@ export function createTestRelationTool() {
       }
 
       try {
-        const client = await getClient(conn, "read", "UTC");
+        const client = await getClient(conn, "read", "UTC", { signal });
         try {
-          const res = await client.query(sql);
+          const res = await client.query(sql, undefined, { signal });
           const matchCount = res.rows.length;
           if (matchCount === 0) {
             return `Hypothesis tested: joining ${s1}.${table1}.${column1} with ${s2}.${table2}.${column2} yielded 0 matching rows. The relationship is likely invalid or has no data.`;

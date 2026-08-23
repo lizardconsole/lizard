@@ -57,23 +57,31 @@ const chartPlanSchema = z.object({
 
 type ChartPlan = z.infer<typeof chartPlanSchema>;
 
+export interface PlanQueryOptions {
+  // Opt-in relaxation of the join rule for same-connection tables with no
+  // declared relation — see prompts/query.ts's joinRule doc comment. Never
+  // extends to federated (cross-connection) joins regardless of this flag.
+  autoDetectRelations?: boolean;
+  signal: AbortSignal;
+  initialMessages?: ModelMessage[];
+  // Narrows `scope` to just these schema names — see filterCatalogSchemas
+  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
+  // a single postgres connection.
+  schemas?: string[];
+}
+
 // An async generator: yields progress (AiAgentEvent) as the model explores
 // the catalog, then returns the finished plan once it calls submit_plan.
 // `for await`/`yield*` (see /api/ai/query's route) gets both live.
+//
+// Every optional param after `signal` (a required one) lives together in one
+// trailing options object instead of staying positional — a required
+// parameter can't follow an optional one in a plain positional list.
 export async function* planQuery(
   question: string,
   // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
-  // Opt-in relaxation of the join rule for same-connection tables with no
-  // declared relation — see prompts/query.ts's joinRule doc comment. Never
-  // extends to federated (cross-connection) joins regardless of this flag.
-  autoDetectRelations = false,
-  signal?: AbortSignal,
-  initialMessages?: ModelMessage[],
-  // Narrows `scope` to just these schema names — see filterCatalogSchemas
-  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
-  // a single postgres connection.
-  schemas?: string[],
+  { autoDetectRelations = false, signal, initialMessages, schemas }: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   return yield* runPlanningAgent({
     question,
@@ -102,22 +110,29 @@ function formatVariableRules(variables?: AiPromptVariable[]): string {
   return `\n\nAVAILABLE DASHBOARD VARIABLES (use Grafana-style \${var_name} token syntax in SQL WHERE clauses when appropriate):\n${varList}\n- Leverage these \${var_name} (or \${var_name.from} / \${var_name.to} for date ranges) tokens in SQL filtering instead of hardcoding static values whenever the prompt requests filtering by these parameters.`;
 }
 
+export interface PlanChartOptions {
+  variables?: AiPromptVariable[];
+  autoDetectRelations?: boolean;
+  signal: AbortSignal;
+  initialMessages?: ModelMessage[];
+  // Narrows `scope` to just these schema names — see filterCatalogSchemas
+  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
+  // a single postgres connection.
+  schemas?: string[];
+}
+
 // A generator, like planQuery: the planning agent emits the same exploration
 // progress either way, and draining it meant the chart flow sat behind a bare
 // spinner while the model worked. Both AI entry points now stream the same
 // events to the same client renderer.
+//
+// Same reasoning as PlanQueryOptions: everything after the required `signal`
+// lives in one trailing options object rather than as bare positional params.
 export async function* planChart(
   prompt: string,
   // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
-  variables?: AiPromptVariable[],
-  autoDetectRelations = false,
-  signal?: AbortSignal,
-  initialMessages?: ModelMessage[],
-  // Narrows `scope` to just these schema names — see filterCatalogSchemas
-  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
-  // a single postgres connection.
-  schemas?: string[],
+  { variables, autoDetectRelations = false, signal, initialMessages, schemas }: PlanChartOptions,
 ): AsyncGenerator<AiAgentEvent<BlockSpec>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: prompt,

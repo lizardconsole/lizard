@@ -3,7 +3,7 @@
 // pools exist for CRUD. Dates come back as strings so the machine timezone
 // never shifts a value, matching the Postgres pool's type parsers.
 import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
-import type { ConnectionConfig } from "@/lib/types";
+import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
   DB_ACQUIRE_TIMEOUT_MS,
@@ -22,7 +22,6 @@ import {
   type TimezoneStamped,
   bindAbort,
   once,
-  type AbortOptions,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelMysqlQuery } from "./cancel";
@@ -135,7 +134,7 @@ export async function getMysqlClient(
   conn: ConnectionConfig,
   role: Role,
   timezone: string,
-  opts?: AbortOptions,
+  opts: AbortOptions,
 ): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getMysqlPool(conn, role);
@@ -146,7 +145,7 @@ export async function getMysqlClient(
       pool.getConnection(),
       DB_ACQUIRE_TIMEOUT_MS,
       `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
-      opts?.signal,
+      opts,
     );
   } catch (e) {
     logAcquire(ctx, performance.now() - acquireStartedAt, e);
@@ -188,7 +187,7 @@ export async function getMysqlClient(
     {
       async query(sql, params, opts) {
         const current = { active: true };
-        const detach = bindAbort(opts?.signal, cancel);
+        const detach = bindAbort(opts.signal, cancel);
         inFlight = current;
         try {
           const [results, fields] = await connection.query(sql, params);

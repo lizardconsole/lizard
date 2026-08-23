@@ -7,7 +7,13 @@
 // avoid. See the plan this shipped under for the full rationale.
 import { randomUUID } from "node:crypto";
 import { LRUCache } from "lru-cache";
-import { supportsSchemas, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
+import {
+  supportsSchemas,
+  type AbortOptions,
+  type ConnectionCatalog,
+  type ConnectionConfig,
+  type TableInfo,
+} from "@/lib/types";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
@@ -111,6 +117,7 @@ async function searchOneTable(
   table: TableInfo,
   term: string,
   enumSets: EnumSets,
+  opts: AbortOptions,
 ): Promise<GlobalSearchHit[]> {
   const key = effectiveKey(table);
   if (key.length === 0) return []; // no PK/unique constraint — can't link back to a row
@@ -133,18 +140,12 @@ async function searchOneTable(
   const selectCols = [...new Set([...key, ...target.columns.map((c) => c.col.name)])];
   const sql = `SELECT ${selectCols.map((c) => dialect.quoteIdent(c)).join(", ")} FROM ${fqtn} WHERE ${whereSql} LIMIT ${PER_TABLE_LIMIT}`;
 
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), opts);
   try {
-    const res = await client.query(sql, values);
+    const res = await client.query(sql, values, opts);
     return res.rows.map((row) => {
       const pk: Record<string, unknown> = {};
       for (const k of key) pk[k] = row[k];
-      // Which candidate column actually satisfied the WHERE — checked the
-      // same rule the SQL used (after stringifying non-text values), NOT
-      // "first non-null column": a non-null PK/id column would otherwise
-      // always win that race regardless of whether it was the one that
-      // actually matched, mislabeling a real text match (e.g. a name
-      // column) as if the row had matched on its numeric id.
       const matchedColumn =
         target.columns.find(({ col, mode }) => matchesTerm(String(row[col.name] ?? ""), term, mode))?.col.name ??
         target.columns[0].col.name;
@@ -180,14 +181,14 @@ async function runWithBudget<T>(
   tasks: (() => Promise<T[]>)[],
   concurrency: number,
   deadline: number,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal,
 ): Promise<{ results: T[]; skipped: number }> {
   const results: T[] = [];
   let skipped = 0;
   let i = 0;
   async function worker() {
     while (i < tasks.length) {
-      if (Date.now() >= deadline || signal?.aborted) {
+      if (Date.now() >= deadline || signal.aborted) {
         skipped += tasks.length - i;
         i = tasks.length;
         return;
@@ -195,7 +196,7 @@ async function runWithBudget<T>(
       const task = tasks[i++];
       const remaining = deadline - Date.now();
       try {
-        results.push(...(await withTimeout(task(), remaining, "search timeout")));
+        results.push(...(await withTimeout(task(), remaining, "search timeout", { signal })));
       } catch {
         // A timed-out table counts as skipped, same as one never started —
         // the search returns what it found rather than failing outright.
@@ -220,11 +221,11 @@ export async function runGlobalSearch(
   term: string,
   sessionId: string | undefined,
   budgetMs = 6000,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<GlobalSearchResult> {
   const deadline = Date.now() + budgetMs;
   const targets = (sessionId ? sessions.get(sessionId) : undefined) ?? resolveSearchTargets(connections);
-  const tasks = targets.map((t) => () => searchOneTable(t.conn, t.schemaName, t.table, term, t.enumSets));
+  const tasks = targets.map((t) => () => searchOneTable(t.conn, t.schemaName, t.table, term, t.enumSets, { signal }));
 
   const { results, skipped } = await runWithBudget(tasks, CONCURRENCY, deadline, signal);
   return {

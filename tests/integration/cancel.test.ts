@@ -22,6 +22,7 @@ import type { ConnectionConfig } from "@/lib/types";
 
 let pg: ConnectionConfig;
 let my: ConnectionConfig;
+const noAbort = { signal: new AbortController().signal };
 
 beforeAll(() => {
   initMetadataDb();
@@ -60,15 +61,15 @@ describe("postgres cancellation", () => {
     const pool = getPool(pg, "read");
     // Warm the pool so the counters below compare like with like — the first
     // acquire creates a physical connection and would move totalCount on its own.
-    const warm = await getPostgresClient(pg, "read", "UTC");
-    await warm.query("SELECT 1");
+    const warm = await getPostgresClient(pg, "read", "UTC", noAbort);
+    await warm.query("SELECT 1", [], noAbort);
     warm.release();
     await vi.waitFor(() => expect(pool.idleCount).toBeGreaterThan(0));
     const idleBefore = pool.idleCount;
     const totalBefore = pool.totalCount;
 
     const ac = new AbortController();
-    const client = await getPostgresClient(pg, "read", "UTC");
+    const client = await getPostgresClient(pg, "read", "UTC", noAbort);
     const startedAt = Date.now();
     // Comfortably under POSTGRES_READ_STATEMENT_TIMEOUT_MS (30s), so a pass
     // here means *we* cancelled it, not that the server's own cap rescued us.
@@ -93,15 +94,15 @@ describe("postgres cancellation", () => {
     expect(pool.totalCount).toBe(totalBefore);
 
     // And it is genuinely usable, not just counted.
-    const after = await getPostgresClient(pg, "read", "UTC");
-    const res = await after.query("SELECT 1 AS n");
+    const after = await getPostgresClient(pg, "read", "UTC", noAbort);
+    const res = await after.query("SELECT 1 AS n", [], noAbort);
     expect(res.rows[0].n).toBe(1);
     after.release();
   }, 40_000);
 
   it("throws before issuing anything when the signal is already aborted", async () => {
     const pool = getPool(pg, "read");
-    const client = await getPostgresClient(pg, "read", "UTC");
+    const client = await getPostgresClient(pg, "read", "UTC", noAbort);
     const totalBefore = pool.totalCount;
     try {
       await expect(client.query("SELECT 1", [], { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(
@@ -118,14 +119,14 @@ describe("postgres cancellation", () => {
 
   it("survives release() being called after a cancel, without double-releasing", async () => {
     const pool = getPool(pg, "read");
-    const warm = await getPostgresClient(pg, "read", "UTC");
-    await warm.query("SELECT 1");
+    const warm = await getPostgresClient(pg, "read", "UTC", noAbort);
+    await warm.query("SELECT 1", [], noAbort);
     warm.release();
     await vi.waitFor(() => expect(pool.idleCount).toBeGreaterThan(0));
     const idleBefore = pool.idleCount;
 
     const ac = new AbortController();
-    const client = await getPostgresClient(pg, "read", "UTC");
+    const client = await getPostgresClient(pg, "read", "UTC", noAbort);
     const pending = client.query("SELECT pg_sleep(20)", [], { signal: ac.signal });
     await new Promise((r) => setTimeout(r, 250));
     ac.abort();
@@ -143,12 +144,12 @@ describe("postgres cancellation", () => {
 describe("mysql cancellation", () => {
   it("kills the query and keeps the connection", async () => {
     const pool = getMysqlPool(my, "read");
-    const warm = await getMysqlClient(my, "read", "UTC");
-    await warm.query("SELECT 1");
+    const warm = await getMysqlClient(my, "read", "UTC", noAbort);
+    await warm.query("SELECT 1", [], noAbort);
     warm.release();
     const idleBefore = idleCount(pool);
     const ac = new AbortController();
-    const client = await getMysqlClient(my, "read", "UTC");
+    const client = await getMysqlClient(my, "read", "UTC", noAbort);
     const startedAt = Date.now();
     const pending = client.query(
       "SELECT COUNT(*) FROM information_schema.columns a, information_schema.columns b, information_schema.columns c",
@@ -164,8 +165,8 @@ describe("mysql cancellation", () => {
     client.release();
     await vi.waitFor(() => expect(idleCount(pool)).toBe(idleBefore));
 
-    const after = await getMysqlClient(my, "read", "UTC");
-    const res = await after.query("SELECT 1 AS n");
+    const after = await getMysqlClient(my, "read", "UTC", noAbort);
+    const res = await after.query("SELECT 1 AS n", [], noAbort);
     expect(Number(res.rows[0].n)).toBe(1);
     after.release();
   }, 40_000);

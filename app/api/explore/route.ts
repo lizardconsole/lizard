@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { requireUser, requireAllReadable } from "@/lib/auth/session";
 import { runGlobalSearch } from "@/lib/data/global-search";
@@ -8,8 +8,8 @@ import { runGlobalSearch } from "@/lib/data/global-search";
 // fleet-wide form is gone. `sessionId` is the fast path (targets already
 // resolved when the tab mounted); without a live one, the scan is resolved
 // fresh for this connection alone rather than for the whole registry.
-const querySchema = z.object({
-  q: z.string(),
+const getQuery = createSearchParams({
+  q: z.string().trim().default(""),
   connection: z.string().min(1),
   sessionId: z.string().optional(),
 });
@@ -17,12 +17,7 @@ const querySchema = z.object({
 export async function GET(req: Request) {
   try {
     await requireUser();
-    const url = new URL(req.url);
-    const { q, connection, sessionId } = querySchema.parse({
-      q: url.searchParams.get("q")?.trim() ?? "",
-      connection: url.searchParams.get("connection") ?? "",
-      sessionId: url.searchParams.get("sessionId") ?? undefined,
-    });
+    const { q, connection, sessionId } = getQuery(new URL(req.url));
     if (q.length < 2) return ok({ hits: [], scannedTables: 0, skippedTables: 0, partial: false });
 
     await requireAllReadable([connection]);

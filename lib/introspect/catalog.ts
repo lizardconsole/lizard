@@ -38,22 +38,6 @@ function catalogSize(catalog: ConnectionCatalog): number {
   return Math.max(1, columns);
 }
 
-// In-memory, per-connection catalog cache, bounded by total columns rather
-// than entry count (same convention as lib/query-cache.ts) so neither a few
-// enormous schemas nor a thousand tiny microservice databases can grow it
-// without limit.
-//
-// Stale-while-revalidate, via fetchMethod + allowStale: once a connection
-// has been introspected, expiry never blocks a caller again. The expired
-// entry is served immediately and the re-introspection runs behind the
-// request. That matters most for the AI routes, where introspection is
-// pure dead time before the model is asked anything — under a plain TTL
-// cache every question asked after the window had to sit through a full
-// pg_catalog sweep first.
-//
-// allowStaleOnFetchRejection/Abort extend the same preference to failure:
-// planning against a slightly stale schema beats failing outright because
-// the database happened to be unreachable at refresh time.
 const cache = new LRUCache<string, ConnectionCatalog, ConnectionConfig>({
   maxSize: CATALOG_CACHE_MAX_COLUMNS,
   sizeCalculation: catalogSize,
@@ -74,33 +58,12 @@ function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalo
   );
 }
 
-// `scope` limits everything — the connections query and the introspection
-// that follows — to the named connections instead of the whole registry.
-/**
- * Introspects the named connections into one catalog.
- *
- * `scope` is REQUIRED and must be non-empty. There is deliberately no way to
- * ask for "the whole fleet": this deployment runs a database per
- * microservice, so an unscoped call means introspecting a thousand hosts to
- * answer a question about one. Every feature here is scoped to connections
- * the user actually picked, and a feature that can't express a scope is one
- * we don't ship rather than one that fans out — see the callers in
- * app/api/explore and app/api/ai, all of which take a connection from the UI.
- *
- * Enforced at runtime, not just in the type, because `scope` arrives from
- * request bodies where a `[]` or a dropped field would otherwise silently
- * mean "everything" — which is exactly the failure this signature exists to
- * make impossible.
- */
 export async function getCatalog(opts: { scope: string[]; refresh?: boolean }): Promise<Catalog> {
   const { scope, refresh = false } = opts;
   if (!scope || scope.length === 0) {
     throw new Error("getCatalog requires a non-empty connection scope");
   }
   const conns = listConnections(scope).filter((c) => !c.disabled);
-  // Bounded fan-out even so: a scope can legitimately name a few dozen
-  // connections, and Promise.all over those would still open every TCP
-  // connection and fire every pg_catalog query in one tick.
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) =>
     getConnectionCatalog(c, refresh),
   );
@@ -109,15 +72,6 @@ export async function getCatalog(opts: { scope: string[]; refresh?: boolean }): 
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
   try {
-    // fetch() (not get()) so concurrent callers for the same connection share
-    // one in-flight introspection instead of each starting their own — the
-    // AI routes and the browse UI regularly ask for the same catalog at once.
-    //
-    // allowStale is turned OFF for an explicit refresh, and that is load
-    // bearing: lru-cache's forceRefresh starts the re-introspection but still
-    // hands back the cached value when allowStale is on, which would make
-    // "Refresh schema" a no-op that returns exactly what the caller was
-    // trying to get rid of. Off, the fetch promise itself is awaited.
     const catalog = await cache.fetch(conn.id, { context: conn, forceRefresh: refresh, allowStale: !refresh });
     if (catalog) return catalog;
     throw new Error("Introspection returned no catalog");
@@ -142,15 +96,6 @@ export function invalidateCatalog(connectionId?: string): void {
   else cache.clear();
 }
 
-// Cheap, connection-scoped schema name list — no table/column/FK/index
-// introspection at all. For MySQL/Mongo a connection maps to exactly one
-// schema named after the database, so this is a pure local computation, no
-// query needed; only Postgres genuinely has to ask the server (a single
-// pg_namespace lookup, nothing like the full introspect() below). This is
-// what /api/catalog/[connection]/schemas calls, lazily, once a connection is
-// actually selected — see that route for why: the old /api/catalog listed
-// every registered connection's schemas eagerly via full introspect(),
-// which meant one slow/unreachable connection stalled the whole app.
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   if (conn.engine !== "postgres") return [conn.database];
   return listPostgresSchemaNames(conn);

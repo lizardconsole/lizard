@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -19,9 +20,9 @@ const { createPreviewDataTool } = await import("@/app/api/ai/tools/preview-data"
 
 const previewDataTool = createPreviewDataTool();
 // A stand-in for the fields generateText's real tool loop would supply —
-// this test calls execute() directly instead of driving a full agent loop,
-// and preview-data.ts never reads either field.
-const harness = { toolCallId: "test", messages: [] } as any;
+// this test calls execute() directly instead of driving a full agent loop.
+// abortSignal must be real: preview-data.ts asserts it's present.
+const harness = { toolCallId: "test", messages: [], abortSignal: NEVER_ABORTED } as any;
 
 async function preview(input: Record<string, unknown>): Promise<string> {
   return String(await previewDataTool.execute!(input as any, harness));

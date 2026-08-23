@@ -58,9 +58,8 @@ export function DataSelect<T, V>({
   disabled?: boolean;
   loading?: boolean;
 }) {
-  const selected = value ? getValue(value) : clearable ? NONE : undefined;
-  // lets <SelectValue> resolve the trigger label instead of showing the raw value
-  // Feeds <SelectValue> only — the popup rows below render getLabel directly.
+  const selected = value ? getValue(value) : NONE;
+
   const selectItems = [
     ...(clearable ? [{ value: NONE, label: clearLabel }] : []),
     ...items.map((item) => ({ value: getValue(item), label: getTriggerLabel(item) })),

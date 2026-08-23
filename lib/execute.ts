@@ -139,10 +139,10 @@ async function runSingle(
   conn: NonNullable<ReturnType<typeof getConnection>>,
   wrappedSql: string,
   originalSql: string,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal,
   timezone: string,
 ): Promise<QueryResult> {
-  if (signal?.aborted) throw new QueryCancelledError();
+  if (signal.aborted) throw new QueryCancelledError();
   const started = Date.now();
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", timezone, { signal });

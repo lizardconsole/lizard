@@ -177,10 +177,27 @@ export async function mongoListGroupedRows(
   // per-day fetch. The calendar only offers indexed date fields, so each
   // range find rides that index.
   if (params.groupKind === "day") {
+    // Always AND'd — independent of the user's own `combinator` above, same
+    // reasoning as the relational path's dateRangeClause (crud.ts's
+    // listGroupedRows): this bounds which month is being browsed, not a
+    // filter condition the user chose to OR against their others.
+    const dayMatch = params.dateRange
+      ? andFilters(
+          where,
+          buildMongoFilter(
+            table,
+            [
+              { column: params.dateRange.column, op: "gte", value: params.dateRange.gte },
+              { column: params.dateRange.column, op: "lt", value: params.dateRange.lt },
+            ],
+            "and",
+          ),
+        )
+      : where;
     const grouped = await coll
       .aggregate(
         [
-          { $match: where },
+          { $match: dayMatch },
           {
             $group: {
               _id: { $dateTrunc: { date: `$${params.groupBy}`, unit: "day", timezone } },

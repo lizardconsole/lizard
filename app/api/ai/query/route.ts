@@ -83,10 +83,7 @@ async function* runQuery(
     const { plan, responseMessages, finalToolCallId }: PlanQueryResult = yield* planQuery(
       body.question,
       body.connections,
-      body.autoDetectRelations,
-      signal,
-      initialMessages,
-      body.schemas,
+      { autoDetectRelations: body.autoDetectRelations, signal, initialMessages, schemas: body.schemas },
     );
 
     yield { type: "phase", phase: "executing" };

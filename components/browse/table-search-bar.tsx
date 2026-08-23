@@ -21,6 +21,8 @@ interface Props {
   indexedColumns: string[];
   filterSet: FilterSet;
   onFilterChange: (set: FilterSet) => void;
+  filterOpen: boolean;
+  onFilterOpenChange: (open: boolean) => void;
   search: string;
   onSearchChange: (committed: string) => void;
   isLoading?: boolean;
@@ -34,13 +36,14 @@ export function TableSearchBar({
   indexedColumns,
   filterSet,
   onFilterChange,
+  filterOpen,
+  onFilterOpenChange,
   search,
   onSearchChange,
   isLoading = false,
   displayColumn,
 }: Props) {
   const [searchInput, setSearchInput] = useState(search);
-  const [filterOpen, setFilterOpen] = useState(false);
 
   const indexedColSet = new Set(indexedColumns);
   const searchableColCount = columns.filter((c) => indexedColSet.has(c.col.name)).length;
@@ -61,7 +64,7 @@ export function TableSearchBar({
           className="shrink-0"
 
           style={activeCount ? { color: "var(--primary)", borderColor: "var(--primary)" } : {}}
-          onClick={() => setFilterOpen((o) => !o)}
+          onClick={() => onFilterOpenChange(!filterOpen)}
         >
           <Filter /> Filter
           {activeCount > 0 && (
@@ -120,7 +123,7 @@ export function TableSearchBar({
           indexedColumns={indexedColumns}
           value={filterSet}
           onChange={onFilterChange}
-          onClose={() => setFilterOpen(false)}
+          onClose={() => onFilterOpenChange(false)}
           displayColumn={displayColumn}
         />
       )}

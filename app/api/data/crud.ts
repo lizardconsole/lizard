@@ -11,6 +11,7 @@ import { createRowWriter } from "@/lib/exports/writers";
 import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
+import { NEVER_ABORTED } from "@/lib/timeout";
 import { getDialect } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import {
@@ -312,6 +313,10 @@ export interface GroupedListParams {
   sortDir?: "asc" | "desc";
   filters?: FilterCondition[];
   combinator?: Combinator;
+  // Calendar's visible-month scope. Always AND'd in regardless of
+  // `combinator` — it bounds *which* month is being browsed, not a filter
+  // condition the user chose to OR against their others.
+  dateRange?: { column: string; gte: string; lt: string };
   search?: string;
 }
 
@@ -366,9 +371,29 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     );
     const allValues: unknown[] = [...filterValues];
 
+    // Always AND'd — reusing buildFilterClause's own "and" combinator here,
+    // independent of the user's `combinator` above, is what keeps this from
+    // being OR'd away when the user's own filters are combined with "or".
+    let dateRangeClause = "";
+    if (params.dateRange) {
+      const { clause, values } = buildFilterClause(
+        table,
+        [
+          { column: params.dateRange.column, op: "gte", value: params.dateRange.gte },
+          { column: params.dateRange.column, op: "lt", value: params.dateRange.lt },
+        ],
+        "and",
+        dialect,
+        allValues.length,
+        tagCols,
+      );
+      dateRangeClause = clause;
+      allValues.push(...values);
+    }
+
     const searchClause = params.search ? searchClauseFor(conn, table, params.search, allValues, dialect) : "";
 
-    const clauses = [filterClause, searchClause].filter(Boolean);
+    const clauses = [filterClause, dateRangeClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
     let orderSql = "";
@@ -1247,11 +1272,6 @@ function assertNotAborted(signal: AbortSignal): void {
   if (signal.aborted) throw new CrudError("Request cancelled before the write started", 499);
 }
 
-// The post-commit read-back below (MySQL, which has no RETURNING) deliberately
-// gets a signal that never fires: the row is already durable, so cancelling
-// the read would report a failure for a write that happened.
-const NEVER_ABORTED = new AbortController().signal;
-
 function friendlyDbError(e: unknown, dialect: Dialect): CrudError {
   if (e instanceof CrudError) return e;
   const mapped = dialect.mapError(e);
@@ -1360,11 +1380,11 @@ export async function createRow(
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `INSERT INTO ${fqtn} (${cols.map((c) => dialect.quoteIdent(c)).join(", ")})
                VALUES (${placeholders.join(", ")})${returningClause}`;
-  const client = await getClient(conn, "write", await requestTimezone());
+  const client = await getClient(conn, "write", await requestTimezone(), { signal });
   try {
     assertNotAborted(signal);
     await client.beginTransaction();
-    const res = await client.query(sql, values);
+    const res = await client.query(sql, values, { signal });
     await client.commit();
     logAudit({
       actor,
@@ -1395,6 +1415,9 @@ export async function createRow(
           pkObj[col] = data[col];
         }
       }
+      // The row is already durable at this point (commit above succeeded) —
+      // cancelling this read-back would report a failure for a write that
+      // actually happened, so it deliberately ignores the caller's signal.
       const { row } = await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED });
       return row;
     }
@@ -1438,7 +1461,7 @@ export async function bulkInsertRows(
   // a real json/jsonb column accepts the array natively; a plain text
   // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
-  const client = await getClient(conn, "write", await requestTimezone());
+  const client = await getClient(conn, "write", await requestTimezone(), { signal });
   let inserted = 0;
   const errors: { row: number; message: string }[] = [];
   try {
@@ -1452,16 +1475,17 @@ export async function bulkInsertRows(
       }
       const values = cols.map((c) => coerceValue(table, c, rows[i][c], stringifyCols));
       const placeholders = cols.map((_, j) => dialect.placeholder(j + 1));
-      await client.query("SAVEPOINT import_row");
+      await client.query("SAVEPOINT import_row", undefined, { signal });
       try {
         await client.query(
           `INSERT INTO ${fqtn} (${cols.map((c) => dialect.quoteIdent(c)).join(", ")}) VALUES (${placeholders.join(", ")})`,
           values,
+          { signal },
         );
-        await client.query("RELEASE SAVEPOINT import_row");
+        await client.query("RELEASE SAVEPOINT import_row", undefined, { signal });
         inserted++;
       } catch (e) {
-        await client.query("ROLLBACK TO SAVEPOINT import_row");
+        await client.query("ROLLBACK TO SAVEPOINT import_row", undefined, { signal });
         errors.push({ row: i, message: friendlyDbError(e, dialect).message });
       }
     }
@@ -1488,8 +1512,7 @@ export async function updateRow(
   tableName: string,
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
-  expectedUpdatedAt?: string,
-  actor?: string,
+  { expectedUpdatedAt, signal, actor }: QueryOptions & { expectedUpdatedAt?: string; actor?: string },
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
@@ -1528,10 +1551,10 @@ export async function updateRow(
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `UPDATE ${fqtn} SET ${sets.join(", ")} WHERE ${where}${returningClause}`;
-  const client = await getClient(conn, "write", await requestTimezone());
+  const client = await getClient(conn, "write", await requestTimezone(), { signal });
   try {
     await client.beginTransaction();
-    const res = await client.query(sql, values);
+    const res = await client.query(sql, values, { signal });
     await client.commit();
     if (res.rowCount === 0) {
       throw new CrudError(
@@ -1551,6 +1574,8 @@ export async function updateRow(
     if (dialect.supportsReturning) {
       return res.rows[0];
     } else {
+      // Same reasoning as createRow's read-back above: already durable, so
+      // this ignores the caller's signal rather than risk cancelling it.
       const { row } = await getRow(connection, schema, tableName, pk, { signal: NEVER_ABORTED });
       return row;
     }
@@ -1568,7 +1593,7 @@ export async function deleteRow(
   schema: string | undefined,
   tableName: string,
   pk: Record<string, unknown>,
-  actor?: string,
+  { signal, actor }: QueryOptions & { actor?: string },
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
@@ -1584,10 +1609,10 @@ export async function deleteRow(
     : dialect.quoteIdent(tableName);
 
   const sql = `DELETE FROM ${fqtn} WHERE ${where}`;
-  const client = await getClient(conn, "write", await requestTimezone());
+  const client = await getClient(conn, "write", await requestTimezone(), { signal });
   try {
     await client.beginTransaction();
-    const res = await client.query(sql, values);
+    const res = await client.query(sql, values, { signal });
     await client.commit();
     if (res.rowCount === 0) throw new CrudError("Row not found", 404);
     logAudit({
@@ -1613,6 +1638,7 @@ export async function distinctColumnValues(
   tableName: string,
   columnName: string,
   search: string,
+  { signal }: QueryOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
@@ -1621,7 +1647,7 @@ export async function distinctColumnValues(
   }
   assertColumn(table, columnName);
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", await requestTimezone());
+  const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
@@ -1631,6 +1657,7 @@ export async function distinctColumnValues(
       `SELECT ${dialect.quoteIdent(columnName)} AS value FROM ${fqtn}
        WHERE ${dialect.quoteIdent(columnName)} IS NOT NULL LIMIT 500`,
       [],
+      { signal },
     );
     const seen = new Set<string>();
     for (const row of res.rows as { value: unknown }[]) {
