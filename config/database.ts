@@ -56,6 +56,14 @@ export const DB_CANCEL_TIMEOUT_MS = 2_000;
 // connection's statement timeout since it's a different engine/process.
 export const FEDERATED_QUERY_TIMEOUT_MS = 45_000;
 
+// How many federated (DuckDB) queries may be attaching/running at once,
+// fleet-wide. Each one opens its own direct connection per attached source —
+// entirely outside PoolRegistry's per-connection caps (postgres/pool.ts) —
+// so without a ceiling here a burst of concurrent federated queries can
+// exhaust connection slots on customer source databases in exactly the way
+// the pool's own `max` was designed to prevent for single-target queries.
+export const FEDERATED_QUERY_CONCURRENCY = 8;
+
 // How long a connection's pool survives with no queries before it's closed
 // and forgotten. Without this the pool cache only ever grew — one entry per
 // (connection, role) for the life of the process, which at a database per

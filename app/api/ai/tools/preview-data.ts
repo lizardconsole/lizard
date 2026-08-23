@@ -4,6 +4,8 @@ import { z } from "zod";
 import { getClient } from "@/app/api/database";
 import { getDriver } from "@/app/api/database/registry";
 import { getConnection } from "@/lib/metadata/store";
+import type { Catalog } from "@/lib/types";
+import { resolveScopedConnection } from "./scoped-connection";
 
 const DEFAULT_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 20;
@@ -12,7 +14,7 @@ function safeSerialize(val: any): string {
   return JSON.stringify(val, (key, value) => (typeof value === "bigint" ? value.toString() : value), 2);
 }
 
-export function createPreviewDataTool() {
+export function createPreviewDataTool(catalog: Catalog) {
   return tool({
     description: `Page through sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE} rows per page) on any connected engine — postgres, mysql, or mongo — to understand the format of columns, check values, and identify matches.`,
     inputSchema: z.object({
@@ -25,9 +27,11 @@ export function createPreviewDataTool() {
     }),
     execute: async ({ connection, schema, table, columns, limit, offset }, { abortSignal: signal }) => {
       assert(signal, "preview_data executed without an abortSignal");
-      const conn = getConnection(connection);
-      if (!conn) {
-        return `Connection "${connection}" not found.`;
+      let conn;
+      try {
+        conn = resolveScopedConnection(catalog, connection);
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
       }
 
       const s = schema || getDriver(conn.engine).defaultSchema(conn);

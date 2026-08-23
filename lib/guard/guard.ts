@@ -197,11 +197,24 @@ function lexicalChecks(sql: string, dialect: SqlDialect): string {
     throw new GuardError("Only SELECT queries are allowed");
   }
 
-  const lower = noStrings.toLowerCase();
-  const hasWord = (w: string) => new RegExp(`(^|[^a-z0-9_."])${w}([^a-z0-9_.]|$)`).test(lower);
+  // Postgres treats `pg_catalog.pg_sleep(...)`, `"pg_sleep"(...)`, and bare
+  // `pg_sleep(...)` as the exact same call, so the denylist has to see all
+  // three the same way — without also rejecting a column merely *named*
+  // after a denylisted/keyword word (e.g. `SELECT "delete" FROM events`).
+  //   1. Only unquote an identifier immediately followed by "(": that shape
+  //      is a function call ("pg_sleep"(5) === pg_sleep(5)), so it must be
+  //      visible to the denylist. A quoted identifier NOT followed by "(" is
+  //      a plain column/table reference and is left quoted.
+  //   2. hasWord's boundary treats "." as a boundary (so `pg_catalog.` can't
+  //      hide a denylisted name behind the qualifier) but not '"' (so a
+  //      still-quoted reference like "delete" is never mistaken for the bare
+  //      keyword — the surrounding quotes are what prove it's an identifier).
+  const dequotedCalls = noStrings.replace(/"([A-Za-z_][A-Za-z0-9_]*)"(\s*\()/g, "$1$2");
+  const lower = dequotedCalls.toLowerCase();
+  const hasWord = (w: string) => new RegExp(`(^|[^a-z0-9_"])${w}([^a-z0-9_"]|$)`).test(lower);
   // Same word boundary on the right, but only in statement position: at the
   // start of the text, or after an opening paren.
-  const startsStatement = (w: string) => new RegExp(`(^|\\()\\s*${w}([^a-z0-9_.]|$)`).test(lower);
+  const startsStatement = (w: string) => new RegExp(`(^|\\()\\s*${w}([^a-z0-9_]|$)`).test(lower);
 
   for (const kw of WRITE_KEYWORDS) {
     if (hasWord(kw)) throw new GuardError(`Forbidden keyword in query: ${kw.toUpperCase()}`);
@@ -222,6 +235,15 @@ function lexicalChecks(sql: string, dialect: SqlDialect): string {
     // any function that reads files by name, e.g. read_something('...')
     if (/\bread_[a-z_]*\s*\(/.test(lower)) {
       throw new GuardError("File-reading functions are not allowed");
+    }
+    // pragma_* table functions (pragma_database_list(), pragma_table_info(),
+    // duckdb_databases(), duckdb_extensions(), duckdb_secrets(), ...) are the
+    // function-call form of the PRAGMA statement/catalog-introspection
+    // surface: hasWord("pragma") only matches the bare token, not an
+    // underscore-suffixed identifier, so these need their own check the same
+    // way read_* does above.
+    if (/\bpragma_[a-z_]*\s*\(/.test(lower) || /\bduckdb_[a-z_]*\s*\(/.test(lower)) {
+      throw new GuardError("Catalog/pragma introspection functions are not allowed");
     }
   }
   if (dialect === "mysql") {

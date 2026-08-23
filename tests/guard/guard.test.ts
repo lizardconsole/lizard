@@ -160,6 +160,33 @@ describe("SQL Guard — dangerous functions", () => {
     blocked("sElEcT Pg_SlEeP(10)");
     blocked("SELECT\n\npg_sleep\n(10)");
   });
+
+  it("schema-qualified functions (pg_catalog.<fn>)", () => {
+    blocked("SELECT pg_catalog.pg_sleep(5)");
+    blocked("SELECT pg_catalog.dblink_exec('host=evil', 'DROP TABLE x')");
+    blocked("SELECT pg_catalog.pg_read_file('/etc/passwd')");
+    blocked("SELECT public.dblink('conn', 'select 1')");
+    blocked("SELECT PG_CATALOG.PG_SLEEP(5)");
+  });
+
+  it("double-quoted identifiers", () => {
+    blocked(`SELECT "pg_sleep"(5)`);
+    blocked(`SELECT "PG_SLEEP"(1)`);
+    blocked(`SELECT "lo_import"('/etc/passwd')`);
+    blocked(`SELECT * FROM "read_csv"('/etc/passwd')`, "duckdb");
+    blocked(`SELECT "getenv"('ANTHROPIC_API_KEY')`, "duckdb");
+  });
+
+  it("quoted ordinary identifiers still work", () => {
+    allowed(`SELECT "id", "name" FROM "users"`);
+    allowed(`SELECT * FROM "public"."customers"`);
+  });
+
+  it("a column merely named after a keyword/denylisted word is not a false positive", () => {
+    allowed(`SELECT "delete" FROM events`);
+    allowed(`SELECT "insert", "update" FROM audit_log`);
+    allowed(`SELECT "pg_sleep" FROM function_names`);
+  });
 });
 
 describe("SQL Guard — transaction / session control", () => {
@@ -209,6 +236,20 @@ describe("SQL Guard — DuckDB federation path extras", () => {
     blocked("PRAGMA database_list", "duckdb");
     blocked("SET enable_external_access = true", "duckdb");
     blocked("COPY (SELECT 1) TO '/tmp/x.csv'", "duckdb");
+  });
+
+  it("pragma/duckdb-catalog function-call forms", () => {
+    blocked("SELECT * FROM pragma_database_list()", "duckdb");
+    blocked("SELECT * FROM pragma_table_info('users')", "duckdb");
+    blocked("SELECT * FROM duckdb_databases()", "duckdb");
+    blocked("SELECT * FROM duckdb_extensions()", "duckdb");
+    blocked("SELECT * FROM duckdb_secrets()", "duckdb");
+    // Beyond the 3 originally enumerated names — every duckdb_* catalog
+    // function is introspection, not just databases/extensions/secrets.
+    blocked("SELECT * FROM duckdb_tables()", "duckdb");
+    blocked("SELECT * FROM duckdb_columns()", "duckdb");
+    blocked("SELECT * FROM duckdb_views()", "duckdb");
+    blocked("SELECT * FROM duckdb_schemas()", "duckdb");
   });
 
   it("postgres passthrough execution", () => {

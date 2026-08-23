@@ -2,9 +2,10 @@ import assert from "node:assert";
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
-import { getConnection } from "@/lib/metadata/store";
+import type { Catalog } from "@/lib/types";
+import { resolveScopedConnection } from "./scoped-connection";
 
-export function createTestRelationTool() {
+export function createTestRelationTool(catalog: Catalog) {
   return tool({
     description:
       "Test a join hypothesis between two columns in the same connection to verify if the relation actually matches rows. Use this to verify guessed joins.",
@@ -22,9 +23,11 @@ export function createTestRelationTool() {
       { abortSignal: signal },
     ) => {
       assert(signal, "test_relation executed without an abortSignal");
-      const conn = getConnection(connection);
-      if (!conn) {
-        return `Connection "${connection}" not found.`;
+      let conn;
+      try {
+        conn = resolveScopedConnection(catalog, connection);
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
       }
       if (conn.engine !== "postgres" && conn.engine !== "mysql") {
         return `Testing relations is not supported for ${conn.engine} connections.`;

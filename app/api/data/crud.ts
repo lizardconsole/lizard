@@ -36,6 +36,7 @@ import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
+import { logger } from "@/lib/logger";
 
 export function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
@@ -1448,6 +1449,20 @@ export async function updateRow(
     } else if (dialect.engine === "mysql") {
       where += ` AND CAST(${updatedAtRef} AS DATETIME(3)) = CAST(${dialect.placeholder(values.length)} AS DATETIME(3))`;
     }
+  } else if (expectedUpdatedAt && !updatedAtCol) {
+    // The caller asked for an optimistic-concurrency check (it sent
+    // expectedUpdatedAt) but this table has no column matching the
+    // UPDATED_AT_RE naming heuristic (e.g. last_edited, revision_date) —
+    // the check silently doesn't run below, and without this line nothing
+    // distinguishes that from a check that ran and passed. Surfaced as a
+    // warning rather than failing the write outright: refusing every write
+    // on a table whose "last modified" column just doesn't match the
+    // heuristic would be a worse regression than the lost-update race this
+    // is meant to catch.
+    logger.warn(
+      { connection, schema: table.schema, table: tableName },
+      "optimistic concurrency check requested but skipped — no updated_at-like column found",
+    );
   }
   const fqtn = dialect.supportsSchemas
     ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`

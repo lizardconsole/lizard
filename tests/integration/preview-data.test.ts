@@ -17,16 +17,14 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection } = await import("@/lib/metadata/store");
 const { createPreviewDataTool } = await import("@/app/api/ai/tools/preview-data");
+const { getCatalog } = await import("@/lib/introspect/catalog");
 
-const previewDataTool = createPreviewDataTool();
 // A stand-in for the fields generateText's real tool loop would supply —
 // this test calls execute() directly instead of driving a full agent loop.
 // abortSignal must be real: preview-data.ts asserts it's present.
 const harness = { toolCallId: "test", messages: [], abortSignal: NEVER_ABORTED } as any;
 
-async function preview(input: Record<string, unknown>): Promise<string> {
-  return String(await previewDataTool.execute!(input as any, harness));
-}
+let preview: (input: Record<string, unknown>) => Promise<string>;
 
 function rowsFrom(output: string): unknown[] {
   return JSON.parse(output.slice(output.indexOf("```json") + 7, output.lastIndexOf("```")));
@@ -78,6 +76,13 @@ beforeAll(() => {
   });
 });
 
+beforeAll(async () => {
+  const catalog = await getCatalog({ scope: ["users_service", "support_service", "events_service"] });
+  const previewDataTool = createPreviewDataTool(catalog);
+  preview = async (input: Record<string, unknown>): Promise<string> =>
+    String(await previewDataTool.execute!(input as any, harness));
+});
+
 describe("preview_data tool", () => {
   it("pages postgres rows", async () => {
     const first = await preview({ connection: "users_service", schema: "public", table: "customers" });
@@ -118,6 +123,6 @@ describe("preview_data tool", () => {
 
   it("reports an unknown connection cleanly", async () => {
     const res = await preview({ connection: "nope", table: "whatever" });
-    expect(res).toBe('Connection "nope" not found.');
+    expect(res).toBe('Connection "nope" is not in scope for this query.');
   });
 });
