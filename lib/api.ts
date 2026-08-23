@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { GuardError } from "@/lib/guard/guard";
-import { CrudError } from "@/app/api/data/crud";
+import { CrudError } from "@/lib/errors";
 import { AuthError } from "@/lib/auth/session";
 
 export function ok(data: unknown, init?: ResponseInit) {

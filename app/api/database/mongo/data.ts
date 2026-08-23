@@ -46,9 +46,9 @@ function dayKeyInZone(d: Date, timezone: string): string {
 }
 // crud.ts imports this module only via a runtime dynamic import (never at its
 // top level), so this static import back into it is fully evaluated by the time
-// any function here runs — no load-order cycle — and reusing CrudError means
-// lib/api.ts's `fail()` maps our errors to the right HTTP status.
-import { CrudError, fetchFkLabels } from "@/app/api/data/crud";
+// any function here runs — no load-order cycle.
+import { fetchFkLabels } from "@/app/api/data/crud";
+import { CrudError } from "@/lib/errors";
 
 function assertColumn(table: TableInfo, column: string): void {
   if (!hasColumn(table, column)) {

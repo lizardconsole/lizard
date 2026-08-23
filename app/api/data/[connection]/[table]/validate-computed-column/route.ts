@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { resolveTable, CrudError } from "@/app/api/data/crud";
+import { resolveTable } from "@/app/api/data/crud";
+import { CrudError } from "@/lib/errors";
 import { getClient } from "@/app/api/database";
 import { getDialect } from "@/app/api/database/registry";
 import { requireConnectionAccess } from "@/lib/auth/session";

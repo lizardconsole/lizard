@@ -1,10 +1,10 @@
 // Renders a table column reference for SQL generation — a real quoted
 // identifier for a normal column, or a parenthesized raw expression for a
-// virtual column (see ColumnInfo.virtual). Shared by every SELECT/WHERE/
-// ORDER BY site in app/api/data/crud.ts and lib/data/filters.ts so none of
-// them has to special-case virtual columns on its own.
+// virtual column (see ColumnInfo.virtual). lib/data/table.ts's Column class
+// implements this same logic against its own bound dialect; this free-function
+// form is for lib/data/filters.ts, which only ever has a plain ColumnInfo.
 import type { Dialect } from "@/app/api/database/driver";
-import type { ColumnInfo, TableInfo } from "@/lib/types";
+import type { ColumnInfo } from "@/lib/types";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 
 export function renderColumnRef(dialect: Dialect, col: ColumnInfo, tableAlias?: string): string {
@@ -24,26 +24,3 @@ export function renderSelectItem(dialect: Dialect, col: ColumnInfo, tableAlias?:
   return `(${assertSafeFragment(col.name)}) AS ${dialect.quoteIdent(col.name)}`;
 }
 
-export function columnRefByName(
-  table: TableInfo,
-  name: string,
-  dialect: Dialect,
-  tableAlias?: string,
-): string | undefined {
-  const col = table.columns.find((c) => c.name === name);
-  return col && renderColumnRef(dialect, col, tableAlias);
-}
-
-export function selectItemRefByName(
-  table: TableInfo,
-  name: string,
-  dialect: Dialect,
-  tableAlias?: string,
-): string | undefined {
-  const col = table.columns.find((c) => c.name === name);
-  return col && renderSelectItem(dialect, col, tableAlias);
-}
-
-export function columnIndex(table: TableInfo): Map<string, ColumnInfo> {
-  return new Map(table.columns.map((c) => [c.name, c]));
-}
