@@ -145,72 +145,6 @@ interface NewColumnDraft {
   redacted: boolean;
 }
 
-// A computed column's SQL expression: the textarea plus a Test button that
-// round-trips to validate-computed-column and shows the database's own
-// verdict inline. testResult is local and re-derived from `value` alone (via
-// the effect below), not lifted to the caller — nothing outside this
-// component needs to know whether the last test passed.
-function Expression({
-  value,
-  onChange,
-  connection,
-  schema,
-  table,
-  placeholder,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  connection: string;
-  schema?: string;
-  table: string;
-  placeholder?: string;
-}) {
-  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null);
-
-  // Covers both this component's own onChange AND an external reset (e.g.
-  // the parent clearing the draft on dialog close) — either way, a stale
-  // result for text that's no longer there is worse than no result at all.
-  useEffect(() => {
-    setTestResult(null);
-  }, [value]);
-
-  const trimmed = value.trim();
-
-  return (
-    <>
-      <Textarea
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="code"
-        autoFocus
-      />
-      <div className="mt-1.5 flex items-center gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!trimmed}
-          onClick={async () => {
-            const res = await validateComputedColumn({ connection, schema, table, expression: trimmed });
-            setTestResult(res.ok ? { ok: true } : { ok: false, error: res.error });
-          }}
-        >
-          Test
-        </Button>
-        {testResult && (
-          <span
-            className="text-[12px]"
-            style={{ color: testResult.ok ? "var(--success, green)" : "var(--destructive)" }}
-          >
-            {testResult.ok ? "Valid" : testResult.error}
-          </span>
-        )}
-      </div>
-    </>
-  );
-}
-
 // Adds a column that isn't a real one: a promoted Mongo nested sub-document
 // path (e.g. "account.id") or, for postgres/mysql, a computed SQL expression
 // (e.g. CONCAT_WS(' ', first_name, last_name)), tested against the real
@@ -254,6 +188,7 @@ function AddColumnDialog({
   };
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<NewColumnDraft>(empty);
+  const [error, setError] = useState<string | null>(null);
 
   const trimmedName = draft.name.trim();
   const canAdd = trimmedName.length > 0 && !existingNames.includes(trimmedName);
@@ -267,7 +202,10 @@ function AddColumnDialog({
         open={open}
         onOpenChange={(o) => {
           setOpen(o);
-          if (!o) setDraft(empty);
+          if (!o) {
+            setDraft(empty);
+            setError(null);
+          }
         }}
         title={isMongo ? "Add column" : "Add computed column"}
         resizable
@@ -277,10 +215,18 @@ function AddColumnDialog({
           <Button
             size="sm"
             disabled={!canAdd}
-            onClick={() => {
+            onClick={async () => {
+              if (!isMongo) {
+                const res = await validateComputedColumn({ connection, schema, table, expression: trimmedName });
+                if (!res.ok) {
+                  setError(res.error);
+                  return;
+                }
+              }
               onAdd({ ...draft, name: trimmedName, label: draft.label.trim() });
               setOpen(false);
               setDraft(empty);
+              setError(null);
             }}
           >
             Add
@@ -298,14 +244,23 @@ function AddColumnDialog({
                 autoFocus
               />
             ) : (
-              <Expression
-                value={draft.name}
-                onChange={(name) => setDraft((d) => ({ ...d, name }))}
-                connection={connection}
-                schema={schema}
-                table={table}
-                placeholder="e.g. CONCAT_WS(' ', first_name, last_name)"
-              />
+              <>
+                <Textarea
+                  placeholder="e.g. CONCAT_WS(' ', first_name, last_name)"
+                  value={draft.name}
+                  onChange={(e) => {
+                    setDraft((d) => ({ ...d, name: e.target.value }));
+                    setError(null);
+                  }}
+                  className="code"
+                  autoFocus
+                />
+                {error && (
+                  <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
+                    {error}
+                  </p>
+                )}
+              </>
             )}
           </div>
           <div className="flex gap-1">
