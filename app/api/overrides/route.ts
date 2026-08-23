@@ -40,8 +40,10 @@ const columnOverrideSchema = z.object({
   redacted: z.boolean().default(false),
   sortOrder: z.number().nullable().default(null),
   help: z.string().nullable().default(null),
-  options: z.array(z.string()).nullable().default(null),
-  optionLabels: z.record(z.string(), z.string()).nullable().default(null),
+  options: z
+    .array(z.union([z.string(), z.object({ name: z.string(), label: z.string() })]))
+    .nullable()
+    .default(null),
   extra: z.object({ virtual: z.boolean().default(false) }).default({ virtual: false }),
 });
 

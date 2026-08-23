@@ -13,6 +13,7 @@ import type {
   TableOverride,
   ColumnOverride,
   ColumnOverrideExtra,
+  ColumnOptionEntry,
   RecordComment,
   SavedView,
   Dashboard,
@@ -591,8 +592,7 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
     redacted: !!r.redacted,
     sortOrder: r.sort_order as number | null,
     help: (r.help as string) || null,
-    options: parseJsonColumn<string[]>(r.options),
-    optionLabels: parseJsonColumn<Record<string, string>>(r.option_labels),
+    options: parseJsonColumn<ColumnOptionEntry[]>(r.options),
     extra: { ...DEFAULT_COLUMN_OVERRIDE_EXTRA, ...parseJsonColumn<Partial<ColumnOverrideExtra>>(r.extra) },
   };
 }
@@ -623,13 +623,13 @@ export function getColumnOverrides(connectionId: string, schema: string, table: 
 
 export function setColumnOverride(o: ColumnOverride): void {
   prepared(
-    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, option_labels, extra)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name, column_name)
        DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
                      show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
-                     options=excluded.options, option_labels=excluded.option_labels, extra=excluded.extra`,
+                     options=excluded.options, extra=excluded.extra`,
   ).run(
     o.connectionId,
     o.schema,
@@ -645,7 +645,6 @@ export function setColumnOverride(o: ColumnOverride): void {
     o.sortOrder,
     o.help,
     o.options ? JSON.stringify(o.options) : null,
-    o.optionLabels ? JSON.stringify(o.optionLabels) : null,
     JSON.stringify(o.extra),
   );
   listColumnOverridesForConnection.invalidate(o.connectionId);

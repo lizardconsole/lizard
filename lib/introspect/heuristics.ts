@@ -1,7 +1,7 @@
 // UI heuristics derived from the schema model (§5.1). Overrides refine these;
 // nothing here is mandatory config.
 import { search } from "fast-fuzzy";
-import type { ColumnInfo, ColumnOverride, IndexInfo, TableInfo } from "@/lib/types";
+import type { ColumnInfo, ColumnOverride, ColumnOptionEntry, IndexInfo, TableInfo } from "@/lib/types";
 import { type Widget } from "../data/widgets";
 export type { Widget };
 
@@ -95,7 +95,8 @@ export function promoteColumns(table: TableInfo, overrides: ColumnOverride[]): T
       udtName: inferredType,
       nullable: true,
       default: null,
-      isGenerated: false,
+      isGenerated: true,
+      virtual: true,
       ordinal: table.columns.length + newColumns.length,
       comment: null,
       enumValues: null,
@@ -164,6 +165,35 @@ export function selectOptions(table: TableInfo, col: ColumnInfo): string[] | nul
   if (col.enumValues && col.enumValues.length > 0) return col.enumValues;
   const check = table.checkConstraints.find((c) => c.inColumn === col.name && c.inValues);
   return check?.inValues ?? null;
+}
+
+export function optionValue(o: ColumnOptionEntry): string {
+  return typeof o === "string" ? o : o.name;
+}
+
+export function optionLabel(o: ColumnOptionEntry): string | null {
+  return typeof o === "string" ? null : o.label;
+}
+
+// Splits a ColumnOverride.options entry into the plain value list and a
+// value -> label map. When the column is enum-like natively, the override
+// only ever attaches labels on top of the native value list (it can't add
+// or remove values there — see column-overrides-editor.tsx's OptionsEditor);
+// otherwise the override IS the full value list.
+export function resolveOptions(
+  table: TableInfo,
+  col: ColumnInfo,
+  override: ColumnOptionEntry[] | null | undefined,
+): { options: string[] | null; optionLabels: Record<string, string> | null } {
+  const native = selectOptions(table, col);
+  const options = native ?? (override?.length ? override.map(optionValue) : null);
+  if (!override?.length) return { options, optionLabels: null };
+  const labels = Object.fromEntries(
+    override
+      .filter((o): o is { name: string; label: string } => typeof o !== "string")
+      .map((o) => [o.name, o.label]),
+  );
+  return { options, optionLabels: Object.keys(labels).length ? labels : null };
 }
 
 // Humanize a snake_case identifier into a label.

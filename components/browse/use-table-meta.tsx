@@ -20,7 +20,7 @@ import {
   guessReadonly,
   guessRedacted,
   guessDisplayColumn,
-  selectOptions,
+  resolveOptions,
   humanize,
   promoteColumns,
   type Widget,
@@ -158,6 +158,7 @@ export function buildTableMeta(
             column: vfkTargetColumn(vfk)!,
           }
         : null;
+    const { options, optionLabels } = resolveOptions(table, col, o?.options);
     return {
       col,
       label: o?.label || humanize(col.name),
@@ -168,8 +169,8 @@ export function buildTableMeta(
       readonly: o?.readonly ?? guessReadonly(table, col),
       redacted: o?.redacted ?? guessRedacted(col),
       help: o?.help ?? col.comment,
-      options: o?.options?.length ? o.options : selectOptions(table, col),
-      optionLabels: o?.optionLabels ?? null,
+      options,
+      optionLabels,
       ref,
       required: !col.nullable && col.default === null && !col.isGenerated,
     };

@@ -71,3 +71,22 @@ describe("text filters bind bare, never through a cast", () => {
     expect(clause("milestone_id", "eq", { value: "abc" }, postgresDialect).clause).toBe('("milestone_id" = $1)');
   });
 });
+
+describe("a virtual column renders as a parenthesized expression, not a quoted identifier", () => {
+  const expr = "CONCAT_WS(' ', first_name, last_name)";
+  const virtualTable = {
+    ...table,
+    columns: [...table.columns, { ...col(expr, "text"), isGenerated: true, virtual: true }],
+  } as unknown as TableInfo;
+
+  it("wraps the column's name in parens instead of quoting it as an identifier", () => {
+    const { clause: sql, values } = buildFilterClause(
+      virtualTable,
+      [{ column: expr, op: "eq", value: "Ada Lovelace" }] as never[],
+      "and",
+      postgresDialect,
+    );
+    expect(sql).toBe(`((${expr}) = $1)`);
+    expect(values).toEqual(["Ada Lovelace"]);
+  });
+});

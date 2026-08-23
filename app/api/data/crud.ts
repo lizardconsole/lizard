@@ -2,14 +2,21 @@
 // must exist in the introspected catalog before it is quoted into SQL, and all
 // values are parameterized. Writes go through the connection's write role
 // inside a transaction and always target exactly one connection.
-import { supportsSchemas, type ConnectionConfig, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
+import {
+  supportsSchemas,
+  type ConnectionConfig,
+  type FkLabels,
+  type TableInfo,
+  type ColumnInfo,
+  type RowListResponse,
+} from "@/lib/types";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
 import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
-import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
+import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn, findColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/timeout";
 import { getDialect } from "@/app/api/database/registry";
@@ -25,6 +32,7 @@ import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
+import { renderColumnRef, renderSelectItem } from "@/lib/data/column-sql";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
@@ -92,7 +100,7 @@ function searchClauseFor(
   return buildMatchClause(target, term, values, dialect);
 }
 
-async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
+export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
   const conn = getConnection(connectionName);
   if (!conn) throw new CrudError(`Unknown connection: ${connectionName}`, 404);
   if (conn.disabled) throw new CrudError(`Connection "${connectionName}" is disabled`, 403);
@@ -199,15 +207,15 @@ function selectColumnsFor(
   table: TableInfo,
   alwaysInclude: (string | null)[],
   requested?: string[],
-): string[] {
+): ColumnInfo[] {
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = new Set(overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column));
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
   const wanted = requested?.length ? new Set(requested) : null;
 
-  return table.columns
-    .filter((c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))))
-    .map((c) => c.name);
+  return table.columns.filter(
+    (c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))),
+  );
 }
 
 // ---------- list ----------
@@ -249,7 +257,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
       // LAST matches no scan direction, so the planner drops the index and
       // sorts the whole table — 171ms vs a 30s timeout on journey_sdk_logs.
       // ASC is unaffected either way; NULLS LAST is its default.
-      orderSql = `ORDER BY ${dialect.quoteIdent(params.sort)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, params.sort)!)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
       orderSql = `ORDER BY ${dialect.quoteIdent(fallbackSort.column)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
@@ -276,7 +284,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
       ],
       params.columns,
     );
-    const selectSql = selectCols.map((c) => dialect.quoteIdent(c)).join(", ");
+    const selectSql = selectCols.map((c) => renderSelectItem(dialect, c)).join(", ");
 
     const sql = `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`;
     const res = await client.query(sql, allValues, { signal });
@@ -400,7 +408,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
-      orderSql = `${dialect.quoteIdent(params.sort)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `${renderColumnRef(dialect, findColumn(table, params.sort)!)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
       orderSql = `${dialect.quoteIdent(fallbackSort.column)} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
     } else if (effectiveKey(table).length > 0) {
@@ -408,13 +416,11 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
         .map((c) => dialect.quoteIdent(c))
         .join(", ");
     } else {
-      orderSql = dialect.quoteIdent(params.groupBy);
+      orderSql = renderColumnRef(dialect, findColumn(table, params.groupBy)!);
     }
 
-    const groupExpr =
-      params.groupKind === "day"
-        ? dialect.dateTrunc(dialect.quoteIdent(params.groupBy))
-        : dialect.quoteIdent(params.groupBy);
+    const groupByRef = renderColumnRef(dialect, findColumn(table, params.groupBy)!);
+    const groupExpr = params.groupKind === "day" ? dialect.dateTrunc(groupByRef) : groupByRef;
 
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
@@ -511,7 +517,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       fallbackSort?.column ?? null,
       params.groupBy,
     ]);
-    const selectColsSql = selectCols.map((c) => `t.${dialect.quoteIdent(c)}`).join(", ");
+    const selectColsSql = selectCols.map((c) => renderSelectItem(dialect, c, "t")).join(", ");
 
     const sql = `
       SELECT * FROM (
@@ -606,7 +612,7 @@ export async function runExport(
     let orderSql = "";
     if (spec.sort) {
       assertColumn(table, spec.sort);
-      orderSql = `ORDER BY ${dialect.quoteIdent(spec.sort)} ${spec.sortDir === "desc" ? "DESC" : "ASC"}`;
+      orderSql = `ORDER BY ${renderColumnRef(dialect, findColumn(table, spec.sort)!)} ${spec.sortDir === "desc" ? "DESC" : "ASC"}`;
       if (dialect.engine === "postgres") {
         orderSql += " NULLS LAST";
       }
@@ -629,8 +635,10 @@ export async function runExport(
       [...effectiveKey(table), ...labelInputColumns(conn, table)],
       spec.columns.length > 0 ? spec.columns : undefined,
     );
-    const selectSql = cols.map((c) => dialect.quoteIdent(c)).join(", ");
-    const outputColumns = cols.flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
+    const selectSql = cols.map((c) => renderSelectItem(dialect, c)).join(", ");
+    const outputColumns = cols
+      .map((c) => c.name)
+      .flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
     const rowLimit = Math.min(spec.rowLimit, EXPORT_ROW_LIMIT);
     const writer = createRowWriter(spec.format, sink, outputColumns);
 
