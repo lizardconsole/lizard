@@ -9,22 +9,38 @@
 // not something managed here.
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
+import type {
+  QuerySpec,
+  DashboardVariable,
+  QueryResult,
+  QuerySourceFields,
+  SelectSource,
+  VariableOption,
+} from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
+import { DataSelect } from "@/components/ui/data-select";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
+import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
+import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
+import { request } from "@/lib/api-client";
+import { isAbortError } from "@/lib/is-abort-error";
+import { useAction } from "@/hooks/use-action";
+import { cn } from "@/lib/utils";
 
 const VAR_TYPE_OPTIONS: { value: Exclude<DashboardVariable["type"], "daterange">; label: string }[] = [
   { value: "text", label: "Text" },
   { value: "select", label: "Select" },
+  { value: "autocomplete", label: "Autocomplete" },
 ];
 
 // name must stay identifier-shaped (matched by \$\{(\w+)\} in
@@ -41,9 +57,8 @@ function defaultStaticSource(): SelectSource {
   return { kind: "static", options: [] };
 }
 
-function defaultQuerySource(): SelectSource {
+function defaultQuerySourceFields(): QuerySourceFields {
   return {
-    kind: "query",
     target: "single" as QuerySpec["target"],
     connections: [],
     sql: "",
@@ -51,6 +66,10 @@ function defaultQuerySource(): SelectSource {
     valueField: null,
     labelField: null,
   };
+}
+
+function defaultQuerySource(): SelectSource {
+  return { kind: "query", ...defaultQuerySourceFields() };
 }
 
 // Label/value pair editor for a static "select" source — unlike a query
@@ -85,6 +104,145 @@ function OptionsEditor({
   );
 }
 
+// Connection + SQL + preview + value/label column pickers — shared by a
+// select variable's query source and an autocomplete variable's own SQL,
+// which both fetch live via QuerySourceFields. descriptionField is only
+// wired up by the autocomplete branch — a select variable's badges/dropdown
+// have no use for it.
+function QuerySourceEditor({
+  fields,
+  onPatch,
+  excludeConnectionIds,
+  preview,
+  previewBusy,
+  onRunPreview,
+  onCancelPreview,
+  value,
+  onSelectValue,
+  descriptionField,
+  onDescriptionFieldChange,
+}: {
+  fields: QuerySourceFields;
+  onPatch: (patch: Partial<QuerySourceFields>) => void;
+  excludeConnectionIds: ReadonlySet<string>;
+  preview: { result?: QueryResult; error?: string } | null;
+  previewBusy: boolean;
+  onRunPreview: () => void;
+  onCancelPreview: () => void;
+  value: string;
+  onSelectValue: (value: string) => void;
+  descriptionField?: string | null;
+  onDescriptionFieldChange?: (name: string | null) => void;
+}) {
+  const { connection: selectedConnection } = useConnection(fields.connections[0]);
+  const previewOptions = preview?.result
+    ? optionsFromResult(preview.result, fields.valueField, fields.labelField, descriptionField)
+    : [];
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Connection</FieldLabel>
+        <ConnectionPicker
+          value={selectedConnection}
+          onChange={(c) =>
+            onPatch({ connections: c ? [c.name] : [], dialect: c?.engine === "mysql" ? "mysql" : "postgres" })
+          }
+          excludeIds={excludeConnectionIds}
+          placeholder="— connection —"
+          className="w-full"
+        />
+      </Field>
+      <Field>
+        <FieldLabel>SQL</FieldLabel>
+        <SqlEditor placeholder="SELECT id, name FROM statuses" value={fields.sql} onChange={(sql) => onPatch({ sql })} />
+      </Field>
+      <div className="flex items-center gap-2">
+        <AsyncButton
+          variant="secondary"
+          size="sm"
+          disabled={!fields.connections.length || !fields.sql.trim()}
+          onClick={onRunPreview}
+          onCancel={onCancelPreview}
+          cancelLabel="Cancel"
+          pending={previewBusy}
+        >
+          Run preview
+        </AsyncButton>
+        {preview?.result && (
+          <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            {previewOptions.length} distinct value{previewOptions.length === 1 ? "" : "s"}
+            {previewOptions.length >= PREVIEW_ROW_LIMIT ? ` (capped at ${PREVIEW_ROW_LIMIT})` : ""}
+          </span>
+        )}
+      </div>
+      {preview?.error && (
+        <div
+          className="rounded-md border px-3 py-2 text-[13px]"
+          style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+        >
+          {preview.error}
+        </div>
+      )}
+      {preview?.result && (
+        <div className={cn("grid gap-3", onDescriptionFieldChange ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+          <Field>
+            <FieldLabel>Value column</FieldLabel>
+            <ColumnsSelect
+              items={preview.result.columns}
+              value={preview.result.columns.find((c) => c.name === fields.valueField) ?? null}
+              onChange={(c) => onPatch({ valueField: c?.name ?? null })}
+              placeholder={preview.result.columns[0]?.name ?? "— column —"}
+              className="w-full"
+            />
+          </Field>
+          <Field>
+            <FieldLabel>Label column (optional)</FieldLabel>
+            <ColumnsSelect
+              items={preview.result.columns}
+              value={preview.result.columns.find((c) => c.name === fields.labelField) ?? null}
+              onChange={(c) => onPatch({ labelField: c?.name ?? null })}
+              placeholder="same as value column"
+              className="w-full"
+            />
+          </Field>
+          {onDescriptionFieldChange && (
+            <Field>
+              <FieldLabel>Description column (optional)</FieldLabel>
+              <ColumnsSelect
+                items={preview.result.columns}
+                value={preview.result.columns.find((c) => c.name === descriptionField) ?? null}
+                onChange={(c) => onDescriptionFieldChange(c?.name ?? null)}
+                placeholder="none"
+                className="w-full"
+              />
+            </Field>
+          )}
+        </div>
+      )}
+      {preview?.result && (
+        <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
+          {previewOptions.length === 0 && (
+            <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              No rows returned.
+            </span>
+          )}
+          {previewOptions.map((o) => (
+            <Badge
+              key={o.value}
+              variant={value === o.value ? "default" : "outline"}
+              className={value === o.value ? undefined : "bg-muted"}
+              render={<button onClick={() => onSelectValue(o.value)} />}
+            >
+              {o.label}
+            </Badge>
+          ))}
+        </div>
+      )}
+    </FieldGroup>
+  );
+}
+
 export function VariableFormCard({
   initial,
   onCancel,
@@ -97,24 +255,32 @@ export function VariableFormCard({
   const [draft, setDraft] = useState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
   const [saving, setSaving] = useState(false);
   const { data: connectionList = [] } = useConnections();
-  const queryConnections = connectionList.filter((c) => c.engine !== "mongo");
+  const excludeConnectionIds = new Set(connectionList.filter((c) => c.engine === "mongo").map((c) => c.id));
   const [preview, setPreview] = useState<{ result?: QueryResult; error?: string } | null>(null);
-  const [previewBusy, setPreviewBusy] = useState(false);
+  // Whether the Name field has ever been edited directly — checking
+  // draft.name === "" instead breaks after the first character, since the
+  // very first auto-filled character makes name non-empty and looks
+  // "already customized" from then on.
+  const [nameEdited, setNameEdited] = useState(!!initial);
 
   const setType = (type: Exclude<DashboardVariable["type"], "daterange">) => {
-    setDraft((d): DashboardVariable =>
-      type === "text"
-        ? { name: d.name, label: d.label, type, value: "" }
-        : { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "", allowEmpty: true },
-    );
+    setDraft((d): DashboardVariable => {
+      if (type === "text") return { name: d.name, label: d.label, type, value: "" };
+      if (type === "autocomplete") {
+        return { name: d.name, label: d.label, type, ...defaultQuerySourceFields(), value: "", allowEmpty: true };
+      }
+      return { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "", allowEmpty: true };
+    });
     setPreview(null);
   };
 
-  // Keeps name in sync with label while the user hasn't typed a name of
-  // their own yet — saves re-typing "order status" as "order_status" for the
-  // common case, without fighting a name someone deliberately customized.
   const setLabel = (label: string) =>
-    setDraft((d) => ({ ...d, label, name: d.name === "" ? slugify(label) : d.name }) as DashboardVariable);
+    setDraft((d) => ({ ...d, label, name: nameEdited ? d.name : slugify(label) }) as DashboardVariable);
+
+  const setName = (name: string) => {
+    setNameEdited(true);
+    setDraft((d) => ({ ...d, name }) as DashboardVariable);
+  };
 
   const setSourceKind = (kind: SelectSource["kind"]) => {
     if (draft.type !== "select") return;
@@ -126,47 +292,41 @@ export function VariableFormCard({
     setPreview(null);
   };
 
-  const patchQuerySource = (patch: Partial<Extract<SelectSource, { kind: "query" }>>) =>
-    setDraft((d) =>
-      d.type === "select" && d.source.kind === "query" ? { ...d, source: { ...d.source, ...patch } } : d,
-    );
+  // Patches the active QuerySourceFields, wherever they live: nested under
+  // .source for a select's query source, flat on the draft for autocomplete.
+  const patchQueryFields = (patch: Partial<QuerySourceFields>) =>
+    setDraft((d) => {
+      if (d.type === "select" && d.source.kind === "query") return { ...d, source: { ...d.source, ...patch } };
+      if (d.type === "autocomplete") return { ...d, ...patch };
+      return d;
+    });
 
-  const runPreview = async () => {
-    if (draft.type !== "select" || draft.source.kind !== "query") return;
-    const source = draft.source;
-    setPreviewBusy(true);
+  const activeFields: QuerySourceFields | null =
+    draft.type === "select" && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
+
+  const runPreview = useAction(async (_: void, signal) => {
+    if (!activeFields) return;
     setPreview(null);
     try {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target: source.target,
-          connections: source.connections,
-          sql: source.sql,
-          dialect: source.dialect,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) setPreview({ error: body.error ?? "query failed" });
-      else setPreview({ result: body });
-    } finally {
-      setPreviewBusy(false);
+      const innerSql =
+        draft.type === "autocomplete" ? autocompleteSuggestSql(activeFields.sql, "") : activeFields.sql;
+      const sql = `SELECT * FROM (${innerSql}) AS _lizard_preview LIMIT ${PREVIEW_ROW_LIMIT}`;
+      const result = await request.post<QueryResult>(
+        "/api/query",
+        { target: activeFields.target, connections: activeFields.connections, sql, dialect: activeFields.dialect },
+        { signal },
+      );
+      setPreview({ result });
+    } catch (e) {
+      if (!isAbortError(e)) setPreview({ error: e instanceof Error ? e.message : "query failed" });
     }
-  };
-
-  const querySource = draft.type === "select" && draft.source.kind === "query" ? draft.source : null;
-  const previewOptions =
-    querySource && preview?.result
-      ? optionsFromResult(preview.result, querySource.valueField, querySource.labelField)
-      : [];
+  });
 
   const canSave =
     draft.label.trim().length > 0 &&
     /^\w+$/.test(draft.name) &&
-    (draft.type !== "select" ||
-      draft.source.kind === "static" ||
-      (draft.source.connections.length > 0 && draft.source.sql.trim().length > 0));
+    (draft.type !== "select" || draft.source.kind === "static" || !!activeFields) &&
+    (!activeFields || (activeFields.connections.length > 0 && activeFields.sql.trim().length > 0));
 
   const save = async () => {
     setSaving(true);
@@ -184,7 +344,7 @@ export function VariableFormCard({
       <FieldGroup>
         <Field>
           <FieldLabel>Type</FieldLabel>
-          <SearchableSelect
+          <DataSelect
             items={VAR_TYPE_OPTIONS}
             value={VAR_TYPE_OPTIONS.find((o) => o.value === draft.type) ?? null}
             onChange={(o) => o && setType(o.value)}
@@ -204,11 +364,7 @@ export function VariableFormCard({
           </Field>
           <Field>
             <FieldLabel>Name</FieldLabel>
-            <Input
-              value={draft.name}
-              placeholder="status"
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }) as DashboardVariable)}
-            />
+            <Input value={draft.name} placeholder="status" onChange={(e) => setName(e.target.value)} />
           </Field>
         </div>
 
@@ -306,110 +462,75 @@ export function VariableFormCard({
               </FieldGroup>
             )}
 
-            {querySource && (
-              <FieldGroup>
-                <Field>
-                  <FieldLabel>Connection</FieldLabel>
-                  <SearchableSelect
-                    items={queryConnections}
-                    value={queryConnections.find((c) => c.name === querySource.connections[0]) ?? null}
-                    onChange={(c) =>
-                      patchQuerySource({
-                        connections: c ? [c.name] : [],
-                        dialect: c?.engine === "mysql" ? "mysql" : "postgres",
-                      })
-                    }
-                    getValue={(c) => c.name}
-                    getLabel={(c) => c.name}
-                    placeholder="— connection —"
-                    className="w-full"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>SQL</FieldLabel>
-                  <SqlEditor
-                    placeholder="SELECT id, name FROM statuses"
-                    value={querySource.sql}
-                    onChange={(sql) => patchQuerySource({ sql })}
-                  />
-                </Field>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={previewBusy || !querySource.connections.length || !querySource.sql.trim()}
-                    onClick={runPreview}
-                  >
-                    {previewBusy ? "Running…" : "Run preview"}
-                  </Button>
-                  {preview?.result && (
-                    <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                      {previewOptions.length} distinct value{previewOptions.length === 1 ? "" : "s"}
-                    </span>
-                  )}
-                </div>
-                {preview?.error && (
-                  <div
-                    className="rounded-md border px-3 py-2 text-[13px]"
-                    style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                  >
-                    {preview.error}
-                  </div>
-                )}
-                {preview?.result && (
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <Field>
-                      <FieldLabel>Value column</FieldLabel>
-                      <ColumnsSelect
-                        items={preview.result.columns}
-                        value={preview.result.columns.find((c) => c.name === querySource.valueField) ?? null}
-                        onChange={(c) => patchQuerySource({ valueField: c?.name ?? null })}
-                        placeholder={preview.result.columns[0]?.name ?? "— column —"}
-                        className="w-full"
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel>Label column (optional)</FieldLabel>
-                      <ColumnsSelect
-                        items={preview.result.columns}
-                        value={preview.result.columns.find((c) => c.name === querySource.labelField) ?? null}
-                        onChange={(c) => patchQuerySource({ labelField: c?.name ?? null })}
-                        placeholder="same as value column"
-                        className="w-full"
-                      />
-                    </Field>
-                  </div>
-                )}
-                {preview?.result && (
-                  <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
-                    {previewOptions.length === 0 && (
-                      <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                        No rows returned.
-                      </span>
-                    )}
-                    {previewOptions.map((o) => (
-                      <Badge
-                        key={o.value}
-                        variant={draft.value === o.value ? "default" : "outline"}
-                        className={draft.value === o.value ? undefined : "bg-muted"}
-                        render={
-                          <button onClick={() => setDraft((d) => ({ ...d, value: o.value }) as DashboardVariable)} />
-                        }
-                      >
-                        {o.label}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-              </FieldGroup>
+            {draft.source.kind === "query" && (
+              <QuerySourceEditor
+                fields={draft.source}
+                onPatch={patchQueryFields}
+                excludeConnectionIds={excludeConnectionIds}
+                preview={preview}
+                previewBusy={runPreview.pending}
+                onRunPreview={() => runPreview()}
+                onCancelPreview={runPreview.abort}
+                value={draft.value}
+                onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
+              />
             )}
+          </div>
+        )}
+
+        {draft.type === "autocomplete" && (
+          <div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
+              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <Switch
+                  size="sm"
+                  checked={!!draft.allowEmpty}
+                  onCheckedChange={(on) => setDraft((d) => (d.type === "autocomplete" ? { ...d, allowEmpty: on } : d))}
+                />
+                Allow empty selection
+              </label>
+              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                Max suggestions
+                <Input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={draft.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT}
+                  onChange={(e) =>
+                    setDraft((d) =>
+                      d.type === "autocomplete" ? { ...d, limit: Number(e.target.value) || DEFAULT_AUTOCOMPLETE_LIMIT } : d,
+                    )
+                  }
+                  className="w-16 h-7"
+                />
+              </label>
+            </div>
+            <p className="text-[11.5px] mb-3" style={{ color: "var(--muted-foreground-faint)" }}>
+              Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search
+              term — the typed text is available as <span className="code">{"${q}"}</span>, e.g.{" "}
+              <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE &apos;${"{q}"}%&apos; ]]</span>.
+            </p>
+            <QuerySourceEditor
+              fields={draft}
+              onPatch={patchQueryFields}
+              excludeConnectionIds={excludeConnectionIds}
+              preview={preview}
+              previewBusy={runPreview.pending}
+              onRunPreview={() => runPreview()}
+              onCancelPreview={runPreview.abort}
+              value={draft.value}
+              onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
+              descriptionField={draft.descriptionField}
+              onDescriptionFieldChange={(name) =>
+                setDraft((d) => (d.type === "autocomplete" ? { ...d, descriptionField: name } : d))
+              }
+            />
           </div>
         )}
       </FieldGroup>
 
       <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-        {draft.type === "select" &&
-          draft.source.kind === "query" &&
+        {((draft.type === "select" && draft.source.kind === "query") || draft.type === "autocomplete") &&
           "The value column is substituted into panel SQL; the label column is only for display. "}
         Use <span className="code">{`\${${draft.name || "name"}}`}</span> in panel SQL.
       </p>

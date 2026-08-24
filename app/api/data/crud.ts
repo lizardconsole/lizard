@@ -18,7 +18,7 @@ import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/timeout";
-import { getDialect } from "@/app/api/database/registry";
+import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import {
   getConnection,
@@ -94,10 +94,13 @@ function searchClauseFor(
 
 // Wraps a raw catalog TableInfo as a Table: splices in this connection's
 // column overrides (promoteColumns) and binds the connection's dialect, so
-// every column on the result renders itself via .ref()/.toSelect().
+// every column on the result renders itself via .ref()/.toSelect(). Mongo
+// has no dialect (getDriver(...).dialect is null there) — a Table for a
+// Mongo connection carries a null dialect and is never SQL-rendered; the
+// mongo data path reads its ColumnInfo fields directly instead.
 function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tableName: string): Table {
   const overrides = getColumnOverrides(conn.id, schema, tableName);
-  return new Table(promoteColumns(raw, overrides), getDialect(conn.engine));
+  return new Table(promoteColumns(raw, overrides), getDriver(conn.engine).dialect);
 }
 
 export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {

@@ -26,9 +26,13 @@ export class Column implements ColumnInfo {
   maxLength: number | null;
   numeric: ColumnNumericInfo | null;
 
-  #dialect: Dialect;
+  // null for a Mongo-backed table — Mongo has no SQL dialect (see
+  // app/api/database/registry.ts's Driver.dialect), and the mongo data path
+  // (app/api/database/mongo/data.ts) never renders a column through this
+  // class; it reads ColumnInfo fields directly off the plain object.
+  #dialect: Dialect | null;
 
-  constructor(info: ColumnInfo, dialect: Dialect) {
+  constructor(info: ColumnInfo, dialect: Dialect | null) {
     this.name = info.name;
     this.dataType = info.dataType;
     this.udtName = info.udtName;
@@ -46,21 +50,26 @@ export class Column implements ColumnInfo {
     this.#dialect = dialect;
   }
 
+  get dialect(): Dialect {
+    if (!this.#dialect) throw new Error(`Column "${this.name}" has no SQL dialect (Mongo has no SQL rendering)`);
+    return this.#dialect;
+  }
+
   ref(tableAlias?: string): string {
     if (this.virtual) return `(${assertSafeFragment(this.name)})`;
-    const ident = this.#dialect.quoteIdent(this.name);
+    const ident = this.dialect.quoteIdent(this.name);
     return tableAlias ? `${tableAlias}.${ident}` : ident;
   }
 
   toSelect(tableAlias?: string): string {
     if (!this.virtual) {
-      const ident = this.#dialect.quoteIdent(this.name);
+      const ident = this.dialect.quoteIdent(this.name);
       return tableAlias ? `${tableAlias}.${ident}` : ident;
     }
     // this.name IS the raw expression here — without an explicit alias the
     // driver would hand back a driver-chosen name (?column?/col_0), breaking
     // every downstream row-keying assumption.
-    return `(${assertSafeFragment(this.name)}) AS ${this.#dialect.quoteIdent(this.name)}`;
+    return `(${assertSafeFragment(this.name)}) AS ${this.dialect.quoteIdent(this.name)}`;
   }
 
   toString(): string {
@@ -68,15 +77,15 @@ export class Column implements ColumnInfo {
   }
 
   toText(tableAlias?: string): string {
-    return this.#dialect.castToText(this.ref(tableAlias));
+    return this.dialect.castToText(this.ref(tableAlias));
   }
 
   dateTrunc(tableAlias?: string): string {
-    return this.#dialect.dateTrunc(this.ref(tableAlias));
+    return this.dialect.dateTrunc(this.ref(tableAlias));
   }
 
   caseInsensitiveLike(placeholder: string, tableAlias?: string): string {
-    return this.#dialect.caseInsensitiveLike(this.ref(tableAlias), placeholder);
+    return this.dialect.caseInsensitiveLike(this.ref(tableAlias), placeholder);
   }
 }
 
@@ -96,7 +105,7 @@ export class Table implements TableInfo {
 
   #index: Map<string, Column>;
 
-  constructor(info: TableInfo, dialect: Dialect) {
+  constructor(info: TableInfo, dialect: Dialect | null) {
     this.schema = info.schema;
     this.name = info.name;
     this.kind = info.kind;

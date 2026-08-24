@@ -9,6 +9,17 @@ import { z } from "zod";
 // identifier-shaped — substituteVariables matches it with this same \w+.
 const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
 
+// Mirrors QuerySourceFields — shared by a select's query source and an
+// autocomplete variable's own SQL.
+const querySourceFieldsSchema = {
+  target: z.enum(["single", "federated"]),
+  connections: z.array(z.string()).min(1),
+  sql: z.string().min(1),
+  dialect: z.enum(["postgres", "mysql", "duckdb"]),
+  valueField: z.string().nullable(),
+  labelField: z.string().nullable(),
+};
+
 // Where a select variable's options come from: typed out by hand, or fetched
 // live by running a query. Mirrors SelectSource.
 const selectSourceSchema = z.discriminatedUnion("kind", [
@@ -18,12 +29,7 @@ const selectSourceSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("query"),
-    target: z.enum(["single", "federated"]),
-    connections: z.array(z.string()).min(1),
-    sql: z.string().min(1),
-    dialect: z.enum(["postgres", "mysql", "duckdb"]),
-    valueField: z.string().nullable(),
-    labelField: z.string().nullable(),
+    ...querySourceFieldsSchema,
   }),
 ]);
 
@@ -53,6 +59,16 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     from: z.string(),
     to: z.string(),
     includeTime: z.boolean(),
+  }),
+  z.object({
+    name: variableName,
+    label: z.string(),
+    type: z.literal("autocomplete"),
+    ...querySourceFieldsSchema,
+    value: z.string(),
+    allowEmpty: z.boolean().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    descriptionField: z.string().nullable().optional(),
   }),
 ]);
 

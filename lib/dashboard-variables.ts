@@ -3,38 +3,18 @@ import type { DashboardVariable } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
 import { findPreset, resolvePreset } from "@/lib/date-presets";
 
-// A date range is a single dashboard-wide concept (Grafana's built-in time
-// picker) — unlike text/select, it's not a user-managed variable at all.
-// It's not stored in Dashboard.variables and never appears in Settings >
-// Variables; it's just always present in the header, on every dashboard,
-// starting from this fixed default each time the page loads.
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
 
-// Never actually "unset" — a panel referencing ${datetime.from}/${datetime.to}
-// would otherwise substitute empty strings into its SQL and fail immediately
-// on first load, before anyone has touched the picker. Defaulting to a real
-// range mirrors Grafana, which always has some time range selected and never
-// lets you clear it to nothing.
-//
-// `preset` is the dashboard's own opening range (DashboardOptions.datetimeDefault,
-// set in Settings › Variables) named by its quick-pick label. A dashboard that
-// hasn't chosen one — every existing dashboard — falls back to the last 7
-// days, which is what this always used to hardcode. A label that no longer
-// matches a preset falls back the same way rather than opening on nothing.
-//
-// Time is part of the range, but never a field anyone has to fill: the picker
-// shows an hour/minute input beside each date and treats a blank one as the
-// day's edge (00:00 opening, 23:59 closing — see DateRangeField's apply()).
-// So a whole-day range costs two clicks, and an hour-precise one is available
-// without a mode switch. Format is "yyyy-MM-dd HH:mm" throughout, matching
-// the picker's preset buttons.
+export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
+export const PREVIEW_ROW_LIMIT = 50;
+
 export function defaultDatetimeVariable(preset?: string): Extract<DashboardVariable, { type: "daterange" }> {
   const now = new Date();
   const chosen = findPreset(preset);
   const range = chosen
     ? resolvePreset(chosen, now)
-    : { from: format(subDays(now, 7), "yyyy-MM-dd HH:mm"), to: format(now, "yyyy-MM-dd HH:mm") };
+    : { from: format(subDays(now, 7), "yyyy-MM-dd"), to: format(now, "yyyy-MM-dd") };
   return {
     name: DATETIME_VARIABLE_NAME,
     label: DATETIME_VARIABLE_LABEL,
@@ -44,12 +24,6 @@ export function defaultDatetimeVariable(preset?: string): Extract<DashboardVaria
   };
 }
 
-// The datetime range gets its own plain ?from=&to= params — no ~ prefix and
-// no ties to the ~<name> variable scheme below, since it isn't a variable.
-// An empty (but present) `from`/`to` param — e.g. a manually-edited
-// `?from=&to=` URL — is treated the same as an absent one (falls back to
-// `dt`'s default range) rather than accepted as a literal empty value, so
-// the broken "unset" state can't be forced back in via the URL either.
 export function applySearchParamsToDatetime(
   dt: Extract<DashboardVariable, { type: "daterange" }>,
   params: URLSearchParams,
@@ -97,32 +71,9 @@ function isEmptyVariable(v: DashboardVariable): boolean {
 // it is dropped, and bare usage falls back to NULL.
 export const ALL_VALUE = "$__all";
 
-// `[[ ... ]]` wraps a clause that only applies when the variables inside it
-// have values — Metabase's syntax, and the answer to both "optional filter"
-// and "All":
-//
-//   where 1 = 1
-//     [[ and status in (${status}) ]]
-//     [[ and created_at >= '${datetime.from}' ]]
-//
-// Deliberately not an expression language (`${x ? '...' : ''}`). A ternary
-// needs a parser, quoting rules inside each branch, and nested interpolation,
-// and it invites arbitrary logic into SQL text — all to express the one thing
-// this already covers: drop the clause when there's nothing to filter by.
-//
-// Single brackets were the obvious alternative and are the riskier one: every
-// engine here uses them for real syntax — Postgres array subscripts (`tags[1]`)
-// and casts (`::int[]`), DuckDB list literals (`[1,2,3]`) and slices
-// (`col[1:3]`). `items[${idx}]` would then be read as a block and emitted
-// without its brackets, silently corrupting a valid query. `[[` collides with
-// nothing in those dialects outside a string literal, which the scan below
-// skips anyway.
 const BLOCK_OPEN = "[[";
 const BLOCK_CLOSE = "]]";
 
-// Walks the SQL, skipping anything quoted or commented, so a delimiter inside
-// a string literal ('[[a]]') or a comment is just text. A regex can't do this:
-// it has no idea whether a bracket it found is code or content.
 function stripOptionalBlocks(sql: string, variables: DashboardVariable[]): string {
   let out = "";
   let i = 0;
@@ -210,6 +161,10 @@ function skipNonCode(sql: string, i: number): number {
   }
 
   return i;
+}
+
+export function autocompleteSuggestSql(sql: string, q: string): string {
+  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }]);
 }
 
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {

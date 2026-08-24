@@ -5,14 +5,17 @@
 // editor on the dashboard settings page (app/dashboards/[id]/settings).
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronDown } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
+import { request } from "@/lib/api-client";
 import type { DashboardVariable, QueryResult, VariableOption } from "@/lib/types";
-import { ALL_VALUE, selectedValues, withSelection } from "@/lib/dashboard-variables";
-// Quick-pick shortcuts — day-granularity ranges when the variable is
-// date-only, minute/hour-granularity "last N" ranges when it includes time.
-// Each is a single deliberate choice, so unlike manual calendar clicks it
-// commits immediately instead of staging.
-import { DATE_PRESETS, TIME_PRESETS, resolvePreset, type DatePreset } from "@/lib/date-presets";
+import {
+  ALL_VALUE,
+  autocompleteSuggestSql,
+  DEFAULT_AUTOCOMPLETE_LIMIT,
+  selectedValues,
+  withSelection,
+} from "@/lib/dashboard-variables";
+import { useDebounced } from "@/hooks/use-debounced";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -29,10 +32,8 @@ import {
   ComboboxEmpty,
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
-import { TimeInput } from "@/components/ui/time-input";
-import { joinDateAndTime, splitDateAndTime } from "@/lib/day-bounds";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { DateRangePicker } from "@/components/daterange-picker";
 import { cn } from "@/lib/utils";
 
 // Drop-in replacement for DataSelect (same getValue/getLabel/placeholder
@@ -103,162 +104,26 @@ export function optionsFromResult(
   result: QueryResult,
   valueField: string | null,
   labelField: string | null,
+  descriptionField?: string | null,
 ): VariableOption[] {
   const valueCol = valueField ?? result.columns[0]?.name;
   const labelCol = labelField ?? valueCol;
   if (!valueCol) return [];
-  const byValue = new Map<string, string>();
+  const byValue = new Map<string, { label: string; description?: string }>();
   for (const row of result.rows) {
     const value = String(row[valueCol]);
-    if (!byValue.has(value)) byValue.set(value, labelCol ? String(row[labelCol]) : value);
-  }
-  return [...byValue].map(([value, label]) => ({ label, value }));
-}
-
-function PresetButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      className="text-left text-[12.5px] px-2.5 py-1.5 rounded-md transition-colors cursor-pointer hover:bg-accent"
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-}
-
-// Shared date-range picker — Grafana's own shape: a preset column on the
-// left, two plain From/To fields (not a calendar grid — a full month grid
-// is a lot of chrome for "type/pick a date") behind an Apply button on the
-// right. includeTime adds a time-of-day input alongside each date field,
-// same from/to fields either way (just "yyyy-MM-dd" vs "yyyy-MM-dd HH:mm").
-//
-// Editing the fields doesn't call onChange until "Apply" is pressed —
-// otherwise every keystroke would re-run every panel on the dashboard mid-edit.
-// Closing without applying discards the draft (re-opening reseeds it from
-// the last-applied from/to).
-export function DateRangeField({
-  from,
-  to,
-  includeTime = false,
-  onChange,
-  triggerClassName,
-}: {
-  from: string;
-  to: string;
-  includeTime?: boolean;
-  onChange: (patch: { from: string; to: string }) => void;
-  // Merged onto the trigger button — lets a caller that's grouping this with
-  // other controls (e.g. the dashboard header's button group) override its
-  // rounding/border without reaching into the Popover internals.
-  triggerClassName?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [draftFromDate, setDraftFromDate] = useState("");
-  const [draftFromTime, setDraftFromTime] = useState("");
-  const [draftToDate, setDraftToDate] = useState("");
-  const [draftToTime, setDraftToTime] = useState("");
-
-  const openChange = (next: boolean) => {
-    if (next) {
-      const [fromDate, fromTime] = splitDateAndTime(from);
-      const [toDate, toTime] = splitDateAndTime(to);
-      setDraftFromDate(fromDate);
-      setDraftFromTime(fromTime);
-      setDraftToDate(toDate);
-      setDraftToTime(toTime);
+    if (!byValue.has(value)) {
+      byValue.set(value, {
+        label: labelCol ? String(row[labelCol]) : value,
+        description: descriptionField ? String(row[descriptionField] ?? "") : undefined,
+      });
     }
-    setOpen(next);
-  };
-
-  // A blank time stays blank rather than being filled in with 00:00/23:59.
-  // The absence of a time is the signal that the bound means a whole day — it
-  // keeps the trigger label and the URL free of a time nobody chose, and
-  // substituteVariables expands it to the right edge of the day when the value
-  // actually reaches SQL (see lib/dashboard-variables.ts).
-  const apply = () => {
-    onChange({
-      from: draftFromDate ? joinDateAndTime(draftFromDate, draftFromTime) : "",
-      to: draftToDate ? joinDateAndTime(draftToDate, draftToTime) : "",
-    });
-    setOpen(false);
-  };
-
-  // A preset names a single deliberate range — unlike manual calendar
-  // clicks, it commits immediately and closes rather than waiting for Apply.
-  const applyPreset = (preset: DatePreset) => {
-    onChange(resolvePreset(preset));
-    setOpen(false);
-  };
-
-  return (
-    <Popover open={open} onOpenChange={openChange}>
-      <PopoverTrigger
-        render={
-          <Button variant="secondary" size="sm" className={cn("justify-start gap-1.5 h-7 text-[12.5px] px-2", triggerClassName)}>
-            <CalendarDays className="size-3" />
-            {from && to ? `${from} – ${to}` : "Pick a range"}
-          </Button>
-        }
-      />
-      <PopoverContent className="w-auto p-0" align="start">
-        <div className="flex">
-          <div
-            className="flex flex-col gap-0.5 p-2 w-40 shrink-0 max-h-80 overflow-y-auto scrollbar-thin"
-            style={{ borderRight: "1px solid var(--border)" }}
-          >
-            {(includeTime ? TIME_PRESETS : DATE_PRESETS).map((p) => (
-              <PresetButton key={p.label} label={p.label} onClick={() => applyPreset(p)} />
-            ))}
-          </div>
-          <div className="flex flex-col gap-3 p-3 w-80">
-            <div>
-              <label className="label">From</label>
-              <div className="flex items-center gap-2">
-                <Input
-                  type="date"
-                  className="flex-1 min-w-0"
-                  value={draftFromDate}
-                  onChange={(e) => setDraftFromDate(e.target.value)}
-                />
-                {includeTime && (
-                  <TimeInput
-                    value={draftFromTime}
-                    disabled={!draftFromDate}
-                    emptyHint="start of day"
-                    onChange={setDraftFromTime}
-                  />
-                )}
-              </div>
-            </div>
-            <div>
-              <label className="label">To</label>
-              <div className="flex items-center gap-2">
-                <Input
-                  type="date"
-                  className="flex-1 min-w-0"
-                  value={draftToDate}
-                  onChange={(e) => setDraftToDate(e.target.value)}
-                />
-                {includeTime && (
-                  <TimeInput
-                    value={draftToTime}
-                    disabled={!draftToDate}
-                    emptyHint="end of day"
-                    onChange={setDraftToTime}
-                  />
-                )}
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <Button size="sm" disabled={!draftFromDate || !draftToDate} onClick={apply}>
-                Apply
-              </Button>
-            </div>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
+  }
+  return [...byValue].map(([value, { label, description }]) => ({
+    label,
+    value,
+    description: description || undefined,
+  }));
 }
 
 // Commits on blur/Enter rather than on every keystroke — same reasoning as
@@ -309,7 +174,7 @@ export function VariableValueControl({
   }
   if (variable.type === "daterange") {
     return (
-      <DateRangeField
+      <DateRangePicker
         from={variable.from}
         to={variable.to}
         includeTime={variable.includeTime}
@@ -317,6 +182,9 @@ export function VariableValueControl({
         triggerClassName={className}
       />
     );
+  }
+  if (variable.type === "autocomplete") {
+    return <AutocompleteVariableSelect variable={variable} onChange={onChange} className={className} />;
   }
   if (variable.source.kind === "static") {
     const options = variable.source.options;
@@ -382,7 +250,13 @@ function MultiValueSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="secondary" size="sm" className={cn("w-28 h-7 justify-between font-normal text-[12.5px] px-2", className)} />}
+        render={
+          <Button
+            variant="secondary"
+            size="sm"
+            className={cn("w-28 h-7 justify-between font-normal text-[12.5px] px-2", className)}
+          />
+        }
       >
         <span className="truncate text-[12.5px]">{summary}</span>
         <ChevronDown className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
@@ -405,6 +279,101 @@ function MultiValueSelect({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function fetchAutocompleteOptions(
+  variable: Extract<DashboardVariable, { type: "autocomplete" }>,
+  q: string,
+  signal: AbortSignal,
+): Promise<VariableOption[]> {
+  const limit = variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT;
+  const sql = `SELECT * FROM (${autocompleteSuggestSql(variable.sql, q)}) AS _lizard_ac LIMIT ${limit}`;
+  return request
+    .post<QueryResult>(
+      "/api/query",
+      { target: variable.target, connections: variable.connections, sql, dialect: variable.dialect },
+      { signal },
+    )
+    .then((result) => optionsFromResult(result, variable.valueField, variable.labelField, variable.descriptionField));
+}
+
+function AutocompleteVariableSelect({
+  variable,
+  onChange,
+  className,
+}: {
+  variable: Extract<DashboardVariable, { type: "autocomplete" }>;
+  onChange: (patch: Partial<DashboardVariable>) => void;
+  className?: string;
+}) {
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search, 250);
+  const [open, setOpen] = useState(false);
+  const queryKeyBase = [
+    "dashboard-var-autocomplete",
+    variable.sql,
+    variable.connections,
+    variable.dialect,
+    variable.target,
+  ];
+  const { data: options = [], isFetching } = useQuery<VariableOption[]>({
+    queryKey: [...queryKeyBase, debouncedSearch],
+    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, debouncedSearch, signal),
+    enabled: open && variable.connections.length > 0 && !!variable.sql.trim(),
+  });
+  const { data: initial = [] } = useQuery<VariableOption[]>({
+    queryKey: [...queryKeyBase, variable.value],
+    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, variable.value, signal),
+    enabled: !!variable.value && !open && variable.connections.length > 0 && !!variable.sql.trim(),
+  });
+
+  const known = [...options, ...initial];
+  const selected: VariableOption | null = variable.value
+    ? (known.find((o) => o.value === variable.value) ?? { label: variable.value, value: variable.value })
+    : null;
+
+  return (
+    <Combobox<VariableOption>
+      items={options}
+      value={selected}
+      isItemEqualToValue={(a, b) => a.value === b.value}
+      onValueChange={(o) => onChange({ value: o?.value ?? "" })}
+      inputValue={open ? search : (selected?.label ?? "")}
+      onInputValueChange={setSearch}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setSearch("");
+      }}
+      filter={null}
+      itemToStringLabel={(o) => o.label}
+    >
+      <ComboboxInput
+        placeholder="Search…"
+        className={cn("w-56 h-7 text-[12.5px]", className)}
+        showClear={!!variable.allowEmpty}
+      >
+        {isFetching && (
+          <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
+        )}
+      </ComboboxInput>
+      <ComboboxContent>
+        <ComboboxEmpty>{isFetching ? "Loading…" : "No matches"}</ComboboxEmpty>
+        <ComboboxList>
+          {(o: VariableOption) => (
+            <ComboboxItem key={o.value} value={o}>
+              <span className="flex min-w-0 flex-1 flex-col items-start">
+                <span className="w-full truncate">{o.label}</span>
+                {o.description && (
+                  <span className="w-full truncate text-[11px] text-muted-foreground">{o.description}</span>
+                )}
+              </span>
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 
