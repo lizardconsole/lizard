@@ -73,6 +73,10 @@ interface RunPlanningAgentOptions<TPlan> {
   // unconstrained, unlike runPlanningAgent's) — so the caller (planDashboard)
   // supplies this to do that rewrite itself, on the same raw pre-parse input.
   rewriteRawInput?: (raw: Record<string, unknown>, forced: ForcedConnection | null) => void;
+  // Overrides AI_MAX_EXPLORATION_STEPS — planDashboard's own dashboard-sized
+  // budget (AI_DASHBOARD_MAX_EXPLORATION_STEPS), since a multi-panel plan
+  // legitimately needs proportionally more steps than one query does.
+  maxSteps?: number;
 }
 
 const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
@@ -102,6 +106,7 @@ export async function* runPlanningAgent<
   opts: RunPlanningAgentOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages, schemas } = opts;
+  const maxSteps = opts.maxSteps ?? AI_MAX_EXPLORATION_STEPS;
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
@@ -165,7 +170,7 @@ export async function* runPlanningAgent<
     ],
     messages,
     tools,
-    stopWhen: [hasToolCall(finalTool.name), stepCountIs(AI_MAX_EXPLORATION_STEPS)],
+    stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxSteps)],
     prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
     onStepFinish: (step) => {
       logAiCall({ tool: finalTool.name, step: step.stepNumber }, step.request.messages, step.response.messages);
@@ -214,7 +219,7 @@ export async function* runPlanningAgent<
   const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
   if (!finalCall) {
     throw new Error(
-      `AI couldn't settle on a query after ${AI_MAX_EXPLORATION_STEPS} exploration steps — try a more specific question.`,
+      `AI couldn't settle on a query after ${maxSteps} exploration steps — try a more specific question.`,
     );
   }
   yield { type: "phase", phase: "planning" };
@@ -284,6 +289,7 @@ export async function* runDashboardPlanningAgent<TPlan>(
     rewriteRawInput,
   } = opts;
   assert(actor, "runDashboardPlanningAgent requires an actor for validate_panel's audit trail");
+  const maxSteps = opts.maxSteps ?? AI_MAX_EXPLORATION_STEPS;
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
@@ -328,7 +334,7 @@ export async function* runDashboardPlanningAgent<TPlan>(
     ],
     messages,
     tools,
-    stopWhen: [hasToolCall(finalTool.name), stepCountIs(AI_MAX_EXPLORATION_STEPS)],
+    stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxSteps)],
     prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
     onStepFinish: (step) => {
       logAiCall({ tool: finalTool.name, step: step.stepNumber }, step.request.messages, step.response.messages);
@@ -373,7 +379,7 @@ export async function* runDashboardPlanningAgent<TPlan>(
   const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
   if (!finalCall) {
     throw new Error(
-      `AI couldn't settle on a dashboard after ${AI_MAX_EXPLORATION_STEPS} exploration steps — try a more specific prompt.`,
+      `AI couldn't settle on a dashboard after ${maxSteps} exploration steps — try a more specific prompt.`,
     );
   }
   yield { type: "phase", phase: "planning" };

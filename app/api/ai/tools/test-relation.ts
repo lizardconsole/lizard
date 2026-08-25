@@ -8,7 +8,7 @@ import { resolveScopedConnection } from "./scoped-connection";
 export function createTestRelationTool(catalog: Catalog) {
   return tool({
     description:
-      "Test a join hypothesis between two columns in the same connection to verify if the relation actually matches rows. Use this to verify guessed joins.",
+      "Test a join hypothesis between two columns in the same connection — confirms it actually matches rows.",
     inputSchema: z.object({
       connection: z.string(),
       schema1: z.string().optional(),
@@ -18,10 +18,7 @@ export function createTestRelationTool(catalog: Catalog) {
       table2: z.string(),
       column2: z.string(),
     }),
-    execute: async (
-      { connection, schema1, table1, column1, schema2, table2, column2 },
-      { abortSignal: signal },
-    ) => {
+    execute: async ({ connection, schema1, table1, column1, schema2, table2, column2 }, { abortSignal: signal }) => {
       assert(signal, "test_relation executed without an abortSignal");
       let conn;
       try {

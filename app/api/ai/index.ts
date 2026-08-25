@@ -24,6 +24,7 @@ import {
 } from "@/lib/types";
 import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
 import { packPanels } from "@/lib/dashboard-layout";
+import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
 import { runPlanningAgent, runDashboardPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, DASHBOARD_RULES } from "./prompts/query";
 import { type ModelMessage } from "ai";
@@ -152,9 +153,7 @@ export async function* planChart(
     initialMessages,
     schemas,
   });
-  // Stepped by hand rather than `yield*` so the plan event carries a finished
-  // BlockSpec: the model emits the flat plan shape above, and a client
-  // shouldn't have to know the streamed spec and the returned one differ.
+
   let step = await gen.next();
   while (!step.done) {
     const event = step.value;
@@ -169,14 +168,6 @@ export async function* planChart(
   };
 }
 
-/**
- * The model's flat plan → a BlockSpec.
- *
- * linkTo/thresholds/cacheSeconds are user-configured in SpecControls after
- * the fact, not worth asking the model to guess at, so they default to null.
- * A "table" answer becomes a table view rather than a chart type — the model
- * is allowed to say "just show the rows", and that's no longer a ChartType.
- */
 function toBlockSpec(plan: ChartPlan): BlockSpec {
   const view: BlockView =
     plan.chartType === "table"
@@ -203,30 +194,13 @@ function toBlockSpec(plan: ChartPlan): BlockSpec {
   };
 }
 
-// ---------- whole-dashboard plan ----------
-
-// Same identifier shape lib/schemas/dashboard.ts's dashboardVariableSchema
-// requires (it's the ${name} substitution token — see substituteVariables).
 const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
 
 const dashboardPanelPlanSchema = chartPlanSchema.extend({
-  // Grid size hint only — position is packed server-side (see
-  // lib/dashboard-layout.ts's packPanels). w: 2-12 (12-col grid; 1 is a
-  // near-unusable sliver), h: rows of 40px, floor 3 (grid-view.tsx's own
-  // minH).
   w: z.number().int().min(2).max(12),
   h: z.number().int().min(3).max(16),
 });
 
-// "select" only: either source (query-backed, reflects real data) or
-// staticOptions (a hand-typed fixed vocabulary) is populated, never both —
-// see DASHBOARD_RULES, enforced below (not just documented) since
-// toDashboardVariable silently falls back to an empty static list otherwise.
-// querySourceFieldsSchema is the same field set lib/schemas/dashboard.ts's
-// dashboardVariableSchema already uses for a select's query source and an
-// autocomplete variable's own SQL. multi controls substituteVariables'
-// quoting mode (lib/dashboard-variables.ts) — see DASHBOARD_RULES and
-// tools/validate-panel.ts, which exercises it.
 const dashboardVariablePlanSchema = z
   .object({
     name: variableName,
@@ -288,17 +262,9 @@ export interface PlanDashboardOptions {
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   schemas?: string[];
-  // validate_panel's audit trail (see runDashboardPlanningAgent) — required,
-  // unlike planQuery/planChart, which only audit-log once execution happens
-  // at the route layer.
   actor: string;
 }
 
-// Unlike planChart, there's no incremental preview to convert mid-stream (a
-// dashboard's summary only renders once the whole plan is settled — see
-// generate-dashboard-modal.tsx): the underlying agent's own raw "plan" event
-// is dropped, and one converted+packed "plan" event is yielded right before
-// returning instead.
 export async function* planDashboard(
   prompt: string,
   scope: string[],
@@ -319,10 +285,7 @@ export async function* planDashboard(
     initialMessages,
     schemas,
     actor,
-    // Scoped to one connection, the model sometimes still answers e.g.
-    // dialect:"mongo" for what has to be dialect:"duckdb" (the federation
-    // engine) — same quirk runPlanningAgent corrects for a single query;
-    // here it has to be applied to every panel in the array.
+    maxSteps: AI_DASHBOARD_MAX_EXPLORATION_STEPS,
     rewriteRawInput: (raw, forced) => {
       if (!forced || !Array.isArray(raw.panels)) return;
       for (const p of raw.panels) {

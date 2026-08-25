@@ -8,6 +8,14 @@
 // more specific, not that it should keep guessing.
 export const AI_MAX_EXPLORATION_STEPS = 8;
 
+// A whole-dashboard plan (app/api/ai/index.ts's planDashboard) does
+// proportionally more legitimate exploration than one query — schema reads,
+// relation checks, and a validate_panel call per panel, across several
+// panels — so it gets its own, larger ceiling rather than sharing the
+// single-query one above and running out mid-plan on anything but the
+// simplest dashboards. Still a hard, finite cap for the same reason.
+export const AI_DASHBOARD_MAX_EXPLORATION_STEPS = 24;
+
 // Most connections a single question may span.
 //
 // A federated query ATTACHes every connection it touches, and the planner has
@@ -40,4 +48,3 @@ export const AI_PROMPT_CACHE_TTL = "1h" as const;
 
 // The maximum number of times the agent should try to fix and rerun a failed query.
 export const AI_MAX_QUERY_RETRIES = 3;
-

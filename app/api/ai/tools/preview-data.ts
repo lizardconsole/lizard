@@ -22,7 +22,7 @@ function safeSerialize(rows: Record<string, unknown>[]): string {
 
 export function createPreviewDataTool(catalog: Catalog) {
   return tool({
-    description: `Page through sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE} rows per page) on any connected engine — postgres, mysql, or mongo — to understand the format of columns, check values, and identify matches.`,
+    description: `Sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE}/page) on any engine — check column formats/values.`,
     inputSchema: z.object({
       connection: z.string(),
       schema: z.string().optional(),

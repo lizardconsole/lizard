@@ -67,15 +67,11 @@ export const CHART_RULES = `- stat: single aggregate (COUNT/SUM/AVG/etc.) — on
 - pie only ≤8 categories. seriesField: categorical column to split by.
 - Aggregate to a sensible grain (e.g. monthly), ORDER BY x.`;
 
-// Rules for submit_dashboard_plan — several panels plus optional shared
-// variables, in one call. Each panel follows CHART_RULES; these add sizing
-// (the 12-col/40px-row grid — w/h only, position is packed server-side) and
-// when/how to factor a value into a shared variable instead of repeating it.
 export const DASHBOARD_RULES = `${CHART_RULES}
-- Sizing (w: 2-12 grid columns, h: rows of 40px): stat/gauge w2-4 h3-4; line/bar/pie/donut/heatmap w4-8 h6-8; table w6-12 h6-10.
-- A value multiple panels would filter on the same way (a status, a date range, a region): propose ONE variable instead of hardcoding it per panel, reference it as \${var_name} in each panel's SQL.
-- Variable type: "text" for a free-typed value. "select": staticOptions for a fixed vocabulary already known exactly (e.g. a real SQL enum type) with no need to query it; source (a query, e.g. SELECT DISTINCT) for a small/bounded known-column value set that should reflect real data. "autocomplete" (source required) for a large/unbounded value set (names, emails, ids) a user would search rather than pick from a list.
-- Variable substitution quoting (different per mode — get this wrong and the SQL breaks): a non-multi variable substitutes bare — quote it yourself, e.g. col = '\${var_name}'. multi=true substitutes as an already-quoted comma list — no quotes, e.g. col IN (\${var_name}).
-- Panels filtering by date: set wantsDateRange=true and use \${datetime.from}/\${datetime.to} in SQL — never invent a date-range variable.
-- Before submitting, call validate_panel on each panel (with its variables' proposed values) to confirm it actually runs — unlike a single generated chart, a broken dashboard panel isn't retried automatically. On valid: false, fix the panel using error and validate again before moving on.
+- Size: w2-12 (grid cols), h=40px rows. stat/gauge w2-4 h3-4; line/bar/pie/donut/heatmap w4-8 h6-8; table w6-12 h6-10.
+- Same filter value across panels (status/date/region): one shared variable, not hardcoded per panel — \${var_name} in each SQL.
+- Variable type: "text" free value. "select": staticOptions for an exactly-known fixed vocabulary (e.g. real enum), source (query, e.g. SELECT DISTINCT) for a small/bounded column value set. "autocomplete" (source required): large/unbounded values (names/emails/ids) to search, not pick from a list.
+- Quoting: non-multi substitutes bare (quote yourself: col = '\${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (\${var_name})).
+- Date filters: wantsDateRange=true, use \${datetime.from}/\${datetime.to} — never a custom date variable. Substitutes bare like a non-multi variable — quote it yourself, e.g. col BETWEEN '\${datetime.from}' AND '\${datetime.to}'.
+- validate_panel every panel before submitting (no retry after creation); on valid:false fix via error and revalidate. Independent panels: batch per turn.
 - name: short, describes the dashboard as a whole.`;

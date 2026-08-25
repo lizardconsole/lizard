@@ -39,6 +39,6 @@ ${skeleton.text}
 ${guidance} Batch tool calls per turn; skip tables not needed.
 
 RULES (strict):
-- SELECT only. One statement. No comments. No semicolons. No DML/DDL.
+- SELECT only. One statement. No comments. No semicolons.
 ${extraSystemRules}`;
 }

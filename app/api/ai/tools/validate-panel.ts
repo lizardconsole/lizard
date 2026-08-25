@@ -42,11 +42,14 @@ function toRuntimeVariable(v: z.infer<typeof validatePanelVariableSchema>): Dash
   return { name: v.name, label: v.name, type: "text", value: v.value };
 }
 
+const validatePanelInputSchema = querySpecSchema.extend({ variables: z.array(validatePanelVariableSchema) });
+type ValidatePanelInput = z.infer<typeof validatePanelInputSchema>;
+
 export function createValidatePanelTool(actor: string) {
   return tool({
     description:
-      "Run a panel's SQL for real (read-only, row-capped), with its ${var} tokens substituted the same way the dashboard does, to confirm it executes before submitting the dashboard plan. Returns valid: true/false — check error when false and fix the panel before retrying.",
-    inputSchema: querySpecSchema.extend({ variables: z.array(validatePanelVariableSchema) }),
+      "Runs a panel's SQL for real (read-only), with ${var} tokens substituted as the dashboard would, to confirm it executes. Returns {valid, error?}.",
+    inputSchema: validatePanelInputSchema,
     execute: async ({ target, connections, sql, dialect, variables }, { abortSignal: signal }) => {
       assert(signal, "validate_panel executed without an abortSignal");
       const substituted = substituteVariables(sql, variables.map(toRuntimeVariable));
@@ -61,8 +64,15 @@ export function createValidatePanelTool(actor: string) {
   });
 }
 
-export function validatePanelLabel(input: any): string {
-  return `Validating panel query against ${(input.connections ?? []).join(", ")}`;
+const LABEL_SQL_CHARS = 100;
+
+// Shows the SQL, not just which connections — a trace of "validating panel
+// query" over and over gives no way to tell which panel it's stuck on when
+// the exploration budget runs out; the query itself does.
+export function validatePanelLabel(input: ValidatePanelInput): string {
+  const sql = input.sql.replace(/\s+/g, " ").trim();
+  const snippet = sql.length > LABEL_SQL_CHARS ? `${sql.slice(0, LABEL_SQL_CHARS)}…` : sql;
+  return `Validating: ${snippet}`;
 }
 
 export function validatePanelSummary(output: unknown): string {
