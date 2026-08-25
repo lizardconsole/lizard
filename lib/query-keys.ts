@@ -7,7 +7,6 @@
 // the seeding exists. One definition, imported by both sides.
 export const ME_QUERY_KEY = ["me"] as const;
 
-
 // Every connection query hangs off this prefix so one invalidate after a
 // connection mutation drops the lists and the by-name entries together.
 export const CONNECTIONS_QUERY_KEY = ["connections"] as const;
@@ -18,6 +17,12 @@ export const connectionListKey = (term: string, tags: string[], limit: number) =
   [...CONNECTIONS_QUERY_KEY, "list", term, [...tags].sort(), limit] as const;
 
 export const connectionByNameKey = (name: string) => [...CONNECTIONS_QUERY_KEY, "by-name", name] as const;
+
+// Every tag in use across the registry — see use-connection-tags.ts. Seeded
+// server-side (app/(app)/layout.tsx) alongside the connection list itself, so
+// the Home page's tag filter row doesn't pop in a beat after the grid it sits
+// above.
+export const CONNECTION_TAGS_QUERY_KEY = ["connection-tags"] as const;
 
 export const DASHBOARDS_QUERY_KEY = ["dashboards"] as const;
 

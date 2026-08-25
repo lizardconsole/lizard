@@ -10,8 +10,9 @@ import { z } from "zod";
 const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
 
 // Mirrors QuerySourceFields — shared by a select's query source and an
-// autocomplete variable's own SQL.
-const querySourceFieldsSchema = {
+// autocomplete variable's own SQL, and (exported) by the AI dashboard-plan
+// schema's variable proposals (app/api/ai/index.ts).
+export const querySourceFieldsSchema = {
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),

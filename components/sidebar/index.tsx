@@ -45,6 +45,8 @@ import {
   type ConnectionOption,
 } from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { usePref } from "@/hooks/use-pref";
+import { SIDEBAR_CONNECTION_PREF_KEY } from "./pref-keys";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { feature } from "@/components/feature-flags";
@@ -103,6 +105,12 @@ export function Sidebar() {
   // In-memory is enough: the sidebar never unmounts across navigation.
   const [pinsOpen, setPinsOpen] = useState(true);
 
+  // The last connection the user actually navigated to or picked — not
+  // whatever this got auto-defaulted to (see the effect below, which only
+  // writes this on a real URL visit or a manual pick, never on its own
+  // candidates[0] fallback) — so a fresh session opens back where they left
+  // off instead of always landing on the first connection alphabetically.
+  const [lastConnection, setLastConnection] = usePref<string>(SIDEBAR_CONNECTION_PREF_KEY, "");
   const [selected, setSelected] = useState<string>("");
   const [loaded, setLoaded] = useState<string[]>([]);
   const [addingSchema, setAddingSchema] = useState(false);
@@ -118,21 +126,25 @@ export function Sidebar() {
     !conn || (!!params.connection && params.connection !== conn.name),
   );
 
-  // follow the URL when browsing; otherwise keep/first connection
+  // follow the URL when browsing; otherwise keep/remembered/first connection
   useEffect(() => {
     if (params.connection && params.connection !== selected) {
       setSelected(params.connection);
       setShowHidden(false);
+      if (params.connection !== lastConnection) setLastConnection(params.connection);
     }
     if (!candidates?.length) return;
-    const wanted = params.connection ?? selected;
+    const wanted = params.connection || selected || lastConnection;
     const match = candidates.find((c) => c.name === wanted) ?? (wanted ? undefined : candidates[0]);
     if (match && match.name !== conn?.name) {
       setConn(match);
       if (!selected) setSelected(match.name);
     }
+    // lastConnection is a real dependency (its async pref load must be able
+    // to re-run this once it resolves, unlike selected/conn below, which
+    // this effect itself sets and must not re-trigger on).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.connection, candidates]);
+  }, [params.connection, candidates, lastConnection]);
   // Schema names load lazily per connection (cheap, but still a real query
   // for Postgres) instead of eagerly for every registered connection — see
   // /api/catalog/[connection]/schemas. schemasError stands in for the old
@@ -314,6 +326,7 @@ export function Sidebar() {
               if (!c) return;
               setConn(c);
               setSelected(c.name);
+              setLastConnection(c.name);
               if (pathname.startsWith("/browse")) router.push(`/browse/${c.name}`);
             }}
             placeholder="Search databases…"

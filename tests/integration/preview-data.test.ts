@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Papa from "papaparse";
 import { NEVER_ABORTED } from "@/lib/timeout";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
@@ -26,8 +27,9 @@ const harness = { toolCallId: "test", messages: [], abortSignal: NEVER_ABORTED }
 
 let preview: (input: Record<string, unknown>) => Promise<string>;
 
-function rowsFrom(output: string): unknown[] {
-  return JSON.parse(output.slice(output.indexOf("```json") + 7, output.lastIndexOf("```")));
+function rowsFrom(output: string): Record<string, string>[] {
+  const csv = output.slice(output.indexOf("```csv") + 6, output.lastIndexOf("```"));
+  return Papa.parse<Record<string, string>>(csv.trim(), { header: true }).data;
 }
 
 beforeAll(() => {
@@ -99,27 +101,19 @@ describe("preview_data tool", () => {
     expect(rowsFrom(res)).toHaveLength(10);
   });
 
-  it(
-    "pages mongo rows through the duckdb federation engine",
-    async () => {
-      const res = await preview({ connection: "events_service", table: "page_views", limit: 10 });
-      expect(res).toMatch(/^Rows 0-9 from events_service\.page_views:/);
-      const rows = rowsFrom(res) as Record<string, unknown>[];
-      expect(rows).toHaveLength(10);
-      expect(rows[0]).toHaveProperty("customer_id");
-      expect(rows[0]).toHaveProperty("path");
-    },
-    30_000,
-  );
+  it("pages mongo rows through the duckdb federation engine", async () => {
+    const res = await preview({ connection: "events_service", table: "page_views", limit: 10 });
+    expect(res).toMatch(/^Rows 0-9 from events_service\.page_views:/);
+    const rows = rowsFrom(res) as Record<string, unknown>[];
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toHaveProperty("customer_id");
+    expect(rows[0]).toHaveProperty("path");
+  }, 30_000);
 
-  it(
-    "reports an empty page instead of erroring, for a federated (mongo) table too",
-    async () => {
-      const res = await preview({ connection: "events_service", table: "page_views", offset: 10_000 });
-      expect(res).toContain("No rows returned");
-    },
-    30_000,
-  );
+  it("reports an empty page instead of erroring, for a federated (mongo) table too", async () => {
+    const res = await preview({ connection: "events_service", table: "page_views", offset: 10_000 });
+    expect(res).toContain("No rows returned");
+  }, 30_000);
 
   it("reports an unknown connection cleanly", async () => {
     const res = await preview({ connection: "nope", table: "whatever" });

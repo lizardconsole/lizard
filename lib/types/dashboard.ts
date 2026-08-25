@@ -345,3 +345,15 @@ export interface Dashboard {
   // responses by the dashboards routes, absent in raw store reads.
   pinned?: boolean;
 }
+
+/**
+ * What GET /api/dashboards (the list endpoint) returns per row — every
+ * Dashboard field except the two that make a listing page heavy for no
+ * reason: `panels` (each carrying a full BlockSpec) and `variables`. No list
+ * consumer (the library page, the sidebar's pinned list, the command
+ * palette, the "copy panel to" picker, …) reads inside a panel's spec or
+ * touches variables; they only need how many panels there are.
+ */
+export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {
+  panelCount: number;
+}

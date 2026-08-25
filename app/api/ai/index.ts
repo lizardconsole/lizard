@@ -14,11 +14,18 @@ import {
   type BlockSpec,
   type BlockView,
   type ChartTypeHint,
+  type DashboardVariable,
+  type SelectSource,
   type PlanChartResult,
   type PlanQueryResult,
+  type AiDashboardPanelPlan,
+  type AiDashboardPlan,
+  type PlanDashboardResult,
 } from "@/lib/types";
-import { runPlanningAgent } from "./agent";
-import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
+import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
+import { packPanels } from "@/lib/dashboard-layout";
+import { runPlanningAgent, runDashboardPlanningAgent } from "./agent";
+import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, DASHBOARD_RULES } from "./prompts/query";
 import { type ModelMessage } from "ai";
 
 // ---------- plans & validation ----------
@@ -194,4 +201,151 @@ function toBlockSpec(plan: ChartPlan): BlockSpec {
     linkTo: null,
     cacheSeconds: null,
   };
+}
+
+// ---------- whole-dashboard plan ----------
+
+// Same identifier shape lib/schemas/dashboard.ts's dashboardVariableSchema
+// requires (it's the ${name} substitution token — see substituteVariables).
+const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
+
+const dashboardPanelPlanSchema = chartPlanSchema.extend({
+  // Grid size hint only — position is packed server-side (see
+  // lib/dashboard-layout.ts's packPanels). w: 2-12 (12-col grid; 1 is a
+  // near-unusable sliver), h: rows of 40px, floor 3 (grid-view.tsx's own
+  // minH).
+  w: z.number().int().min(2).max(12),
+  h: z.number().int().min(3).max(16),
+});
+
+// "select" only: either source (query-backed, reflects real data) or
+// staticOptions (a hand-typed fixed vocabulary) is populated, never both —
+// see DASHBOARD_RULES, enforced below (not just documented) since
+// toDashboardVariable silently falls back to an empty static list otherwise.
+// querySourceFieldsSchema is the same field set lib/schemas/dashboard.ts's
+// dashboardVariableSchema already uses for a select's query source and an
+// autocomplete variable's own SQL. multi controls substituteVariables'
+// quoting mode (lib/dashboard-variables.ts) — see DASHBOARD_RULES and
+// tools/validate-panel.ts, which exercises it.
+const dashboardVariablePlanSchema = z
+  .object({
+    name: variableName,
+    label: z.string(),
+    type: z.enum(["text", "select", "autocomplete"]),
+    value: z.string(),
+    multi: z.boolean().optional(),
+    source: z.object(querySourceFieldsSchema).nullable(),
+    staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).nullable(),
+  })
+  .refine(
+    (v) => {
+      if (v.type === "select") return (v.source !== null) !== (v.staticOptions !== null);
+      if (v.type === "autocomplete") return v.source !== null;
+      return true;
+    },
+    { message: "select needs exactly one of source/staticOptions; autocomplete requires source.", path: ["source"] },
+  );
+
+const dashboardPlanSchema = z.object({
+  name: z.string(),
+  panels: z.array(dashboardPanelPlanSchema).min(1),
+  variables: z.array(dashboardVariablePlanSchema),
+  // A real DashboardVariable of type "daterange" doesn't exist — it's the
+  // dashboard-wide showDatetime toggle instead (DashboardOptions). This just
+  // tells the caller to turn that on, not to create a variable.
+  wantsDateRange: z.boolean(),
+});
+
+type DashboardPlan = z.infer<typeof dashboardPlanSchema>;
+
+function toDashboardVariable(v: DashboardPlan["variables"][number]): DashboardVariable {
+  if (v.type === "text") return { name: v.name, label: v.label, type: "text", value: v.value };
+  if (v.type === "autocomplete") {
+    if (!v.source) throw new Error(`AI proposed autocomplete variable "${v.name}" with no source query.`);
+    return { name: v.name, label: v.label, type: "autocomplete", ...v.source, value: v.value };
+  }
+  const source: SelectSource = v.source
+    ? { kind: "query", ...v.source }
+    : { kind: "static", options: v.staticOptions ?? [] };
+  return {
+    name: v.name,
+    label: v.label,
+    type: "select",
+    source,
+    value: v.value,
+    multi: v.multi,
+    values: v.multi ? [v.value] : undefined,
+  };
+}
+
+function toDashboardPanels(panels: DashboardPlan["panels"]): AiDashboardPanelPlan[] {
+  const positions = packPanels(panels.map((p) => ({ w: p.w, h: p.h })));
+  return panels.map((p, i) => ({ spec: toBlockSpec(p), ...positions[i] }));
+}
+
+export interface PlanDashboardOptions {
+  autoDetectRelations?: boolean;
+  signal: AbortSignal;
+  initialMessages?: ModelMessage[];
+  schemas?: string[];
+  // validate_panel's audit trail (see runDashboardPlanningAgent) — required,
+  // unlike planQuery/planChart, which only audit-log once execution happens
+  // at the route layer.
+  actor: string;
+}
+
+// Unlike planChart, there's no incremental preview to convert mid-stream (a
+// dashboard's summary only renders once the whole plan is settled — see
+// generate-dashboard-modal.tsx): the underlying agent's own raw "plan" event
+// is dropped, and one converted+packed "plan" event is yielded right before
+// returning instead.
+export async function* planDashboard(
+  prompt: string,
+  scope: string[],
+  { autoDetectRelations = false, signal, initialMessages, schemas, actor }: PlanDashboardOptions,
+): AsyncGenerator<AiAgentEvent<AiDashboardPlan>, PlanDashboardResult> {
+  const gen = runDashboardPlanningAgent<DashboardPlan>({
+    question: prompt,
+    scope,
+    autoDetectRelations,
+    buildExtraRules: (forced) =>
+      `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}`,
+    finalTool: {
+      name: "submit_dashboard_plan",
+      description: "Submit the finished dashboard plan.",
+      schema: dashboardPlanSchema,
+    },
+    signal,
+    initialMessages,
+    schemas,
+    actor,
+    // Scoped to one connection, the model sometimes still answers e.g.
+    // dialect:"mongo" for what has to be dialect:"duckdb" (the federation
+    // engine) — same quirk runPlanningAgent corrects for a single query;
+    // here it has to be applied to every panel in the array.
+    rewriteRawInput: (raw, forced) => {
+      if (!forced || !Array.isArray(raw.panels)) return;
+      for (const p of raw.panels) {
+        if (!p || typeof p !== "object") continue;
+        const panel = p as Record<string, unknown>;
+        panel.target = forced.target;
+        panel.dialect = forced.dialect;
+        panel.connections = [forced.name];
+      }
+    },
+  });
+  let step = await gen.next();
+  while (!step.done) {
+    if (step.value.type !== "plan") yield step.value;
+    step = await gen.next();
+  }
+  const { plan: rawPlan, responseMessages, finalToolCallId } = step.value;
+  const plan: AiDashboardPlan = {
+    name: rawPlan.name,
+    panels: toDashboardPanels(rawPlan.panels),
+    variables: rawPlan.variables.map(toDashboardVariable),
+    wantsDateRange: rawPlan.wantsDateRange,
+  };
+  yield { type: "plan", plan };
+  return { plan, responseMessages, finalToolCallId };
 }

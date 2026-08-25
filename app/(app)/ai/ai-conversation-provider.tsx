@@ -7,7 +7,7 @@ import { usePref } from "@/hooks/use-pref";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { ConnectionScopeChips } from "@/components/connections/connection-scope-chips";
+import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -91,11 +91,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
           <Breadcrumbs className="mb-3" items={[{ label: "Home", link: "/" }, { label: "Ask AI" }]} />
           <Card>
             <CardContent className="flex flex-wrap items-center gap-2">
-              <ConnectionScopeChips
-                value={scope}
-                onChange={setScope}
-                className="min-w-56"
-              />
+              <ConnectionScopePicker value={scope} onChange={setScope} className="min-w-56" />
               {singleConnection && singleConnectionEngine === "postgres" && (
                 <SchemaScopePicker
                   connectionName={singleConnection}
