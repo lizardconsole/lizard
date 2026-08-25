@@ -7,8 +7,7 @@
 // subset of connections a page happens to have loaded.
 import { request } from "@/lib/api-client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-
-const CONNECTION_TAGS_QUERY_KEY = ["connection-tags"] as const;
+import { CONNECTION_TAGS_QUERY_KEY } from "@/lib/query-keys";
 
 export function useConnectionTags(): string[] {
   const { data } = useQuery<string[]>({

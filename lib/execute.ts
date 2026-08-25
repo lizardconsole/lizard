@@ -104,10 +104,6 @@ export async function runGuardedQuery(
   const guarded = guardSql(req.sql, req.dialect);
   const started = Date.now();
   try {
-    // req.params is only threaded to the federated (duckdb) path — no
-    // current caller sets it for target: "single", and runSingle's guard
-    // step runs a real AST parse (astChecks) whose placeholder handling
-    // hasn't been verified, unlike duckdb's lexical-only guard.
     const result =
       req.target === "single"
         ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal, timezone)

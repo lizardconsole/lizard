@@ -53,14 +53,10 @@ export function AutoRefreshSelect({
         )
       }
       size={size}
-      // Styled to match a secondary Button, because that's what it sits
-      // beside — the dashboard toolbar puts it between the date-range trigger
-      // and the pin/settings/edit group, all of which are secondary Buttons.
-      // SelectTrigger defaults to `border-input`, a lighter token than the
-      // Button's `border-border`, so at rest it read as a different kind of
-      // control in an otherwise uniform row. The dark-mode pair matches for
-      // the same reason.
-      className={cn("border-border bg-card dark:border-transparent dark:bg-secondary", className)}
+      className={cn(
+        "border-border bg-card dark:border-transparent dark:bg-secondary py-0 text-[0.8rem]",
+        className,
+      )}
     />
   );
 }

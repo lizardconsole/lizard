@@ -57,6 +57,7 @@ import { DataSelect } from "@/components/ui/data-select";
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
   text: "Text",
   select: "Select",
+  autocomplete: "Autocomplete",
 };
 
 // What this page can change about a page. Mirrors the PATCH route's body —

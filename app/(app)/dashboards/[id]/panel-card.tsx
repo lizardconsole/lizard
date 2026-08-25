@@ -17,7 +17,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import type { DashboardSummary, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ interface PanelCardProps {
   // Dashboard edit mode: the drag handle and the panel menu (edit / duplicate
   // / delete) only exist while editing — view mode is a clean read surface.
   editable: boolean;
-  otherDashboards: Dashboard[];
+  otherDashboards: DashboardSummary[];
   onDelete: () => void;
   onEdit: () => void;
   onDuplicate: () => void;

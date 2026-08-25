@@ -14,7 +14,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
-import { DateRangeField } from "@/components/charts/variable-controls";
+import { DateRangePicker } from "@/components/daterange-picker";
 import type { AuditRow } from "@/lib/types";
 
 interface AuditResponse {
@@ -166,7 +166,7 @@ export function AuditTab() {
           className="w-56 bg-card"
         />
 
-        <DateRangeField
+        <DateRangePicker
           from={from}
           to={to}
           includeTime

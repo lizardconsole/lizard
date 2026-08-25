@@ -1,6 +1,13 @@
 import type { ModelMessage } from "ai";
 import type { QueryResult, QueryTarget, SqlDialect } from "./query";
-import { CHART_TYPES, type AiHintableChartType, type BlockSpec, type ChartType } from "./dashboard";
+import {
+  CHART_TYPES,
+  type AiHintableChartType,
+  type BlockSpec,
+  type ChartType,
+  type DashboardVariable,
+} from "./dashboard";
+import type { PanelPosition } from "@/lib/dashboard-layout";
 
 // Chart forms suggestCharts() (lib/charts/suggest.ts) can actually produce,
 // plus the always-available table view — what chartTypeHints/chartType below
@@ -58,6 +65,28 @@ export interface PlanChartResult {
   finalToolCallId: string;
 }
 
+// What planDashboard (app/api/ai/index.ts) converts its flat model plan
+// into — real BlockSpecs, positioned on the 12-col grid (lib/dashboard-
+// layout.ts's packPanels), and real DashboardVariables. The same shapes
+// app/(app)/dashboards/[id]/grid-view.tsx and lib/dashboard-export.ts's
+// DashboardExport already work with.
+export interface AiDashboardPanelPlan extends PanelPosition {
+  spec: BlockSpec;
+}
+
+export interface AiDashboardPlan {
+  name: string;
+  panels: AiDashboardPanelPlan[];
+  variables: DashboardVariable[];
+  wantsDateRange: boolean;
+}
+
+export interface PlanDashboardResult {
+  plan: AiDashboardPlan;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
+}
+
 // Progress events emitted by the on-demand planning agent (lib/ai/agent.ts)
 // while it explores the catalog and settles on a plan of type TPlan. Shared
 // verbatim between server (lib/ai/agent.ts, the /api/ai/query route) and
@@ -93,3 +122,6 @@ export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
 
 /** /api/ai/chart — plans a chart spec, then runs its query for the preview. */
 export type AiChartEvent = AiStreamEvent<BlockSpec>;
+
+/** /api/ai/dashboard — plans a whole dashboard (no execution; see generate-dashboard-modal.tsx). */
+export type AiDashboardEvent = AiStreamEvent<AiDashboardPlan>;

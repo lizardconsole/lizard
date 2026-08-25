@@ -1,23 +1,17 @@
-// The planning agent's exploration tools — one file per tool in this
-// directory, assembled here into the tool set generateText receives (see
-// lib/ai/agent.ts), plus the label/summary dispatch that turns a tool
-// call/result into a human-readable progress line for the client.
-//
-// The terminal "submit the plan" tool isn't here — it's caller-specific
-// (planQuery vs planChart use different schemas) and stays in agent.ts.
 import type { Catalog } from "@/lib/types";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "./search-schema";
 import { createDescribeTableTool, describeTableLabel } from "./describe-table";
 import { createGetRelationsTool, getRelationsLabel, getRelationsSummary } from "./get-relations";
 import { createTestRelationTool, testRelationLabel, testRelationSummary } from "./test-relation";
 import { createPreviewDataTool, previewDataLabel, previewDataSummary } from "./preview-data";
+import { validatePanelLabel, validatePanelSummary } from "./validate-panel";
 
 export function createExplorationTools(catalog: Catalog, scope?: string[], autoDetectRelations = false) {
   const tools: Record<string, any> = {
     search_schema: createSearchSchemaTool(catalog, scope),
     describe_table: createDescribeTableTool(catalog),
     get_relations: createGetRelationsTool(catalog),
-    preview_data: createPreviewDataTool(),
+    preview_data: createPreviewDataTool(catalog),
   };
 
   if (!autoDetectRelations) {
@@ -26,7 +20,7 @@ export function createExplorationTools(catalog: Catalog, scope?: string[], autoD
 
   return {
     ...tools,
-    test_relation: createTestRelationTool(),
+    test_relation: createTestRelationTool(catalog),
   };
 }
 
@@ -42,6 +36,8 @@ export function explorationToolLabel(name: string, input: any): string {
       return testRelationLabel(input);
     case "preview_data":
       return previewDataLabel(input);
+    case "validate_panel":
+      return validatePanelLabel(input);
     default:
       return name;
   }
@@ -57,9 +53,9 @@ export function explorationToolSummary(name: string, output: unknown): string {
       return testRelationSummary(output);
     case "preview_data":
       return previewDataSummary(output);
+    case "validate_panel":
+      return validatePanelSummary(output);
     default:
       return "done";
   }
 }
-
-

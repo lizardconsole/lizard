@@ -18,7 +18,7 @@ import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/timeout";
-import { getDialect } from "@/app/api/database/registry";
+import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import {
   getConnection,
@@ -36,6 +36,7 @@ import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
+import { logger } from "@/lib/logger";
 
 export function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
@@ -93,10 +94,13 @@ function searchClauseFor(
 
 // Wraps a raw catalog TableInfo as a Table: splices in this connection's
 // column overrides (promoteColumns) and binds the connection's dialect, so
-// every column on the result renders itself via .ref()/.toSelect().
+// every column on the result renders itself via .ref()/.toSelect(). Mongo
+// has no dialect (getDriver(...).dialect is null there) — a Table for a
+// Mongo connection carries a null dialect and is never SQL-rendered; the
+// mongo data path reads its ColumnInfo fields directly instead.
 function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tableName: string): Table {
   const overrides = getColumnOverrides(conn.id, schema, tableName);
-  return new Table(promoteColumns(raw, overrides), getDialect(conn.engine));
+  return new Table(promoteColumns(raw, overrides), getDriver(conn.engine).dialect);
 }
 
 export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
@@ -1448,6 +1452,20 @@ export async function updateRow(
     } else if (dialect.engine === "mysql") {
       where += ` AND CAST(${updatedAtRef} AS DATETIME(3)) = CAST(${dialect.placeholder(values.length)} AS DATETIME(3))`;
     }
+  } else if (expectedUpdatedAt && !updatedAtCol) {
+    // The caller asked for an optimistic-concurrency check (it sent
+    // expectedUpdatedAt) but this table has no column matching the
+    // UPDATED_AT_RE naming heuristic (e.g. last_edited, revision_date) —
+    // the check silently doesn't run below, and without this line nothing
+    // distinguishes that from a check that ran and passed. Surfaced as a
+    // warning rather than failing the write outright: refusing every write
+    // on a table whose "last modified" column just doesn't match the
+    // heuristic would be a worse regression than the lost-update race this
+    // is meant to catch.
+    logger.warn(
+      { connection, schema: table.schema, table: tableName },
+      "optimistic concurrency check requested but skipped — no updated_at-like column found",
+    );
   }
   const fqtn = dialect.supportsSchemas
     ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`

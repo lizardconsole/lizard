@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown } from "lucide-react";
-import type { BlockSpec, Dashboard, DashboardRow, DashboardVariable, Panel } from "@/lib/types";
+import type { BlockSpec, Dashboard, DashboardRow, DashboardSummary, DashboardVariable, Panel } from "@/lib/types";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import {
   appendRow,
@@ -55,7 +55,7 @@ interface GridDashboardViewProps {
   onCrossFilter: (field: string, value: string) => void;
   onTimeRangeSelect: (from: string, to: string) => void;
   onPatch: (fields: { refreshSeconds?: number | null }) => void;
-  otherDashboards: Dashboard[];
+  otherDashboards: DashboardSummary[];
 }
 
 export function GridDashboardView({

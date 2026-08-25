@@ -14,11 +14,19 @@ import {
   type BlockSpec,
   type BlockView,
   type ChartTypeHint,
+  type DashboardVariable,
+  type SelectSource,
   type PlanChartResult,
   type PlanQueryResult,
+  type AiDashboardPanelPlan,
+  type AiDashboardPlan,
+  type PlanDashboardResult,
 } from "@/lib/types";
-import { runPlanningAgent } from "./agent";
-import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
+import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
+import { packPanels } from "@/lib/dashboard-layout";
+import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
+import { runPlanningAgent, runDashboardPlanningAgent } from "./agent";
+import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, DASHBOARD_RULES } from "./prompts/query";
 import { type ModelMessage } from "ai";
 
 // ---------- plans & validation ----------
@@ -145,9 +153,7 @@ export async function* planChart(
     initialMessages,
     schemas,
   });
-  // Stepped by hand rather than `yield*` so the plan event carries a finished
-  // BlockSpec: the model emits the flat plan shape above, and a client
-  // shouldn't have to know the streamed spec and the returned one differ.
+
   let step = await gen.next();
   while (!step.done) {
     const event = step.value;
@@ -162,14 +168,6 @@ export async function* planChart(
   };
 }
 
-/**
- * The model's flat plan → a BlockSpec.
- *
- * linkTo/thresholds/cacheSeconds are user-configured in SpecControls after
- * the fact, not worth asking the model to guess at, so they default to null.
- * A "table" answer becomes a table view rather than a chart type — the model
- * is allowed to say "just show the rows", and that's no longer a ChartType.
- */
 function toBlockSpec(plan: ChartPlan): BlockSpec {
   const view: BlockView =
     plan.chartType === "table"
@@ -194,4 +192,123 @@ function toBlockSpec(plan: ChartPlan): BlockSpec {
     linkTo: null,
     cacheSeconds: null,
   };
+}
+
+const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
+
+const dashboardPanelPlanSchema = chartPlanSchema.extend({
+  w: z.number().int().min(2).max(12),
+  h: z.number().int().min(3).max(16),
+});
+
+const dashboardVariablePlanSchema = z
+  .object({
+    name: variableName,
+    label: z.string(),
+    type: z.enum(["text", "select", "autocomplete"]),
+    value: z.string(),
+    multi: z.boolean().optional(),
+    source: z.object(querySourceFieldsSchema).nullable(),
+    staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).nullable(),
+  })
+  .refine(
+    (v) => {
+      if (v.type === "select") return (v.source !== null) !== (v.staticOptions !== null);
+      if (v.type === "autocomplete") return v.source !== null;
+      return true;
+    },
+    { message: "select needs exactly one of source/staticOptions; autocomplete requires source.", path: ["source"] },
+  );
+
+const dashboardPlanSchema = z.object({
+  name: z.string(),
+  panels: z.array(dashboardPanelPlanSchema).min(1),
+  variables: z.array(dashboardVariablePlanSchema),
+  // A real DashboardVariable of type "daterange" doesn't exist — it's the
+  // dashboard-wide showDatetime toggle instead (DashboardOptions). This just
+  // tells the caller to turn that on, not to create a variable.
+  wantsDateRange: z.boolean(),
+});
+
+type DashboardPlan = z.infer<typeof dashboardPlanSchema>;
+
+function toDashboardVariable(v: DashboardPlan["variables"][number]): DashboardVariable {
+  if (v.type === "text") return { name: v.name, label: v.label, type: "text", value: v.value };
+  if (v.type === "autocomplete") {
+    if (!v.source) throw new Error(`AI proposed autocomplete variable "${v.name}" with no source query.`);
+    return { name: v.name, label: v.label, type: "autocomplete", ...v.source, value: v.value };
+  }
+  const source: SelectSource = v.source
+    ? { kind: "query", ...v.source }
+    : { kind: "static", options: v.staticOptions ?? [] };
+  return {
+    name: v.name,
+    label: v.label,
+    type: "select",
+    source,
+    value: v.value,
+    multi: v.multi,
+    values: v.multi ? [v.value] : undefined,
+  };
+}
+
+function toDashboardPanels(panels: DashboardPlan["panels"]): AiDashboardPanelPlan[] {
+  const positions = packPanels(panels.map((p) => ({ w: p.w, h: p.h })));
+  return panels.map((p, i) => ({ spec: toBlockSpec(p), ...positions[i] }));
+}
+
+export interface PlanDashboardOptions {
+  autoDetectRelations?: boolean;
+  signal: AbortSignal;
+  initialMessages?: ModelMessage[];
+  schemas?: string[];
+  actor: string;
+}
+
+export async function* planDashboard(
+  prompt: string,
+  scope: string[],
+  { autoDetectRelations = false, signal, initialMessages, schemas, actor }: PlanDashboardOptions,
+): AsyncGenerator<AiAgentEvent<AiDashboardPlan>, PlanDashboardResult> {
+  const gen = runDashboardPlanningAgent<DashboardPlan>({
+    question: prompt,
+    scope,
+    autoDetectRelations,
+    buildExtraRules: (forced) =>
+      `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}`,
+    finalTool: {
+      name: "submit_dashboard_plan",
+      description: "Submit the finished dashboard plan.",
+      schema: dashboardPlanSchema,
+    },
+    signal,
+    initialMessages,
+    schemas,
+    actor,
+    maxSteps: AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    rewriteRawInput: (raw, forced) => {
+      if (!forced || !Array.isArray(raw.panels)) return;
+      for (const p of raw.panels) {
+        if (!p || typeof p !== "object") continue;
+        const panel = p as Record<string, unknown>;
+        panel.target = forced.target;
+        panel.dialect = forced.dialect;
+        panel.connections = [forced.name];
+      }
+    },
+  });
+  let step = await gen.next();
+  while (!step.done) {
+    if (step.value.type !== "plan") yield step.value;
+    step = await gen.next();
+  }
+  const { plan: rawPlan, responseMessages, finalToolCallId } = step.value;
+  const plan: AiDashboardPlan = {
+    name: rawPlan.name,
+    panels: toDashboardPanels(rawPlan.panels),
+    variables: rawPlan.variables.map(toDashboardVariable),
+    wantsDateRange: rawPlan.wantsDateRange,
+  };
+  yield { type: "plan", plan };
+  return { plan, responseMessages, finalToolCallId };
 }

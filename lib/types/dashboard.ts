@@ -219,57 +219,51 @@ export interface DashboardRow {
 export interface VariableOption {
   label: string;
   value: string;
+  // Shown as a muted line under the label — only rendered by the autocomplete
+  // combobox (components/charts/variable-controls.tsx).
+  description?: string;
 }
 
-// A "select" variable's option list either comes from a hand-typed list
-// (static) or is fetched live via /api/query (query) — e.g. "every distinct
-// status in the orders table" instead of an enum that goes stale. valueField
-// is the output column substituted into SQL; labelField (defaults to
-// valueField when null) is only for display, e.g. an id/name pair.
-export type SelectSource =
-  | { kind: "static"; options: VariableOption[] }
-  | {
-      kind: "query";
-      target: QueryTarget;
-      connections: string[];
-      sql: string;
-      dialect: SqlDialect;
-      valueField: string | null;
-      labelField: string | null;
-    };
+// Every variable/source kind fetched live via POST /api/query (a select's
+// query source, and an autocomplete variable's own SQL) shares this shape.
+// valueField is the output column substituted into SQL; labelField (defaults
+// to valueField when null) is only for display, e.g. an id/name pair.
+export interface QuerySourceFields {
+  target: QueryTarget;
+  connections: string[];
+  sql: string;
+  dialect: SqlDialect;
+  valueField: string | null;
+  labelField: string | null;
+}
 
-// Dashboard-wide filter, substituted into panel SQL via ${name} (or
-// ${name.from}/${name.to} for a date range) before the panel's query runs —
-// Grafana's own templating syntax. A small, deliberately curated set of
-// prebuilt kinds — each fully realized — rather than a wide menu of thin
-// variable stubs. name is the token used in SQL (${name}) — must stay
-// identifier-shaped (\w+) since it's matched by that regex in
-// substituteVariables. label is purely the human-readable text shown in the
-// toolbar/settings list, so a variable can be named `status` but labeled
-// "Order status".
+export type SelectSource = { kind: "static"; options: VariableOption[] } | ({ kind: "query" } & QuerySourceFields);
+
+interface VariableBase {
+  name: string;
+  label: string;
+}
+
 export type DashboardVariable =
-  | { name: string; label: string; type: "text"; value: string }
-  | {
-      name: string;
-      label: string;
+  | (VariableBase & { type: "text"; value: string })
+  | (VariableBase & {
       type: "select";
       source: SelectSource;
-      // The single-select value. Multi-select keeps its selection in `values`
-      // instead — read both through selectedValues() rather than branching at
-      // each call site, and see substituteVariables for why one string can't
-      // serve both (a list has to reach SQL already quoted).
       value: string;
-      // Absent means single-select, which is what every existing dashboard is.
       multi?: boolean;
-      // Offers an "All" entry that stands for every option — expanded to the
-      // full value list on the way into SQL, never a literal "all".
       includeAll?: boolean;
       allowEmpty?: boolean;
       values?: string[];
-    }
-  // from/to are "yyyy-MM-dd" when includeTime is false, "yyyy-MM-dd HH:mm"
-  // when true — same fields, same ${name.from}/${name.to} tokens either way.
-  | { name: string; label: string; type: "daterange"; from: string; to: string; includeTime: boolean };
+    })
+  | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
+  | (VariableBase &
+      QuerySourceFields & {
+        type: "autocomplete";
+        value: string;
+        allowEmpty?: boolean;
+        limit?: number;
+        descriptionField?: string | null;
+      });
 
 /**
  * Dashboard-level toggles, stored as one JSON column rather than a column
@@ -290,17 +284,7 @@ export interface DashboardOptions {
    * the control regardless, so the token is never left without a way to set it.
    */
   showDatetime?: boolean;
-  /**
-   * The range the picker opens on, named by its quick-pick label ("Last 24
-   * hours") rather than a stored from/to — a dashboard wants "the last day",
-   * which has to be recomputed on each load, not the specific two days that
-   * was true when someone set it.
-   *
-   * Absent or empty means the last 7 days, which is what every dashboard
-   * opened on before this was settable. Only meaningful alongside `showDatetime` (or
-   * SQL that references ${datetime}); a dashboard with no range picker has
-   * nothing to open.
-   */
+
   datetimeDefault?: string;
   /**
    * How the page arranges its blocks.
@@ -360,4 +344,16 @@ export interface Dashboard {
   // Per-requesting-user pin state (dashboard_pins table) — stamped onto API
   // responses by the dashboards routes, absent in raw store reads.
   pinned?: boolean;
+}
+
+/**
+ * What GET /api/dashboards (the list endpoint) returns per row — every
+ * Dashboard field except the two that make a listing page heavy for no
+ * reason: `panels` (each carrying a full BlockSpec) and `variables`. No list
+ * consumer (the library page, the sidebar's pinned list, the command
+ * palette, the "copy panel to" picker, …) reads inside a panel's spec or
+ * touches variables; they only need how many panels there are.
+ */
+export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {
+  panelCount: number;
 }

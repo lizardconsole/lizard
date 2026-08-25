@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { generateText, tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
 import type { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
@@ -8,6 +9,7 @@ import { logAiUsage, logAiCall } from "@/lib/logger";
 import { AI_MAX_EXPLORATION_STEPS, AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
+import { createValidatePanelTool } from "./tools/validate-panel";
 import { buildSkeleton } from "./skeleton";
 import { filterCatalogSchemas } from "./catalog-text";
 import { systemPrompt } from "./prompts/system";
@@ -59,6 +61,22 @@ interface RunPlanningAgentOptions<TPlan> {
   // connection (the only engine with a real multi-schema namespace), but
   // this stays engine-agnostic.
   schemas?: string[];
+  // Dashboard-plan only — audits validate_panel's real query executions
+  // (see runDashboardPlanningAgent, tools/validate-panel.ts). Unused by
+  // runPlanningAgent, which never executes anything itself.
+  actor?: string;
+  // Dashboard-plan only, and for the same reason runPlanningAgent enforces a
+  // forced single-connection scope on the model's raw output before parsing
+  // (see its own inline rewrite below): a dashboard plan's target/dialect/
+  // connections live per-panel inside an array, a shape
+  // runDashboardPlanningAgent has no type knowledge of (its TPlan is
+  // unconstrained, unlike runPlanningAgent's) — so the caller (planDashboard)
+  // supplies this to do that rewrite itself, on the same raw pre-parse input.
+  rewriteRawInput?: (raw: Record<string, unknown>, forced: ForcedConnection | null) => void;
+  // Overrides AI_MAX_EXPLORATION_STEPS — planDashboard's own dashboard-sized
+  // budget (AI_DASHBOARD_MAX_EXPLORATION_STEPS), since a multi-panel plan
+  // legitimately needs proportionally more steps than one query does.
+  maxSteps?: number;
 }
 
 const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
@@ -88,6 +106,7 @@ export async function* runPlanningAgent<
   opts: RunPlanningAgentOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages, schemas } = opts;
+  const maxSteps = opts.maxSteps ?? AI_MAX_EXPLORATION_STEPS;
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
@@ -151,7 +170,7 @@ export async function* runPlanningAgent<
     ],
     messages,
     tools,
-    stopWhen: [hasToolCall(finalTool.name), stepCountIs(AI_MAX_EXPLORATION_STEPS)],
+    stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxSteps)],
     prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
     onStepFinish: (step) => {
       logAiCall({ tool: finalTool.name, step: step.stepNumber }, step.request.messages, step.response.messages);
@@ -200,7 +219,7 @@ export async function* runPlanningAgent<
   const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
   if (!finalCall) {
     throw new Error(
-      `AI couldn't settle on a query after ${AI_MAX_EXPLORATION_STEPS} exploration steps — try a more specific question.`,
+      `AI couldn't settle on a query after ${maxSteps} exploration steps — try a more specific question.`,
     );
   }
   yield { type: "phase", phase: "planning" };
@@ -238,6 +257,142 @@ export async function* runPlanningAgent<
       );
     }
   }
+  yield { type: "plan", plan };
+  return {
+    plan,
+    responseMessages: result.responseMessages,
+    finalToolCallId: finalCall.toolCallId,
+  };
+}
+
+/**
+ * Sibling to runPlanningAgent for a dashboard plan (N panels, each with its
+ * own target/connections/sql/dialect) rather than one top-level query — the
+ * generic bound and forced-connection override above assume a single query,
+ * which a panel array doesn't fit. Same exploration loop/streaming/caching;
+ * just no forced-connection rewrite of the raw tool input, since there's no
+ * single top-level target/connections/dialect/sql to rewrite.
+ */
+export async function* runDashboardPlanningAgent<TPlan>(
+  opts: RunPlanningAgentOptions<TPlan>,
+): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+  const {
+    question,
+    scope,
+    autoDetectRelations,
+    buildExtraRules,
+    finalTool,
+    signal,
+    initialMessages,
+    schemas,
+    actor,
+    rewriteRawInput,
+  } = opts;
+  assert(actor, "runDashboardPlanningAgent requires an actor for validate_panel's audit trail");
+  const maxSteps = opts.maxSteps ?? AI_MAX_EXPLORATION_STEPS;
+  const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
+  const skeleton = buildSkeleton(catalog, scope);
+  const forcedConnection = resolveForcedConnection(catalog, scope);
+  const extraSystemRules = buildExtraRules(forcedConnection);
+  const today = todayInZone(await requestTimezone());
+
+  const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
+
+  const tools = {
+    ...createExplorationTools(catalog, scope, autoDetectRelations),
+    validate_panel: createValidatePanelTool(actor),
+    [finalTool.name]: tool({
+      description: finalTool.description,
+      inputSchema: finalTool.schema,
+    }),
+  };
+
+  const channel = new Channel<AiAgentEvent<TPlan>>();
+  channel.push({ type: "phase", phase: "exploring" });
+
+  const genPromise = generateText({
+    model: getAiModel(),
+    abortSignal: signal,
+    system: [
+      {
+        role: "system",
+        content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
+        providerOptions: {
+          anthropic: { cacheControl: CACHE_CONTROL },
+          google: { thinking: { type: "disabled" } },
+        },
+      },
+      ...(initialMessages
+        ? [
+            {
+              role: "system" as const,
+              content:
+                "messages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise.",
+            },
+          ]
+        : []),
+    ],
+    messages,
+    tools,
+    stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxSteps)],
+    prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
+    onStepFinish: (step) => {
+      logAiCall({ tool: finalTool.name, step: step.stepNumber }, step.request.messages, step.response.messages);
+      for (const call of step.toolCalls) {
+        if (call.toolName === finalTool.name) continue;
+        channel.push({
+          type: "tool_call",
+          id: call.toolCallId,
+          name: call.toolName,
+          label: explorationToolLabel(call.toolName, call.input),
+        });
+      }
+      for (const res of step.toolResults) {
+        if (res.toolName === finalTool.name) continue;
+        channel.push({
+          type: "tool_result",
+          id: res.toolCallId,
+          name: res.toolName,
+          summary: explorationToolSummary(res.toolName, res.output),
+        });
+      }
+    },
+  }).finally(() => channel.end());
+  genPromise.catch(() => {});
+
+  for await (const event of channel) {
+    yield event;
+  }
+
+  const result = await genPromise;
+  logAiUsage(
+    { tool: finalTool.name, steps: result.steps.length, skeleton: skeleton.detail },
+    {
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      totalTokens: result.usage.totalTokens,
+      cacheReadTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+      cacheWriteTokens: result.usage.inputTokenDetails?.cacheWriteTokens,
+    },
+  );
+
+  const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
+  if (!finalCall) {
+    throw new Error(
+      `AI couldn't settle on a dashboard after ${maxSteps} exploration steps — try a more specific prompt.`,
+    );
+  }
+  yield { type: "phase", phase: "planning" };
+  // Same reason runPlanningAgent overrides target/dialect/connections on its
+  // raw input before parsing (see above): scoped to one connection, the
+  // model sometimes still answers e.g. dialect:"mongo" for what has to be
+  // dialect:"duckdb" (the federation engine), which fails schema validation
+  // before there's ever a parsed plan to correct. rewriteRawInput lets the
+  // caller (planDashboard) apply that same fix to each panel in its array,
+  // which this function has no type knowledge of.
+  const rawInput = finalCall.input as Record<string, unknown>;
+  rewriteRawInput?.(rawInput, forcedConnection);
+  const plan = finalTool.schema.parse(rawInput);
   yield { type: "plan", plan };
   return {
     plan,

@@ -5,7 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Lock, Plus, Search, Upload, Users, X } from "lucide-react";
+import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, Users, X } from "lucide-react";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
+import { GenerateDashboardModal } from "./generate-dashboard-modal";
 
 export default function DashboardsPage() {
   const qc = useQueryClient();
@@ -50,6 +51,7 @@ export default function DashboardsPage() {
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
   const [importingDash, setImportingDash] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   const handleCreateDashboard = async (values: DashboardSaveDialogValues) => {
     const dashboard = await request.post<{ id: string }>("/api/dashboards", values);
@@ -77,7 +79,11 @@ export default function DashboardsPage() {
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
-          <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <InputGroupInput
+            placeholder="Search dashboards…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </InputGroup>
         {isEditor && (
           <ButtonGroup>
@@ -85,20 +91,23 @@ export default function DashboardsPage() {
               <Plus className="size-3.5" />
               New dashboard
             </Button>
-            {feature("import") && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
-                >
-                  <ChevronDown className="size-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40">
-                  <DropdownMenuItem onClick={() => setImportingDash(true)}>
-                    <Upload className="size-3.5" /> Import dashboard
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
+              >
+                <ChevronDown className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {feature("ai") && (
+                  <DropdownMenuItem onClick={() => setGenerating(true)}>
+                    <Sparkles className="size-3.5" /> Generate with AI
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+                )}
+                <DropdownMenuItem onClick={() => setImportingDash(true)}>
+                  <Upload className="size-3.5" /> Import dashboard
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </ButtonGroup>
         )}
       </div>
@@ -173,7 +182,7 @@ export default function DashboardsPage() {
                 <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
                   {/* A one-panel dashboard is a saved result, not a grid —
                       "1 panel" describes the storage, not the thing. */}
-                  {d.panels.length === 1 ? "Saved result" : `${d.panels.length} panels`}
+                  {d.panelCount === 1 ? "Saved result" : `${d.panelCount} panels`}
                   {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                 </div>
                 {d.tags.length > 0 && (
@@ -199,7 +208,7 @@ export default function DashboardsPage() {
                     onClick={async () => {
                       if (
                         !(await confirmDelete(`Delete "${d.name}"?`, {
-                          description: `This deletes the dashboard and all ${d.panels.length} of its panels. This can't be undone.`,
+                          description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
                         }))
                       )
                         return;
@@ -260,6 +269,17 @@ export default function DashboardsPage() {
           router.push(`/dashboards/${dashboardId}`);
         }}
       />
+
+      {generating && (
+        <GenerateDashboardModal
+          onClose={() => setGenerating(false)}
+          onCreated={(dashboardId) => {
+            useDashboards.invalidate(qc);
+            setGenerating(false);
+            router.push(`/dashboards/${dashboardId}?edit=true`);
+          }}
+        />
+      )}
     </div>
   );
 }

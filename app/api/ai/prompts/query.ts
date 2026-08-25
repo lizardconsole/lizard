@@ -66,3 +66,12 @@ export const CHART_RULES = `- stat: single aggregate (COUNT/SUM/AVG/etc.) — on
 - xField/yFields: output columns of the SQL only.
 - pie only ≤8 categories. seriesField: categorical column to split by.
 - Aggregate to a sensible grain (e.g. monthly), ORDER BY x.`;
+
+export const DASHBOARD_RULES = `${CHART_RULES}
+- Size: w2-12 (grid cols), h=40px rows. stat/gauge w2-4 h3-4; line/bar/pie/donut/heatmap w4-8 h6-8; table w6-12 h6-10.
+- Same filter value across panels (status/date/region): one shared variable, not hardcoded per panel — \${var_name} in each SQL.
+- Variable type: "text" free value. "select": staticOptions for an exactly-known fixed vocabulary (e.g. real enum), source (query, e.g. SELECT DISTINCT) for a small/bounded column value set. "autocomplete" (source required): large/unbounded values (names/emails/ids) to search, not pick from a list.
+- Quoting: non-multi substitutes bare (quote yourself: col = '\${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (\${var_name})).
+- Date filters: wantsDateRange=true, use \${datetime.from}/\${datetime.to} — never a custom date variable. Substitutes bare like a non-multi variable — quote it yourself, e.g. col BETWEEN '\${datetime.from}' AND '\${datetime.to}'.
+- validate_panel every panel before submitting (no retry after creation); on valid:false fix via error and revalidate. Independent panels: batch per turn.
+- name: short, describes the dashboard as a whole.`;

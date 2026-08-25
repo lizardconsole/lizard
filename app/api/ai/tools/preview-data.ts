@@ -1,20 +1,28 @@
 import assert from "node:assert";
+import Papa from "papaparse";
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
 import { getDriver } from "@/app/api/database/registry";
 import { getConnection } from "@/lib/metadata/store";
+import type { Catalog } from "@/lib/types";
+import { normalizeCellValue } from "@/lib/csv-value";
+import { resolveScopedConnection } from "./scoped-connection";
 
 const DEFAULT_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 20;
 
-function safeSerialize(val: any): string {
-  return JSON.stringify(val, (key, value) => (typeof value === "bigint" ? value.toString() : value), 2);
+// CSV, not JSON — same normalizeCellValue/papaparse pair lib/exports/writers.ts
+// uses, applied here to cut sample-data tokens fed to the model.
+function safeSerialize(rows: Record<string, unknown>[]): string {
+  const fields = Object.keys(rows[0]);
+  const data = rows.map((row) => fields.map((f) => normalizeCellValue(row[f])));
+  return Papa.unparse({ fields, data });
 }
 
-export function createPreviewDataTool() {
+export function createPreviewDataTool(catalog: Catalog) {
   return tool({
-    description: `Page through sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE} rows per page) on any connected engine — postgres, mysql, or mongo — to understand the format of columns, check values, and identify matches.`,
+    description: `Sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE}/page) on any engine — check column formats/values.`,
     inputSchema: z.object({
       connection: z.string(),
       schema: z.string().optional(),
@@ -25,9 +33,11 @@ export function createPreviewDataTool() {
     }),
     execute: async ({ connection, schema, table, columns, limit, offset }, { abortSignal: signal }) => {
       assert(signal, "preview_data executed without an abortSignal");
-      const conn = getConnection(connection);
-      if (!conn) {
-        return `Connection "${connection}" not found.`;
+      let conn;
+      try {
+        conn = resolveScopedConnection(catalog, connection);
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
       }
 
       const s = schema || getDriver(conn.engine).defaultSchema(conn);
@@ -59,7 +69,7 @@ export function createPreviewDataTool() {
             ? `No rows returned from ${s}.${table} at offset ${start} — the offset may be past the end. Try offset 0.`
             : `Table ${s}.${table} is empty (0 rows found).`;
         }
-        return `Rows ${start}-${start + dataRows.length - 1} from ${s}.${table}:\n\`\`\`json\n${safeSerialize(dataRows)}\n\`\`\``;
+        return `Rows ${start}-${start + dataRows.length - 1} from ${s}.${table}:\n\`\`\`csv\n${safeSerialize(dataRows)}\n\`\`\``;
       } catch (e) {
         return `Failed to preview table data with database error: ${e instanceof Error ? e.message : String(e)}`;
       }

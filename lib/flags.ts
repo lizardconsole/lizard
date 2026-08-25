@@ -27,7 +27,11 @@ export interface FeatureFlags {
   ai: boolean;
   /** LIZARD_FEATURES=export — the Export button on browse/query results. */
   export: boolean;
-  /** LIZARD_FEATURES=import — the Import CSV / Import dashboard buttons. */
+  /**
+   * LIZARD_FEATURES=import — the Import CSV button (writes into a connected
+   * database). Dashboard JSON import isn't behind this: it only touches
+   * Lizard's own metadata store, not a customer database, and always shows.
+   */
   import: boolean;
 }
 

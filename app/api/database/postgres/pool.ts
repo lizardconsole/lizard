@@ -224,7 +224,18 @@ export function connectionUri(conn: ConnectionConfig, role: Role): string {
   const user = role === "read" ? conn.readUser : conn.writeUser || conn.readUser;
   const pass = role === "read" ? conn.readPassword : (conn.writePassword ?? conn.readPassword);
   if (conn.engine === "mysql") {
-    return `host=${conn.host} port=${conn.port} user=${user} password=${pass ?? ""} db=${conn.database}`;
+    // DuckDB's mysql attach string is parsed as space-delimited key=value
+    // pairs. Unlike the Postgres branch below (which percent-encodes every
+    // field into a URI), this was building the DSN with no escaping at all —
+    // a credential or database name containing a space followed by
+    // `key=value`-looking text (e.g. a rotated password of
+    // "x port=3307 db=other_db") could inject or override a later parameter,
+    // redirecting the ATTACH to a different host/db than intended. Escape
+    // each field's `\` and `'` (DuckDB's mysql DSN syntax) and wrap it in
+    // single quotes so embedded spaces/`=` can't be reinterpreted as a new
+    // key.
+    const q = (v: string) => `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+    return `host=${q(conn.host)} port=${conn.port} user=${q(user)} password=${q(pass ?? "")} db=${q(conn.database)}`;
   }
   const ssl = conn.ssl ? "?sslmode=require" : "";
   return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(pass ?? "")}@${conn.host}:${conn.port}/${encodeURIComponent(conn.database)}${ssl}`;

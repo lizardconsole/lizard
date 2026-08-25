@@ -257,6 +257,15 @@ describe("guarded query execution", () => {
   });
 
   it("blocks writes even if they somehow reach execution", async () => {
+    const before = await runGuardedQuery(
+      {
+        target: "single",
+        connections: ["users_service"],
+        sql: "SELECT count(*) AS n FROM customers",
+        dialect: "postgres",
+      },
+      noAbort,
+    );
     await expect(
       runGuardedQuery(
         {
@@ -267,7 +276,17 @@ describe("guarded query execution", () => {
         },
         noAbort,
       ),
-    ).rejects.toThrow(/Forbidden|Only SELECT/);
+    ).rejects.toThrow();
+    const after = await runGuardedQuery(
+      {
+        target: "single",
+        connections: ["users_service"],
+        sql: "SELECT count(*) AS n FROM customers",
+        dialect: "postgres",
+      },
+      noAbort,
+    );
+    expect(after.rows[0].n).toBe(before.rows[0].n);
   });
 
   it("federates a cross-database join through DuckDB", async () => {
