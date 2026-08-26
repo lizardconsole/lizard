@@ -65,13 +65,17 @@ export interface PlanChartResult {
   finalToolCallId: string;
 }
 
-// What planDashboard (app/api/ai/index.ts) converts its flat model plan
-// into — real BlockSpecs, positioned on the 12-col grid (lib/dashboard-
+// What planDashboard (app/api/ai/dashboard/plan.ts) converts its flat model
+// plan into — real BlockSpecs, positioned on the 12-col grid (lib/dashboard-
 // layout.ts's packPanels), and real DashboardVariables. The same shapes
 // app/(app)/dashboards/[id]/grid-view.tsx and lib/dashboard-export.ts's
 // DashboardExport already work with.
 export interface AiDashboardPanelPlan extends PanelPosition {
   spec: BlockSpec;
+  // Set when this panel still fails to execute after the validate-and-fix
+  // pass (app/api/ai/dashboard/fix-panel.ts) — surfaced in the summary so a
+  // still-broken panel isn't silently included.
+  validationWarning?: string;
 }
 
 export interface AiDashboardPlan {
@@ -79,6 +83,9 @@ export interface AiDashboardPlan {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
   wantsDateRange: boolean;
+  // Same as AiDashboardPanelPlan.validationWarning, for a query-backed
+  // variable's own source SQL.
+  variableWarnings?: { name: string; error: string }[];
 }
 
 export interface PlanDashboardResult {

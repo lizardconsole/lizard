@@ -73,5 +73,4 @@ export const DASHBOARD_RULES = `${CHART_RULES}
 - Variable type: "text" free value. "select": staticOptions for an exactly-known fixed vocabulary (e.g. real enum), source (query, e.g. SELECT DISTINCT) for a small/bounded column value set. "autocomplete" (source required): large/unbounded values (names/emails/ids) to search, not pick from a list.
 - Quoting: non-multi substitutes bare (quote yourself: col = '\${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (\${var_name})).
 - Date filters: wantsDateRange=true, use \${datetime.from}/\${datetime.to} — never a custom date variable. Substitutes bare like a non-multi variable — quote it yourself, e.g. col BETWEEN '\${datetime.from}' AND '\${datetime.to}'.
-- validate_panel every panel before submitting (no retry after creation); on valid:false fix via error and revalidate. Independent panels: batch per turn.
 - name: short, describes the dashboard as a whole.`;

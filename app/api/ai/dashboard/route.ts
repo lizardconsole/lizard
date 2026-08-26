@@ -1,13 +1,11 @@
 import { z } from "zod";
-import { planDashboard } from "@/app/api/ai";
+import { planDashboard } from "./plan";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
 import type { AiDashboardEvent } from "@/lib/types";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 
-// `connections` is required and non-empty — no fleet-wide mode; see
-// ../query/route.ts and getCatalog.
 const bodySchema = z
   .object({
     prompt: z.string().min(1),
@@ -19,8 +17,6 @@ const bodySchema = z
         `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
       ),
     autoDetectRelations: z.boolean().optional(),
-    // Narrows `connections` to just these schema names — only meaningful (and
-    // only ever sent by the UI) for a single postgres connection.
     schemas: z.array(z.string()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
@@ -28,10 +24,6 @@ const bodySchema = z
     path: ["schemas"],
   });
 
-// Covers the full tool-loop (several sequential LLM calls, one validate_panel
-// execution per panel) — no separate execution phase after, unlike
-// /api/ai/chart: a dashboard's summary renders straight from the plan (see
-// generate-dashboard-modal.tsx), and Create is what actually writes it.
 export const maxDuration = 120;
 
 async function* runDashboardGenerate(

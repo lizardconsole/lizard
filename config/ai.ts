@@ -8,13 +8,12 @@
 // more specific, not that it should keep guessing.
 export const AI_MAX_EXPLORATION_STEPS = 8;
 
-// A whole-dashboard plan (app/api/ai/index.ts's planDashboard) does
-// proportionally more legitimate exploration than one query — schema reads,
-// relation checks, and a validate_panel call per panel, across several
-// panels — so it gets its own, larger ceiling rather than sharing the
-// single-query one above and running out mid-plan on anything but the
-// simplest dashboards. Still a hard, finite cap for the same reason.
+// A whole-dashboard plan does proportionally more exploration than one
+// query, so it gets its own, larger ceiling.
 export const AI_DASHBOARD_MAX_EXPLORATION_STEPS = 24;
+
+// Per-panel fix loop (app/api/ai/fix-panel.ts) — separate, small budget.
+export const AI_PANEL_FIX_MAX_STEPS = 4;
 
 // Most connections a single question may span.
 //

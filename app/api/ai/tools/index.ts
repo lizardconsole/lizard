@@ -4,7 +4,6 @@ import { createDescribeTableTool, describeTableLabel } from "./describe-table";
 import { createGetRelationsTool, getRelationsLabel, getRelationsSummary } from "./get-relations";
 import { createTestRelationTool, testRelationLabel, testRelationSummary } from "./test-relation";
 import { createPreviewDataTool, previewDataLabel, previewDataSummary } from "./preview-data";
-import { validatePanelLabel, validatePanelSummary } from "./validate-panel";
 
 export function createExplorationTools(catalog: Catalog, scope?: string[], autoDetectRelations = false) {
   const tools: Record<string, any> = {
@@ -36,8 +35,6 @@ export function explorationToolLabel(name: string, input: any): string {
       return testRelationLabel(input);
     case "preview_data":
       return previewDataLabel(input);
-    case "validate_panel":
-      return validatePanelLabel(input);
     default:
       return name;
   }
@@ -53,8 +50,6 @@ export function explorationToolSummary(name: string, output: unknown): string {
       return testRelationSummary(output);
     case "preview_data":
       return previewDataSummary(output);
-    case "validate_panel":
-      return validatePanelSummary(output);
     default:
       return "done";
   }
