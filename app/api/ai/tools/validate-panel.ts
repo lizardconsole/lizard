@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { runGuardedQuery } from "@/lib/execute";
-import { substituteVariables } from "@/lib/dashboard-variables";
+import { substituteVariables, withAiValidationProbes } from "@/lib/dashboard-variables";
 import type { DashboardVariable } from "@/lib/types";
 
 export const validatablePanelSchema = z.object({
@@ -16,7 +16,7 @@ export function createValidatePanelTool(variables: DashboardVariable[], actor: s
       "Run one panel's query for real (read-only), with its variables substituted, to confirm it executes. Call several panels in the same turn — they're independent, not sequential.",
     inputSchema: validatablePanelSchema,
     execute: async ({ query }, { abortSignal }) => {
-      const substituted = substituteVariables(query.sql, variables);
+      const substituted = substituteVariables(query.sql, withAiValidationProbes(variables));
       try {
         await runGuardedQuery({ ...query, sql: substituted }, { actor, signal: abortSignal! });
         return { valid: true };

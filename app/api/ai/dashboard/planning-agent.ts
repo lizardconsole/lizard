@@ -124,7 +124,6 @@ export async function* runDashboardPlanningAgent(
         content: systemPrompt(skeleton, extraSystemRules, FINAL_TOOL_NAME),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
-          google: { thinking: { type: "disabled" } },
         },
       },
       ...(initialMessages

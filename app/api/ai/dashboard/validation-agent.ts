@@ -8,7 +8,7 @@ import { createDescribeTableTool, describeTableLabel } from "../tools/describe-t
 import { createValidatePanelTool, validatePanelLabel, validatePanelSummary } from "../tools/validate-panel";
 import { createValidateVariableTool, validateVariableLabel, validateVariableSummary } from "../tools/validate-variable";
 import { runGuardedQuery } from "@/lib/execute";
-import { substituteVariables } from "@/lib/dashboard-variables";
+import { substituteVariables, withAiValidationProbes } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiUsage } from "@/lib/logger";
 import { AI_PANEL_FIX_MAX_STEPS } from "@/config";
@@ -43,10 +43,7 @@ async function tryExecute(
   actor: string,
   signal: AbortSignal,
 ): Promise<string | null> {
-  const substituted = substituteVariables(query.sql, [
-    ...variables,
-    { name: "q", label: "Search", type: "text", value: "test" },
-  ]);
+  const substituted = substituteVariables(query.sql, withAiValidationProbes(variables));
   try {
     await runGuardedQuery({ ...query, sql: substituted }, { actor, signal });
     return null;

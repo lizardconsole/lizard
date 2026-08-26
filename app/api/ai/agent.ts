@@ -87,7 +87,6 @@ export async function* runPlanningAgent<
         content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
-          google: { thinking: { type: "disabled" } },
         },
       },
       ...(initialMessages

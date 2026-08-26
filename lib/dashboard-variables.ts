@@ -167,6 +167,30 @@ export function autocompleteSuggestSql(sql: string, q: string): string {
   return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }]);
 }
 
+// Two tokens never appear in a dashboard's own DashboardVariable[] — ${q}
+// (autocomplete's own search box, only ever injected via autocompleteSuggestSql
+// above) and ${datetime.from}/${datetime.to} (the page-level date range, driven
+// by dashboard.options.showDatetime rather than a saved variable) — so SQL
+// under AI validation that references either would otherwise hit an
+// unsubstituted literal token and fail for a reason that isn't a real bug.
+// Appended after the real variables, so a real variable actually named "q" or
+// "datetime" still wins (Array.prototype.find takes the first match).
+export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
+  const today = new Date();
+  return [
+    ...variables,
+    { name: "q", label: "Search", type: "text", value: "test" },
+    {
+      name: DATETIME_VARIABLE_NAME,
+      label: DATETIME_VARIABLE_LABEL,
+      type: "daterange",
+      from: format(subDays(today, 7), "yyyy-MM-dd"),
+      to: format(today, "yyyy-MM-dd"),
+      includeTime: true,
+    },
+  ];
+}
+
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
   return stripOptionalBlocks(sql, variables).replace(
     /\$\{(\w+)(?:\.(from|to))?\}/g,
