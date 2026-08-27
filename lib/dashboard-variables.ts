@@ -191,6 +191,38 @@ export function withAiValidationProbes(variables: DashboardVariable[]): Dashboar
   ];
 }
 
+// A user can clear these at any time regardless of any flag — a free-text
+// box, a single-select (the picker can start unset), an autocomplete's
+// search/selection box. Not multi-select: an empty multi already substitutes
+// safely via `IN (NULL)` (see sqlList). Not daterange: once
+// options.showDatetime is on there's no "unset" state in the picker.
+function isClearable(v: DashboardVariable): boolean {
+  if (v.type === "text") return true;
+  if (v.type === "select") return !v.multi;
+  return v.type === "autocomplete";
+}
+
+// The counterpart probe to withAiValidationProbes above: every clearable
+// variable forced empty, plus an empty ${q}. SQL that references one of these
+// bare (not wrapped in [[ ... ]]) substitutes the literal text "NULL" instead
+// of dropping the clause — this is how that authoring mistake gets caught
+// even though the "everything filled in" probe above passes clean.
+export function withEmptyValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
+  const today = new Date();
+  return [
+    ...variables.map((v) => (isClearable(v) ? { ...v, value: "" } : v)),
+    { name: "q", label: "Search", type: "text", value: "" },
+    {
+      name: DATETIME_VARIABLE_NAME,
+      label: DATETIME_VARIABLE_LABEL,
+      type: "daterange",
+      from: format(subDays(today, 7), "yyyy-MM-dd"),
+      to: format(today, "yyyy-MM-dd"),
+      includeTime: true,
+    },
+  ];
+}
+
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
   return stripOptionalBlocks(sql, variables).replace(
     /\$\{(\w+)(?:\.(from|to))?\}/g,

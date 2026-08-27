@@ -35,6 +35,7 @@ export async function POST(req: Request) {
         teamIds: z.array(z.string()).optional(),
         layout: z.enum(["grid", "solo"]).optional(),
         showDatetime: z.boolean().optional(),
+        datetimeDefault: z.string().optional(),
       })
       .parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
       options: {
         layout: body.layout ?? "grid",
         showDatetime: body.showDatetime ?? false,
+        datetimeDefault: body.datetimeDefault,
       },
     });
     return ok(dashboard, { status: 201 });

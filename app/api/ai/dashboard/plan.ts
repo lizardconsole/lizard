@@ -5,6 +5,8 @@ import { validateAndFixDashboard } from "./validation-agent";
 
 export interface PlanDashboardOptions {
   autoDetectRelations?: boolean;
+  wantsDateRange?: boolean;
+  maxExplorationSteps?: number;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   schemas?: string[];
@@ -14,7 +16,15 @@ export interface PlanDashboardOptions {
 export async function* planDashboard(
   prompt: string,
   scope: string[],
-  { autoDetectRelations = false, signal, initialMessages, schemas, actor }: PlanDashboardOptions,
+  {
+    autoDetectRelations = false,
+    wantsDateRange: forcedDateRange,
+    maxExplorationSteps,
+    signal,
+    initialMessages,
+    schemas,
+    actor,
+  }: PlanDashboardOptions,
 ): AsyncGenerator<AiAgentEvent<AiDashboardPlan>, PlanDashboardResult> {
   const {
     name,
@@ -23,7 +33,14 @@ export async function* planDashboard(
     wantsDateRange,
     responseMessages,
     finalToolCallId,
-  } = yield* runDashboardPlanningAgent(prompt, scope, { autoDetectRelations, signal, initialMessages, schemas });
+  } = yield* runDashboardPlanningAgent(prompt, scope, {
+    autoDetectRelations,
+    wantsDateRange: forcedDateRange,
+    maxExplorationSteps,
+    signal,
+    initialMessages,
+    schemas,
+  });
 
   const { panels, variables, variableWarnings } = yield* validateAndFixDashboard(
     rawPanels,

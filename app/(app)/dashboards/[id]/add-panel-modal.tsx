@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { streamAiEvents } from "@/components/ai/ai-stream";
+import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
@@ -102,7 +102,7 @@ export function AddPanelModal({
     setTrace(INITIAL_TRACE);
     let spec: BlockSpec | null = null;
     try {
-      for await (const event of streamAiEvents<BlockSpec>(
+      for await (const event of stream<BlockSpec>(
         "/api/ai/chart",
         {
           prompt,

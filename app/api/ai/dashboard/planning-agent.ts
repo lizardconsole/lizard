@@ -10,7 +10,7 @@ import { createExplorationTools, explorationToolLabel, explorationToolSummary } 
 import { buildSkeleton } from "../skeleton";
 import { filterCatalogSchemas } from "../catalog-text";
 import { systemPrompt } from "../prompts/system";
-import { sqlRules, DASHBOARD_RULES } from "../prompts/query";
+import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE } from "../prompts/query";
 import { chartPlanSchema, toBlockSpec } from "../chart-plan";
 import { CACHE_CONTROL, withCacheBreakpoint, resolveForcedConnection } from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
@@ -36,11 +36,19 @@ const dashboardVariablePlanSchema = z
   })
   .refine(
     (v) => {
-      if (v.type === "select") return (v.source !== null) !== (v.staticOptions !== null);
+      if (v.type === "select") {
+        if ((v.source !== null) === (v.staticOptions !== null)) return false;
+        if (v.staticOptions !== null) return v.staticOptions.length > 0;
+        return true;
+      }
       if (v.type === "autocomplete") return v.source !== null;
       return true;
     },
-    { message: "select needs exactly one of source/staticOptions; autocomplete requires source.", path: ["source"] },
+    {
+      message:
+        "select needs exactly one of source/staticOptions (staticOptions non-empty); autocomplete requires source.",
+      path: ["source"],
+    },
   );
 
 const dashboardPlanSchema = z.object({
@@ -61,14 +69,18 @@ function toDashboardVariable(v: DashboardPlan["variables"][number]): DashboardVa
   const source: SelectSource = v.source
     ? { kind: "query", ...v.source }
     : { kind: "static", options: v.staticOptions ?? [] };
+  const value =
+    source.kind === "static" && !source.options.some((o) => o.value === v.value)
+      ? (source.options[0]?.value ?? v.value)
+      : v.value;
   return {
     name: v.name,
     label: v.label,
     type: "select",
     source,
-    value: v.value,
+    value,
     multi: v.multi,
-    values: v.multi ? [v.value] : undefined,
+    values: v.multi ? [value] : undefined,
   };
 }
 
@@ -79,6 +91,8 @@ function toDashboardPanels(panels: DashboardPlan["panels"]): AiDashboardPanelPla
 
 export interface PlanningAgentOptions {
   autoDetectRelations?: boolean;
+  wantsDateRange?: boolean;
+  maxExplorationSteps?: number;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   schemas?: string[];
@@ -98,12 +112,20 @@ const FINAL_TOOL_NAME = "submit_dashboard_plan";
 export async function* runDashboardPlanningAgent(
   prompt: string,
   scope: string[],
-  { autoDetectRelations = false, signal, initialMessages, schemas }: PlanningAgentOptions,
+  {
+    autoDetectRelations = false,
+    wantsDateRange: forcedDateRange,
+    maxExplorationSteps = AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    signal,
+    initialMessages,
+    schemas,
+  }: PlanningAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, PlanningAgentResult> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
-  const extraSystemRules = `${sqlRules(forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}`;
+  const dateRangeRule = forcedDateRange ? DATE_RANGE_RULE : "";
+  const extraSystemRules = `${sqlRules(forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
   const today = todayInZone(await requestTimezone());
 
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${prompt}` }];
@@ -138,7 +160,7 @@ export async function* runDashboardPlanningAgent(
     ],
     messages,
     tools,
-    stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(AI_DASHBOARD_MAX_EXPLORATION_STEPS)],
+    stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(maxExplorationSteps)],
     prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
   });
 
@@ -179,7 +201,7 @@ export async function* runDashboardPlanningAgent(
   const finalCall = result.toolCalls.find((c) => c.toolName === FINAL_TOOL_NAME);
   if (!finalCall) {
     throw new Error(
-      `AI couldn't settle on a dashboard after ${AI_DASHBOARD_MAX_EXPLORATION_STEPS} exploration steps — try a more specific prompt.`,
+      `AI couldn't settle on a dashboard after ${maxExplorationSteps} exploration steps — try a more specific prompt.`,
     );
   }
   yield { type: "phase", phase: "planning" };
@@ -193,6 +215,7 @@ export async function* runDashboardPlanningAgent(
       panel.connections = [forcedConnection.name];
     }
   }
+  if (forcedDateRange !== undefined) rawInput.wantsDateRange = forcedDateRange;
   const rawPlan = dashboardPlanSchema.parse(rawInput);
 
   return {

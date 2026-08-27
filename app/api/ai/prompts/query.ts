@@ -71,6 +71,14 @@ export const DASHBOARD_RULES = `${CHART_RULES}
 - Size: w2-12 (grid cols), h=40px rows. stat/gauge w2-4 h3-4; line/bar/pie/donut/heatmap w4-8 h6-8; table w6-12 h6-10.
 - Same filter value across panels (status/date/region): one shared variable, not hardcoded per panel — \${var_name} in each SQL.
 - Variable type: "text" free value. "select": staticOptions for an exactly-known fixed vocabulary (e.g. real enum), source (query, e.g. SELECT DISTINCT) for a small/bounded column value set. "autocomplete" (source required): large/unbounded values (names/emails/ids) to search, not pick from a list.
+- source.valueField/labelField must be exact output column names of source.sql (alias with AS if the raw column/expression name differs) — a mismatch means the dropdown can't read its own options.
+- Autocomplete source SQL: filter on \${q} wrapped in [[ ... ]] — e.g. [[WHERE name ILIKE '%\${q}%']] — never \${q} bare, so it's a no-op before any search text is typed.
 - Quoting: non-multi substitutes bare (quote yourself: col = '\${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (\${var_name})).
-- Date filters: wantsDateRange=true, use \${datetime.from}/\${datetime.to} — never a custom date variable. ALWAYS quoted, no exceptions: col BETWEEN '\${datetime.from}' AND '\${datetime.to}'.
+- A text/non-multi-select/autocomplete filter the user can clear: wrap that clause in [[ ... ]] too — unset otherwise substitutes as the literal text "NULL", not "no filter".
 - name: short, describes the dashboard as a whole.`;
+
+// Only appended (see dashboard/planning-agent.ts) when the user turned on
+// the date range filter — never sent otherwise, so a dashboard with no date
+// filter doesn't pay for rules about a feature it isn't using.
+export const DATE_RANGE_RULE =
+  "\nUser turned on the date range filter: set wantsDateRange=true. Use '${datetime.from}'/'${datetime.to}' (never a custom date variable) in every panel a date filter makes sense for — ALWAYS quoted, no exceptions: col BETWEEN '${datetime.from}' AND '${datetime.to}'. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";

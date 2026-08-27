@@ -11,7 +11,7 @@ import { useRef, useState } from "react";
 import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { streamAiEvents } from "@/components/ai/ai-stream";
+import { stream } from "@/components/ai/ai-stream";
 import { isAbortError } from "@/lib/is-abort-error";
 import { request } from "@/lib/api-client";
 import { useSignal } from "@/hooks/use-signal";
@@ -75,7 +75,14 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
         { target: plan.target, connections: plan.connections, sql, dialect: plan.dialect },
         { signal: signal() },
       );
-      updateTurn(id, (t) => ({ ...t, running: false, queryRunning: false, plan: { ...plan, sql }, result, error: undefined }));
+      updateTurn(id, (t) => ({
+        ...t,
+        running: false,
+        queryRunning: false,
+        plan: { ...plan, sql },
+        result,
+        error: undefined,
+      }));
     } catch (e) {
       updateTurn(id, (t) => ({
         ...t,
@@ -139,7 +146,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     setBusy(true);
 
     try {
-      for await (const event of streamAiEvents<AiQueryPlan>(
+      for await (const event of stream<AiQueryPlan>(
         "/api/ai/query",
         {
           question: q,

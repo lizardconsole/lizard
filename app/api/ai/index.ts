@@ -67,8 +67,9 @@ export async function* planQuery(
     question,
     scope,
     autoDetectRelations,
-    buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`,
+    buildExtraRules(forced) {
+      return `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`;
+    },
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
     signal,
     initialMessages,
@@ -101,13 +102,6 @@ export interface PlanChartOptions {
   schemas?: string[];
 }
 
-// A generator, like planQuery: the planning agent emits the same exploration
-// progress either way, and draining it meant the chart flow sat behind a bare
-// spinner while the model worked. Both AI entry points now stream the same
-// events to the same client renderer.
-//
-// Same reasoning as PlanQueryOptions: everything after the required `signal`
-// lives in one trailing options object rather than as bare positional params.
 export async function* planChart(
   prompt: string,
   // The connections to plan against — required and non-empty; see getCatalog.

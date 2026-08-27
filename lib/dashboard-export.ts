@@ -9,6 +9,8 @@ export interface DashboardExport {
   version: 1;
   name: string;
   refreshSeconds: number | null;
+  showDatetime?: boolean;
+  datetimeDefault?: string;
   variables: DashboardVariable[];
   panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
 }
@@ -18,6 +20,8 @@ export function toDashboardExport(dash: Dashboard): DashboardExport {
     version: 1,
     name: dash.name,
     refreshSeconds: dash.refreshSeconds,
+    showDatetime: dash.options.showDatetime,
+    datetimeDefault: dash.options.datetimeDefault,
     variables: dash.variables,
     panels: dash.panels.map((p) => ({ spec: p.spec, x: p.x, y: p.y, w: p.w, h: p.h })),
   };
@@ -31,6 +35,8 @@ const dashboardExportSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1),
   refreshSeconds: z.number().nullable(),
+  showDatetime: z.boolean().optional(),
+  datetimeDefault: z.string().optional(),
   variables: z.array(z.record(z.string(), z.unknown())),
   panels: z.array(
     z.object({

@@ -101,6 +101,7 @@ export interface DbClient {
     insertId?: number;
   }>;
   release(): void;
+  [Symbol.dispose](): void;
   /**
    * Asks the server to abort whatever query is in flight on this connection,
    * out of band — `pg_cancel_backend` / `KILL QUERY` issued on a *different*
@@ -123,9 +124,12 @@ export interface DbClient {
 // Every statement this app runs against a target database goes through
 // DbClient.query, so timing/tracing belongs here rather than at each call
 // site. See lib/logger.ts for the env switches.
-export function instrument(client: DbClient, ctx: QueryLogContext): DbClient {
+export function instrument(client: Omit<DbClient, typeof Symbol.dispose>, ctx: QueryLogContext): DbClient {
   return {
     ...client,
+    [Symbol.dispose]() {
+      client.release();
+    },
     // Rest-and-spread, not named parameters. Naming them is how this wrapper
     // came to drop `opts` — and with it every `{ signal }` in the app — with no
     // type error, since a 2-parameter function is assignable to the 3-parameter

@@ -1340,6 +1340,56 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
   return true;
 }
 
+export interface ImportDashboardInput {
+  name: string;
+  ownerId: string;
+  refreshSeconds?: number | null;
+  shared?: boolean;
+  tags?: string[];
+  teamIds?: string[];
+  options?: DashboardOptions;
+  variables: Dashboard["variables"];
+  panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
+}
+
+// A dashboard export (AI-generated, JSON-pasted, or a version snapshot) plus
+// every one of its panels, in one transaction — so a failure partway through
+// (a panel insert, say) can't leave a create-shell-then-PATCH-then-POST
+// sequence half-done with no way back to what did get created.
+export function importDashboard(input: ImportDashboardInput): Dashboard {
+  const id = randomUUID();
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      id,
+      input.name,
+      input.refreshSeconds ?? null,
+      input.ownerId,
+      input.shared === false ? 0 : 1,
+      JSON.stringify(input.tags ?? []),
+      JSON.stringify(input.options ?? {}),
+      JSON.stringify(input.variables),
+    );
+    for (const teamId of input.teamIds ?? []) {
+      db.prepare("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
+    }
+    const insertPanel = db.prepare(
+      "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    for (const p of input.panels) {
+      insertPanel.run(randomUUID(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return getDashboard(id)!;
+}
+
 // ---------- audit ----------
 
 // `actor` holds the user's id — the stable identity, so filtering by a person

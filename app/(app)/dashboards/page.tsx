@@ -28,7 +28,6 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
-import { GenerateDashboardModal } from "./generate-dashboard-modal";
 
 export default function DashboardsPage() {
   const qc = useQueryClient();
@@ -51,7 +50,6 @@ export default function DashboardsPage() {
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
   const [importingDash, setImportingDash] = useState(false);
-  const [generating, setGenerating] = useState(false);
 
   const handleCreateDashboard = async (values: DashboardSaveDialogValues) => {
     const dashboard = await request.post<{ id: string }>("/api/dashboards", values);
@@ -99,7 +97,7 @@ export default function DashboardsPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 {feature("ai") && (
-                  <DropdownMenuItem onClick={() => setGenerating(true)}>
+                  <DropdownMenuItem render={<Link href="/dashboards/generate" />}>
                     <Sparkles className="size-3.5" /> Generate with AI
                   </DropdownMenuItem>
                 )}
@@ -269,17 +267,6 @@ export default function DashboardsPage() {
           router.push(`/dashboards/${dashboardId}`);
         }}
       />
-
-      {generating && (
-        <GenerateDashboardModal
-          onClose={() => setGenerating(false)}
-          onCreated={(dashboardId) => {
-            useDashboards.invalidate(qc);
-            setGenerating(false);
-            router.push(`/dashboards/${dashboardId}?edit=true`);
-          }}
-        />
-      )}
     </div>
   );
 }

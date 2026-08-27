@@ -141,7 +141,7 @@ async function runSingle(
   if (signal.aborted) throw new QueryCancelledError();
   const started = Date.now();
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", timezone, { signal });
+  using client = await getClient(conn, "read", timezone, { signal });
   try {
     // `{ signal }` on every statement rather than one listener for the whole
     // function: cancel() only acts on a statement that is actually in flight,
@@ -172,7 +172,5 @@ async function runSingle(
   } catch (e) {
     await client.rollback().catch(() => {});
     throw e;
-  } finally {
-    client.release();
   }
 }

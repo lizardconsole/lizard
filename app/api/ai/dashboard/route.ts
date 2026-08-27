@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { planDashboard } from "./plan";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
-import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
+import {
+  AI_MAX_SCOPE_CONNECTIONS,
+  AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+  AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING,
+} from "@/config";
 import type { AiDashboardEvent } from "@/lib/types";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
@@ -17,6 +21,13 @@ const bodySchema = z
         `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
       ),
     autoDetectRelations: z.boolean().optional(),
+    wantsDateRange: z.boolean().optional(),
+    maxExplorationSteps: z
+      .number()
+      .int()
+      .min(4)
+      .max(AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING)
+      .default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
     schemas: z.array(z.string()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
@@ -33,6 +44,8 @@ async function* runDashboardGenerate(
 ): AsyncGenerator<AiDashboardEvent, void, unknown> {
   yield* planDashboard(body.prompt, body.connections, {
     autoDetectRelations: body.autoDetectRelations ?? false,
+    wantsDateRange: body.wantsDateRange,
+    maxExplorationSteps: body.maxExplorationSteps,
     signal,
     schemas: body.schemas,
     actor: actorId,

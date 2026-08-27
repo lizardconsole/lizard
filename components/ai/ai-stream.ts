@@ -19,7 +19,7 @@ import type { AiStreamEvent } from "@/lib/types";
  * aborted request) still throw, since only the caller knows whether a Stop
  * click was expected — see isAbortError.
  */
-export async function* streamAiEvents<TPlan>(
+export async function* stream<TPlan>(
   url: string,
   body: unknown,
   signal: AbortSignal,

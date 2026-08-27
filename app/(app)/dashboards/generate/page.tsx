@@ -1,46 +1,49 @@
 "use client";
 
-// "Generate with AI" — the library's chevron menu entry point next to "New
-// dashboard" (see page.tsx). Streams a whole-dashboard plan from
-// /api/ai/dashboard (multiple panels + variables from one prompt, no
-// execution — see app/api/ai/index.ts's planDashboard), shows a summary, and
-// on Create hands the result to createDashboardFromExport — the same
-// create-shell/PATCH-variables/POST-panels sequence the dashboard-import
-// feature already uses, since the settled plan is exactly a DashboardExport
-// once its panels have real x/y (packed server-side).
+// "Generate with AI" — dedicated page instead of a modal so the plan preview
+// (panels/variables list, agent trace) has room to breathe and the URL is
+// directly linkable/bookmarkable, matching /dashboards/[id] itself.
 import { useState } from "react";
-import { LayoutGrid, Rows3, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { LayoutGrid, Rows3, Settings2, Sparkles } from "lucide-react";
 import { blockViewLabel, type AiDashboardPlan } from "@/lib/types";
 import type { DashboardExport } from "@/lib/dashboard-export";
-import { createDashboardFromExport } from "./create-dashboard-from-export";
+import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { streamAiEvents } from "@/components/ai/ai-stream";
+import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
+import { useDashboards } from "@/components/charts/use-dashboards";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
+import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
 import { SCOPE_PREF_KEY } from "@/app/(app)/ai/ai-pref-keys";
+import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
 
-export function GenerateDashboardModal({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (dashboardId: string) => void;
-}) {
+export default function GenerateDashboardPage() {
+  const router = useRouter();
+  const qc = useQueryClient();
   const [prompt, setPrompt] = useState("");
+  // Deciding this up front instead of leaving it for the model to infer from
+  // the prompt avoids it hallucinating (or missing) a ${datetime.from}/
+  // ${datetime.to} filter — see wantsDateRange in dashboard/planning-agent.ts.
+  const [wantsDateRange, setWantsDateRange] = useState(false);
+  const [maxExplorationSteps, setMaxExplorationSteps] = useState(AI_DASHBOARD_MAX_EXPLORATION_STEPS);
   // Same connection-scope preference the Ask AI page uses (ai.scope) — a
   // scope picked there is already what someone means by "my usual
-  // connections" here too, and a pick made in this modal carries back to Ask
-  // AI the same way.
+  // connections" here too, and a pick made here carries back to Ask AI too.
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [busy, setBusy] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
@@ -61,12 +64,14 @@ export function GenerateDashboardModal({
     setPlan(null);
     setTrace(INITIAL_TRACE);
     try {
-      for await (const event of streamAiEvents<AiDashboardPlan>(
+      for await (const event of stream<AiDashboardPlan>(
         "/api/ai/dashboard",
         {
           prompt,
           connections: scope,
           autoDetectRelations,
+          wantsDateRange: wantsDateRange || undefined,
+          maxExplorationSteps,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
         generateSignal(),
@@ -83,39 +88,49 @@ export function GenerateDashboardModal({
     }
   };
 
+  // Escape cancels an in-flight generation instead of doing nothing — the
+  // page has no dialog for it to close, so this is the only way to abort
+  // without waiting the run out. Capture phase: the Additional-settings
+  // Popover's own Escape-to-dismiss handler would otherwise swallow this
+  // via stopPropagation before a bubble-phase listener ever saw it.
+  useKey("Escape", () => generateSignal.abort(), { enabled: busy, capture: true });
+
   const create = async () => {
     if (!plan) return;
     const exported: DashboardExport = {
       version: 1,
       name: plan.name,
       refreshSeconds: null,
+      showDatetime: plan.wantsDateRange,
       variables: plan.variables,
       panels: plan.panels.map(({ spec, x, y, w, h }) => ({ spec, x, y, w, h })),
     };
     const dashboardId = await createDashboardFromExport(exported);
-    if (plan.wantsDateRange) {
-      await fetch(`/api/dashboards/${dashboardId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ options: { showDatetime: true } }),
-      });
-    }
-    onCreated(dashboardId);
+    useDashboards.invalidate(qc);
+    router.push(`/dashboards/${dashboardId}?edit=true`);
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent showCloseButton className="sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-1.5">
-            <Sparkles className="size-4" /> Generate a dashboard with AI
-          </DialogTitle>
-        </DialogHeader>
-        {/* p-1, not p-0: overflow-y-auto clips anything drawn outside its
-            box, and the Textarea's focus ring is drawn outside its border —
-            with no padding here that ring gets cut off flush against this
-            container's own edge instead of sitting clear of it. */}
-        <div className="flex flex-col gap-3 max-h-[70vh] overflow-y-auto scrollbar-thin p-1 -m-1">
+    <div className="container mx-auto max-w-4xl">
+      <Breadcrumbs
+        className="mb-4"
+        items={[
+          { label: "Home", link: "/" },
+          { label: "Dashboards", link: "/dashboards" },
+          { label: "Generate with AI" },
+        ]}
+      />
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
+          <Sparkles className="size-4.5" /> Generate a dashboard with AI
+        </h1>
+        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          Describe what you want — panels, filters, layout are proposed together from one prompt.
+        </p>
+      </div>
+
+      <Card>
+        <CardContent className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-64 flex-1">
               <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst />
@@ -128,10 +143,42 @@ export function GenerateDashboardModal({
                 className="min-w-48"
               />
             )}
-            <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
-              <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
-              Guess relations
-            </label>
+            <Popover>
+              <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
+                <Settings2 className="size-3.5" /> Additional settings
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72">
+                <div className="flex flex-col gap-3">
+                  <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
+                    <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
+                    Guess relations
+                  </label>
+                  <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
+                    <Switch checked={wantsDateRange} onCheckedChange={setWantsDateRange} />
+                    Date range filter
+                  </label>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-[12.5px] font-medium">
+                      <span>Exploration steps</span>
+                      <span className="tag" style={{ fontSize: 10 }}>
+                        {maxExplorationSteps}
+                      </span>
+                    </div>
+                    <Slider
+                      min={4}
+                      max={AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
+                      step={1}
+                      value={[maxExplorationSteps]}
+                      onValueChange={(v) => setMaxExplorationSteps(Array.isArray(v) ? v[0] : v)}
+                    />
+                    <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+                      How many schema-exploration steps the AI may take before it has to settle on a plan. Raise it for
+                      a wide prompt spanning many tables; lower it to fail fast on a narrow one.
+                    </p>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
 
           <Textarea
@@ -202,16 +249,16 @@ export function GenerateDashboardModal({
               )}
             </div>
           )}
-        </div>
-        <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>
+        </CardContent>
+        <CardFooter className="justify-end gap-2">
+          <Button variant="secondary" onClick={() => router.push("/dashboards")}>
             Cancel
           </Button>
           <AsyncButton disabled={!plan} onClick={create}>
             Create dashboard
           </AsyncButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </CardFooter>
+      </Card>
+    </div>
   );
 }
