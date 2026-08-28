@@ -77,8 +77,8 @@ export const DASHBOARD_RULES = `${CHART_RULES}
 - A text/non-multi-select/autocomplete filter the user can clear: wrap that clause in [[ ... ]] too — unset otherwise substitutes as the literal text "NULL", not "no filter".
 - name: short, describes the dashboard as a whole.`;
 
-// Only appended (see dashboard/planning-agent.ts) when the user turned on
-// the date range filter — never sent otherwise, so a dashboard with no date
-// filter doesn't pay for rules about a feature it isn't using.
+export const NO_DATE_RANGE_RULE =
+  "\nUser turned the date range filter OFF: set wantsDateRange=false and never emit '${datetime.from}'/'${datetime.to}' or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when a panel needs a time window.";
+
 export const DATE_RANGE_RULE =
   "\nUser turned on the date range filter: set wantsDateRange=true. Use '${datetime.from}'/'${datetime.to}' (never a custom date variable) in every panel a date filter makes sense for — ALWAYS quoted, no exceptions: col BETWEEN '${datetime.from}' AND '${datetime.to}'. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";

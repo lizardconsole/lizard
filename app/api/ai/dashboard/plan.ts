@@ -31,6 +31,7 @@ export async function* planDashboard(
     panels: rawPanels,
     variables: rawVariables,
     wantsDateRange,
+    planWarnings,
     responseMessages,
     finalToolCallId,
   } = yield* runDashboardPlanningAgent(prompt, scope, {
@@ -42,19 +43,19 @@ export async function* planDashboard(
     schemas,
   });
 
-  const { panels, variables, variableWarnings } = yield* validateAndFixDashboard(
-    rawPanels,
-    rawVariables,
+  const { panels, variables, variableWarnings } = yield* validateAndFixDashboard(rawPanels, rawVariables, {
     scope,
     actor,
     signal,
-  );
+    schemas,
+  });
 
   const plan: AiDashboardPlan = {
     name,
     panels,
     variables,
     wantsDateRange,
+    planWarnings: planWarnings.length ? planWarnings : undefined,
     variableWarnings: variableWarnings.length ? variableWarnings : undefined,
   };
   yield { type: "plan", plan };

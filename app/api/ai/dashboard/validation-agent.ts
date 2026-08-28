@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/lib/types";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
+import { filterCatalogSchemas } from "../catalog-text";
+import { resolveForcedConnection } from "../agent";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "../tools/search-schema";
 import { createDescribeTableTool, describeTableLabel } from "../tools/describe-table";
 import { runGuardedQuery } from "@/lib/execute";
@@ -14,8 +16,10 @@ import {
 } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiUsage } from "@/lib/logger";
-import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES } from "@/config";
+import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES, AI_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
 import { generateText } from "../generate-text";
+import { mapWithConcurrency } from "@/lib/concurrency";
+import { VERIFIED_OK, verificationFor, warningFor, type BrokenVerification, type Verification } from "./verification";
 import { idfy, randomId } from "@/lib/id";
 
 type QueryItemQuery = z.infer<typeof querySpecSchema>;
@@ -63,12 +67,14 @@ function variableSourceSql(v: DashboardVariable): string | null {
 // Panel-referenced variables seed the set; anything referenced from an
 // already-kept variable's own source SQL is pulled in transitively.
 function pruneUnusedVariables(variables: DashboardVariable[], panels: AiDashboardPanelPlan[]): DashboardVariable[] {
+  const byName = new Map(variables.map((v) => [v.name, v]));
   const used = new Set(
     variables.filter((v) => panels.some((p) => referencesVariable(p.spec.query.sql, v.name))).map((v) => v.name),
   );
   const queue = [...used];
   while (queue.length > 0) {
-    const sql = variableSourceSql(variables.find((v) => v.name === queue.pop())!);
+    const variable = byName.get(queue.pop()!);
+    const sql = variable && variableSourceSql(variable);
     if (!sql) continue;
     for (const v of variables) {
       if (!used.has(v.name) && referencesVariable(sql, v.name)) {
@@ -86,21 +92,25 @@ async function tryExecute(
   actor: string,
   signal: AbortSignal,
   requiredColumns: string[] = [],
-): Promise<string | null> {
+): Promise<Verification> {
   const substituted = substituteVariables(query.sql, variables);
   try {
-    const result = await runGuardedQuery({ ...query, sql: substituted }, { actor, signal });
+    const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 0 }, { actor, signal });
     if (requiredColumns.length > 0) {
       const columns = new Set(result.columns.map((c) => c.name));
       const missing = requiredColumns.filter((c) => !columns.has(c));
       if (missing.length > 0) {
         const has = [...columns].join(", ") || "none";
-        return `Query ran but is missing expected column(s): ${missing.join(", ")} (has: ${has})`;
+        return {
+          status: "broken",
+          error: `Query ran but is missing expected column(s): ${missing.join(", ")} (has: ${has})`,
+        };
       }
     }
-    return null;
+    return VERIFIED_OK;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    if (signal.aborted) throw e;
+    return verificationFor(e);
   }
 }
 
@@ -110,10 +120,12 @@ async function heuristicCheck(
   actor: string,
   signal: AbortSignal,
   requiredColumns: string[] = [],
-): Promise<string | null> {
+): Promise<Verification> {
   const engaged = await tryExecute(query, withAiValidationProbes(variables), actor, signal, requiredColumns);
-  if (engaged) return engaged;
-  return tryExecute(query, withEmptyValidationProbes(variables), actor, signal, requiredColumns);
+  if (engaged.status === "broken") return engaged;
+  const empty = await tryExecute(query, withEmptyValidationProbes(variables), actor, signal, requiredColumns);
+  if (empty.status === "broken") return empty;
+  return engaged.status === "unverified" ? engaged : empty;
 }
 
 async function heuristicCheckAll(
@@ -121,15 +133,15 @@ async function heuristicCheckAll(
   variables: DashboardVariable[],
   actor: string,
   signal: AbortSignal,
-): Promise<Map<string, string>> {
-  const failures = new Map<string, string>();
-  await Promise.all(
-    items.map(async (item) => {
-      const error = await heuristicCheck(item.query, variables, actor, signal, item.requiredColumns);
-      if (error) failures.set(item.id, error);
-    }),
+): Promise<Map<string, Verification>> {
+  const problems = new Map<string, Verification>();
+  const checked = await mapWithConcurrency(items, AI_DASHBOARD_VALIDATION_CONCURRENCY, (item) =>
+    heuristicCheck(item.query, variables, actor, signal, item.requiredColumns),
   );
-  return failures;
+  items.forEach((item, i) => {
+    if (checked[i].status !== "ok") problems.set(item.id, checked[i]);
+  });
+  return problems;
 }
 
 // The first column(s) of the first `limit` rows — good enough to stand in
@@ -143,7 +155,7 @@ async function fetchSampleValues(
 ): Promise<string[]> {
   const substituted = substituteVariables(query.sql, withAiValidationProbes(variables));
   try {
-    const result = await runGuardedQuery({ ...query, sql: substituted }, { actor, signal });
+    const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: limit }, { actor, signal });
     return result.rows
       .slice(0, limit)
       .map((row) => Object.values(row)[0])
@@ -159,42 +171,30 @@ function multiTestValues(samples: string[]): { values: string[]; value: string }
   return { values, value: values[0] };
 }
 
-// Panels are tested against real values, not whatever placeholder the
-// planning agent guessed for a variable's default — a guessed default that
-// happens not to exist in the data would make a panel look valid here and
-// then return zero rows for real. select/autocomplete pull from their own
-// source (query or static list); a random string stands in only when that
-// comes back empty, so the probe still has something concrete to substitute.
-// multi=true also gets `.values` populated (2 samples), not just `.value` —
-// otherwise an IN (...) filter tests against whatever the planning agent
-// guessed, which substitutes safely as IN (NULL) when empty and never
-// actually exercises the filter.
 async function resolveRealisticVariables(
   variables: DashboardVariable[],
   actor: string,
   signal: AbortSignal,
 ): Promise<DashboardVariable[]> {
-  return Promise.all(
-    variables.map(async (v): Promise<DashboardVariable> => {
-      if (v.type === "text") return v.value ? v : { ...v, value: randomId() };
-      if (v.type === "select" && v.source.kind === "static") {
-        const options = v.source.options;
-        if (v.multi) return { ...v, ...multiTestValues(options.slice(0, 2).map((o) => o.value)) };
-        return { ...v, value: options[0]?.value || randomId() };
+  return mapWithConcurrency(variables, AI_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
+    if (v.type === "text") return v.value ? v : { ...v, value: randomId() };
+    if (v.type === "select" && v.source.kind === "static") {
+      const options = v.source.options;
+      if (v.multi) return { ...v, ...multiTestValues(options.slice(0, 2).map((o) => o.value)) };
+      return { ...v, value: options[0]?.value || randomId() };
+    }
+    if (v.type === "select" || v.type === "autocomplete") {
+      const query = variableQuery(v);
+      if (!query) return v;
+      if (v.type === "select" && v.multi) {
+        const samples = await fetchSampleValues(query, variables, actor, signal, 2);
+        return { ...v, ...multiTestValues(samples) };
       }
-      if (v.type === "select" || v.type === "autocomplete") {
-        const query = variableQuery(v);
-        if (!query) return v;
-        if (v.type === "select" && v.multi) {
-          const samples = await fetchSampleValues(query, variables, actor, signal, 2);
-          return { ...v, ...multiTestValues(samples) };
-        }
-        const [sample] = await fetchSampleValues(query, variables, actor, signal, 1);
-        return { ...v, value: sample ?? randomId() };
-      }
-      return v;
-    }),
-  );
+      const [sample] = await fetchSampleValues(query, variables, actor, signal, 1);
+      return { ...v, value: sample ?? randomId() };
+    }
+    return v;
+  });
 }
 
 const fixesSchema = z.object({
@@ -202,6 +202,12 @@ const fixesSchema = z.object({
 });
 
 const FINAL_TOOL_NAME = "submit_fixes";
+
+interface FixAgentOptions {
+  scope: string[];
+  schemas?: string[];
+  signal: AbortSignal;
+}
 
 function toolCallLabel(name: string, input: unknown): string {
   switch (name) {
@@ -225,10 +231,9 @@ function toolResultSummary(name: string, output: unknown): string {
 
 async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
-  scope: string[],
-  signal: AbortSignal,
+  { scope, schemas, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
-  const catalog = await getCatalog({ scope });
+  const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const tools = {
     search_schema: createSearchSchemaTool(catalog, scope),
     describe_table: createDescribeTableTool(catalog),
@@ -298,8 +303,14 @@ async function* runFixAgent(
   if (call) {
     const parsed = fixesSchema.safeParse(call.input);
     if (parsed.success) {
+      const forced = resolveForcedConnection(catalog, scope);
       for (const f of parsed.data.fixes) {
-        fixes.set(f.id, { target: f.target, connections: f.connections, sql: f.sql, dialect: f.dialect });
+        fixes.set(f.id, {
+          sql: f.sql,
+          target: forced?.target ?? f.target,
+          dialect: forced?.dialect ?? f.dialect,
+          connections: forced ? [forced.name] : f.connections,
+        });
       }
     }
   }
@@ -312,12 +323,17 @@ export interface ValidateAndFixResult {
   variableWarnings: { name: string; error: string }[];
 }
 
+export interface ValidateAndFixOptions {
+  scope: string[];
+  actor: string;
+  signal: AbortSignal;
+  schemas?: string[];
+}
+
 export async function* validateAndFixDashboard(
   rawPanels: AiDashboardPanelPlan[],
   variables: DashboardVariable[],
-  scope: string[],
-  actor: string,
-  signal: AbortSignal,
+  { scope, actor, signal, schemas }: ValidateAndFixOptions,
 ): AsyncGenerator<AiAgentEvent<never>, ValidateAndFixResult> {
   const variableEntries = variables
     .map((v, i) => ({ i, title: v.label, query: variableQuery(v), requiredColumns: variableRequiredColumns(v) }))
@@ -335,25 +351,30 @@ export async function* validateAndFixDashboard(
   const testVariables = await resolveRealisticVariables(variables, actor, signal);
 
   const current = new Map([...panelItems, ...variableItems].map((item) => [item.id, item]));
-  let failures = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
+  yield { type: "phase", phase: "validating" };
+  let problems = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
 
-  let attempt = 0;
-  while (failures.size > 0 && attempt < AI_DASHBOARD_FIX_MAX_RETRIES) {
-    attempt++;
-    const failing = [...failures.entries()].map(([id, error]) => ({ ...current.get(id)!, error }));
-    const fixes = yield* runFixAgent(failing, scope, signal);
+  for (let attempt = 0; attempt < AI_DASHBOARD_FIX_MAX_RETRIES; attempt++) {
+    const broken = problems
+      .entries()
+      .filter((entry): entry is [string, BrokenVerification] => entry[1].status === "broken")
+      .toArray();
+    if (broken.length === 0) break;
+    const failing = broken.map(([id, v]) => ({ ...current.get(id)!, error: v.error }));
+    const fixes = yield* runFixAgent(failing, { scope, schemas, signal });
     for (const [id, query] of fixes) {
       const existing = current.get(id);
       if (existing) current.set(id, { ...existing, query });
     }
-    failures = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
+    yield { type: "phase", phase: "validating" };
+    problems = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
   }
 
   const byId = new Map(
-    [...current.values()].map((item) => [
-      item.id,
-      { query: item.query, ok: !failures.has(item.id), error: failures.get(item.id) },
-    ]),
+    [...current.values()].map((item) => {
+      const problem = problems.get(item.id);
+      return [item.id, { query: item.query, ok: !problem, error: problem && warningFor(problem) }] as const;
+    }),
   );
 
   const fixedVariables = variables.map((v, i) => {

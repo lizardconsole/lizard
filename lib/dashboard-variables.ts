@@ -74,7 +74,15 @@ export const ALL_VALUE = "$__all";
 const BLOCK_OPEN = "[[";
 const BLOCK_CLOSE = "]]";
 
-function stripOptionalBlocks(sql: string, variables: DashboardVariable[]): string {
+type VariableIndex = ReadonlyMap<string, DashboardVariable>;
+
+function indexVariables(variables: DashboardVariable[]): VariableIndex {
+  const index = new Map<string, DashboardVariable>();
+  for (const v of variables) index.set(v.name, index.get(v.name) ?? v);
+  return index;
+}
+
+function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
   let out = "";
   let i = 0;
 
@@ -109,12 +117,15 @@ function stripOptionalBlocks(sql: string, variables: DashboardVariable[]): strin
 
 // A block is only conditional if it names a variable. Brackets that don't are
 // left exactly as written — stripping them would rewrite SQL nobody marked.
-function resolveBlock(body: string, variables: DashboardVariable[]): string {
-  const referenced = [...body.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1]);
+function resolveBlock(body: string, variables: VariableIndex): string {
+  const referenced = body
+    .matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)
+    .map((m) => m[1])
+    .toArray();
   if (referenced.length === 0) return `${BLOCK_OPEN}${body}${BLOCK_CLOSE}`;
 
   const anyEmpty = referenced.some((name) => {
-    const v = variables.find((x) => x.name === name);
+    const v = variables.get(name);
     return !v || isEmptyVariable(v);
   });
   return anyEmpty ? "" : body;
@@ -134,8 +145,6 @@ function findBlockEnd(sql: string, from: number): number {
   return -1;
 }
 
-// Index just past a string literal or comment starting at `i`, or `i` itself
-// when that isn't what starts there.
 function skipNonCode(sql: string, i: number): number {
   const ch = sql[i];
 
@@ -166,15 +175,6 @@ function skipNonCode(sql: string, i: number): number {
 export function autocompleteSuggestSql(sql: string, q: string): string {
   return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }]);
 }
-
-// Two tokens never appear in a dashboard's own DashboardVariable[] — ${q}
-// (autocomplete's own search box, only ever injected via autocompleteSuggestSql
-// above) and ${datetime.from}/${datetime.to} (the page-level date range, driven
-// by dashboard.options.showDatetime rather than a saved variable) — so SQL
-// under AI validation that references either would otherwise hit an
-// unsubstituted literal token and fail for a reason that isn't a real bug.
-// Appended after the real variables, so a real variable actually named "q" or
-// "datetime" still wins (Array.prototype.find takes the first match).
 export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
   const today = new Date();
   return [
@@ -224,10 +224,11 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
 }
 
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
-  return stripOptionalBlocks(sql, variables).replace(
+  const index = indexVariables(variables);
+  return stripOptionalBlocks(sql, index).replace(
     /\$\{(\w+)(?:\.(from|to))?\}/g,
     (match, name: string, part: "from" | "to" | undefined) => {
-      const v = variables.find((x) => x.name === name);
+      const v = index.get(name);
       if (!v) return match;
       if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
       if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
@@ -253,7 +254,7 @@ export function withSelection(
   v: Extract<DashboardVariable, { type: "select" }>,
   next: string[],
 ): Extract<DashboardVariable, { type: "select" }> {
-  if (!v.multi) return { ...v, value: next[next.length - 1] ?? "", values: [] };
+  if (!v.multi) return { ...v, value: next.at(-1) ?? "", values: [] };
   return { ...v, values: next, value: next[0] ?? "" };
 }
 

@@ -1,7 +1,11 @@
-import { z } from "zod";
 import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable, SelectSource } from "@/lib/types";
-import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
+import {
+  dashboardPlanSchema,
+  parseDashboardPlan,
+  type DashboardPlan,
+  type DashboardVariablePlan,
+} from "./plan-schema";
 import { packPanels } from "@/lib/dashboard-layout";
 import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
 import { logAiUsage, logAiCall } from "@/lib/logger";
@@ -10,57 +14,14 @@ import { createExplorationTools, explorationToolLabel, explorationToolSummary } 
 import { buildSkeleton } from "../skeleton";
 import { filterCatalogSchemas } from "../catalog-text";
 import { systemPrompt } from "../prompts/system";
-import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE } from "../prompts/query";
-import { chartPlanSchema, toBlockSpec } from "../chart-plan";
+import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "../prompts/query";
+import { toBlockSpec } from "../chart-plan";
 import { CACHE_CONTROL, withCacheBreakpoint, resolveForcedConnection } from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { generateText } from "../generate-text";
 
-const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
-
-const dashboardPanelPlanSchema = chartPlanSchema.extend({
-  w: z.number().int().min(2).max(12),
-  h: z.number().int().min(3).max(16),
-});
-
-const dashboardVariablePlanSchema = z
-  .object({
-    name: variableName,
-    label: z.string(),
-    type: z.enum(["text", "select", "autocomplete"]),
-    value: z.string(),
-    multi: z.boolean().optional(),
-    source: z.object(querySourceFieldsSchema).nullable(),
-    staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).nullable(),
-  })
-  .refine(
-    (v) => {
-      if (v.type === "select") {
-        if ((v.source !== null) === (v.staticOptions !== null)) return false;
-        if (v.staticOptions !== null) return v.staticOptions.length > 0;
-        return true;
-      }
-      if (v.type === "autocomplete") return v.source !== null;
-      return true;
-    },
-    {
-      message:
-        "select needs exactly one of source/staticOptions (staticOptions non-empty); autocomplete requires source.",
-      path: ["source"],
-    },
-  );
-
-const dashboardPlanSchema = z.object({
-  name: z.string(),
-  panels: z.array(dashboardPanelPlanSchema).min(1),
-  variables: z.array(dashboardVariablePlanSchema),
-  wantsDateRange: z.boolean(),
-});
-
-type DashboardPlan = z.infer<typeof dashboardPlanSchema>;
-
-function toDashboardVariable(v: DashboardPlan["variables"][number]): DashboardVariable {
+function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
   if (v.type === "text") return { name: v.name, label: v.label, type: "text", value: v.value };
   if (v.type === "autocomplete") {
     if (!v.source) throw new Error(`AI proposed autocomplete variable "${v.name}" with no source query.`);
@@ -103,6 +64,7 @@ export interface PlanningAgentResult {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
   wantsDateRange: boolean;
+  planWarnings: string[];
   responseMessages: ModelMessage[];
   finalToolCallId: string;
 }
@@ -124,7 +86,8 @@ export async function* runDashboardPlanningAgent(
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
-  const dateRangeRule = forcedDateRange ? DATE_RANGE_RULE : "";
+  const dateRangeRule =
+    forcedDateRange === undefined ? "" : forcedDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
   const extraSystemRules = `${sqlRules(forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
   const today = todayInZone(await requestTimezone());
 
@@ -216,13 +179,14 @@ export async function* runDashboardPlanningAgent(
     }
   }
   if (forcedDateRange !== undefined) rawInput.wantsDateRange = forcedDateRange;
-  const rawPlan = dashboardPlanSchema.parse(rawInput);
+  const { plan: rawPlan, warnings: planWarnings } = parseDashboardPlan(rawInput);
 
   return {
     name: rawPlan.name,
     panels: toDashboardPanels(rawPlan.panels),
     variables: rawPlan.variables.map(toDashboardVariable),
     wantsDateRange: rawPlan.wantsDateRange,
+    planWarnings,
     responseMessages: result.responseMessages,
     finalToolCallId: finalCall.toolCallId,
   };

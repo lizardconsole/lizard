@@ -20,11 +20,6 @@ export function randomId(groupLengths: number[] = [3, 4, 3]): string {
   return groupLengths.map(randomGroup).join("-");
 }
 
-// Stamps a real (crypto.randomUUID) id onto each item — for cases like an
-// AI-proposed plan's items, where randomId's collision odds are fine for a
-// browser-local conversation id but not for something used as a map key
-// across a request. The global crypto, not node:crypto, so this stays usable
-// from client code too (see randomId's own callers).
 export function idfy<T extends object>(items: T[]): (T & { id: string })[] {
-  return items.map((item) => ({ id: crypto.randomUUID(), ...item }));
+  return items.map((item) => ({ ...item, id: crypto.randomUUID() }));
 }

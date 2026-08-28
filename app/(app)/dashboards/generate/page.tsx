@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, Rows3, Settings2, Sparkles } from "lucide-react";
+import { LayoutGrid, Rows3, Settings2, Sparkles, TriangleAlert } from "lucide-react";
 import { blockViewLabel, type AiDashboardPlan } from "@/lib/types";
 import type { DashboardExport } from "@/lib/dashboard-export";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
@@ -70,7 +70,7 @@ export default function GenerateDashboardPage() {
           prompt,
           connections: scope,
           autoDetectRelations,
-          wantsDateRange: wantsDateRange || undefined,
+          wantsDateRange,
           maxExplorationSteps,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
@@ -88,11 +88,6 @@ export default function GenerateDashboardPage() {
     }
   };
 
-  // Escape cancels an in-flight generation instead of doing nothing — the
-  // page has no dialog for it to close, so this is the only way to abort
-  // without waiting the run out. Capture phase: the Additional-settings
-  // Popover's own Escape-to-dismiss handler would otherwise swallow this
-  // via stopPropagation before a bubble-phase listener ever saw it.
   useKey("Escape", () => generateSignal.abort(), { enabled: busy, capture: true });
 
   const create = async () => {
@@ -111,7 +106,7 @@ export default function GenerateDashboardPage() {
   };
 
   return (
-    <div className="container mx-auto max-w-4xl">
+    <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
         items={[
@@ -213,13 +208,21 @@ export default function GenerateDashboardPage() {
               <div className="text-[13px] font-medium">{plan.name}</div>
               <div className="space-y-1.5">
                 {plan.panels.map((p, i) => (
-                  <div key={i} className="flex items-center gap-2 text-[12.5px] panel px-2.5 py-1.5">
-                    <LayoutGrid className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
-                    <span className="flex-1 min-w-0 truncate">{p.spec.title}</span>
-                    <span style={{ color: "var(--muted-foreground)" }}>{blockViewLabel(p.spec.view)}</span>
-                    <span className="tag" style={{ fontSize: 10 }}>
-                      {p.w}×{p.h}
-                    </span>
+                  <div key={i} className="panel px-2.5 py-1.5">
+                    <div className="flex items-center gap-2 text-[12.5px]">
+                      <LayoutGrid className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                      <span className="flex-1 min-w-0 truncate">{p.spec.title}</span>
+                      <span style={{ color: "var(--muted-foreground)" }}>{blockViewLabel(p.spec.view)}</span>
+                      <span className="tag" style={{ fontSize: 10 }}>
+                        {p.w}×{p.h}
+                      </span>
+                    </div>
+                    {p.validationWarning && (
+                      <div className="flex items-start gap-1.5 text-[11.5px] mt-1" style={{ color: "var(--warning)" }}>
+                        <TriangleAlert className="size-3.5 shrink-0 mt-px" />
+                        <span className="min-w-0">{p.validationWarning}</span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -237,6 +240,30 @@ export default function GenerateDashboardPage() {
                       <span className="tag" style={{ fontSize: 10 }}>
                         {v.type}
                         {v.type === "select" && v.multi ? " · multi" : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {Boolean(plan.planWarnings?.length || plan.variableWarnings?.length) && (
+                <div
+                  className="rounded-md border px-3 py-2.5 text-[12px] space-y-1"
+                  style={{
+                    color: "var(--warning)",
+                    borderColor: "color-mix(in srgb, var(--warning) 40%, transparent)",
+                  }}
+                >
+                  {plan.planWarnings?.map((w, i) => (
+                    <div key={`p${i}`} className="flex items-start gap-1.5">
+                      <TriangleAlert className="size-3.5 shrink-0 mt-px" />
+                      <span className="min-w-0">{w}</span>
+                    </div>
+                  ))}
+                  {plan.variableWarnings?.map((w) => (
+                    <div key={w.name} className="flex items-start gap-1.5">
+                      <TriangleAlert className="size-3.5 shrink-0 mt-px" />
+                      <span className="min-w-0">
+                        Filter “{w.name}” still fails: {w.error}
                       </span>
                     </div>
                   ))}
