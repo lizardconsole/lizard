@@ -16,6 +16,14 @@ export function supportsSchemas(engine: DbEngine): boolean {
   return engine === "postgres";
 }
 
+export function hasSqlDialect(engine: DbEngine): engine is Exclude<DbEngine, "mongo"> {
+  return engine !== "mongo";
+}
+
+export function requiresFederation(engines: DbEngine[]): boolean {
+  return engines.length > 1 || engines.some((e) => !hasSqlDialect(e));
+}
+
 // Default TCP port per engine, used when a connection omits one.
 export const DEFAULT_PORTS: Record<DbEngine, number> = {
   postgres: 5432,

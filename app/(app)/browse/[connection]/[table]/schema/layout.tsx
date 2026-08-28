@@ -32,7 +32,7 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const { isEditor, loading: authLoading } = useAuth();
 
   const parts = pathname.split("/").filter(Boolean);
-  const seg = (edit ? parts[parts.length - 2] : parts[parts.length - 1]) as SchemaTab;
+  const seg = (edit ? parts.at(-2) : parts.at(-1)) as SchemaTab;
   const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0];
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
 
@@ -42,7 +42,13 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   // the read view rather than a page whose every save would 403 in place.
   useRequireAccess(!edit || isEditor, {
     loading: authLoading,
-    fallback: schemaHref({ connection, schema: meta?.schema ?? schema, table, tab: seg, search: scopeOnly(searchParams) }),
+    fallback: schemaHref({
+      connection,
+      schema: meta?.schema ?? schema,
+      table,
+      tab: seg,
+      search: scopeOnly(searchParams),
+    }),
   });
 
   if (isLoading) return <Pad>Loading…</Pad>;
@@ -190,11 +196,7 @@ interface ScopeBarProps {
 }
 
 function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
-  const { hasSchema, scope, pattern, matchedSchemas, setScope, setPattern } = useSaveScope(
-    meta,
-    schemaMeta,
-    connection,
-  );
+  const { hasSchema, scope, pattern, matchedSchemas, setScope } = useSaveScope(meta, schemaMeta, connection);
   // Debounced by the store, which also serves the pending value back — so
   // saveSchema follows what's typed without a write per keystroke.
   const [{ pattern: draft }, setPatternParam] = useQueryParams(["scope", "pattern"], TYPING_DEBOUNCE_MS);

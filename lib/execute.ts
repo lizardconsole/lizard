@@ -1,5 +1,6 @@
-import type { QueryRequest, QueryResult } from "@/lib/types";
+import type { QueryRequest, QueryResult, SqlDialect } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
+import { dialectForEngines, DialectError } from "@/lib/query-target";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
 import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
@@ -59,19 +60,16 @@ export async function runGuardedQuery(
     if (!c) throw new GuardError(`Unknown connection: ${name}`);
     return c;
   });
-  if (req.target === "single" && conns.length !== 1) {
-    throw new GuardError("Single-target queries must name exactly one connection");
-  }
-  if (req.target === "single" && req.dialect !== conns[0].engine) {
-    throw new GuardError(`Single-target queries must use the connection's engine dialect: ${conns[0].engine}`);
-  }
-  if (req.target === "federated" && req.dialect !== "duckdb") {
-    throw new GuardError("Federated queries must use the duckdb dialect");
+  let dialect: SqlDialect;
+  try {
+    dialect = dialectForEngines(req.target, conns.map((c) => c.engine));
+  } catch (e) {
+    throw e instanceof DialectError ? new GuardError(e.message) : e;
   }
 
   const connectionIds = conns.map((c) => c.id);
 
-  const cacheKey = req.cacheSeconds ? cacheKeyFor(req, connectionIds, timezone) : null;
+  const cacheKey = req.cacheSeconds ? cacheKeyFor({ ...req, dialect }, connectionIds, timezone) : null;
   if (cacheKey) {
     const cached = getCached(cacheKey);
     if (cached) {
@@ -87,7 +85,7 @@ export async function runGuardedQuery(
     }
   }
 
-  const guarded = guardSql(req.sql, req.dialect, { maxRows: req.maxRows });
+  const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
   const started = Date.now();
   try {
     const result =

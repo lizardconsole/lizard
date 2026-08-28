@@ -966,37 +966,28 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[], teamIds: st
 // dashboard — the list is bounded, but an N+1 over a page of 50 is still 50
 // round trips to render one screen.
 function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
-  const byId = new Map<string, Panel[]>();
-  if (ids.length === 0) return byId;
+  if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
   const rows = prepared(`SELECT * FROM panels WHERE dashboard_id IN (${placeholders})`).all(...ids) as Record<
     string,
     unknown
   >[];
-  for (const r of rows) {
-    const panel = rowToPanel(r);
-    const bucket = byId.get(panel.dashboardId);
-    if (bucket) bucket.push(panel);
-    else byId.set(panel.dashboardId, [panel]);
-  }
-  return byId;
+  return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
 // Team shares for many dashboards in one query, same reason as
 // panelsByDashboard: avoids an N+1 over a page of results.
 function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
-  const byId = new Map<string, string[]>();
-  if (ids.length === 0) return byId;
+  if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
   const rows = prepared(
     `SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders})`,
   ).all(...ids) as { dashboard_id: string; team_id: string }[];
-  for (const r of rows) {
-    const bucket = byId.get(r.dashboard_id);
-    if (bucket) bucket.push(r.team_id);
-    else byId.set(r.dashboard_id, [r.team_id]);
-  }
-  return byId;
+  return new Map(
+    Map.groupBy(rows, (r) => r.dashboard_id)
+      .entries()
+      .map(([dashboardId, group]) => [dashboardId, group.map((r) => r.team_id)] as const),
+  );
 }
 
 export interface ListDashboardsOptions {

@@ -45,9 +45,9 @@ export class Channel<T> implements AsyncIterable<T> {
     for (;;) {
       while (this.#queue.length) yield this.#queue.shift() as T;
       if (this.#ended) return;
-      await new Promise<void>((resolve) => {
-        this.#wake = resolve;
-      });
+      const { promise, resolve } = Promise.withResolvers<void>();
+      this.#wake = resolve;
+      await promise;
     }
   }
 }

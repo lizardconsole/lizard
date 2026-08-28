@@ -1,6 +1,7 @@
 import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
 import type { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
+import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
 import { logAiUsage, logAiCall } from "@/lib/logger";
@@ -29,8 +30,8 @@ export function resolveForcedConnection(catalog: Catalog, scope?: string[]): For
   if (!scope || scope.length !== 1) return null;
   const conn = catalogIndex(catalog).byName.get(scope[0]);
   if (!conn || conn.error) return null;
-  if (conn.engine === "mongo") return { name: conn.connectionName, target: "federated", dialect: "duckdb" };
-  return { name: conn.connectionName, target: "single", dialect: conn.engine };
+  const target = targetForEngines([conn.engine]);
+  return { name: conn.connectionName, target, dialect: dialectForEngines(target, [conn.engine]) };
 }
 
 interface RunPlanningAgentOptions<TPlan> {

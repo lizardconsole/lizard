@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 // introspection. Called lazily once a connection is actually selected (see
 // components/browse/use-connection-schemas.ts), unlike /api/catalog, which
 // only ever lists connections themselves now.
-export async function GET(req: Request, { params }: { params: Promise<{ connection: string }> }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ connection: string }> }) {
   try {
     const user = await requireUser();
     const { connection } = await params;

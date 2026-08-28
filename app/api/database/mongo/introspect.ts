@@ -3,6 +3,8 @@ import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { ObjectId, Decimal128, Long, type Document } from "mongodb";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
+import { mapWithConcurrency } from "@/lib/concurrency";
+import { MONGO_COLLECTION_INTROSPECT_CONCURRENCY } from "@/config";
 
 // How many documents to sample per collection when inferring its shape. Enough
 // to catch optional fields without scanning a large collection.
@@ -13,15 +15,12 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
   const dbName = conn.database;
 
   const collections = await db.listCollections({}, { nameOnly: false }).toArray();
-  const tables: TableInfo[] = [];
+  // Skip system collections (indexes, views metadata, …).
+  const wanted = collections.filter((coll) => !(coll.name as string).startsWith("system."));
 
-  for (const coll of collections) {
-    const name = coll.name as string;
-    // Skip system collections (indexes, views metadata, …).
-    if (name.startsWith("system.")) continue;
-    const kind: "table" | "view" = coll.type === "view" ? "view" : "table";
-    tables.push(await introspectCollection(db, dbName, name, kind));
-  }
+  const tables = await mapWithConcurrency(wanted, MONGO_COLLECTION_INTROSPECT_CONCURRENCY, (coll) =>
+    introspectCollection(db, dbName, coll.name as string, coll.type === "view" ? "view" : "table"),
+  );
 
   tables.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -49,47 +48,13 @@ async function introspectCollection(
 ): Promise<TableInfo> {
   const coll = db.collection(name);
 
-  // Sample documents. `$sample` needs a real collection; views don't support
-  // it, so fall back to a plain limited find there.
-  let docs: Document[] = [];
-  try {
-    docs =
-      kind === "view"
-        ? await coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray()
-        : await coll.aggregate([{ $sample: { size: SAMPLE_SIZE } }], { maxTimeMS: READ_MAX_TIME_MS }).toArray();
-  } catch {
-    docs = await coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray();
-  }
+  const [docs, rowEstimate, indexes] = await Promise.all([
+    sampleDocuments(coll, kind),
+    estimateRowCount(coll, kind),
+    listIndexes(coll),
+  ]);
 
   const columns = inferColumns(docs);
-
-  // Row estimate — cheap metadata count, not an exact scan.
-  let rowEstimate = ROW_ESTIMATE_UNKNOWN;
-  try {
-    rowEstimate = kind === "view" ? 0 : await coll.estimatedDocumentCount({ maxTimeMS: READ_MAX_TIME_MS });
-  } catch {
-    /* unknown, not empty — see lib/row-estimate.ts */
-  }
-
-  const indexes: IndexInfo[] = [];
-  try {
-    for (const idx of await coll.indexes()) {
-      const keys = Object.keys(idx.key ?? {});
-      if (keys.length === 0) continue;
-      indexes.push({
-        name: idx.name ?? keys.join("_"),
-        columns: keys.map((k) => k.split(".")[0]),
-        unique: idx.unique === true,
-        primary: idx.name === "_id_",
-        // A non-1/-1 key value is the index type (text, 2dsphere, hashed, …).
-        method: typeof idx.key?.[keys[0]] === "string" ? String(idx.key[keys[0]]) : "btree",
-        partial: idx.partialFilterExpression !== undefined,
-      });
-    }
-  } catch {
-    /* _id is always indexed even if listing fails */
-    indexes.push({ name: "_id_", columns: ["_id"], unique: true, primary: true, method: "btree", partial: false });
-  }
 
   return {
     schema,
@@ -105,6 +70,51 @@ async function introspectCollection(
     indexedColumns: leadingIndexColumns(indexes),
     indexes,
   };
+}
+
+type MongoCollection = ReturnType<Awaited<ReturnType<typeof getMongoDb>>["collection"]>;
+
+// `$sample` needs a real collection; views don't support it, so fall back to a
+// plain limited find there.
+async function sampleDocuments(coll: MongoCollection, kind: "table" | "view"): Promise<Document[]> {
+  try {
+    return kind === "view"
+      ? await coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray()
+      : await coll.aggregate([{ $sample: { size: SAMPLE_SIZE } }], { maxTimeMS: READ_MAX_TIME_MS }).toArray();
+  } catch {
+    return coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray();
+  }
+}
+
+// Cheap metadata count, not an exact scan.
+async function estimateRowCount(coll: MongoCollection, kind: "table" | "view"): Promise<number> {
+  if (kind === "view") return 0;
+  try {
+    return await coll.estimatedDocumentCount({ maxTimeMS: READ_MAX_TIME_MS });
+  } catch {
+    return ROW_ESTIMATE_UNKNOWN; // unknown, not empty — see lib/row-estimate.ts
+  }
+}
+
+async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
+  try {
+    const raw = await coll.indexes();
+    return raw
+      .map((idx) => ({ idx, keys: Object.keys(idx.key ?? {}) }))
+      .filter(({ keys }) => keys.length > 0)
+      .map(({ idx, keys }) => ({
+        name: idx.name ?? keys.join("_"),
+        columns: keys.map((k) => k.split(".")[0]),
+        unique: idx.unique === true,
+        primary: idx.name === "_id_",
+        // A non-1/-1 key value is the index type (text, 2dsphere, hashed, …).
+        method: typeof idx.key?.[keys[0]] === "string" ? String(idx.key[keys[0]]) : "btree",
+        partial: idx.partialFilterExpression !== undefined,
+      }));
+  } catch {
+    // _id is always indexed even if listing fails
+    return [{ name: "_id_", columns: ["_id"], unique: true, primary: true, method: "btree", partial: false }];
+  }
 }
 
 interface FieldAcc {

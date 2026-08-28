@@ -22,9 +22,9 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
 
   const open = useCallback<OpenConfirm>((options) => {
-    return new Promise<boolean>((resolve) => {
-      setPending({ ...options, resolve });
-    });
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    setPending({ ...options, resolve });
+    return promise;
   }, []);
 
   const close = (result: boolean) => {

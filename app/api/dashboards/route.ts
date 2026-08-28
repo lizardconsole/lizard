@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, updateDashboard } from "@/lib/metadata/store";
+import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";

@@ -30,7 +30,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, Loader2, Table2, Database, LayoutDashboard, Settings as SettingsIcon, Compass } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
+import { useConnections } from "@/components/connections/use-connections";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { tableHref } from "@/components/browse/use-schema-param";
 import type { TableSearchResult } from "@/lib/data/table-search";

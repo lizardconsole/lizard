@@ -359,20 +359,17 @@ export function listTeamMembers(teamId: string): TeamMember[] {
 // team's members, and a query per team would be an N+1 over the whole
 // registry on every page load.
 export function listTeamMembersFor(teamIds: string[]): Map<string, TeamMember[]> {
-  const byTeam = new Map<string, TeamMember[]>();
-  if (teamIds.length === 0) return byTeam;
+  if (teamIds.length === 0) return new Map();
   const placeholders = teamIds.map(() => "?").join(",");
   const rows = prepared(
     `SELECT u.*, tm.team_id AS team_id, tm.role AS team_role FROM users u JOIN team_members tm ON tm.user_id = u.id
      WHERE tm.team_id IN (${placeholders}) ORDER BY u.email`,
   ).all(...teamIds) as (Record<string, unknown> & { team_id: string })[];
-  for (const r of rows) {
-    const member = rowToTeamMember(r);
-    const bucket = byTeam.get(r.team_id);
-    if (bucket) bucket.push(member);
-    else byTeam.set(r.team_id, [member]);
-  }
-  return byTeam;
+  return new Map(
+    Map.groupBy(rows, (r) => r.team_id)
+      .entries()
+      .map(([teamId, group]) => [teamId, group.map(rowToTeamMember)] as const),
+  );
 }
 
 export function listTeamsForUser(userId: string): Team[] {

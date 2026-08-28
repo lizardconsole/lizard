@@ -10,7 +10,7 @@ import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { feature } from "@/components/feature-flags";
-import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useConnections } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -79,15 +79,15 @@ export function AddPanelModal({
   }, [firstConnection]);
 
   // Narrows scope to specific schemas — postgres only (see filterCatalogSchemas).
-  const singleConnection = scope.length === 1 ? scope[0] : null;
-  // useConnection, not .find() over catalogConnections (paginated).
-  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
+  const {
+    singleConnection,
+    singleConnectionInfo,
+    schemaScope,
+    setSchemaScope,
+    autoDetectRelations,
+    setAutoDetectRelations,
+  } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
-
-  const { schemaScope, setSchemaScope, autoDetectRelations, setAutoDetectRelations } = useAiScopePrefs(
-    scope,
-    singleConnectionInfo?.id ?? null,
-  );
 
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
     if (target === "federated") return "duckdb";

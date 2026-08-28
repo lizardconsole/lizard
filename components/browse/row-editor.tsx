@@ -29,7 +29,6 @@ import { Rating } from "@/components/ui/rating";
 import { marked } from "marked";
 import { Loader2, Maximize2, X } from "lucide-react";
 import { AvatarCell } from "./avatar-cell";
-import { TimezoneCell } from "./timezone-cell";
 import { tzOptions } from "@/lib/data/timezones";
 
 interface Props {

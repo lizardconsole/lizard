@@ -3,7 +3,6 @@
 // planning-then-executing async generator, stream its events as SSE — and
 // both had their own near-identical copy of all of it.
 import { z } from "zod";
-import { fail } from "@/lib/api";
 import type { AiStreamEvent, QueryRequest } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";

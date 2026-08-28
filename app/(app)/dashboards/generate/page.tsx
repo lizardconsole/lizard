@@ -19,7 +19,6 @@ import { Slider } from "@/components/ui/slider";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
-import { useConnection } from "@/components/connections/use-connections";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
@@ -51,12 +50,14 @@ export default function GenerateDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const generateSignal = useSignal();
 
-  const singleConnection = scope.length === 1 ? scope[0] : null;
-  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
-  const { schemaScope, setSchemaScope, autoDetectRelations, setAutoDetectRelations } = useAiScopePrefs(
-    scope,
-    singleConnectionInfo?.id ?? null,
-  );
+  const {
+    singleConnection,
+    singleConnectionInfo,
+    schemaScope,
+    setSchemaScope,
+    autoDetectRelations,
+    setAutoDetectRelations,
+  } = useAiScopePrefs(scope);
 
   const generate = async () => {
     setBusy(true);

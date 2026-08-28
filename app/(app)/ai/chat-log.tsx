@@ -20,14 +20,14 @@ export interface ChatLogProps {
 export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
   const [openId, setOpenId] = useState<number | null>(null);
   const prevLen = useRef(0);
-  const scrollRef = useScrollToLatest<HTMLDivElement>(turns[turns.length - 1]?.id);
+  const scrollRef = useScrollToLatest<HTMLDivElement>(turns.at(-1)?.id);
 
   // A newly asked question points the accordion at itself right away, so its
   // result shows the moment it's ready — matches how the old single "active
   // preview" always showed the latest turn.
   useEffect(() => {
     if (turns.length > prevLen.current) {
-      const last = turns[turns.length - 1];
+      const last = turns.at(-1);
       if (last) setOpenId(last.id);
     }
     prevLen.current = turns.length;

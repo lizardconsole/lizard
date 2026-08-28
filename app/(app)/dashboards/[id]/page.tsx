@@ -46,7 +46,7 @@ export default function DashboardPage() {
 
   const sortedPanels = useMemo(() => {
     if (!dash) return [];
-    return [...dash.panels].sort((a, b) => a.y - b.y || a.x - b.x);
+    return dash.panels.toSorted((a, b) => a.y - b.y || a.x - b.x);
   }, [dash]);
 
   const editorVariables = useMemo(() => {

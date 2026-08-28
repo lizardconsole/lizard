@@ -12,7 +12,6 @@ import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnections, useConnection, type ConnectionOption } from "@/components/connections/use-connections";
 import type { GlobalSearchHit, GlobalSearchResult } from "@/lib/data/global-search";
 import { useConsumeRestore, useExplore, type SearchHistoryEntry } from "@/app/(app)/explore/explore-context";
-import { request } from "@/lib/api-client";
 
 interface ConnectionHitGroup {
   connection: string;
