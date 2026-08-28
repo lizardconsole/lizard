@@ -122,6 +122,7 @@ export function SoloDashboardView({
       />
       <div className="flex items-center gap-1 mb-1 shrink-0">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
+        <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
         {(dash.options.showDatetime || usesDatetimeToken) && (
           <VariableValueControl variable={datetime} onChange={updateDatetime} />
@@ -133,7 +134,6 @@ export function SoloDashboardView({
           />
         )}
         <ButtonGroup>
-          <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} />
           {isEditor && (
             <Button
               size="sm"
@@ -178,7 +178,7 @@ export function SoloDashboardView({
             <SoloPanelRenderer
               panel={panel}
               refreshSeconds={dash.refreshSeconds}
-              variables={variables}
+              variables={[...variables, datetime]}
               onCrossFilter={onCrossFilter}
               onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
             />

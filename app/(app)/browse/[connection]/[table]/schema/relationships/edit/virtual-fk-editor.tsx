@@ -7,7 +7,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
-import type { VfkPair, VfkConstant, TableInfo, VirtualFk, ResolvedVirtualFk } from "@/lib/types";
+import type { VfkPair, VfkConstant, TableInfo, ResolvedVirtualFk } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
 import { effectiveKey, guessRelationshipColumns, promoteColumns } from "@/lib/introspect/heuristics";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";

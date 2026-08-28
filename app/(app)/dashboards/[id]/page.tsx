@@ -13,6 +13,8 @@ import {
   applySearchParamsToDatetime,
   withDatetimeInSearchParams,
   defaultDatetimeVariable,
+  referencesVariable,
+  DATETIME_VARIABLE_NAME,
 } from "@/lib/dashboard-variables";
 
 import { SoloDashboardView } from "./solo-view";
@@ -44,8 +46,13 @@ export default function DashboardPage() {
 
   const sortedPanels = useMemo(() => {
     if (!dash) return [];
-    return [...dash.panels].sort((a, b) => a.y - b.y || a.x - b.x);
+    return dash.panels.toSorted((a, b) => a.y - b.y || a.x - b.x);
   }, [dash]);
+
+  const editorVariables = useMemo(() => {
+    const usesDatetimeToken = sortedPanels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME));
+    return dash?.options.showDatetime || usesDatetimeToken ? [...varValues, datetime] : varValues;
+  }, [sortedPanels, dash?.options.showDatetime, varValues, datetime]);
 
   const layout = dash?.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid");
   // A solo page has at most one panel by construction — adding a second
@@ -160,7 +167,7 @@ export default function DashboardPage() {
       {editing && (
         <EditPanelModal
           panel={editing}
-          variables={dash.options.showDatetime ? [...varValues, datetime] : varValues}
+          variables={editorVariables}
           onClose={() => setEditing(null)}
           onSave={async (spec) => {
             const res = await fetch(`/api/panels/${editing.id}`, {
@@ -179,7 +186,7 @@ export default function DashboardPage() {
 
       {addingPanel && (
         <AddPanelModal
-          variables={dash.options.showDatetime ? [...varValues, datetime] : varValues}
+          variables={editorVariables}
           onClose={() => setAddingPanel(false)}
           onAdd={async (spec) => {
             const res = await fetch(`/api/dashboards/${dash.id}/panels`, {

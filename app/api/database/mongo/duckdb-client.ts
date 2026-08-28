@@ -94,6 +94,10 @@ export class MongoDuckdbClient implements DbClient {
     // pooled instance stays cached in duckdb-pool.ts.
   }
 
+  [Symbol.dispose]() {
+    this.release();
+  }
+
   cancel() {
     // No persistent handle to interrupt out of band; callers cancel an
     // in-flight query the same way every other caller of this class does —

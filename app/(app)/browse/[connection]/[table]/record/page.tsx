@@ -361,7 +361,7 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
   // heavier treatment; grid's default stretch keeps the two columns' bottom
   // borders aligned per row, giving clean dividers.
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
-  const ordered = [...cols].sort((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
+  const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
   return (
     <div className="grid grid-cols-2 gap-x-6">
       {ordered.map((cm) => {

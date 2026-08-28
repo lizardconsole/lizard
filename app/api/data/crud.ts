@@ -179,7 +179,7 @@ function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: str
     return { column: override.defaultSort, dir: override.defaultSortDir ?? "asc" };
   }
   const dateCols = table.columns.filter((c) => isDateLikeUdt(c.udtName) && table.indexedColumns.includes(c.name));
-  const lastDateCol = dateCols[dateCols.length - 1];
+  const lastDateCol = dateCols.at(-1);
   return lastDateCol ? { column: lastDateCol.name, dir: "desc" } : null;
 }
 

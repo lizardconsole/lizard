@@ -8,7 +8,7 @@ export class Semaphore {
   private available: number;
   private readonly queue: (() => void)[] = [];
 
-  constructor(private readonly max: number) {
+  constructor(max: number) {
     this.available = max;
   }
 

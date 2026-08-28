@@ -966,37 +966,28 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[], teamIds: st
 // dashboard — the list is bounded, but an N+1 over a page of 50 is still 50
 // round trips to render one screen.
 function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
-  const byId = new Map<string, Panel[]>();
-  if (ids.length === 0) return byId;
+  if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
   const rows = prepared(`SELECT * FROM panels WHERE dashboard_id IN (${placeholders})`).all(...ids) as Record<
     string,
     unknown
   >[];
-  for (const r of rows) {
-    const panel = rowToPanel(r);
-    const bucket = byId.get(panel.dashboardId);
-    if (bucket) bucket.push(panel);
-    else byId.set(panel.dashboardId, [panel]);
-  }
-  return byId;
+  return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
 // Team shares for many dashboards in one query, same reason as
 // panelsByDashboard: avoids an N+1 over a page of results.
 function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
-  const byId = new Map<string, string[]>();
-  if (ids.length === 0) return byId;
+  if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
   const rows = prepared(
     `SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders})`,
   ).all(...ids) as { dashboard_id: string; team_id: string }[];
-  for (const r of rows) {
-    const bucket = byId.get(r.dashboard_id);
-    if (bucket) bucket.push(r.team_id);
-    else byId.set(r.dashboard_id, [r.team_id]);
-  }
-  return byId;
+  return new Map(
+    Map.groupBy(rows, (r) => r.dashboard_id)
+      .entries()
+      .map(([dashboardId, group]) => [dashboardId, group.map((r) => r.team_id)] as const),
+  );
 }
 
 export interface ListDashboardsOptions {
@@ -1338,6 +1329,56 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
     throw err;
   }
   return true;
+}
+
+export interface ImportDashboardInput {
+  name: string;
+  ownerId: string;
+  refreshSeconds?: number | null;
+  shared?: boolean;
+  tags?: string[];
+  teamIds?: string[];
+  options?: DashboardOptions;
+  variables: Dashboard["variables"];
+  panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
+}
+
+// A dashboard export (AI-generated, JSON-pasted, or a version snapshot) plus
+// every one of its panels, in one transaction — so a failure partway through
+// (a panel insert, say) can't leave a create-shell-then-PATCH-then-POST
+// sequence half-done with no way back to what did get created.
+export function importDashboard(input: ImportDashboardInput): Dashboard {
+  const id = randomUUID();
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      id,
+      input.name,
+      input.refreshSeconds ?? null,
+      input.ownerId,
+      input.shared === false ? 0 : 1,
+      JSON.stringify(input.tags ?? []),
+      JSON.stringify(input.options ?? {}),
+      JSON.stringify(input.variables),
+    );
+    for (const teamId of input.teamIds ?? []) {
+      db.prepare("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
+    }
+    const insertPanel = db.prepare(
+      "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    for (const p of input.panels) {
+      insertPanel.run(randomUUID(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return getDashboard(id)!;
 }
 
 // ---------- audit ----------

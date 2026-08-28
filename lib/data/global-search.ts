@@ -140,27 +140,23 @@ async function searchOneTable(
   const selectCols = [...new Set([...key, ...target.columns.map((c) => c.col.name)])];
   const sql = `SELECT ${selectCols.map((c) => dialect.quoteIdent(c)).join(", ")} FROM ${fqtn} WHERE ${whereSql} LIMIT ${PER_TABLE_LIMIT}`;
 
-  const client = await getClient(conn, "read", await requestTimezone(), opts);
-  try {
-    const res = await client.query(sql, values, opts);
-    return res.rows.map((row) => {
-      const pk: Record<string, unknown> = {};
-      for (const k of key) pk[k] = row[k];
-      const matchedColumn =
-        target.columns.find(({ col, mode }) => matchesTerm(String(row[col.name] ?? ""), term, mode))?.col.name ??
-        target.columns[0].col.name;
-      return {
-        connection: conn.name,
-        schema: schemaName,
-        table: table.name,
-        matchedColumn,
-        value: String(row[matchedColumn] ?? ""),
-        pk,
-      };
-    });
-  } finally {
-    client.release();
-  }
+  using client = await getClient(conn, "read", await requestTimezone(), opts);
+  const res = await client.query(sql, values, opts);
+  return res.rows.map((row) => {
+    const pk: Record<string, unknown> = {};
+    for (const k of key) pk[k] = row[k];
+    const matchedColumn =
+      target.columns.find(({ col, mode }) => matchesTerm(String(row[col.name] ?? ""), term, mode))?.col.name ??
+      target.columns[0].col.name;
+    return {
+      connection: conn.name,
+      schema: schemaName,
+      table: table.name,
+      matchedColumn,
+      value: String(row[matchedColumn] ?? ""),
+      pk,
+    };
+  });
 }
 
 // Concurrency-limited worker pool with an overall wall-clock deadline. A

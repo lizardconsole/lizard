@@ -54,8 +54,8 @@ export function ImportDashboardDialog({
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <p className="text-[12px] -mt-1" style={{ color: "var(--muted-foreground)" }}>
-            Paste a dashboard exported from another Lizard (or load its JSON file) — this creates a new dashboard,
-            it doesn&apos;t touch anything existing.
+            Paste a dashboard exported from another Lizard (or load its JSON file) — this creates a new dashboard, it
+            doesn&apos;t touch anything existing.
           </p>
           <JsonEditor
             value={json}
@@ -64,7 +64,13 @@ export function ImportDashboardDialog({
             placeholder="Paste exported dashboard JSON here…"
             className="h-80 resize-none"
           />
-          <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={onFileSelected} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={onFileSelected}
+          />
         </div>
         <DialogFooter>
           <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>

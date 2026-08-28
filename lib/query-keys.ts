@@ -14,7 +14,7 @@ export const CONNECTIONS_QUERY_KEY = ["connections"] as const;
 // Tags are sorted into the key so ["prod","eu"] and ["eu","prod"] share one
 // cache entry — they select the same rows.
 export const connectionListKey = (term: string, tags: string[], limit: number) =>
-  [...CONNECTIONS_QUERY_KEY, "list", term, [...tags].sort(), limit] as const;
+  [...CONNECTIONS_QUERY_KEY, "list", term, tags.toSorted(), limit] as const;
 
 export const connectionByNameKey = (name: string) => [...CONNECTIONS_QUERY_KEY, "by-name", name] as const;
 

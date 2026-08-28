@@ -148,7 +148,7 @@ function buildGaugeAxisColor(thresholds: ChartThresholds | null, max: number, t:
   const points = [warn, crit].filter((n): n is number => n !== null).sort((a, b) => a - b);
   const segColors = points.length === 1 ? [colorsAsc[0], colorsAsc[2]] : colorsAsc;
   const boundaries = [...points.map((p) => Math.min(1, Math.max(0, p / max))), 1];
-  return boundaries.map((b, i) => [b, segColors[i] ?? segColors[segColors.length - 1]]);
+  return boundaries.map((b, i) => [b, segColors[i] ?? segColors.at(-1)]);
 }
 
 // No configurable min/max on ChartSpec yet, so the ceiling is a heuristic:
@@ -436,7 +436,7 @@ export function ChartRenderer({
     const v = result.rows[result.rows.length - 1]?.[y ?? ""];
     const numV = Number(v);
     const first = values[0];
-    const last = values[values.length - 1];
+    const last = values.at(-1) ?? NaN;
     const hasDelta = values.length > 1 && Number.isFinite(first) && Number.isFinite(last);
     const delta = hasDelta ? last - first : null;
     const deltaPct = hasDelta && first !== 0 ? (delta! / Math.abs(first)) * 100 : null;

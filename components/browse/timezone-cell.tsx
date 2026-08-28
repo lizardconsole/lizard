@@ -1,4 +1,3 @@
-import * as React from "react";
 import { getTimezoneOffset } from "@/lib/data/timezones";
 import { NullValue } from "@/components/browse/null-value";
 

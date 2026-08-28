@@ -1,17 +1,7 @@
 "use client";
 
-// Edit mode of the Columns tab. Header and facts come from column-facts.tsx,
-// the same components the view mode renders — only the controls are added.
 import { Fragment, useEffect, useRef, useState } from "react";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
+import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
@@ -31,10 +21,6 @@ import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
 import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
 
-// Generous vs. the 20-value default the same endpoint uses for
-// autocomplete-as-you-type — this is a deliberate "get me everything you
-// reasonably can" bulk load, capped server-side (see columnSuggestions in
-// app/api/data/crud.ts) regardless of what's requested here.
 const AUTO_FILL_LIMIT = 500;
 
 const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
@@ -45,10 +31,6 @@ const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
   return { value: x, label: x, icon: Icon ? <Icon /> : null };
 });
 
-// A column's allowed values, each with an optional display label ("m" → "Male").
-// `editable` is false for a native enum/check-IN constraint: the DB owns that
-// value set, so only its labels can change here — a bare string entry
-// (ColumnOptionEntry) carries no label, {name, label} does.
 interface OptionsEditorProps {
   options: ColumnOptionEntry[];
   editable: boolean;

@@ -1,8 +1,6 @@
-// Query router: validates a QueryRequest through the SQL Guard, then executes
-// on either a single connection's read-only pool (native Postgres) or the
-// DuckDB federation engine. Everything is audited.
-import type { QueryRequest, QueryResult } from "@/lib/types";
+import type { QueryRequest, QueryResult, SqlDialect } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
+import { dialectForEngines, DialectError } from "@/lib/query-target";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
 import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
@@ -11,7 +9,6 @@ import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
 import { requestTimezone } from "@/lib/timezone";
 
-// minimal OID → type-name map for result column labels
 const OID_TYPES: Record<number, string> = {
   16: "boolean",
   20: "bigint",
@@ -52,14 +49,8 @@ export { GuardError };
 
 export async function runGuardedQuery(
   req: QueryRequest,
-  // actor: the acting user's id — see the `actor` column in lib/metadata/store.
-  // signal is required — every caller runs against a customer database, and
-  // none of them should be able to forget to make that cancellable.
   { actor, signal }: { actor?: string; signal: AbortSignal },
 ): Promise<QueryResult> {
-  // Resolved once per query and threaded down rather than read again deeper:
-  // it belongs to the request, and the cache key below has to be computed
-  // from the same value the session actually gets set to.
   const timezone = await requestTimezone();
   if (!Array.isArray(req.connections) || req.connections.length === 0) {
     throw new GuardError("At least one connection is required");
@@ -69,23 +60,16 @@ export async function runGuardedQuery(
     if (!c) throw new GuardError(`Unknown connection: ${name}`);
     return c;
   });
-  if (req.target === "single" && conns.length !== 1) {
-    throw new GuardError("Single-target queries must name exactly one connection");
-  }
-  if (req.target === "single" && req.dialect !== conns[0].engine) {
-    throw new GuardError(`Single-target queries must use the connection's engine dialect: ${conns[0].engine}`);
-  }
-  if (req.target === "federated" && req.dialect !== "duckdb") {
-    throw new GuardError("Federated queries must use the duckdb dialect");
+  let dialect: SqlDialect;
+  try {
+    dialect = dialectForEngines(req.target, conns.map((c) => c.engine));
+  } catch (e) {
+    throw e instanceof DialectError ? new GuardError(e.message) : e;
   }
 
-  // The request names connections; the audit log records their ids. A name is
-  // editable (updateConnection), so storing it would detach every past entry
-  // from the connection the moment someone renames it — the same reason
-  // virtual FKs key on the id.
   const connectionIds = conns.map((c) => c.id);
 
-  const cacheKey = req.cacheSeconds ? cacheKeyFor(req, connectionIds, timezone) : null;
+  const cacheKey = req.cacheSeconds ? cacheKeyFor({ ...req, dialect }, connectionIds, timezone) : null;
   if (cacheKey) {
     const cached = getCached(cacheKey);
     if (cached) {
@@ -101,7 +85,7 @@ export async function runGuardedQuery(
     }
   }
 
-  const guarded = guardSql(req.sql, req.dialect);
+  const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
   const started = Date.now();
   try {
     const result =
@@ -141,12 +125,8 @@ async function runSingle(
   if (signal.aborted) throw new QueryCancelledError();
   const started = Date.now();
   const dialect = getDialect(conn.engine);
-  const client = await getClient(conn, "read", timezone, { signal });
+  using client = await getClient(conn, "read", timezone, { signal });
   try {
-    // `{ signal }` on every statement rather than one listener for the whole
-    // function: cancel() only acts on a statement that is actually in flight,
-    // so an abort landing between BEGIN and the query — or during COMMIT —
-    // would otherwise be silently dropped and the query run to completion.
     const statements = dialect.beginReadOnly();
     for (const stmt of statements) {
       await client.query(stmt, undefined, { signal });
@@ -172,7 +152,5 @@ async function runSingle(
   } catch (e) {
     await client.rollback().catch(() => {});
     throw e;
-  } finally {
-    client.release();
   }
 }

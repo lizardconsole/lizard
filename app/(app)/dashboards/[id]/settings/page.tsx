@@ -749,8 +749,8 @@ export default function DashboardSettingsPage() {
 
         <TabsContent value="history" className="space-y-3">
           <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-            A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent
-            100 per dashboard.
+            A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent 100
+            per dashboard.
           </p>
           {versions === undefined ? (
             <Skeleton className="h-40 w-full" />
@@ -794,9 +794,7 @@ export default function DashboardSettingsPage() {
         title="New dashboard from this version"
         description="Copies every panel and variable from this version. The copy belongs to you."
         defaultName={
-          creatingFromVersion
-            ? `${creatingFromVersion.snapshot.name} (${creatingFromVersion.createdAt})`
-            : ""
+          creatingFromVersion ? `${creatingFromVersion.snapshot.name} (${creatingFromVersion.createdAt})` : ""
         }
         defaultTags={dash.tags}
         defaultShared={dash.shared}

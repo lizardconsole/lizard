@@ -21,11 +21,13 @@ import { SqlEditor } from "@/components/ui/sql-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { SaveDashboardDialog } from "@/app/(app)/save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
-import { useConnections, invalidateConnections } from "@/components/connections/use-connections";
+import { useConnections } from "@/components/connections/use-connections";
 import { useAuth } from "@/components/auth-context";
 import { feature } from "@/components/feature-flags";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "@/app/(app)/explore/explore-context";
-import type { BlockSpec, QueryResult, SqlDialect } from "@/lib/types";
+import type { BlockSpec, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
+import { requiresFederation } from "@/lib/types";
+import { dialectForEngines } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
@@ -40,7 +42,7 @@ interface RunOverrides {
   selectedNames: string[];
 }
 
-export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
+export function SqlTab() {
   const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
   const { data: connectionList = [] } = useConnections();
   const { isEditor } = useAuth();
@@ -50,11 +52,6 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [sql, setSql] = useState("");
 
-  // Selection here is mode-dependent (single-mode click replaces, federated
-  // toggles — see toggleConnection below), which doesn't map onto a plain
-  // multi-select, so this stays hand-rolled rather than going through
-  // ChipSelect. It still gets the same "don't wrap forever" treatment once
-  // there are enough connections to need it.
   const [connFilter, setConnFilter] = useState("");
   const CONN_FILTER_THRESHOLD = 12;
   const visibleConnections = connFilter.trim()
@@ -94,10 +91,12 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
     if (next === "single") setSelectedNames((prev) => prev.slice(0, 1));
   };
 
+  const engineByName = useMemo(() => new Map(connections.map((c) => [c.name, c.engine as DbEngine])), [connections]);
   const selected = connections.find((c) => c.name === selectedNames[0]) ?? null;
   const canRun = mode === "single" ? !!selected : selectedNames.length > 0;
-  const federated =
-    mode === "federated" || selectedNames.some((n) => connections.find((c) => c.name === n)?.engine === "mongo");
+  const enginesOf = (names: string[]): DbEngine[] =>
+    names.map((n) => engineByName.get(n)).filter((e): e is DbEngine => !!e);
+  const federated = mode === "federated" || requiresFederation(enginesOf(selectedNames));
 
   const [result, setResult] = useState<QueryResult | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -113,7 +112,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
 
   const active = useMemo(() => {
     if (!result) return null;
-    const tableSuggestion = suggestions.find((s) => s.view.kind === "table") ?? suggestions[suggestions.length - 1];
+    const tableSuggestion = suggestions.find((s) => s.view.kind === "table") ?? suggestions.at(-1);
     if (pickedViewKey === null) return tableSuggestion;
     return suggestions.find((s) => blockViewKey(s.view) === pickedViewKey) ?? tableSuggestion;
   }, [result, suggestions, pickedViewKey]);
@@ -129,7 +128,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
             target: federated ? "federated" : "single",
             connections: selectedNames,
             sql,
-            dialect: federated ? "duckdb" : (selected!.engine as SqlDialect),
+            dialect: dialectForEngines(federated ? "federated" : "single", enginesOf(selectedNames)),
           },
           view: active.view,
           linkTo: null,
@@ -143,9 +142,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
     const runSelectedNames = overrides?.selectedNames ?? selectedNames;
     const runSelected = connections.find((c) => c.name === runSelectedNames[0]) ?? null;
     const runCanRun = runMode === "single" ? !!runSelected : runSelectedNames.length > 0;
-    const runFederated =
-      runMode === "federated" ||
-      runSelectedNames.some((n) => connections.find((c) => c.name === n)?.engine === "mongo");
+    const runFederated = runMode === "federated" || requiresFederation(enginesOf(runSelectedNames));
 
     if (!runCanRun || !runSql.trim()) return;
     recordHistory({ type: "sql", text: runSql, mode: runMode, connections: runSelectedNames });
@@ -157,7 +154,7 @@ export function SqlTab({ savedQueryId }: { savedQueryId?: string }) {
           target: runFederated ? "federated" : "single",
           connections: runSelectedNames,
           sql: runSql,
-          dialect: runFederated ? "duckdb" : runSelected!.engine,
+          dialect: dialectForEngines(runFederated ? "federated" : "single", enginesOf(runSelectedNames)),
         },
         { signal },
       );

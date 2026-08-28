@@ -1,0 +1,25 @@
+import type { DbEngine, QueryTarget, SqlDialect } from "@/lib/types";
+import { hasSqlDialect, requiresFederation } from "@/lib/types";
+
+export class DialectError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DialectError";
+  }
+}
+
+export function targetForEngines(engines: DbEngine[]): QueryTarget {
+  return requiresFederation(engines) ? "federated" : "single";
+}
+
+export function dialectForEngines(target: QueryTarget, engines: DbEngine[]): SqlDialect {
+  if (target === "federated") return "duckdb";
+  if (engines.length !== 1) {
+    throw new DialectError("Single-target queries must name exactly one connection");
+  }
+  const [engine] = engines;
+  if (!hasSqlDialect(engine)) {
+    throw new DialectError(`${engine} has no SQL dialect of its own — it must be queried with target="federated"`);
+  }
+  return engine;
+}

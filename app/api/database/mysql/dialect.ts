@@ -7,7 +7,7 @@ export const mysqlDialect: Dialect = {
     return `\`${name.replace(/`/g, "``")}\``;
   },
 
-  placeholder(i) {
+  placeholder() {
     return "?";
   },
 

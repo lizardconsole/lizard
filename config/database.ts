@@ -105,6 +105,11 @@ export const CATALOG_CACHE_MAX_COLUMNS = 400_000;
 
 export const CATALOG_INTROSPECT_TIMEOUT_MS = 20_000;
 
+// Collections introspected in parallel within ONE mongo connection. Multiplies
+// with CATALOG_INTROSPECT_CONCURRENCY (connections in flight across the fleet),
+// so the ceiling on concurrent mongo round-trips is the product of the two.
+export const MONGO_COLLECTION_INTROSPECT_CONCURRENCY = 6;
+
 // ---------- query results ----------
 export const MAX_RESULT_ROWS = 1000;
 

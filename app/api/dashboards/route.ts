@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, updateDashboard } from "@/lib/metadata/store";
+import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
         teamIds: z.array(z.string()).optional(),
         layout: z.enum(["grid", "solo"]).optional(),
         showDatetime: z.boolean().optional(),
+        datetimeDefault: z.string().optional(),
       })
       .parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
       options: {
         layout: body.layout ?? "grid",
         showDatetime: body.showDatetime ?? false,
+        datetimeDefault: body.datetimeDefault,
       },
     });
     return ok(dashboard, { status: 201 });

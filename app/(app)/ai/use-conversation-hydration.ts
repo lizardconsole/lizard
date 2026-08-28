@@ -67,8 +67,8 @@ export function useConversationHydration({
     nextIdRef.current = Math.max(...record.turns.map((t) => t.id));
     const hydrated: Turn[] = record.turns.map((t) => ({ id: t.id, question: t.question, plan: t.plan }));
     setTurns(hydrated);
-    const last = hydrated[hydrated.length - 1];
-    if (last.plan) runQuery(last.id, last.plan, last.plan.sql);
+    const last = hydrated.at(-1);
+    if (last?.plan) runQuery(last.id, last.plan, last.plan.sql);
 
     // Reset the guard on cleanup, not just set it on entry: StrictMode
     // double-invokes this effect in dev, and its cleanup aborts the eager

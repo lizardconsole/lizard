@@ -10,7 +10,7 @@ import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { feature } from "@/components/feature-flags";
-import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useConnections } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { streamAiEvents } from "@/components/ai/ai-stream";
+import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
@@ -79,15 +79,15 @@ export function AddPanelModal({
   }, [firstConnection]);
 
   // Narrows scope to specific schemas — postgres only (see filterCatalogSchemas).
-  const singleConnection = scope.length === 1 ? scope[0] : null;
-  // useConnection, not .find() over catalogConnections (paginated).
-  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
+  const {
+    singleConnection,
+    singleConnectionInfo,
+    schemaScope,
+    setSchemaScope,
+    autoDetectRelations,
+    setAutoDetectRelations,
+  } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
-
-  const { schemaScope, setSchemaScope, autoDetectRelations, setAutoDetectRelations } = useAiScopePrefs(
-    scope,
-    singleConnectionInfo?.id ?? null,
-  );
 
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
     if (target === "federated") return "duckdb";
@@ -102,7 +102,7 @@ export function AddPanelModal({
     setTrace(INITIAL_TRACE);
     let spec: BlockSpec | null = null;
     try {
-      for await (const event of streamAiEvents<BlockSpec>(
+      for await (const event of stream<BlockSpec>(
         "/api/ai/chart",
         {
           prompt,

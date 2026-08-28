@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
 import { usePref } from "@/hooks/use-pref";
-import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useConnections } from "@/components/connections/use-connections";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
@@ -40,15 +40,15 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const singleConnection = scope.length === 1 ? scope[0] : null;
-  const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
+  const {
+    singleConnection,
+    singleConnectionInfo,
+    schemaScope,
+    setSchemaScope,
+    autoDetectRelations,
+    setAutoDetectRelations,
+  } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
-  const singleConnectionId = singleConnectionInfo?.id ?? null;
-
-  const { schemaScope, setSchemaScope, autoDetectRelations, setAutoDetectRelations } = useAiScopePrefs(
-    scope,
-    singleConnectionId,
-  );
 
   const { turns, busy, ask, rerun, startNew, stop, restoredScope } = useAiConversation({
     conversationId,
@@ -135,7 +135,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             autoDetectRelations={autoDetectRelations}
             onAutoDetectRelationsChange={setAutoDetectRelations}
             history={questionHistory}
-            trace={turns[turns.length - 1]?.trace}
+            trace={turns.at(-1)?.trace}
           />
         </div>
 

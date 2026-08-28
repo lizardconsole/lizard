@@ -12,13 +12,8 @@ const cache = new LRUCache<string, QueryResult>({
 });
 
 export function cacheKeyFor(
-  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect" | "params">,
+  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect" | "params" | "maxRows">,
   connectionIds?: string[],
-  // The session timezone the result was produced under. Part of the key
-  // because it changes what the query returns: timestamptz values come back
-  // rendered in it, and a whole-day range resolves against it. Without this a
-  // panel computed in Asia/Kolkata would be served to a UTC viewer for the
-  // rest of its cacheSeconds — wrong rows, no error, hard to reproduce.
   timezone?: string,
 ): string {
   return JSON.stringify({
@@ -27,10 +22,8 @@ export function cacheKeyFor(
     sql: req.sql,
     dialect: req.dialect,
     timezone,
-    // Same sql text with different bound values is a different result — omit
-    // the field entirely (JSON.stringify drops undefined) when unset, so
-    // existing keys for every caller that never sets params are unchanged.
     params: req.params,
+    maxRows: req.maxRows,
   });
 }
 

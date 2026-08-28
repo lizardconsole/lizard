@@ -125,7 +125,7 @@ export function guessDisplayColumn(table: TableInfo): string | null {
   return key[0] ?? cols[0]?.name ?? null;
 }
 
-export function guessReadonly(table: TableInfo, col: ColumnInfo): boolean {
+export function guessReadonly(_table: TableInfo, col: ColumnInfo): boolean {
   if (col.isGenerated) return true;
   if (READONLY_NAME_PATTERNS.test(col.name)) return true;
   return false;
@@ -189,9 +189,7 @@ export function resolveOptions(
   const options = native ?? (override?.length ? override.map(optionValue) : null);
   if (!override?.length) return { options, optionLabels: null };
   const labels = Object.fromEntries(
-    override
-      .filter((o): o is { name: string; label: string } => typeof o !== "string")
-      .map((o) => [o.name, o.label]),
+    override.filter((o): o is { name: string; label: string } => typeof o !== "string").map((o) => [o.name, o.label]),
   );
   return { options, optionLabels: Object.keys(labels).length ? labels : null };
 }

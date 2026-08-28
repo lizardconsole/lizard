@@ -66,13 +66,7 @@ export interface TableInfo {
   foreignKeys: ForeignKeyInfo[];
   uniqueConstraints: string[][];
   checkConstraints: CheckConstraintInfo[];
-  // Leading columns of the non-partial indexes — the set an ORDER BY or an
-  // equality filter can actually ride an index on, which is what global search
-  // (lib/data/global-search.ts) and the browse sort heuristic narrow to. A
-  // column sitting second in a composite index is NOT here: a btree is only
-  // ordered by its first column. Derived from `indexes` below.
   indexedColumns: string[];
-  // Every index, in full. Empty when the engine couldn't report them.
   indexes: IndexInfo[];
 }
 
@@ -108,23 +102,6 @@ export interface Catalog {
   virtualFks: VirtualFk[];
 }
 
-// ---------- client catalog API ----------
-// The client never needs full table/column definitions for every connection
-// up front — that doesn't scale to a fleet of many schemas. `/api/catalog`
-// returns just a light connection/schema tree; table detail (and the
-// overrides/virtual-FKs scoped to one connection) load lazily per schema via
-// `/api/catalog/[connection]?schema=…`. Shared between the route handlers and
-// the client hooks so both sides stay in sync.
-
-
-// Response for `/api/catalog/[connection]?schema=…` — one schema's tables
-// plus the overrides/virtual-FKs for that connection (virtual FKs may point
-// at or come from other connections, but are still scoped to ones touching
-// this connection).
-// toConnection is a connection id, and its target may be any connection in
-// the fleet. Resolved server-side (an O(1) registry hit there) so the client
-// never has to search a connection list to render a reference — that search
-// only worked while the client held every connection.
 export interface ResolvedVirtualFk extends VirtualFk {
   fromConnectionName: string;
   fromConnectionEngine: DbEngine;
@@ -138,17 +115,6 @@ export interface SchemaDetail extends SchemaCatalog {
   columnOverrides: ColumnOverride[];
 }
 
-// ---------- resolved reference labels ----------
-
-// A label cannot be keyed by the reference column's value alone. Laravel-style
-// polymorphic relations reuse one id column across several parent tables and
-// discriminate with a type column (`subject_id` + `subject_type`), so id `1`
-// may be a Course, a Batch and a CourseLesson at once — keying by `subject_id`
-// would hand the Course's title to every one of them.
-//
-// So each column's label set declares the source columns that identify a row's
-// target: the reference column plus any source-side constant (discriminator)
-// columns. Labels are keyed by those values together.
 export interface FkLabelSet {
   // keyColumns[0] is the reference column; the rest are source-side
   // discriminators, sorted for determinism.
@@ -158,10 +124,6 @@ export interface FkLabelSet {
 
 export type FkLabels = Record<string, FkLabelSet>;
 
-// listRows' (app/api/data/crud.ts) response shape — both the SQL and Mongo
-// paths return this. Was independently re-declared three times on the
-// frontend (twice in the same file, in reference-picker-modal.tsx), with
-// nothing tying any of them back to what the route actually sends.
 export interface RowListResponse {
   rows: Record<string, unknown>[];
   hasMore: boolean;

@@ -143,7 +143,7 @@ export default function ConnectionPage() {
   // /api/catalog/[connection]/schemas.
   const { schemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
 
-  const sortedSchemas = useMemo(() => schemas.slice().sort((a, b) => a.localeCompare(b)), [schemas]);
+  const sortedSchemas = useMemo(() => schemas.toSorted((a, b) => a.localeCompare(b)), [schemas]);
 
   useEffect(() => {
     if (activeSchema && sortedSchemas.includes(activeSchema)) return;

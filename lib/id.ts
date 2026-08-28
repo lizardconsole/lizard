@@ -19,3 +19,7 @@ function randomGroup(length: number): string {
 export function randomId(groupLengths: number[] = [3, 4, 3]): string {
   return groupLengths.map(randomGroup).join("-");
 }
+
+export function idfy<T extends object>(items: T[]): (T & { id: string })[] {
+  return items.map((item) => ({ ...item, id: crypto.randomUUID() }));
+}

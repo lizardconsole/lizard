@@ -74,7 +74,15 @@ export const ALL_VALUE = "$__all";
 const BLOCK_OPEN = "[[";
 const BLOCK_CLOSE = "]]";
 
-function stripOptionalBlocks(sql: string, variables: DashboardVariable[]): string {
+type VariableIndex = ReadonlyMap<string, DashboardVariable>;
+
+function indexVariables(variables: DashboardVariable[]): VariableIndex {
+  const index = new Map<string, DashboardVariable>();
+  for (const v of variables) index.set(v.name, index.get(v.name) ?? v);
+  return index;
+}
+
+function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
   let out = "";
   let i = 0;
 
@@ -109,12 +117,15 @@ function stripOptionalBlocks(sql: string, variables: DashboardVariable[]): strin
 
 // A block is only conditional if it names a variable. Brackets that don't are
 // left exactly as written — stripping them would rewrite SQL nobody marked.
-function resolveBlock(body: string, variables: DashboardVariable[]): string {
-  const referenced = [...body.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1]);
+function resolveBlock(body: string, variables: VariableIndex): string {
+  const referenced = body
+    .matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)
+    .map((m) => m[1])
+    .toArray();
   if (referenced.length === 0) return `${BLOCK_OPEN}${body}${BLOCK_CLOSE}`;
 
   const anyEmpty = referenced.some((name) => {
-    const v = variables.find((x) => x.name === name);
+    const v = variables.get(name);
     return !v || isEmptyVariable(v);
   });
   return anyEmpty ? "" : body;
@@ -134,8 +145,6 @@ function findBlockEnd(sql: string, from: number): number {
   return -1;
 }
 
-// Index just past a string literal or comment starting at `i`, or `i` itself
-// when that isn't what starts there.
 function skipNonCode(sql: string, i: number): number {
   const ch = sql[i];
 
@@ -166,12 +175,60 @@ function skipNonCode(sql: string, i: number): number {
 export function autocompleteSuggestSql(sql: string, q: string): string {
   return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }]);
 }
+export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
+  const today = new Date();
+  return [
+    ...variables,
+    { name: "q", label: "Search", type: "text", value: "test" },
+    {
+      name: DATETIME_VARIABLE_NAME,
+      label: DATETIME_VARIABLE_LABEL,
+      type: "daterange",
+      from: format(subDays(today, 7), "yyyy-MM-dd"),
+      to: format(today, "yyyy-MM-dd"),
+      includeTime: true,
+    },
+  ];
+}
+
+// A user can clear these at any time regardless of any flag — a free-text
+// box, a single-select (the picker can start unset), an autocomplete's
+// search/selection box. Not multi-select: an empty multi already substitutes
+// safely via `IN (NULL)` (see sqlList). Not daterange: once
+// options.showDatetime is on there's no "unset" state in the picker.
+function isClearable(v: DashboardVariable): boolean {
+  if (v.type === "text") return true;
+  if (v.type === "select") return !v.multi;
+  return v.type === "autocomplete";
+}
+
+// The counterpart probe to withAiValidationProbes above: every clearable
+// variable forced empty, plus an empty ${q}. SQL that references one of these
+// bare (not wrapped in [[ ... ]]) substitutes the literal text "NULL" instead
+// of dropping the clause — this is how that authoring mistake gets caught
+// even though the "everything filled in" probe above passes clean.
+export function withEmptyValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
+  const today = new Date();
+  return [
+    ...variables.map((v) => (isClearable(v) ? { ...v, value: "" } : v)),
+    { name: "q", label: "Search", type: "text", value: "" },
+    {
+      name: DATETIME_VARIABLE_NAME,
+      label: DATETIME_VARIABLE_LABEL,
+      type: "daterange",
+      from: format(subDays(today, 7), "yyyy-MM-dd"),
+      to: format(today, "yyyy-MM-dd"),
+      includeTime: true,
+    },
+  ];
+}
 
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
-  return stripOptionalBlocks(sql, variables).replace(
+  const index = indexVariables(variables);
+  return stripOptionalBlocks(sql, index).replace(
     /\$\{(\w+)(?:\.(from|to))?\}/g,
     (match, name: string, part: "from" | "to" | undefined) => {
-      const v = variables.find((x) => x.name === name);
+      const v = index.get(name);
       if (!v) return match;
       if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
       if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
@@ -197,7 +254,7 @@ export function withSelection(
   v: Extract<DashboardVariable, { type: "select" }>,
   next: string[],
 ): Extract<DashboardVariable, { type: "select" }> {
-  if (!v.multi) return { ...v, value: next[next.length - 1] ?? "", values: [] };
+  if (!v.multi) return { ...v, value: next.at(-1) ?? "", values: [] };
   return { ...v, values: next, value: next[0] ?? "" };
 }
 

@@ -15,9 +15,14 @@ export interface GuardedSql {
   wrappedSql: string;
 }
 
-export function guardSql(sql: string, _dialect: SqlDialect): GuardedSql {
+export interface GuardSqlOptions {
+  maxRows?: number;
+}
+
+export function guardSql(sql: string, _dialect: SqlDialect, { maxRows }: GuardSqlOptions = {}): GuardedSql {
   const cleanSql = sql.trim().replace(/;+\s*$/g, "").trim();
   if (!cleanSql) throw new GuardError("Empty SQL");
-  const wrappedSql = `SELECT * FROM (\n${cleanSql}\n) AS _lizard_q LIMIT ${MAX_ROWS + 1}`;
+  const limit = maxRows === undefined ? MAX_ROWS + 1 : Math.max(0, Math.min(Math.trunc(maxRows), MAX_ROWS + 1));
+  const wrappedSql = `SELECT * FROM (\n${cleanSql}\n) AS _lizard_q LIMIT ${limit}`;
   return { cleanSql, wrappedSql };
 }
