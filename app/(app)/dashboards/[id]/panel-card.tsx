@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { resultToCsv, downloadBlob } from "@/lib/csv";
+import { loadQuery } from "./query-batch-loader";
 
 interface PanelCardProps {
   panel: Panel;
@@ -75,36 +76,24 @@ export function PanelCard({
   const chartRef = useRef<EchartsExportHandle | null>(null);
   const [expanded, setExpanded] = useState(false);
   const refreshJitterMs = useMemo(
-    () =>
-      refreshSeconds
-        ? stableJitterMs(panel.id, Math.min(refreshSeconds * 200, PANEL_REFRESH_MAX_JITTER_MS))
-        : 0,
+    () => (refreshSeconds ? stableJitterMs(panel.id, Math.min(refreshSeconds * 200, PANEL_REFRESH_MAX_JITTER_MS)) : 0),
     [panel.id, refreshSeconds],
   );
   const [viewportRef, inView] = useInView<HTMLDivElement>();
   const { data, error, isLoading } = useQuery<QueryResult>({
     enabled: inView,
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
-    queryFn: async ({ signal }) => {
-      // A dashboard renders many panels at once — navigating away or a
-      // variable/time-range change superseding this query shouldn't leave
-      // an unindexed panel query running server-side for nothing.
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+    queryFn: ({ signal }) =>
+      loadQuery(
+        {
           target: spec.query.target,
           connections: spec.query.connections,
           sql: substituteVariables(spec.query.sql, variables),
           dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
-        }),
-        signal,
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "query failed");
-      return body;
-    },
+        },
+        { signal },
+      ),
     staleTime: 30_000,
     refetchInterval: refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
   });

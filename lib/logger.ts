@@ -143,6 +143,24 @@ export function logPoolError(ctx: QueryLogContext, err: unknown): void {
   dbLog.error({ ...ctx, err: err instanceof Error ? err.message : String(err) }, "pool error");
 }
 
+export interface BatchLogFields {
+  actor?: string;
+  total: number;
+  cached: number;
+  deduped: number;
+  connections: number;
+  maxLaneSize: number;
+  durationMs: number;
+}
+
+export function logBatch(fields: BatchLogFields): void {
+  const slow = fields.durationMs >= slowQueryMs;
+  if (!logQueries && !slow) return;
+  const rounded = { ...fields, durationMs: Math.round(fields.durationMs) };
+  if (slow) dbLog.warn(rounded, "slow query batch");
+  else dbLog.debug(rounded, "query batch");
+}
+
 const aiLog = logger.child({ component: "ai" });
 
 export interface AiUsageContext {

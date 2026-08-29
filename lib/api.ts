@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { GuardError } from "@/lib/guard/guard";
-import { CrudError } from "@/lib/errors";
+import { CrudError, errorMessage } from "@/lib/errors";
 import { AuthError } from "@/lib/auth/session";
 
 export function ok(data: unknown, init?: ResponseInit) {
@@ -47,6 +47,5 @@ export function fail(e: unknown): NextResponse {
   if (e instanceof CrudError) return NextResponse.json({ error: e.message }, { status: e.status });
   if (e instanceof GuardError) return NextResponse.json({ error: e.message, guard: true }, { status: 400 });
   if (e instanceof ZodError) return NextResponse.json({ error: formatZodError(e) }, { status: 400 });
-  const message = e instanceof Error ? e.message : String(e);
-  return NextResponse.json({ error: message }, { status: 500 });
+  return NextResponse.json({ error: errorMessage(e) }, { status: 500 });
 }
