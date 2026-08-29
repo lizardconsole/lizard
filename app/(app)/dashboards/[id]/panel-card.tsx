@@ -3,7 +3,7 @@
 // One panel: runs its query, renders the block, and carries the per-panel
 // actions. Split out of the dashboard page so the solo layout can render it
 // too without importing the page itself.
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Copy,
@@ -18,6 +18,9 @@ import {
   Trash2,
 } from "lucide-react";
 import type { DashboardSummary, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import { DEFAULT_PANEL_CACHE_SECONDS, PANEL_REFRESH_MAX_JITTER_MS } from "@/config";
+import { stableJitterMs } from "@/lib/jitter";
+import { useInView } from "@/hooks/use-in-view";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { Button } from "@/components/ui/button";
@@ -35,6 +38,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { resultToCsv, downloadBlob } from "@/lib/csv";
+import { loadQuery } from "./query-batch-loader";
 
 interface PanelCardProps {
   panel: Panel;
@@ -71,30 +75,27 @@ export function PanelCard({
   const { spec } = panel;
   const chartRef = useRef<EchartsExportHandle | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const refreshJitterMs = useMemo(
+    () => (refreshSeconds ? stableJitterMs(panel.id, Math.min(refreshSeconds * 200, PANEL_REFRESH_MAX_JITTER_MS)) : 0),
+    [panel.id, refreshSeconds],
+  );
+  const [viewportRef, inView] = useInView<HTMLDivElement>();
   const { data, error, isLoading } = useQuery<QueryResult>({
+    enabled: inView,
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
-    queryFn: async ({ signal }) => {
-      // A dashboard renders many panels at once — navigating away or a
-      // variable/time-range change superseding this query shouldn't leave
-      // an unindexed panel query running server-side for nothing.
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+    queryFn: ({ signal }) =>
+      loadQuery(
+        {
           target: spec.query.target,
           connections: spec.query.connections,
           sql: substituteVariables(spec.query.sql, variables),
           dialect: spec.query.dialect,
-          cacheSeconds: spec.cacheSeconds ?? undefined,
-        }),
-        signal,
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "query failed");
-      return body;
-    },
+          cacheSeconds: spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
+        },
+        { signal },
+      ),
     staleTime: 30_000,
-    refetchInterval: refreshSeconds ? refreshSeconds * 1000 : false,
+    refetchInterval: refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
   });
 
   // PNG export only makes sense for the ECharts-backed views — a table view
@@ -114,7 +115,7 @@ export function PanelCard({
   };
 
   return (
-    <div className="panel p-3 flex flex-col min-w-0 h-full w-full overflow-hidden">
+    <div ref={viewportRef} className="panel p-3 flex flex-col min-w-0 h-full w-full overflow-hidden">
       <div className="flex items-center gap-1.5 mb-2">
         {/* GridLayout's dragConfig.handle targets this class — whole-card drag
             would fight ECharts' pointer handling and the scrollable grid. */}
@@ -185,7 +186,7 @@ export function PanelCard({
         </DropdownMenu>
       </div>
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
-        {isLoading && <Skeleton className="h-full w-full" />}
+        {(isLoading || !inView) && <Skeleton className="h-full w-full" />}
         {error && (
           <p className="text-[12.5px] px-1" style={{ color: "var(--destructive)" }}>
             {(error as Error).message}

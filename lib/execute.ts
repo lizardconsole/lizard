@@ -1,6 +1,17 @@
-import type { QueryRequest, QueryResult, SqlDialect } from "@/lib/types";
-import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
+import type {
+  ConnectionConfig,
+  DbEngine,
+  QueryRequest,
+  QueryResult,
+  QueryResultColumn,
+  QueryTarget,
+  SqlDialect,
+} from "@/lib/types";
+import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
+import { SingleFlight } from "@/lib/single-flight";
+import { Semaphore } from "@/lib/federation/semaphore";
+import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
 import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
@@ -8,6 +19,8 @@ import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
 import { requestTimezone } from "@/lib/timezone";
+import { errorMessage } from "@/lib/errors";
+import { logBatch } from "@/lib/logger";
 
 const OID_TYPES: Record<number, string> = {
   16: "boolean",
@@ -47,6 +60,38 @@ const MYSQL_TYPES: Record<number, string> = {
 
 export { GuardError };
 
+interface QueryResultField {
+  name: string;
+  dataTypeID?: number;
+  columnType?: number;
+}
+
+function resultColumns(engine: DbEngine, fields: QueryResultField[]): QueryResultColumn[] {
+  return fields.map((f) => {
+    if (engine === "mysql") return { name: f.name, type: MYSQL_TYPES[f.columnType ?? 0] ?? `type:${f.columnType}` };
+    return { name: f.name, type: OID_TYPES[f.dataTypeID ?? 0] ?? `oid:${f.dataTypeID}` };
+  });
+}
+
+const inFlight = new SingleFlight<QueryResult>();
+
+const connectionSemaphores = new Map<string, Semaphore>();
+
+function withConnectionPermit<T>(conn: { id: string }, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  let semaphore = connectionSemaphores.get(conn.id);
+  if (!semaphore) {
+    semaphore = new Semaphore(SINGLE_QUERY_CONCURRENCY_PER_CONNECTION);
+    connectionSemaphores.set(conn.id, semaphore);
+  }
+  return semaphore.acquire(signal).then(async (release) => {
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  });
+}
+
 export async function runGuardedQuery(
   req: QueryRequest,
   { actor, signal }: { actor?: string; signal: AbortSignal },
@@ -62,7 +107,10 @@ export async function runGuardedQuery(
   });
   let dialect: SqlDialect;
   try {
-    dialect = dialectForEngines(req.target, conns.map((c) => c.engine));
+    dialect = dialectForEngines(
+      req.target,
+      conns.map((c) => c.engine),
+    );
   } catch (e) {
     throw e instanceof DialectError ? new GuardError(e.message) : e;
   }
@@ -87,11 +135,17 @@ export async function runGuardedQuery(
 
   const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
   const started = Date.now();
+  const execute = (exec: AbortSignal) =>
+    req.target === "single"
+      ? withConnectionPermit(conns[0], exec, () =>
+          runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, exec, timezone),
+        )
+      : runFederated(conns, guarded.wrappedSql, guarded.cleanSql, exec, timezone, req.params);
   try {
-    const result =
-      req.target === "single"
-        ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal, timezone)
-        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params);
+    // Only coalescable when there's a cache key: that key is exactly the
+    // "same query, same result" identity, and without one (an uncached
+    // Explore run) a caller is asking for a fresh execution.
+    const result = cacheKey ? await inFlight.run(cacheKey, signal, execute) : await execute(signal);
     logAudit({
       actor,
       action: req.target === "single" ? "query" : "federated_query",
@@ -109,7 +163,7 @@ export async function runGuardedQuery(
       sql: guarded.cleanSql,
       connections: connectionIds,
       durationMs: Date.now() - started,
-      error: e instanceof Error ? e.message : String(e),
+      error: errorMessage(e),
     });
     throw e;
   }
@@ -136,12 +190,7 @@ async function runSingle(
     const truncated = res.rows.length > MAX_ROWS;
     const rows = truncated ? res.rows.slice(0, MAX_ROWS) : res.rows;
     return {
-      columns: res.fields.map((f) => {
-        if (conn.engine === "mysql") {
-          return { name: f.name, type: MYSQL_TYPES[f.columnType ?? 0] ?? `type:${f.columnType}` };
-        }
-        return { name: f.name, type: OID_TYPES[f.dataTypeID ?? 0] ?? `oid:${f.dataTypeID}` };
-      }),
+      columns: resultColumns(conn.engine, res.fields),
       rows,
       rowCount: rows.length,
       truncated,
@@ -153,4 +202,245 @@ async function runSingle(
     await client.rollback().catch(() => {});
     throw e;
   }
+}
+
+export interface BatchQuerySpec {
+  id: string;
+  target: QueryTarget;
+  connections: string[];
+  sql: string;
+  dialect: SqlDialect;
+  cacheSeconds?: number;
+}
+
+export interface BatchResultItem {
+  id: string;
+  result?: QueryResult;
+  error?: string;
+}
+
+interface PreparedBatchQuery {
+  spec: BatchQuerySpec;
+  conns: NonNullable<ReturnType<typeof getConnection>>[];
+  cacheKey: string | null;
+  guarded: GuardedSql;
+}
+
+function splitIntoLanes<T>(items: T[], maxLanes: number): T[][] {
+  const laneCount = Math.min(items.length, maxLanes);
+  const lanes: T[][] = Array.from({ length: laneCount }, () => []);
+  items.forEach((item, i) => lanes[i % laneCount].push(item));
+  return lanes;
+}
+
+export async function runGuardedQueryBatch(
+  queries: BatchQuerySpec[],
+  { actor, signal }: { actor?: string; signal: AbortSignal },
+): Promise<BatchResultItem[]> {
+  const started = Date.now();
+  const timezone = await requestTimezone();
+  const results: BatchResultItem[] = [];
+  const prepared: PreparedBatchQuery[] = [];
+  let cachedCount = 0;
+
+  for (const spec of queries) {
+    try {
+      if (!Array.isArray(spec.connections) || spec.connections.length === 0) {
+        throw new GuardError("At least one connection is required");
+      }
+      const conns = spec.connections.map((name) => {
+        const c = getConnection(name);
+        if (!c) throw new GuardError(`Unknown connection: ${name}`);
+        return c;
+      });
+      let dialect: SqlDialect;
+      try {
+        dialect = dialectForEngines(
+          spec.target,
+          conns.map((c) => c.engine),
+        );
+      } catch (e) {
+        throw e instanceof DialectError ? new GuardError(e.message) : e;
+      }
+      const connectionIds = conns.map((c) => c.id);
+      const cacheKey = spec.cacheSeconds ? cacheKeyFor({ ...spec, dialect }, connectionIds, timezone) : null;
+      const cached = cacheKey ? getCached(cacheKey) : null;
+      if (cached) {
+        logAudit({
+          actor,
+          action: "query_cached",
+          sql: spec.sql,
+          connections: connectionIds,
+          rowCount: cached.rowCount,
+          durationMs: 0,
+        });
+        cachedCount++;
+        results.push({ id: spec.id, result: cached });
+        continue;
+      }
+      const guarded = guardSql(spec.sql, dialect);
+      prepared.push({ spec, conns, cacheKey, guarded });
+    } catch (e) {
+      results.push({ id: spec.id, error: errorMessage(e) });
+    }
+  }
+
+  const byDedupKey = new Map<string, PreparedBatchQuery[]>();
+  for (const p of prepared) {
+    const key = JSON.stringify({
+      target: p.spec.target,
+      connections: p.conns.map((c) => c.id),
+      sql: p.guarded.cleanSql,
+      dialect: p.spec.dialect,
+    });
+    const group = byDedupKey.get(key) ?? [];
+    group.push(p);
+    byDedupKey.set(key, group);
+  }
+  const unique = [...byDedupKey.values()].map((group) => group[0]);
+
+  const federated = unique.filter((p) => p.spec.target === "federated");
+  const single = unique.filter((p) => p.spec.target === "single");
+
+  const singleByConnection = new Map<string, PreparedBatchQuery[]>();
+  for (const p of single) {
+    const id = p.conns[0].id;
+    const group = singleByConnection.get(id) ?? [];
+    group.push(p);
+    singleByConnection.set(id, group);
+  }
+
+  const lanesByConnection = [...singleByConnection.values()].map((group) =>
+    splitIntoLanes(group, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION),
+  );
+  const groupWork = lanesByConnection.flatMap((lanes) =>
+    lanes.map((lane) =>
+      withConnectionPermit(lane[0].conns[0], signal, () => runGroupOnClient(lane[0].conns[0], lane, actor, signal)),
+    ),
+  );
+  const federatedWork = federated.map((p) => runSingleFederated(p, actor, signal));
+
+  const settled = await Promise.all([...groupWork, ...federatedWork]);
+  const byRepresentativeId = new Map(settled.flat().map((r) => [r.id, r]));
+  for (const group of byDedupKey.values()) {
+    const r = byRepresentativeId.get(group[0].spec.id);
+    if (!r) continue;
+    for (const item of group) results.push({ id: item.spec.id, result: r.result, error: r.error });
+  }
+
+  logBatch({
+    actor,
+    total: queries.length,
+    cached: cachedCount,
+    deduped: prepared.length - unique.length,
+    connections: singleByConnection.size + federated.length,
+    maxLaneSize: Math.max(0, ...lanesByConnection.flat().map((lane) => lane.length)),
+    durationMs: Date.now() - started,
+  });
+
+  const order = new Map(queries.map((q, i) => [q.id, i]));
+  return results.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+async function runSingleFederated(
+  p: PreparedBatchQuery,
+  actor: string | undefined,
+  signal: AbortSignal,
+): Promise<BatchResultItem[]> {
+  const started = Date.now();
+  const connectionIds = p.conns.map((c) => c.id);
+  try {
+    const timezone = await requestTimezone();
+    const result = await runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, signal, timezone);
+    if (p.cacheKey && p.spec.cacheSeconds) setCached(p.cacheKey, result, p.spec.cacheSeconds);
+    logAudit({
+      actor,
+      action: "federated_query",
+      sql: p.guarded.cleanSql,
+      connections: connectionIds,
+      rowCount: result.rowCount,
+      durationMs: result.durationMs,
+    });
+    return [{ id: p.spec.id, result }];
+  } catch (e) {
+    const message = errorMessage(e);
+    logAudit({
+      actor,
+      action: "federated_query",
+      sql: p.guarded.cleanSql,
+      connections: connectionIds,
+      durationMs: Date.now() - started,
+      error: message,
+    });
+    return [{ id: p.spec.id, error: message }];
+  }
+}
+
+async function runGroupOnClient(
+  conn: ConnectionConfig,
+  items: PreparedBatchQuery[],
+  actor: string | undefined,
+  signal: AbortSignal,
+): Promise<BatchResultItem[]> {
+  if (signal.aborted) return items.map((i) => ({ id: i.spec.id, error: "Query cancelled" }));
+  const timezone = await requestTimezone();
+  const dialect = getDialect(conn.engine);
+  const out: BatchResultItem[] = [];
+  using client = await getClient(conn, "read", timezone, { signal });
+  try {
+    const statements = dialect.beginReadOnly();
+    for (const stmt of statements) await client.query(stmt, undefined, { signal });
+
+    for (const [i, item] of items.entries()) {
+      const savepoint = `lizard_batch_${i}`;
+      const started = Date.now();
+      try {
+        await client.query(`SAVEPOINT ${savepoint}`, undefined, { signal });
+        const res = await client.query(item.guarded.wrappedSql, undefined, { signal });
+        await client.query(`RELEASE SAVEPOINT ${savepoint}`, undefined, { signal });
+        const truncated = res.rows.length > MAX_ROWS;
+        const rows = truncated ? res.rows.slice(0, MAX_ROWS) : res.rows;
+        const result: QueryResult = {
+          columns: resultColumns(conn.engine, res.fields),
+          rows,
+          rowCount: rows.length,
+          truncated,
+          durationMs: Date.now() - started,
+          connections: [conn.name],
+          sql: item.guarded.cleanSql,
+        };
+        if (item.cacheKey && item.spec.cacheSeconds) setCached(item.cacheKey, result, item.spec.cacheSeconds);
+        logAudit({
+          actor,
+          action: "query",
+          sql: item.guarded.cleanSql,
+          connections: [conn.id],
+          rowCount: result.rowCount,
+          durationMs: result.durationMs,
+        });
+        out.push({ id: item.spec.id, result });
+      } catch (e) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`, undefined, { signal }).catch(() => {});
+        const message = errorMessage(e);
+        logAudit({
+          actor,
+          action: "query",
+          sql: item.guarded.cleanSql,
+          connections: [conn.id],
+          durationMs: Date.now() - started,
+          error: message,
+        });
+        out.push({ id: item.spec.id, error: message });
+      }
+    }
+    await client.commit();
+  } catch (e) {
+    await client.rollback().catch(() => {});
+    const message = errorMessage(e);
+    const done = new Set(out.map((o) => o.id));
+    for (const item of items) {
+      if (!done.has(item.spec.id)) out.push({ id: item.spec.id, error: message });
+    }
+  }
+  return out;
 }

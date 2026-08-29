@@ -5,13 +5,9 @@
 import { z } from "zod";
 import type { AiStreamEvent, QueryRequest } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
-import { requireUser, requireAllReadable, AuthError } from "@/lib/auth/session";
+import { requireUser, requireAllReadable } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
-
-export function errorMessage(e: unknown): string {
-  if (e instanceof AuthError) return e.message;
-  return e instanceof Error ? e.message : String(e);
-}
+import { errorMessage } from "@/lib/errors";
 
 // Only the four fields the guard actually executes on. Narrower than
 // QueryRequest on purpose: both callers pass a richer object (a query plan

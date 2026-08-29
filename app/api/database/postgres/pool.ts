@@ -24,6 +24,7 @@ import {
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
+import { errorMessage } from "@/lib/errors";
 
 // Re-exported so existing callers (crud.ts, execute.ts) keep importing the
 // client-shape type from the module that hands out getClient, without also
@@ -282,7 +283,7 @@ async function probePostgres(cfg: ProbeConfig): Promise<string | null> {
     await pool.query("SELECT 1");
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorMessage(e);
   } finally {
     await pool.end().catch(() => {});
   }
@@ -306,7 +307,7 @@ async function probeMysql(cfg: ProbeConfig): Promise<string | null> {
     await conn.query("SELECT 1");
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorMessage(e);
   } finally {
     if (conn) await conn.end().catch(() => {});
   }

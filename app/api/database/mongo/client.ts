@@ -9,6 +9,7 @@ import { MongoClient, type Db } from "mongodb";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
 import { poolKey, type Role } from "../pool/pools-helper";
 import { logPoolError } from "@/lib/logger";
+import { errorMessage } from "@/lib/errors";
 
 // Per-operation time budget for reads. There is no connection-level equivalent
 // in MongoDB, so it is threaded through as `maxTimeMS` on each read op.
@@ -141,7 +142,7 @@ export async function probeMongo(cfg: {
     await client.db(cfg.database || "admin").command({ ping: 1 });
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorMessage(e);
   } finally {
     await client.close().catch(() => {});
   }

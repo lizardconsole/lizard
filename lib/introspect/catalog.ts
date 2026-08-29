@@ -17,6 +17,7 @@ import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
+import { errorMessage } from "@/lib/errors";
 import {
   CATALOG_CACHE_TTL_MS,
   CATALOG_CACHE_MAX_COLUMNS,
@@ -86,7 +87,7 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
       database: conn.database,
       schemas: [],
       fetchedAt: new Date().toISOString(),
-      error: e instanceof Error ? e.message : String(e),
+      error: errorMessage(e),
     };
   }
 }

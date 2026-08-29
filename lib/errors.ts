@@ -6,3 +6,10 @@ export class CrudError extends Error {
     this.status = status;
   }
 }
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof AggregateError && !e.message) {
+    return e.errors.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+  }
+  return e instanceof Error ? e.message : String(e);
+}

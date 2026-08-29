@@ -408,12 +408,7 @@ export function ChartRenderer({
   // Axis charts with no X field would "render" a frame with zero points
   // (buildSeriesData yields no x values) — say why instead of showing an
   // empty chart. Pie is exempt: it falls back to the first column.
-  const emptyReason =
-    isAxisChart && !view.xField
-      ? "No X field selected"
-      : view.chartType !== "stat" && result.rows.length === 0
-        ? "No data"
-        : null;
+  const emptyReason = isAxisChart && !view.xField ? "No X field selected" : result.rows.length === 0 ? "No data" : null;
   if (emptyReason) {
     return (
       <div
