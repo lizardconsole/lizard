@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Settings2, Edit, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import { DEFAULT_PANEL_CACHE_SECONDS } from "@/config";
 import { useAuth } from "@/components/auth-context";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
@@ -57,7 +58,7 @@ function SoloPanelRenderer({
           connections: spec.query.connections,
           sql: substituteVariables(spec.query.sql, variables),
           dialect: spec.query.dialect,
-          cacheSeconds: spec.cacheSeconds ?? undefined,
+          cacheSeconds: spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
         }),
         signal,
       });

@@ -1,6 +1,9 @@
 import type { QueryRequest, QueryResult, SqlDialect } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
+import { SingleFlight } from "@/lib/single-flight";
+import { Semaphore } from "@/lib/federation/semaphore";
+import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
 import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
@@ -47,6 +50,29 @@ const MYSQL_TYPES: Record<number, string> = {
 
 export { GuardError };
 
+const inFlight = new SingleFlight<QueryResult>();
+
+const connectionSemaphores = new Map<string, Semaphore>();
+
+function withConnectionPermit<T>(
+  conn: { id: string },
+  signal: AbortSignal,
+  work: () => Promise<T>,
+): Promise<T> {
+  let semaphore = connectionSemaphores.get(conn.id);
+  if (!semaphore) {
+    semaphore = new Semaphore(SINGLE_QUERY_CONCURRENCY_PER_CONNECTION);
+    connectionSemaphores.set(conn.id, semaphore);
+  }
+  return semaphore.acquire(signal).then(async (release) => {
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  });
+}
+
 export async function runGuardedQuery(
   req: QueryRequest,
   { actor, signal }: { actor?: string; signal: AbortSignal },
@@ -87,11 +113,17 @@ export async function runGuardedQuery(
 
   const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
   const started = Date.now();
+  const execute = (exec: AbortSignal) =>
+    req.target === "single"
+      ? withConnectionPermit(conns[0], exec, () =>
+          runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, exec, timezone),
+        )
+      : runFederated(conns, guarded.wrappedSql, guarded.cleanSql, exec, timezone, req.params);
   try {
-    const result =
-      req.target === "single"
-        ? await runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, signal, timezone)
-        : await runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params);
+    // Only coalescable when there's a cache key: that key is exactly the
+    // "same query, same result" identity, and without one (an uncached
+    // Explore run) a caller is asking for a fresh execution.
+    const result = cacheKey ? await inFlight.run(cacheKey, signal, execute) : await execute(signal);
     logAudit({
       actor,
       action: req.target === "single" ? "query" : "federated_query",

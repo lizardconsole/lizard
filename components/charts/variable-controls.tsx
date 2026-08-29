@@ -15,6 +15,7 @@ import {
   selectedValues,
   withSelection,
 } from "@/lib/dashboard-variables";
+import { DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS } from "@/config";
 import { useDebounced } from "@/hooks/use-debounced";
 import {
   DropdownMenu,
@@ -292,7 +293,13 @@ function fetchAutocompleteOptions(
   return request
     .post<QueryResult>(
       "/api/query",
-      { target: variable.target, connections: variable.connections, sql, dialect: variable.dialect },
+      {
+        target: variable.target,
+        connections: variable.connections,
+        sql,
+        dialect: variable.dialect,
+        cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+      },
       { signal },
     )
     .then((result) => optionsFromResult(result, variable.valueField, variable.labelField, variable.descriptionField));
@@ -400,6 +407,7 @@ function QueryBackedSelect({
           connections: source.connections,
           sql: source.sql,
           dialect: source.dialect,
+          cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
         }),
       });
       const body = await res.json();

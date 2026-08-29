@@ -110,6 +110,30 @@ export const CATALOG_INTROSPECT_TIMEOUT_MS = 20_000;
 // so the ceiling on concurrent mongo round-trips is the product of the two.
 export const MONGO_COLLECTION_INTROSPECT_CONCURRENCY = 6;
 
+// ---------- dashboard query load ----------
+
+// Concurrent single-connection queries allowed per connection. Deliberately
+// below the read pool's own `max` (12, see postgres/pool.ts) so a wide
+// dashboard queues here instead of draining the pool and starving browse/CRUD
+// on the same connection — a slower dashboard beats a failing one.
+export const SINGLE_QUERY_CONCURRENCY_PER_CONNECTION = 8;
+
+// Server-side cache TTL for a panel whose spec doesn't set its own
+// cacheSeconds. Panels have always been created with `cacheSeconds: null`,
+// which meant the result cache was never written to at all; treating null as
+// "use the default" turns it on for existing dashboards without a migration.
+export const DEFAULT_PANEL_CACHE_SECONDS = 60;
+
+// Variable option lists (a select's or autocomplete's source query) change far
+// less often than the panels that filter by them, and every control refetches
+// on every dashboard load.
+export const DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS = 300;
+
+// Panels on an auto-refreshing dashboard all mount together, so without a
+// per-panel offset they refetch in lockstep forever. Spread is 20% of the
+// interval, capped here.
+export const PANEL_REFRESH_MAX_JITTER_MS = 5_000;
+
 // ---------- query results ----------
 export const MAX_RESULT_ROWS = 1000;
 
