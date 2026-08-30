@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { DatabaseSelect } from "./database-select";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useConnectionTags } from "@/app/(app)/settings/use-connection-tags";
+import { useTags } from "@/components/use-tags";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "@/app/(app)/settings/use-connections";
@@ -92,7 +92,7 @@ export function ConnectionForm({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const knownTags = useConnectionTags();
+  const knownTags = useTags();
   const [form, setForm] = useState<FormState>(
     initial
       ? {

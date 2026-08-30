@@ -39,6 +39,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
 import { TagsInput } from "@/components/ui/tags-input";
+import { useTags } from "@/components/use-tags";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
 import type { TeamOption } from "@/app/(app)/settings/teams-combobox";
 import { DashboardShareControl } from "@/app/(app)/dashboards/dashboard-share-control";
@@ -198,11 +199,7 @@ export default function DashboardSettingsPage() {
   const [json, setJson] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Shared with the library's filter facets and the save dialog's suggestions.
-  const { data: allTags } = useQuery<string[]>({
-    queryKey: ["dashboard-tags"],
-    queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
-  });
+  const allTags = useTags();
 
   const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
@@ -498,7 +495,7 @@ export default function DashboardSettingsPage() {
                   <TagsInput
                     value={tags}
                     onChange={setTags}
-                    suggestions={allTags ?? []}
+                    suggestions={allTags}
                     placeholder="e.g. billing, on-call…"
                   />
                 </div>

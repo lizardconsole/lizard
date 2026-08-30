@@ -13,7 +13,6 @@ import { migration as m0011 } from "./0011_dashboard_variables";
 import { migration as m0012 } from "./0012_card_fields";
 import { migration as m0014 } from "./0014_audit_retention";
 import { migration as m0015 } from "./0015_audit_filter_indexes";
-import { migration as m0016 } from "./0016_connection_tags";
 import { migration as m0017 } from "./0017_connection_read_only";
 import { migration as m0018 } from "./0018_dashboard_ownership";
 import { migration as m0019 } from "./0019_dashboard_options";
@@ -24,6 +23,7 @@ import { migration as m0023 } from "./0023_export_jobs";
 import { migration as m0024 } from "./0024_user_prefs";
 import { migration as m0025 } from "./0025_user_conn_prefs";
 import { migration as m0026 } from "./0026_connection_description";
+import { migration as m0027 } from "./0027_tags";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -45,7 +45,6 @@ export const MIGRATIONS: Migration[] = [
   m0012,
   m0014,
   m0015,
-  m0016,
   m0017,
   m0018,
   m0019,
@@ -56,4 +55,5 @@ export const MIGRATIONS: Migration[] = [
   m0024,
   m0025,
   m0026,
+  m0027,
 ];

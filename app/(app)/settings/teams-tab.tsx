@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Badge } from "@/components/ui/badge";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { TagsInput } from "@/components/ui/tags-input";
+import { useTags } from "@/components/use-tags";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
@@ -41,10 +42,7 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
   const [tags, setTags] = useState(team.tags);
   const { busy, error, run } = useAsyncSubmit();
 
-  const { data: allTags } = useQuery<string[]>({
-    queryKey: ["teams", "tags"],
-    queryFn: () => request("/api/teams/tags"),
-  });
+  const allTags = useTags();
 
   const submit = () =>
     run(async () => {
@@ -67,7 +65,7 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
         </div>
         <div>
           <label className="label">Tags</label>
-          <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} />
+          <TagsInput value={tags} onChange={setTags} suggestions={allTags} />
         </div>
       </div>
       {error && (
@@ -193,11 +191,7 @@ function CreateTeamForm({
   const [managers, setManagers] = useState<UserOption[]>([]);
   const { busy, error, setError, run } = useAsyncSubmit();
 
-  const { data: allTags } = useQuery<string[]>({
-    queryKey: ["teams", "tags"],
-    queryFn: () => request("/api/teams/tags"),
-    enabled: open,
-  });
+  const allTags = useTags();
 
   const reset = () => {
     setName("");
@@ -227,7 +221,7 @@ function CreateTeamForm({
       </div>
       <div>
         <label className="label">Tags</label>
-        <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} placeholder="e.g. revenue, on-call…" />
+        <TagsInput value={tags} onChange={setTags} suggestions={allTags} placeholder="e.g. revenue, on-call…" />
       </div>
       <div>
         <label className="label">Managers</label>

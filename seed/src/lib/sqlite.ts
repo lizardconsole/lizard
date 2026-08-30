@@ -38,7 +38,6 @@ const SCHEMA_SQL = `
     engine TEXT NOT NULL DEFAULT 'postgres',
     options TEXT,
     disabled INTEGER NOT NULL DEFAULT 0,
-    tags TEXT,
     read_only INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS virtual_fks (
@@ -71,7 +70,6 @@ const SCHEMA_SQL = `
     variables TEXT NOT NULL DEFAULT '[]',
     owner_id TEXT NOT NULL DEFAULT '',
     shared INTEGER NOT NULL DEFAULT 1,
-    tags TEXT,
     options TEXT
   );
   CREATE TABLE IF NOT EXISTS panels (

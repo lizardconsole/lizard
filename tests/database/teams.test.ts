@@ -62,7 +62,9 @@ describe("teams", () => {
     const t = auth.createTeam({ name: "Growth", tags: ["revenue"] }, owner.id);
     expect(t.tags).toEqual(["revenue"]);
     auth.updateTeam(t.id, { tags: ["revenue", "on-call"] });
-    expect(auth.getTeamById(t.id)?.tags).toEqual(["revenue", "on-call"]);
+    // Tags come back sorted, not in insertion order: they live in a join
+    // table (0027_tags) that has no inherent row order.
+    expect(auth.getTeamById(t.id)?.tags).toEqual(["on-call", "revenue"]);
     expect(auth.listTeamTags()).toContain("on-call");
   });
 

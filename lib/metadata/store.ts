@@ -83,6 +83,76 @@ export function resetMetadataCaches(): void {
   invalidateAllMemos();
 }
 
+// ---------- tags ----------
+
+interface TagJoin {
+  table: string;
+  column: string;
+}
+
+export const CONNECTION_TAGS: TagJoin = { table: "connection_tags", column: "connection_id" };
+export const DASHBOARD_TAGS: TagJoin = { table: "dashboard_tags", column: "dashboard_id" };
+export const TEAM_TAGS: TagJoin = { table: "team_tags", column: "team_id" };
+
+export function tagsColumn(join: TagJoin, alias: string): string {
+  return `(SELECT json_group_array(name) FROM (
+      SELECT name FROM tags
+       WHERE id IN (SELECT tag_id FROM ${join.table} WHERE ${join.column} = ${alias}.id)
+       ORDER BY name
+    )) AS tags`;
+}
+
+export function tagFilterClause(join: TagJoin, alias: string): string {
+  return `EXISTS (SELECT 1 FROM ${join.table}
+            WHERE ${join.column} = ${alias}.id
+              AND tag_id IN (SELECT id FROM tags WHERE name = ?))`;
+}
+
+export function setTags(join: TagJoin, entityId: string, names: string[]): void {
+  prepared(`DELETE FROM ${join.table} WHERE ${join.column} = ?`).run(entityId);
+  for (const raw of names) {
+    const name = raw.trim();
+    if (!name) continue;
+    prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    if (!row) continue;
+    prepared(`INSERT OR IGNORE INTO ${join.table} (${join.column}, tag_id) VALUES (?, ?)`).run(entityId, row.id);
+  }
+}
+
+export function listTagsInUse(join: TagJoin): string[] {
+  const rows = prepared(`SELECT name FROM tags WHERE id IN (SELECT tag_id FROM ${join.table}) ORDER BY name`).all() as {
+    name: string;
+  }[];
+  return rows.map((r) => r.name);
+}
+
+export const TAG_SUGGESTION_LIMIT = 20;
+
+export function searchTags(q = "", limit = TAG_SUGGESTION_LIMIT): string[] {
+  const term = q.trim();
+  const rows = (
+    term
+      ? prepared("SELECT name FROM tags WHERE name LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?").all(
+          `${likeEscape(term)}%`,
+          limit,
+        )
+      : prepared("SELECT name FROM tags ORDER BY name LIMIT ?").all(limit)
+  ) as { name: string }[];
+  return rows.map((r) => r.name);
+}
+
+export function pruneOrphanTags(): number {
+  const res = prepared(
+    `DELETE FROM tags WHERE id NOT IN (
+       SELECT tag_id FROM connection_tags
+       UNION SELECT tag_id FROM dashboard_tags
+       UNION SELECT tag_id FROM team_tags
+     )`,
+  ).run();
+  return Number(res.changes);
+}
+
 // ---------- connections ----------
 
 function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
@@ -94,8 +164,6 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
     port: r.port as number,
     database: r.database as string,
     readUser: r.read_user as string,
-    // Stored encrypted when LIZARD_ENCRYPTION_KEY is set; values written before
-    // that pass straight through and are upgraded on the next save.
     readPassword: decrypt(r.read_password as string),
     writeUser: (r.write_user as string | null) ?? null,
     writePassword: decrypt(r.write_password as string | null),
@@ -110,13 +178,8 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   };
 }
 
-// The whole registry, cached. It's read a dozen-plus times per request —
-// resolveTable, every fetchFkLabels job, filterReadablePanels per panel — and
-// only an admin action changes it, so re-querying per call was pure overhead.
-// Scoping now filters in memory, which beats the old `WHERE name IN (...)`
-// query outright: no SQL round trip at all, at any registry size.
 const allConnections = memo<ConnectionConfig[]>(() =>
-  prepared("SELECT * FROM connections ORDER BY created_at")
+  prepared(`SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c ORDER BY c.created_at`)
     .all()
     .map((r) => rowToConnection(r as Record<string, unknown>)),
 );
@@ -161,10 +224,7 @@ function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
   };
 }
 
-// Every column a picker row needs and no more. Notably absent: read_password
-// and write_password, which rowToConnection would decrypt (twice per row, on
-// the event loop) to build a ConnectionConfig none of these callers touch.
-const PICKER_COLUMNS = "id, name, engine, database, tags, read_only";
+const PICKER_COLUMNS = `c.id, c.name, c.engine, c.database, c.read_only, ${tagsColumn(CONNECTION_TAGS, "c")}`;
 
 // Escapes SQLite LIKE wildcards in user input so a name/database containing
 // a literal % or _ doesn't act as one.
@@ -172,28 +232,10 @@ function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, "\\$&");
 }
 
-/**
- * Picker rows — id/name/engine/database, disabled ones excluded, capped at
- * `limit`. Everything a ConnectionsCombobox/sidebar-switcher search reads,
- * and nothing else: a dedicated SELECT rather than allConnections() + a JS
- * filter, since the full row decrypts both passwords to build a
- * ConnectionConfig that a picker never touches. `disabled`, `q`, and the page
- * size are all applied in SQL so a large registry never gets pulled into JS
- * just to throw most of it away.
- */
 export interface ConnectionOptionQuery {
-  /** Substring match against name and database. */
   q?: string;
-  /** Narrowing: a row must carry *every* tag listed. */
   tags?: string[];
-  /**
-   * The actor's readable connection ids, or "all" for an admin.
-   *
-   * Applied here in SQL rather than by the caller filtering the returned
-   * page. Filtering afterwards silently breaks paging: a user who can read 3
-   * of 1000 connections gets a page of 20 rows they mostly can't see,
-   * discards them, and is shown an empty list with a total of 1000.
-   */
+
   readable: "all" | Set<string>;
   limit: number;
 }
@@ -204,32 +246,32 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
 } {
   const term = opts.q?.trim();
   const tags = opts.tags?.filter(Boolean) ?? [];
-  const clauses = ["disabled = 0"];
+  const clauses = ["c.disabled = 0"];
   const params: string[] = [];
 
   if (term) {
-    clauses.push("(name LIKE ? ESCAPE '\\' OR database LIKE ? ESCAPE '\\')");
+    clauses.push("(c.name LIKE ? ESCAPE '\\' OR c.database LIKE ? ESCAPE '\\')");
     params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
   }
   // Same one-EXISTS-per-tag shape as listConnectionsByTags, for the same
   // reason: the SQL varies with how many tags are selected, not with how
   // large the tag vocabulary is, so the statement cache stays small.
   for (const tag of tags) {
-    clauses.push("EXISTS (SELECT 1 FROM json_each(connections.tags) WHERE value = ?)");
+    clauses.push(tagFilterClause(CONNECTION_TAGS, "c"));
     params.push(tag);
   }
   if (opts.readable !== "all") {
     if (opts.readable.size === 0) return { rows: [], total: 0 };
     // Bound as a single JSON array rather than N placeholders, so one grant
     // more or less doesn't mint a new prepared statement.
-    clauses.push("id IN (SELECT value FROM json_each(?))");
+    clauses.push("c.id IN (SELECT value FROM json_each(?))");
     params.push(JSON.stringify([...opts.readable]));
   }
 
   const where = `WHERE ${clauses.join(" AND ")}`;
-  const total = (prepared(`SELECT COUNT(*) AS n FROM connections ${where}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM connections c ${where}`).get(...params) as { n: number }).n;
   const rows = (
-    prepared(`SELECT ${PICKER_COLUMNS} FROM connections ${where} ORDER BY created_at LIMIT ?`).all(
+    prepared(`SELECT ${PICKER_COLUMNS} FROM connections c ${where} ORDER BY c.created_at LIMIT ?`).all(
       ...params,
       opts.limit,
     ) as Record<string, unknown>[]
@@ -249,11 +291,13 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
 // first 20 connections and silently fail for every one after — a bug that
 // only appears once a deployment outgrows the page size.
 export function getConnectionOption(idOrName: string): ConnectionPickerRow | null {
-  const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections WHERE id = ? AND disabled = 0`).get(idOrName) as
-    Record<string, unknown> | undefined;
+  const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.id = ? AND c.disabled = 0`).get(
+    idOrName,
+  ) as Record<string, unknown> | undefined;
   if (byId) return rowToPicker(byId);
-  const byName = prepared(`SELECT ${PICKER_COLUMNS} FROM connections WHERE name = ? AND disabled = 0`).get(idOrName) as
-    Record<string, unknown> | undefined;
+  const byName = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.name = ? AND c.disabled = 0`).get(
+    idOrName,
+  ) as Record<string, unknown> | undefined;
   return byName ? rowToPicker(byName) : null;
 }
 
@@ -270,18 +314,9 @@ export function getConnection(idOrName: string): ConnectionConfig | null {
   return connectionsByKey().get(idOrName) ?? null;
 }
 
-// Tags are a JSON array in one column, so both queries below go through
-// SQLite's JSON functions: json_each expands the array into rows that can be
-// matched and grouped like any other table.
-
 /** Every tag in use, sorted — the suggestion list for tag pickers. */
 export function listConnectionTags(): string[] {
-  // json_each simply yields nothing for a NULL or empty array, so untagged
-  // connections drop out without needing a guard.
-  const rows = prepared(
-    `SELECT DISTINCT je.value AS tag FROM connections c, json_each(c.tags) je ORDER BY tag`,
-  ).all() as { tag: string }[];
-  return rows.map((r) => r.tag);
+  return listTagsInUse(CONNECTION_TAGS);
 }
 
 /**
@@ -295,19 +330,18 @@ export function listConnectionTags(): string[] {
  */
 export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
   if (tags.length === 0) return allConnections();
-  const where = tags.map(() => `EXISTS (SELECT 1 FROM json_each(c.tags) WHERE value = ?)`).join(" AND ");
-  const rows = prepared(`SELECT * FROM connections c WHERE ${where} ORDER BY created_at`).all(...tags) as Record<
-    string,
-    unknown
-  >[];
+  const where = tags.map(() => tagFilterClause(CONNECTION_TAGS, "c")).join(" AND ");
+  const rows = prepared(
+    `SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c WHERE ${where} ORDER BY c.created_at`,
+  ).all(...tags) as Record<string, unknown>[];
   return rows.map(rowToConnection);
 }
 
 export function addConnection(input: ConnectionInput): ConnectionConfig {
   const id = randomUUID();
   prepared(
-    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, tags, read_only, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, read_only, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name,
@@ -323,10 +357,10 @@ export function addConnection(input: ConnectionInput): ConnectionConfig {
     input.allowedSchemas ? JSON.stringify(input.allowedSchemas) : null,
     input.options || null,
     input.disabled ? 1 : 0,
-    input.tags?.length ? JSON.stringify(input.tags) : null,
     input.readOnly ? 1 : 0,
     input.description || null,
   );
+  setTags(CONNECTION_TAGS, id, input.tags ?? []);
   invalidateConnections();
   return getConnection(id)!;
 }
@@ -342,7 +376,7 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
   prepared(
-    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, tags=?, read_only=?, description=? WHERE id=?`,
+    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, read_only=?, description=? WHERE id=?`,
   ).run(
     merged.name,
     merged.engine,
@@ -359,11 +393,11 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
     merged.allowedSchemas ? JSON.stringify(merged.allowedSchemas) : null,
     merged.options || null,
     merged.disabled ? 1 : 0,
-    merged.tags?.length ? JSON.stringify(merged.tags) : null,
     merged.readOnly ? 1 : 0,
     merged.description || null,
     id,
   );
+  if (provided.tags !== undefined) setTags(CONNECTION_TAGS, id, merged.tags);
   invalidateConnections();
   return getConnection(id);
 }
@@ -1035,11 +1069,9 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
   const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards ${whereSql}`).get(...params) as { n: number }).n;
-  const rows = prepared(`SELECT * FROM dashboards ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`).all(
-    ...params,
-    limit,
-    offset,
-  ) as Record<string, unknown>[];
+  const rows = prepared(
+    `SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d ${whereSql} ORDER BY d.created_at DESC LIMIT ? OFFSET ?`,
+  ).all(...params, limit, offset) as Record<string, unknown>[];
 
   const ids = rows.map((r) => r.id as string);
   const panels = panelsByDashboard(ids);
@@ -1053,7 +1085,8 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
 // Keyed lookup, not a scan of the whole table — this runs on every dashboard
 // page load and every panel mutation.
 export function getDashboard(id: string): Dashboard | null {
-  const r = prepared("SELECT * FROM dashboards WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  const r = prepared(`SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d WHERE d.id = ?`).get(id) as
+    Record<string, unknown> | undefined;
   if (!r) return null;
   return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? [], dashboardTeamsByDashboard([id]).get(id) ?? []);
 }
@@ -1064,15 +1097,9 @@ export function getDashboardOwner(id: string): string | null {
   return r?.owner_id ?? null;
 }
 
-/**
- * Distinct tags in use, for the library's filter facets. Same json_each
- * expansion as listConnectionTags — untagged rows drop out on their own.
- */
+/** Distinct tags in use, for the library's filter facets. */
 export function listDashboardTags(): string[] {
-  const rows = prepared(
-    `SELECT DISTINCT je.value AS tag FROM dashboards d, json_each(d.tags) je ORDER BY tag`,
-  ).all() as { tag: string }[];
-  return rows.map((r) => r.tag);
+  return listTagsInUse(DASHBOARD_TAGS);
 }
 
 export interface AddDashboardInput {
@@ -1088,16 +1115,16 @@ export interface AddDashboardInput {
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
   prepared(
-    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(
     id,
     input.name,
     input.refreshSeconds ?? null,
     input.ownerId,
     input.shared === false ? 0 : 1,
-    JSON.stringify(input.tags ?? []),
     JSON.stringify(input.options ?? {}),
   );
+  setTags(DASHBOARD_TAGS, id, input.tags ?? []);
   for (const teamId of input.teamIds ?? []) {
     prepared("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
   }
@@ -1120,16 +1147,16 @@ export function updateDashboard(id: string, fields: UpdateDashboardFields): void
   const existing = getDashboard(id);
   if (!existing) return;
   prepared(
-    "UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, tags = ?, options = ? WHERE id = ?",
+    "UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, options = ? WHERE id = ?",
   ).run(
     fields.name ?? existing.name,
     fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
     JSON.stringify(fields.variables ?? existing.variables),
     (fields.shared ?? existing.shared) ? 1 : 0,
-    JSON.stringify(fields.tags ?? existing.tags),
     JSON.stringify({ ...existing.options, ...fields.options }),
     id,
   );
+  if (fields.tags !== undefined) setTags(DASHBOARD_TAGS, id, fields.tags);
   if (fields.teamIds !== undefined) {
     prepared("DELETE FROM dashboard_teams WHERE dashboard_id = ?").run(id);
     for (const teamId of fields.teamIds) {
@@ -1356,17 +1383,17 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
   db.exec("BEGIN");
   try {
     db.prepare(
-      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, tags, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run(
       id,
       input.name,
       input.refreshSeconds ?? null,
       input.ownerId,
       input.shared === false ? 0 : 1,
-      JSON.stringify(input.tags ?? []),
       JSON.stringify(input.options ?? {}),
       JSON.stringify(input.variables),
     );
+    setTags(DASHBOARD_TAGS, id, input.tags ?? []);
     for (const teamId of input.teamIds ?? []) {
       db.prepare("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
     }
