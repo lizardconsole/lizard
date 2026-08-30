@@ -95,6 +95,8 @@ export interface ConnectionCatalog {
   schemas: SchemaCatalog[];
   fetchedAt: string;
   error?: string;
+  tags?: string[];
+  description?: string | null;
 }
 
 export interface Catalog {

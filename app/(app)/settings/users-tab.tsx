@@ -169,6 +169,7 @@ function TeamMembershipsEditor({
                 onChange={(o) => o && setRole(t.id, o.value)}
                 getValue={(o) => o.value}
                 getLabel={(o) => o.label}
+                color={TEAM_ROLE_COLOR[t.role]}
                 size="sm"
                 className="w-auto"
               />
@@ -406,7 +407,7 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
                   disabled={patch.isPending}
                   onClick={() => patch.mutate({ disabled: !user.disabled })}
                 >
-                  {user.disabled ? "enable" : "disable"}
+                  {user.disabled ? "Enable" : "Disable"}
                 </Button>
               )}
 
@@ -420,7 +421,7 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
                     del.mutate();
                   }}
                 >
-                  delete
+                  Delete
                 </Button>
               )}
             </>

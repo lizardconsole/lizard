@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { DB_ENGINES, DEFAULT_PORTS, type ConnectionConfig, type DbEngine } from "@/lib/types";
 
-// Base object (used directly by PATCH via .partial() for partial updates).
 export const connectionBaseSchema = z.object({
-  // name doubles as the federation alias, so it must be a SQL identifier
   name: z
     .string()
     .min(1)
@@ -38,6 +36,7 @@ export const connectionBaseSchema = z.object({
   // Freeform grouping labels. Optional on input, same reasoning as the fields
   // above: a partial PATCH that doesn't resend them must not wipe them.
   tags: z.array(z.string()).optional(),
+  description: z.string().nullish(),
 });
 
 // Create schema: fills the engine's default port, and the readPassword/ssl

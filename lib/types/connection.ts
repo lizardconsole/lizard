@@ -59,15 +59,20 @@ export interface ConnectionConfig {
   // are what make "everything billing owns" a filter rather than a memory
   // exercise. Same model as SavedQuery.tags. Empty array = untagged.
   tags: string[];
+  description: string | null;
   createdAt: string;
 }
 
 // disabled/readOnly default to false (the DB columns have DEFAULT 0) so callers
 // that create standard connections don't need to know about the flags.
-export type ConnectionInput = Omit<ConnectionConfig, "id" | "createdAt" | "disabled" | "readOnly" | "tags"> & {
+export type ConnectionInput = Omit<
+  ConnectionConfig,
+  "id" | "createdAt" | "disabled" | "readOnly" | "tags" | "description"
+> & {
   disabled?: boolean;
   readOnly?: boolean;
   // Optional on input so a partial update that omits them leaves them alone —
   // same reasoning as `disabled`.
   tags?: string[];
+  description?: string | null;
 };

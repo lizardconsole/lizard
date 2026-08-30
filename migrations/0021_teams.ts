@@ -6,11 +6,8 @@ export const migration: Migration = {
     `CREATE TABLE teams (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
-      tags TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
-    // Same shape as idx_connections_tags (0016) / idx_dashboards_tags (0018).
-    `CREATE INDEX idx_teams_tags ON teams(json_extract(tags, '$'))`,
     // role: 'member' | 'manager' — a manager runs the team's own day-to-day
     // roster/grants without a global admin in the loop for every change (see
     // requireTeamManager in lib/auth/session.ts). Creating/renaming/deleting

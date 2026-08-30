@@ -1,7 +1,7 @@
 "use client";
 
 import { request } from "@/lib/api-client";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +26,7 @@ import { useAuth, canManage } from "@/components/auth-context";
 import { feature } from "@/components/feature-flags";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
@@ -140,28 +141,21 @@ export default function DashboardsPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((d) => (
-            // The action buttons must not be descendants of the Link: some
-            // navigation tooling (this app's top-loading-bar included) detects
-            // an in-flight navigation by walking a clicked element's ancestors
-            // for an <a> tag, not by whether the click actually navigated —
-            // preventDefault/stopPropagation on a nested button doesn't stop
-            // that, and it starts a progress bar that never finishes since no
-            // navigation follows. Structuring the Link as an absolutely
-            // positioned sibling overlay (not a wrapper) keeps full native
-            // anchor behavior — cmd/ctrl/middle-click to open in a new tab —
-            // for the card itself, while the buttons sit outside it entirely.
             <div
               key={d.id}
-              className="relative panel px-5 py-4 flex items-center justify-between transition-shadow hover:ring-2 hover:ring-[var(--primary)]"
+              className="relative panel px-5 py-4 flex items-center justify-between border-l-2 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
+              style={
+                {
+                  "--card-tag": d.tags.length > 0 ? tagColorFor(d.tags).border : "var(--primary)",
+                  borderLeftColor: d.tags.length > 0 ? tagColorFor(d.tags).border : "transparent",
+                } as CSSProperties
+              }
             >
               <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="font-semibold text-[14px] truncate">{d.name}</span>
-                  {/* Private is the exception, so only it gets a marker —
-                      badging the shared majority would be noise. Team-shared
-                      isn't private, so it gets its own icon rather than the
-                      lock — otherwise it'd read as more restricted than it is. */}
+
                   {!d.shared &&
                     (d.teamIds.length > 0 ? (
                       <Users
@@ -186,7 +180,7 @@ export default function DashboardsPage() {
                 {d.tags.length > 0 && (
                   <div className="flex items-center gap-1 mt-1.5 flex-wrap">
                     {d.tags.map((t) => (
-                      <span key={t} className="tag" style={{ fontSize: 10 }}>
+                      <span key={t} className="tag" style={{ ...tagChipStyle(t), fontSize: 10 }}>
                         {t}
                       </span>
                     ))}
@@ -222,11 +216,7 @@ export default function DashboardsPage() {
           ))}
         </div>
       )}
-      {/* Tests `visible`, not `data`: a tag filter that excludes everything
-          left the grid blank with no explanation, because the old check only
-          looked at what the server returned. The two cases also read
-          differently — "you have none" is a prompt to create one, "none
-          match" is a prompt to widen the filter. */}
+
       {!isLoading && visible.length === 0 && (
         <div className="panel px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
           {search.trim() || tagFilter.length > 0 ? (

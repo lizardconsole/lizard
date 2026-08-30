@@ -59,6 +59,12 @@ export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
 }
 
+export function variableConnections(v: DashboardVariable): string[] {
+  if (v.type === "autocomplete") return v.connections;
+  if (v.type === "select" && v.source.kind === "query") return v.source.connections;
+  return [];
+}
+
 // "Nothing selected" — an unset text box, an empty multi-selection, or All,
 // which means "don't filter" rather than "filter by every value".
 function isEmptyVariable(v: DashboardVariable): boolean {

@@ -12,11 +12,13 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Badge } from "@/components/ui/badge";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { TagsInput } from "@/components/ui/tags-input";
+import { useTags } from "@/components/use-tags";
+import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { UsersCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
-import { AccessGrantsEditor, type Grant } from "@/app/(app)/settings/access-grants-editor";
-import { TeamMembersModal, type TeamMemberDraft } from "@/app/(app)/settings/team-members-modal";
+import { AccessGrantsEditor } from "@/app/(app)/settings/access-grants-editor";
+import { TeamMembersModal } from "@/app/(app)/settings/team-members-modal";
 import { withParams, request } from "@/lib/api-client";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
@@ -30,8 +32,8 @@ interface TeamRow {
   name: string;
   tags: string[];
   createdAt: string;
-  members: TeamMemberDraft[];
-  grants: Grant[];
+  memberCount: number;
+  grantCount: number;
 }
 
 function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
@@ -40,10 +42,7 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
   const [tags, setTags] = useState(team.tags);
   const { busy, error, run } = useAsyncSubmit();
 
-  const { data: allTags } = useQuery<string[]>({
-    queryKey: ["teams", "tags"],
-    queryFn: () => request("/api/teams/tags"),
-  });
+  const allTags = useTags();
 
   const submit = () =>
     run(async () => {
@@ -66,7 +65,7 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
         </div>
         <div>
           <label className="label">Tags</label>
-          <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} />
+          <TagsInput value={tags} onChange={setTags} suggestions={allTags} />
         </div>
       </div>
       {error && (
@@ -96,21 +95,23 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY }),
   });
 
+  const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
+
   return (
-    <Card className="p-4 space-y-2">
+    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "transparent" }}>
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
             {team.name}
           </span>
           <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-            {team.members.length} member{team.members.length !== 1 ? "s" : ""} · {team.grants.length} connection
-            {team.grants.length !== 1 ? "s" : ""} granted
+            {team.memberCount} member{team.memberCount !== 1 ? "s" : ""} · {team.grantCount} connection
+            {team.grantCount !== 1 ? "s" : ""} granted
           </p>
           {team.tags.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap mt-1.5">
               {team.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" className="shrink-0">
+                <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                   {tag}
                 </Badge>
               ))}
@@ -137,7 +138,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
                     del.mutate();
                   }}
                 >
-                  delete
+                  Delete
                 </Button>
               </>
             )}
@@ -162,14 +163,12 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
         open={managingMembers}
         onOpenChange={setManagingMembers}
         teamId={team.id}
-        members={team.members}
         invalidateQueryKey={[...TEAMS_QUERY_KEY]}
       />
       <AccessGrantsEditor
         open={managingGrants}
         onOpenChange={setManagingGrants}
         basePath={`/api/teams/${team.id}/grants`}
-        grants={team.grants}
         invalidateQueryKey={[...TEAMS_QUERY_KEY]}
       />
     </Card>
@@ -190,11 +189,7 @@ function CreateTeamForm({
   const [managers, setManagers] = useState<UserOption[]>([]);
   const { busy, error, setError, run } = useAsyncSubmit();
 
-  const { data: allTags } = useQuery<string[]>({
-    queryKey: ["teams", "tags"],
-    queryFn: () => request("/api/teams/tags"),
-    enabled: open,
-  });
+  const allTags = useTags();
 
   const reset = () => {
     setName("");
@@ -224,7 +219,7 @@ function CreateTeamForm({
       </div>
       <div>
         <label className="label">Tags</label>
-        <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} placeholder="e.g. revenue, on-call…" />
+        <TagsInput value={tags} onChange={setTags} suggestions={allTags} placeholder="e.g. revenue, on-call…" />
       </div>
       <div>
         <label className="label">Managers</label>

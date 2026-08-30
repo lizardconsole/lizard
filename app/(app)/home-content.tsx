@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 
 function greeting() {
   const h = new Date().getHours();
@@ -170,12 +171,21 @@ export function HomeContent() {
 }
 
 function ConnectionCard({ connection: c }: { connection: ConnectionOption }) {
+  const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (
     <Link
       href={`/browse/${c.name}`}
       className="block rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <Card className="group p-0 h-full transition-colors hover:bg-accent/40 hover:border-ring/40">
+      <Card
+        className="group p-0 h-full border border-l ring-0 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
+        style={
+          {
+            "--card-tag": tagColor ?? "var(--primary)",
+            borderLeftColor: tagColor ?? "transparent",
+          } as CSSProperties
+        }
+      >
         <div className="px-5 py-4 flex items-start gap-3">
           <div
             className="shrink-0 grid place-items-center size-10 rounded-lg border"
@@ -198,14 +208,13 @@ function ConnectionCard({ connection: c }: { connection: ConnectionOption }) {
             {c.tags?.length > 0 && (
               <div className="flex items-center gap-1 flex-wrap mt-1.5">
                 {c.tags.map((tag) => (
-                  <Badge key={tag} variant="secondary" className="shrink-0">
+                  <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                     {tag}
                   </Badge>
                 ))}
               </div>
             )}
           </div>
-
           <ChevronRight
             className="size-4 mt-0.5 shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0"
             style={{ color: "var(--muted-foreground-faint)" }}

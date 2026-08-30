@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
+import { useTags } from "@/components/use-tags";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { TeamOption } from "@/app/(app)/settings/teams-combobox";
 import { DashboardShareControl } from "@/app/(app)/dashboards/dashboard-share-control";
@@ -73,10 +74,7 @@ export function DashboardSaveDialog({
   submitLabel,
   onSubmit,
 }: DashboardSaveDialogProps) {
-  const { data: allTags } = useQuery<string[]>({
-    queryKey: ["dashboard-tags"],
-    queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
-  });
+  const allTags = useTags();
 
   // The user's own teams — a small closed set (their own memberships), not
   // the whole registry, so this works for a non-admin too.
@@ -98,7 +96,14 @@ export function DashboardSaveDialog({
   // Re-seeds every time the dialog opens for a (possibly different) source,
   // and stays put while it's open so typing isn't fighting a re-seed.
   const [seededFor, setSeededFor] = useState<string | null>(null);
-  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultTeamIds, defaultLayout ?? null, defaultShowDatetime ?? false]);
+  const seedKey = JSON.stringify([
+    defaultName,
+    defaultTags,
+    defaultShared,
+    defaultTeamIds,
+    defaultLayout ?? null,
+    defaultShowDatetime ?? false,
+  ]);
   if (open && seededFor !== seedKey) {
     setSeededFor(seedKey);
     setName(defaultName);
@@ -148,7 +153,7 @@ export function DashboardSaveDialog({
           </div>
           <div>
             <label className="label">Tags</label>
-            <TagsInput value={tags} onChange={setTags} suggestions={allTags ?? []} />
+            <TagsInput value={tags} onChange={setTags} suggestions={allTags} />
           </div>
           {layout !== undefined && layoutEditable && (
             <div>
@@ -179,7 +184,10 @@ export function DashboardSaveDialog({
               </p>
             </div>
           )}
-          <div className="flex items-center justify-between py-1 border-t border-b border-dashed" style={{ borderColor: "var(--border)" }}>
+          <div
+            className="flex items-center justify-between py-1 border-t border-b border-dashed"
+            style={{ borderColor: "var(--border)" }}
+          >
             <div>
               <label className="label mb-0.5">Enable date-range picker</label>
               <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>

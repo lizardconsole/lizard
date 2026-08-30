@@ -3,7 +3,7 @@
 // server-side. Connection/dashboard access flows entirely through team
 // membership — see the "teams" section below.
 import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
-import { prepared } from "@/lib/metadata/store";
+import { prepared, tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
 
 export type Role = "admin" | "user";
 export type Access = "read" | "write";
@@ -24,13 +24,23 @@ export interface Team {
   createdAt: string;
 }
 
-// Two independent gates on a connection: this role decides whether a member
-// can write at all (reader never can; editor/manager can), and the team's
-// own per-connection Access grant is a ceiling on top of that ("write" role
-// still can't write a connection the team only has "read" on). 'manager'
-// additionally runs the team's own day-to-day roster/connections without a
-// global admin — see requireTeamManager in lib/auth/session.ts. Creating/
-// renaming/deleting the team itself stays admin-only regardless of this role.
+export interface TeamWithCounts extends Team {
+  memberCount: number;
+  grantCount: number;
+}
+
+const COUNT_COLUMNS = `
+  (SELECT COUNT(*) FROM team_members WHERE team_id = t.id) AS member_count,
+  (SELECT COUNT(*) FROM team_connections WHERE team_id = t.id) AS grant_count`;
+
+function rowToTeamWithCounts(r: Record<string, unknown>): TeamWithCounts {
+  return {
+    ...rowToTeam(r),
+    memberCount: Number(r.member_count ?? 0),
+    grantCount: Number(r.grant_count ?? 0),
+  };
+}
+
 export type TeamRole = "reader" | "editor" | "manager";
 
 export interface TeamMember extends User {
@@ -39,10 +49,7 @@ export interface TeamMember extends User {
 
 export interface TeamGrant {
   connectionId: string;
-  // Denormalized in at read time (LEFT JOIN) so the grants UI never has to
-  // fetch or hold the whole connection registry just to show a name — see
-  // AccessGrantsEditor, which renders only a team's own (bounded) grant
-  // list and adds new ones via search, not by listing every connection.
+
   connectionName: string;
   access: Access;
 }
@@ -88,10 +95,6 @@ export function listUsers(): User[] {
   return rows.map(rowToUser);
 }
 
-// Name/email search for pickers, so a deployment with thousands of users never
-// ships the whole table to the client. `_` and `%` are escaped: an email is
-// full of the former, and treating it as a wildcard would quietly widen the
-// search.
 export function searchUsers(q: string, limit = 20): User[] {
   const term = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
   const rows = prepared(
@@ -237,19 +240,18 @@ function rowToTeam(r: Record<string, unknown>): Team {
 }
 
 export function listTeams(): Team[] {
-  const rows = prepared("SELECT * FROM teams ORDER BY name").all() as Record<string, unknown>[];
+  const rows = prepared(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ORDER BY t.name`).all() as Record<
+    string,
+    unknown
+  >[];
   return rows.map(rowToTeam);
 }
 
-// Name search for pickers (e.g. assigning a user to a team from Settings >
-// Users) — same reasoning as searchUsers: never ship the whole registry to
-// the client just to fill one combobox.
 export function searchTeams(q: string, limit = 20): Team[] {
   const term = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-  const rows = prepared(`SELECT * FROM teams WHERE name LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?`).all(
-    term,
-    limit,
-  ) as Record<string, unknown>[];
+  const rows = prepared(
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE t.name LIKE ? ESCAPE '\\' ORDER BY t.name LIMIT ?`,
+  ).all(term, limit) as Record<string, unknown>[];
   return rows.map(rowToTeam);
 }
 
@@ -263,7 +265,7 @@ export interface ListTeamsPageOptions {
 }
 
 export interface TeamsPage {
-  rows: Team[];
+  rows: TeamWithCounts[];
   total: number;
 }
 
@@ -286,7 +288,7 @@ export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
   // One EXISTS per tag (AND'd) — a team must carry every selected tag, same
   // shape as listConnectionsByTags.
   for (const tag of opts.tags ?? []) {
-    clauses.push("EXISTS (SELECT 1 FROM json_each(t.tags) WHERE value = ?)");
+    clauses.push(tagFilterClause(TEAM_TAGS, "t"));
     params.push(tag);
   }
   if (opts.connectionId) {
@@ -294,32 +296,27 @@ export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
     params.push(opts.connectionId);
   }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = prepared(`SELECT t.* FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`).all(
-    ...params,
-    opts.limit,
-    opts.offset,
-  ) as Record<string, unknown>[];
+  const rows = prepared(
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
+  ).all(...params, opts.limit, opts.offset) as Record<string, unknown>[];
   const total = (prepared(`SELECT COUNT(*) AS n FROM teams t ${join} ${where}`).get(...params) as { n: number }).n;
-  return { rows: rows.map(rowToTeam), total };
+  return { rows: rows.map(rowToTeamWithCounts), total };
 }
 
 export function getTeamById(id: string): Team | null {
-  const r = prepared("SELECT * FROM teams WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  const r = prepared(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE t.id = ?`).get(id) as
+    Record<string, unknown> | undefined;
   return r ? rowToTeam(r) : null;
 }
 
-// Distinct tags in use, for a filter-chip facet — same json_each expansion
-// as listConnectionTags/listDashboardTags.
 export function listTeamTags(): string[] {
-  const rows = prepared(`SELECT DISTINCT je.value AS tag FROM teams t, json_each(t.tags) je ORDER BY tag`).all() as {
-    tag: string;
-  }[];
-  return rows.map((r) => r.tag);
+  return listTagsInUse(TEAM_TAGS);
 }
 
 export function createTeam(input: { name: string; tags?: string[] }, creatorId: string, managerIds?: string[]): Team {
   const id = randomUUID();
-  prepared("INSERT INTO teams (id, name, tags) VALUES (?, ?, ?)").run(id, input.name, JSON.stringify(input.tags ?? []));
+  prepared("INSERT INTO teams (id, name) VALUES (?, ?)").run(id, input.name);
+  setTags(TEAM_TAGS, id, input.tags ?? []);
   const managers = managerIds && managerIds.length > 0 ? managerIds : [creatorId];
   for (const uid of managers) addTeamMember(id, uid, "manager");
   return getTeamById(id)!;
@@ -327,16 +324,14 @@ export function createTeam(input: { name: string; tags?: string[] }, creatorId: 
 
 export function updateTeam(id: string, fields: { name?: string; tags?: string[] }): Team | null {
   if (fields.name !== undefined) prepared("UPDATE teams SET name = ? WHERE id = ?").run(fields.name, id);
-  if (fields.tags !== undefined)
-    prepared("UPDATE teams SET tags = ? WHERE id = ?").run(JSON.stringify(fields.tags), id);
+  if (fields.tags !== undefined) setTags(TEAM_TAGS, id, fields.tags);
   return getTeamById(id);
 }
 
 export function deleteTeam(id: string): void {
   prepared("DELETE FROM team_connections WHERE team_id = ?").run(id);
   prepared("DELETE FROM team_members WHERE team_id = ?").run(id);
-  // A deleted team must never widen a dashboard's visibility as a side
-  // effect — dropping its share row, not touching shared/owner_id.
+
   prepared("DELETE FROM dashboard_teams WHERE team_id = ?").run(id);
   prepared("DELETE FROM teams WHERE id = ?").run(id);
 }
@@ -355,9 +350,6 @@ export function listTeamMembers(teamId: string): TeamMember[] {
   return rows.map(rowToTeamMember);
 }
 
-// Members for many teams in one query — the admin Teams list embeds every
-// team's members, and a query per team would be an N+1 over the whole
-// registry on every page load.
 export function listTeamMembersFor(teamIds: string[]): Map<string, TeamMember[]> {
   if (teamIds.length === 0) return new Map();
   const placeholders = teamIds.map(() => "?").join(",");
@@ -379,9 +371,6 @@ export function listTeamsForUser(userId: string): Team[] {
   return rows.map(rowToTeam);
 }
 
-// Team name + this user's own role in it — without a team, a plain "user"
-// role has no access at all, so this (not the global role) is the summary
-// that actually matters on a user's row in Settings > Users.
 export function listTeamsWithRoleForUser(userId: string): { id: string; name: string; role: TeamRole }[] {
   const rows = prepared(
     `SELECT t.id, t.name, tm.role FROM teams t JOIN team_members tm ON tm.team_id = t.id
@@ -390,8 +379,6 @@ export function listTeamsWithRoleForUser(userId: string): { id: string; name: st
   return rows;
 }
 
-// Just the teams this user manages — the non-admin view of Settings > Teams
-// (a plain member has nothing to configure there, only managers and admins do).
 export function listManagedTeams(userId: string): Team[] {
   const rows = prepared(
     `SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id
@@ -421,8 +408,6 @@ export function isTeamManager(teamId: string, userId: string): boolean {
   );
 }
 
-// editor or manager — the role tier that can write, as opposed to isTeamMember
-// (any role, read-only membership) and isTeamManager (roster/grant admin).
 export function isTeamEditor(teamId: string, userId: string): boolean {
   return !!prepared(
     "SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1",
@@ -456,10 +441,6 @@ export function listTeamRolesForUser(userId: string): { id: string; role: TeamRo
 
 // ---------- team connection grants ----------
 
-// LEFT JOIN, not INNER: team_connections has no FK on connection_id, so a
-// grant can in principle outlive its connection on data from before
-// deleteConnection started cleaning these up — falls back to the bare id
-// rather than silently dropping the (still-removable) row.
 export function listTeamGrants(teamId: string): TeamGrant[] {
   const rows = prepared(
     `SELECT tc.connection_id, tc.access, c.name AS connection_name FROM team_connections tc
@@ -505,13 +486,6 @@ export function setTeamGrant(teamId: string, connectionId: string, access: Acces
   ).run(teamId, connectionId, access);
 }
 
-// Effective permissions. Admins bypass team grants entirely. Everyone else's
-// access is the union of every team they're a member of — no per-user grant
-// exists anymore, access is teams-only. Read only needs membership (any
-// TeamRole); write needs both the team's own Access grant AND the member's
-// own role to clear editor/manager — a bare "user" has no ceiling of their
-// own, only a floor of zero, so it's the team-connection Access grant and
-// role that do all the work.
 export function canRead(user: User, connectionId: string): boolean {
   if (user.role === "admin") return true;
   return !!prepared(

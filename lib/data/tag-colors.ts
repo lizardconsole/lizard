@@ -10,16 +10,17 @@ function hashTag(tag: string): number {
 
 const cache = new Map<string, { bg: string; border: string }>();
 
-export function tagColorFor(tag: string): { bg: string; border: string } {
-  const cached = cache.get(tag);
+export function tagColorFor(tags: string[]): { bg: string; border: string } {
+  const key = [...tags].sort().join(",");
+  const cached = cache.get(key);
   if (cached) return cached;
-  const idx = (hashTag(tag) % TAG_COLOR_COUNT) + 1;
+  const idx = (hashTag(key) % TAG_COLOR_COUNT) + 1;
   const value = { bg: `var(--tag-${idx}-bg)`, border: `var(--tag-${idx}-border)` };
-  cache.set(tag, value);
+  cache.set(key, value);
   return value;
 }
 
 export function tagChipStyle(tag: string): CSSProperties {
-  const { bg, border } = tagColorFor(tag);
+  const { bg, border } = tagColorFor([tag]);
   return { background: bg, borderColor: border, color: border };
 }

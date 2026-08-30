@@ -72,14 +72,22 @@ function table(): ViewSpec {
 // One or more single-connection dashboard definitions per connection this
 // seeder knows the schema of. Keyed by connection name; only ever used for
 // connections actually present in `byName` (i.e. actually enabled).
-const SINGLE_CONNECTION_DASHBOARDS: Record<string, { dialect: string; dashboards: Omit<DashboardDef, "target" | "connections">[] }> = {
+const SINGLE_CONNECTION_DASHBOARDS: Record<
+  string,
+  { dialect: string; dashboards: Omit<DashboardDef, "target" | "connections">[] }
+> = {
   users_service: {
     dialect: "postgres",
     dashboards: [
       {
         name: "users_service: customers",
         panels: [
-          { title: "Total customers", sql: "SELECT count(*) AS n FROM customers", dialect: "postgres", view: stat("n") },
+          {
+            title: "Total customers",
+            sql: "SELECT count(*) AS n FROM customers",
+            dialect: "postgres",
+            view: stat("n"),
+          },
           {
             title: "Customers by country",
             sql: "SELECT country, count(*) AS n FROM customers GROUP BY 1 ORDER BY n DESC",
@@ -120,7 +128,12 @@ const SINGLE_CONNECTION_DASHBOARDS: Record<string, { dialect: string; dashboards
       {
         name: "orders_service: orders",
         panels: [
-          { title: "Total revenue", sql: "SELECT sum(total_cents) AS revenue_cents FROM orders", dialect: "postgres", view: stat("revenue_cents") },
+          {
+            title: "Total revenue",
+            sql: "SELECT sum(total_cents) AS revenue_cents FROM orders",
+            dialect: "postgres",
+            view: stat("revenue_cents"),
+          },
           { title: "Total orders", sql: "SELECT count(*) AS n FROM orders", dialect: "postgres", view: stat("n") },
           {
             title: "Orders over time",
@@ -162,7 +175,12 @@ const SINGLE_CONNECTION_DASHBOARDS: Record<string, { dialect: string; dashboards
       {
         name: "support_service: tickets",
         panels: [
-          { title: "Open tickets", sql: "SELECT count(*) AS n FROM tickets WHERE status = 'open'", dialect: "mysql", view: stat("n") },
+          {
+            title: "Open tickets",
+            sql: "SELECT count(*) AS n FROM tickets WHERE status = 'open'",
+            dialect: "mysql",
+            view: stat("n"),
+          },
           {
             title: "Tickets by status",
             sql: "SELECT status, count(*) AS n FROM tickets GROUP BY status ORDER BY n DESC",
@@ -253,7 +271,11 @@ const FEDERATED_DASHBOARDS: {
   aggChartType: string;
   yField: string;
   yExpr: string;
-  secondPanel: (fromConn: string, fromSchema: string, fromTable: string) => { title: string; sql: string; view: ViewSpec };
+  secondPanel: (
+    fromConn: string,
+    fromSchema: string,
+    fromTable: string,
+  ) => { title: string; sql: string; view: ViewSpec };
 }[] = [
   {
     name: "Federated: orders → customers",
@@ -316,9 +338,7 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
 
   const db = getDb();
 
-  const existingUser = db.prepare("SELECT id FROM users WHERE email = ?").get(DEMO_EMAIL) as
-    | { id: string }
-    | undefined;
+  const existingUser = db.prepare("SELECT id FROM users WHERE email = ?").get(DEMO_EMAIL) as { id: string } | undefined;
   let userId: string;
   if (existingUser) {
     userId = existingUser.id;
@@ -335,7 +355,7 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
   }
 
   const insertDashboard = db.prepare(
-    "INSERT INTO dashboards (id, name, owner_id, shared, tags, variables, options) VALUES (?, ?, ?, 1, '[]', '[]', '{}')",
+    "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')",
   );
   const insertPanel = db.prepare(
     "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -403,7 +423,12 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
       target: "federated",
       connections: [fed.fromConn, "users_service"],
       panels: [
-        { title: fed.aggPanelTitle, sql: aggSql, dialect: "duckdb", view: chart(fed.aggChartType, "country", fed.yField) },
+        {
+          title: fed.aggPanelTitle,
+          sql: aggSql,
+          dialect: "duckdb",
+          view: chart(fed.aggChartType, "country", fed.yField),
+        },
         { title: second.title, sql: second.sql, dialect: "duckdb", view: second.view },
       ],
     });
