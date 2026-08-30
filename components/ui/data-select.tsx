@@ -5,6 +5,7 @@
 // the value<->object lookup and the SelectGroup boilerplate by hand.
 import * as React from "react";
 import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -38,6 +39,7 @@ export function DataSelect<T, V>({
   clearable = false,
   clearLabel = "—",
   size = "default",
+  color,
   className,
   disabled,
   loading = false,
@@ -54,6 +56,7 @@ export function DataSelect<T, V>({
   clearable?: boolean;
   clearLabel?: React.ReactNode;
   size?: "sm" | "default";
+  color?: string;
   className?: string;
   disabled?: boolean;
   loading?: boolean;
@@ -72,7 +75,11 @@ export function DataSelect<T, V>({
       onValueChange={(v) => onChange(v === NONE ? null : (items.find((i) => getValue(i) === v) ?? null))}
       disabled={disabled}
     >
-      <SelectTrigger size={size} className={className}>
+      <SelectTrigger
+        size={size}
+        className={cn(color && "[&_svg]:text-current", className)}
+        style={color ? { color, borderColor: color } : undefined}
+      >
         <SelectValue placeholder={loading ? "Loading…" : placeholder} />
         {loading && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}
       </SelectTrigger>

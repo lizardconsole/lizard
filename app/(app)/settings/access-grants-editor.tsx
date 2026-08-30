@@ -18,7 +18,7 @@
 // be) and made finding one to grant a scroll-and-hunt. Same pattern as
 // MembersEditor's UserCombobox for the same reason.
 import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
 import { request } from "@/lib/api-client";
 
@@ -54,48 +54,55 @@ const ACCESS_OPTIONS: { value: Access; label: string }[] = [
   { value: "write", label: "Read + write (editors/managers)" },
 ];
 
+function sameGrants(a: Grant[], b: Grant[]): boolean {
+  if (a.length !== b.length) return false;
+  const accessById = new Map(b.map((g) => [g.connectionId, g.access]));
+  return a.every((g) => accessById.get(g.connectionId) === g.access);
+}
+
 export function AccessGrantsEditor({
   open,
   onOpenChange,
   basePath,
-  grants,
   invalidateQueryKey,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  // e.g. `/api/teams/${teamId}/grants` — POSTs {connectionId, access} here,
-  // access: null to remove.
   basePath: string;
-  grants: Grant[];
   invalidateQueryKey: unknown[];
 }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<Grant[]>(grants);
+
+  const { data: grants, isLoading } = useQuery<Grant[]>({
+    queryKey: [basePath],
+    queryFn: ({ signal }) => request<Grant[]>(basePath, { signal }),
+    enabled: open,
+  });
+
+  const [draft, setDraft] = useState<Grant[]>([]);
   const [search, setSearch] = useState("");
 
-  // Re-seeds only when the dialog opens (not on every `grants` change while
-  // it's open) — a background refetch mid-edit must not discard the draft.
+  const [seeded, setSeeded] = useState<Grant[] | null>(null);
+  if (open && grants && seeded !== grants) {
+    setSeeded(grants);
+    setDraft(grants);
+  }
+
   useEffect(() => {
-    if (open) {
-      setDraft(grants);
+    if (!open) {
+      setSeeded(null);
       setSearch("");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(grants);
+  const dirty = seeded !== null && !sameGrants(draft, seeded);
 
-  // Client-side, over the already-loaded grant list — bounded per team, same
-  // reasoning as TeamMembersModal's search.
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return draft;
     return draft.filter((g) => g.connectionName.toLowerCase().includes(term));
   }, [draft, search]);
 
-  // Doubles as the picker's exclusion set and addGrant's dedupe check, so
-  // neither re-scans the draft. Memoized on the draft rather than rebuilt per
-  // render of the dialog.
   const grantedIds = useMemo(() => new Set(draft.map((g) => g.connectionId)), [draft]);
 
   const setAccess = (connectionId: string, access: Access) =>
@@ -107,10 +114,10 @@ export function AccessGrantsEditor({
   };
 
   const save = async () => {
-    const byId = new Map(grants.map((g) => [g.connectionId, g]));
+    const byId = new Map((seeded ?? []).map((g) => [g.connectionId, g]));
     const draftIds = new Set(draft.map((g) => g.connectionId));
     const upserts = draft.filter((g) => byId.get(g.connectionId)?.access !== g.access);
-    const removals = grants.filter((g) => !draftIds.has(g.connectionId));
+    const removals = (seeded ?? []).filter((g) => !draftIds.has(g.connectionId));
     await Promise.all([
       ...upserts.map((g) => request.post(basePath, { connectionId: g.connectionId, access: g.access })),
       ...removals.map((g) => request.post(basePath, { connectionId: g.connectionId, access: null })),
@@ -121,15 +128,18 @@ export function AccessGrantsEditor({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton className="sm:max-w-lg">
+      <DialogContent
+        showCloseButton
+        className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>Manage connection access</DialogTitle>
           <DialogDescription>
-            Sets a ceiling per connection for this team. Write still requires the member&apos;s own role to be
-            editor or manager.
+            Sets a ceiling per connection for this team. Write still requires the member&apos;s own role to be editor or
+            manager.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {draft.length > 0 && (
             <div className="flex justify-end">
               <InputGroup className="max-w-64">
@@ -141,10 +151,24 @@ export function AccessGrantsEditor({
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search connections…"
                 />
+                {search && (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton aria-label="Clear search" title="Clear search" onClick={() => setSearch("")}>
+                      <X className="size-3" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                )}
               </InputGroup>
             </div>
           )}
-          {draft.length === 0 ? (
+          {isLoading ? (
+            <p
+              className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
+              style={{ color: "var(--muted-foreground-faint)" }}
+            >
+              Loading grants…
+            </p>
+          ) : draft.length === 0 ? (
             <p
               className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
               style={{ color: "var(--muted-foreground-faint)" }}
@@ -159,9 +183,9 @@ export function AccessGrantsEditor({
               No connections match &quot;{search}&quot;.
             </p>
           ) : (
-            <ul className="divide-y rounded-lg border">
+            <ul className="scrollbar-thin max-h-[45vh] divide-y overflow-x-hidden overflow-y-auto rounded-lg border">
               {visible.map((g) => (
-                <li key={g.connectionId} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
+                <li key={g.connectionId} className="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
                   <span className="min-w-0 flex-1 truncate">{g.connectionName}</span>
                   <DataSelect
                     items={ACCESS_OPTIONS}
@@ -185,15 +209,7 @@ export function AccessGrantsEditor({
               ))}
             </ul>
           )}
-          {/* clearable={false}: this picker only ever adds — it's rendered with
-              value={null} on purpose, so DataSelect's leading "—" clear option
-              would both be meaningless and (being the match for a null value)
-              take over the trigger, hiding the placeholder that says what the
-              control is for. Full width so the popup, which sizes to the
-              anchor, has room for "name (engine/database)" instead of
-              clipping it. excludeIds hides what's already in the list above:
-              picking one of those was a silent no-op (addGrant dedupes), which
-              read as the control being broken. */}
+
           <ConnectionPicker
             value={null}
             onChange={(c) => c && addGrant(c)}

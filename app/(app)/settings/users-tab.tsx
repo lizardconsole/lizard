@@ -169,6 +169,7 @@ function TeamMembershipsEditor({
                 onChange={(o) => o && setRole(t.id, o.value)}
                 getValue={(o) => o.value}
                 getLabel={(o) => o.label}
+                color={TEAM_ROLE_COLOR[t.role]}
                 size="sm"
                 className="w-auto"
               />

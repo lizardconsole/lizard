@@ -17,8 +17,8 @@ import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { UsersCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
-import { AccessGrantsEditor, type Grant } from "@/app/(app)/settings/access-grants-editor";
-import { TeamMembersModal, type TeamMemberDraft } from "@/app/(app)/settings/team-members-modal";
+import { AccessGrantsEditor } from "@/app/(app)/settings/access-grants-editor";
+import { TeamMembersModal } from "@/app/(app)/settings/team-members-modal";
 import { withParams, request } from "@/lib/api-client";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
@@ -32,8 +32,8 @@ interface TeamRow {
   name: string;
   tags: string[];
   createdAt: string;
-  members: TeamMemberDraft[];
-  grants: Grant[];
+  memberCount: number;
+  grantCount: number;
 }
 
 function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
@@ -105,8 +105,8 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
             {team.name}
           </span>
           <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-            {team.members.length} member{team.members.length !== 1 ? "s" : ""} · {team.grants.length} connection
-            {team.grants.length !== 1 ? "s" : ""} granted
+            {team.memberCount} member{team.memberCount !== 1 ? "s" : ""} · {team.grantCount} connection
+            {team.grantCount !== 1 ? "s" : ""} granted
           </p>
           {team.tags.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap mt-1.5">
@@ -163,14 +163,12 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
         open={managingMembers}
         onOpenChange={setManagingMembers}
         teamId={team.id}
-        members={team.members}
         invalidateQueryKey={[...TEAMS_QUERY_KEY]}
       />
       <AccessGrantsEditor
         open={managingGrants}
         onOpenChange={setManagingGrants}
         basePath={`/api/teams/${team.id}/grants`}
-        grants={team.grants}
         invalidateQueryKey={[...TEAMS_QUERY_KEY]}
       />
     </Card>

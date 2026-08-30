@@ -24,6 +24,23 @@ export interface Team {
   createdAt: string;
 }
 
+export interface TeamWithCounts extends Team {
+  memberCount: number;
+  grantCount: number;
+}
+
+const COUNT_COLUMNS = `
+  (SELECT COUNT(*) FROM team_members WHERE team_id = t.id) AS member_count,
+  (SELECT COUNT(*) FROM team_connections WHERE team_id = t.id) AS grant_count`;
+
+function rowToTeamWithCounts(r: Record<string, unknown>): TeamWithCounts {
+  return {
+    ...rowToTeam(r),
+    memberCount: Number(r.member_count ?? 0),
+    grantCount: Number(r.grant_count ?? 0),
+  };
+}
+
 export type TeamRole = "reader" | "editor" | "manager";
 
 export interface TeamMember extends User {
@@ -248,7 +265,7 @@ export interface ListTeamsPageOptions {
 }
 
 export interface TeamsPage {
-  rows: Team[];
+  rows: TeamWithCounts[];
   total: number;
 }
 
@@ -280,10 +297,10 @@ export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
   }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = prepared(
-    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
   ).all(...params, opts.limit, opts.offset) as Record<string, unknown>[];
   const total = (prepared(`SELECT COUNT(*) AS n FROM teams t ${join} ${where}`).get(...params) as { n: number }).n;
-  return { rows: rows.map(rowToTeam), total };
+  return { rows: rows.map(rowToTeamWithCounts), total };
 }
 
 export function getTeamById(id: string): Team | null {
