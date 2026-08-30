@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Badge } from "@/components/ui/badge";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { TagsInput } from "@/components/ui/tags-input";
+import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { UsersCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
@@ -96,8 +97,10 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY }),
   });
 
+  const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
+
   return (
-    <Card className="p-4 space-y-2">
+    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "transparent" }}>
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
@@ -110,7 +113,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
           {team.tags.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap mt-1.5">
               {team.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" className="shrink-0">
+                <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                   {tag}
                 </Badge>
               ))}
@@ -137,7 +140,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
                     del.mutate();
                   }}
                 >
-                  delete
+                  Delete
                 </Button>
               </>
             )}

@@ -171,7 +171,7 @@ export function HomeContent() {
 }
 
 function ConnectionCard({ connection: c }: { connection: ConnectionOption }) {
-  const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags[0]).border : null;
+  const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (
     <Link
       href={`/browse/${c.name}`}

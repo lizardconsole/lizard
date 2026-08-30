@@ -146,8 +146,8 @@ export default function DashboardsPage() {
               className="relative panel px-5 py-4 flex items-center justify-between border-l-2 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
               style={
                 {
-                  "--card-tag": d.tags.length > 0 ? tagColorFor(d.tags[0]).border : "var(--primary)",
-                  borderLeftColor: d.tags.length > 0 ? tagColorFor(d.tags[0]).border : "transparent",
+                  "--card-tag": d.tags.length > 0 ? tagColorFor(d.tags).border : "var(--primary)",
+                  borderLeftColor: d.tags.length > 0 ? tagColorFor(d.tags).border : "transparent",
                 } as CSSProperties
               }
             >
