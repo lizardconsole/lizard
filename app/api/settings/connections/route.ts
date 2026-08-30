@@ -97,6 +97,8 @@ export async function POST(req: Request) {
       allowedSchemas: body.allowedSchemas?.length ? body.allowedSchemas : null,
       options: body.options ?? null,
       readOnly: body.readOnly,
+      tags: body.tags,
+      description: body.description ?? null,
     });
     invalidateCatalog();
     const status = await testConnection(conn);

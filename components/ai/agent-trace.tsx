@@ -21,6 +21,7 @@ export const INITIAL_TRACE: TraceStep[] = [{ label: PHASE_LABEL.exploring }];
 export function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
   if (event.type === "phase") return PHASE_LABEL[event.phase] ?? event.phase;
   if (event.type === "tool_call") return event.label;
+  if (event.type === "tool_result") return `→ ${event.summary}`;
   return null;
 }
 

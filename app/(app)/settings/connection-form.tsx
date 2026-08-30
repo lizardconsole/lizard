@@ -10,6 +10,7 @@ import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { Switch } from "@/components/ui/switch";
@@ -37,6 +38,7 @@ export interface ConnectionRow {
   disabled: boolean;
   readOnly: boolean;
   tags: string[];
+  description: string | null;
 }
 
 interface FormState {
@@ -53,6 +55,7 @@ interface FormState {
   readOnly: boolean;
   options: string;
   tags: string[];
+  description: string;
 }
 
 const BLANK: FormState = {
@@ -69,6 +72,7 @@ const BLANK: FormState = {
   readOnly: false,
   options: "",
   tags: [],
+  description: "",
 };
 
 // URI placeholder per engine, so the field shows a relevant example.
@@ -105,6 +109,7 @@ export function ConnectionForm({
           readOnly: initial.readOnly ?? false,
           options: initial.options ?? "",
           tags: initial.tags ?? [],
+          description: initial.description ?? "",
         }
       : BLANK,
   );
@@ -245,6 +250,7 @@ export function ConnectionForm({
         readOnly: isUriTab ? uriAccess === "readonly" : form.readOnly,
         options: form.options || null,
         tags: form.tags,
+        description: form.description || null,
       };
       if (mode === "create") {
         await request.post("/api/settings/connections", {
@@ -508,6 +514,21 @@ export function ConnectionForm({
                   onChange={(tags) => setForm((f) => ({ ...f, tags }))}
                   suggestions={knownTags}
                   placeholder="e.g. billing, prod, pci…"
+                />
+              </div>
+
+              <div>
+                <label className="text-[13px] font-medium block mb-1">
+                  Description
+                  <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">
+                    what this connection is for — helps AI generate better queries
+                  </span>
+                </label>
+                <Textarea
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder="e.g. order service — holds orders, order_items, refunds"
+                  rows={2}
                 />
               </div>
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Button } from "@/components/ui/button";
+import { tagChipStyle } from "@/lib/data/tag-colors";
 
 // Pinned dashboards shown in Explore's History drawer — a shortcut, not the
 // library, so it stays short.
@@ -35,7 +36,7 @@ export function SavedDashboardsPanel() {
           </Button>
           <div className="flex items-center gap-1 mt-1 flex-wrap">
             {page.tags.map((t) => (
-              <span key={t} className="tag" style={{ fontSize: 10 }}>
+              <span key={t} className="tag" style={{ ...tagChipStyle(t), fontSize: 10 }}>
                 {t}
               </span>
             ))}

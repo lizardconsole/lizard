@@ -68,7 +68,14 @@ export async function getCatalog(opts: { scope: string[]; refresh?: boolean }): 
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) =>
     getConnectionCatalog(c, refresh),
   );
-  return { connections: results, virtualFks: listVirtualFks() };
+  const byId = new Map(conns.map((c) => [c.id, c]));
+  return {
+    connections: results.map((r) => {
+      const conn = byId.get(r.connectionId);
+      return { ...r, tags: conn?.tags ?? [], description: conn?.description ?? null };
+    }),
+    virtualFks: listVirtualFks(),
+  };
 }
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {

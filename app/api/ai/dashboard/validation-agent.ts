@@ -6,7 +6,12 @@ import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
 import { resolveForcedConnection } from "../agent";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "../tools/search-schema";
-import { createDescribeTableTool, describeTableLabel } from "../tools/describe-table";
+import {
+  createDescribeTableTool,
+  describeTableLabel,
+  describeTableSummary,
+  type TableRef,
+} from "../tools/describe-table";
 import { runGuardedQuery } from "@/lib/execute";
 import {
   substituteVariables,
@@ -214,7 +219,7 @@ function toolCallLabel(name: string, input: unknown): string {
     case "search_schema":
       return searchSchemaLabel(input as { queries?: string[] });
     case "describe_table":
-      return describeTableLabel(input as { connection?: string; schema?: string; table?: string });
+      return describeTableLabel(input as { tables?: TableRef[] });
     default:
       return name;
   }
@@ -224,6 +229,8 @@ function toolResultSummary(name: string, output: unknown): string {
   switch (name) {
     case "search_schema":
       return searchSchemaSummary(output);
+    case "describe_table":
+      return describeTableSummary(output);
     default:
       return "done";
   }

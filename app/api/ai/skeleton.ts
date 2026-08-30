@@ -104,7 +104,10 @@ function render(
 function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined): Generator<string> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
-    yield `connection ${conn.connectionName} (${conn.engine} database "${conn.database}")`;
+    const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(
+      Boolean,
+    );
+    yield `connection ${conn.connectionName} (${conn.engine} database "${conn.database}")${extras.length ? ` — ${extras.join("; ")}` : ""}`;
     for (const schema of conn.schemas) {
       for (const t of schema.tables) {
         const header = `  ${tableHeader(t)}`;
@@ -112,10 +115,7 @@ function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[
           yield header;
           continue;
         }
-        // Widget overrides are deliberately omitted here even though
-        // describe_table reports them: they steer how a value is *rendered*
-        // in the browse UI, which has no bearing on writing SQL, and at
-        // skeleton scale they'd cost budget on every table.
+
         const cols =
           detail === "columns"
             ? t.columns.map((c) => formatColumn(c, t)).join(", ")

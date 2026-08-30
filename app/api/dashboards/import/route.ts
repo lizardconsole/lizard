@@ -4,6 +4,7 @@ import { importDashboard } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { dashboardVariableSchema } from "@/lib/schemas/dashboard";
 import { requireAnyTeamEditor, assertOwnTeams, requireAllReadable } from "@/lib/auth/session";
+import { variableConnections } from "@/lib/dashboard-variables";
 
 const bodySchema = z.object({
   name: z.string().min(1),
@@ -31,7 +32,12 @@ export async function POST(req: Request) {
     const user = await requireAnyTeamEditor();
     const body = bodySchema.parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
-    const connections = [...new Set(body.panels.flatMap((p) => p.spec.query.connections))];
+    const connections = [
+      ...new Set([
+        ...body.panels.flatMap((p) => p.spec.query.connections),
+        ...body.variables.flatMap(variableConnections),
+      ]),
+    ];
     if (connections.length > 0) await requireAllReadable(connections);
 
     const dashboard = importDashboard({

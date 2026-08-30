@@ -1,20 +1,12 @@
-// get_relations tool: real and virtual foreign keys touching one table, in
-// either direction — lets the model discover a related table it wasn't told
-// about up front (e.g. chasing a virtual FK from orders into a customers
-// table in another connection), then describe_table it in turn.
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog } from "@/lib/types";
 import { matchesGlob, vfkMatchesSource, vfkSummary } from "@/lib/introspect/virtual-fk";
 import { catalogIndex, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionNameResolver, findTable } from "../catalog-text";
+import type { TableRef } from "./describe-table";
 
-// Plain text, not structured objects — this goes straight back into the
-// model's context (see ../catalog-text.ts for the same reasoning). Lets the
-// model discover a related table it wasn't told about
-// up front — e.g. chasing a virtual FK from orders into a customers table
-// in another connection — then describe_table it in turn.
-export function getRelations(catalog: Catalog, connection: string, schema: string, table: string): string {
+function getRelationsForOne(catalog: Catalog, connection: string, schema: string, table: string): string {
   const found = findTable(catalog, connection, schema, table);
   const resolveConnectionName = connectionNameResolver(catalog);
   const hits: string[] = [];
@@ -24,10 +16,7 @@ export function getRelations(catalog: Catalog, connection: string, schema: strin
         `${connection}.${schema}.${table}.${fk.columns.join(",")} → ${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns.join(",")}`,
       );
     }
-    // The table's own foreignKeys only cover the outgoing direction; the
-    // other tables that point back at this one come from a prebuilt reverse
-    // index (lib/introspect/catalog-index.ts) rather than the scan over every
-    // sibling table's every FK this used to do on each call.
+
     for (const { fromTable, fk } of incomingFksFor(found.conn, schema, table)) {
       hits.push(
         `${connection}.${schema}.${fromTable}.${fk.columns.join(",")} → ${connection}.${schema}.${table}.${fk.referencedColumns.join(",")}`,
@@ -52,21 +41,32 @@ export function getRelations(catalog: Catalog, connection: string, schema: strin
   return hits.length ? hits.join("\n") : "no relations found";
 }
 
+export function getRelations(catalog: Catalog, tables: TableRef[]): string {
+  return tables
+    .map(
+      ({ connection, schema, table }) =>
+        `${connection}.${schema}.${table}:\n${getRelationsForOne(catalog, connection, schema, table)}`,
+    )
+    .join("\n\n");
+}
+
 export function createGetRelationsTool(catalog: Catalog) {
   return tool({
-    description: "Real and virtual foreign keys touching one table, in either direction.",
-    inputSchema: z.object({ connection: z.string(), schema: z.string(), table: z.string() }),
-    execute: async ({ connection, schema, table }) => getRelations(catalog, connection, schema, table),
+    description:
+      "Real and virtual foreign keys touching one or more tables, in either direction — pass every table you need in one call rather than one at a time.",
+    inputSchema: z.object({
+      tables: z.array(z.object({ connection: z.string(), schema: z.string(), table: z.string() })).min(1),
+    }),
+    execute: async ({ tables }) => getRelations(catalog, tables),
   });
 }
 
-export function getRelationsLabel(input: { connection?: string; schema?: string; table?: string }): string {
-  return `Checking relations for ${input?.connection}.${input?.schema}.${input?.table}`;
+export function getRelationsLabel(input: { tables?: TableRef[] }): string {
+  const names = (input?.tables ?? []).map((t) => `${t.connection}.${t.schema}.${t.table}`);
+  return `Checking relations for ${names.join(", ")}`;
 }
 
 export function getRelationsSummary(output: unknown): string {
-  const text = String(output);
-  if (text === "no relations found") return text;
-  const n = text.split("\n").length;
-  return `found ${n} relation${n === 1 ? "" : "s"}`;
+  const n = (String(output).match(/→/g) ?? []).length;
+  return n === 0 ? "no relations found" : `found ${n} relation${n === 1 ? "" : "s"}`;
 }

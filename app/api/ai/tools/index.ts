@@ -1,6 +1,6 @@
 import type { Catalog } from "@/lib/types";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "./search-schema";
-import { createDescribeTableTool, describeTableLabel } from "./describe-table";
+import { createDescribeTableTool, describeTableLabel, describeTableSummary } from "./describe-table";
 import { createGetRelationsTool, getRelationsLabel, getRelationsSummary } from "./get-relations";
 import { createTestRelationTool, testRelationLabel, testRelationSummary } from "./test-relation";
 import { createPreviewDataTool, previewDataLabel, previewDataSummary } from "./preview-data";
@@ -44,6 +44,8 @@ export function explorationToolSummary(name: string, output: unknown): string {
   switch (name) {
     case "search_schema":
       return searchSchemaSummary(output);
+    case "describe_table":
+      return describeTableSummary(output);
     case "get_relations":
       return getRelationsSummary(output);
     case "test_relation":

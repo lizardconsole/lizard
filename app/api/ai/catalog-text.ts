@@ -1,35 +1,12 @@
-// Shared catalog→text helpers for everything the model reads: the schema
-// skeleton in the system prompt (./skeleton.ts) and the exploration tools'
-// results (./tools/*). Previously each of those carried its own copy of
-// inScope/findTable/connectionNameResolver and its own column formatting,
-// which meant describe_table's output and the skeleton's could drift into
-// describing the same table two different ways.
-//
-// Everything here renders plain text rather than structured objects: it all
-// goes straight into the model's context, where a JSON array of objects
-// would repeat every key name per row for no benefit the model needs.
 import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/types";
 import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
 
-/**
- * An empty/absent scope means "the whole fleet" — see getCatalog's own `scope`.
- *
- * Linear in the scope, not the catalog: a scope is a handful of names the
- * user picked in the UI, so the array scan is cheaper than building a Set.
- */
 export function inScope(name: string, scope?: string[]): boolean {
   return !scope || scope.length === 0 || scope.includes(name);
 }
 
-/**
- * Narrows one connection's schemas to `schemas` (by name); `catalog`
- * unchanged if `schemas`/`scope` don't pin exactly one connection. Applied
- * once in agent.ts's runPlanningAgent, after getCatalog() rather than
- * inside it — that cache is keyed per connection id and shared across
- * callers who may want different subsets.
- */
 export function filterCatalogSchemas(catalog: Catalog, scope: string[], schemas?: string[]): Catalog {
   if (!schemas || schemas.length === 0 || scope.length !== 1) return catalog;
   const [connectionName] = scope;
@@ -46,10 +23,6 @@ export interface FoundTable {
   table: TableInfo;
 }
 
-// Both hops go through indexes (../../lib/introspect/catalog-index.ts) rather
-// than .find() chains — this runs once per describe_table/get_relations call
-// against a catalog that can hold thousands of connections and tens of
-// thousands of tables.
 export function findTable(catalog: Catalog, connection: string, schema: string, table: string): FoundTable | null {
   const conn = catalogIndex(catalog).byName.get(connection);
   if (!conn) return null;
@@ -57,9 +30,6 @@ export function findTable(catalog: Catalog, connection: string, schema: string, 
   return t ? { conn, table: t } : null;
 }
 
-// Virtual FKs store the connection's stable id, not its (renameable) display
-// name — resolving one back for display needs the catalog, so it lives here
-// rather than in lib/introspect/virtual-fk.ts (pure, no catalog).
 export function connectionNameResolver(catalog: Catalog): (id: string) => string {
   const { nameById } = catalogIndex(catalog);
   return (id) => nameById.get(id) ?? id;
@@ -72,13 +42,6 @@ export function tableHeader(t: TableInfo, qualifier = ""): string {
   return `${qualifier}${t.schema}.${t.name} (${rows}${t.kind === "view" ? ", view" : ""})${comment}`;
 }
 
-/**
- * One column as `name type [pk] [fk→ref] [enum:a|b] [nn] [widget:x]`.
- *
- * The fk→ tag is what makes joins discoverable without a get_relations call:
- * both sides of a real FK carry the reference, so seeing either table's
- * columns is enough to write the join.
- */
 export function formatColumn(c: ColumnInfo, t: TableInfo, widget?: string | null): string {
   const bits = [c.name, c.udtName];
   if (t.primaryKey.includes(c.name)) bits.push("pk");
