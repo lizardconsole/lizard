@@ -41,10 +41,10 @@ import { useConfirm } from "@/hooks/alert";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
-import type { TeamOption } from "@/app/(app)/settings/teams-combobox";
-import { DashboardShareControl } from "@/app/(app)/dashboards/dashboard-share-control";
-import { createDashboardFromExport } from "@/app/(app)/dashboards/create-dashboard-from-export";
-import { DashboardSaveDialog } from "@/app/(app)/dashboards/dashboard-save-dialog";
+import type { TeamOption } from "../../../settings/teams-combobox";
+import { DashboardShareControl } from "../../dashboard-share-control";
+import { createDashboardFromExport } from "../../create-dashboard-from-export";
+import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
@@ -61,8 +61,6 @@ const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, st
   autocomplete: "Autocomplete",
 };
 
-// What this page can change about a page. Mirrors the PATCH route's body —
-// named rather than inline so the two stay legible against each other.
 interface DashboardPatch {
   name?: string;
   refreshSeconds?: number | null;

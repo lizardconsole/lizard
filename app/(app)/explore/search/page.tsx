@@ -1,4 +1,4 @@
-import { SearchTab } from "@/app/(app)/explore/search-tab";
+import { SearchTab } from "../search-tab";
 
 export default function ExploreSearchPage() {
   return <SearchTab />;

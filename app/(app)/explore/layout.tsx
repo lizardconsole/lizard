@@ -8,8 +8,8 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { SavedDashboardsPanel } from "@/app/(app)/explore/saved-dashboards-panel";
-import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "@/app/(app)/explore/explore-context";
+import { SavedDashboardsPanel } from "./saved-dashboards-panel";
+import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "./explore-context";
 
 function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect: (entry: HistoryEntry) => void }) {
   if (history.length === 0) {

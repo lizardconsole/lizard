@@ -6,7 +6,7 @@ import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type Luc
 import { useAuth } from "@/components/auth-context";
 import { feature } from "@/components/feature-flags";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
-import { useConnectionTags } from "@/app/(app)/settings/use-connection-tags";
+import { useConnectionTags } from "./settings/use-connection-tags";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

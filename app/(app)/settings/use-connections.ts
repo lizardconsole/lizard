@@ -11,7 +11,7 @@
 // more than a page of them. `total` comes back alongside so a truncated list
 // can say so rather than quietly looking complete.
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { ConnectionRow } from "@/app/(app)/settings/connection-form";
+import type { ConnectionRow } from "./connection-form";
 import { MAX_CONNECTION_PAGE } from "@/config";
 import { withParams } from "@/lib/request";
 

@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { UserCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
+import { UserCombobox, type UserOption } from "./user-combobox";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
 import { DateRangePicker } from "@/components/daterange-picker";
 import type { AuditRow } from "@/lib/types";

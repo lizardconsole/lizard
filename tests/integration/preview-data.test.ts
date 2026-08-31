@@ -1,11 +1,3 @@
-// Smoke test for the AI planning agent's preview_data tool
-// (app/api/ai/tools/preview-data.ts) against the docker-compose demo fleet —
-// covers all three engines via getClient (app/api/database/index.ts):
-// postgres/mysql get a native pooled client, mongo gets MongoDuckdbClient
-// (app/api/database/mongo/duckdb-client.ts), backed by the pooled duckdb
-// federation instance in mongo/duckdb-pool.ts.
-// Requires: `docker compose up -d --wait` (users-db on 54321, support-db on
-// 33061, mongo on 27018).
 import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { UserCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
+import { UserCombobox, type UserOption } from "./user-combobox";
 import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
 

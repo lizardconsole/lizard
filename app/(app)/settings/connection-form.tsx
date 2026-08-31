@@ -20,7 +20,7 @@ import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { useConnections } from "@/app/(app)/settings/use-connections";
+import { useConnections } from "./use-connections";
 import { request } from "@/lib/request";
 
 export interface ConnectionRow {

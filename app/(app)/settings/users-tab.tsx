@@ -18,7 +18,7 @@ import {
   ComboboxList,
   ComboboxItem,
 } from "@/components/ui/combobox";
-import type { TeamOption } from "@/app/(app)/settings/teams-combobox";
+import type { TeamOption } from "./teams-combobox";
 import { withParams, request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";

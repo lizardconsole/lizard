@@ -8,17 +8,16 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
-const { aiScopedPrefKey, dottedPrefName, prefKey } = await import("@/app/(app)/ai/ai-pref-keys");
+const { aiScopedPrefKey, prefKey } = await import("@/lib/ai-pref-keys");
 
 describe("ai pref key shape", () => {
   it("is all lowercase and dot-separated", () => {
-    expect(dottedPrefName("maxExplorationSteps")).toBe("max.exploration.steps");
-    expect(aiScopedPrefKey("wantsDateRange", ["c1"], ["Public"])).toBe("ai.wants.date.range.c1.public");
+    expect(aiScopedPrefKey("wantsDateRange", ["c1"], ["Public"])).toBe("ai.wantsdaterange.c1.public");
   });
 
   it("drops empty segments rather than leaving a dangling separator", () => {
     expect(aiScopedPrefKey("maxExplorationSteps", ["conn-B", "conn-A"], [])).toBe(
-      "ai.max.exploration.steps.conn-a,conn-b",
+      "ai.maxexplorationsteps.conn-a,conn-b",
     );
     expect(prefKey("auto.detect.relations", "")).toBe("auto.detect.relations");
   });

@@ -1,4 +1,4 @@
-import { SqlTab } from "@/app/(app)/explore/sql/sql-tab";
+import { SqlTab } from "./sql-tab";
 
 export default function ExploreSqlPage() {
   return <SqlTab />;

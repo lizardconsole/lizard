@@ -1,15 +1,5 @@
 "use client";
 
-// Shared state across /explore's nested route tabs (search/sql) — lives in
-// the layout (which persists across sibling-route navigation) so it survives
-// switching tabs, unlike page-local state. Saved-query replay does NOT go
-// through here — /explore/sql/[savedQueryId] fetches-and-runs by id itself,
-// which is what makes reload/bookmark/back actually work; this context is
-// only for restoring a client-only History entry (plain localStorage, no
-// stable id/URL of its own to navigate to). Ask AI has its own, separate
-// conversation persistence — see app/(app)/ai/ai-conversations-store.ts —
-// since it now lives outside this provider entirely, with real per-
-// conversation URLs (app/(app)/ai/[conversationId]/page.tsx).
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 

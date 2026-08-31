@@ -5,10 +5,8 @@ import { Chip } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAiConversationContext } from "./ai-conversation-provider";
 
-// Spans the range of what the planner can do: single-table lookups,
-// aggregation, trends, top-N, and cross-connection (federated) joins.
 const EXAMPLE_QUESTIONS = [
-  "how many customers per country?",
+  "how many customers per country/state?",
   "revenue by month this year",
   "top 10 customers by order count with their emails",
   "average order value last 30 days",
@@ -20,8 +18,6 @@ const EXAMPLE_QUESTIONS = [
   "daily order count for the last 14 days",
 ];
 
-// The bare route — no active conversation yet. See
-// app/(app)/ai/[conversation]/page.tsx for the one with actual data.
 export default function Page() {
   const { ask } = useAiConversationContext();
 

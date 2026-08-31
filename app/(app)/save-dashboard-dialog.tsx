@@ -1,17 +1,9 @@
 "use client";
 
-// "Save as dashboard" for Explore's SQL tab and the Ask AI page — a thin
-// wrapper around the shared save/duplicate dialog that supplies their
-// specifics: the panel spec being saved, and the from-query endpoint.
-//
-// This replaces the old Save-query dialog, which stored a SavedQuery that
-// could only ever be replayed. A dashboard renders its result the way the user was
-// already looking at it, and can then be laid out, re-typed, and added to —
-// see app/api/dashboards/from-query.
 import { useRouter } from "next/navigation";
 import type { BlockSpec } from "@/lib/types";
 import { request } from "@/lib/request";
-import { DashboardSaveDialog } from "@/app/(app)/dashboards/dashboard-save-dialog";
+import { DashboardSaveDialog } from "./dashboards/dashboard-save-dialog";
 
 export interface SaveDashboardDialogProps {
   open: boolean;

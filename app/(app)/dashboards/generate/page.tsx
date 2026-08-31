@@ -28,7 +28,7 @@ import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "../../ai/ai-pref-keys";
+import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
 import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
 
 export default function GenerateDashboardPage() {
