@@ -13,8 +13,20 @@ interface VirtualFkRow {
 
 const VIRTUAL_FKS: VirtualFkRow[] = [
   { fromKey: "orders_service", fromSchema: "public", fromTable: "orders", toSchema: "public", toTable: "customers" },
-  { fromKey: "support_service", fromSchema: "support_service", fromTable: "tickets", toSchema: "public", toTable: "customers" },
-  { fromKey: "events_service", fromSchema: "events_service", fromTable: "page_views", toSchema: "public", toTable: "customers" },
+  {
+    fromKey: "support_service",
+    fromSchema: "support_service",
+    fromTable: "tickets",
+    toSchema: "public",
+    toTable: "customers",
+  },
+  {
+    fromKey: "events_service",
+    fromSchema: "events_service",
+    fromTable: "page_views",
+    toSchema: "public",
+    toTable: "customers",
+  },
 ];
 
 export function seedVirtualFks(byName: Map<string, string>): void {

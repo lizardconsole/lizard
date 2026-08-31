@@ -91,10 +91,7 @@ export async function seedUsersService(): Promise<void> {
 // customers.created_at is a deterministic `now() - interval` SQL expression,
 // which can't go through pgInsertBatch's positional-param binding (params are
 // values, not SQL fragments) — insert in one raw statement instead.
-async function pgInsertBatchWithRawExpr(
-  client: import("pg").PoolClient,
-  rows: (string | number)[][],
-): Promise<void> {
+async function pgInsertBatchWithRawExpr(client: import("pg").PoolClient, rows: (string | number)[][]): Promise<void> {
   const CHUNK = 500;
   for (let i = 0; i < rows.length; i += CHUNK) {
     const chunk = rows.slice(i, i + CHUNK);
@@ -104,9 +101,7 @@ async function pgInsertBatchWithRawExpr(
         return `(${pgLiteral(name)}, ${pgLiteral(email)}, ${pgLiteral(country)}, ${pgLiteral(avatar)}, ${createdAtExpr})`;
       })
       .join(",");
-    await client.query(
-      `INSERT INTO public.customers (name, email, country, avatar_url, created_at) VALUES ${values}`,
-    );
+    await client.query(`INSERT INTO public.customers (name, email, country, avatar_url, created_at) VALUES ${values}`);
   }
 }
 

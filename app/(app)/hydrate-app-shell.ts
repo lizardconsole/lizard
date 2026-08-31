@@ -11,7 +11,7 @@ import {
 import { toConnectionOption } from "@/lib/metadata/connection-option";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { ME_QUERY_KEY, connectionListKey, dashboardListKey, userPrefKey } from "@/lib/query-keys";
-import { SIDEBAR_CONNECTION_PREF_KEY } from "@/components/sidebar/pref-keys";
+import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_OPEN_PREF_KEY } from "@/components/sidebar/pref-keys";
 import { DEFAULT_CONNECTION_PAGE, MAX_PINNED_DASHBOARDS } from "@/config";
 
 const PINNED_PAGE = MAX_PINNED_DASHBOARDS + 1;
@@ -45,4 +45,7 @@ export function hydrateAppShell(qc: QueryClient, user: User): void {
     listDashboardsFor(user, { limit: PINNED_PAGE, pinnedOnly: true }).rows,
   );
   qc.setQueryData(userPrefKey(SIDEBAR_CONNECTION_PREF_KEY), seedSavedConnection);
+
+  const savedOpen = getUserPref(user.id, SIDEBAR_OPEN_PREF_KEY);
+  qc.setQueryData(userPrefKey(SIDEBAR_OPEN_PREF_KEY), savedOpen !== false);
 }

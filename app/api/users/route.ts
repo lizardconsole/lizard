@@ -38,9 +38,19 @@ export async function GET(req: Request) {
       teamRoleParam === "reader" || teamRoleParam === "editor" || teamRoleParam === "manager"
         ? teamRoleParam
         : undefined;
-    const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(url.searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE));
+    const pageSize = Math.min(
+      MAX_PAGE_SIZE,
+      Math.max(1, Number(url.searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
+    );
     const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-    const { rows, total } = listUsersPage({ q, role, teamId, teamRole, limit: pageSize, offset: (page - 1) * pageSize });
+    const { rows, total } = listUsersPage({
+      q,
+      role,
+      teamId,
+      teamRole,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    });
     const users = rows.map((u) => ({ ...u, teams: listTeamsWithRoleForUser(u.id) }));
     return ok(users, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {

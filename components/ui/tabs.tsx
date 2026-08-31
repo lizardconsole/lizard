@@ -76,13 +76,7 @@ const triggerVariants = cva(
 
 function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   const size = useContext(TabsSizeContext);
-  return (
-    <TabsPrimitive.Tab
-      data-slot="tabs-trigger"
-      className={cn(triggerVariants({ size }), className)}
-      {...props}
-    />
-  );
+  return <TabsPrimitive.Tab data-slot="tabs-trigger" className={cn(triggerVariants({ size }), className)} {...props} />;
 }
 
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {

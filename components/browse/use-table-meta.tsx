@@ -3,17 +3,10 @@
 // Client-side view of one table's metadata: catalog info merged with
 // overrides + virtual FKs. Heuristics are pure functions shared with the server.
 import { useMemo, type ReactNode } from "react";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
-import type {
-  TableInfo,
-  ResolvedVirtualFk,
-  TableOverride,
-  ColumnInfo,
-  SchemaDetail,
-  DbEngine,
-} from "@/lib/types";
+import type { TableInfo, ResolvedVirtualFk, TableOverride, ColumnInfo, SchemaDetail, DbEngine } from "@/lib/types";
 import {
   findUpdatedAtColumn,
   guessWidget,

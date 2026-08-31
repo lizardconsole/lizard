@@ -87,28 +87,34 @@ describe("introspection", () => {
 
 describe("CRUD", () => {
   it("lists with filters, sort, pagination and FK labels", async () => {
-    const res = await listRows({
-      connection: "orders_service",
-      schema: "public",
-      table: "order_items",
-      page: 0,
-      pageSize: 10,
-      sort: "id",
-      sortDir: "asc",
-    }, noAbort);
+    const res = await listRows(
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "order_items",
+        page: 0,
+        pageSize: 10,
+        sort: "id",
+        sortDir: "asc",
+      },
+      noAbort,
+    );
     expect(res.rows.length).toBe(10);
     expect(res.hasMore).toBe(true);
     // product_id FK labels resolved to product names
     expect(Object.keys(res.fkLabels)).toContain("product_id");
 
-    const filtered = await listRows({
-      connection: "users_service",
-      schema: "public",
-      table: "customers",
-      page: 0,
-      pageSize: 50,
-      filters: [{ column: "country", op: "eq", value: "DE" }],
-    }, noAbort);
+    const filtered = await listRows(
+      {
+        connection: "users_service",
+        schema: "public",
+        table: "customers",
+        page: 0,
+        pageSize: 50,
+        filters: [{ column: "country", op: "eq", value: "DE" }],
+      },
+      noAbort,
+    );
     expect(filtered.rows.length).toBeGreaterThan(0);
     expect(filtered.rows.every((r) => r.country === "DE")).toBe(true);
   });
@@ -158,24 +164,30 @@ describe("CRUD", () => {
   });
 
   it("narrows the SELECT to requested columns, keeping what the response needs", async () => {
-    const all = await listRows({
-      connection: "orders_service",
-      schema: "public",
-      table: "order_items",
-      page: 0,
-      pageSize: 5,
-    }, noAbort);
+    const all = await listRows(
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "order_items",
+        page: 0,
+        pageSize: 5,
+      },
+      noAbort,
+    );
     expect(Object.keys(all.rows[0])).toContain("unit_price_cents");
 
     // Ask for one column that is neither the key nor an FK.
-    const narrowed = await listRows({
-      connection: "orders_service",
-      schema: "public",
-      table: "order_items",
-      page: 0,
-      pageSize: 5,
-      columns: ["qty"],
-    }, noAbort);
+    const narrowed = await listRows(
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "order_items",
+        page: 0,
+        pageSize: 5,
+        columns: ["qty"],
+      },
+      noAbort,
+    );
     const returned = Object.keys(narrowed.rows[0]);
     expect(returned).toContain("qty");
     // The point of the exercise: what wasn't asked for isn't read.
@@ -188,13 +200,16 @@ describe("CRUD", () => {
   });
 
   it("resolves cross-connection labels via virtual FKs", async () => {
-    const res = await listRows({
-      connection: "orders_service",
-      schema: "public",
-      table: "orders",
-      page: 0,
-      pageSize: 5,
-    }, noAbort);
+    const res = await listRows(
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        page: 0,
+        pageSize: 5,
+      },
+      noAbort,
+    );
     expect(Object.keys(res.fkLabels)).toContain("customer_id");
     const labels = res.fkLabels.customer_id;
     expect(Object.keys(labels).length).toBeGreaterThan(0);

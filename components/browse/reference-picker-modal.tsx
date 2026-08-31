@@ -5,6 +5,7 @@
 // filterable, sortable, paginated grid. Clicking a row selects it.
 import { useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { DataGrid } from "./data-grid";
@@ -45,8 +46,8 @@ export function ReferencePickerModal({
 
   const { data, isLoading, isFetching } = useQuery<RowListResponse>({
     queryKey: ["refpick", target.connection, target.schema, target.table, page, sort, sortDir, filterSet, search],
-    queryFn: async () => {
-      const res = await fetch(
+    queryFn: () =>
+      request<RowListResponse>(
         dataApiUrl({
           connection: target.connection,
           table: target.table,
@@ -61,11 +62,7 @@ export function ReferencePickerModal({
             ...(search ? { search } : {}),
           },
         }),
-      );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to load rows");
-      return body;
-    },
+      ),
     placeholderData: keepPreviousData,
     enabled: !!meta,
   });

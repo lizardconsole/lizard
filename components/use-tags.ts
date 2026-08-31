@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 
 const TAGS_QUERY_KEY = ["tags"] as const;
 

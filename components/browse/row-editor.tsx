@@ -3,6 +3,7 @@
 // Right-side drawer with an auto-generated form for creating/editing a row.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
 import { effectiveKey, NUMERIC_UDTS } from "@/lib/introspect/heuristics";
 import { toBoolean, getLocalCurrency, getCurrencySymbol, type Widget } from "@/lib/data/widgets";
@@ -326,24 +327,13 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
       if (!data) throw new Error("Fix the highlighted fields");
       const url = (path?: string) =>
         dataApiUrl({ connection: meta.connection, table: meta.table.name, path, schema: meta.schema });
-      const res = isCreate
-        ? await fetch(url(), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(data),
-          })
-        : await fetch(url("row"), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              pk,
-              data,
-              expectedUpdatedAt: meta.updatedAtColumn && row ? row[meta.updatedAtColumn] : undefined,
-            }),
+      return isCreate
+        ? await request.post(url(), data)
+        : await request.patch(url("row"), {
+            pk,
+            data,
+            expectedUpdatedAt: meta.updatedAtColumn && row ? row[meta.updatedAtColumn] : undefined,
           });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Save failed");
-      return body;
     },
     onSuccess: () => {
       qc.invalidateQueries({
@@ -358,16 +348,10 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
 
   const del = useMutation({
     mutationFn: async () => {
-      const res = await fetch(
+      await request.del(
         dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
-        {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pk }),
-        },
+        { pk },
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Delete failed");
     },
     onSuccess: () => {
       qc.invalidateQueries({

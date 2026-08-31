@@ -32,7 +32,7 @@ import { useConnections, useConnection } from "@/components/connections/use-conn
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
 import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useAction } from "@/hooks/use-action";
 import { cn } from "@/lib/utils";
@@ -155,7 +155,11 @@ function QuerySourceEditor({
       </Field>
       <Field>
         <FieldLabel>SQL</FieldLabel>
-        <SqlEditor placeholder="SELECT id, name FROM statuses" value={fields.sql} onChange={(sql) => onPatch({ sql })} />
+        <SqlEditor
+          placeholder="SELECT id, name FROM statuses"
+          value={fields.sql}
+          onChange={(sql) => onPatch({ sql })}
+        />
       </Field>
       <div className="flex items-center gap-2">
         <AsyncButton
@@ -302,14 +306,17 @@ export function VariableFormCard({
     });
 
   const activeFields: QuerySourceFields | null =
-    draft.type === "select" && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
+    draft.type === "select" && draft.source.kind === "query"
+      ? draft.source
+      : draft.type === "autocomplete"
+        ? draft
+        : null;
 
   const runPreview = useAction(async (_: void, signal) => {
     if (!activeFields) return;
     setPreview(null);
     try {
-      const innerSql =
-        draft.type === "autocomplete" ? autocompleteSuggestSql(activeFields.sql, "") : activeFields.sql;
+      const innerSql = draft.type === "autocomplete" ? autocompleteSuggestSql(activeFields.sql, "") : activeFields.sql;
       const sql = `SELECT * FROM (${innerSql}) AS _lizard_preview LIMIT ${PREVIEW_ROW_LIMIT}`;
       const result = await request.post<QueryResult>(
         "/api/query",
@@ -418,9 +425,7 @@ export function VariableFormCard({
                 <Switch
                   size="sm"
                   checked={draft.type === "select" ? !!draft.allowEmpty : false}
-                  onCheckedChange={(on) =>
-                    setDraft((d) => (d.type === "select" ? { ...d, allowEmpty: on } : d))
-                  }
+                  onCheckedChange={(on) => setDraft((d) => (d.type === "select" ? { ...d, allowEmpty: on } : d))}
                 />
                 Allow empty selection
               </label>
@@ -498,7 +503,9 @@ export function VariableFormCard({
                   value={draft.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT}
                   onChange={(e) =>
                     setDraft((d) =>
-                      d.type === "autocomplete" ? { ...d, limit: Number(e.target.value) || DEFAULT_AUTOCOMPLETE_LIMIT } : d,
+                      d.type === "autocomplete"
+                        ? { ...d, limit: Number(e.target.value) || DEFAULT_AUTOCOMPLETE_LIMIT }
+                        : d,
                     )
                   }
                   className="w-16 h-7"
@@ -506,8 +513,8 @@ export function VariableFormCard({
               </label>
             </div>
             <p className="text-[11.5px] mb-3" style={{ color: "var(--muted-foreground-faint)" }}>
-              Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search
-              term — the typed text is available as <span className="code">{"${q}"}</span>, e.g.{" "}
+              Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term
+              — the typed text is available as <span className="code">{"${q}"}</span>, e.g.{" "}
               <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE &apos;${"{q}"}%&apos; ]]</span>.
             </p>
             <QuerySourceEditor

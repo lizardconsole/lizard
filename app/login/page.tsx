@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import type { AuthUser } from "@/components/auth-context";
 
 // Only accept a same-origin relative path — anything else (protocol-relative

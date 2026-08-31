@@ -161,7 +161,9 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   // Suggest Gallery if an image column name keyword is matched
   const imageCol = names.find((n) => {
     const nl = n.toLowerCase();
-    return nl.includes("image") || nl.includes("avatar") || nl.includes("url") || nl.includes("photo") || nl.includes("pic");
+    return (
+      nl.includes("image") || nl.includes("avatar") || nl.includes("url") || nl.includes("photo") || nl.includes("pic")
+    );
   });
   if (imageCol && categorical.length >= 1) {
     const titleCol = categorical[0];

@@ -4,6 +4,7 @@
 // by the grouped fetch (use-grouped-rows.ts) rather than the table's flat page.
 import { useEffect, useState, type ReactNode } from "react";
 import { undoableAction } from "@/lib/undoable-action";
+import { request } from "@/lib/request";
 import {
   DndContext,
   DragOverlay,
@@ -190,22 +191,14 @@ export function KanbanView({
           return rest;
         }),
       commit: async () => {
-        const res = await fetch(
+        await request.patch(
           dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
           {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              pk: rowPk(meta, row),
-              data: { [groupBy]: value },
-              expectedUpdatedAt: meta.updatedAtColumn ? row[meta.updatedAtColumn] : undefined,
-            }),
+            pk: rowPk(meta, row),
+            data: { [groupBy]: value },
+            expectedUpdatedAt: meta.updatedAtColumn ? row[meta.updatedAtColumn] : undefined,
           },
         );
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.error ?? "Failed to move card");
-        }
         onChanged();
       },
     });

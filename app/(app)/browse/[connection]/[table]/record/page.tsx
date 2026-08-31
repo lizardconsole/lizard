@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -441,16 +441,10 @@ function HtmlCard({
 
   const save = useMutation({
     mutationFn: async () => {
-      const res = await fetch(
+      await request.patch(
         dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pk, data: { [column]: text === "" ? null : text } }),
-        },
+        { pk, data: { [column]: text === "" ? null : text } },
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Save failed");
     },
     onSuccess: () => {
       setEditing(false);
@@ -545,7 +539,7 @@ function BelongsToCard({
   }>({
     queryKey: ["record", target.connection, target.schema, target.table, String(value)],
     queryFn: async () => {
-      const res = await fetch(
+      return request(
         dataApiUrl({
           connection: target.connection,
           table: target.table,
@@ -554,9 +548,6 @@ function BelongsToCard({
           params: { pk: pkJson },
         }),
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "not found");
-      return body;
     },
     enabled: value != null && !!targetMeta,
   });
@@ -645,7 +636,7 @@ function HasManyCard({
           value: c.value,
         })),
       ]);
-      const res = await fetch(
+      return request(
         dataApiUrl({
           connection: source.connection,
           table: source.table,
@@ -653,9 +644,6 @@ function HasManyCard({
           params: { page: "0", pageSize: "8", filters },
         }),
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "failed");
-      return body;
     },
     enabled: value != null && !!meta,
   });
@@ -785,7 +773,7 @@ function RecordView() {
   }>({
     queryKey: ["record", params.connection, schema, params.table, JSON.stringify(pk)],
     queryFn: async () => {
-      const res = await fetch(
+      return request(
         dataApiUrl({
           connection: params.connection,
           table: params.table,
@@ -796,9 +784,6 @@ function RecordView() {
           },
         }),
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "not found");
-      return body;
     },
     enabled: !!meta && Object.keys(pk).length > 0,
   });

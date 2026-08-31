@@ -21,6 +21,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
+import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
 import { SpecControls } from "@/components/charts/spec-controls";
@@ -167,20 +168,19 @@ export function AddPanelModal({
           }
         : emptySpec();
     try {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const body = await request.post<QueryResult>(
+        "/api/query",
+        {
           target: spec.query.target,
           connections: spec.query.connections,
           sql: substituteVariables(spec.query.sql, variables),
           dialect: spec.query.dialect,
-        }),
-        signal: runSqlSignal(),
-      });
-      const body = await res.json();
-      if (!res.ok) setPreview({ spec, error: body.error });
-      else setPreview({ spec, result: body });
+        },
+        { signal: runSqlSignal() },
+      );
+      setPreview({ spec, result: body });
+    } catch (e) {
+      if (!isAbortError(e)) setPreview({ spec, error: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }

@@ -12,9 +12,7 @@ describe("SingleFlight", () => {
       await new Promise((r) => setTimeout(r, 5));
       return 42;
     };
-    const results = await Promise.all(
-      Array.from({ length: 20 }, () => flight.run("same", NEVER_ABORTED, work)),
-    );
+    const results = await Promise.all(Array.from({ length: 20 }, () => flight.run("same", NEVER_ABORTED, work)));
     expect(runs).toBe(1);
     expect(results).toEqual(Array(20).fill(42));
     expect(flight.pending).toBe(0);

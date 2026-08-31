@@ -1,6 +1,6 @@
 "use client";
 
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 // Admin-only audit trail (the API is requireAdmin) — lives as a Settings tab
 // rather than global nav so non-admins don't see a dead link.
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { UserCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
+import { UserCombobox, type UserOption } from "./user-combobox";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
 import { DateRangePicker } from "@/components/daterange-picker";
 import type { AuditRow } from "@/lib/types";

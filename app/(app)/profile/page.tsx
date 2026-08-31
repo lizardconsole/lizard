@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useConfirm } from "@/hooks/alert";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 
 interface MyTeam {
   id: string;
@@ -61,16 +61,7 @@ export default function ProfilePage() {
   const [passwordSuccess, setPasswordSuccess] = useState(false);
 
   const nameMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/auth/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to update");
-      return body;
-    },
+    mutationFn: () => request.patch("/api/auth/me", { name }),
     onSuccess: () => {
       setNameSuccess(true);
       setTimeout(() => setNameSuccess(false), 3000);
@@ -82,14 +73,7 @@ export default function ProfilePage() {
   const passwordMutation = useMutation({
     mutationFn: async () => {
       if (newPassword !== confirmPassword) throw new Error("Passwords do not match");
-      const res = await fetch("/api/auth/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to update");
-      return body;
+      return request.patch("/api/auth/me", { currentPassword, newPassword });
     },
     onSuccess: () => {
       setCurrentPassword("");

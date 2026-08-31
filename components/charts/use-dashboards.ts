@@ -5,7 +5,7 @@
 // hardcode the ["dashboards"] query key directly: use useDashboards.key when
 // they need it as a dependency and useDashboards.invalidate(qc) after a
 // mutation that adds/renames/deletes a dashboard, so the key only lives here.
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { DashboardSummary } from "@/lib/types";
 // Shared with the server: the authenticated layout seeds the sidebar's pinned

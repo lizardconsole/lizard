@@ -11,7 +11,7 @@ import { ConnectionScopePicker } from "@/components/connections/connection-scope
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SCOPE_PREF_KEY } from "./ai-pref-keys";
+import { SCOPE_PREF_KEY } from "@/lib/ai-pref-keys";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";

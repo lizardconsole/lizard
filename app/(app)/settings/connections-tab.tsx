@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Check, Lock, Search, TriangleAlert, Loader2 } from "lucide-react";
-import { ConnectionForm, type ConnectionRow } from "@/app/(app)/settings/connection-form";
+import { ConnectionForm, type ConnectionRow } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,12 +15,12 @@ import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { useConnections } from "@/app/(app)/settings/use-connections";
-import { useConnectionTags } from "@/app/(app)/settings/use-connection-tags";
+import { useConnections } from "./use-connections";
+import { useConnectionTags } from "./use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 
 interface ConnectionStatus {

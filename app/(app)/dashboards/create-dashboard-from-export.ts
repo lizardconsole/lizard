@@ -1,5 +1,5 @@
 import type { DashboardExport } from "@/lib/dashboard-export";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 
 export interface CreateFromExportOverrides {
   name?: string;

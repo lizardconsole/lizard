@@ -11,6 +11,7 @@ import type { VfkPair, VfkConstant, TableInfo, ResolvedVirtualFk } from "@/lib/t
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
 import { effectiveKey, guessRelationshipColumns, promoteColumns } from "@/lib/introspect/heuristics";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
+import { request } from "@/lib/request";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -258,9 +259,12 @@ export function VirtualFkEditor({
 
   async function remove(id: string) {
     setDeletingId(id);
+    setError(null);
     try {
-      await fetch(`/api/virtual-fks/${id}`, { method: "DELETE" });
+      await request.del(`/api/virtual-fks/${id}`);
       onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to delete");
     } finally {
       setDeletingId(null);
     }

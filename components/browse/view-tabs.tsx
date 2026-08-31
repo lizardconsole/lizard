@@ -13,6 +13,7 @@
 // the "Views" tab of the customize page).
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import { Plus, ChevronDown, Settings } from "lucide-react";
 import type { SavedView, SavedViewConfig } from "@/lib/types";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -79,13 +80,14 @@ export function ViewTabs({
 
   const save = useMutation({
     mutationFn: async (name: string): Promise<SavedView> => {
-      const res = await fetch("/api/views", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ connectionId, schema, table, name, shared: true, config: currentConfig }),
+      return request.post<SavedView>("/api/views", {
+        connectionId,
+        schema,
+        table,
+        name,
+        shared: true,
+        config: currentConfig,
       });
-      if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
-      return res.json();
     },
     onSuccess: (created) => {
       useSavedViews.invalidate(qc, connectionId, schema, table);

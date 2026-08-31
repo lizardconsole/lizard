@@ -21,21 +21,26 @@ const variableSchema = z.object({
 
 // `connections` is required and non-empty — no fleet-wide mode; see
 // ../query/route.ts and getCatalog.
-const bodySchema = z.object({
-  prompt: z.string().min(1),
-  connections: z
-    .array(z.string())
-    .min(1, "Pick at least one connection to chart.")
-    .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
-  variables: z.array(variableSchema).optional(),
-  autoDetectRelations: z.boolean().optional(),
-  // Narrows `connections` to just these schema names — only meaningful (and
-  // only ever sent by the UI) for a single postgres connection.
-  schemas: z.array(z.string()).optional(),
-}).refine((b) => !b.schemas?.length || b.connections.length === 1, {
-  message: "schemas requires a single connection",
-  path: ["schemas"],
-});
+const bodySchema = z
+  .object({
+    prompt: z.string().min(1),
+    connections: z
+      .array(z.string())
+      .min(1, "Pick at least one connection to chart.")
+      .max(
+        AI_MAX_SCOPE_CONNECTIONS,
+        `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
+      ),
+    variables: z.array(variableSchema).optional(),
+    autoDetectRelations: z.boolean().optional(),
+    // Narrows `connections` to just these schema names — only meaningful (and
+    // only ever sent by the UI) for a single postgres connection.
+    schemas: z.array(z.string()).optional(),
+  })
+  .refine((b) => !b.schemas?.length || b.connections.length === 1, {
+    message: "schemas requires a single connection",
+    path: ["schemas"],
+  });
 
 // Covers the full tool-loop (several sequential LLM calls) plus the guarded
 // query execution that follows it. Next only accepts a literal here — route

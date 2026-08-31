@@ -4,7 +4,7 @@
 // let each caller .find() through it. Split by what callers actually ask:
 // useConnections() lists, useConnection(name) resolves one.
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection-option";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
 import { DEFAULT_CONNECTION_PAGE } from "@/config";

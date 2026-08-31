@@ -6,6 +6,8 @@
 // endpoints — no new write path needed.
 import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { request } from "@/lib/request";
 import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { ReferencePickerModal } from "./reference-picker-modal";
@@ -25,6 +27,11 @@ interface Target {
   otherFkColumn: string;
   otherSchema: string | undefined;
   otherTable: string;
+}
+
+interface LinkedRows {
+  rows: Record<string, unknown>[];
+  total: number;
 }
 
 export function LinkedRecordsCard({ title, target, selfValue }: { title: string; target: Target; selfValue: unknown }) {
@@ -53,10 +60,10 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
       params,
     });
 
-  const { data } = useQuery<{ rows: Record<string, unknown>[]; total: number }>({
+  const { data } = useQuery<LinkedRows>({
     queryKey: key,
-    queryFn: async () => {
-      const res = await fetch(
+    queryFn: () =>
+      request<LinkedRows>(
         junctionUrl("linked", {
           selfFkColumn: target.selfFkColumn,
           otherFkColumn: target.otherFkColumn,
@@ -64,10 +71,7 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
           otherTable: target.otherTable,
           selfValue: String(selfValue),
         }),
-      );
-      if (!res.ok) throw new Error("failed to load linked records");
-      return res.json();
-    },
+      ),
     enabled: selfValue != null && !!junctionMeta,
   });
 
@@ -82,23 +86,25 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
     const junctionKey = junctionPkCols.length > 0 ? junctionPkCols : [target.selfFkColumn, target.otherFkColumn];
     const pk: Record<string, unknown> = {};
     for (const k of junctionKey) pk[k] = junctionRow[k];
-    await fetch(junctionUrl("row"), {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pk }),
-    });
+    try {
+      await request.del(junctionUrl("row"), { pk });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not unlink");
+      return;
+    }
     qc.invalidateQueries({ queryKey: key });
   }
 
   async function link(otherId: string) {
-    await fetch(junctionUrl(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    try {
+      await request.post(junctionUrl(), {
         [target.selfFkColumn]: selfValue,
         [target.otherFkColumn]: otherId,
-      }),
-    });
+      });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not link");
+      return;
+    }
     qc.invalidateQueries({ queryKey: key });
     setLinking(false);
   }

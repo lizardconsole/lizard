@@ -11,7 +11,8 @@ import { recordHref } from "@/components/browse/use-schema-param";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnections, useConnection, type ConnectionOption } from "@/components/connections/use-connections";
 import type { GlobalSearchHit, GlobalSearchResult } from "@/lib/data/global-search";
-import { useConsumeRestore, useExplore, type SearchHistoryEntry } from "@/app/(app)/explore/explore-context";
+import { request } from "@/lib/request";
+import { useConsumeRestore, useExplore, type SearchHistoryEntry } from "./explore-context";
 
 interface ConnectionHitGroup {
   connection: string;
@@ -111,13 +112,9 @@ export function SearchTab() {
     let cancelled = false;
     setSessionId(undefined);
     setSessionLoading(true);
-    fetch("/api/explore/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ connection: connFilter }),
-    })
-      .then((res) => res.json())
-      .then((data: { sessionId?: string }) => {
+    request
+      .post<{ sessionId?: string }>("/api/explore/session", { connection: connFilter })
+      .then((data) => {
         if (!cancelled && data.sessionId) setSessionId(data.sessionId);
       })
       .catch(() => {
@@ -134,11 +131,10 @@ export function SearchTab() {
   const { data, isFetching } = useQuery<GlobalSearchResult>({
     queryKey: ["global-search", submitted, connFilter, sessionId],
     queryFn: async ({ signal }) => {
-      const params = new URLSearchParams({ q: submitted, connection: connFilter });
-      if (sessionId) params.set("sessionId", sessionId);
-      const res = await fetch(`/api/explore?${params}`, { signal });
-      if (!res.ok) throw new Error("Search failed");
-      return res.json();
+      return request<GlobalSearchResult>("/api/explore", {
+        params: { q: submitted, connection: connFilter, sessionId },
+        signal,
+      });
     },
     enabled: enabled && !!connFilter,
   });

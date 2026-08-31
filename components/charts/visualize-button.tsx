@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { ChartColumn, Plus } from "lucide-react";
 import type { BlockSpec, QueryRequest, QueryResult } from "@/lib/types";
+import { request } from "@/lib/request";
 import { useAuth } from "@/components/auth-context";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { BlockRenderer } from "./block-renderer";
@@ -69,20 +70,13 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
       let id = dashboardId;
       let name = dashboards?.find((d) => d.id === id)?.name ?? "";
       if (!id) {
-        const res = await fetch("/api/dashboards", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: newDashName || "My dashboard" }),
+        const d = await request.post<{ id: string; name: string }>("/api/dashboards", {
+          name: newDashName || "My dashboard",
         });
-        const d = await res.json();
         id = d.id;
         name = d.name;
       }
-      await fetch(`/api/dashboards/${id}/panels`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spec }),
-      });
+      await request.post(`/api/dashboards/${id}/panels`, { spec });
       useDashboards.invalidate(qc);
       setSavedTo({ id, name });
     } finally {

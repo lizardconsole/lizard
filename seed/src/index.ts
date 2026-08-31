@@ -1,8 +1,3 @@
-// Orchestrator for the whole dummy fleet: reads SEED_* env vars, seeds each
-// enabled dataset, then registers connections/virtual FKs/a demo dashboard
-// into Lizard's own data/lizard.sqlite. One container does everything that
-// used to be split across per-service docker-entrypoint-initdb.d scripts
-// plus a manually-run `npm run db:seed-connections`.
 import { getDb } from "./lib/sqlite.js";
 import { seedUsersService } from "./datasets/users-service.js";
 import { seedOrdersService } from "./datasets/orders-service.js";
@@ -24,21 +19,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// A `depends_on: condition: service_healthy` healthcheck passing doesn't
-// guarantee the server is actually accepting new connections yet — MySQL in
-// particular can report healthy via `mysqladmin ping` moments before its
-// real listener is ready, which shows up here as ECONNREFUSED/ECONNRESET.
-// Retrying is safe because every dataset's own presence-check (see
-// datasets/*.ts) makes re-entry idempotent — a retry just repeats the same
-// "does this exist yet" guard, never double-inserts.
 function isTransientConnectionError(err: unknown): boolean {
   const code = (err as { code?: string } | undefined)?.code;
   return code === "ECONNREFUSED" || code === "ECONNRESET";
 }
 
-// A dataset failing (offline fetch, unreachable container) must not abort the
-// rest of the run — especially now that connection/dashboard registration
-// live in this same process.
 async function tryDataset(name: string, fn: () => Promise<void>): Promise<boolean> {
   const MAX_ATTEMPTS = 5;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -70,12 +55,6 @@ async function main() {
   };
   const seedDemoDashboardEnabled = envBool("SEED_DEMO_DASHBOARD", true);
 
-  // Sequential, not Promise.all: this fleet is memory-heavy (two MySQL
-  // containers, large Pagila/Sakila dumps), and loading everything at once
-  // has been observed to push constrained Docker Desktop memory limits (e.g.
-  // the commonly-seen ~2GB default) into OOM-killing a db container mid-load.
-  // A one-time setup step trading some wall-clock time for reliability is a
-  // good trade.
   const datasets: [string, boolean, () => Promise<void>][] = [
     ["users_service", enabled.users_service, seedUsersService],
     ["orders_service", enabled.orders_service, seedOrdersService],
@@ -95,11 +74,8 @@ async function main() {
     events_service: eventsOk,
   } = outcomes;
 
-  getDb(); // opens data/lizard.sqlite, applies the schema snapshot on first run
+  getDb();
 
-  // Connections register for any dataset the user asked to enable, whether or
-  // not seeding that dataset's data actually succeeded (an empty/unreachable
-  // database is still a valid thing to have a connection to).
   const registerNames = new Set(
     Object.entries(enabled)
       .filter(([, on]) => on)

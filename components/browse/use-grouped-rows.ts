@@ -9,6 +9,7 @@
 // month; without that, grouping by day across the table's whole history
 // would fetch perGroup rows for every day that ever occurred.
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import { dataApiUrl } from "./data-api";
 import { CALENDAR_DAY_DISPLAY_LIMIT, type CalendarCursor } from "./table-views";
 import type { ViewType } from "./view-types";
@@ -108,7 +109,7 @@ export function useGroupedRows(args: {
           : {}),
         ...(args.search ? { search: args.search } : {}),
       });
-      const res = await fetch(
+      return request<GroupedListResponse>(
         dataApiUrl({
           connection: args.connection,
           table: args.table,
@@ -117,9 +118,6 @@ export function useGroupedRows(args: {
         }),
         { signal },
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to load rows");
-      return body;
     },
     placeholderData: keepPreviousData,
     enabled: args.enabled && !!groupField && (isKanban || isCalendar),

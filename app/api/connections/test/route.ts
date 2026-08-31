@@ -49,9 +49,12 @@ export async function POST(req: Request) {
         port = b.port ?? source.port;
         database = b.database ?? source.database;
         readUser = b.readUser ?? source.readUser;
-        readPassword = (b.readPassword !== undefined && b.readPassword !== "") ? b.readPassword : source.readPassword;
+        readPassword = b.readPassword !== undefined && b.readPassword !== "" ? b.readPassword : source.readPassword;
         writeUser = b.writeUser !== undefined ? b.writeUser : source.writeUser;
-        writePassword = (b.writePassword !== undefined && b.writePassword !== "" && b.writePassword !== null) ? b.writePassword : (source.writePassword ?? "");
+        writePassword =
+          b.writePassword !== undefined && b.writePassword !== "" && b.writePassword !== null
+            ? b.writePassword
+            : (source.writePassword ?? "");
         ssl = b.ssl ?? source.ssl;
         readOnly = b.readOnly ?? source.readOnly;
         options = b.options !== undefined ? b.options : source.options;

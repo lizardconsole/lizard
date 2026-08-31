@@ -28,18 +28,13 @@ import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
-import { SCOPE_PREF_KEY } from "@/app/(app)/ai/ai-pref-keys";
+import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
 import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
 
 export default function GenerateDashboardPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const [prompt, setPrompt] = useState("");
-  // Deciding this up front instead of leaving it for the model to infer from
-  // the prompt avoids it hallucinating (or missing) a ${datetime.from}/
-  // ${datetime.to} filter — see wantsDateRange in dashboard/planning-agent.ts.
-  const [wantsDateRange, setWantsDateRange] = useState(false);
-  const [maxExplorationSteps, setMaxExplorationSteps] = useState(AI_DASHBOARD_MAX_EXPLORATION_STEPS);
   // Same connection-scope preference the Ask AI page uses (ai.scope) — a
   // scope picked there is already what someone means by "my usual
   // connections" here too, and a pick made here carries back to Ask AI too.
@@ -50,14 +45,23 @@ export default function GenerateDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const generateSignal = useSignal();
 
-  const {
-    singleConnection,
-    singleConnectionInfo,
-    schemaScope,
-    setSchemaScope,
-    autoDetectRelations,
-    setAutoDetectRelations,
-  } = useAiScopePrefs(scope);
+  const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
+
+  // Keyed on the whole scope, not a single connection: user_conn_prefs FKs on
+  // one connection id, so anything stored there silently stops saving the
+  // moment a second connection is picked.
+  const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
+  const [autoDetectRelations, setAutoDetectRelations] = usePref<boolean>(settingKey("autoDetectRelations"), false);
+  // Deciding this up front instead of leaving it for the model to infer from
+  // the prompt avoids it hallucinating (or missing) a ${datetime.from}/
+  // ${datetime.to} filter — see wantsDateRange in dashboard/planning-agent.ts.
+  const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("wantsDateRange"), false);
+  const [maxExplorationSteps, setMaxExplorationSteps] = usePref<number>(
+    settingKey("maxExplorationSteps"),
+    AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+  );
+  const [draggedSteps, setDraggedSteps] = useState<number | null>(null);
+  const shownExplorationSteps = draggedSteps ?? maxExplorationSteps;
 
   const generate = async () => {
     setBusy(true);
@@ -129,7 +133,7 @@ export default function GenerateDashboardPage() {
         <CardContent className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-64 flex-1">
-              <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst />
+              <ConnectionScopePicker value={scope} onChange={setScope} />
             </div>
             {singleConnection && singleConnectionInfo?.engine === "postgres" && (
               <SchemaScopePicker
@@ -157,15 +161,19 @@ export default function GenerateDashboardPage() {
                     <div className="flex items-center justify-between text-[12.5px] font-medium">
                       <span>Exploration steps</span>
                       <span className="tag" style={{ fontSize: 10 }}>
-                        {maxExplorationSteps}
+                        {shownExplorationSteps}
                       </span>
                     </div>
                     <Slider
                       min={4}
                       max={AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
                       step={1}
-                      value={[maxExplorationSteps]}
-                      onValueChange={(v) => setMaxExplorationSteps(Array.isArray(v) ? v[0] : v)}
+                      value={[shownExplorationSteps]}
+                      onValueChange={(v) => setDraggedSteps(Array.isArray(v) ? v[0] : v)}
+                      onValueCommitted={(v) => {
+                        setDraggedSteps(null);
+                        setMaxExplorationSteps(Array.isArray(v) ? v[0] : v);
+                      }}
                     />
                     <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
                       How many schema-exploration steps the AI may take before it has to settle on a plan. Raise it for

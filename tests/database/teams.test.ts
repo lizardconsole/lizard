@@ -103,7 +103,12 @@ describe("teams", () => {
     expect(auth.isTeamMember(team.id, user.id)).toBe(true);
     expect(auth.isTeamManager(team.id, user.id)).toBe(false);
     expect(auth.listTeamMembers(team.id).find((m) => m.id === user.id)?.teamRole).toBe("reader");
-    expect(auth.listTeamMembers(team.id).map((u) => u.id).sort()).toEqual([owner.id, user.id].sort());
+    expect(
+      auth
+        .listTeamMembers(team.id)
+        .map((u) => u.id)
+        .sort(),
+    ).toEqual([owner.id, user.id].sort());
     expect(auth.listTeamsForUser(user.id).map((t) => t.id)).toEqual([team.id]);
 
     auth.removeTeamMember(team.id, user.id);
@@ -144,9 +149,13 @@ describe("teams", () => {
 
     expect(auth.listTeamGrants(team.id)).toEqual([]);
     auth.setTeamGrant(team.id, conn.id, "read");
-    expect(auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "read" }]);
+    expect(auth.listTeamGrants(team.id)).toEqual([
+      { connectionId: conn.id, connectionName: "data_db", access: "read" },
+    ]);
     auth.setTeamGrant(team.id, conn.id, "write");
-    expect(auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "write" }]);
+    expect(auth.listTeamGrants(team.id)).toEqual([
+      { connectionId: conn.id, connectionName: "data_db", access: "write" },
+    ]);
     auth.setTeamGrant(team.id, conn.id, null);
     expect(auth.listTeamGrants(team.id)).toEqual([]);
   });

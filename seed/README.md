@@ -3,11 +3,12 @@
 A local Docker Compose fleet of Postgres/MySQL/MongoDB databases for
 developing and testing Lizard against real target databases. `docker compose up`
 starts 6 plain db containers, then a one-shot `seeder` container seeds
-*everything* once they're healthy: schema + data for each target database,
+_everything_ once they're healthy: schema + data for each target database,
 **and** connections/virtual FKs/a demo dashboard registered directly into
 Lizard's own `data/lizard.sqlite` — no manual step afterward.
 
 Two kinds of data:
+
 - **A custom cross-engine domain** — a single fake business (customers,
   orders, leads, tickets, page views) spread across all three engines, with
   ids that line up on purpose so Lizard's virtual FKs can join across
@@ -32,7 +33,7 @@ completion (or failed loudly, in which case the command exits non-zero).
 This fleet is memory-hungry — 6 database containers. The two MySQL ones
 (`support-db`/`sakila-db`) are tuned down from their stock defaults (a
 128MB InnoDB buffer pool, `performance_schema` on, and other
-production-sized settings that idle at ~430MB *empty*) to a much smaller
+production-sized settings that idle at ~430MB _empty_) to a much smaller
 footprint (~200MB) via `command:` flags in `docker-compose.yml` — plenty
 for a dataset this size. If Docker Desktop is still capped low (its default
 on some installs is under 2GB), a container can get OOM-killed mid-load —
@@ -55,15 +56,15 @@ itself keeps running empty either way. To not run a container at all,
 comment out its service block in `docker-compose.yml` (and remove its
 `depends_on` entry under `seeder`).
 
-| Env var | Default | Dataset |
-|---|---|---|
-| `SEED_USERS_SERVICE` | `true` | `users-db`: `public.customers` (with a real headshot `avatar_url` per row, for Gallery view), `crm.leads` |
-| `SEED_ORDERS_SERVICE` | `true` | `orders-db`: `public.products`, `orders`, `order_items` |
-| `SEED_SUPPORT_SERVICE` | `true` | `support-db`: `tickets` |
-| `SEED_EVENTS_SERVICE` | `true` | `mongo`: `events_service.page_views` |
-| `SEED_PAGILA` | `false` | `pagila-db`, fetched from the official Pagila repo |
-| `SEED_SAKILA` | `false` | `sakila-db`, fetched from MySQL's official Sakila release |
-| `SEED_DEMO_DASHBOARD` | `true` | A demo admin account + one dashboard (needs `SEED_USERS_SERVICE` and `SEED_ORDERS_SERVICE`) |
+| Env var                | Default | Dataset                                                                                                   |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| `SEED_USERS_SERVICE`   | `true`  | `users-db`: `public.customers` (with a real headshot `avatar_url` per row, for Gallery view), `crm.leads` |
+| `SEED_ORDERS_SERVICE`  | `true`  | `orders-db`: `public.products`, `orders`, `order_items`                                                   |
+| `SEED_SUPPORT_SERVICE` | `true`  | `support-db`: `tickets`                                                                                   |
+| `SEED_EVENTS_SERVICE`  | `true`  | `mongo`: `events_service.page_views`                                                                      |
+| `SEED_PAGILA`          | `false` | `pagila-db`, fetched from the official Pagila repo                                                        |
+| `SEED_SAKILA`          | `false` | `sakila-db`, fetched from MySQL's official Sakila release                                                 |
+| `SEED_DEMO_DASHBOARD`  | `true`  | A demo admin account + one dashboard (needs `SEED_USERS_SERVICE` and `SEED_ORDERS_SERVICE`)               |
 
 Pagila and Sakila are downloaded from the internet by the seeder container;
 if there's no internet access at that point, the fetch is skipped with a
@@ -77,14 +78,14 @@ re-inserted or duplicated.
 
 ## Connections
 
-| Connection | Engine | Host | Port | Database | Notes |
-|---|---|---|---|---|---|
-| `users_service` | postgres | localhost | 54321 | `users_service` | `public.customers`, `crm.leads` |
-| `orders_service` | postgres | localhost | 54322 | `orders_service` | `public.products`, `orders`, `order_items` |
-| `support_service` | mysql | localhost | 33061 | `support_service` | `tickets` |
-| `events_service` | mongo | localhost | 27018 | `events_service` | `page_views` |
-| `pagila` | postgres | localhost | 54323 | `pagila` | read-only, fetched, off by default |
-| `sakila` | mysql | localhost | 33062 | `sakila` | read-only, fetched, off by default |
+| Connection        | Engine   | Host      | Port  | Database          | Notes                                      |
+| ----------------- | -------- | --------- | ----- | ----------------- | ------------------------------------------ |
+| `users_service`   | postgres | localhost | 54321 | `users_service`   | `public.customers`, `crm.leads`            |
+| `orders_service`  | postgres | localhost | 54322 | `orders_service`  | `public.products`, `orders`, `order_items` |
+| `support_service` | mysql    | localhost | 33061 | `support_service` | `tickets`                                  |
+| `events_service`  | mongo    | localhost | 27018 | `events_service`  | `page_views`                               |
+| `pagila`          | postgres | localhost | 54323 | `pagila`          | read-only, fetched, off by default         |
+| `sakila`          | mysql    | localhost | 33062 | `sakila`          | read-only, fetched, off by default         |
 
 Mongo publishes on host port **27018**, not the default 27017 — many dev
 machines already have a local `mongod` bound to 27017, which silently
@@ -137,6 +138,7 @@ insert into; migrations later create every other table this seeder never
 touches, unaffected either way.
 
 `seed/src/`:
+
 - `datasets/` — the 4 custom-domain databases: connect via the driver, create
   schema, bulk-insert `@faker-js/faker`-generated rows.
 - `fetched/` — the 2 public sample datasets: download the official dump

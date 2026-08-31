@@ -5,6 +5,7 @@
 // fetch a subset of columns (see ColumnOverride.hiddenInGrid) and the row
 // they handed the editor may simply be stale by the time "Edit" is clicked.
 import { useQuery } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import { dataApiUrl } from "./data-api";
 
 export function useFreshRow(
@@ -17,7 +18,7 @@ export function useFreshRow(
   return useQuery<Record<string, unknown>>({
     queryKey: ["row-editor-row", connection, schema, table, pk],
     queryFn: async () => {
-      const res = await fetch(
+      const body = await request<{ row: Record<string, unknown> }>(
         dataApiUrl({
           connection,
           table,
@@ -26,8 +27,6 @@ export function useFreshRow(
           params: { pk: JSON.stringify(pk) },
         }),
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to load row");
       return body.row;
     },
     enabled: enabled && !!pk,

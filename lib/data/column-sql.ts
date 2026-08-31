@@ -23,4 +23,3 @@ export function renderSelectItem(dialect: Dialect, col: ColumnInfo, tableAlias?:
   // every downstream row-keying assumption.
   return `(${assertSafeFragment(col.name)}) AS ${dialect.quoteIdent(col.name)}`;
 }
-

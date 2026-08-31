@@ -7,6 +7,7 @@
 // every surface (grid, record page, RowEditor).
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import type { VisibilityState, Updater } from "@tanstack/react-table";
 
 // `schema` should be the resolved, always-concrete schema (e.g. TableMeta's
@@ -20,16 +21,14 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
 
   const { data, isPending, isError } = useQuery<Record<string, boolean>>({
     queryKey: key,
-    queryFn: async () => {
-      const qs = new URLSearchParams({
-        connectionId: connectionId!,
-        schema: schema!,
-        table,
-      });
-      const res = await fetch(`/api/column-prefs?${qs}`);
-      if (!res.ok) throw new Error("failed to load column prefs");
-      return res.json();
-    },
+    queryFn: () =>
+      request<Record<string, boolean>>("/api/column-prefs", {
+        params: {
+          connectionId: connectionId!,
+          schema: schema!,
+          table,
+        },
+      }),
     enabled,
     staleTime: Infinity,
   });
@@ -61,11 +60,7 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
       for (const c of changed) out[c.column] = c.hidden;
       return out;
     });
-    fetch("/api/column-prefs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ connectionId, schema, table, columns: changed }),
-    }).catch(() => {
+    request.post("/api/column-prefs", { connectionId, schema, table, columns: changed }).catch(() => {
       qc.invalidateQueries({ queryKey: key });
     });
   }

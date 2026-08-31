@@ -4,6 +4,7 @@
 // rendered on the record detail page.
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import type { RecordComment } from "@/lib/types";
 import { useAuth, canManage } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
@@ -29,28 +30,21 @@ export function RecordComments({
 
   const { data: comments } = useQuery<RecordComment[]>({
     queryKey: key,
-    queryFn: async () => {
-      const qs = new URLSearchParams({
-        connectionId,
-        schema,
-        table,
-        pk: pkParam,
-      });
-      const res = await fetch(`/api/comments?${qs}`);
-      if (!res.ok) throw new Error("failed to load comments");
-      return res.json();
-    },
+    queryFn: () =>
+      request<RecordComment[]>("/api/comments", {
+        params: {
+          connectionId,
+          schema,
+          table,
+          pk: pkParam,
+        },
+      }),
     enabled: Object.keys(pk).length > 0,
   });
 
   const add = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ connectionId, schema, table, pk, body }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
+      await request.post("/api/comments", { connectionId, schema, table, pk, body });
     },
     onSuccess: () => {
       setBody("");
@@ -60,7 +54,7 @@ export function RecordComments({
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      await fetch(`/api/comments/${id}`, { method: "DELETE" });
+      await request.del(`/api/comments/${id}`);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   });

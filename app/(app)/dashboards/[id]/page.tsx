@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Dashboard, Panel } from "@/lib/types";
+import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { useQueryParams } from "@/hooks/use-query-param";
@@ -36,12 +37,7 @@ export default function DashboardPage() {
 
   const { data: dash, error } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
-    queryFn: async () => {
-      const res = await fetch(`/api/dashboards/${id}`);
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error);
-      return body;
-    },
+    queryFn: () => request<Dashboard>(`/api/dashboards/${id}`),
   });
 
   const sortedPanels = useMemo(() => {
@@ -107,11 +103,7 @@ export default function DashboardPage() {
   const handleTimeRangeSelect = (from: string, to: string) => updateDatetime({ from, to });
 
   const patch = async (fields: { name?: string; refreshSeconds?: number | null }) => {
-    await fetch(`/api/dashboards/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fields),
-    });
+    await request.patch(`/api/dashboards/${id}`, fields);
     qc.invalidateQueries({ queryKey: ["dashboard", id] });
     useDashboards.invalidate(qc);
   };
@@ -170,15 +162,7 @@ export default function DashboardPage() {
           variables={editorVariables}
           onClose={() => setEditing(null)}
           onSave={async (spec) => {
-            const res = await fetch(`/api/panels/${editing.id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ spec }),
-            });
-            if (!res.ok) {
-              const body = await res.json().catch(() => ({}));
-              throw new Error(body.error ?? "Couldn't save panel");
-            }
+            await request.patch(`/api/panels/${editing.id}`, { spec });
             qc.invalidateQueries({ queryKey: ["dashboard", id] });
           }}
         />
@@ -189,15 +173,7 @@ export default function DashboardPage() {
           variables={editorVariables}
           onClose={() => setAddingPanel(false)}
           onAdd={async (spec) => {
-            const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ spec }),
-            });
-            if (!res.ok) {
-              const body = await res.json().catch(() => ({}));
-              throw new Error(body.error ?? "Couldn't add panel");
-            }
+            await request.post(`/api/dashboards/${dash.id}/panels`, { spec });
             qc.invalidateQueries({ queryKey: ["dashboard", id] });
           }}
         />

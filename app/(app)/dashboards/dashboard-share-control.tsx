@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { Lock, Users, Globe } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TeamsCombobox, type TeamOption } from "@/app/(app)/settings/teams-combobox";
+import { TeamsCombobox, type TeamOption } from "../settings/teams-combobox";
 
 export type DashboardVisibility = "private" | "teams" | "everyone";
 
@@ -33,12 +33,6 @@ export function DashboardShareControl({
   onChange: (next: { shared: boolean; teamIds: string[] }) => void;
   myTeams: TeamOption[];
 }) {
-  // `teamIds.length > 0` alone can't tell "Teams, nothing picked yet" apart
-  // from "Private" — clicking the Teams tab with an empty list would call
-  // onChange with the exact same {shared:false, teamIds:[]} it already had,
-  // and the derived visibility would snap straight back to Private. This
-  // tracks "the user is on the Teams tab" independent of whether anything's
-  // been picked, and clears itself once shared/teamIds moves elsewhere.
   const [teamsTabSelected, setTeamsTabSelected] = useState(false);
   const visibility = shared ? "everyone" : teamsTabSelected || teamIds.length > 0 ? "teams" : "private";
   const setVisibility = (next: DashboardVisibility) => {
@@ -47,11 +41,7 @@ export function DashboardShareControl({
     else if (next === "private") onChange({ shared: false, teamIds: [] });
     else onChange({ shared: false, teamIds });
   };
-  // Team grants can exist from a team the current viewer doesn't personally
-  // belong to (an admin editing someone else's dashboard) — keep the tab
-  // reachable in that case instead of stranding the state with no matching
-  // trigger, even though the combobox below it will start out empty of
-  // choices to add.
+
   const showTeamsTab = myTeams.length > 0 || teamIds.length > 0;
 
   return (

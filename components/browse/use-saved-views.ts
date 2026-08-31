@@ -12,6 +12,7 @@
 // config.builtIn so they're always filtered out of what's shown as a real
 // saved view.
 import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/request";
 import type { SavedView } from "@/lib/types";
 import type { ViewType } from "./view-types";
 
@@ -27,12 +28,8 @@ function savedViewsKey(connectionId: string | undefined, schema: string | undefi
 export function useSavedViews(connectionId: string | undefined, schema: string | undefined, table: string) {
   return useQuery<SavedView[]>({
     queryKey: savedViewsKey(connectionId, schema, table),
-    queryFn: async () => {
-      const qs = new URLSearchParams({ connectionId: connectionId!, schema: schema!, table });
-      const res = await fetch(`/api/views?${qs}`);
-      if (!res.ok) throw new Error("failed to load views");
-      return res.json();
-    },
+    queryFn: () =>
+      request<SavedView[]>("/api/views", { params: { connectionId: connectionId!, schema: schema!, table } }),
     enabled: !!connectionId && !!schema,
   });
 }

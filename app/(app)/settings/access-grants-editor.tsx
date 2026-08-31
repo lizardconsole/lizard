@@ -33,7 +33,7 @@ import {
 import { DataSelect } from "@/components/ui/data-select";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 
 export type Access = "read" | "write";
 

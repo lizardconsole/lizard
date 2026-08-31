@@ -8,7 +8,7 @@
 // app/explore, its other caller, because a dashboard is what's being made —
 // Explore just triggers it.
 import { useState } from "react";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid, Rows3 } from "lucide-react";
 import type { DashboardOptions } from "@/lib/types";
@@ -18,8 +18,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { TeamOption } from "@/app/(app)/settings/teams-combobox";
-import { DashboardShareControl } from "@/app/(app)/dashboards/dashboard-share-control";
+import type { TeamOption } from "../settings/teams-combobox";
+import { DashboardShareControl } from "./dashboard-share-control";
 import { Switch } from "@/components/ui/switch";
 
 type Layout = NonNullable<DashboardOptions["layout"]>;
@@ -29,10 +29,6 @@ export interface DashboardSaveDialogValues {
   tags: string[];
   shared: boolean;
   teamIds: string[];
-  // Present only when the caller passed defaultLayout — a brand new dashboard
-  // with a variable panel count (the library's blank "New dashboard") has
-  // nothing yet to be solo or a grid of, and forcing a choice there would be
-  // a decision about panels that don't exist.
   layout?: Layout;
   showDatetime?: boolean;
 }
@@ -46,14 +42,8 @@ export interface DashboardSaveDialogProps {
   defaultTags?: string[];
   defaultShared?: boolean;
   defaultTeamIds?: string[];
-  // Omit to hide the layout picker entirely.
   defaultLayout?: Layout;
   defaultShowDatetime?: boolean;
-  // The panels being copied in already decide solo vs grid (a duplicate, or
-  // a new dashboard built from a version snapshot) — offering a picker there
-  // just lets someone choose a layout that doesn't match what they're about
-  // to get. Only the library's blank "New dashboard" — no panels yet, so
-  // nothing to derive a layout from — should let this be a real choice.
   layoutEditable?: boolean;
   submitLabel: string;
   onSubmit: (values: DashboardSaveDialogValues) => Promise<void>;
@@ -75,9 +65,6 @@ export function DashboardSaveDialog({
   onSubmit,
 }: DashboardSaveDialogProps) {
   const allTags = useTags();
-
-  // The user's own teams — a small closed set (their own memberships), not
-  // the whole registry, so this works for a non-admin too.
   const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
     queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { mine: 1 }, signal }),
@@ -93,8 +80,6 @@ export function DashboardSaveDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Re-seeds every time the dialog opens for a (possibly different) source,
-  // and stays put while it's open so typing isn't fighting a re-seed.
   const [seededFor, setSeededFor] = useState<string | null>(null);
   const seedKey = JSON.stringify([
     defaultName,
