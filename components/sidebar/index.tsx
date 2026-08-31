@@ -301,9 +301,7 @@ export function Sidebar() {
                       {pinnedDashboards.length > MAX_PINNED_DASHBOARDS && (
                         <SidebarMenuSubItem>
                           <SidebarMenuSubButton size="sm" render={<Link href="/dashboards" />}>
-                            <span style={{ color: "var(--muted-foreground-faint)" }}>
-                              +{pinnedDashboards.length - MAX_PINNED_DASHBOARDS} more
-                            </span>
+                            <span style={{ color: "var(--muted-foreground-faint)" }}>More pinned…</span>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
                       )}

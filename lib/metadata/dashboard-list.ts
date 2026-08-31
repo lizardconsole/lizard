@@ -40,12 +40,7 @@ function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
 // waiting to happen.
 export function listDashboardsFor(user: User, { q, limit, pinnedOnly = false }: DashboardListQuery): DashboardListPage {
   const pinned = listPinnedDashboardIds(user.id);
-  const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, limit });
+  const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, pinnedOnly, limit });
   const rows = page.rows.map((d) => toDashboardSummary(filterReadablePanels(user, d), pinned.has(d.id)));
-  // Applied after the page, deliberately: pins are per-user state in a
-  // separate table, and the set is tiny, so filtering here beats joining it
-  // into the visibility query.
-  if (!pinnedOnly) return { rows, total: page.total };
-  const pins = rows.filter((d) => d.pinned);
-  return { rows: pins, total: pins.length };
+  return { rows, total: page.total };
 }

@@ -1028,32 +1028,27 @@ function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
 }
 
 export interface ListDashboardsOptions {
-  // Only dashboards this user may see: their own, plus everything shared.
   userId: string;
   isAdmin?: boolean;
-  // Substring match on name, case-insensitive.
   q?: string;
+  pinnedOnly?: boolean;
   limit?: number;
   offset?: number;
 }
 
 export interface DashboardPage {
   rows: Dashboard[];
-  // Matches before limit/offset — what the page is a page *of*.
   total: number;
 }
 
-/**
- * A bounded, filtered page of dashboards.
- *
- * Never unfiltered and never unbounded: visibility is always narrowed to the
- * requesting user, and the row count is always capped. See the connections
- * registry for the same rule.
- */
 export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
-  const { userId, isAdmin = false, q, limit = 50, offset = 0 } = opts;
+  const { userId, isAdmin = false, q, pinnedOnly = false, limit = 50, offset = 0 } = opts;
   const where: string[] = [];
   const params: string[] = [];
+  if (pinnedOnly) {
+    where.push("EXISTS (SELECT 1 FROM dashboard_pins p WHERE p.dashboard_id = id AND p.user_id = ?)");
+    params.push(userId);
+  }
   if (!isAdmin) {
     where.push(
       `(shared = 1 OR owner_id = ? OR id IN (
