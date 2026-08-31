@@ -63,7 +63,9 @@ export function CardFields({ meta, row, excludeColumns }: { meta: TableMeta; row
   const eligible = omit(meta.columns, (c) => c.col.name, excludeColumns);
   const chosen = eligible.filter((c) => c.showOnCard && !c.hidden);
   const cols =
-    chosen.length > 0 ? chosen : eligible.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
+    chosen.length > 0
+      ? chosen
+      : eligible.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
   return (
     <div className="space-y-0.5 mt-1">
       {cols.map((cm) => {

@@ -27,10 +27,7 @@ export async function pgInsertBatch(
       .map((row, r) => `(${row.map((_, c) => `$${r * columns.length + c + 1}`).join(",")})`)
       .join(",");
     const params = chunk.flat();
-    await client.query(
-      `INSERT INTO ${table} (${columns.join(",")}) VALUES ${valuesSql}`,
-      params as unknown[],
-    );
+    await client.query(`INSERT INTO ${table} (${columns.join(",")}) VALUES ${valuesSql}`, params as unknown[]);
   }
 }
 

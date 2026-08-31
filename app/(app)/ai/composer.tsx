@@ -108,7 +108,12 @@ export function Composer({
               setQuestion(history[next]);
               return;
             }
-            if (e.key === "ArrowDown" && !e.shiftKey && historyIndex !== null && el.selectionStart === el.value.length) {
+            if (
+              e.key === "ArrowDown" &&
+              !e.shiftKey &&
+              historyIndex !== null &&
+              el.selectionStart === el.value.length
+            ) {
               e.preventDefault();
               const next = historyIndex - 1;
               setHistoryIndex(next < 0 ? null : next);

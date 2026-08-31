@@ -10,6 +10,7 @@ import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from
 import "react-grid-layout/css/styles.css";
 import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown } from "lucide-react";
 import type { BlockSpec, Dashboard, DashboardRow, DashboardSummary, DashboardVariable, Panel } from "@/lib/types";
+import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import {
   appendRow,
@@ -289,14 +290,10 @@ export function GridDashboardView({
   // Copying to *another* dashboard doesn't touch the one being edited here,
   // so it's outside the draft — this stays an immediate write, as before.
   const copyPanelTo = async (p: Panel, targetId: string, targetName: string) => {
-    const res = await fetch(`/api/dashboards/${targetId}/panels`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spec: p.spec }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      toast(body.error ?? `Couldn't copy to ${targetName}`);
+    try {
+      await request.post(`/api/dashboards/${targetId}/panels`, { spec: p.spec });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : `Couldn't copy to ${targetName}`);
       return;
     }
     toast(`Copied "${p.spec.title}" to ${targetName}`);
@@ -329,19 +326,11 @@ export function GridDashboardView({
       // stores the real ids of the panels it's holding, not the temp ones.
       const createdIds = new Map<string, string>();
 
-      // Swap each temp id for its real one as soon as the create lands —
-      // not after the whole batch — so a later failure in this same Save
-      // (an update, a delete, the layout PATCH) leaves the draft pointing at
-      // real ids. Otherwise a retry would see the old "draft-…" id again and
-      // re-POST a panel that already exists server-side.
       for (const p of creates) {
-        const res = await fetch(`/api/dashboards/${dash.id}/panels`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
+        const body = await request.post<{ id: string }>(`/api/dashboards/${dash.id}/panels`, {
+          spec: p.spec,
+          pos: { x: p.x, y: p.y, w: p.w, h: p.h },
         });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body.error ?? "Couldn't create a panel");
         const createdId = p.id;
         createdIds.set(createdId, body.id);
         setDraftPanels((prev) => (prev ?? []).map((x) => (x.id === createdId ? { ...x, id: body.id } : x)));
@@ -349,27 +338,14 @@ export function GridDashboardView({
       }
 
       await Promise.all([
-        ...specUpdates.map(async (p) => {
-          const res = await fetch(`/api/panels/${p.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ spec: p.spec }),
-          });
-          if (!res.ok) throw new Error("Couldn't save an edited panel");
-        }),
-        ...deletes.map(async (p) => {
-          const res = await fetch(`/api/panels/${p.id}`, { method: "DELETE" });
-          if (!res.ok) throw new Error("Couldn't delete a panel");
-        }),
+        ...specUpdates.map((p) => request.patch(`/api/panels/${p.id}`, { spec: p.spec })),
+        ...deletes.map((p) => request.del(`/api/panels/${p.id}`)),
       ]);
 
       if (layoutChanged.length > 0) {
-        const res = await fetch(`/api/dashboards/${dash.id}/layout`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ panels: layoutChanged.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h })) }),
+        await request.patch(`/api/dashboards/${dash.id}/layout`, {
+          panels: layoutChanged.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h })),
         });
-        if (!res.ok) throw new Error("Couldn't save the layout");
       }
 
       // Rows live in the dashboard's options blob, so they save as one PATCH
@@ -377,12 +353,7 @@ export function GridDashboardView({
       // keep an ordinary panel edit from rewriting options it didn't touch.
       const rowsToSave = remapRowPanelIds(draftRows ?? savedRows, createdIds);
       if (JSON.stringify(rowsToSave) !== JSON.stringify(savedRows)) {
-        const res = await fetch(`/api/dashboards/${dash.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ options: { rows: rowsToSave } }),
-        });
-        if (!res.ok) throw new Error("Couldn't save the rows");
+        await request.patch(`/api/dashboards/${dash.id}`, { options: { rows: rowsToSave } });
       }
 
       // Not fatal: every panel write above already landed, so the edits
@@ -391,13 +362,16 @@ export function GridDashboardView({
       // diff no longer matches reality (the writes it describes already
       // happened), risking a double-apply — most cheaply, a delete retried
       // against a panel that's already gone.
-      const versionRes = await fetch(`/api/dashboards/${dash.id}/versions`, { method: "POST" });
+      const versionSaved = await request
+        .post(`/api/dashboards/${dash.id}/versions`)
+        .then(() => true)
+        .catch(() => false);
 
       await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
       setDraftPanels(null);
       setDraftRows(null);
       setEditParam({ edit: null });
-      toast(versionRes.ok ? "Dashboard saved" : "Dashboard saved, but the version snapshot failed");
+      toast(versionSaved ? "Dashboard saved" : "Dashboard saved, but the version snapshot failed");
     } catch (e) {
       toast((e as Error).message || "Couldn't save changes");
     } finally {
@@ -647,13 +621,13 @@ export function GridDashboardView({
         layoutEditable={false}
         submitLabel="Duplicate"
         onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
-          const res = await fetch(`/api/dashboards/${dash.id}/duplicate`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, tags, shared, teamIds, layout }),
+          const body = await request.post<{ id: string }>(`/api/dashboards/${dash.id}/duplicate`, {
+            name,
+            tags,
+            shared,
+            teamIds,
+            layout,
           });
-          const body = await res.json();
-          if (!res.ok) throw new Error(body.error ?? "Couldn't copy this dashboard");
           qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
           window.location.href = `/dashboards/${body.id}?edit=true`;
         }}

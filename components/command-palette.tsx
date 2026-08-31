@@ -34,6 +34,7 @@ import { useConnections } from "@/components/connections/use-connections";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { tableHref } from "@/components/browse/use-schema-param";
 import type { TableSearchResult } from "@/lib/data/table-search";
+import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
 
 interface Item {
@@ -141,15 +142,15 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
   const { data: tableData, isFetching: tablesFetching } = useQuery<TableSearchResult>({
     queryKey: ["table-search", tableParams],
-    queryFn: async ({ signal }) => {
-      const p = new URLSearchParams();
-      if (tableParams!.q) p.set("q", tableParams!.q);
-      if (tableParams!.connection) p.set("connection", tableParams!.connection);
-      if (tableParams!.schema) p.set("schema", tableParams!.schema);
-      const res = await fetch(`/api/search?${p.toString()}`, { signal });
-      if (!res.ok) throw new Error("Search failed");
-      return res.json();
-    },
+    queryFn: ({ signal }) =>
+      request<TableSearchResult>("/api/search", {
+        params: {
+          q: tableParams!.q || undefined,
+          connection: tableParams!.connection || undefined,
+          schema: tableParams!.schema || undefined,
+        },
+        signal,
+      }),
     enabled: open && !!tableParams,
     staleTime: 30_000,
   });

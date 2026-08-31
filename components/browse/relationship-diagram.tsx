@@ -135,7 +135,12 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
             a real handle to attach to — one generic handle per side, rather
             than nothing (which React Flow silently fails to connect to). */}
         <Handle type="target" position={Position.Left} id="in-external" style={{ opacity: 0, pointerEvents: "none" }} />
-        <Handle type="source" position={Position.Right} id="out-external" style={{ opacity: 0, pointerEvents: "none" }} />
+        <Handle
+          type="source"
+          position={Position.Right}
+          id="out-external"
+          style={{ opacity: 0, pointerEvents: "none" }}
+        />
         <div className="font-medium truncate">{node.table}</div>
         <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
           {node.schema} · external

@@ -54,7 +54,16 @@ interface TableRowProps {
 // schema with many tables would otherwise fire one fetch per row on mount
 // for a menu most rows never open. Kept mounted once opened (rather than
 // tied to live open state) so Base UI's close animation still plays.
-function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved }: TableRowProps) {
+function TableRow({
+  connectionId,
+  connectionName,
+  schemaName,
+  urlSchema,
+  pathname,
+  t,
+  hidden,
+  onSaved,
+}: TableRowProps) {
   const [hasOpened, setHasOpened] = useState(false);
   const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
   const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name });
@@ -69,7 +78,9 @@ function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathnam
         render={
           <Link
             href={href}
-            title={hidden ? `${t.label !== t.name ? t.name + " · " : ""}hidden` : t.label !== t.name ? t.name : undefined}
+            title={
+              hidden ? `${t.label !== t.name ? t.name + " · " : ""}hidden` : t.label !== t.name ? t.name : undefined
+            }
           />
         }
       >

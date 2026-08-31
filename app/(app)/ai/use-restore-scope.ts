@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConnection } from "@/components/connections/use-connections";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { userConnPrefKey } from "@/lib/query-keys";
 
 interface RestoredScope {

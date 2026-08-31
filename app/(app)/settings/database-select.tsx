@@ -11,6 +11,7 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from "@/components/ui/combobox";
+import { request } from "@/lib/request";
 
 interface DatabaseSelectProps {
   value: string;
@@ -44,24 +45,17 @@ export function DatabaseSelect({
     if (!host) return;
     setDiscovering(true);
     try {
-      const res = await fetch("/api/connections/databases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          connectionId,
-          engine,
-          host,
-          port: Number(port),
-          user: readUser,
-          password: readPassword,
-          ssl,
-          options,
-        }),
+      const body = await request.post<string[]>("/api/connections/databases", {
+        connectionId,
+        engine,
+        host,
+        port: Number(port),
+        user: readUser,
+        password: readPassword,
+        ssl,
+        options,
       });
-      if (res.ok) {
-        const body = await res.json();
-        setDbOptions(body);
-      }
+      setDbOptions(body);
     } catch {
       // ignore
     } finally {

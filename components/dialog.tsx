@@ -187,8 +187,7 @@ export function Dialog({
 // a title, an action button inline with it) — same size/resizable box logic
 // as <Dialog>, but composed by hand alongside DialogRoot/DialogHeader/...
 export interface DialogContentProps
-  extends DialogBoxOptions,
-    Omit<React.ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
+  extends DialogBoxOptions, Omit<React.ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
 
 export function DialogContent({
   size,
@@ -205,4 +204,14 @@ export function DialogContent({
   return <BaseDialogContent className={cn(box.className, className)} style={{ ...box.style, ...style }} {...props} />;
 }
 
-export { DialogRoot, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose, DialogTrigger, DialogPortal, DialogOverlay };
+export {
+  DialogRoot,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose,
+  DialogTrigger,
+  DialogPortal,
+  DialogOverlay,
+};

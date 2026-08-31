@@ -19,7 +19,7 @@ import { useConnection } from "@/components/connections/use-connections";
 import { UsersCombobox, type UserOption } from "@/app/(app)/settings/user-combobox";
 import { AccessGrantsEditor } from "@/app/(app)/settings/access-grants-editor";
 import { TeamMembersModal } from "@/app/(app)/settings/team-members-modal";
-import { withParams, request } from "@/lib/api-client";
+import { withParams, request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/use-debounced";

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SavedView, SavedViewConfig } from "@/lib/types";
+import { request } from "@/lib/request";
 import { useAuth, canManage } from "@/components/auth-context";
 import type { TableMeta } from "@/components/browse/use-table-meta";
 import { VIEW_LABELS, VIEW_ICONS, candidateViews, type ViewType } from "@/components/browse/view-types";
@@ -60,23 +61,15 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
   const upsertConfig = useMutation({
     mutationFn: async ({ existing, name, config }: SaveViewVars) => {
       if (existing) {
-        await fetch(`/api/views/${existing.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ config }),
-        });
+        await request.patch(`/api/views/${existing.id}`, { config });
       } else {
-        await fetch("/api/views", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            connectionId: meta.connectionId,
-            schema: meta.resolvedSchema,
-            table: meta.table.name,
-            name,
-            shared: true,
-            config: { builtIn: true, ...config },
-          }),
+        await request.post("/api/views", {
+          connectionId: meta.connectionId,
+          schema: meta.resolvedSchema,
+          table: meta.table.name,
+          name,
+          shared: true,
+          config: { builtIn: true, ...config },
         });
       }
     },
@@ -85,18 +78,14 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
 
   const toggleSavedHidden = useMutation({
     mutationFn: async ({ id, hidden }: { id: string; hidden: boolean }) => {
-      await fetch(`/api/views/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: { hidden } }),
-      });
+      await request.patch(`/api/views/${id}`, { config: { hidden } });
     },
     onSuccess: invalidate,
   });
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      await fetch(`/api/views/${id}`, { method: "DELETE" });
+      await request.del(`/api/views/${id}`);
     },
     onSuccess: invalidate,
   });

@@ -1,3 +1,4 @@
+import { request } from "@/lib/request";
 import { dataApiUrl } from "./data-api";
 
 // Test-runs a candidate SQL virtual-column expression against the real
@@ -10,39 +11,21 @@ export async function validateComputedColumn(params: {
   schema?: string;
   expression: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const res = await fetch(
+  return request.post<{ ok: true } | { ok: false; error: string }>(
     dataApiUrl({
       connection: params.connection,
       table: params.table,
       schema: params.schema,
       path: "validate-computed-column",
     }),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ expression: params.expression }),
-    },
+    { expression: params.expression },
   );
-  const body = await res.json();
-  if (!res.ok) throw new Error(body?.error || `Could not validate (${res.status})`);
-  return body;
 }
 
 // Throws on failure so the async Button (components/button) can toast it.
 export async function saveOverride(body: Record<string, unknown>): Promise<void> {
-  const res = await fetch("/api/overrides", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    // The API answers failures as `{ error: "..." }` (lib/api.ts fail()).
-    const detail = await res
-      .json()
-      .then((body: { error?: string }) => body?.error)
-      .catch(() => undefined);
-    throw new Error(detail || `Could not save (${res.status})`);
-  }
+  // The API answers failures as `{ error: "..." }` (lib/api.ts fail()).
+  await request.post("/api/overrides", body);
 }
 
 // Un-promotes a virtual/nested column (column-overrides-editor.tsx's "Add
@@ -55,12 +38,5 @@ export async function deleteColumnOverride(params: {
   table: string;
   column: string;
 }): Promise<void> {
-  const res = await fetch(`/api/overrides?${new URLSearchParams(params)}`, { method: "DELETE" });
-  if (!res.ok) {
-    const detail = await res
-      .json()
-      .then((body: { error?: string }) => body?.error)
-      .catch(() => undefined);
-    throw new Error(detail || `Could not delete (${res.status})`);
-  }
+  await request.del("/api/overrides", undefined, { params });
 }

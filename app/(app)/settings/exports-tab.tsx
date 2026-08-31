@@ -5,7 +5,7 @@
 // cancel one from here instead of the originating dialog, and shows why one
 // failed if it did. Scoped to the current user server-side (GET
 // /api/exports), not admin-only.
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, Loader2, X, Trash2 } from "lucide-react";
@@ -67,12 +67,22 @@ export function ExportsTab() {
   });
 
   async function cancel(jobId: string) {
-    await fetch(`/api/exports/${jobId}/cancel`, { method: "POST" });
+    try {
+      await request.post(`/api/exports/${jobId}/cancel`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not cancel the export");
+      return;
+    }
     qc.invalidateQueries({ queryKey: ["export-jobs"] });
   }
 
   async function remove(jobId: string) {
-    await fetch(`/api/exports/${jobId}`, { method: "DELETE" });
+    try {
+      await request.del(`/api/exports/${jobId}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not remove the export");
+      return;
+    }
     qc.invalidateQueries({ queryKey: ["export-jobs"] });
   }
 

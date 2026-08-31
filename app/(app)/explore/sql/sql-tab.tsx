@@ -13,7 +13,7 @@ import { Button as AsyncButton } from "@/components/button";
 import { useAction } from "@/hooks/use-action";
 import { useKey } from "@/hooks/use-key";
 import { isAbortError } from "@/lib/is-abort-error";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";

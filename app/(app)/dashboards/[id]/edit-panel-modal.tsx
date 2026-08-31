@@ -10,7 +10,7 @@ import { Button as AsyncButton } from "@/components/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { useAction } from "@/hooks/use-action";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/is-abort-error";
 
 export function EditPanelModal({
@@ -78,10 +78,7 @@ export function EditPanelModal({
 
           <div className="flex-1 min-h-0 flex gap-5 min-w-0">
             <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
-              <div
-                className="flex-1 min-h-0 panel p-3 flex flex-col"
-                style={{ background: "var(--background)" }}
-              >
+              <div className="flex-1 min-h-0 panel p-3 flex flex-col" style={{ background: "var(--background)" }}>
                 <div className="text-[13px] font-medium mb-2 shrink-0">{spec.title}</div>
                 <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
                   {queryError ? (

@@ -12,6 +12,8 @@
 import { usePathname } from "next/navigation";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "@/components/sidebar";
+import { SIDEBAR_OPEN_PREF_KEY } from "@/components/sidebar/pref-keys";
+import { usePref } from "@/hooks/use-pref";
 import { CommandPaletteProvider, CommandPaletteTrigger } from "@/components/command-palette";
 import { AlertProvider } from "@/hooks/alert";
 import { ExportProgress } from "@/components/export-progress";
@@ -23,12 +25,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // padded column like every other page — so it alone skips the padding and
   // outer scroll every other route gets.
   const fullBleed = usePathname().startsWith("/ai");
+  const [sidebarOpen, setSidebarOpen] = usePref(SIDEBAR_OPEN_PREF_KEY, true);
 
   return (
     <AlertProvider>
       <ExportProgress />
       <CommandPaletteProvider>
         <SidebarProvider
+          open={sidebarOpen}
+          onOpenChange={setSidebarOpen}
           className="h-svh overflow-hidden"
           style={{ "--sidebar-width": "17rem" } as React.CSSProperties}
         >

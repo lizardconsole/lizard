@@ -10,25 +10,30 @@ import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
 
-const bodySchema = z.object({
-  question: z.string().min(1),
-  connections: z
-    .array(z.string())
-    .min(1, "Pick at least one connection to query.")
-    .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
-  autoDetectRelations: z.boolean().optional(),
-  // Narrows `connections` to just these schema names — only meaningful (and
-  // only ever sent by the UI) for a single postgres connection.
-  schemas: z.array(z.string()).optional(),
-  // Opaque conversation state from a prior "conversation" SSE event, sent
-  // back so a follow-up question keeps model context. The client only ever
-  // round-trips this — it's never hand-constructed — so there's no value in
-  // modeling ModelMessage's full union here.
-  conversation: z.array(z.unknown()).optional(),
-}).refine((b) => !b.schemas?.length || b.connections.length === 1, {
-  message: "schemas requires a single connection",
-  path: ["schemas"],
-});
+const bodySchema = z
+  .object({
+    question: z.string().min(1),
+    connections: z
+      .array(z.string())
+      .min(1, "Pick at least one connection to query.")
+      .max(
+        AI_MAX_SCOPE_CONNECTIONS,
+        `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
+      ),
+    autoDetectRelations: z.boolean().optional(),
+    // Narrows `connections` to just these schema names — only meaningful (and
+    // only ever sent by the UI) for a single postgres connection.
+    schemas: z.array(z.string()).optional(),
+    // Opaque conversation state from a prior "conversation" SSE event, sent
+    // back so a follow-up question keeps model context. The client only ever
+    // round-trips this — it's never hand-constructed — so there's no value in
+    // modeling ModelMessage's full union here.
+    conversation: z.array(z.unknown()).optional(),
+  })
+  .refine((b) => !b.schemas?.length || b.connections.length === 1, {
+    message: "schemas requires a single connection",
+    path: ["schemas"],
+  });
 
 // Covers the full tool-loop (several sequential LLM calls) plus the guarded
 // query execution that follows it. Next only accepts a literal here — route
@@ -48,7 +53,9 @@ export const maxDuration = 120;
 // something concrete to extend.
 function summarizePlan(plan: AiQueryPlan): string {
   const scope =
-    plan.target === "federated" ? `federated: ${plan.connections.join(", ")}` : `${plan.connections[0]} (${plan.dialect})`;
+    plan.target === "federated"
+      ? `federated: ${plan.connections.join(", ")}`
+      : `${plan.connections[0]} (${plan.dialect})`;
   return `${plan.explanation}\n\nSQL (${scope}):\n${plan.sql}`;
 }
 

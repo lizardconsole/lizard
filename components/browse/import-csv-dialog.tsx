@@ -5,6 +5,7 @@
 // expected and reported — one bad row shouldn't block the rest.
 import { useState } from "react";
 import Papa from "papaparse";
+import { request } from "@/lib/request";
 import type { TableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,11 @@ import { Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/u
 import { DataSelect } from "@/components/ui/data-select";
 
 const SKIP = "__skip__";
+
+interface ImportResult {
+  inserted: number;
+  errors: { row: number; message: string }[];
+}
 
 export function ImportCsvDialog({
   meta,
@@ -26,10 +32,7 @@ export function ImportCsvDialog({
   const [rows, setRows] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<{
-    inserted: number;
-    errors: { row: number; message: string }[];
-  } | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const columns = meta.columns.filter((c) => !c.readonly);
@@ -77,16 +80,10 @@ export function ImportCsvDialog({
     setImporting(true);
     setError(null);
     try {
-      const res = await fetch(
+      const body = await request.post<ImportResult>(
         dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "import", schema: meta.schema }),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rows: mapped }),
-        },
+        { rows: mapped },
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Import failed");
       setResult(body);
       if (body.errors.length === 0) onImported();
     } catch (e) {

@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import type { DashboardVariable, QueryResult, VariableOption } from "@/lib/types";
 import {
   ALL_VALUE,
@@ -398,22 +398,14 @@ function QueryBackedSelect({
   const value = variable.value;
   const { data, isLoading, error } = useQuery<QueryResult>({
     queryKey: ["dashboard-var-options", source.sql, source.connections, source.dialect, source.target],
-    queryFn: async () => {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target: source.target,
-          connections: source.connections,
-          sql: source.sql,
-          dialect: source.dialect,
-          cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "query failed");
-      return body;
-    },
+    queryFn: () =>
+      request.post<QueryResult>("/api/query", {
+        target: source.target,
+        connections: source.connections,
+        sql: source.sql,
+        dialect: source.dialect,
+        cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+      }),
     enabled: source.connections.length > 0 && !!source.sql.trim(),
     staleTime: 5 * 60_000,
   });

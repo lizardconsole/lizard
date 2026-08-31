@@ -4,6 +4,7 @@ import { Pin } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { Dashboard } from "@/lib/types";
+import { request } from "@/lib/request";
 import { useDashboards } from "@/components/charts/use-dashboards";
 
 export function DashboardPinButton({
@@ -27,12 +28,7 @@ export function DashboardPinButton({
   const qc = useQueryClient();
   const { mutate, isPending } = useMutation({
     mutationFn: async (next: boolean) => {
-      const res = await fetch(`/api/dashboards/${dashboardId}/pin`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pinned: next }),
-      });
-      if (!res.ok) throw new Error("Couldn't update pin");
+      await request.patch(`/api/dashboards/${dashboardId}/pin`, { pinned: next });
     },
     onMutate: (next) => {
       qc.setQueriesData<Dashboard[]>({ queryKey: useDashboards.key }, (old) =>

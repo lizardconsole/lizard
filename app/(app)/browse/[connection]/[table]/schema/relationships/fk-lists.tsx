@@ -220,9 +220,11 @@ export function ForeignKeyLists({
                             {entry.fk.columns.join(", ")}
                             {/* the common "→ id" case is already stated in the
                                 section hint — only spell out the odd ones. */}
-                            {!(pk && entry.fk.referencedColumns.length === 1 && entry.fk.referencedColumns[0] === pk) && (
-                              <> → {entry.fk.referencedColumns.join(", ")}</>
-                            )}
+                            {!(
+                              pk &&
+                              entry.fk.referencedColumns.length === 1 &&
+                              entry.fk.referencedColumns[0] === pk
+                            ) && <> → {entry.fk.referencedColumns.join(", ")}</>}
                           </span>
                         ) : (
                           <span
@@ -230,7 +232,10 @@ export function ForeignKeyLists({
                             className="tag code inline-flex items-center gap-1"
                             title={entry.vfk.label ? `${entry.vfk.label} (virtual)` : "Virtual relationship"}
                           >
-                            <Sparkles className="size-2.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                            <Sparkles
+                              className="size-2.5 shrink-0"
+                              style={{ color: "var(--muted-foreground-faint)" }}
+                            />
                             {/* pairs[].from is the sibling (referencing) table's column —
                                 the same role fk.columns plays for a real FK. pairs[].to is
                                 this table's column, elided when it's just the PK. */}

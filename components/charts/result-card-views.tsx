@@ -254,7 +254,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
           style={{ borderColor: "var(--border)" }}
         >
           <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full opacity-10 bg-primary pointer-events-none blur-2xl" />
-          
+
           {hasImage && imageVal != null && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -270,9 +270,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
               {titleVal != null ? String(titleVal) : <NullValue />}
             </h3>
             {hasSubtitle && subtitleVal != null && (
-              <p className="text-[11.5px] text-muted-foreground truncate mt-1">
-                {String(subtitleVal)}
-              </p>
+              <p className="text-[11.5px] text-muted-foreground truncate mt-1">{String(subtitleVal)}</p>
             )}
           </div>
         </div>
@@ -288,8 +286,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
           const isBoolean = typeof v === "boolean";
           const isUrl = typeof v === "string" && (v.startsWith("http://") || v.startsWith("https://"));
           const isJson =
-            v != null &&
-            (typeof v === "object" || (typeof v === "string" && (v.startsWith("{") || v.startsWith("["))));
+            v != null && (typeof v === "object" || (typeof v === "string" && (v.startsWith("{") || v.startsWith("["))));
           const isLongText = typeof v === "string" && v.length > 100;
 
           return (
@@ -335,7 +332,9 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
                 {isBoolean ? (
                   <span
                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold ${
-                      v ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-600 dark:text-red-400"
+                      v
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "bg-red-500/10 text-red-600 dark:text-red-400"
                     }`}
                   >
                     {v ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}

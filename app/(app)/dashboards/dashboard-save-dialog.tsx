@@ -8,7 +8,7 @@
 // app/explore, its other caller, because a dashboard is what's being made —
 // Explore just triggers it.
 import { useState } from "react";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid, Rows3 } from "lucide-react";
 import type { DashboardOptions } from "@/lib/types";

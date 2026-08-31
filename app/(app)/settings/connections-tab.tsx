@@ -20,7 +20,7 @@ import { useConnectionTags } from "@/app/(app)/settings/use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 
 interface ConnectionStatus {

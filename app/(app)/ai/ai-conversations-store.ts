@@ -109,10 +109,7 @@ export function saveConversation(record: ConversationRecord): void {
     scope: record.scope,
     updatedAt: record.updatedAt,
   };
-  writeJson(
-    INDEX_KEY,
-    [summary, ...index].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, INDEX_LIMIT),
-  );
+  writeJson(INDEX_KEY, [summary, ...index].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, INDEX_LIMIT));
 }
 
 // The only place updatedAt should advance — call when a question is

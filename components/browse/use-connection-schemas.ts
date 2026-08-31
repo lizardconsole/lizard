@@ -5,7 +5,7 @@
 // once a connection is actually selected (sidebar, connection landing page,
 // virtual-FK target picker, ...), not for every registered connection up
 // front the way /api/catalog used to. See app/api/catalog/[connection]/schemas.
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useConnection } from "@/components/connections/use-connections";
 import { supportsSchemas } from "@/lib/types";

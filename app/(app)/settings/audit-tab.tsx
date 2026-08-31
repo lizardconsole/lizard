@@ -1,6 +1,6 @@
 "use client";
 
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 // Admin-only audit trail (the API is requireAdmin) — lives as a Settings tab
 // rather than global nav so non-admins don't see a dead link.
 import { useEffect, useState } from "react";

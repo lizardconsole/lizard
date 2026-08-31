@@ -49,10 +49,6 @@ function createJsonWriter(sink: NodeJS.WritableStream): RowWriter {
   };
 }
 
-export function createRowWriter(
-  format: "csv" | "json",
-  sink: NodeJS.WritableStream,
-  columns: string[],
-): RowWriter {
+export function createRowWriter(format: "csv" | "json", sink: NodeJS.WritableStream, columns: string[]): RowWriter {
   return format === "csv" ? createCsvWriter(sink, columns) : createJsonWriter(sink);
 }

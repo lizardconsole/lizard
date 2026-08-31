@@ -1,6 +1,6 @@
 "use client";
 
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import type { QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
 
 interface QuerySpec {

@@ -44,8 +44,14 @@ type ChipSelectProps<T> =
 const DEFAULT_FILTER_THRESHOLD = 12;
 
 export function ChipSelect<T>(props: ChipSelectProps<T>) {
-  const { items, getKey, getLabel = (item: T) => String(item), getTitle, className, filterThreshold = DEFAULT_FILTER_THRESHOLD } =
-    props;
+  const {
+    items,
+    getKey,
+    getLabel = (item: T) => String(item),
+    getTitle,
+    className,
+    filterThreshold = DEFAULT_FILTER_THRESHOLD,
+  } = props;
   const [filter, setFilter] = useState("");
 
   const isActive = (item: T): boolean =>

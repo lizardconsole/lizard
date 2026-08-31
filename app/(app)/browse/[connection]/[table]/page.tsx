@@ -47,7 +47,7 @@ import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { feature } from "@/components/feature-flags";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 const EMPTY_FK_LABELS: FkLabels = {};
@@ -261,7 +261,7 @@ export default function TablePage() {
       // supersedes this query — without `signal` the OLD request (possibly
       // an unindexed scan) kept running server-side to completion for a
       // result nobody was going to look at.
-      const res = await fetch(
+      return request<RowListResponse>(
         dataApiUrl({
           connection: params.connection,
           table: params.table,
@@ -270,9 +270,6 @@ export default function TablePage() {
         }),
         { signal },
       );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Failed to load rows");
-      return body;
     },
     placeholderData: keepPreviousData,
     // Both preferences are inputs to this query — the column selection, and the

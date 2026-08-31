@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Settings2, Edit, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import { request } from "@/lib/request";
 import { DEFAULT_PANEL_CACHE_SECONDS } from "@/config";
 import { useAuth } from "@/components/auth-context";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -49,23 +50,18 @@ function SoloPanelRenderer({
   const { spec } = panel;
   const { data, error, isLoading } = useQuery<QueryResult>({
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
-    queryFn: async ({ signal }) => {
-      const res = await fetch("/api/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+    queryFn: ({ signal }) =>
+      request.post<QueryResult>(
+        "/api/query",
+        {
           target: spec.query.target,
           connections: spec.query.connections,
           sql: substituteVariables(spec.query.sql, variables),
           dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
-        }),
-        signal,
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "query failed");
-      return body;
-    },
+        },
+        { signal },
+      ),
     staleTime: 30_000,
     refetchInterval: refreshSeconds ? refreshSeconds * 1000 : false,
   });

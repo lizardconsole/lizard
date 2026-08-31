@@ -46,6 +46,7 @@ import {
 } from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { usePref } from "@/hooks/use-pref";
+import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY } from "./pref-keys";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
@@ -579,7 +580,10 @@ export function Sidebar() {
                   size="sm"
                   className="shrink-0"
                   onClick={async () => {
-                    await fetch("/api/auth/logout", { method: "POST" });
+                    // Signing out locally must happen even if the server call
+                    // fails — otherwise a network blip leaves someone sitting
+                    // on an authenticated page believing they logged out.
+                    await request.post("/api/auth/logout").catch(() => undefined);
                     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
                     qc.setQueryData(["me"], { user: null });
                     router.replace("/login");

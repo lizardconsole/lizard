@@ -13,7 +13,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { ConnectionRow } from "@/app/(app)/settings/connection-form";
 import { MAX_CONNECTION_PAGE } from "@/config";
-import { withParams } from "@/lib/api-client";
+import { withParams } from "@/lib/request";
 
 const CONNECTIONS_QUERY_KEY = ["connections"] as const;
 

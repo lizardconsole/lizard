@@ -1,21 +1,3 @@
-// Writes directly to Lizard's own data/lizard.sqlite via node:sqlite — no
-// import of lib/metadata/store.ts or lib/auth/store.ts, and no migration
-// tracking: this just seeds data into the 5 tables it needs
-// (connections/virtual_fks/users/dashboards/panels), `CREATE TABLE IF NOT
-// EXISTS` with their current column shape (see migrations/*.ts). If the real
-// app hasn't run yet, this brings those 5 tables far enough along to insert
-// into; when the app's own migrations/runner.ts does run later, its existing
-// "duplicate column = already applied" tolerance means it doesn't collide
-// with what's already here, and it creates every other table (table_overrides,
-// audit_log, sessions, etc.) this seeder never touches.
-//
-// What's replicated here (by value, not by import):
-// - encrypt() — same AES-256-GCM scheme as lib/crypto.ts (same salt, prefix,
-//   IV/tag layout), keyed from the same LIZARD_ENCRYPTION_KEY env var, so
-//   passwords this seeder writes decrypt correctly when the real app reads
-//   them back.
-// - hashPassword() — same scrypt scheme as lib/auth/store.ts, so the demo
-//   admin's password verifies correctly against the real login flow.
 import { DatabaseSync } from "node:sqlite";
 import { createCipheriv, randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { mkdirSync } from "node:fs";

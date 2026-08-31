@@ -62,7 +62,15 @@ beforeAll(() => {
 describe("computed virtual column (listRows)", () => {
   it("appears in rows, keyed by its own expression text, with the computed value", async () => {
     const res = await listRows(
-      { connection: "orders_service", schema: "public", table: "orders", page: 0, pageSize: 5, sort: "id", sortDir: "asc" },
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        page: 0,
+        pageSize: 5,
+        sort: "id",
+        sortDir: "asc",
+      },
       noAbort,
     );
     expect(res.rows.length).toBeGreaterThan(0);
@@ -73,7 +81,15 @@ describe("computed virtual column (listRows)", () => {
 
   it("filters correctly against the computed value", async () => {
     const first = await listRows(
-      { connection: "orders_service", schema: "public", table: "orders", page: 0, pageSize: 1, sort: "id", sortDir: "asc" },
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        page: 0,
+        pageSize: 1,
+        sort: "id",
+        sortDir: "asc",
+      },
       noAbort,
     );
     const targetId = Number(first.rows[0].id);
@@ -94,7 +110,15 @@ describe("computed virtual column (listRows)", () => {
 
   it("sorts by the computed value", async () => {
     const res = await listRows(
-      { connection: "orders_service", schema: "public", table: "orders", page: 0, pageSize: 5, sort: EXPR, sortDir: "desc" },
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        page: 0,
+        pageSize: 5,
+        sort: EXPR,
+        sortDir: "desc",
+      },
       noAbort,
     );
     const values = res.rows.map((r) => Number(r[EXPR]));
@@ -109,7 +133,15 @@ describe("computed virtual column (getRow)", () => {
   // (a different, explicit-column-list code path) already had it right.
   it("carries the computed value, not null, on a single-row fetch", async () => {
     const first = await listRows(
-      { connection: "orders_service", schema: "public", table: "orders", page: 0, pageSize: 1, sort: "id", sortDir: "asc" },
+      {
+        connection: "orders_service",
+        schema: "public",
+        table: "orders",
+        page: 0,
+        pageSize: 1,
+        sort: "id",
+        sortDir: "asc",
+      },
       noAbort,
     );
     const targetId = Number(first.rows[0].id);
@@ -126,7 +158,11 @@ describe("validate-computed-column's underlying probe", () => {
     const client = await getClient(conn, "read", "UTC", noAbort);
     try {
       await expect(
-        client.query(`SELECT (${assertSafeFragment("CONCAT_WS(' ', 'order', id::text)")}) AS __check FROM ${fqtn} LIMIT 0`, undefined, noAbort),
+        client.query(
+          `SELECT (${assertSafeFragment("CONCAT_WS(' ', 'order', id::text)")}) AS __check FROM ${fqtn} LIMIT 0`,
+          undefined,
+          noAbort,
+        ),
       ).resolves.toBeTruthy();
     } finally {
       client.release();
@@ -140,7 +176,11 @@ describe("validate-computed-column's underlying probe", () => {
     const client = await getClient(conn, "read", "UTC", noAbort);
     try {
       await expect(
-        client.query(`SELECT (${assertSafeFragment("not_a_real_function(id)")}) AS __check FROM ${fqtn} LIMIT 0`, undefined, noAbort),
+        client.query(
+          `SELECT (${assertSafeFragment("not_a_real_function(id)")}) AS __check FROM ${fqtn} LIMIT 0`,
+          undefined,
+          noAbort,
+        ),
       ).rejects.toThrow(/function .* does not exist/i);
     } finally {
       client.release();

@@ -1,6 +1,6 @@
 "use client";
 
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

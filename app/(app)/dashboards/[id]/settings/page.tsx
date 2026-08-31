@@ -1,10 +1,10 @@
 "use client";
 
-import { request } from "@/lib/api-client";
 // Dashboard-level configuration — separate from the view page on purpose:
 // viewing/arranging panels is one surface, defining what the dashboard IS
 // (its name, refresh cadence, variables) is another. Mirrors Grafana's
 // dashboard settings page rather than bolting config controls onto the view.
+import { request } from "@/lib/request";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -208,22 +208,12 @@ export default function DashboardSettingsPage() {
 
   const { data: dash } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
-    queryFn: async () => {
-      const res = await fetch(`/api/dashboards/${id}`);
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error);
-      return body;
-    },
+    queryFn: () => request<Dashboard>(`/api/dashboards/${id}`),
   });
 
   const { data: versions } = useQuery<DashboardVersionSummary[]>({
     queryKey: ["dashboard-versions", id],
-    queryFn: async () => {
-      const res = await fetch(`/api/dashboards/${id}/versions`);
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error);
-      return body;
-    },
+    queryFn: () => request<DashboardVersionSummary[]>(`/api/dashboards/${id}/versions`),
     enabled: tab === "history",
   });
   const [restoring, setRestoring] = useState(false);
@@ -235,11 +225,7 @@ export default function DashboardSettingsPage() {
     if (!ok) return;
     setRestoring(true);
     try {
-      const res = await fetch(`/api/dashboards/${id}/versions/${version.id}/restore`, { method: "POST" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? "Couldn't restore this version");
-      }
+      await request.post(`/api/dashboards/${id}/versions/${version.id}/restore`);
       qc.invalidateQueries({ queryKey: ["dashboard", id] });
       toast("Dashboard restored");
     } catch (err) {
@@ -320,16 +306,11 @@ export default function DashboardSettingsPage() {
   // one — the form closed, the list re-rendered from the unchanged server
   // state, and the change just wasn't there.
   const patch = async (fields: DashboardPatch) => {
-    const res = await fetch(`/api/dashboards/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fields),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      const message = body.error ?? "Couldn't save changes";
-      toast(message);
-      throw new Error(message);
+    try {
+      await request.patch(`/api/dashboards/${id}`, fields);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save changes");
+      throw e;
     }
     qc.invalidateQueries({ queryKey: ["dashboard", id] });
     // Tag edits change the vocabulary the library and save dialog offer.
@@ -340,11 +321,7 @@ export default function DashboardSettingsPage() {
   // Async Button (components/button) owns the pending state and toasts a
   // failure on its own — the dialog only needs to close itself on success.
   const deleteThisDashboard = async () => {
-    const res = await fetch(`/api/dashboards/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error ?? "Couldn't delete dashboard");
-    }
+    await request.del(`/api/dashboards/${id}`);
     useDashboards.invalidate(qc);
     router.push("/dashboards");
   };
@@ -387,17 +364,13 @@ export default function DashboardSettingsPage() {
         refreshSeconds: pendingImport.refreshSeconds,
         variables: pendingImport.variables,
       });
-      await Promise.all(dash.panels.map((p) => fetch(`/api/panels/${p.id}`, { method: "DELETE" })));
+      await Promise.all(dash.panels.map((p) => request.del(`/api/panels/${p.id}`)));
       const results = await Promise.allSettled(
         pendingImport.panels.map((p) =>
-          fetch(`/api/dashboards/${id}/panels`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
-          }),
+          request.post(`/api/dashboards/${id}/panels`, { spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
         ),
       );
-      const failed = results.filter((r) => r.status === "rejected" || (r.status === "fulfilled" && !r.value.ok)).length;
+      const failed = results.filter((r) => r.status === "rejected").length;
       qc.invalidateQueries({ queryKey: ["dashboard", id] });
       useDashboards.invalidate(qc);
       toast(failed > 0 ? `Imported with ${failed} panel(s) failing` : "Dashboard imported");

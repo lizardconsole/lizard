@@ -6,7 +6,7 @@
 // actually open — with hundreds of reference cells on a page, fetching every
 // one eagerly would be its own N+1 problem.
 import { useState, type ReactNode } from "react";
-import { request } from "@/lib/api-client";
+import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Eye } from "lucide-react";
