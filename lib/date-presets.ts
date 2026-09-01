@@ -80,3 +80,25 @@ export function findPreset(label: string | undefined): DatePreset | null {
   if (!label) return null;
   return TIME_PRESETS.find((p) => p.label === label) ?? DATE_PRESETS.find((p) => p.label === label) ?? null;
 }
+
+export const DEFAULT_PRESET: DatePreset = { label: "Last 7 days", from: (now) => subDays(now, 6) };
+
+export function minutesPreset(minutes: number): DatePreset {
+  if (minutes <= 1440) {
+    const hours = minutes / 60;
+    const label =
+      minutes < 60 || !Number.isInteger(hours)
+        ? `Last ${minutes} minutes`
+        : `Last ${hours} ${hours === 1 ? "hour" : "hours"}`;
+    return { label, from: (now) => subMinutes(now, minutes), subDay: true };
+  }
+  const days = Math.round(minutes / 1440);
+  return { label: `Last ${days} days`, from: (now) => subDays(now, days - 1) };
+}
+
+export function resolveStoredPreset(value: string | undefined): DatePreset | null {
+  const preset = findPreset(value);
+  if (preset) return preset;
+  const minutes = Number(value);
+  return value && Number.isFinite(minutes) && minutes > 0 ? minutesPreset(minutes) : null;
+}

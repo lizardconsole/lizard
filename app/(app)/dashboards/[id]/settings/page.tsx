@@ -50,11 +50,9 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { referencesVariable } from "@/lib/dashboard-variables";
-import { TIME_PRESETS, findPreset } from "@/lib/date-presets";
+import { TIME_PRESETS, resolveStoredPreset } from "@/lib/date-presets";
 import { DataSelect } from "@/components/ui/data-select";
 
-// Excludes "daterange": the dashboard's time range is a built-in feature
-// (see app/dashboards/[id]/page.tsx), not a variable managed on this page.
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
   text: "Text",
   select: "Select",
@@ -268,6 +266,12 @@ export default function DashboardSettingsPage() {
       (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
 
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
+
+  const storedPreset = resolveStoredPreset(dash?.options.datetimeDefault);
+  const datetimePresets =
+    storedPreset && !TIME_PRESETS.some((p) => p.label === storedPreset.label)
+      ? [storedPreset, ...TIME_PRESETS]
+      : TIME_PRESETS;
 
   // Follows the server while the editor is untouched, and stops the moment it
   // isn't — a background refetch must not discard what you're typing. Tracked
@@ -668,8 +672,8 @@ export default function DashboardSettingsPage() {
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="datetime-default">Opens on</FieldLabel>
                 <DataSelect
-                  items={TIME_PRESETS}
-                  value={findPreset(dash.options.datetimeDefault)}
+                  items={datetimePresets}
+                  value={storedPreset}
                   onChange={(p) => patch({ options: { datetimeDefault: p?.label ?? "" } }).catch(() => {})}
                   getValue={(p) => p.label}
                   getLabel={(p) => p.label}

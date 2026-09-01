@@ -1,7 +1,7 @@
-import { format, subDays, subMinutes } from "date-fns";
+import { format, subDays } from "date-fns";
 import type { DashboardVariable } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
-import { findPreset, resolvePreset } from "@/lib/date-presets";
+import { resolvePreset, resolveStoredPreset, DEFAULT_PRESET } from "@/lib/date-presets";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
@@ -9,25 +9,8 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
 
-export function minutesRange(minutes: number, now: Date): { from: string; to: string } {
-  const fmt = minutes < 1440 ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd";
-  return { from: format(subMinutes(now, minutes), fmt), to: format(now, fmt) };
-}
-
-function parseMinutes(value: string | undefined): number | null {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 export function defaultDatetimeVariable(preset?: string): Extract<DashboardVariable, { type: "daterange" }> {
-  const now = new Date();
-  const chosen = findPreset(preset);
-  const minutes = chosen ? null : parseMinutes(preset);
-  const range = chosen
-    ? resolvePreset(chosen, now)
-    : minutes !== null
-      ? minutesRange(minutes, now)
-      : { from: format(subDays(now, 7), "yyyy-MM-dd"), to: format(now, "yyyy-MM-dd") };
+  const range = resolvePreset(resolveStoredPreset(preset) ?? DEFAULT_PRESET, new Date());
   return {
     name: DATETIME_VARIABLE_NAME,
     label: DATETIME_VARIABLE_LABEL,

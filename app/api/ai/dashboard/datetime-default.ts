@@ -48,12 +48,12 @@ export function normalizeDefaultRange(datetime: z.infer<typeof envelopeDatetimeS
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
-  const calendar = CALENDAR_PRESETS[key];
-  if (calendar) return calendar;
+  if (Object.hasOwn(CALENDAR_PRESETS, key)) return CALENDAR_PRESETS[key];
   const { value } = datetime;
   if (value === null || !Number.isFinite(value) || value <= 0) return null;
-  const perUnit = UNIT_MINUTES[key.replace(/s$/, "")];
-  if (!perUnit) return null;
+  const singular = key.replace(/s$/, "");
+  if (!Object.hasOwn(UNIT_MINUTES, singular)) return null;
+  const perUnit = UNIT_MINUTES[singular];
   const minutes = Math.round(value * perUnit);
   if (minutes < 1) return null;
   return String(Math.min(minutes, MAX_DEFAULT_MINUTES));

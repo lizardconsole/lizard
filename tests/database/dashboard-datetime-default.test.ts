@@ -3,8 +3,8 @@ import { describe, it, expect } from "vitest";
 const { parseDashboardPlan, dashboardPlanSchema, datedDashboardPlanSchema } =
   await import("@/app/api/ai/dashboard/plan-schema");
 const { DATETIME_UNITS } = await import("@/app/api/ai/dashboard/datetime-default");
-const { defaultDatetimeVariable, minutesRange } = await import("@/lib/dashboard-variables");
-const { findPreset } = await import("@/lib/date-presets");
+const { defaultDatetimeVariable } = await import("@/lib/dashboard-variables");
+const { findPreset, resolveStoredPreset, resolvePreset, TIME_PRESETS } = await import("@/lib/date-presets");
 
 const PANEL = {
   title: "Orders",
@@ -109,10 +109,52 @@ describe("AI-chosen default range: value + unit", () => {
 
   it("resolves minutes into a real range on the dashboard", () => {
     const now = new Date("2026-09-01T12:00:00Z");
-    expect(minutesRange(360, now).from < minutesRange(360, now).to).toBe(true);
-    // Sub-day windows carry a time; day-scale ones are whole days.
-    expect(minutesRange(360, now).from).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
-    expect(minutesRange(43200, now).from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const sixHours = resolvePreset(resolveStoredPreset("360")!, now);
+    const thirtyDays = resolvePreset(resolveStoredPreset("43200")!, now);
+    expect(sixHours.from < sixHours.to).toBe(true);
+    expect(sixHours.from).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    expect(thirtyDays.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("keeps a 24-hour window at 24 hours instead of widening to two days", () => {
+    const now = new Date("2026-09-01T12:00:00Z");
+    const day = resolveStoredPreset("1440")!;
+    expect(day.subDay).toBe(true);
+    expect(resolvePreset(day, now).from).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    expect(resolvePreset(day, now)).toEqual(resolvePreset(findPreset("Last 24 hours")!, now));
+  });
+
+  it("counts a day-granular window inclusively, like the matching preset", () => {
+    const now = new Date("2026-09-01T12:00:00Z");
+    for (const [minutes, label] of [
+      ["10080", "Last 7 days"],
+      ["43200", "Last 30 days"],
+    ] as const) {
+      expect(resolvePreset(resolveStoredPreset(minutes)!, now), label).toEqual(resolvePreset(findPreset(label)!, now));
+    }
+  });
+
+  it("labels an AI range so settings can show what the dashboard opens on", () => {
+    expect(resolveStoredPreset("43200")?.label).toBe("Last 30 days");
+    expect(resolveStoredPreset("1440")?.label).toBe("Last 24 hours");
+    expect(resolveStoredPreset("60")?.label).toBe("Last 1 hour");
+    expect(resolveStoredPreset("90")?.label).toBe("Last 90 minutes");
+    expect(resolveStoredPreset("64800")?.label).toBe("Last 45 days");
+    expect(resolveStoredPreset("This year")?.label).toBe("This year");
+    expect(resolveStoredPreset(undefined)).toBeNull();
+    expect(resolveStoredPreset("")).toBeNull();
+    expect(resolveStoredPreset("nonsense")).toBeNull();
+  });
+
+  it("reuses an existing preset label when the AI range coincides with one", () => {
+    const labels = new Set(TIME_PRESETS.map((p) => p.label));
+    expect(labels.has(resolveStoredPreset("43200")!.label)).toBe(true);
+    expect(labels.has(resolveStoredPreset("64800")!.label)).toBe(false);
+  });
+
+  it("falls back to exactly the range its default label promises", () => {
+    const now = new Date("2026-09-01T12:00:00Z");
+    expect(resolvePreset(findPreset("Last 7 days")!, now)).toEqual(resolvePreset(resolveStoredPreset("10080")!, now));
   });
 
   it("a stored minutes value drives the dashboard's opening range", () => {

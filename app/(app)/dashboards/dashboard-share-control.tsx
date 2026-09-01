@@ -1,14 +1,5 @@
 "use client";
 
-// Dashboard visibility used to be two independently-settable controls — a
-// "shared with everyone" switch plus a separate team picker — that could
-// disagree with each other: pick some teams, then flip "shared with
-// everyone" on, and the team grants just sat there doing nothing, still
-// visible, looking like they meant something. The underlying model
-// (Dashboard.shared + .teamIds, see canAccessDashboard in
-// lib/auth/session.ts) only ever resolves to one of three real states —
-// this makes that the UI: one exclusive choice instead of two toggles that
-// can contradict each other.
 import { useState } from "react";
 import { Lock, Users, Globe } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,17 +13,17 @@ export function visibilityOf(shared: boolean, teamIds: string[]): DashboardVisib
   return "private";
 }
 
-export function DashboardShareControl({
-  shared,
-  teamIds,
-  onChange,
-  myTeams,
-}: {
+export interface DashboardShareValue {
   shared: boolean;
   teamIds: string[];
-  onChange: (next: { shared: boolean; teamIds: string[] }) => void;
+}
+
+interface DashboardShareControlProps extends DashboardShareValue {
+  onChange: (next: DashboardShareValue) => void;
   myTeams: TeamOption[];
-}) {
+}
+
+export function DashboardShareControl({ shared, teamIds, onChange, myTeams }: DashboardShareControlProps) {
   const [teamsTabSelected, setTeamsTabSelected] = useState(false);
   const visibility = shared ? "everyone" : teamsTabSelected || teamIds.length > 0 ? "teams" : "private";
   const setVisibility = (next: DashboardVisibility) => {

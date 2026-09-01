@@ -9,7 +9,12 @@ export function inScope(name: string, scope?: string[]): boolean {
 
 export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): void {
   const inScopeConnections = catalog.connections.filter((c) => inScope(c.connectionName, scope));
-  if (inScopeConnections.length === 0) return;
+  if (inScopeConnections.length === 0) {
+    if (!scope?.length) return;
+    throw new Error(
+      `Couldn't read the schema for ${scope.join(", ")} — the connection is disabled or no longer exists.`,
+    );
+  }
   const broken = inScopeConnections.filter((c) => c.error);
   if (broken.length < inScopeConnections.length) return;
   const names = broken.map((c) => c.connectionName).join(", ");
