@@ -57,6 +57,7 @@ export interface AiDashboardPlan {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
   wantsDateRange: boolean;
+  datetimeDefault: string | null;
   planWarnings?: string[];
   variableWarnings?: { name: string; error: string }[];
 }

@@ -10,7 +10,7 @@ export const AI_MAX_EXPLORATION_STEPS = 8;
 
 // A whole-dashboard plan does proportionally more exploration than one
 // query, so it gets its own, larger ceiling.
-export const AI_DASHBOARD_MAX_EXPLORATION_STEPS = 8;
+export const AI_DASHBOARD_MAX_EXPLORATION_STEPS = 16;
 
 // The generate-dashboard page lets someone raise this for a genuinely wide
 // prompt — this is the hard ceiling that request-level override can't cross.

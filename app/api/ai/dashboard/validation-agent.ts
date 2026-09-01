@@ -4,7 +4,7 @@ import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/li
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
-import { resolveForcedConnection } from "../agent";
+import { resolveForcedConnection, toolInput } from "../agent";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "../tools/search-schema";
 import {
   createDescribeTableTool,
@@ -308,7 +308,7 @@ async function* runFixAgent(
   const call = result.toolCalls.find((c) => c.toolName === FINAL_TOOL_NAME);
   const fixes = new Map<string, QueryItemQuery>();
   if (call) {
-    const parsed = fixesSchema.safeParse(call.input);
+    const parsed = toolInput(fixesSchema).safeParse(call.input);
     if (parsed.success) {
       const forced = resolveForcedConnection(catalog, scope);
       for (const f of parsed.data.fixes) {

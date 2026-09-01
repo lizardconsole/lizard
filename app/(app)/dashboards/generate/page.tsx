@@ -25,6 +25,8 @@ import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { isAbortError } from "@/lib/is-abort-error";
+import { useAuth } from "@/components/auth-context";
+import { useRequireAccess } from "@/hooks/use-require-access";
 import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
@@ -34,10 +36,9 @@ import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_
 export default function GenerateDashboardPage() {
   const router = useRouter();
   const qc = useQueryClient();
+  const { isEditor, loading: authLoading } = useAuth();
+  useRequireAccess(isEditor, { loading: authLoading, fallback: "/dashboards" });
   const [prompt, setPrompt] = useState("");
-  // Same connection-scope preference the Ask AI page uses (ai.scope) — a
-  // scope picked there is already what someone means by "my usual
-  // connections" here too, and a pick made here carries back to Ask AI too.
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [busy, setBusy] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
@@ -47,15 +48,10 @@ export default function GenerateDashboardPage() {
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
-  // Keyed on the whole scope, not a single connection: user_conn_prefs FKs on
-  // one connection id, so anything stored there silently stops saving the
-  // moment a second connection is picked.
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
   const [autoDetectRelations, setAutoDetectRelations] = usePref<boolean>(settingKey("autoDetectRelations"), false);
-  // Deciding this up front instead of leaving it for the model to infer from
-  // the prompt avoids it hallucinating (or missing) a ${datetime.from}/
-  // ${datetime.to} filter — see wantsDateRange in dashboard/planning-agent.ts.
-  const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("wantsDateRange"), false);
+
+  const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("wantsDateRange"), true);
   const [maxExplorationSteps, setMaxExplorationSteps] = usePref<number>(
     settingKey("maxExplorationSteps"),
     AI_DASHBOARD_MAX_EXPLORATION_STEPS,
@@ -102,6 +98,7 @@ export default function GenerateDashboardPage() {
       name: plan.name,
       refreshSeconds: null,
       showDatetime: plan.wantsDateRange,
+      datetimeDefault: plan.datetimeDefault ?? undefined,
       variables: plan.variables,
       panels: plan.panels.map(({ spec, x, y, w, h }) => ({ spec, x, y, w, h })),
     };

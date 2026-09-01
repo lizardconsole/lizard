@@ -1,5 +1,5 @@
 import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
-import type { z } from "zod";
+import { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
@@ -9,7 +9,7 @@ import { AI_MAX_EXPLORATION_STEPS, AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
 import { buildSkeleton } from "./skeleton";
-import { filterCatalogSchemas } from "./catalog-text";
+import { assertScopeIntrospectable, filterCatalogSchemas } from "./catalog-text";
 import { systemPrompt } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
@@ -24,6 +24,30 @@ export interface ForcedConnection {
   name: string;
   target: QueryTarget;
   dialect: SqlDialect;
+}
+
+function unwrapToolInput(input: unknown): unknown {
+  let value = input;
+  for (let i = 0; i < 3 && typeof value === "string"; i++) {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      break;
+    }
+  }
+  return value;
+}
+
+export function toolInput<T extends z.ZodType>(schema: T) {
+  return z.preprocess(unwrapToolInput, schema);
+}
+
+const toolInputRecord = toolInput(z.record(z.string(), z.unknown()));
+
+export function toolInputObject(input: unknown, label: string): Record<string, unknown> {
+  const parsed = toolInputRecord.safeParse(input);
+  if (!parsed.success) throw new Error(`AI returned an unreadable ${label} — try again.`);
+  return parsed.data;
 }
 
 export function resolveForcedConnection(catalog: Catalog, scope?: string[]): ForcedConnection | null {
@@ -62,6 +86,7 @@ export async function* runPlanningAgent<
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages, schemas } = opts;
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
+  assertScopeIntrospectable(catalog, scope);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
   const extraSystemRules = buildExtraRules(forcedConnection);
@@ -147,7 +172,7 @@ export async function* runPlanningAgent<
     );
   }
   yield { type: "phase", phase: "planning" };
-  const rawInput = finalCall.input as Record<string, unknown>;
+  const rawInput = toolInputObject(finalCall.input, `${finalTool.name} payload`);
   if (forcedConnection) {
     rawInput.target = forcedConnection.target;
     rawInput.dialect = forcedConnection.dialect;

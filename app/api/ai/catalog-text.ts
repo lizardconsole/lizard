@@ -7,6 +7,15 @@ export function inScope(name: string, scope?: string[]): boolean {
   return !scope || scope.length === 0 || scope.includes(name);
 }
 
+export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): void {
+  const inScopeConnections = catalog.connections.filter((c) => inScope(c.connectionName, scope));
+  if (inScopeConnections.length === 0) return;
+  const broken = inScopeConnections.filter((c) => c.error);
+  if (broken.length < inScopeConnections.length) return;
+  const names = broken.map((c) => c.connectionName).join(", ");
+  throw new Error(`Couldn't read the schema for ${names}: ${broken[0].error}`);
+}
+
 export function filterCatalogSchemas(catalog: Catalog, scope: string[], schemas?: string[]): Catalog {
   if (!schemas || schemas.length === 0 || scope.length !== 1) return catalog;
   const [connectionName] = scope;

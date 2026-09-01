@@ -1,17 +1,29 @@
 import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable, SelectSource } from "@/lib/types";
-import { dashboardPlanSchema, parseDashboardPlan, type DashboardPlan, type DashboardVariablePlan } from "./plan-schema";
+import {
+  dashboardPlanSchema,
+  datedDashboardPlanSchema,
+  parseDashboardPlan,
+  type DashboardPanelPlan,
+  type DashboardVariablePlan,
+} from "./plan-schema";
 import { packPanels } from "@/lib/dashboard-layout";
 import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
 import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "../provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { buildSkeleton } from "../skeleton";
-import { filterCatalogSchemas } from "../catalog-text";
+import { assertScopeIntrospectable, filterCatalogSchemas } from "../catalog-text";
 import { systemPrompt } from "../prompts/system";
 import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "../prompts/query";
 import { toBlockSpec } from "../chart-plan";
-import { CACHE_CONTROL, withCacheBreakpoint, resolveForcedConnection, type ForcedConnection } from "../agent";
+import {
+  CACHE_CONTROL,
+  withCacheBreakpoint,
+  resolveForcedConnection,
+  toolInputObject,
+  type ForcedConnection,
+} from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { generateText } from "../generate-text";
@@ -40,7 +52,7 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
   };
 }
 
-function toDashboardPanels(panels: DashboardPlan["panels"]): AiDashboardPanelPlan[] {
+function toDashboardPanels(panels: DashboardPanelPlan[]): AiDashboardPanelPlan[] {
   const positions = packPanels(panels.map((p) => ({ w: p.w, h: p.h })));
   return panels.map((p, i) => ({ spec: toBlockSpec(p), ...positions[i] }));
 }
@@ -55,7 +67,7 @@ function pinToForcedConnection(target: unknown, forced: ForcedConnection): void 
 
 export interface PlanningAgentOptions {
   autoDetectRelations?: boolean;
-  wantsDateRange?: boolean;
+  wantsDateRange: boolean;
   maxExplorationSteps?: number;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
@@ -67,6 +79,7 @@ export interface PlanningAgentResult {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
   wantsDateRange: boolean;
+  datetimeDefault: string | null;
   planWarnings: string[];
   responseMessages: ModelMessage[];
   finalToolCallId: string;
@@ -79,7 +92,7 @@ export async function* runDashboardPlanningAgent(
   scope: string[],
   {
     autoDetectRelations = false,
-    wantsDateRange: forcedDateRange,
+    wantsDateRange,
     maxExplorationSteps = AI_DASHBOARD_MAX_EXPLORATION_STEPS,
     signal,
     initialMessages,
@@ -87,9 +100,10 @@ export async function* runDashboardPlanningAgent(
   }: PlanningAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, PlanningAgentResult> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
+  assertScopeIntrospectable(catalog, scope);
   const skeleton = buildSkeleton(catalog, scope);
   const forcedConnection = resolveForcedConnection(catalog, scope);
-  const dateRangeRule = forcedDateRange === undefined ? "" : forcedDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
+  const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
   const extraSystemRules = `${sqlRules(forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
   const today = todayInZone(await requestTimezone());
 
@@ -97,7 +111,10 @@ export async function* runDashboardPlanningAgent(
 
   const tools = {
     ...createExplorationTools(catalog, scope, autoDetectRelations),
-    [FINAL_TOOL_NAME]: tool({ description: "Submit the finished dashboard plan.", inputSchema: dashboardPlanSchema }),
+    [FINAL_TOOL_NAME]: tool({
+      description: "Submit the finished dashboard plan.",
+      inputSchema: wantsDateRange ? datedDashboardPlanSchema : dashboardPlanSchema,
+    }),
   };
 
   yield { type: "phase", phase: "exploring" };
@@ -166,11 +183,11 @@ export async function* runDashboardPlanningAgent(
   const finalCall = result.toolCalls.find((c) => c.toolName === FINAL_TOOL_NAME);
   if (!finalCall) {
     throw new Error(
-      `AI couldn't settle on a dashboard after ${maxExplorationSteps} exploration steps — try a more specific prompt.`,
+      `AI couldn't settle on a dashboard within ${maxExplorationSteps} exploration steps — try again, or raise "Exploration steps" for a prompt spanning many tables.`,
     );
   }
   yield { type: "phase", phase: "planning" };
-  const rawInput = finalCall.input as Record<string, unknown>;
+  const rawInput = toolInputObject(finalCall.input, "dashboard plan");
   if (forcedConnection) {
     if (Array.isArray(rawInput.panels)) {
       for (const p of rawInput.panels) pinToForcedConnection(p, forcedConnection);
@@ -182,14 +199,14 @@ export async function* runDashboardPlanningAgent(
       }
     }
   }
-  if (forcedDateRange !== undefined) rawInput.wantsDateRange = forcedDateRange;
   const { plan: rawPlan, warnings: planWarnings } = parseDashboardPlan(rawInput);
 
   return {
     name: rawPlan.name,
     panels: toDashboardPanels(rawPlan.panels),
     variables: rawPlan.variables.map(toDashboardVariable),
-    wantsDateRange: rawPlan.wantsDateRange,
+    wantsDateRange,
+    datetimeDefault: wantsDateRange ? rawPlan.datetimeDefault : null,
     planWarnings,
     responseMessages: result.responseMessages,
     finalToolCallId: finalCall.toolCallId,

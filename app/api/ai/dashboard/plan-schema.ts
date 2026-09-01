@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
+import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
@@ -47,10 +48,12 @@ export const dashboardPlanSchema = z.object({
   name: z.string(),
   panels: z.array(dashboardPanelPlanSchema).min(1),
   variables: z.array(dashboardVariablePlanSchema),
-  wantsDateRange: z.boolean(),
 });
 
-export type DashboardPlan = z.infer<typeof dashboardPlanSchema>;
+export const datedDashboardPlanSchema = dashboardPlanSchema.extend({
+  datetime: datetimePlanSchema,
+});
+
 export type DashboardPanelPlan = z.infer<typeof dashboardPanelPlanSchema>;
 export type DashboardVariablePlan = z.infer<typeof dashboardVariablePlanSchema>;
 
@@ -58,11 +61,18 @@ const envelopeSchema = z.object({
   name: z.string().min(1).catch("Untitled dashboard"),
   panels: z.array(z.unknown()).catch([]),
   variables: z.array(z.unknown()).catch([]),
-  wantsDateRange: z.boolean().catch(false),
+  datetime: envelopeDatetimeSchema,
 });
 
+export interface ResolvedDashboardPlan {
+  name: string;
+  panels: DashboardPanelPlan[];
+  variables: DashboardVariablePlan[];
+  datetimeDefault: string | null;
+}
+
 export interface ParsedDashboardPlan {
-  plan: DashboardPlan;
+  plan: ResolvedDashboardPlan;
   warnings: string[];
 }
 
@@ -111,7 +121,12 @@ export function parseDashboardPlan(raw: unknown): ParsedDashboardPlan {
   });
 
   return {
-    plan: { name: envelope.name, panels, variables, wantsDateRange: envelope.wantsDateRange },
+    plan: {
+      name: envelope.name,
+      panels,
+      variables,
+      datetimeDefault: normalizeDefaultRange(envelope.datetime),
+    },
     warnings,
   };
 }

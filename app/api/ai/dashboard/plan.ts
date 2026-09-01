@@ -5,7 +5,7 @@ import { validateAndFixDashboard } from "./validation-agent";
 
 export interface PlanDashboardOptions {
   autoDetectRelations?: boolean;
-  wantsDateRange?: boolean;
+  wantsDateRange: boolean;
   maxExplorationSteps?: number;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
@@ -31,6 +31,7 @@ export async function* planDashboard(
     panels: rawPanels,
     variables: rawVariables,
     wantsDateRange,
+    datetimeDefault,
     planWarnings,
     responseMessages,
     finalToolCallId,
@@ -55,6 +56,7 @@ export async function* planDashboard(
     panels,
     variables,
     wantsDateRange,
+    datetimeDefault,
     planWarnings: planWarnings.length ? planWarnings : undefined,
     variableWarnings: variableWarnings.length ? variableWarnings : undefined,
   };
