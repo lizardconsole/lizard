@@ -97,10 +97,11 @@ export function SearchableSelect<T>({
   );
 }
 
-// Builds {label,value} option pairs from a query result: valueField is
-// substituted into SQL, labelField (defaulting to valueField) is just for
-// display — e.g. valueField "id", labelField "name" for an id/name lookup
-// table. Deduped by value, first label wins.
+const CONTROL_BASE = "h-7 text-[12.5px]";
+
+const CONTENT_WIDTH =
+  "w-auto min-w-24 max-w-64 [&_[data-slot=input-group-control]]:flex-initial [&_[data-slot=input-group-control]]:min-w-0 [&_[data-slot=input-group-control]]:field-sizing-content";
+
 export function optionsFromResult(
   result: QueryResult,
   valueField: string | null,
@@ -146,7 +147,7 @@ function TextVariableInput({
   };
   return (
     <Input
-      className={cn("w-28 h-7 text-[12.5px] px-2 rounded-md", className)}
+      className={cn("field-sizing-content min-w-24 max-w-64 px-2 rounded-md", CONTROL_BASE, className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -205,7 +206,7 @@ export function VariableValueControl({
         items={options}
         value={options.find((o) => o.value === variable.value) ?? null}
         onChange={(o) => onChange({ value: o?.value ?? "" })}
-        className={cn("w-28 h-7 text-[12.5px]", className)}
+        className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
         showClear={!!variable.allowEmpty}
       />
     );
@@ -255,7 +256,7 @@ function MultiValueSelect({
           <Button
             variant="secondary"
             size="sm"
-            className={cn("w-28 h-7 justify-between font-normal text-[12.5px] px-2", className)}
+            className={cn("w-auto min-w-24 max-w-64 justify-between font-normal px-2", CONTROL_BASE, className)}
           />
         }
       >
@@ -358,7 +359,7 @@ function AutocompleteVariableSelect({
     >
       <ComboboxInput
         placeholder="Search…"
-        className={cn("w-56 h-7 text-[12.5px]", className)}
+        className={cn(CONTENT_WIDTH, "min-w-40 max-w-72", CONTROL_BASE, className)}
         showClear={!!variable.allowEmpty}
       >
         {isFetching && (
@@ -439,7 +440,7 @@ function QueryBackedSelect({
       items={options}
       value={options.find((o) => o.value === value) ?? null}
       onChange={(o) => onChange({ value: o?.value ?? "" })}
-      className={cn("w-28 h-7 text-[12.5px]", className)}
+      className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
       loading={isLoading}
       placeholder={error ? "query failed" : "— select —"}
       showClear={!!variable.allowEmpty}

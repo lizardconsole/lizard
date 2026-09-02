@@ -36,6 +36,15 @@ interface QueryItem {
   requiredColumns?: string[];
 }
 
+function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
+  const { view } = panel.spec;
+  if (view.kind === "chart") {
+    return [view.xField, ...view.yFields, view.seriesField].filter((c): c is string => !!c);
+  }
+  if (view.kind === "table") return view.columns ?? [];
+  return [];
+}
+
 function variableQuery(v: DashboardVariable): QueryItemQuery | null {
   if (v.type === "autocomplete")
     return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
@@ -100,7 +109,7 @@ async function tryExecute(
 ): Promise<Verification> {
   const substituted = substituteVariables(query.sql, variables);
   try {
-    const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 0 }, { actor, signal });
+    const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 1 }, { actor, signal });
     if (requiredColumns.length > 0) {
       const columns = new Set(result.columns.map((c) => c.name));
       const missing = requiredColumns.filter((c) => !columns.has(c));
@@ -352,7 +361,9 @@ export async function* validateAndFixDashboard(
   );
   const variableItemIds = new Map(variableEntries.map((e, idx) => [e.i, variableItems[idx].id]));
 
-  const panelItems = idfy(rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query })));
+  const panelItems = idfy(
+    rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
+  );
   const panelItemIds = panelItems.map((it) => it.id);
 
   const testVariables = await resolveRealisticVariables(variables, actor, signal);

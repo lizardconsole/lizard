@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NUL } from "@/lib/utils";
 import { History as HistoryIcon } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -23,7 +24,7 @@ function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect:
     <div className="space-y-0.5">
       {history.map((entry) => (
         <button
-          key={`${entry.type}|${entry.text}`}
+          key={[entry.type, entry.text].join(NUL)}
           onClick={() => onSelect(entry)}
           className="w-full text-left rounded-md px-2 py-1.5 hoverable"
         >

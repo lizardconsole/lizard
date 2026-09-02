@@ -25,6 +25,7 @@ import {
   type ForcedConnection,
 } from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
+import type { DatetimeRange } from "@/lib/date-presets";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { generateText } from "../generate-text";
 
@@ -79,7 +80,7 @@ export interface PlanningAgentResult {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
   wantsDateRange: boolean;
-  datetimeDefault: string | null;
+  datetimeDefault: DatetimeRange | null;
   planWarnings: string[];
   responseMessages: ModelMessage[];
   finalToolCallId: string;
@@ -201,10 +202,28 @@ export async function* runDashboardPlanningAgent(
   }
   const { plan: rawPlan, warnings: planWarnings } = parseDashboardPlan(rawInput);
 
+  const known = new Set(scope);
+  const unknownIn = (connections: string[]) => connections.filter((c) => !known.has(c));
+  const panels = rawPlan.panels.filter((p) => {
+    const unknown = unknownIn(p.connections);
+    if (unknown.length === 0) return true;
+    planWarnings.push(`Dropped panel "${p.title}" — unknown connection(s): ${unknown.join(", ")}.`);
+    return false;
+  });
+  if (panels.length === 0) {
+    throw new Error(`AI returned no usable panels. ${planWarnings.join(" ")}`);
+  }
+  const variables = rawPlan.variables.filter((v) => {
+    const unknown = unknownIn(v.source?.connections ?? []);
+    if (unknown.length === 0) return true;
+    planWarnings.push(`Dropped variable "${v.name}" — unknown connection(s): ${unknown.join(", ")}.`);
+    return false;
+  });
+
   return {
     name: rawPlan.name,
-    panels: toDashboardPanels(rawPlan.panels),
-    variables: rawPlan.variables.map(toDashboardVariable),
+    panels: toDashboardPanels(panels),
+    variables: variables.map(toDashboardVariable),
     wantsDateRange,
     datetimeDefault: wantsDateRange ? rawPlan.datetimeDefault : null,
     planWarnings,

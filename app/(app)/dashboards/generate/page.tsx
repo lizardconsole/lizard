@@ -3,7 +3,8 @@
 // "Generate with AI" — dedicated page instead of a modal so the plan preview
 // (panels/variables list, agent trace) has room to breathe and the URL is
 // directly linkable/bookmarkable, matching /dashboards/[id] itself.
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, Settings2, Sparkles, TriangleAlert } from "lucide-react";
@@ -33,6 +34,17 @@ import { usePref } from "@/hooks/use-pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
 import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
 
+const TRANSIENT_OVERLAY = [
+  "[data-slot=dialog-content]",
+  "[data-slot=alert-dialog-content]",
+  "[data-slot=popover-content]",
+  "[data-slot=combobox-content]",
+  "[data-slot=select-content]",
+  "[data-slot=dropdown-menu-content]",
+  "[data-slot=drawer-content]",
+  "[data-slot=sheet-content]",
+].join(",");
+
 export default function GenerateDashboardPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -59,10 +71,20 @@ export default function GenerateDashboardPage() {
   const [draggedSteps, setDraggedSteps] = useState<number | null>(null);
   const shownExplorationSteps = draggedSteps ?? maxExplorationSteps;
 
+  const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
+  const [planInputs, setPlanInputs] = useState<string | null>(null);
+  useEffect(() => {
+    if (planInputs !== null && planInputs !== planKey) {
+      setPlan(null);
+      setPlanInputs(null);
+    }
+  }, [planKey, planInputs]);
+
   const generate = async () => {
     setBusy(true);
     setError(null);
     setPlan(null);
+    setPlanInputs(null);
     setTrace(INITIAL_TRACE);
     try {
       for await (const event of stream<AiDashboardPlan>(
@@ -79,8 +101,10 @@ export default function GenerateDashboardPage() {
       )) {
         const label = traceLabelFor(event);
         if (label) setTrace((t) => appendTraceStep(t, label));
-        else if (event.type === "plan") setPlan(event.plan);
-        else if (event.type === "error") setError(event.message);
+        else if (event.type === "plan") {
+          setPlan(event.plan);
+          setPlanInputs(planKey);
+        } else if (event.type === "error") setError(event.message);
       }
     } catch (e) {
       setError(isAbortError(e) ? "Stopped." : String(e));
@@ -89,7 +113,14 @@ export default function GenerateDashboardPage() {
     }
   };
 
-  useKey("Escape", () => generateSignal.abort(), { enabled: busy, capture: true });
+  useKey(
+    "Escape",
+    () => {
+      if (document.querySelector(TRANSIENT_OVERLAY)) return;
+      generateSignal.abort();
+    },
+    { enabled: busy },
+  );
 
   const create = async () => {
     if (!plan) return;

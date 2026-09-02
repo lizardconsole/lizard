@@ -182,7 +182,7 @@ function ConnectionCard({ connection: c }: { connection: ConnectionOption }) {
         style={
           {
             "--card-tag": tagColor ?? "var(--primary)",
-            borderLeftColor: tagColor ?? "transparent",
+            borderLeftColor: tagColor ?? "var(--border)",
           } as CSSProperties
         }
       >

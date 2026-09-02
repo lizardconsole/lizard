@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
+import { subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear, format } from "date-fns";
 
 const { parseDashboardPlan, dashboardPlanSchema, datedDashboardPlanSchema } =
   await import("@/app/api/ai/dashboard/plan-schema");
-const { DATETIME_UNITS } = await import("@/app/api/ai/dashboard/datetime-default");
 const { defaultDatetimeVariable } = await import("@/lib/dashboard-variables");
-const { findPreset, resolveStoredPreset, resolvePreset, TIME_PRESETS } = await import("@/lib/date-presets");
+const { DATETIME_UNITS, DATE_PRESETS, TIME_PRESETS, DEFAULT_PRESET, presetForRange, resolvePreset, sameRange } =
+  await import("@/lib/date-presets");
 
 const PANEL = {
   title: "Orders",
@@ -20,33 +21,37 @@ const PANEL = {
   h: 6,
 };
 
+const NOW = new Date("2026-09-01T12:00:00Z");
+
 function rangeFor(value: unknown, unit: unknown) {
-  return parseDashboardPlan({
-    name: "D",
-    panels: [PANEL],
-    variables: [],
-    datetime: { value, unit },
-  }).plan.datetimeDefault;
+  return parseDashboardPlan({ name: "D", panels: [PANEL], variables: [], datetime: { value, unit } }).plan
+    .datetimeDefault;
 }
 
 function planWith(datetime: unknown) {
   return parseDashboardPlan({ name: "D", panels: [PANEL], variables: [], datetime }).plan.datetimeDefault;
 }
 
-describe("AI-chosen default range: value + unit", () => {
-  it("converts each unit to minutes", () => {
-    expect(rangeFor(90, "minutes")).toBe("90");
-    expect(rangeFor(6, "hours")).toBe("360");
-    expect(rangeFor(30, "days")).toBe("43200");
-    expect(rangeFor(2, "weeks")).toBe("20160");
-    expect(rangeFor(6, "months")).toBe("259200");
-    expect(rangeFor(1, "years")).toBe("525600");
+describe("what the AI's value+unit normalises to", () => {
+  it("keeps a rolling window as the value and unit it named", () => {
+    expect(rangeFor(30, "days")).toEqual({ value: 30, unit: "days" });
+    expect(rangeFor(6, "hours")).toEqual({ value: 6, unit: "hours" });
+    expect(rangeFor(2, "weeks")).toEqual({ value: 2, unit: "weeks" });
+    expect(rangeFor(1, "years")).toEqual({ value: 1, unit: "years" });
   });
 
-  it("accepts singular and mixed-case units", () => {
-    expect(rangeFor(1, "hour")).toBe("60");
-    expect(rangeFor(7, "Days")).toBe("10080");
-    expect(rangeFor(3, " MONTHS ")).toBe("129600");
+  it("accepts singular, mixed-case and spaced units", () => {
+    expect(rangeFor(1, "hour")).toEqual({ value: 1, unit: "hours" });
+    expect(rangeFor(7, "Days")).toEqual({ value: 7, unit: "days" });
+    expect(rangeFor(3, " MONTHS ")).toEqual({ value: 3, unit: "months" });
+    expect(rangeFor(null, "This-Year")).toEqual({ value: null, unit: "this_year" });
+    expect(rangeFor(99, "this year")).toEqual({ value: null, unit: "this_year" });
+  });
+
+  it("drops the value for a calendar anchor, which re-anchors rather than spanning a length", () => {
+    for (const unit of ["today", "this_year", "last_year"]) {
+      expect(rangeFor(42, unit), unit).toEqual({ value: null, unit });
+    }
   });
 
   it("degrades junk to no default instead of failing the run", () => {
@@ -56,26 +61,149 @@ describe("AI-chosen default range: value + unit", () => {
     expect(rangeFor(0, "days")).toBeNull();
     expect(rangeFor(-5, "days")).toBeNull();
     expect(rangeFor("thirty", "days")).toBeNull();
+    expect(rangeFor(30, "constructor")).toBeNull();
   });
 
-  it("clamps an absurd window rather than trusting it", () => {
-    expect(rangeFor(500, "years")).toBe(String(5 * 365 * 24 * 60));
-  });
-
-  it("returns a calendar anchor as its preset label, ignoring value", () => {
-    expect(rangeFor(null, "this_year")).toBe("This year");
-    expect(rangeFor(99, "this year")).toBe("This year");
-    expect(rangeFor(null, "This-Year")).toBe("This year");
-    expect(rangeFor(null, "last_year")).toBe("Last year");
-    expect(rangeFor(null, "today")).toBe("Today");
+  it("survives a plan whose datetime is missing or malformed", () => {
+    for (const bad of [undefined, null, "30 days", {}]) {
+      expect(planWith(bad), String(bad)).toBeNull();
+    }
   });
 
   it("resolves every unit the enum lets the model emit", () => {
     for (const unit of DATETIME_UNITS) {
-      expect(rangeFor(3, unit), unit).not.toBeNull();
+      expect(presetForRange(rangeFor(3, unit)), unit).not.toBeNull();
     }
   });
+});
 
+describe("the quick-pick list the deriving rewrite has to reproduce", () => {
+  it("still offers exactly the same day-granularity labels", () => {
+    expect(DATE_PRESETS.map((p) => p.label)).toEqual([
+      "Today",
+      "Last 7 days",
+      "Last 30 days",
+      "Last 90 days",
+      "Last 6 months",
+      "Last 12 months",
+      "This year",
+      "Last year",
+    ]);
+  });
+
+  it("still offers exactly the same time-granularity labels", () => {
+    expect(TIME_PRESETS.map((p) => p.label)).toEqual([
+      "Last 15 minutes",
+      "Last 30 minutes",
+      "Last 1 hour",
+      "Last 3 hours",
+      "Last 6 hours",
+      "Last 12 hours",
+      "Last 24 hours",
+      "Last 7 days",
+      "Last 30 days",
+      "Last 90 days",
+      "Last 6 months",
+      "Last 12 months",
+      "This year",
+      "Last year",
+    ]);
+  });
+
+  it("still resolves each one to the range it always did", () => {
+    const day = (d: Date) => format(d, "yyyy-MM-dd");
+    const min = (d: Date) => format(d, "yyyy-MM-dd HH:mm");
+    const by = (label: string) =>
+      resolvePreset(
+        TIME_PRESETS.find((p) => p.label === label)!,
+        NOW,
+      );
+    expect(by("Last 15 minutes")).toEqual({ from: min(subMinutes(NOW, 15)), to: min(NOW) });
+    expect(by("Last 1 hour")).toEqual({ from: min(subMinutes(NOW, 60)), to: min(NOW) });
+    expect(by("Last 24 hours")).toEqual({ from: min(subMinutes(NOW, 1440)), to: min(NOW) });
+    expect(by("Last 7 days")).toEqual({ from: day(subDays(NOW, 6)), to: day(NOW) });
+    expect(by("Last 90 days")).toEqual({ from: day(subDays(NOW, 89)), to: day(NOW) });
+    expect(by("Last 6 months")).toEqual({ from: day(subMonths(NOW, 6)), to: day(NOW) });
+    expect(by("This year")).toEqual({ from: day(startOfYear(NOW)), to: day(NOW) });
+    expect(by("Last year")).toEqual({
+      from: day(startOfYear(subYears(NOW, 1))),
+      to: day(endOfYear(subYears(NOW, 1))),
+    });
+    expect(
+      resolvePreset(
+        DATE_PRESETS.find((p) => p.label === "Today")!,
+        NOW,
+      ),
+    ).toEqual({
+      from: day(NOW),
+      to: day(NOW),
+    });
+  });
+
+  it("only carries a time on the sub-day picks", () => {
+    for (const p of TIME_PRESETS) {
+      expect(p.subDay ?? false, p.label).toBe(p.range.unit === "minutes" || p.range.unit === "hours");
+    }
+  });
+});
+
+describe("turning a stored range back into a preset", () => {
+  it("reuses the quick pick when the range is one of them", () => {
+    expect(presetForRange({ value: 30, unit: "days" })).toBe(TIME_PRESETS.find((p) => p.label === "Last 30 days"));
+    expect(presetForRange({ value: 24, unit: "hours" })?.label).toBe("Last 24 hours");
+    expect(presetForRange({ value: null, unit: "this_year" })?.label).toBe("This year");
+  });
+
+  it("synthesises a labelled preset for a range no quick pick covers", () => {
+    expect(presetForRange({ value: 45, unit: "days" })?.label).toBe("Last 45 days");
+    expect(presetForRange({ value: 90, unit: "minutes" })?.label).toBe("Last 90 minutes");
+    expect(TIME_PRESETS.some((p) => p.label === "Last 45 days")).toBe(false);
+  });
+
+  it("clamps an absurd window rather than trusting it", () => {
+    expect(presetForRange({ value: 500, unit: "years" })?.range).toEqual({ value: 5, unit: "years" });
+  });
+
+  it("rejects a range that means nothing", () => {
+    expect(presetForRange(null)).toBeNull();
+    expect(presetForRange(undefined)).toBeNull();
+    expect(presetForRange({ value: 0, unit: "days" })).toBeNull();
+    expect(presetForRange({ value: null, unit: "days" })).toBeNull();
+  });
+
+  it("keeps a 24-hour window at 24 hours instead of widening to two days", () => {
+    const day = presetForRange({ value: 24, unit: "hours" })!;
+    expect(day.subDay).toBe(true);
+    expect(resolvePreset(day, NOW).from).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  });
+
+  it("counts a day-granular window inclusively, like the matching quick pick", () => {
+    expect(resolvePreset(presetForRange({ value: 7, unit: "days" })!, NOW)).toEqual({
+      from: format(subDays(NOW, 6), "yyyy-MM-dd"),
+      to: format(NOW, "yyyy-MM-dd"),
+    });
+  });
+
+  it("treats calendar units as equal regardless of value", () => {
+    expect(sameRange({ value: null, unit: "this_year" }, { value: 9, unit: "this_year" })).toBe(true);
+    expect(sameRange({ value: 7, unit: "days" }, { value: 8, unit: "days" })).toBe(false);
+  });
+});
+
+describe("what the dashboard opens on", () => {
+  it("uses the stored range", () => {
+    const v = defaultDatetimeVariable({ value: 30, unit: "days" });
+    expect(v.type).toBe("daterange");
+    expect(v).toMatchObject(resolvePreset(presetForRange({ value: 30, unit: "days" })!, new Date()));
+  });
+
+  it("falls back to exactly the range its default label promises", () => {
+    expect(DEFAULT_PRESET.label).toBe("Last 7 days");
+    expect(defaultDatetimeVariable(undefined)).toMatchObject(resolvePreset(DEFAULT_PRESET, new Date()));
+  });
+});
+
+describe("the plan schema the model is handed", () => {
   it("drops the datetime field entirely when the date range is off", () => {
     const off = Object.keys(dashboardPlanSchema.shape);
     expect(off).not.toContain("datetime");
@@ -92,79 +220,5 @@ describe("AI-chosen default range: value + unit", () => {
     expect(
       on.safeParse({ name: "D", panels: [PANEL], variables: [], datetime: { value: 30, unit: "decades" } }).success,
     ).toBe(false);
-  });
-
-  it("survives a plan whose datetime is missing or malformed", () => {
-    expect(planWith(undefined)).toBeNull();
-    expect(planWith(null)).toBeNull();
-    expect(planWith("30 days")).toBeNull();
-    expect(planWith({})).toBeNull();
-  });
-
-  it("every calendar anchor it can emit is a real preset", () => {
-    for (const label of ["Today", "This year", "Last year"]) {
-      expect(findPreset(label), label).not.toBeNull();
-    }
-  });
-
-  it("resolves minutes into a real range on the dashboard", () => {
-    const now = new Date("2026-09-01T12:00:00Z");
-    const sixHours = resolvePreset(resolveStoredPreset("360")!, now);
-    const thirtyDays = resolvePreset(resolveStoredPreset("43200")!, now);
-    expect(sixHours.from < sixHours.to).toBe(true);
-    expect(sixHours.from).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
-    expect(thirtyDays.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  });
-
-  it("keeps a 24-hour window at 24 hours instead of widening to two days", () => {
-    const now = new Date("2026-09-01T12:00:00Z");
-    const day = resolveStoredPreset("1440")!;
-    expect(day.subDay).toBe(true);
-    expect(resolvePreset(day, now).from).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
-    expect(resolvePreset(day, now)).toEqual(resolvePreset(findPreset("Last 24 hours")!, now));
-  });
-
-  it("counts a day-granular window inclusively, like the matching preset", () => {
-    const now = new Date("2026-09-01T12:00:00Z");
-    for (const [minutes, label] of [
-      ["10080", "Last 7 days"],
-      ["43200", "Last 30 days"],
-    ] as const) {
-      expect(resolvePreset(resolveStoredPreset(minutes)!, now), label).toEqual(resolvePreset(findPreset(label)!, now));
-    }
-  });
-
-  it("labels an AI range so settings can show what the dashboard opens on", () => {
-    expect(resolveStoredPreset("43200")?.label).toBe("Last 30 days");
-    expect(resolveStoredPreset("1440")?.label).toBe("Last 24 hours");
-    expect(resolveStoredPreset("60")?.label).toBe("Last 1 hour");
-    expect(resolveStoredPreset("90")?.label).toBe("Last 90 minutes");
-    expect(resolveStoredPreset("64800")?.label).toBe("Last 45 days");
-    expect(resolveStoredPreset("This year")?.label).toBe("This year");
-    expect(resolveStoredPreset(undefined)).toBeNull();
-    expect(resolveStoredPreset("")).toBeNull();
-    expect(resolveStoredPreset("nonsense")).toBeNull();
-  });
-
-  it("reuses an existing preset label when the AI range coincides with one", () => {
-    const labels = new Set(TIME_PRESETS.map((p) => p.label));
-    expect(labels.has(resolveStoredPreset("43200")!.label)).toBe(true);
-    expect(labels.has(resolveStoredPreset("64800")!.label)).toBe(false);
-  });
-
-  it("falls back to exactly the range its default label promises", () => {
-    const now = new Date("2026-09-01T12:00:00Z");
-    expect(resolvePreset(findPreset("Last 7 days")!, now)).toEqual(resolvePreset(resolveStoredPreset("10080")!, now));
-  });
-
-  it("a stored minutes value drives the dashboard's opening range", () => {
-    const v = defaultDatetimeVariable("43200");
-    expect(v.type).toBe("daterange");
-    expect(v.from < v.to).toBe(true);
-  });
-
-  it("still honours a stored preset label", () => {
-    const v = defaultDatetimeVariable("Last 7 days");
-    expect(v.from < v.to).toBe(true);
   });
 });

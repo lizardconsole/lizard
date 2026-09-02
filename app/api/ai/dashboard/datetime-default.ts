@@ -1,33 +1,5 @@
 import { z } from "zod";
-
-const MAX_DEFAULT_MINUTES = 5 * 365 * 24 * 60;
-
-const UNIT_MINUTES: Record<string, number> = {
-  minute: 1,
-  hour: 60,
-  day: 1440,
-  week: 10080,
-  month: 43200,
-  year: 525600,
-};
-
-const CALENDAR_PRESETS: Record<string, string> = {
-  today: "Today",
-  this_year: "This year",
-  last_year: "Last year",
-};
-
-export const DATETIME_UNITS = [
-  "minutes",
-  "hours",
-  "days",
-  "weeks",
-  "months",
-  "years",
-  "today",
-  "this_year",
-  "last_year",
-] as const;
+import { DATETIME_UNITS, isCalendarUnit, type DatetimeRange, type DatetimeUnit } from "@/lib/date-presets";
 
 export const datetimePlanSchema = z.object({
   value: z.number().nullable(),
@@ -42,19 +14,21 @@ export const envelopeDatetimeSchema = z
   .nullable()
   .catch(null);
 
-export function normalizeDefaultRange(datetime: z.infer<typeof envelopeDatetimeSchema>): string | null {
-  if (!datetime) return null;
-  const key = (datetime.unit ?? "")
+function normalizeUnit(unit: string | null): DatetimeUnit | null {
+  const key = (unit ?? "")
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
-  if (Object.hasOwn(CALENDAR_PRESETS, key)) return CALENDAR_PRESETS[key];
+  const match = DATETIME_UNITS.find((u) => u === key || u === `${key}s`);
+  return match ?? null;
+}
+
+export function normalizeDefaultRange(datetime: z.infer<typeof envelopeDatetimeSchema>): DatetimeRange | null {
+  if (!datetime) return null;
+  const unit = normalizeUnit(datetime.unit);
+  if (!unit) return null;
+  if (isCalendarUnit(unit)) return { value: null, unit };
   const { value } = datetime;
   if (value === null || !Number.isFinite(value) || value <= 0) return null;
-  const singular = key.replace(/s$/, "");
-  if (!Object.hasOwn(UNIT_MINUTES, singular)) return null;
-  const perUnit = UNIT_MINUTES[singular];
-  const minutes = Math.round(value * perUnit);
-  if (minutes < 1) return null;
-  return String(Math.min(minutes, MAX_DEFAULT_MINUTES));
+  return { value: Math.round(value), unit };
 }

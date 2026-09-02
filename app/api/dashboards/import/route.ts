@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { importDashboard } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { dashboardVariableSchema } from "@/lib/schemas/dashboard";
+import { dashboardVariableSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { requireAnyTeamEditor, assertOwnTeams, requireAllReadable } from "@/lib/auth/session";
 import { variableConnections } from "@/lib/dashboard-variables";
 
@@ -14,7 +14,7 @@ const bodySchema = z.object({
   teamIds: z.array(z.string()).optional(),
   layout: z.enum(["grid", "solo"]).optional(),
   showDatetime: z.boolean().optional(),
-  datetimeDefault: z.string().optional(),
+  datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: z.array(dashboardVariableSchema),
   panels: z.array(
     z.object({

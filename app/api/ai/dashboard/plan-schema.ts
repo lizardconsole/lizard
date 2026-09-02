@@ -2,6 +2,7 @@ import { z } from "zod";
 import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
+import type { DatetimeRange } from "@/lib/date-presets";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
@@ -68,7 +69,7 @@ export interface ResolvedDashboardPlan {
   name: string;
   panels: DashboardPanelPlan[];
   variables: DashboardVariablePlan[];
-  datetimeDefault: string | null;
+  datetimeDefault: DatetimeRange | null;
 }
 
 export interface ParsedDashboardPlan {
@@ -114,10 +115,19 @@ export function parseDashboardPlan(raw: unknown): ParsedDashboardPlan {
   }
 
   const variables: DashboardVariablePlan[] = [];
+  const seenNames = new Set<string>();
   envelope.variables.forEach((candidate, i) => {
     const parsed = dashboardVariablePlanSchema.safeParse(candidate);
-    if (parsed.success) variables.push(parsed.data);
-    else warnings.push(`Dropped variable "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
+    if (!parsed.success) {
+      warnings.push(`Dropped variable "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
+      return;
+    }
+    if (seenNames.has(parsed.data.name)) {
+      warnings.push(`Dropped duplicate variable "${parsed.data.name}" — only the first definition is used.`);
+      return;
+    }
+    seenNames.add(parsed.data.name);
+    variables.push(parsed.data);
   });
 
   return {

@@ -1,5 +1,6 @@
 import type { ModelMessage } from "ai";
 import type { QueryResult, QueryTarget, SqlDialect } from "./query";
+import type { DatetimeRange } from "@/lib/date-presets";
 import {
   CHART_TYPES,
   type AiHintableChartType,
@@ -57,7 +58,7 @@ export interface AiDashboardPlan {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
   wantsDateRange: boolean;
-  datetimeDefault: string | null;
+  datetimeDefault: DatetimeRange | null;
   planWarnings?: string[];
   variableWarnings?: { name: string; error: string }[];
 }
