@@ -14,6 +14,7 @@ import type {
   IndexInfo,
   TableInfo,
 } from "@/lib/types";
+import { NUL } from "@/lib/utils";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getMysqlPool } from "./pool";
@@ -142,7 +143,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
   for (const r of consRes as Row[]) {
     const tableName = r.table_name as string;
     const name = r.constraint_name as string;
-    const key = `${tableName}::${name}`;
+    const key = `${tableName}${NUL}${name}`;
     let acc = consMap.get(key);
     if (!acc) {
       acc = {
@@ -184,7 +185,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     const table = tableMap.get(tableName);
     if (!table) continue;
     const indexName = r.index_name as string;
-    const key = `${tableName}::${indexName}`;
+    const key = `${tableName}${NUL}${indexName}`;
     let idx = idxAcc.get(key);
     if (!idx) {
       idx = {

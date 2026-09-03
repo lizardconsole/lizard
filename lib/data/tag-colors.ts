@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { NUL } from "@/lib/utils";
 
 const TAG_COLOR_COUNT = 7;
 
@@ -11,7 +12,7 @@ function hashTag(tag: string): number {
 const cache = new Map<string, { bg: string; border: string }>();
 
 export function tagColorFor(tags: string[]): { bg: string; border: string } {
-  const key = [...tags].sort().join(",");
+  const key = [...tags].sort().join(NUL);
   const cached = cache.get(key);
   if (cached) return cached;
   const idx = (hashTag(key) % TAG_COLOR_COUNT) + 1;

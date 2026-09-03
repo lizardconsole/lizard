@@ -1,4 +1,5 @@
 import type { QueryTarget, SqlDialect } from "./query";
+import type { DatetimeRange } from "@/lib/date-presets";
 
 // Single source of truth for the chart-type list — spec-controls.tsx's type
 // picker, the panels API's zod enum, and ChartType itself all derive from
@@ -285,7 +286,7 @@ export interface DashboardOptions {
    */
   showDatetime?: boolean;
 
-  datetimeDefault?: string;
+  datetimeDefault?: DatetimeRange | null;
   /**
    * How the page arranges its blocks.
    *

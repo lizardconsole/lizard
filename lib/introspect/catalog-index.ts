@@ -22,10 +22,11 @@
 // eviction from the cache.
 import type { Catalog, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
 import type { IncomingForeignKey } from "./foreign-keys";
+import { NUL } from "@/lib/utils";
 
 // NUL can't occur in an identifier from any of the engines, so it separates
 // schema from table without the ambiguity a "." would carry.
-const SEP = "\u0000";
+const SEP = NUL;
 
 function tableKey(schema: string, table: string): string {
   return `${schema}${SEP}${table}`;

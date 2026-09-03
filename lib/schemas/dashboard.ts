@@ -4,6 +4,12 @@
 // the options blob — which buried the auth and store calls that route is
 // actually about.
 import { z } from "zod";
+import { DATETIME_UNITS } from "@/lib/date-presets";
+
+export const datetimeRangeSchema = z.object({
+  value: z.number().nullable(),
+  unit: z.enum(DATETIME_UNITS),
+});
 
 // The token a variable is substituted by (${name}), so it has to stay
 // identifier-shaped — substituteVariables matches it with this same \w+.
@@ -90,9 +96,7 @@ export const dashboardRowSchema = z.object({
  */
 export const dashboardOptionsSchema = z.object({
   showDatetime: z.boolean().optional(),
-  // A quick-pick label (lib/date-presets.ts); an unrecognized one falls back
-  // to the built-in default at read time, so it needs no enum here.
-  datetimeDefault: z.string().optional(),
+  datetimeDefault: datetimeRangeSchema.nullable().optional(),
   layout: z.enum(["grid", "solo"]).optional(),
   rows: z.array(dashboardRowSchema).optional(),
 });

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
+import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
+import type { DatetimeRange } from "@/lib/date-presets";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
@@ -47,10 +49,12 @@ export const dashboardPlanSchema = z.object({
   name: z.string(),
   panels: z.array(dashboardPanelPlanSchema).min(1),
   variables: z.array(dashboardVariablePlanSchema),
-  wantsDateRange: z.boolean(),
 });
 
-export type DashboardPlan = z.infer<typeof dashboardPlanSchema>;
+export const datedDashboardPlanSchema = dashboardPlanSchema.extend({
+  datetime: datetimePlanSchema,
+});
+
 export type DashboardPanelPlan = z.infer<typeof dashboardPanelPlanSchema>;
 export type DashboardVariablePlan = z.infer<typeof dashboardVariablePlanSchema>;
 
@@ -58,11 +62,18 @@ const envelopeSchema = z.object({
   name: z.string().min(1).catch("Untitled dashboard"),
   panels: z.array(z.unknown()).catch([]),
   variables: z.array(z.unknown()).catch([]),
-  wantsDateRange: z.boolean().catch(false),
+  datetime: envelopeDatetimeSchema,
 });
 
+export interface ResolvedDashboardPlan {
+  name: string;
+  panels: DashboardPanelPlan[];
+  variables: DashboardVariablePlan[];
+  datetimeDefault: DatetimeRange | null;
+}
+
 export interface ParsedDashboardPlan {
-  plan: DashboardPlan;
+  plan: ResolvedDashboardPlan;
   warnings: string[];
 }
 
@@ -104,14 +115,28 @@ export function parseDashboardPlan(raw: unknown): ParsedDashboardPlan {
   }
 
   const variables: DashboardVariablePlan[] = [];
+  const seenNames = new Set<string>();
   envelope.variables.forEach((candidate, i) => {
     const parsed = dashboardVariablePlanSchema.safeParse(candidate);
-    if (parsed.success) variables.push(parsed.data);
-    else warnings.push(`Dropped variable "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
+    if (!parsed.success) {
+      warnings.push(`Dropped variable "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
+      return;
+    }
+    if (seenNames.has(parsed.data.name)) {
+      warnings.push(`Dropped duplicate variable "${parsed.data.name}" — only the first definition is used.`);
+      return;
+    }
+    seenNames.add(parsed.data.name);
+    variables.push(parsed.data);
   });
 
   return {
-    plan: { name: envelope.name, panels, variables, wantsDateRange: envelope.wantsDateRange },
+    plan: {
+      name: envelope.name,
+      panels,
+      variables,
+      datetimeDefault: normalizeDefaultRange(envelope.datetime),
+    },
     warnings,
   };
 }

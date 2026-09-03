@@ -21,7 +21,7 @@ const bodySchema = z
         `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
       ),
     autoDetectRelations: z.boolean().optional(),
-    wantsDateRange: z.boolean().optional(),
+    wantsDateRange: z.boolean().default(true),
     maxExplorationSteps: z
       .number()
       .int()
@@ -35,7 +35,7 @@ const bodySchema = z
     path: ["schemas"],
   });
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 async function* runDashboardGenerate(
   body: z.infer<typeof bodySchema>,

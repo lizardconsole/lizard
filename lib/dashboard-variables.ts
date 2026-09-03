@@ -1,7 +1,7 @@
 import { format, subDays } from "date-fns";
 import type { DashboardVariable } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
-import { findPreset, resolvePreset } from "@/lib/date-presets";
+import { resolvePreset, presetForRange, DEFAULT_PRESET, type DatetimeRange } from "@/lib/date-presets";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
@@ -9,12 +9,10 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
 
-export function defaultDatetimeVariable(preset?: string): Extract<DashboardVariable, { type: "daterange" }> {
-  const now = new Date();
-  const chosen = findPreset(preset);
-  const range = chosen
-    ? resolvePreset(chosen, now)
-    : { from: format(subDays(now, 7), "yyyy-MM-dd"), to: format(now, "yyyy-MM-dd") };
+export function defaultDatetimeVariable(
+  stored?: DatetimeRange | null,
+): Extract<DashboardVariable, { type: "daterange" }> {
+  const range = resolvePreset(presetForRange(stored) ?? DEFAULT_PRESET, new Date());
   return {
     name: DATETIME_VARIABLE_NAME,
     label: DATETIME_VARIABLE_LABEL,
@@ -43,18 +41,6 @@ export function withDatetimeInSearchParams(
   return params;
 }
 
-// Substitutes ${name} in panel SQL with the variable's current value (${name.from}/${name.to}
-// for a date range) — Grafana's own templating syntax, so panel SQL reads the same way a
-// Grafana user would already expect. Unknown tokens are left untouched rather than blanked, so
-// a typo in the SQL surfaces as a SQL error instead of a silently empty predicate.
-/**
- * Does `sql` reference `${name}` (or `${name.from}` / `${name.to}`)?
- *
- * Lets a page show a variable's control only when something actually uses it.
- * That matters most for the built-in date range: pages are now generic — most
- * are a saved result with no time dimension at all — so a range picker pinned
- * to every page toolbar is a control that does nothing on the majority of them.
- */
 export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
 }
@@ -65,16 +51,12 @@ export function variableConnections(v: DashboardVariable): string[] {
   return [];
 }
 
-// "Nothing selected" — an unset text box, an empty multi-selection, or All,
-// which means "don't filter" rather than "filter by every value".
 function isEmptyVariable(v: DashboardVariable): boolean {
   if (v.type === "daterange") return !v.from && !v.to;
   if (v.type === "select" && v.multi) return selectedValues(v).length === 0 || v.values?.includes(ALL_VALUE) === true;
   return !v.value || v.value === ALL_VALUE;
 }
 
-// The sentinel an "All" entry carries. Never reaches SQL: a block referencing
-// it is dropped, and bare usage falls back to NULL.
 export const ALL_VALUE = "$__all";
 
 const BLOCK_OPEN = "[[";
@@ -121,8 +103,6 @@ function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
   return out;
 }
 
-// A block is only conditional if it names a variable. Brackets that don't are
-// left exactly as written — stripping them would rewrite SQL nobody marked.
 function resolveBlock(body: string, variables: VariableIndex): string {
   const referenced = body
     .matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)

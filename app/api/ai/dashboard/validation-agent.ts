@@ -4,7 +4,7 @@ import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/li
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
-import { resolveForcedConnection } from "../agent";
+import { resolveForcedConnection, toolInput } from "../agent";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "../tools/search-schema";
 import {
   createDescribeTableTool,
@@ -34,6 +34,15 @@ interface QueryItem {
   title: string;
   query: QueryItemQuery;
   requiredColumns?: string[];
+}
+
+function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
+  const { view } = panel.spec;
+  if (view.kind === "chart") {
+    return [view.xField, ...view.yFields, view.seriesField].filter((c): c is string => !!c);
+  }
+  if (view.kind === "table") return view.columns ?? [];
+  return [];
 }
 
 function variableQuery(v: DashboardVariable): QueryItemQuery | null {
@@ -100,7 +109,7 @@ async function tryExecute(
 ): Promise<Verification> {
   const substituted = substituteVariables(query.sql, variables);
   try {
-    const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 0 }, { actor, signal });
+    const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 1 }, { actor, signal });
     if (requiredColumns.length > 0) {
       const columns = new Set(result.columns.map((c) => c.name));
       const missing = requiredColumns.filter((c) => !columns.has(c));
@@ -308,7 +317,7 @@ async function* runFixAgent(
   const call = result.toolCalls.find((c) => c.toolName === FINAL_TOOL_NAME);
   const fixes = new Map<string, QueryItemQuery>();
   if (call) {
-    const parsed = fixesSchema.safeParse(call.input);
+    const parsed = toolInput(fixesSchema).safeParse(call.input);
     if (parsed.success) {
       const forced = resolveForcedConnection(catalog, scope);
       for (const f of parsed.data.fixes) {
@@ -352,7 +361,9 @@ export async function* validateAndFixDashboard(
   );
   const variableItemIds = new Map(variableEntries.map((e, idx) => [e.i, variableItems[idx].id]));
 
-  const panelItems = idfy(rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query })));
+  const panelItems = idfy(
+    rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
+  );
   const panelItemIds = panelItems.map((it) => it.id);
 
   const testVariables = await resolveRealisticVariables(variables, actor, signal);

@@ -1,9 +1,5 @@
 "use client";
 
-// Dashboard-level configuration — separate from the view page on purpose:
-// viewing/arranging panels is one surface, defining what the dashboard IS
-// (its name, refresh cadence, variables) is another. Mirrors Grafana's
-// dashboard settings page rather than bolting config controls onto the view.
 import { request } from "@/lib/request";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -26,8 +22,6 @@ import {
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
-// The async one: Save returns a promise, so it owns its pending state and
-// surfaces a failed write as a toast.
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -50,11 +44,9 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { referencesVariable } from "@/lib/dashboard-variables";
-import { TIME_PRESETS, findPreset } from "@/lib/date-presets";
+import { TIME_PRESETS, presetForRange, sameRange } from "@/lib/date-presets";
 import { DataSelect } from "@/components/ui/data-select";
 
-// Excludes "daterange": the dashboard's time range is a built-in feature
-// (see app/dashboards/[id]/page.tsx), not a variable managed on this page.
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
   text: "Text",
   select: "Select",
@@ -74,8 +66,6 @@ interface DashboardPatch {
 
 interface VariableRowProps {
   variable: DashboardVariable;
-  // Titles of the blocks whose SQL references this variable. Empty means
-  // nothing uses it.
   usedBy: string[];
   onEdit: () => void;
   onRemove: () => void;
@@ -90,15 +80,6 @@ function variableSummary(v: DashboardVariable): string {
   return v.value ? `default “${v.value}”` : "no default";
 }
 
-/**
- * One variable, with what it's called, what it does, and — the part that was
- * missing — whether anything actually references it.
- *
- * A variable nothing uses is invisible otherwise: it renders a control on the
- * page that filters nothing, and the only way to find out was to read every
- * block's SQL. Showing usage here makes a dead variable obvious and makes
- * deleting one safe to reason about.
- */
 function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   const token = `\${${variable.name}}`;
   return (
@@ -268,6 +249,12 @@ export default function DashboardSettingsPage() {
       (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
 
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
+
+  const storedPreset = presetForRange(dash?.options.datetimeDefault);
+  const datetimePresets =
+    storedPreset && !TIME_PRESETS.some((p) => sameRange(p.range, storedPreset.range))
+      ? [storedPreset, ...TIME_PRESETS]
+      : TIME_PRESETS;
 
   // Follows the server while the editor is untouched, and stops the moment it
   // isn't — a background refetch must not discard what you're typing. Tracked
@@ -668,9 +655,9 @@ export default function DashboardSettingsPage() {
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="datetime-default">Opens on</FieldLabel>
                 <DataSelect
-                  items={TIME_PRESETS}
-                  value={findPreset(dash.options.datetimeDefault)}
-                  onChange={(p) => patch({ options: { datetimeDefault: p?.label ?? "" } }).catch(() => {})}
+                  items={datetimePresets}
+                  value={storedPreset}
+                  onChange={(p) => patch({ options: { datetimeDefault: p?.range ?? null } }).catch(() => {})}
                   getValue={(p) => p.label}
                   getLabel={(p) => p.label}
                   clearable

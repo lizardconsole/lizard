@@ -3,7 +3,8 @@
 // "Generate with AI" — dedicated page instead of a modal so the plan preview
 // (panels/variables list, agent trace) has room to breathe and the URL is
 // directly linkable/bookmarkable, matching /dashboards/[id] itself.
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, Settings2, Sparkles, TriangleAlert } from "lucide-react";
@@ -25,19 +26,31 @@ import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { isAbortError } from "@/lib/is-abort-error";
+import { useAuth } from "@/components/auth-context";
+import { useRequireAccess } from "@/hooks/use-require-access";
 import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
 import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
 
+const TRANSIENT_OVERLAY = [
+  "[data-slot=dialog-content]",
+  "[data-slot=alert-dialog-content]",
+  "[data-slot=popover-content]",
+  "[data-slot=combobox-content]",
+  "[data-slot=select-content]",
+  "[data-slot=dropdown-menu-content]",
+  "[data-slot=drawer-content]",
+  "[data-slot=sheet-content]",
+].join(",");
+
 export default function GenerateDashboardPage() {
   const router = useRouter();
   const qc = useQueryClient();
+  const { isEditor, loading: authLoading } = useAuth();
+  useRequireAccess(isEditor, { loading: authLoading, fallback: "/dashboards" });
   const [prompt, setPrompt] = useState("");
-  // Same connection-scope preference the Ask AI page uses (ai.scope) — a
-  // scope picked there is already what someone means by "my usual
-  // connections" here too, and a pick made here carries back to Ask AI too.
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [busy, setBusy] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
@@ -47,15 +60,10 @@ export default function GenerateDashboardPage() {
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
-  // Keyed on the whole scope, not a single connection: user_conn_prefs FKs on
-  // one connection id, so anything stored there silently stops saving the
-  // moment a second connection is picked.
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
   const [autoDetectRelations, setAutoDetectRelations] = usePref<boolean>(settingKey("autoDetectRelations"), false);
-  // Deciding this up front instead of leaving it for the model to infer from
-  // the prompt avoids it hallucinating (or missing) a ${datetime.from}/
-  // ${datetime.to} filter — see wantsDateRange in dashboard/planning-agent.ts.
-  const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("wantsDateRange"), false);
+
+  const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("wantsDateRange"), true);
   const [maxExplorationSteps, setMaxExplorationSteps] = usePref<number>(
     settingKey("maxExplorationSteps"),
     AI_DASHBOARD_MAX_EXPLORATION_STEPS,
@@ -63,10 +71,20 @@ export default function GenerateDashboardPage() {
   const [draggedSteps, setDraggedSteps] = useState<number | null>(null);
   const shownExplorationSteps = draggedSteps ?? maxExplorationSteps;
 
+  const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
+  const [planInputs, setPlanInputs] = useState<string | null>(null);
+  useEffect(() => {
+    if (planInputs !== null && planInputs !== planKey) {
+      setPlan(null);
+      setPlanInputs(null);
+    }
+  }, [planKey, planInputs]);
+
   const generate = async () => {
     setBusy(true);
     setError(null);
     setPlan(null);
+    setPlanInputs(null);
     setTrace(INITIAL_TRACE);
     try {
       for await (const event of stream<AiDashboardPlan>(
@@ -83,8 +101,10 @@ export default function GenerateDashboardPage() {
       )) {
         const label = traceLabelFor(event);
         if (label) setTrace((t) => appendTraceStep(t, label));
-        else if (event.type === "plan") setPlan(event.plan);
-        else if (event.type === "error") setError(event.message);
+        else if (event.type === "plan") {
+          setPlan(event.plan);
+          setPlanInputs(planKey);
+        } else if (event.type === "error") setError(event.message);
       }
     } catch (e) {
       setError(isAbortError(e) ? "Stopped." : String(e));
@@ -93,7 +113,14 @@ export default function GenerateDashboardPage() {
     }
   };
 
-  useKey("Escape", () => generateSignal.abort(), { enabled: busy, capture: true });
+  useKey(
+    "Escape",
+    () => {
+      if (document.querySelector(TRANSIENT_OVERLAY)) return;
+      generateSignal.abort();
+    },
+    { enabled: busy },
+  );
 
   const create = async () => {
     if (!plan) return;
@@ -102,6 +129,7 @@ export default function GenerateDashboardPage() {
       name: plan.name,
       refreshSeconds: null,
       showDatetime: plan.wantsDateRange,
+      datetimeDefault: plan.datetimeDefault ?? undefined,
       variables: plan.variables,
       panels: plan.panels.map(({ spec, x, y, w, h }) => ({ spec, x, y, w, h })),
     };

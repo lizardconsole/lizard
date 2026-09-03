@@ -3,6 +3,7 @@ import { ok, fail } from "@/lib/api";
 import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
+import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
 
 export async function GET(req: Request) {
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
         teamIds: z.array(z.string()).optional(),
         layout: z.enum(["grid", "solo"]).optional(),
         showDatetime: z.boolean().optional(),
-        datetimeDefault: z.string().optional(),
+        datetimeDefault: datetimeRangeSchema.optional(),
       })
       .parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);

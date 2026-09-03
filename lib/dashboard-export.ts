@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { BlockSpec, Dashboard, DashboardVariable } from "@/lib/types";
+import type { DatetimeRange } from "@/lib/date-presets";
+import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 
 // A dashboard's portable definition — everything needed to recreate it
 // elsewhere, and nothing instance-specific (id, createdAt, per-user pin
@@ -10,7 +12,7 @@ export interface DashboardExport {
   name: string;
   refreshSeconds: number | null;
   showDatetime?: boolean;
-  datetimeDefault?: string;
+  datetimeDefault?: DatetimeRange | null;
   variables: DashboardVariable[];
   panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
 }
@@ -36,7 +38,7 @@ const dashboardExportSchema = z.object({
   name: z.string().min(1),
   refreshSeconds: z.number().nullable(),
   showDatetime: z.boolean().optional(),
-  datetimeDefault: z.string().optional(),
+  datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: z.array(z.record(z.string(), z.unknown())),
   panels: z.array(
     z.object({

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
+import { NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -68,7 +69,7 @@ export default function TablePage() {
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
-  const gridKey = `${params.connection}|${schema ?? ""}|${params.table}`;
+  const gridKey = [params.connection, schema ?? "", params.table].join(NUL);
   const {
     page,
     sort,
@@ -241,7 +242,7 @@ export default function TablePage() {
       sortDir,
       filterSet,
       search,
-      visibleColumns?.join(","),
+      visibleColumns?.join(NUL),
     ],
     queryFn: async ({ signal }) => {
       const qs: Record<string, string | string[] | undefined> = {
