@@ -36,6 +36,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/hooks/alert";
+import { usePref } from "@/hooks/use-pref";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -45,6 +46,8 @@ import { DashboardSaveDialog } from "../dashboard-save-dialog";
 function tempPanelId() {
   return `draft-${crypto.randomUUID()}`;
 }
+
+const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};
 
 interface GridDashboardViewProps {
   dash: Dashboard;
@@ -99,14 +102,26 @@ export function GridDashboardView({
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
   // Collapsing in read mode is the reader's own view of a dashboard they may
-  // not even own, so it stays here and is never written back — only edit
-  // mode's draft reaches the server.
-  const [viewRows, setViewRows] = useState<DashboardRow[] | null>(null);
+  // not even own, so it's a per-user preference (keyed by dashboard + row
+  // id) rather than something written back into the dashboard's own saved
+  // rows — only edit mode's draft reaches the server.
+  const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(
+    `dashboard.rows.collapsed.${dash.id}`,
+    EMPTY_ROW_COLLAPSE_PREFS,
+  );
+  const viewRows = useMemo(() => {
+    let state = { rows: savedRows, panels: sortedPanels };
+    for (const [rowId, wantCollapsed] of Object.entries(rowCollapsePrefs)) {
+      const row = state.rows.find((r) => r.id === rowId);
+      if (!row || row.collapsed === wantCollapsed) continue;
+      state = wantCollapsed ? collapseRow(state, rowId) : expandRow(state, rowId);
+    }
+    return state.rows;
+  }, [savedRows, sortedPanels, rowCollapsePrefs]);
   useEffect(() => {
     if (editMode && draftPanels === null) {
       setDraftPanels(sortedPanels);
       setDraftRows(savedRows);
-      setViewRows(null);
     }
     if (!editMode && draftPanels !== null) {
       setDraftPanels(null);
@@ -116,28 +131,22 @@ export function GridDashboardView({
   }, [editMode]);
 
   const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
-  const rows = (editMode ? draftRows : viewRows) ?? savedRows;
+  const rows = editMode ? (draftRows ?? savedRows) : viewRows;
   const dirty =
     editMode &&
     draftPanels !== null &&
     (JSON.stringify(draftPanels) !== JSON.stringify(sortedPanels) ||
       JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows));
 
-  // Read mode has no panel draft to apply a row transform to, so it works
-  // against the server's panels and throws the result away — the y shuffling
-  // a collapse does only has to hold until the next render there.
-  const applyRowChange = (next: { rows: DashboardRow[]; panels: Panel[] }) => {
+  const toggleRow = (row: DashboardRow) => {
     if (editMode) {
+      const state = { rows, panels };
+      const next = row.collapsed ? expandRow(state, row.id) : collapseRow(state, row.id);
       setDraftRows(next.rows);
       setDraftPanels(next.panels);
     } else {
-      setViewRows(next.rows);
+      setRowCollapsePrefs({ ...rowCollapsePrefs, [row.id]: !row.collapsed });
     }
-  };
-
-  const toggleRow = (row: DashboardRow) => {
-    const state = { rows, panels };
-    applyRowChange(row.collapsed ? expandRow(state, row.id) : collapseRow(state, row.id));
   };
 
   const hiddenIds = useMemo(() => hiddenPanelIds(rows), [rows]);
@@ -250,7 +259,9 @@ export function GridDashboardView({
   const handleAddRow = () => setDraftRows(appendRow({ rows, panels }, "New row").rows);
 
   const deleteRowDraft = (row: DashboardRow) => {
-    applyRowChange(removeRow({ rows, panels }, row.id));
+    const next = removeRow({ rows, panels }, row.id);
+    setDraftRows(next.rows);
+    setDraftPanels(next.panels);
     toast(`Deleted row "${row.title || "Untitled row"}"`, {
       description: "Its panels are still here.",
     });
@@ -451,7 +462,7 @@ export function GridDashboardView({
       <Breadcrumbs
         items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
       />
-      <div className="flex items-center gap-1 mb-1">
+      <div className="flex items-center gap-1 mb-1 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
         {/* Pinning is a personal bookmark, not something done *to* the
             dashboard — it belongs beside the name, the way a star does, and
@@ -462,7 +473,7 @@ export function GridDashboardView({
         {/* One cluster per kind of thing, rather than one long strip: what
             data is shown, what to add to the dashboard, what to do with the
             dashboard itself, then the pair that ends the editing session. */}
-        <ButtonGroup>
+        <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
             {(dash.options.showDatetime || usesDatetimeToken) && (
               <VariableValueControl variable={datetime} onChange={updateDatetime} />

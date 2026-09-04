@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 
 function greeting() {
@@ -62,6 +63,7 @@ export function HomeContent() {
   return (
     <div className="container mx-auto">
       <div className="flex items-center gap-3 mb-1">
+        <SidebarTrigger variant="secondary" className="shrink-0 md:hidden" />
         {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
         <img src="/icon-64.png" alt="" width={30} height={30} />
         <h1 className="text-2xl font-semibold tracking-tight">
@@ -75,8 +77,8 @@ export function HomeContent() {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
         {quickLinks.map((q) => (
-          <Link key={q.href} href={q.href} className="block">
-            <Card className="p-0 hover:bg-accent/40 transition-colors">
+          <Link key={q.href} href={q.href} className="block h-full">
+            <Card className="p-0 h-full hover:bg-accent/40 transition-colors">
               <div className="px-4 py-4">
                 <q.icon className="size-5" style={{ color: "var(--muted-foreground)" }} />
                 <div className="text-[13px] font-medium mt-2">{q.label}</div>

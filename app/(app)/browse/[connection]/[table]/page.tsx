@@ -34,7 +34,14 @@ import {
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
 import { ExportDialog } from "@/components/export-dialog";
-import { useSchemaParam, recordHref, schemaHref } from "@/components/browse/use-schema-param";
+import {
+  useSchemaParam,
+  recordHref,
+  recordEditHref,
+  recordNewHref,
+  schemaHref,
+} from "@/components/browse/use-schema-param";
+import { useRowEditorMode } from "@/components/browse/use-row-editor-mode";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
@@ -66,6 +73,8 @@ export default function TablePage() {
     isLoading: catalogLoading,
     error: catalogError,
   } = useTableMeta(params.connection, schema, params.table);
+
+  const rowEditorMode = useRowEditorMode(meta ?? null);
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
@@ -344,6 +353,39 @@ export default function TablePage() {
     if (rowKey.length === 0) return;
     router.push(viewHrefFor(row));
   };
+  const pkOf = (row: Record<string, unknown>) => {
+    const pkObj: Record<string, unknown> = {};
+    for (const k of rowKey) pkObj[k] = row[k];
+    return pkObj;
+  };
+  const editRow = (row: Record<string, unknown>) => {
+    if (rowEditorMode === "page") {
+      router.push(
+        recordEditHref({
+          connection: params.connection,
+          schema: meta.schema,
+          table: params.table,
+          params: { pk: JSON.stringify(pkOf(row)) },
+        }),
+      );
+    } else {
+      setEditing(row);
+    }
+  };
+  const duplicateRow = (row: Record<string, unknown>) => {
+    if (rowEditorMode === "page") {
+      router.push(
+        recordNewHref({
+          connection: params.connection,
+          schema: meta.schema,
+          table: params.table,
+          duplicateFromPk: pkOf(row),
+        }),
+      );
+    } else {
+      setDuplicating(row);
+    }
+  };
 
   // Phase 8.2 — bulk delete needs a real, writable key (primary key or first
   // unique constraint) to target rows.
@@ -391,7 +433,7 @@ export default function TablePage() {
           { label: meta.label },
         ]}
       />
-      <div className="flex items-start justify-between mb-1">
+      <div className="flex items-start justify-between gap-2 mb-1 flex-wrap">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-semibold">{meta.label}</h1>
@@ -444,7 +486,15 @@ export default function TablePage() {
             )}
           </ButtonGroup>
           {meta.writable && (
-            <Button onClick={() => setEditing("new")}>
+            <Button
+              onClick={() =>
+                rowEditorMode === "page"
+                  ? router.push(
+                      recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table }),
+                    )
+                  : setEditing("new")
+              }
+            >
               <Plus className="size-3.5" /> New row
             </Button>
           )}
@@ -484,7 +534,7 @@ export default function TablePage() {
         pagination; alternate views render the currently-loaded page). Saved
         views (named filter/sort/column bundles) live in the same tab row —
         see ViewTabs — rather than a separate "▤ Views" dropdown. */}
-      <div className="flex items-center gap-1 mb-3">
+      <div className="flex items-center gap-1 mb-3 flex-wrap">
         <ViewTabs
           connectionId={meta.connectionId}
           connectionName={params.connection}
@@ -591,8 +641,8 @@ export default function TablePage() {
           columnSizing={columnSizing}
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
-          onEdit={rowKey.length > 0 && meta.writable ? (row) => setEditing(row) : undefined}
-          onDuplicate={rowKey.length > 0 && meta.writable ? (row) => setDuplicating(row) : undefined}
+          onEdit={rowKey.length > 0 && meta.writable ? editRow : undefined}
+          onDuplicate={rowKey.length > 0 && meta.writable ? duplicateRow : undefined}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}
@@ -680,11 +730,32 @@ export default function TablePage() {
           meta={meta}
           row={editing === "new" ? null : (editing as Record<string, unknown>)}
           refetchOnOpen={editing !== "new"}
+          pageHref={
+            editing === "new"
+              ? recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table })
+              : recordEditHref({
+                  connection: params.connection,
+                  schema: meta.schema,
+                  table: params.table,
+                  params: { pk: JSON.stringify(pkOf(editing as Record<string, unknown>)) },
+                })
+          }
           onClose={() => setEditing(undefined)}
         />
       )}
       {duplicating && (
-        <RowEditor meta={meta} row={null} duplicateFrom={duplicating} onClose={() => setDuplicating(null)} />
+        <RowEditor
+          meta={meta}
+          row={null}
+          duplicateFrom={duplicating}
+          pageHref={recordNewHref({
+            connection: params.connection,
+            schema: meta.schema,
+            table: params.table,
+            duplicateFromPk: pkOf(duplicating),
+          })}
+          onClose={() => setDuplicating(null)}
+        />
       )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (

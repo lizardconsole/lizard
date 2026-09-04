@@ -24,6 +24,7 @@ interface ChipSelectBaseProps<T> {
   // Past this many items, a filter box appears above the chips and the row
   // becomes a bounded, scrollable strip instead of wrapping indefinitely.
   filterThreshold?: number;
+  scrollOnMobile?: boolean;
 }
 
 type ChipSelectProps<T> =
@@ -51,6 +52,7 @@ export function ChipSelect<T>(props: ChipSelectProps<T>) {
     getTitle,
     className,
     filterThreshold = DEFAULT_FILTER_THRESHOLD,
+    scrollOnMobile = false,
   } = props;
   const [filter, setFilter] = useState("");
 
@@ -83,7 +85,13 @@ export function ChipSelect<T>(props: ChipSelectProps<T>) {
           className="mb-1.5 h-7 text-[12.5px]"
         />
       )}
-      <div className={cn("flex flex-wrap content-start gap-1", bounded && "max-h-40 overflow-y-auto scrollbar-thin")}>
+      <div
+        className={cn(
+          "flex flex-wrap content-start gap-1",
+          scrollOnMobile && "max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin max-sm:*:shrink-0",
+          bounded && "max-h-40 overflow-y-auto scrollbar-thin",
+        )}
+      >
         {visible.length === 0 && (
           <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
             No matches.

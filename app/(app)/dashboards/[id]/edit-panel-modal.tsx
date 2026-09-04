@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { BlockSpec, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button as AsyncButton } from "@/components/button";
 import { SqlEditor } from "@/components/ui/sql-editor";

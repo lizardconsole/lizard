@@ -1,0 +1,31 @@
+import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
+import { requireConnectionAccess } from "@/lib/auth/session";
+import { getRow } from "@/app/api/data/crud";
+import { NewRowPageClient } from "./new-row-client";
+
+type Params = {
+  params: Promise<{ connection: string; table: string }>;
+  searchParams: Promise<{ from?: string; schema?: string }>;
+};
+
+export default async function NewRowPage({ params, searchParams }: Params) {
+  const { connection, table } = await params;
+  const { from: fromParam, schema } = await searchParams;
+  const qc = new QueryClient();
+
+  if (fromParam) {
+    try {
+      await requireConnectionAccess(connection, "read");
+      const pk = JSON.parse(fromParam) as Record<string, unknown>;
+      const { signal } = new AbortController();
+      const { row } = await getRow(connection, schema, table, pk, { signal });
+      qc.setQueryData(["row-editor-row", connection, schema, table, pk], row);
+    } catch {}
+  }
+
+  return (
+    <HydrationBoundary state={dehydrate(qc)}>
+      <NewRowPageClient />
+    </HydrationBoundary>
+  );
+}

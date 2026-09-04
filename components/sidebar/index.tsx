@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { CommandPaletteTrigger } from "@/components/command-palette";
 import {
   ChevronRight,
   CircleUser,
@@ -25,6 +26,7 @@ import {
   Sidebar as SidebarShell,
   SidebarHeader,
   SidebarContent,
+  useSidebar,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
@@ -47,7 +49,7 @@ import {
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { usePref } from "@/hooks/use-pref";
 import { request } from "@/lib/request";
-import { SIDEBAR_CONNECTION_PREF_KEY } from "./pref-keys";
+import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY } from "./pref-keys";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { feature } from "@/components/feature-flags";
@@ -72,6 +74,7 @@ export function Sidebar() {
   const params = useParams<{ connection?: string; schema?: string }>();
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { isMobile } = useSidebar();
   const aiEnabled = feature("ai");
   // ⌘K (the "Go to" palette) is owned by CommandPaletteProvider in the app
   // shell; here we only wire the router-navigation shortcuts. Explore
@@ -103,8 +106,7 @@ export function Sidebar() {
   // toggles there invalidate this too.
   const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
   const pinnedDashboards = pinnedDashboardsData ?? [];
-  // In-memory is enough: the sidebar never unmounts across navigation.
-  const [pinsOpen, setPinsOpen] = useState(true);
+  const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
 
   // The last connection the user actually navigated to or picked — not
   // whatever this got auto-defaulted to (see the effect below, which only
@@ -215,6 +217,11 @@ export function Sidebar() {
             <ThemeToggle />
           </div>
         </div>
+        {isMobile && (
+          <div className="px-2 pb-2">
+            <CommandPaletteTrigger alwaysExpanded />
+          </div>
+        )}
       </SidebarHeader>
 
       <SidebarContent className="overflow-hidden">
@@ -280,7 +287,7 @@ export function Sidebar() {
                   {item.href === "/dashboards" && pinnedDashboards.length > 0 && (
                     <SidebarMenuAction
                       aria-label={pinsOpen ? "Collapse pinned dashboards" : "Expand pinned dashboards"}
-                      onClick={() => setPinsOpen((o) => !o)}
+                      onClick={() => setPinsOpen(!pinsOpen)}
                     >
                       <ChevronRight className={`transition-transform ${pinsOpen ? "rotate-90" : ""}`} />
                     </SidebarMenuAction>

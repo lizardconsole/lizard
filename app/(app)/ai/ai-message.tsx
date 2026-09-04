@@ -11,7 +11,7 @@
 import { useState } from "react";
 import { Code2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { SqlCode } from "@/components/ui/sql-editor";
 import { SqlPreview } from "./sql-preview";
 import type { Turn } from "./use-ai-conversation";

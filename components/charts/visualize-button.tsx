@@ -15,7 +15,7 @@ import { SpecControls } from "./spec-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { useDashboards } from "./use-dashboards";
 
 export function VisualizeButton({ result, source }: { result: QueryResult; source: QueryRequest }) {

@@ -17,7 +17,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
@@ -256,7 +256,7 @@ export function AddPanelModal({
                       {preview.spec.query.sql && <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />}
                     </div>
                   ) : (
-                    <div className="flex gap-5 items-start">
+                    <div className="flex flex-col lg:flex-row gap-5 lg:items-start">
                       <div className="flex-1 min-w-0 space-y-4">
                         {preview.spec.query.sql && (
                           <div className="space-y-1.5">
@@ -295,7 +295,7 @@ export function AddPanelModal({
                         )}
                       </div>
 
-                      <div className="w-72 shrink-0 space-y-3 sticky top-0">
+                      <div className="w-full lg:w-72 lg:shrink-0 space-y-3 lg:sticky lg:top-0">
                         {preview.result && (
                           <SpecControls
                             spec={preview.spec}
@@ -353,7 +353,7 @@ export function AddPanelModal({
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 flex gap-5 min-w-0">
+              <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5 min-w-0 overflow-y-auto lg:overflow-visible scrollbar-thin">
                 <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
                   <div className="flex-1 min-h-0 panel p-3 flex flex-col" style={{ background: "var(--background)" }}>
                     <div
@@ -427,8 +427,8 @@ export function AddPanelModal({
                   </div>
                 </div>
 
-                <div className="w-72 shrink-0 min-h-0 flex flex-col gap-3">
-                  <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+                <div className="w-full lg:w-72 shrink-0 lg:min-h-0 flex flex-col gap-3">
+                  <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto scrollbar-thin">
                     {preview?.result ? (
                       <SpecControls
                         spec={preview.spec}

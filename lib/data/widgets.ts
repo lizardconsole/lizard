@@ -65,6 +65,19 @@ export const widgets = [
 
 export type Widget = (typeof widgets)[number];
 
+export const WIDE_WIDGETS = new Set<Widget>([
+  "textarea",
+  "json",
+  "html",
+  "markdown",
+  "array",
+  "tag",
+  "image",
+  "video",
+  "audio",
+  "bytea",
+]);
+
 // MySQL's tinyint(1) (normalized to the "toggle" widget) comes back from the
 // driver as a raw 0/1 number, not a real JS boolean — recognize the known
 // truthy representations rather than trusting the runtime type.

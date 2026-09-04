@@ -27,7 +27,7 @@ import { resultToCsv, resultToJson, downloadBlob } from "@/lib/csv";
 import { useSignal } from "@/hooks/use-signal";
 import { addActiveExportJob } from "@/lib/exports/active-jobs";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/dialog";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";

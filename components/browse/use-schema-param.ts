@@ -35,6 +35,26 @@ export function recordHref(args: RecordHrefArgs): string {
   return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record${qs}`;
 }
 
+// Same nested-segment convention as schemaHref's /edit — edit mode is part
+// of the route, not a query flag.
+export function recordEditHref(args: RecordHrefArgs): string {
+  const qs = search({ ...args.params, schema: args.schema });
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record/edit${qs}`;
+}
+
+export interface RecordNewHrefArgs extends TableTarget {
+  // pk of the row to seed the new one from (Duplicate) — omitted for a plain Add.
+  duplicateFromPk?: Record<string, unknown>;
+}
+
+export function recordNewHref(args: RecordNewHrefArgs): string {
+  const qs = search({
+    schema: args.schema,
+    from: args.duplicateFromPk ? JSON.stringify(args.duplicateFromPk) : undefined,
+  });
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record/new${qs}`;
+}
+
 // Everything about a table's schema — reading it and customizing it — lives
 // under one route whose tabs are real nested segments (…/schema/columns), so a
 // link can open straight at one section and the browser's back button walks

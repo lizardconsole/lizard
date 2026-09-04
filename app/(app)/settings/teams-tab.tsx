@@ -348,7 +348,8 @@ export function TeamsTab() {
             getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
             value={tagFilter}
             onChange={setTagFilter}
-            className="flex-1"
+            className="flex-1 min-w-0"
+            scrollOnMobile
           />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>

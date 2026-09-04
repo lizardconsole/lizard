@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
 import { effectiveKey, NUMERIC_UDTS } from "@/lib/introspect/heuristics";
-import { toBoolean, getLocalCurrency, getCurrencySymbol, type Widget } from "@/lib/data/widgets";
+import { toBoolean, getLocalCurrency, getCurrencySymbol, WIDE_WIDGETS } from "@/lib/data/widgets";
 import { dataApiUrl } from "./data-api";
 import { useFreshRow } from "./use-fresh-row";
 import { ReferencePickerModal } from "./reference-picker-modal";
@@ -16,6 +16,7 @@ import { AutocompleteInput } from "./autocomplete-input";
 import { RedactedValue } from "./redacted-value";
 import { RedactedInput } from "./redacted-input";
 import { MediaPreview, type MediaKind } from "./media-preview";
+import { RowEditorModeToggle } from "./row-editor-mode-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -23,7 +24,7 @@ import { ToggleInput } from "@/components/ui/toggle-input";
 import { Textarea } from "@/components/ui/textarea";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { DataSelect } from "@/components/ui/data-select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { Dialog as ResizableDialog } from "@/components/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Rating } from "@/components/ui/rating";
@@ -39,24 +40,9 @@ interface Props {
   // columns are cleared so the DB assigns fresh keys.
   duplicateFrom?: Record<string, unknown> | null;
   refetchOnOpen?: boolean;
+  pageHref?: string;
   onClose: () => void;
 }
-
-// Widgets whose content needs more than half the dialog's width (long-form
-// text, chip lists, media previews) — everything else pairs up two-per-row
-// in the field grid below.
-const WIDE_WIDGETS = new Set<Widget>([
-  "textarea",
-  "json",
-  "html",
-  "markdown",
-  "array",
-  "tag",
-  "image",
-  "video",
-  "audio",
-  "bytea",
-]);
 
 function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
   if (v === null || v === undefined) return cm.widget === "tag" ? [] : "";
@@ -177,27 +163,15 @@ function ChipInput({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
-export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen, onClose }: Props) {
+export interface RowEditorFormProps {
+  meta: TableMeta;
+  row: Record<string, unknown> | null;
+  duplicateFrom?: Record<string, unknown> | null;
+  onDone: () => void;
+}
+
+export function RowEditorForm({ meta, row, duplicateFrom, onDone }: RowEditorFormProps) {
   const qc = useQueryClient();
-  const rowKeyCols = effectiveKey(meta.table);
-  const initialPk = useMemo(() => {
-    if (!initialRow) return null;
-    const obj: Record<string, unknown> = {};
-    for (const k of rowKeyCols) obj[k] = initialRow[k];
-    return obj;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialRow, rowKeyCols.join(",")]);
-
-  const {
-    data: freshRow,
-    error: freshRowError,
-    isFetching: freshRowLoading,
-  } = useFreshRow(meta.connection, meta.schema, meta.table.name, initialPk, !!refetchOnOpen);
-
-  // Render immediately with whatever the caller already had — the refetch
-  // (see use-fresh-row.ts) just upgrades it in place once it lands, rather
-  // than blocking the whole form behind a spinner.
-  const row = refetchOnOpen ? (freshRow ?? initialRow) : initialRow;
   const isCreate = row === null;
   const editable = meta.columns;
   const [values, setValues] = useState<Record<string, string | string[]>>({});
@@ -341,7 +315,7 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
       });
       qc.invalidateQueries({ queryKey: ["record"] });
       qc.invalidateQueries({ queryKey: ["related"] });
-      onClose();
+      onDone();
     },
     onError: (e: Error) => setError(e.message),
   });
@@ -357,7 +331,7 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
       qc.invalidateQueries({
         queryKey: ["rows", meta.connection, meta.schema, meta.table.name],
       });
-      onClose();
+      onDone();
     },
     onError: (e: Error) => setError(e.message),
   });
@@ -408,44 +382,8 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
 
   const [mdPreviewActive, setMdPreviewActive] = useState<Record<string, boolean>>({});
 
-  const [open, setOpen] = useState(true);
-  const close = () => {
-    setOpen(false);
-    setTimeout(onClose, 200);
-  };
-
-  if (refetchOnOpen && initialRow && freshRowError) {
-    return (
-      <Dialog open={open} onOpenChange={(v) => !v && close()}>
-        <DialogContent className="top-[5vh] translate-y-0">
-          <DialogHeader>
-            <DialogTitle>Couldn&apos;t load this row</DialogTitle>
-          </DialogHeader>
-          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-            {(freshRowError as Error).message || "It may have been deleted since you last saw it."}
-          </p>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
   return (
-    <ResizableDialog
-      open={open}
-      onOpenChange={(v) => !v && close()}
-      title={
-        <span className="flex items-center gap-2">
-          {isCreate ? `New ${meta.label} row` : `Edit ${meta.label}`}
-          {refetchOnOpen && freshRowLoading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
-        </span>
-      }
-      resizable
-      width={880}
-      height="min(85vh, 900px)"
-      minWidth={480}
-      minHeight={320}
-      className="flex flex-col gap-3 rounded-xl"
-    >
+    <>
       {/* JSON edit/create only makes sense against a schemaless document
             store — a Postgres/MySQL row's shape is fixed by its columns, so
             there's nothing for a raw-JSON editor to add over the Fields form. */}
@@ -473,14 +411,14 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
             {editable.map((cm) => {
               const name = cm.col.name;
               const raw = values[name] ?? "";
               const v = typeof raw === "string" ? raw : "";
               const disabled = cm.readonly;
               return (
-                <div key={name} className={WIDE_WIDGETS.has(cm.widget) ? "col-span-2" : undefined}>
+                <div key={name} className={WIDE_WIDGETS.has(cm.widget) ? "sm:col-span-2" : undefined}>
                   <label className="label">
                     {cm.label}
                     {cm.required && !disabled && <span style={{ color: "var(--destructive)" }}> *</span>}
@@ -776,6 +714,76 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
           </Button>
         )}
       </div>
+    </>
+  );
+}
+
+export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen, pageHref, onClose }: Props) {
+  const rowKeyCols = effectiveKey(meta.table);
+  const initialPk = useMemo(() => {
+    if (!initialRow) return null;
+    const obj: Record<string, unknown> = {};
+    for (const k of rowKeyCols) obj[k] = initialRow[k];
+    return obj;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRow, rowKeyCols.join(",")]);
+
+  const {
+    data: freshRow,
+    error: freshRowError,
+    isFetching: freshRowLoading,
+  } = useFreshRow(meta.connection, meta.schema, meta.table.name, initialPk, !!refetchOnOpen);
+
+  // Render immediately with whatever the caller already had — the refetch
+  // (see use-fresh-row.ts) just upgrades it in place once it lands, rather
+  // than blocking the whole form behind a spinner.
+  const row = refetchOnOpen ? (freshRow ?? initialRow) : initialRow;
+  const isCreate = row === null;
+
+  const [open, setOpen] = useState(true);
+  const close = () => {
+    setOpen(false);
+    setTimeout(onClose, 200);
+  };
+
+  if (refetchOnOpen && initialRow && freshRowError) {
+    return (
+      <Dialog open={open} onOpenChange={(v) => !v && close()}>
+        <DialogContent className="top-[5vh] translate-y-0">
+          <DialogHeader>
+            <DialogTitle>Couldn&apos;t load this row</DialogTitle>
+          </DialogHeader>
+          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+            {(freshRowError as Error).message || "It may have been deleted since you last saw it."}
+          </p>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return (
+    <ResizableDialog
+      open={open}
+      onOpenChange={(v) => !v && close()}
+      title={
+        <span className="flex items-center gap-2 pr-8">
+          {isCreate ? `New ${meta.label} row` : `Edit ${meta.label}`}
+          {refetchOnOpen && freshRowLoading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+        </span>
+      }
+      resizable
+      width={880}
+      height="min(85vh, 900px)"
+      minWidth={480}
+      minHeight={320}
+      className="flex flex-col gap-3 rounded-xl"
+    >
+      {pageHref && (
+        <div className="absolute top-2 right-10 z-10">
+          <RowEditorModeToggle meta={meta} mode="dialog" href={pageHref} />
+        </div>
+      )}
+      <RowEditorForm meta={meta} row={row} duplicateFrom={duplicateFrom} onDone={close} />
     </ResizableDialog>
   );
 }

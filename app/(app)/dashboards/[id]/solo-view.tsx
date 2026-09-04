@@ -117,7 +117,7 @@ export function SoloDashboardView({
       <Breadcrumbs
         items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
       />
-      <div className="flex items-center gap-1 mb-1 shrink-0">
+      <div className="flex items-center gap-1 mb-1 shrink-0 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
         <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
