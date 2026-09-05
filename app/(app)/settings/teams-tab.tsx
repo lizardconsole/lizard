@@ -99,7 +99,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
 
   return (
     <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "transparent" }}>
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
             {team.name}
@@ -109,7 +109,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
             {team.grantCount !== 1 ? "s" : ""} granted
           </p>
           {team.tags.length > 0 && (
-            <div className="flex items-center gap-1 flex-wrap mt-1.5">
+            <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
               {team.tags.map((tag) => (
                 <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                   {tag}
@@ -119,7 +119,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
           )}
         </div>
         {isAdmin && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center justify-end gap-1.5 w-full sm:w-auto sm:shrink-0">
             {editing ? (
               <Button variant="ghost" size="icon-sm" title="Close" onClick={() => setEditing(false)}>
                 <X className="size-3.5" />
@@ -314,9 +314,9 @@ export function TeamsTab() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <InputGroup className="max-w-64">
+          <InputGroup className="w-full sm:max-w-64">
             <InputGroupAddon>
               <Search className="size-3.5" />
             </InputGroupAddon>
@@ -330,10 +330,14 @@ export function TeamsTab() {
             value={connectionFilterInfo}
             onChange={(c) => updateParams({ connection: c?.name ?? null, page: null })}
             placeholder="Any connection"
-            className="w-auto bg-card"
+            className="w-full sm:w-auto bg-card"
           />
         </div>
-        {isAdmin && !createOpen && <Button onClick={() => setCreateOpen(true)}>+ New team</Button>}
+        {isAdmin && !createOpen && (
+          <Button className="w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
+            + New team
+          </Button>
+        )}
       </div>
 
       {allTags.length > 0 && (
