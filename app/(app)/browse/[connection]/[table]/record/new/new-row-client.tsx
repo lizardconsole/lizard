@@ -69,7 +69,13 @@ function NewRowView() {
       ) : (
         <Card>
           <CardContent>
-            <RowEditorForm meta={meta} row={null} duplicateFrom={duplicateFrom ?? null} onDone={done} />
+            <RowEditorForm
+              meta={meta}
+              row={null}
+              duplicateFrom={duplicateFrom ?? null}
+              editorMode="fields"
+              onDone={done}
+            />
           </CardContent>
         </Card>
       )}

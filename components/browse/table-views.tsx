@@ -50,7 +50,6 @@ function imageField(row: Row, meta: TableMeta): { column: string; url: string } 
   return null;
 }
 
-
 export function CardFields({ meta, row, excludeColumns }: { meta: TableMeta; row: Row; excludeColumns?: string[] }) {
   const eligible = omit(meta.columns, (c) => c.col.name, excludeColumns);
   const chosen = eligible.filter((c) => c.showOnCard && !c.hidden);
@@ -140,7 +139,6 @@ export function currentCalendarCursor(): CalendarCursor {
 // Max event chips rendered per day cell; the rest are folded into "+N more".
 export const CALENDAR_DAY_DISPLAY_LIMIT = 4;
 
-
 function CalendarEventPreview({ meta, row, children }: { meta: TableMeta; row: Row; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const pk = rowPk(meta, row);
@@ -223,7 +221,6 @@ export function CalendarView({
       byDay.get(day)!.push(row);
     }
   }
-
 
   const dayTotals = new Map<number, number>();
   for (const [key, count] of Object.entries(groupCounts ?? {})) {

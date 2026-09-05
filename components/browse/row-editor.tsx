@@ -166,11 +166,11 @@ export interface RowEditorFormProps {
   meta: TableMeta;
   row: Record<string, unknown> | null;
   duplicateFrom?: Record<string, unknown> | null;
-  editorMode: "fields" | "json";
+  editorMode?: "fields" | "json";
   onDone: () => void;
 }
 
-export function RowEditorForm({ meta, row, duplicateFrom, editorMode, onDone }: RowEditorFormProps) {
+export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields", onDone }: RowEditorFormProps) {
   const qc = useQueryClient();
   const isCreate = row === null;
   const editable = meta.columns;
@@ -778,13 +778,7 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
           {pageHref && <RowEditorModeToggle meta={meta} mode="dialog" href={pageHref} />}
         </div>
       )}
-      <RowEditorForm
-        meta={meta}
-        row={row}
-        duplicateFrom={duplicateFrom}
-        editorMode={editorMode}
-        onDone={close}
-      />
+      <RowEditorForm meta={meta} row={row} duplicateFrom={duplicateFrom} editorMode={editorMode} onDone={close} />
     </ResizableDialog>
   );
 }

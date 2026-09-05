@@ -81,7 +81,7 @@ function EditRowView() {
       ) : (
         <Card>
           <CardContent>
-            <RowEditorForm meta={meta} row={row} onDone={done} />
+            <RowEditorForm meta={meta} row={row} editorMode="fields" onDone={done} />
           </CardContent>
         </Card>
       )}

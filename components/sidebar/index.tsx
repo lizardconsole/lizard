@@ -97,7 +97,6 @@ export function Sidebar() {
   const pinnedDashboards = pinnedDashboardsData ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
 
-
   const [lastConnection, setLastConnection] = usePref<string>(SIDEBAR_CONNECTION_PREF_KEY, "");
   const [selected, setSelected] = useState<string>("");
   const [loaded, setLoaded] = useState<string[]>([]);
@@ -171,7 +170,6 @@ export function Sidebar() {
   };
 
   const remaining = allSchemas.filter((s) => !loaded.includes(s));
-
 
   const shownSchemas = loaded.filter((s) => allSchemas.includes(s)).filter((s) => !activeSchema || s === activeSchema);
 
