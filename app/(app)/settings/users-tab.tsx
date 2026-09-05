@@ -23,6 +23,7 @@ import { withParams, request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/use-debounced";
+import { DEFAULT_PAGE_SIZE } from "@/config";
 
 type Role = "admin" | "user";
 type TeamRole = "reader" | "editor" | "manager";
@@ -562,8 +563,6 @@ function CreateUserForm({
 
 // ---------- tab ----------
 
-const PAGE_SIZE = 20;
-
 // Global role and team-role filters share option shape with the pickers
 // above — same colors, same values, one definition each.
 const ROLE_FILTER_OPTIONS = ROLE_OPTIONS;
@@ -609,7 +608,7 @@ export function UsersTab() {
     queryKey: ["users", urlQ, roleFilter, teamRoleFilter, page],
     queryFn: async ({ signal }) => {
       const res = await fetch(
-        withParams("/api/users", { q: urlQ, role: roleFilter, teamRole: teamRoleFilter, page, pageSize: PAGE_SIZE }),
+        withParams("/api/users", { q: urlQ, role: roleFilter, teamRole: teamRoleFilter, page, pageSize: DEFAULT_PAGE_SIZE }),
         { signal },
       );
       const rows = (await res.json()) as UserRow[];
@@ -620,7 +619,7 @@ export function UsersTab() {
   });
   const users = data?.rows ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
 
   return (
     <div className="space-y-6">
@@ -696,7 +695,7 @@ export function UsersTab() {
       {total > 0 && (
         <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--muted-foreground)" }}>
           <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+            Showing {(page - 1) * DEFAULT_PAGE_SIZE + 1}–{Math.min(page * DEFAULT_PAGE_SIZE, total)} of {total}
           </span>
           <div className="flex items-center gap-2">
             <Button

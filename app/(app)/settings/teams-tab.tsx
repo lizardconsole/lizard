@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
-import { ChipSelect } from "@/components/ui/chip-select";
+import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
@@ -98,7 +98,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
   const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
 
   return (
-    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "transparent" }}>
+    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "var(--border)" }}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
@@ -340,28 +340,7 @@ export function TeamsTab() {
         )}
       </div>
 
-      {allTags.length > 0 && (
-        <div className="flex items-center gap-2 mb-4">
-          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
-            Filter by tag
-          </span>
-          <ChipSelect
-            multiple
-            items={allTags}
-            getKey={(t) => t}
-            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
-            value={tagFilter}
-            onChange={setTagFilter}
-            className="flex-1 min-w-0"
-            scrollOnMobile
-          />
-          {tagFilter.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
+      <TagFilterBar tags={allTags} value={tagFilter} onChange={setTagFilter} />
 
       {isAdmin && (
         <CreateTeamForm

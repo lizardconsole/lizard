@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
+import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 import {
   listUsersPage,
   createUser,
@@ -19,37 +20,27 @@ const createSchema = z.object({
   teams: z.array(z.object({ id: z.string(), role: z.enum(["reader", "editor", "manager"]) })).optional(),
 });
 
-const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+const getQuery = createSearchParams({
+  q: z.string().default(""),
+  role: z.enum(["admin", "user"]).optional(),
+  teamId: z.string().optional(),
+  teamRole: z.enum(["reader", "editor", "manager"]).optional(),
+  pageSize: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
+  page: z.coerce.number().int().min(1).default(1),
+});
 
-// Full, filterable listing for Settings > Users — admin-only, it exposes
-// role, disabled, and every team a user belongs to. The lighter picker
-// search (UserCombobox) lives at GET /api/users/search instead.
+
 export async function GET(req: Request) {
   try {
     await requireAdmin();
-    const url = new URL(req.url);
-    const q = url.searchParams.get("q") ?? "";
-    const roleParam = url.searchParams.get("role");
-    const role = roleParam === "admin" || roleParam === "user" ? roleParam : undefined;
-    const teamId = url.searchParams.get("teamId") ?? undefined;
-    const teamRoleParam = url.searchParams.get("teamRole");
-    const teamRole =
-      teamRoleParam === "reader" || teamRoleParam === "editor" || teamRoleParam === "manager"
-        ? teamRoleParam
-        : undefined;
-    const pageSize = Math.min(
-      MAX_PAGE_SIZE,
-      Math.max(1, Number(url.searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
-    );
-    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+    const query = getQuery(new URL(req.url));
     const { rows, total } = listUsersPage({
-      q,
-      role,
-      teamId,
-      teamRole,
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
+      q: query.q,
+      role: query.role,
+      teamId: query.teamId,
+      teamRole: query.teamRole,
+      limit: query.pageSize,
+      offset: (query.page - 1) * query.pageSize,
     });
     const users = rows.map((u) => ({ ...u, teams: listTeamsWithRoleForUser(u.id) }));
     return ok(users, { headers: { "X-Total-Count": String(total) } });

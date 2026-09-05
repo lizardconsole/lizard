@@ -1,23 +1,29 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
-import { DEFAULT_DASHBOARD_LIST_LIMIT, MAX_DASHBOARD_LIST_LIMIT } from "@/config";
+import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
+
+const getQuery = createSearchParams({
+  q: z.string().optional(),
+  pinned: z.enum(["0", "1"]).optional().transform((v) => v === "1"),
+  limit: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const url = new URL(req.url);
-    const q = url.searchParams.get("q") ?? undefined;
-    const pinnedOnly = url.searchParams.get("pinned") === "1";
-    const limit = Math.min(
-      MAX_DASHBOARD_LIST_LIMIT,
-      Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_DASHBOARD_LIST_LIMIT),
-    );
+    const query = getQuery(new URL(req.url));
 
-    const { rows, total } = listDashboardsFor(user, { q, limit, pinnedOnly });
+    const { rows, total } = listDashboardsFor(user, {
+      q: query.q,
+      limit: query.limit,
+      offset: query.offset,
+      pinnedOnly: query.pinned,
+    });
     return ok(rows, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);

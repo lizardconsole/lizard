@@ -29,7 +29,8 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
   const [savedTo, setSavedTo] = useState<{ id: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const { data: dashboards } = useDashboards({ enabled: open });
+  const { data: dashboardsPage } = useDashboards({ enabled: open });
+  const dashboards = dashboardsPage?.rows;
   const dashboardOptions = useMemo(
     () => [
       {

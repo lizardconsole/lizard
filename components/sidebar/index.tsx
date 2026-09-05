@@ -93,8 +93,8 @@ export function Sidebar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router, aiEnabled]);
 
-  const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
-  const pinnedDashboards = pinnedDashboardsData ?? [];
+  const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
+  const pinnedDashboards = pinnedDashboardsPage?.rows ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
 
   const [lastConnection, setLastConnection] = usePref<string>(SIDEBAR_CONNECTION_PREF_KEY, "");

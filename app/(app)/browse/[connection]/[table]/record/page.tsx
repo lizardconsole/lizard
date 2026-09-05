@@ -990,7 +990,7 @@ function RecordView() {
         <span className="tag code">{pkText}</span>
       </div>
       {meta.writable && (
-        <div className="flex items-center justify-start sm:justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
+        <div className="flex items-center justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
           <ButtonGroup className="shrink-0">
             <Button size="sm" variant="secondary" onClick={editHere}>
               <Pencil className="size-3.5" /> Edit

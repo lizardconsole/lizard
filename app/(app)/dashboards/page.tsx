@@ -10,7 +10,7 @@ import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { ChipSelect } from "@/components/ui/chip-select";
+import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useAction } from "@/hooks/use-action";
@@ -26,6 +26,8 @@ import { useAuth, canManage } from "@/components/auth-context";
 import { feature } from "@/components/feature-flags";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { Pagination } from "@/components/pagination";
+import { DEFAULT_PAGE_SIZE } from "@/config";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
@@ -39,15 +41,32 @@ export default function DashboardsPage() {
   // in, and it can't be a flat unbounded fetch.
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
-  const { data, isLoading } = useDashboards({ q: debouncedSearch });
+  // Reset to the first page whenever the search narrows/widens the result
+  // set — staying on page 6 of a query that now has 2 pages would just show
+  // an empty list with no obvious explanation.
+  const [pageIndex, setPageIndex] = useState(0);
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    setPageIndex(0);
+  };
+
+  const { data: page, isLoading } = useDashboards({
+    q: debouncedSearch,
+    limit: DEFAULT_PAGE_SIZE,
+    offset: pageIndex * DEFAULT_PAGE_SIZE,
+  });
+  const dashboards = page?.rows;
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
     queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Tag narrowing is client-side over the fetched page, same trade-off as the
-  // connections tab: it narrows what's shown, it doesn't reach past the limit.
-  const visible = (data ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
+  // connections tab: it narrows what's shown within the current page, it
+  // doesn't reach across pages.
+  const visible = (dashboards ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
+  const total = page?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
   const [importingDash, setImportingDash] = useState(false);
@@ -74,18 +93,18 @@ export default function DashboardsPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <InputGroup className="max-w-96">
+        <InputGroup className="w-full sm:max-w-96">
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
           <InputGroupInput
             placeholder="Search dashboards…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
           />
         </InputGroup>
         {isEditor && (
-          <ButtonGroup>
+          <ButtonGroup className="ml-auto">
             <Button size="sm" onClick={() => setCreating(true)}>
               <Plus className="size-3.5" />
               New dashboard
@@ -111,27 +130,7 @@ export default function DashboardsPage() {
         )}
       </div>
 
-      {(allTags?.length ?? 0) > 0 && (
-        <div className="flex items-center gap-2 mb-4">
-          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
-            Filter by tag
-          </span>
-          <ChipSelect
-            multiple
-            items={allTags ?? []}
-            getKey={(t) => t}
-            value={tagFilter}
-            onChange={setTagFilter}
-            className="flex-1 min-w-0"
-            scrollOnMobile
-          />
-          {tagFilter.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
+      <TagFilterBar tags={allTags ?? []} value={tagFilter} onChange={setTagFilter} />
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -141,80 +140,93 @@ export default function DashboardsPage() {
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((d) => (
-            <div
-              key={d.id}
-              className="relative panel px-5 py-4 flex items-center justify-between border-l-2 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
-              style={
-                {
-                  "--card-tag": d.tags.length > 0 ? tagColorFor(d.tags).border : "var(--primary)",
-                  borderLeftColor: d.tags.length > 0 ? tagColorFor(d.tags).border : "transparent",
-                } as CSSProperties
-              }
-            >
-              <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-semibold text-[14px] truncate">{d.name}</span>
+          {visible.map((d) => {
+            const tagBorder = d.tags.length > 0 ? tagColorFor(d.tags).border : undefined;
+            return (
+              <div
+                key={d.id}
+                className="relative panel px-5 py-4 flex items-start justify-between border-l-2 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
+                style={
+                  {
+                    "--card-tag": tagBorder ?? "var(--primary)",
+                    borderLeftColor: tagBorder ?? "var(--border)",
+                  } as CSSProperties
+                }
+              >
+                <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-[14px] truncate">{d.name}</span>
 
-                  {!d.shared &&
-                    (d.teamIds.length > 0 ? (
-                      <Users
-                        className="size-3 shrink-0"
-                        style={{ color: "var(--muted-foreground-faint)" }}
-                        aria-label="Shared with your team"
-                      />
-                    ) : (
-                      <Lock
-                        className="size-3 shrink-0"
-                        style={{ color: "var(--muted-foreground-faint)" }}
-                        aria-label="Private"
-                      />
-                    ))}
-                </div>
-                <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-                  {/* A one-panel dashboard is a saved result, not a grid —
-                      "1 panel" describes the storage, not the thing. */}
-                  {d.panelCount === 1 ? "Saved result" : `${d.panelCount} panels`}
-                  {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
-                </div>
-                {d.tags.length > 0 && (
-                  <div className="flex items-center gap-1 mt-1.5 flex-wrap">
-                    {d.tags.map((t) => (
-                      <span key={t} className="tag" style={{ ...tagChipStyle(t), fontSize: 10 }}>
-                        {t}
-                      </span>
-                    ))}
+                    {!d.shared &&
+                      (d.teamIds.length > 0 ? (
+                        <Users
+                          className="size-3 shrink-0"
+                          style={{ color: "var(--muted-foreground-faint)" }}
+                          aria-label="Shared with your team"
+                        />
+                      ) : (
+                        <Lock
+                          className="size-3 shrink-0"
+                          style={{ color: "var(--muted-foreground-faint)" }}
+                          aria-label="Private"
+                        />
+                      ))}
                   </div>
-                )}
-              </div>
-              <div className="relative z-10 flex items-center gap-1 shrink-0">
-                <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                {/* Deleting is owner-or-admin, not merely editor — the list
+                  <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
+                    {/* A one-panel dashboard is a saved result, not a grid —
+                      "1 panel" describes the storage, not the thing. */}
+                    {d.panelCount === 1 ? "Saved result" : `${d.panelCount} panels`}
+                    {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
+                  </div>
+                  {d.tags.length > 0 && (
+                    <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                      {d.tags.map((t) => (
+                        <span key={t} className="tag" style={{ ...tagChipStyle(t), fontSize: 10 }}>
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="relative z-10 flex items-center gap-1 shrink-0">
+                  <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
+                  {/* Deleting is owner-or-admin, not merely editor — the list
                     shows other people's dashboards too, and the route's
                     canAccessDashboard lets any editor through. */}
-                {canManage(user, isAdmin, d.ownerId) && (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    aria-label={`Delete dashboard "${d.name}"`}
-                    onClick={async () => {
-                      if (
-                        !(await confirmDelete(`Delete "${d.name}"?`, {
-                          description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
-                        }))
-                      )
-                        return;
-                      await deleteDashboard(d.id);
-                      useDashboards.invalidate(qc);
-                    }}
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                )}
+                  {canManage(user, isAdmin, d.ownerId) && (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      aria-label={`Delete dashboard "${d.name}"`}
+                      onClick={async () => {
+                        if (
+                          !(await confirmDelete(`Delete "${d.name}"?`, {
+                            description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
+                          }))
+                        )
+                          return;
+                        await deleteDashboard(d.id);
+                        useDashboards.invalidate(qc);
+                      }}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
+        </div>
+      )}
+
+      {!isLoading && total > DEFAULT_PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-3">
+          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–
+            {pageIndex * DEFAULT_PAGE_SIZE + (dashboards?.length ?? 0)} of {total} dashboards
+          </p>
+          <Pagination page={pageIndex + 1} pageCount={pageCount} onPageChange={(p) => setPageIndex(p - 1)} />
         </div>
       )}
 
@@ -227,7 +239,7 @@ export default function DashboardsPage() {
                 type="button"
                 className="underline underline-offset-2"
                 onClick={() => {
-                  setSearch("");
+                  handleSearchChange("");
                   setTagFilter([]);
                 }}
               >

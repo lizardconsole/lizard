@@ -115,7 +115,8 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const parsed = useMemo(() => parseQuery(debounced), [debounced]);
 
   const { data: connectionList = [] } = useConnections();
-  const { data: dashboards } = useDashboards({ enabled: open });
+  const { data: dashboardsPage } = useDashboards({ enabled: open });
+  const dashboards = dashboardsPage?.rows;
   const connections = connectionList;
 
   // Fresh input every time the palette opens, so a previous query doesn't linger.
