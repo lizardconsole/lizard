@@ -80,8 +80,8 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
 
       <div className="mb-5">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-lg font-semibold">{meta.label}</h1>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="text-lg font-semibold wrap-break-word">{meta.label}</h1>
             {meta.isView && (
               <span className="tag" style={{ color: "var(--warning)" }}>
                 view · read-only
@@ -101,38 +101,42 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <Tabs value={active.seg}>
-          <TabsList>
-            {SCHEMA_TABS.map((t) => (
-              <TabsTrigger
-                key={t.seg}
-                value={t.seg}
-                // Each trigger *is* the link, so it renders an <a>, not the
-                // <button> Base UI assumes by default.
-                nativeButton={false}
-                render={
-                  // View page always: a draft can't follow you to the next tab.
-                  <Link
-                    href={schemaHref({
-                      connection,
-                      schema: meta.schema,
-                      table,
-                      tab: t.seg,
-                      search: scopeOnly(searchParams),
-                    })}
-                  />
-                }
-              >
-                <t.icon className="size-3.5" /> {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+      <div className="flex max-sm:flex-col items-center max-sm:items-stretch justify-between gap-2 sm:gap-4 mb-4">
+        <Tabs value={active.seg} className="min-w-0">
+          <div className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-thin">
+            <TabsList className="w-max min-w-max">
+              {SCHEMA_TABS.map((t) => (
+                <TabsTrigger
+                  key={t.seg}
+                  value={t.seg}
+                  className="flex-none"
+                  // Each trigger *is* the link, so it renders an <a>, not the
+                  // <button> Base UI assumes by default.
+                  nativeButton={false}
+                  render={
+                    // View page always: a draft can't follow you to the next tab.
+                    <Link
+                      href={schemaHref({
+                        connection,
+                        schema: meta.schema,
+                        table,
+                        tab: t.seg,
+                        search: scopeOnly(searchParams),
+                      })}
+                    />
+                  }
+                >
+                  <t.icon className="size-3.5" /> {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
         </Tabs>
         {isEditor && active.editable && !(edit && active.draft) && (
           <Button
             variant={edit ? "default" : "secondary"}
             size="sm"
+            className="shrink-0 max-sm:self-end"
             nativeButton={false}
             render={
               <Link
@@ -205,7 +209,7 @@ function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
 
   return (
     <div className="mb-5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
           Applies to:
         </span>
@@ -217,7 +221,7 @@ function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
         </Chip>
         {scope === "pattern" && (
           <Input
-            className="w-64"
+            className="w-full sm:w-64"
             placeholder="e.g. org_*"
             value={draft || pattern}
             onChange={(e) => setPatternParam({ scope: "pattern", pattern: e.target.value })}

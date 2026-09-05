@@ -58,7 +58,7 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid sm:grid-cols-2 gap-2">
         <div>
           <label className="label">Name</label>
           <Input value={name} onChange={(e) => setName(e.target.value)} />

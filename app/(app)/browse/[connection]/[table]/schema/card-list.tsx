@@ -12,7 +12,7 @@ interface CardGridProps {
 }
 
 export function CardGrid({ children }: CardGridProps) {
-  return <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
+  return <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3 *:min-w-0">{children}</div>;
 }
 
 interface CardListProps {
@@ -36,9 +36,14 @@ export function CardList({ count, noun, search, onSearch, toolbar, empty, childr
   return (
     <div>
       {(showFilter || toolbar) && (
-        <div className="flex items-center justify-between gap-3 mb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           {showFilter ? (
-            <FilterInput value={search} onChange={onSearch} placeholder={`Filter ${count} ${noun}…`} />
+            <FilterInput
+              value={search}
+              onChange={onSearch}
+              placeholder={`Filter ${count} ${noun}…`}
+              className="w-full max-w-64"
+            />
           ) : (
             <span />
           )}

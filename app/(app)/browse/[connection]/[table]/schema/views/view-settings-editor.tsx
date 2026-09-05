@@ -101,8 +101,8 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-3 mb-6 items-start">
-        <Card className="p-4 gap-0 col-span-2">
+      <div className="grid md:grid-cols-3 gap-3 mb-6 items-start">
+        <Card className="p-4 gap-0 md:col-span-2">
           <label className="label">Built-in views</label>
           <p className="text-[12px] mb-3" style={{ color: "var(--muted-foreground)" }}>
             Table is always available. A greyed-out view doesn't apply to this table's schema (e.g. Tree needs a
@@ -178,9 +178,9 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
             const canManageView = canManage(user, isAdmin, v.ownerId);
             const hidden = !!v.config.hidden;
             return (
-              <Card key={v.id} className="p-3 flex-row items-center gap-3">
+              <Card key={v.id} className="p-3 flex-row flex-wrap items-center gap-x-3 gap-y-2">
                 <Icon className="size-4 shrink-0" style={{ color: "var(--muted-foreground)" }} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <div className="text-[13px] font-medium truncate">
                     {v.name}
                     {hidden && (

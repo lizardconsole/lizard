@@ -176,9 +176,9 @@ export function ForeignKeyLists({
 
       {incomingGroups.length > 0 && (
         <section>
-          <div className="flex items-end justify-between gap-3 mb-1.5">
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 mb-1.5">
             <SectionHeader
-              className="mb-0"
+              className="mb-0 min-w-0"
               icon={Download}
               label="Referenced by"
               count={incomingCount}
@@ -189,7 +189,7 @@ export function ForeignKeyLists({
                 value={filter}
                 onChange={setFilter}
                 placeholder="Filter tables or columns…"
-                className="w-56 shrink-0"
+                className="w-full sm:w-56 shrink-0"
               />
             )}
           </div>

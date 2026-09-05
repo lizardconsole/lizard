@@ -43,7 +43,7 @@ export function SettingsList({ rows }: SettingsListProps) {
         return (
           <div
             key={id}
-            className="grid grid-cols-[minmax(150px,220px)_1fr] items-center gap-4 px-3.5 py-2.5"
+            className="grid sm:grid-cols-[minmax(150px,220px)_1fr] items-start sm:items-center gap-1.5 sm:gap-4 px-3.5 py-2.5"
             style={i > 0 ? { borderTop: "1px solid var(--border)" } : undefined}
           >
             <div>

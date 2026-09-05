@@ -413,7 +413,7 @@ export function ConnectionForm({
               Database Credentials
             </h3>
             {!useSeparateReadWrite ? (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Username (optional)</label>
                   <Input value={form.readUser} onChange={set("readUser")} placeholder="db_user" />
@@ -429,7 +429,7 @@ export function ConnectionForm({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Read user (SELECT role)</label>
                   <Input value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />

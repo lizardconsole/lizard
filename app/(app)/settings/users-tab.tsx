@@ -273,7 +273,7 @@ function EditUserForm({ user, onDone }: { user: UserRow; onDone: () => void }) {
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid sm:grid-cols-3 gap-2">
         <div>
           <label className="label" htmlFor={nameId}>
             Name
@@ -489,7 +489,7 @@ function CreateUserForm({
       <p className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
         Create user
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid sm:grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor={emailId}>
             Email *
