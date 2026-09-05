@@ -49,6 +49,7 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { FkLabels, SavedViewConfig, RowListResponse } from "@/lib/types";
 import type { FilterSet } from "@/lib/data/filters";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
@@ -179,11 +180,6 @@ export default function TablePage() {
     setPage(0);
   };
 
-  // Reflects the active view in the URL (?view=) so reload/share/back-forward
-  // preserve it — a built-in type's own name, or a saved view's id. Omitted
-  // entirely for the default "table" view with no saved view active, so a
-  // plain browse URL stays clean. Same router.replace(..., { scroll: false })
-  // shallow-update pattern used for other URL-backed UI state.
   function setUrlView(value: string | null) {
     const q = new URLSearchParams(searchParams);
     if (value) q.set("view", value);
@@ -191,14 +187,6 @@ export default function TablePage() {
     router.replace(`?${q.toString()}`, { scroll: false });
   }
 
-  // Apply the active view once, after everything needed to validate it has
-  // loaded — a ref (not state) so this never re-fires and clobbers a manual
-  // change made afterward. Gated on tablePrefsLoaded/savedViews (not just
-  // `meta`): both fetches are async, so checking only `meta` would fire (and
-  // permanently mark itself done) on the render before the real values ever
-  // arrive. A URL ?view= (a shared/bookmarked link) takes priority over the
-  // user's own last-used preference; falls through to that preference when
-  // there's no ?view= or it doesn't resolve to anything real.
   const appliedSavedPrefs = useRef(false);
   useEffect(() => {
     if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded || !savedViews) return;
@@ -228,11 +216,7 @@ export default function TablePage() {
   }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
 
   const pageSize = 50;
-  // Only the table view fetches a narrowed set: gallery, tree and calendar read
-  // these same rows for their card, parent and date fields, which the grid's
-  // toggles know nothing about. Undefined means "everything not hidden by an
-  // override", exactly as before. The server adds back what it structurally
-  // needs (key, sort, FK label inputs) — see selectColumnsFor.
+
   const visibleColumns = useMemo(() => {
     if (!meta || viewType !== "table") return undefined;
     const hidden = Object.entries(columnVisibility).filter(([, visible]) => !visible);
@@ -241,11 +225,6 @@ export default function TablePage() {
     return meta.columns.map((cm) => cm.col.name).filter((name) => !hiddenNames.has(name));
   }, [meta, viewType, columnVisibility]);
 
-  // Memoized so DataGrid's `columns` prop stays referentially stable across
-  // renders that don't touch `meta` — meta.columns is itself already stable
-  // (see useTableMeta's own useMemo), but `.filter()` here would otherwise
-  // build a fresh array every render regardless, defeating DataGrid's memo
-  // on the one prop it can't cheaply compare by content.
   const visibleCols = useMemo(() => meta?.columns.filter((c) => !c.hidden && !c.hiddenInGrid) ?? [], [meta]);
 
   const {
@@ -281,10 +260,7 @@ export default function TablePage() {
         ...(search ? { search } : {}),
         ...(visibleColumns ? { columns: visibleColumns } : {}),
       };
-      // Every keystroke in a filter/search box, every sort/page change,
-      // supersedes this query — without `signal` the OLD request (possibly
-      // an unindexed scan) kept running server-side to completion for a
-      // result nobody was going to look at.
+
       return request<RowListResponse>(
         dataApiUrl({
           connection: params.connection,
@@ -296,15 +272,10 @@ export default function TablePage() {
       );
     },
     placeholderData: keepPreviousData,
-    // Both preferences are inputs to this query — the column selection, and the
-    // view type that decides whether a selection is sent at all. Firing before
-    // they land means one wide request against the defaults, then a second when
-    // they arrive.
+
     enabled: !!meta && columnPrefsLoaded && tablePrefsLoaded,
   });
 
-  // A disabled query reports as idle, not loading — but as far as the grid is
-  // concerned, waiting on the preferences that shape the request is loading.
   const isLoading = rowsPending || !columnPrefsLoaded || !tablePrefsLoaded;
 
   const {
@@ -328,9 +299,6 @@ export default function TablePage() {
     enabled: !!meta,
   });
 
-  // Phase 8.8 — Grafana-style auto-refresh (off by default; no LISTEN/NOTIFY,
-  // see PLAN.md §8.8 for why: a trigger-based approach would need DDL on the
-  // target DB).
   useInterval(() => refetch(), refreshMs > 0 ? refreshMs : null);
 
   if (catalogLoading) return <PagePad>Loading catalog…</PagePad>;
@@ -344,9 +312,7 @@ export default function TablePage() {
     );
 
   const parentField = selfRefColumn(meta);
-  // ColumnsSelect keys items by `.name` — adapt ColumnMeta (label lives at
-  // `.label`, the real column name at `.col.name`) into that shape so the
-  // picker stays searchable once a table has many candidate columns.
+
   const groupColItems = groupCols.map((c) => ({ ...c, name: c.label }));
   const activeGroupColItem = groupColItems.find((c) => c.col.name === activeGroupBy) ?? null;
   const dateColItems = dateCols.map((c) => ({ ...c, name: c.label }));
@@ -544,10 +510,6 @@ export default function TablePage() {
         </p>
       )}
 
-      {/* Phase 8.4 — view-type switcher (table stays the source of truth for
-        pagination; alternate views render the currently-loaded page). Saved
-        views (named filter/sort/column bundles) live in the same tab row —
-        see ViewTabs — rather than a separate "▤ Views" dropdown. */}
       <div className="flex items-center gap-1 mb-3 flex-wrap">
         <ViewTabs
           connectionId={meta.connectionId}
@@ -682,9 +644,6 @@ export default function TablePage() {
       )}
       {viewType === "calendar" && activeDateField && (
         <div className="relative">
-          {/* Calendar is driven by the grouped fetch (use-grouped-rows.ts),
-            scoped server-side to the visible month and per-day, not the
-            table's flat page. */}
           <RefetchBar isFetching={groupedFetching} isLoading={groupedLoading} />
           <CalendarView
             meta={meta}
@@ -721,18 +680,15 @@ export default function TablePage() {
         one grouped fetch (use-grouped-rows.ts), so a page control tied to the
         table's flat query wouldn't do anything there. */}
       {viewType !== "kanban" && viewType !== "calendar" && (
-        <div className="flex items-center gap-3 mt-3 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-            ← Prev
-          </Button>
-          <span>
-            Page {page + 1}
-            {data?.total != null && <> · {data.total.toLocaleString()} rows</>}
-          </span>
-          <Button variant="secondary" size="sm" disabled={!data?.hasMore} onClick={() => setPage((p) => p + 1)}>
-            Next →
-          </Button>
-        </div>
+        <Pagination.Simple
+          page={page}
+          hasMore={!!data?.hasMore}
+          onChange={setPage}
+          total={data?.total}
+          pageSize={pageSize}
+          suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
+          className="mt-3"
+        />
       )}
 
       {editing !== undefined && (

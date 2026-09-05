@@ -223,10 +223,10 @@ export default function DashboardsPage() {
       {!isLoading && total > DEFAULT_PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-3">
           <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–
-            {pageIndex * DEFAULT_PAGE_SIZE + (dashboards?.length ?? 0)} of {total} dashboards
+            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + (dashboards?.length ?? 0)} of{" "}
+            {total} dashboards
           </p>
-          <Pagination page={pageIndex + 1} pageCount={pageCount} onPageChange={(p) => setPageIndex(p - 1)} />
+          <Pagination page={pageIndex + 1} pageCount={pageCount} onChange={(p) => setPageIndex(p - 1)} />
         </div>
       )}
 

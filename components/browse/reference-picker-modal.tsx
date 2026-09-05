@@ -12,12 +12,9 @@ import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";
 import type { FilterSet } from "@/lib/data/filters";
 import type { RowListResponse } from "@/lib/types";
-import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 
-// Stable reference for the "no meta yet" fallback — a fresh `[]` literal at
-// the call site would be a new array every render, which would look like a
-// change to any downstream useEffect/useMemo keyed on this prop.
 const NO_INDEXED_COLUMNS: string[] = [];
 
 export function ReferencePickerModal({
@@ -149,32 +146,15 @@ export function ReferencePickerModal({
           )}
         </div>
 
-        <div className="flex items-center gap-3 mt-3 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          <Button
-            variant="secondary"
-            size="sm"
-
-            disabled={page === 0}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            ← Prev
-          </Button>
-          <span>
-            Page {page + 1}
-            {data?.total != null && <> · {data.total.toLocaleString()} rows</>}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-
-            disabled={!data?.hasMore}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next →
-          </Button>
-          <span className="flex-1" />
+        <Pagination.Simple
+          page={page}
+          hasMore={!!data?.hasMore}
+          onChange={(p) => setPage(p)}
+          suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
+          className="mt-3"
+        >
           <span style={{ color: "var(--muted-foreground-faint)" }}>Click a row to select it</span>
-        </div>
+        </Pagination.Simple>
       </DialogContent>
     </Dialog>
   );
