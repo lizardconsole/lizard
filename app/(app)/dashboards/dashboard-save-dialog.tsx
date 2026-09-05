@@ -14,7 +14,7 @@ import { LayoutGrid, Rows3 } from "lucide-react";
 import type { DashboardOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";

@@ -9,7 +9,7 @@ import { request } from "@/lib/request";
 import type { TableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 
 const SKIP = "__skip__";

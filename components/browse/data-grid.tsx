@@ -388,7 +388,7 @@ function DataGridImpl({
 
       <div className="relative">
         <RefetchBar isFetching={!!isFetching} isLoading={!!isLoading} />
-        <div className="overflow-y-auto rounded-md border bg-card" style={{ maxHeight }}>
+        <div className="overflow-auto rounded-md border bg-card" style={{ maxHeight }}>
           <Table style={{ tableLayout: "fixed", width: totalWidth, minWidth: totalWidth }}>
             <TableHeader>
               {table.getHeaderGroups().map((hg) => (

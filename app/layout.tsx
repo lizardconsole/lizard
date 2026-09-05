@@ -6,11 +6,15 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { TimezoneCookie } from "@/components/timezone-cookie";
 import { Toaster } from "@/components/ui/sonner";
-import { Geist } from "next/font/google";
+import localFont from "next/font/local";
 import { cn } from "@/lib/utils";
 import { THEME_COLOR } from "../lib/theme-color";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const geist = localFont({
+  src: "./fonts/GeistLatin.woff2",
+  variable: "--font-sans",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   themeColor: [

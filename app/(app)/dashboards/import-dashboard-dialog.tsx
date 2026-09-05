@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { parseDashboardExport } from "@/lib/dashboard-export";
 import { createDashboardFromExport } from "./create-dashboard-from-export";

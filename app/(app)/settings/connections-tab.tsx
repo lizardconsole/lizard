@@ -180,7 +180,8 @@ export function ConnectionsTab() {
             getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
             value={tagFilter}
             onChange={setTagFilter}
-            className="flex-1"
+            className="flex-1 min-w-0"
+            scrollOnMobile
           />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
@@ -214,7 +215,7 @@ export function ConnectionsTab() {
         {visible?.map((c) => {
           return (
             <Card key={c.id} className="px-5 py-4 gap-3">
-              <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
+              <div className="flex items-center gap-3">
                 <Link
                   href={`/browse/${c.name}`}
                   className="flex-1 min-w-0 flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -227,34 +228,36 @@ export function ConnectionsTab() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-[14px] truncate">{c.name}</span>
-                      <Badge variant="secondary" className="shrink-0">
-                        {ENGINE_LABELS[c.engine]}
-                      </Badge>
-                      {c.disabled ? (
-                        <Badge variant="destructive" className="shrink-0">
-                          disabled
-                        </Badge>
-                      ) : (
-                        <ConnectionStatusBadges id={c.id} hasWrite={c.hasWrite} />
-                      )}
-                      {!c.hasWrite && (
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[14px] shrink-0">{c.name}</span>
+                      <div className="flex items-center gap-2 min-w-0 sm:flex-wrap max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
                         <Badge variant="secondary" className="shrink-0">
-                          read-only
+                          {ENGINE_LABELS[c.engine]}
                         </Badge>
-                      )}
-                      {c.ssl && (
-                        <Badge variant="secondary" className="shrink-0">
-                          <Lock /> SSL
-                        </Badge>
-                      )}
+                        {c.disabled ? (
+                          <Badge variant="destructive" className="shrink-0">
+                            disabled
+                          </Badge>
+                        ) : (
+                          <ConnectionStatusBadges id={c.id} hasWrite={c.hasWrite} />
+                        )}
+                        {!c.hasWrite && (
+                          <Badge variant="secondary" className="shrink-0">
+                            read-only
+                          </Badge>
+                        )}
+                        {c.ssl && (
+                          <Badge variant="secondary" className="shrink-0">
+                            <Lock /> SSL
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <div className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
                       {c.host}:{c.port}/{c.database}
                     </div>
                     {c.tags?.length > 0 && (
-                      <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                      <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
                         {c.tags.map((tag) => (
                           <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                             {tag}
@@ -265,8 +268,22 @@ export function ConnectionsTab() {
                     {!c.disabled && <ConnectionStatusFailure id={c.id} />}
                   </div>
                 </Link>
+              </div>
+              <div className="flex items-center justify-between gap-3 flex-wrap pl-[52px]">
+                <label
+                  className="flex items-center gap-2 text-[13px] select-none cursor-pointer"
+                  style={{ color: "var(--muted-foreground)" }}
+                >
+                  <Switch
+                    size="sm"
+                    checked={!c.disabled}
+                    disabled={toggleDisabled.isPending}
+                    onCheckedChange={(checked) => toggleDisabled.mutate({ id: c.id, disabled: !checked })}
+                  />
+                  {c.disabled ? "Disabled" : "Enabled"}
+                </label>
                 {isAdmin && (
-                  <div className="flex gap-2 shrink-0">
+                  <div className="flex justify-end gap-2 w-full sm:w-auto">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -303,18 +320,6 @@ export function ConnectionsTab() {
                   </div>
                 )}
               </div>
-              <label
-                className="flex items-center gap-2 text-[13px] select-none cursor-pointer pl-[52px]"
-                style={{ color: "var(--muted-foreground)" }}
-              >
-                <Switch
-                  size="sm"
-                  checked={!c.disabled}
-                  disabled={toggleDisabled.isPending}
-                  onCheckedChange={(checked) => toggleDisabled.mutate({ id: c.id, disabled: !checked })}
-                />
-                {c.disabled ? "Disabled" : "Enabled"}
-              </label>
             </Card>
           );
         })}

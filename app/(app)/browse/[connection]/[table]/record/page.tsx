@@ -19,7 +19,14 @@ import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
-import { useSchemaParam, tableHref, recordHref } from "@/components/browse/use-schema-param";
+import {
+  useSchemaParam,
+  tableHref,
+  recordHref,
+  recordEditHref,
+  recordNewHref,
+} from "@/components/browse/use-schema-param";
+import { useRowEditorMode } from "@/components/browse/use-row-editor-mode";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
 import { Button } from "@/components/button";
@@ -52,6 +59,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ExportDialog } from "@/components/export-dialog";
 import { feature } from "@/components/feature-flags";
+import { cn } from "@/lib/utils";
 
 function RelatedCard({
   title,
@@ -363,7 +371,7 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
   return (
-    <div className="grid grid-cols-2 gap-x-6">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
       {ordered.map((cm) => {
         const v = row[cm.col.name];
         const label = cm.ref && v != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
@@ -389,7 +397,7 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
         return (
           <div
             key={cm.col.name}
-            className={`group min-w-0 border-b py-2.5 ${wide ? "col-span-2" : ""}`}
+            className={`group min-w-0 border-b py-2.5 ${wide ? "sm:col-span-2" : ""}`}
             style={{ borderColor: "var(--border)" }}
           >
             <div
@@ -750,6 +758,7 @@ function RecordView() {
   const qc = useQueryClient();
   const schema = useSchemaParam();
   const { meta, schemaMeta } = useTableMeta(params.connection, schema, params.table);
+  const rowEditorMode = useRowEditorMode(meta ?? null);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const confirm = useConfirm({ description: "This can't be undone." });
@@ -767,6 +776,31 @@ function RecordView() {
       return {};
     }
   }, [search]);
+  const editHere = () => {
+    if (!meta) return;
+    if (rowEditorMode === "page") {
+      router.push(
+        recordEditHref({
+          connection: params.connection,
+          schema: meta.schema,
+          table: params.table,
+          params: { pk: JSON.stringify(pk) },
+        }),
+      );
+    } else {
+      setEditing(true);
+    }
+  };
+  const duplicateHere = () => {
+    if (!meta) return;
+    if (rowEditorMode === "page") {
+      router.push(
+        recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table, duplicateFromPk: pk }),
+      );
+    } else {
+      setDuplicating(true);
+    }
+  };
   const { data, error } = useQuery<{
     row: Record<string, unknown>;
     fkLabels: FkLabels;
@@ -949,35 +983,34 @@ function RecordView() {
         ]}
       />
 
-      <div className="flex items-center gap-3 mb-5">
+      <div className={cn("flex items-center gap-2 flex-wrap", meta.writable ? "mb-2" : "mb-5")}>
         <h1 className="text-lg font-semibold">
           {meta.displayColumn && row ? String(row[meta.displayColumn] ?? pkText) : pkText}
         </h1>
         <span className="tag code">{pkText}</span>
-        <span className="flex-1" />
-        {meta.writable && (
-          <>
-            <ButtonGroup>
-              <Button variant="secondary" onClick={() => setEditing(true)}>
-                <Pencil className="size-3.5" /> Edit
-              </Button>
-              <Button variant="secondary" onClick={() => setDuplicating(true)}>
-                <Copy className="size-3.5" /> Duplicate
-              </Button>
-            </ButtonGroup>
-            <Button variant="destructive" onClick={handleDelete}>
-              Delete
-            </Button>
-          </>
-        )}
       </div>
+      {meta.writable && (
+        <div className="flex items-center justify-start sm:justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
+          <ButtonGroup className="shrink-0">
+            <Button size="sm" variant="secondary" onClick={editHere}>
+              <Pencil className="size-3.5" /> Edit
+            </Button>
+            <Button size="sm" variant="secondary" onClick={duplicateHere}>
+              <Copy className="size-3.5" /> Duplicate
+            </Button>
+          </ButtonGroup>
+          <Button size="sm" variant="destructive" className="shrink-0" onClick={handleDelete}>
+            Delete
+          </Button>
+        </div>
+      )}
 
       {!row ? (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* main details card */}
-          <Card className="col-span-2 p-4">
+          <Card className="sm:col-span-2 p-4">
             <div className="h-3.5 w-28 rounded animate-pulse mb-4" style={{ background: "var(--input)" }} />
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
               {[55, 40, 70, 35, 60, 45, 65, 50].map((w, i) => (
                 <div key={i} className="flex flex-col gap-1.5">
                   <div className="h-2.5 rounded animate-pulse" style={{ background: "var(--border)", width: "38%" }} />
@@ -1012,8 +1045,8 @@ function RecordView() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4">
-          <div className="col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
             <RelatedCard
               title="Details"
               subtitle={[params.connection, schema, params.table].filter(Boolean).join(".")}
@@ -1023,12 +1056,12 @@ function RecordView() {
                       {
                         label: "Edit record",
                         icon: <Pencil className="size-3.5" />,
-                        onClick: () => setEditing(true),
+                        onClick: editHere,
                       },
                       {
                         label: "Duplicate",
                         icon: <Copy />,
-                        onClick: () => setDuplicating(true),
+                        onClick: duplicateHere,
                       },
                     ]
                   : []
@@ -1039,7 +1072,7 @@ function RecordView() {
           </div>
 
           {htmlColumns.map((c) => (
-            <div key={c.col.name} className="col-span-2">
+            <div key={c.col.name} className="sm:col-span-2">
               <HtmlCard meta={meta} row={row} pk={pk} column={c.col.name} />
             </div>
           ))}
@@ -1069,7 +1102,7 @@ function RecordView() {
             ))}
 
           {Object.keys(pk).length > 0 && (
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <RecordComments
                 connectionId={meta.connectionId}
                 schema={meta.resolvedSchema}
@@ -1081,9 +1114,32 @@ function RecordView() {
         </div>
       )}
 
-      {editing && row && <RowEditor meta={meta} row={row} onClose={() => setEditing(false)} />}
+      {editing && row && (
+        <RowEditor
+          meta={meta}
+          row={row}
+          pageHref={recordEditHref({
+            connection: params.connection,
+            schema: meta.schema,
+            table: params.table,
+            params: { pk: JSON.stringify(pk) },
+          })}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {duplicating && row && (
-        <RowEditor meta={meta} row={null} duplicateFrom={row} onClose={() => setDuplicating(false)} />
+        <RowEditor
+          meta={meta}
+          row={null}
+          duplicateFrom={row}
+          pageHref={recordNewHref({
+            connection: params.connection,
+            schema: meta.schema,
+            table: params.table,
+            duplicateFromPk: pk,
+          })}
+          onClose={() => setDuplicating(false)}
+        />
       )}
     </div>
   );

@@ -20,18 +20,102 @@
 //   import { DialogRoot, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import * as React from "react";
 import {
-  Dialog as DialogRoot,
+  Dialog as UiDialogRoot,
   DialogContent as BaseDialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
+  DialogHeader as UiDialogHeader,
+  DialogTitle as UiDialogTitle,
+  DialogDescription as UiDialogDescription,
+  DialogFooter as UiDialogFooter,
   DialogClose,
-  DialogTrigger,
+  DialogTrigger as UiDialogTrigger,
   DialogPortal,
   DialogOverlay,
 } from "@/components/ui/dialog";
+import {
+  Drawer,
+  DrawerTrigger,
+  DrawerContent,
+  DrawerClose,
+  DrawerHeader,
+  DrawerFooter,
+  DrawerTitle,
+  DrawerDescription,
+} from "@/components/ui/drawer";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Button } from "@/components/ui/button";
+import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+type DialogMode = "dialog" | "drawer";
+
+const DialogModeContext = React.createContext<DialogMode>("dialog");
+
+function useDialogMode(): DialogMode {
+  return React.useContext(DialogModeContext);
+}
+
+interface DialogRootProps {
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  modal?: boolean | "trap-focus";
+  children?: React.ReactNode;
+}
+
+function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: DialogRootProps) {
+  const isMobile = useIsMobile();
+  const mode: DialogMode = isMobile ? "drawer" : "dialog";
+  const handleOpenChange = onOpenChange ? (next: boolean) => onOpenChange(next) : undefined;
+  return (
+    <DialogModeContext.Provider value={mode}>
+      {mode === "drawer" ? (
+        <Drawer
+          swipeDirection="down"
+          showSwipeHandle
+          open={open}
+          defaultOpen={defaultOpen}
+          onOpenChange={handleOpenChange}
+          modal={modal}
+        >
+          {children}
+        </Drawer>
+      ) : (
+        <UiDialogRoot open={open} defaultOpen={defaultOpen} onOpenChange={handleOpenChange} modal={modal}>
+          {children}
+        </UiDialogRoot>
+      )}
+    </DialogModeContext.Provider>
+  );
+}
+
+function DialogTrigger(props: React.ComponentProps<typeof UiDialogTrigger>) {
+  const mode = useDialogMode();
+  return mode === "drawer" ? <DrawerTrigger {...props} /> : <UiDialogTrigger {...props} />;
+}
+
+function DialogHeader(props: React.ComponentProps<typeof UiDialogHeader>) {
+  const mode = useDialogMode();
+  return mode === "drawer" ? <DrawerHeader {...props} /> : <UiDialogHeader {...props} />;
+}
+
+function DialogFooter({ showCloseButton, ...props }: React.ComponentProps<typeof UiDialogFooter>) {
+  const mode = useDialogMode();
+  return mode === "drawer" ? (
+    <DrawerFooter {...props} />
+  ) : (
+    <UiDialogFooter showCloseButton={showCloseButton} {...props} />
+  );
+}
+
+function DialogTitle(props: React.ComponentProps<typeof UiDialogTitle>) {
+  const mode = useDialogMode();
+  return mode === "drawer" ? <DrawerTitle {...props} /> : <UiDialogTitle {...props} />;
+}
+
+function DialogDescription(props: React.ComponentProps<typeof UiDialogDescription>) {
+  const mode = useDialogMode();
+  return mode === "drawer" ? <DrawerDescription {...props} /> : <UiDialogDescription {...props} />;
+}
 
 // Max-width presets — replaces the pixel values every call site used to
 // invent for itself. Add a new preset here rather than an ad hoc className
@@ -166,10 +250,18 @@ export function Dialog({
   className,
   children,
 }: DialogProps) {
-  const box = resolveDialogBox({ size, resizable, width, height, minWidth, minHeight });
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <BaseDialogContent showCloseButton={closable} className={cn(box.className, className)} style={box.style}>
+      <DialogContent
+        showCloseButton={closable}
+        size={size}
+        resizable={resizable}
+        width={width}
+        height={height}
+        minWidth={minWidth}
+        minHeight={minHeight}
+        className={className}
+      >
         {(title || description) && (
           <DialogHeader>
             {title && <DialogTitle>{title}</DialogTitle>}
@@ -178,7 +270,7 @@ export function Dialog({
         )}
         {children}
         {footer && <DialogFooter>{footer}</DialogFooter>}
-      </BaseDialogContent>
+      </DialogContent>
     </DialogRoot>
   );
 }
@@ -198,10 +290,50 @@ export function DialogContent({
   minHeight,
   className,
   style,
+  showCloseButton = true,
+  fullScreen = false,
+  children,
   ...props
 }: DialogContentProps) {
-  const box = resolveDialogBox({ size, resizable, width, height, minWidth, minHeight });
-  return <BaseDialogContent className={cn(box.className, className)} style={{ ...box.style, ...style }} {...props} />;
+  const mode = useDialogMode();
+
+  if (mode === "dialog") {
+    const box = resolveDialogBox({ size, resizable, width, height, minWidth, minHeight });
+    return (
+      <BaseDialogContent
+        className={cn(box.className, className)}
+        style={{ ...box.style, ...style }}
+        showCloseButton={showCloseButton}
+        fullScreen={fullScreen}
+        {...props}
+      >
+        {children}
+      </BaseDialogContent>
+    );
+  }
+
+  return (
+    <DrawerContent
+      style={
+        fullScreen
+          ? ({
+              "--drawer-height": "calc(100dvh - 2rem)",
+              "--drawer-content-max-height": "calc(100dvh - 2rem)",
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
+      {showCloseButton && (
+        <DrawerClose render={<Button variant="ghost" className="absolute top-2 right-2 z-10" size="icon-sm" />}>
+          <XIcon />
+          <span className="sr-only">Close</span>
+        </DrawerClose>
+      )}
+      <div className={cn("flex-1 min-h-0 overflow-y-auto", fullScreen ? "flex flex-col" : "p-4", className)}>
+        {children}
+      </div>
+    </DrawerContent>
+  );
 }
 
 export {

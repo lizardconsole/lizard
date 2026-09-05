@@ -67,36 +67,20 @@ export interface TableMeta {
   connection: string;
   connectionId: string;
   engine: DbEngine;
-  // The schema as the user sees it: a real Postgres schema, or undefined for
-  // MySQL/Mongo, where a connection maps to exactly one database and there's
-  // nothing worth naming (see supportsSchemas). Use this for URLs, `?schema=`
-  // query params, and anything displayed. `schema === undefined` is also the
-  // canonical "this engine has no schemas" test — don't re-check the engine.
+
   schema: string | undefined;
-  // The same schema, always concrete: Postgres's real schema, or the synthetic
-  // one introspection reports for MySQL (the database name). This is the
-  // identifier overrides/saved-views/column-prefs/comments are keyed by and
-  // that SQL quotes — never show it, never put it in a URL.
+
   resolvedSchema: string;
   table: TableInfo;
   label: string;
   isView: boolean;
-  // The connection is registered read-only (or this is a DB view): every write
-  // the UI could offer would be rejected server-side, so no screen should show
-  // an edit/new/delete affordance. `isView` is the per-table version of the
-  // same rule; `writable` is the one flag screens should test.
+
   writable: boolean;
   columns: ColumnMeta[]; // ordered, includes hidden (filter where needed)
   displayColumn: string | null;
   tableOverride: TableOverride | null;
   virtualFks: ResolvedVirtualFk[]; // outgoing from this table
   updatedAtColumn: string | null;
-  // whether introspection found a real PK/unique constraint, BEFORE any
-  // pretend-PK override is overlaid onto table.primaryKey below — the
-  // overlay is indistinguishable from a real key by the time it's on
-  // `table`, so anything that needs to know "does this table actually have
-  // one" (e.g. the customize page deciding whether to offer the pretend-PK
-  // picker) must read this instead of `table.primaryKey.length > 0`.
   hasRealKey: boolean;
 }
 
@@ -129,7 +113,8 @@ export function buildTableMeta(
     const baseWidget = guessWidget(table, col);
     // custom options (no native enum/check constraint) activate the select
     // widget on their own, without also requiring `widget` to be set.
-    const widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
+    let widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
+    if (conn.engine === "mongo" && widget === "textarea") widget = "text";
     const realFk = table.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === col.name);
     const vfk = vfks.find((v) => vfkDisplayColumn(v) === col.name);
     const ref = realFk
@@ -267,9 +252,6 @@ const INTERVAL_SUFFIX: Record<string, string> = {
   milliseconds: "ms",
 };
 
-// Values arrive JSON-serialized from the API, so Postgres arrays stay arrays,
-// bytea becomes { type: "Buffer", data: [...] }, and interval becomes an object
-// of {hours,minutes,...}. Render each readably instead of dumping raw JSON.
 export function formatCell(
   value: unknown,
   widget?: Widget,

@@ -122,7 +122,8 @@ export default function DashboardsPage() {
             getKey={(t) => t}
             value={tagFilter}
             onChange={setTagFilter}
-            className="flex-1"
+            className="flex-1 min-w-0"
+            scrollOnMobile
           />
           {tagFilter.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>

@@ -633,9 +633,9 @@ export function UsersTab() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <InputGroup className="max-w-64">
+          <InputGroup className="w-full sm:max-w-64">
             <InputGroupAddon>
               <Search className="size-3.5" />
             </InputGroupAddon>
@@ -652,7 +652,7 @@ export function UsersTab() {
             placeholder="Any role"
             clearable
             clearLabel="Any role"
-            className="w-auto bg-card"
+            className="w-full sm:w-auto bg-card"
           />
           <DataSelect
             items={TEAM_ROLE_FILTER_OPTIONS}
@@ -661,10 +661,14 @@ export function UsersTab() {
             placeholder="Any permission"
             clearable
             clearLabel="Any permission"
-            className="w-auto bg-card"
+            className="w-full sm:w-auto bg-card"
           />
         </div>
-        {isAdmin && !createOpen && <Button onClick={() => setCreateOpen(true)}>+ New user</Button>}
+        {isAdmin && !createOpen && (
+          <Button className="w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
+            + New user
+          </Button>
+        )}
       </div>
 
       <CreateUserForm

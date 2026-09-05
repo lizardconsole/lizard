@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { Switch } from "@/components/ui/switch";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
@@ -368,8 +368,8 @@ export function ConnectionForm({
               <Input value={form.name} onChange={set("name")} placeholder="users_service" className="w-full" />
             </div>
 
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-3">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-3">
                 <label className="label">Engine</label>
                 <DataSelect
                   items={DB_ENGINES}
@@ -385,7 +385,7 @@ export function ConnectionForm({
                   className="w-full"
                 />
               </div>
-              <div className="col-span-6">
+              <div className="sm:col-span-6">
                 <label className="label">Host</label>
                 <Input
                   value={form.host}
@@ -393,7 +393,7 @@ export function ConnectionForm({
                   placeholder={form.engine === "mongo" ? "host or host1,host2" : "localhost"}
                 />
               </div>
-              <div className="col-span-3">
+              <div className="sm:col-span-3">
                 <label className="label">Port</label>
                 <Input value={form.port} onChange={set("port")} />
               </div>

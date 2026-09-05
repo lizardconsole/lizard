@@ -1,3 +1,14 @@
 {
-  "cSpell.words": ["daterange", "duckdb", "fqtn", "pagila", "sakila", "Serwist", "toploader", "turbopack"]
+  "cSpell.words": [
+    "daterange",
+    "duckdb",
+    "fqtn",
+    "hoverable",
+    "pagila",
+    "Prefs",
+    "sakila",
+    "Serwist",
+    "toploader",
+    "turbopack"
+  ]
 }

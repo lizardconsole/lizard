@@ -13,7 +13,7 @@ import { TableSearchBar } from "./table-search-bar";
 import type { FilterSet } from "@/lib/data/filters";
 import type { RowListResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 
 // Stable reference for the "no meta yet" fallback — a fresh `[]` literal at
 // the call site would be a new array every render, which would look like a

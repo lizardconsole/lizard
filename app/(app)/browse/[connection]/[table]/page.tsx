@@ -34,7 +34,14 @@ import {
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
 import { ExportDialog } from "@/components/export-dialog";
-import { useSchemaParam, recordHref, schemaHref } from "@/components/browse/use-schema-param";
+import {
+  useSchemaParam,
+  recordHref,
+  recordEditHref,
+  recordNewHref,
+  schemaHref,
+} from "@/components/browse/use-schema-param";
+import { useRowEditorMode } from "@/components/browse/use-row-editor-mode";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
@@ -48,10 +55,13 @@ import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { feature } from "@/components/feature-flags";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
+import { useQueryParams } from "@/hooks/use-query-param";
 import { request } from "@/lib/request";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 const EMPTY_FK_LABELS: FkLabels = {};
+const CALENDAR_QUERY_KEYS = ["cal-y", "cal-m"] as const;
+const CALENDAR_QUERY_TYPES = { "cal-y": Number, "cal-m": Number } as const;
 
 export default function TablePage() {
   const params = useParams<{
@@ -66,6 +76,8 @@ export default function TablePage() {
     isLoading: catalogLoading,
     error: catalogError,
   } = useTableMeta(params.connection, schema, params.table);
+
+  const rowEditorMode = useRowEditorMode(meta ?? null);
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
@@ -89,7 +101,18 @@ export default function TablePage() {
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
-  const [calendarCursor, setCalendarCursor] = useState<CalendarCursor>(currentCalendarCursor);
+  const [calendarQuery, setCalendarQuery] = useQueryParams(CALENDAR_QUERY_KEYS, 0, CALENDAR_QUERY_TYPES);
+  const calendarCursor = useMemo<CalendarCursor>(() => {
+    const fallback = currentCalendarCursor();
+    const y = calendarQuery["cal-y"];
+    const m = calendarQuery["cal-m"];
+    if (!Number.isInteger(y) || y <= 0) return fallback;
+    if (!Number.isInteger(m) || m < 1 || m > 12) return fallback;
+    return { y, m: m - 1 };
+  }, [calendarQuery["cal-y"], calendarQuery["cal-m"]]);
+  const setCalendarCursor = (next: CalendarCursor) => {
+    setCalendarQuery({ "cal-y": next.y, "cal-m": next.m + 1 });
+  };
   // Phase 8.8 — Grafana-style auto-refresh, default off (ms; 0 = off).
   const [refreshMs, setRefreshMs] = useState(0);
   const [columnVisibility, setColumnVisibility, columnPrefsLoaded] = useColumnVisibility(
@@ -344,6 +367,39 @@ export default function TablePage() {
     if (rowKey.length === 0) return;
     router.push(viewHrefFor(row));
   };
+  const pkOf = (row: Record<string, unknown>) => {
+    const pkObj: Record<string, unknown> = {};
+    for (const k of rowKey) pkObj[k] = row[k];
+    return pkObj;
+  };
+  const editRow = (row: Record<string, unknown>) => {
+    if (rowEditorMode === "page") {
+      router.push(
+        recordEditHref({
+          connection: params.connection,
+          schema: meta.schema,
+          table: params.table,
+          params: { pk: JSON.stringify(pkOf(row)) },
+        }),
+      );
+    } else {
+      setEditing(row);
+    }
+  };
+  const duplicateRow = (row: Record<string, unknown>) => {
+    if (rowEditorMode === "page") {
+      router.push(
+        recordNewHref({
+          connection: params.connection,
+          schema: meta.schema,
+          table: params.table,
+          duplicateFromPk: pkOf(row),
+        }),
+      );
+    } else {
+      setDuplicating(row);
+    }
+  };
 
   // Phase 8.2 — bulk delete needs a real, writable key (primary key or first
   // unique constraint) to target rows.
@@ -391,7 +447,7 @@ export default function TablePage() {
           { label: meta.label },
         ]}
       />
-      <div className="flex items-start justify-between mb-1">
+      <div className="flex items-start justify-between gap-2 mb-1 flex-wrap">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-semibold">{meta.label}</h1>
@@ -444,7 +500,15 @@ export default function TablePage() {
             )}
           </ButtonGroup>
           {meta.writable && (
-            <Button onClick={() => setEditing("new")}>
+            <Button
+              onClick={() =>
+                rowEditorMode === "page"
+                  ? router.push(
+                      recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table }),
+                    )
+                  : setEditing("new")
+              }
+            >
               <Plus className="size-3.5" /> New row
             </Button>
           )}
@@ -484,7 +548,7 @@ export default function TablePage() {
         pagination; alternate views render the currently-loaded page). Saved
         views (named filter/sort/column bundles) live in the same tab row —
         see ViewTabs — rather than a separate "▤ Views" dropdown. */}
-      <div className="flex items-center gap-1 mb-3">
+      <div className="flex items-center gap-1 mb-3 flex-wrap">
         <ViewTabs
           connectionId={meta.connectionId}
           connectionName={params.connection}
@@ -538,26 +602,22 @@ export default function TablePage() {
             />
           </div>
         )}
-        <span className="flex-1" />
-        {viewType === "table" && <div ref={setColumnsButtonSlot} />}
-        {/* One cluster, one RefreshCw: the select's own icon would just
-            repeat the manual button's right next to it, so it's off here —
-            and the button's spin already covers auto-triggered fetches too,
-            so the separate Loader2 that used to sit beside it was a second
-            redundant "it's loading" signal for the same fetch. */}
-        <ButtonGroup>
-          <Button
-            variant="secondary"
-            size="icon-sm"
-            aria-label="Refresh"
-            onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
-          >
-            <RefreshCw
-              className={`size-3.5 ${(viewType === "kanban" || viewType === "calendar" ? groupedFetching : isFetching) ? "animate-spin" : ""}`}
-            />
-          </Button>
-          <AutoRefreshSelect value={refreshMs} onChange={setRefreshMs} showIcon={false} />
-        </ButtonGroup>
+        <div className="flex w-full sm:w-auto sm:ml-auto items-center justify-end gap-1">
+          {viewType === "table" && <div ref={setColumnsButtonSlot} />}
+          <ButtonGroup>
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              aria-label="Refresh"
+              onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
+            >
+              <RefreshCw
+                className={`size-3.5 ${(viewType === "kanban" || viewType === "calendar" ? groupedFetching : isFetching) ? "animate-spin" : ""}`}
+              />
+            </Button>
+            <AutoRefreshSelect value={refreshMs} onChange={setRefreshMs} showIcon={false} />
+          </ButtonGroup>
+        </div>
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
         <div
@@ -591,8 +651,8 @@ export default function TablePage() {
           columnSizing={columnSizing}
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
-          onEdit={rowKey.length > 0 && meta.writable ? (row) => setEditing(row) : undefined}
-          onDuplicate={rowKey.length > 0 && meta.writable ? (row) => setDuplicating(row) : undefined}
+          onEdit={rowKey.length > 0 && meta.writable ? editRow : undefined}
+          onDuplicate={rowKey.length > 0 && meta.writable ? duplicateRow : undefined}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}
@@ -680,11 +740,32 @@ export default function TablePage() {
           meta={meta}
           row={editing === "new" ? null : (editing as Record<string, unknown>)}
           refetchOnOpen={editing !== "new"}
+          pageHref={
+            editing === "new"
+              ? recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table })
+              : recordEditHref({
+                  connection: params.connection,
+                  schema: meta.schema,
+                  table: params.table,
+                  params: { pk: JSON.stringify(pkOf(editing as Record<string, unknown>)) },
+                })
+          }
           onClose={() => setEditing(undefined)}
         />
       )}
       {duplicating && (
-        <RowEditor meta={meta} row={null} duplicateFrom={duplicating} onClose={() => setDuplicating(null)} />
+        <RowEditor
+          meta={meta}
+          row={null}
+          duplicateFrom={duplicating}
+          pageHref={recordNewHref({
+            connection: params.connection,
+            schema: meta.schema,
+            table: params.table,
+            duplicateFromPk: pkOf(duplicating),
+          })}
+          onClose={() => setDuplicating(null)}
+        />
       )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (

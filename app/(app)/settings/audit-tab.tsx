@@ -1,8 +1,7 @@
 "use client";
 
 import { request } from "@/lib/request";
-// Admin-only audit trail (the API is requireAdmin) — lives as a Settings tab
-// rather than global nav so non-admins don't see a dead link.
+
 import { useEffect, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -19,14 +18,11 @@ import type { AuditRow } from "@/lib/types";
 
 interface AuditResponse {
   rows: AuditRow[];
-  // No exact total: counting the whole log on every refresh of this tab cost a
-  // full table scan (see app/api/audit/route.ts).
+
   hasMore: boolean;
   retention: { readDays: number; writeDays: number; maxRows: number };
 }
 
-// What the log doesn't keep, in the reader's terms. 0 means "no age limit" for
-// that tier — the row cap is then the only thing evicting entries.
 function retentionSummary(r: AuditResponse["retention"] | undefined): string {
   if (!r) return "";
   const parts: string[] = [];
@@ -40,19 +36,10 @@ function retentionSummary(r: AuditResponse["retention"] | undefined): string {
 
 const PAGE_SIZE = 50;
 
-// The email is joined on server-side (see listAudit). It's null once that
-// account is deleted, and then the raw id is shown rather than "unknown" — an
-// audit entry has to keep saying *something* about who acted. "system" has no
-// user behind it and passes through as itself.
 function actorLabel(row: AuditRow): string {
   return row.actor_email ?? row.actor;
 }
 
-// `connections` stores ids, for the same reason `actor` does: a connection can
-// be renamed, and an entry has to keep pointing at the connection it touched.
-// The names are resolved in the query that fetched the row (json_each joined
-// against the registry — see listAudit), so there is nothing to look up here;
-// an id whose connection is gone comes back as the id itself.
 function connectionLabels(raw: string | null): string {
   if (!raw) return "";
   try {
@@ -62,9 +49,6 @@ function connectionLabels(raw: string | null): string {
   }
 }
 
-// The fixed vocabulary logAudit writes (lib/execute.ts and the CRUD services) —
-// a select, not free text, since a typo would silently return nothing. Grouped
-// so the reads/writes split the retention policy uses is visible here too.
 const ACTIONS = [
   { value: "query", label: "query" },
   { value: "query_cached", label: "query (cached)" },
@@ -147,7 +131,7 @@ export function AuditTab() {
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <UserCombobox value={actorUser} onChange={setActorUser} placeholder="Any actor…" className="w-56" />
+        <UserCombobox value={actorUser} onChange={setActorUser} placeholder="Any actor…" className="w-full sm:w-56" />
         <DataSelect
           items={ACTIONS}
           value={ACTIONS.find((a) => a.value === action) ?? null}
@@ -156,14 +140,14 @@ export function AuditTab() {
           clearable
           clearLabel="Any action"
           size="sm"
-          className="w-40 bg-card"
+          className="w-full sm:w-40 bg-card"
         />
 
         <ConnectionPicker
           value={connectionOption}
           onChange={setConnectionOption}
           placeholder="Any connection…"
-          className="w-56 bg-card"
+          className="w-full sm:w-56 bg-card"
         />
 
         <DateRangePicker
@@ -174,7 +158,7 @@ export function AuditTab() {
             setFrom(r.from);
             setTo(r.to);
           }}
-          triggerClassName="bg-card dark:bg-card h-8 rounded-lg border-input dark:border-input text-sm"
+          triggerClassName="w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card h-8 rounded-lg border-input dark:border-input text-sm"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
@@ -187,11 +171,6 @@ export function AuditTab() {
             Clear filters
           </Button>
         )}
-
-        {/* A refetch keeps the previous page on screen (keepPreviousData), so
-          without this the table just sits there looking stale while a filter
-          change is in flight. Not shown for the 10s background poll, which
-          nobody asked for and shouldn't twitch the UI. */}
         {isFetching && !isPending && (
           <span
             className="inline-flex items-center gap-1.5 text-[13px]"
@@ -280,8 +259,6 @@ export function AuditTab() {
         </div>
         {rows?.length === 0 && (
           <p className="px-5 py-8 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            {/* "No matches" and "nothing happened" mean very different things in
-                an audit log — never let a filter make the log look empty. */}
             {filtered
               ? "No entries match these filters."
               : page === 0

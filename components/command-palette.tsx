@@ -28,12 +28,13 @@ import {
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Loader2, Table2, Database, LayoutDashboard, Settings as SettingsIcon, Compass } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useConnections } from "@/components/connections/use-connections";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { tableHref } from "@/components/browse/use-schema-param";
 import type { TableSearchResult } from "@/lib/data/table-search";
+import { cn } from "@/lib/utils";
 import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
 
@@ -414,14 +415,26 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
 // A placeholder search box that opens the palette on click — not a real input,
 // just the affordance. Positioning (e.g. absolute, top-right of the breadcrumb
 // row) is left to the caller via className/style.
-export function CommandPaletteTrigger({ className, style }: { className?: string; style?: CSSProperties }) {
+export function CommandPaletteTrigger({
+  className,
+  style,
+  alwaysExpanded = false,
+}: {
+  className?: string;
+  style?: CSSProperties;
+  alwaysExpanded?: boolean;
+}) {
   const { setOpen } = useCommandPalette();
   return (
     <button
       type="button"
       onClick={() => setOpen(true)}
       aria-label="Search (⌘K)"
-      className={`flex h-8 min-w-50 items-center gap-2 rounded-md border px-2.5 text-[13px] transition-colors hoverable ${className ?? ""}`}
+      className={cn(
+        "flex h-8 items-center gap-2 rounded-md border px-2.5 text-[13px] transition-colors hoverable",
+        alwaysExpanded ? "w-full min-w-50 justify-start" : "w-8 justify-center sm:w-auto sm:min-w-50 sm:justify-start",
+        className,
+      )}
       style={{
         borderColor: "var(--border)",
         background: "var(--card)",
@@ -430,9 +443,9 @@ export function CommandPaletteTrigger({ className, style }: { className?: string
       }}
     >
       <Search className="size-3.5 shrink-0" />
-      <span>Search…</span>
+      <span className={alwaysExpanded ? undefined : "hidden sm:inline"}>Search…</span>
       <kbd
-        className="ml-auto rounded px-1 text-[10px]"
+        className="ml-auto hidden rounded px-1 text-[10px] sm:block"
         style={{ background: "var(--muted)", color: "var(--muted-foreground-faint)" }}
       >
         ⌘K
