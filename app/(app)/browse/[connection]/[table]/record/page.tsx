@@ -990,16 +990,16 @@ function RecordView() {
         <span className="tag code">{pkText}</span>
       </div>
       {meta.writable && (
-        <div className="flex items-center gap-2 mb-5 overflow-x-auto scrollbar-thin">
+        <div className="flex items-center justify-start sm:justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
           <ButtonGroup className="shrink-0">
-            <Button variant="secondary" onClick={editHere}>
+            <Button size="sm" variant="secondary" onClick={editHere}>
               <Pencil className="size-3.5" /> Edit
             </Button>
-            <Button variant="secondary" onClick={duplicateHere}>
+            <Button size="sm" variant="secondary" onClick={duplicateHere}>
               <Copy className="size-3.5" /> Duplicate
             </Button>
           </ButtonGroup>
-          <Button variant="destructive" className="shrink-0" onClick={handleDelete}>
+          <Button size="sm" variant="destructive" className="shrink-0" onClick={handleDelete}>
             Delete
           </Button>
         </div>

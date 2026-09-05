@@ -59,8 +59,6 @@ import { SchemaSection, TableListSkeleton } from "./schema-section";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
-  // Audit log lives in Settings (admin-only tab) — it's requireAdmin
-  // server-side, so a global nav item was a dead link for non-admins.
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
@@ -74,13 +72,9 @@ export function Sidebar() {
   const params = useParams<{ connection?: string; schema?: string }>();
   const qc = useQueryClient();
   const { user } = useAuth();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const aiEnabled = feature("ai");
-  // ⌘K (the "Go to" palette) is owned by CommandPaletteProvider in the app
-  // shell; here we only wire the router-navigation shortcuts. Explore
-  // (row-content search + SQL) is ⌘E, Ask AI is ⌘I.
-  // sidebar never unmounts across navigation (see the activeSchemaByConn
-  // comment below), so this listener only needs registering once.
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey)) return;
@@ -98,21 +92,12 @@ export function Sidebar() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router, aiEnabled]);
-  // Pins are resolved server-side and capped. This used to fetch every
-  // dashboard and filter to the pinned few in the browser — the sidebar
-  // renders on every page, so at fleet scale that was the whole library
-  // downloaded on every navigation to show at most five links.
-  // Shares the ["dashboards"] cache with the list page, so renames/deletes/pin
-  // toggles there invalidate this too.
+
   const { data: pinnedDashboardsData } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
   const pinnedDashboards = pinnedDashboardsData ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
 
-  // The last connection the user actually navigated to or picked — not
-  // whatever this got auto-defaulted to (see the effect below, which only
-  // writes this on a real URL visit or a manual pick, never on its own
-  // candidates[0] fallback) — so a fresh session opens back where they left
-  // off instead of always landing on the first connection alphabetically.
+
   const [lastConnection, setLastConnection] = usePref<string>(SIDEBAR_CONNECTION_PREF_KEY, "");
   const [selected, setSelected] = useState<string>("");
   const [loaded, setLoaded] = useState<string[]>([]);
@@ -148,12 +133,7 @@ export function Sidebar() {
     // this effect itself sets and must not re-trigger on).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.connection, candidates, lastConnection]);
-  // Schema names load lazily per connection (cheap, but still a real query
-  // for Postgres) instead of eagerly for every registered connection — see
-  // /api/catalog/[connection]/schemas. schemasError stands in for the old
-  // conn.error: a broken connection now surfaces here, at the point it's
-  // actually selected, rather than being probed up front for every
-  // connection whether the user looks at it or not.
+
   const { schemas: allSchemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(selected);
 
   // restore loaded schemas per connection (default: first schema, or the one in the URL)
@@ -176,8 +156,6 @@ export function Sidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, allSchemas.join(","), params.schema]);
 
-  // fall back to null if the remembered filter no longer matches a loaded
-  // schema (e.g. it was just removed, or the schema list changed underneath).
   const activeSchemaRaw = activeSchemaByConn[selected] ?? null;
   const activeSchema = activeSchemaRaw && loaded.includes(activeSchemaRaw) ? activeSchemaRaw : null;
   const setActiveSchema = (next: string | null) => setActiveSchemaByConn((m) => ({ ...m, [selected]: next }));
@@ -194,21 +172,27 @@ export function Sidebar() {
 
   const remaining = allSchemas.filter((s) => !loaded.includes(s));
 
-  // Guard against the render where `selected` has moved to a new connection but
-  // the effect restoring `loaded` hasn't run yet: only schemas the current
-  // connection actually has are safe to fetch.
+
   const shownSchemas = loaded.filter((s) => allSchemas.includes(s)).filter((s) => !activeSchema || s === activeSchema);
 
   const tableQ = tableSearch.trim().toLowerCase();
 
   return (
-    <SidebarShell collapsible="icon" className="border-r">
+    <SidebarShell
+      collapsible="icon"
+      className="border-r"
+      onClickCapture={(event) => {
+        if (!isMobile) return;
+        const target = event.target as HTMLElement | null;
+        if (!target) return;
+        if (target.closest("button") || target.closest("a[href]")) {
+          setOpenMobile(false);
+        }
+      }}
+    >
       <SidebarHeader className="border-b">
         <div className="flex items-center gap-2 px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          {/* Home is always reachable, even collapsed. Expanding back out
-              collapsed uses the toggle in the footer, or ⌘B. */}
           <Link href="/" className="flex items-center gap-2 min-w-0" title="Home" aria-label="Home">
-            {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
             <img src="/icon-64.png" alt="" width={20} height={20} className="shrink-0" />
             <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">Lizard</span>
           </Link>
@@ -225,7 +209,6 @@ export function Sidebar() {
       </SidebarHeader>
 
       <SidebarContent className="overflow-hidden">
-        {/* nav */}
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
@@ -340,10 +323,6 @@ export function Sidebar() {
             showDetail={false}
             className="w-full"
           />
-          {/* A connection's health is no longer known up front (that meant
-              probing every registered connection just to render this list) —
-              it surfaces here, lazily, once this one is actually selected
-              and its schema fetch fails. */}
           {schemasError && (
             <p className="text-[11.5px] mt-1 px-2" style={{ color: "var(--destructive)" }} title={schemasError.message}>
               connection error
@@ -427,13 +406,6 @@ export function Sidebar() {
                         {matches.slice(0, 50).map((s) => (
                           <Button
                             variant="ghost"
-                            // Not `block`: that overrides the button's own
-                            // inline-flex layout, which drops the icon onto its
-                            // own line above the label — two lines inside a
-                            // fixed h-8 box, so every row clipped and ran into
-                            // the next. Flex row + a truncating label instead
-                            // (`truncate` on the flex container never applied to
-                            // the text child either).
                             className="w-full justify-start rounded px-2 text-[13px] hoverable"
                             key={s}
                             style={{ color: "var(--muted-foreground)" }}

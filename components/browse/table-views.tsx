@@ -1,17 +1,14 @@
 "use client";
 
-// Phase 8.4 — alternate renderings of the same rows (kanban / gallery /
-// calendar / tree). All operate on the currently-loaded page of rows (no extra
-// fetch); the Table view remains the source of truth for pagination. Kanban is
-// the one that mutates: dropping a card issues an UPDATE of the group column.
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { TableMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { kanbanGroupColumns } from "./view-types";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { RedactedValue } from "./redacted-value";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { omit } from "@/lib/utils";
@@ -53,12 +50,7 @@ function imageField(row: Row, meta: TableMeta): { column: string; url: string } 
   return null;
 }
 
-// A few key/value lines for a card face. Explicit showOnCard picks (customize
-// page) win outright, in their existing column order; otherwise falls back to
-// the first 4 non-hidden columns, skipping the display column + hidden ones.
-// excludeColumns additionally skips whichever column(s) the card already
-// rendered elsewhere (e.g. GalleryView's image banner) — otherwise the same
-// value shows up a second time as a truncated text line.
+
 export function CardFields({ meta, row, excludeColumns }: { meta: TableMeta; row: Row; excludeColumns?: string[] }) {
   const eligible = omit(meta.columns, (c) => c.col.name, excludeColumns);
   const chosen = eligible.filter((c) => c.showOnCard && !c.hidden);
@@ -105,7 +97,6 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
             onClick={() => onOpen(row)}
           >
             {img && (
-              // eslint-disable-next-line @next/next/no-img-element
               <img src={img.url} alt="" className="w-full h-32 object-cover" style={{ background: "var(--muted)" }} />
             )}
             <div className="p-3">
@@ -149,10 +140,7 @@ export function currentCalendarCursor(): CalendarCursor {
 // Max event chips rendered per day cell; the rest are folded into "+N more".
 export const CALENDAR_DAY_DISPLAY_LIMIT = 4;
 
-// Calendar rows only carry pk + display column + date field (see
-// listGroupedRows' day-grouping branch) — the chip itself renders just the
-// display value, so hovering it fetches the full row by pk (same GET /row
-// the row editor uses) and shows a few extra fields, lazily and once.
+
 function CalendarEventPreview({ meta, row, children }: { meta: TableMeta; row: Row; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const pk = rowPk(meta, row);
@@ -212,9 +200,6 @@ export function CalendarView({
   meta: TableMeta;
   rows: Row[];
   dateField: string;
-  // Exact per-day row count from the server (see listGroupedRows) — the
-  // fetch itself is capped at CALENDAR_DAY_DISPLAY_LIMIT rows/day, so the
-  // "+N more" total has to come from here rather than rows.length.
   groupCounts?: Record<string, number>;
   cursor: CalendarCursor;
   onCursorChange: (c: CalendarCursor) => void;
@@ -239,10 +224,7 @@ export function CalendarView({
     }
   }
 
-  // Exact per-day totals from the server (groupCounts is keyed by the
-  // DB's day-truncated value, parsed the same way as row dates above) —
-  // the fetch itself is capped, so byDay's array length alone can't tell
-  // a full day from a truncated one.
+
   const dayTotals = new Map<number, number>();
   for (const [key, count] of Object.entries(groupCounts ?? {})) {
     const d = new Date(key);
@@ -266,15 +248,15 @@ export function CalendarView({
   return (
     <div className="panel p-3">
       <div className="flex items-center gap-3 mb-2">
-        <button className="btn btn-sm" onClick={() => step(-1)}>
-          ‹
-        </button>
+        <Button variant="ghost" size="icon-xs" aria-label="Previous month" onClick={() => step(-1)}>
+          <ChevronLeft className="size-3.5" />
+        </Button>
         <span className="font-semibold text-[14px]">
           {MONTHS[cursor.m]} {cursor.y}
         </span>
-        <button className="btn btn-sm" onClick={() => step(1)}>
-          ›
-        </button>
+        <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => step(1)}>
+          <ChevronRight className="size-3.5" />
+        </Button>
         <span className="ml-2 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
           by {meta.columns.find((c) => c.col.name === dateField)?.label ?? dateField}
         </span>

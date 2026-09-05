@@ -26,7 +26,6 @@ import { JsonEditor } from "@/components/ui/sql-editor";
 import { DataSelect } from "@/components/ui/data-select";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { Dialog as ResizableDialog } from "@/components/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Rating } from "@/components/ui/rating";
 import { marked } from "marked";
 import { Loader2, Maximize2, X } from "lucide-react";
@@ -167,10 +166,11 @@ export interface RowEditorFormProps {
   meta: TableMeta;
   row: Record<string, unknown> | null;
   duplicateFrom?: Record<string, unknown> | null;
+  editorMode: "fields" | "json";
   onDone: () => void;
 }
 
-export function RowEditorForm({ meta, row, duplicateFrom, onDone }: RowEditorFormProps) {
+export function RowEditorForm({ meta, row, duplicateFrom, editorMode, onDone }: RowEditorFormProps) {
   const qc = useQueryClient();
   const isCreate = row === null;
   const editable = meta.columns;
@@ -178,7 +178,6 @@ export function RowEditorForm({ meta, row, duplicateFrom, onDone }: RowEditorFor
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [jsonErrors, setJsonErrors] = useState<Record<string, string>>({});
-  const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
   const [jsonText, setJsonText] = useState("");
 
   // Lets the seeding effect below see the latest `touched` without also
@@ -384,22 +383,6 @@ export function RowEditorForm({ meta, row, duplicateFrom, onDone }: RowEditorFor
 
   return (
     <>
-      {/* JSON edit/create only makes sense against a schemaless document
-            store — a Postgres/MySQL row's shape is fixed by its columns, so
-            there's nothing for a raw-JSON editor to add over the Fields form. */}
-      {meta.engine === "mongo" && (
-        <Tabs value={editorMode} onValueChange={(v) => setEditorMode(v as "fields" | "json")}>
-          <TabsList className="w-full border-b border-border flex justify-start">
-            <TabsTrigger value="fields" className="px-4 py-2">
-              Fields
-            </TabsTrigger>
-            <TabsTrigger value="json" className="px-4 py-2">
-              JSON
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      )}
-
       <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-1 -mx-1">
         {editorMode === "json" ? (
           <div className="flex flex-col gap-1.5 h-full">
@@ -741,6 +724,7 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
   const isCreate = row === null;
 
   const [open, setOpen] = useState(true);
+  const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
   const close = () => {
     setOpen(false);
     setTimeout(onClose, 200);
@@ -778,12 +762,29 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
       minHeight={320}
       className="flex flex-col gap-3 rounded-xl"
     >
-      {pageHref && (
-        <div className="absolute top-2 right-10 z-10">
-          <RowEditorModeToggle meta={meta} mode="dialog" href={pageHref} />
+      {(pageHref || meta.engine === "mongo") && (
+        <div className="absolute top-2 right-10 z-10 flex items-center gap-1.5">
+          {meta.engine === "mongo" && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[12px]"
+              onClick={() => setEditorMode((m) => (m === "fields" ? "json" : "fields"))}
+            >
+              {editorMode === "json" ? "Switch to fields" : "Switch to JSON"}
+            </Button>
+          )}
+          {pageHref && <RowEditorModeToggle meta={meta} mode="dialog" href={pageHref} />}
         </div>
       )}
-      <RowEditorForm meta={meta} row={row} duplicateFrom={duplicateFrom} onDone={close} />
+      <RowEditorForm
+        meta={meta}
+        row={row}
+        duplicateFrom={duplicateFrom}
+        editorMode={editorMode}
+        onDone={close}
+      />
     </ResizableDialog>
   );
 }

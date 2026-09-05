@@ -1,8 +1,6 @@
 "use client";
 
-// Generic shadcn Select wrapper for "pick one object out of a list" — every
-// plain (non-searchable) dropdown renders through this instead of repeating
-// the value<->object lookup and the SelectGroup boilerplate by hand.
+
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -61,7 +59,9 @@ export function DataSelect<T, V>({
   disabled?: boolean;
   loading?: boolean;
 }) {
-  const selected = value ? getValue(value) : NONE;
+  const selectedValue = value ? getValue(value) : null;
+  const hasSelectedItem = selectedValue !== null && items.some((item) => getValue(item) === selectedValue);
+  const selected = hasSelectedItem ? selectedValue : clearable ? NONE : undefined;
 
   const selectItems = [
     ...(clearable ? [{ value: NONE, label: clearLabel }] : []),

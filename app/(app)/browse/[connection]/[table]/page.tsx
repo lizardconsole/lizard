@@ -55,10 +55,13 @@ import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
 import { feature } from "@/components/feature-flags";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
+import { useQueryParams } from "@/hooks/use-query-param";
 import { request } from "@/lib/request";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 const EMPTY_FK_LABELS: FkLabels = {};
+const CALENDAR_QUERY_KEYS = ["cal-y", "cal-m"] as const;
+const CALENDAR_QUERY_TYPES = { "cal-y": Number, "cal-m": Number } as const;
 
 export default function TablePage() {
   const params = useParams<{
@@ -98,7 +101,18 @@ export default function TablePage() {
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
-  const [calendarCursor, setCalendarCursor] = useState<CalendarCursor>(currentCalendarCursor);
+  const [calendarQuery, setCalendarQuery] = useQueryParams(CALENDAR_QUERY_KEYS, 0, CALENDAR_QUERY_TYPES);
+  const calendarCursor = useMemo<CalendarCursor>(() => {
+    const fallback = currentCalendarCursor();
+    const y = calendarQuery["cal-y"];
+    const m = calendarQuery["cal-m"];
+    if (!Number.isInteger(y) || y <= 0) return fallback;
+    if (!Number.isInteger(m) || m < 1 || m > 12) return fallback;
+    return { y, m: m - 1 };
+  }, [calendarQuery["cal-y"], calendarQuery["cal-m"]]);
+  const setCalendarCursor = (next: CalendarCursor) => {
+    setCalendarQuery({ "cal-y": next.y, "cal-m": next.m + 1 });
+  };
   // Phase 8.8 — Grafana-style auto-refresh, default off (ms; 0 = off).
   const [refreshMs, setRefreshMs] = useState(0);
   const [columnVisibility, setColumnVisibility, columnPrefsLoaded] = useColumnVisibility(
@@ -588,26 +602,22 @@ export default function TablePage() {
             />
           </div>
         )}
-        <span className="flex-1" />
-        {viewType === "table" && <div ref={setColumnsButtonSlot} />}
-        {/* One cluster, one RefreshCw: the select's own icon would just
-            repeat the manual button's right next to it, so it's off here —
-            and the button's spin already covers auto-triggered fetches too,
-            so the separate Loader2 that used to sit beside it was a second
-            redundant "it's loading" signal for the same fetch. */}
-        <ButtonGroup>
-          <Button
-            variant="secondary"
-            size="icon-sm"
-            aria-label="Refresh"
-            onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
-          >
-            <RefreshCw
-              className={`size-3.5 ${(viewType === "kanban" || viewType === "calendar" ? groupedFetching : isFetching) ? "animate-spin" : ""}`}
-            />
-          </Button>
-          <AutoRefreshSelect value={refreshMs} onChange={setRefreshMs} showIcon={false} />
-        </ButtonGroup>
+        <div className="flex w-full sm:w-auto sm:ml-auto items-center justify-end gap-1">
+          {viewType === "table" && <div ref={setColumnsButtonSlot} />}
+          <ButtonGroup>
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              aria-label="Refresh"
+              onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
+            >
+              <RefreshCw
+                className={`size-3.5 ${(viewType === "kanban" || viewType === "calendar" ? groupedFetching : isFetching) ? "animate-spin" : ""}`}
+              />
+            </Button>
+            <AutoRefreshSelect value={refreshMs} onChange={setRefreshMs} showIcon={false} />
+          </ButtonGroup>
+        </div>
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
         <div
