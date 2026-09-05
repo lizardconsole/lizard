@@ -1,11 +1,10 @@
 "use client";
-
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export interface ConfirmOptions {
-  title: React.ReactNode;
-  description?: React.ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
   confirmLabel?: string;
   destructive?: boolean;
 }
@@ -20,7 +19,6 @@ const ConfirmContext = createContext<OpenConfirm | null>(null);
 
 export function AlertProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
-
   const open = useCallback<OpenConfirm>((options) => {
     const { promise, resolve } = Promise.withResolvers<boolean>();
     setPending({ ...options, resolve });

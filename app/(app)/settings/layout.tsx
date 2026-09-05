@@ -29,11 +29,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   return (
     <div className="container mx-auto">
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Settings" }]} />
-      <Tabs value={active} onValueChange={(v) => router.push(`/settings/${v}`)} className="w-full">
+      <Tabs value={active} onValueChange={(v) => router.push(`/settings/${v}`)} className="max-w-full">
         <div className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-thin">
-          <TabsList className="w-max min-w-full">
+          <TabsList className="w-max min-w-max">
             {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} disabled={t.adminOnly && !isAdmin}>
+              <TabsTrigger key={t.value} value={t.value} disabled={t.adminOnly && !isAdmin} className="flex-none">
                 {t.label}
               </TabsTrigger>
             ))}

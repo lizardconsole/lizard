@@ -189,7 +189,7 @@ export function SqlTab() {
               )}
               <div
                 className={cn(
-                  "flex flex-wrap content-start gap-1",
+                  "flex flex-wrap content-start gap-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin",
                   connections.length > CONN_FILTER_THRESHOLD && "max-h-40 overflow-y-auto scrollbar-thin",
                 )}
               >
@@ -199,7 +199,12 @@ export function SqlTab() {
                   </p>
                 )}
                 {visibleConnections.map((c) => (
-                  <Chip key={c.id} active={selectedNames.includes(c.name)} onClick={() => toggleConnection(c.name)}>
+                  <Chip
+                    key={c.id}
+                    active={selectedNames.includes(c.name)}
+                    onClick={() => toggleConnection(c.name)}
+                    className="shrink-0"
+                  >
                     {c.name}
                   </Chip>
                 ))}
