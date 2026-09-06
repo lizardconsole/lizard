@@ -42,6 +42,7 @@ import {
   DrawerDescription,
 } from "@/components/ui/drawer";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useVisualViewportHeight } from "@/hooks/use-visual-viewport-height";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -296,6 +297,7 @@ export function DialogContent({
   ...props
 }: DialogContentProps) {
   const mode = useDialogMode();
+  const visualViewportHeight = useVisualViewportHeight();
 
   if (mode === "dialog") {
     if (fullScreen) {
@@ -318,13 +320,16 @@ export function DialogContent({
     );
   }
 
+  const fullScreenHeight =
+    visualViewportHeight != null ? `${Math.max(visualViewportHeight - 32, 0)}px` : "calc(100dvh - 2rem)";
+
   return (
     <DrawerContent
       style={
         fullScreen
           ? ({
-              "--drawer-height": "calc(100dvh - 2rem)",
-              "--drawer-content-max-height": "calc(100dvh - 2rem)",
+              "--drawer-height": fullScreenHeight,
+              "--drawer-content-max-height": fullScreenHeight,
             } as React.CSSProperties)
           : undefined
       }

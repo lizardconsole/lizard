@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_OPEN_PREF_KEY } from "@/components/sidebar/pref-keys";
 import { usePref } from "@/hooks/use-pref";
@@ -26,10 +26,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <Sidebar />
           <SidebarInset
-            className={cn("relative h-screen scrollbar-thin", fullBleed ? "overflow-hidden p-0" : "overflow-auto p-4")}
+            className={cn("relative h-svh scrollbar-thin", fullBleed ? "overflow-hidden p-0" : "overflow-auto p-4")}
             style={{ scrollbarGutter: "stable" }}
           >
-            {fullBleed && <SidebarTrigger variant="secondary" className="absolute left-4 top-2 z-20 md:hidden" />}
             <CommandPaletteTrigger className="absolute right-4 top-2 z-20 max-md:hidden" />
             {children}
           </SidebarInset>
