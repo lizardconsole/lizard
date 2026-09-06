@@ -309,7 +309,7 @@ export function VirtualFkEditor({
         <div className="grid lg:grid-cols-2 gap-x-6 gap-y-3 items-start">
           <div className="space-y-3">
             <div
-              className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "grid-cols-3" : "grid-cols-2") : "grid-cols-1"}`}
+              className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "sm:grid-cols-3" : "sm:grid-cols-2") : "grid-cols-1"}`}
             >
               {showTargetScope && (
                 <>
@@ -515,7 +515,7 @@ export function VirtualFkEditor({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid sm:grid-cols-2 gap-3">
               <div>
                 <label className="label">Label (optional)</label>
                 <Input placeholder="e.g. Owner" value={label} onChange={(e) => setLabel(e.target.value)} />

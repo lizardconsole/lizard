@@ -1,32 +1,22 @@
-// AI planning-agent limits: how far the on-demand schema-exploration tool
-// loop (lib/ai/agent.ts) can go. The matching request timeout lives in the
-// routes themselves as `maxDuration` — Next reads segment config statically,
-// so it can't be imported from here.
+// AI planning-agent limits — how far the on-demand schema-exploration tool
+// loop can go, and the sampling defaults for generation.
+import { env } from "./env";
 
-// Bounds the exploration loop so a confused model can't run away — if it's
-// not settled on a plan by then, that's a signal the question needs to be
-// more specific, not that it should keep guessing.
-export const AI_MAX_EXPLORATION_STEPS = 8;
+export const AI_MAX_EXPLORATION_STEPS = env.int("LIZARD_AI_MAX_EXPLORATION_STEPS", 8);
+export const AI_QUERY_MAX_EXPLORATION_STEPS_CEILING = env.int("LIZARD_AI_QUERY_MAX_EXPLORATION_STEPS_CEILING", 24);
+export const AI_DASHBOARD_MAX_EXPLORATION_STEPS = env.int("LIZARD_AI_DASHBOARD_MAX_EXPLORATION_STEPS", 16);
+export const AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING = env.int(
+  "LIZARD_AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING",
+  40,
+);
 
-// A whole-dashboard plan does proportionally more exploration than one
-// query, so it gets its own, larger ceiling.
-export const AI_DASHBOARD_MAX_EXPLORATION_STEPS = 16;
+export const AI_TEMPERATURE_DEFAULT = env.number("LIZARD_AI_TEMPERATURE_DEFAULT", 0.3, { min: 0, max: 1 });
 
-// The generate-dashboard page lets someone raise this for a genuinely wide
-// prompt — this is the hard ceiling that request-level override can't cross.
-export const AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING = 40;
+export const AI_PANEL_FIX_MAX_STEPS = env.int("LIZARD_AI_PANEL_FIX_MAX_STEPS", 4);
+export const AI_DASHBOARD_VALIDATION_CONCURRENCY = env.int("LIZARD_AI_DASHBOARD_VALIDATION_CONCURRENCY", 6);
+export const AI_MAX_SCOPE_CONNECTIONS = env.int("LIZARD_AI_MAX_SCOPE_CONNECTIONS", 50);
+export const AI_SKELETON_CHAR_BUDGET = env.int("LIZARD_AI_SKELETON_CHAR_BUDGET", 60_000);
+export const AI_MAX_QUERY_RETRIES = env.int("LIZARD_AI_MAX_QUERY_RETRIES", 3);
+export const AI_DASHBOARD_FIX_MAX_RETRIES = env.int("LIZARD_AI_DASHBOARD_FIX_MAX_RETRIES", 2);
 
-// Per-panel fix loop (app/api/ai/fix-panel.ts) — separate, small budget.
-export const AI_PANEL_FIX_MAX_STEPS = 4;
-
-export const AI_DASHBOARD_VALIDATION_CONCURRENCY = 6;
-
-export const AI_MAX_SCOPE_CONNECTIONS = 50;
-export const AI_SKELETON_CHAR_BUDGET = 60_000;
-
-export const AI_PROMPT_CACHE_TTL = "1h" as const;
-
-// The maximum number of times the agent should try to fix and rerun a failed query.
-export const AI_MAX_QUERY_RETRIES = 3;
-
-export const AI_DASHBOARD_FIX_MAX_RETRIES = 2;
+export const AI_PROMPT_CACHE_TTL = env.str("LIZARD_AI_PROMPT_CACHE_TTL", "1h") as "5m" | "1h";

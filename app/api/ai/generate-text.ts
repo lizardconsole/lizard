@@ -16,6 +16,7 @@ export interface GenerateTextParams<TOOLS extends ToolSet> {
   system?: Instructions;
   messages: ModelMessage[];
   tools: TOOLS;
+  temperature?: number;
   stopWhen: StopCondition<TOOLS> | StopCondition<TOOLS>[];
   prepareStep?: PrepareStepFunction<TOOLS>;
 }

@@ -9,7 +9,7 @@ import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { schemaHref } from "@/components/browse/use-schema-param";
 import { saveOverride } from "@/components/browse/save-override";
 import { ExportDialog } from "@/components/export-dialog";
-import { feature } from "@/components/feature-flags";
+import { config } from "@/config/client";
 import {
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -130,7 +130,7 @@ export function TableMenu({
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
-        {feature("export") && (
+        {config.features.export && (
           <DropdownMenuItem
             disabled={!meta}
             onClick={() => setExporting(true)}

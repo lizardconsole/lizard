@@ -7,7 +7,7 @@ import { useState, useEffect } from "react";
 import { NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, Rows3, Settings2, Sparkles, TriangleAlert } from "lucide-react";
+import { LayoutGrid, Rows3, Sparkles, TriangleAlert } from "lucide-react";
 import { blockViewLabel, type AiDashboardPlan } from "@/lib/types";
 import type { DashboardExport } from "@/lib/dashboard-export";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
@@ -16,11 +16,10 @@ import { Button as AsyncButton } from "@/components/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Slider } from "@/components/ui/slider";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { AiSettingsPopover, type AiSettingsValue } from "@/components/ai/ai-settings-popover";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { useDashboards } from "@/components/charts/use-dashboards";
@@ -32,7 +31,11 @@ import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
-import { AI_DASHBOARD_MAX_EXPLORATION_STEPS, AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
+import { config } from "@/config/client";
+
+interface DashboardAiSettings extends AiSettingsValue {
+  wantsDateRange: boolean;
+}
 
 const TRANSIENT_OVERLAY = [
   "[data-slot=dialog-content]",
@@ -61,15 +64,12 @@ export default function GenerateDashboardPage() {
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
-  const [autoDetectRelations, setAutoDetectRelations] = usePref<boolean>(settingKey("autoDetectRelations"), false);
-
-  const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("wantsDateRange"), true);
-  const [maxExplorationSteps, setMaxExplorationSteps] = usePref<number>(
-    settingKey("maxExplorationSteps"),
-    AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-  );
-  const [draggedSteps, setDraggedSteps] = useState<number | null>(null);
-  const shownExplorationSteps = draggedSteps ?? maxExplorationSteps;
+  const [settings, setSettings] = usePref<DashboardAiSettings>(settingKey("settings"), {
+    autoDetectRelations: false,
+    wantsDateRange: true,
+    maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    temperature: config.AI_TEMPERATURE_DEFAULT,
+  });
 
   const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
   const [planInputs, setPlanInputs] = useState<string | null>(null);
@@ -92,9 +92,10 @@ export default function GenerateDashboardPage() {
         {
           prompt,
           connections: scope,
-          autoDetectRelations,
-          wantsDateRange,
-          maxExplorationSteps,
+          autoDetectRelations: settings.autoDetectRelations,
+          wantsDateRange: settings.wantsDateRange,
+          maxExplorationSteps: settings.maxExplorationSteps,
+          temperature: settings.temperature,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
         generateSignal(),
@@ -171,46 +172,21 @@ export default function GenerateDashboardPage() {
                 className="min-w-48"
               />
             )}
-            <Popover>
-              <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
-                <Settings2 className="size-3.5" /> Additional settings
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-72">
-                <div className="flex flex-col gap-3">
-                  <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
-                    <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
-                    Guess relations
-                  </label>
-                  <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
-                    <Switch checked={wantsDateRange} onCheckedChange={setWantsDateRange} />
-                    Date range filter
-                  </label>
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between text-[12.5px] font-medium">
-                      <span>Exploration steps</span>
-                      <span className="tag" style={{ fontSize: 10 }}>
-                        {shownExplorationSteps}
-                      </span>
-                    </div>
-                    <Slider
-                      min={4}
-                      max={AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
-                      step={1}
-                      value={[shownExplorationSteps]}
-                      onValueChange={(v) => setDraggedSteps(Array.isArray(v) ? v[0] : v)}
-                      onValueCommitted={(v) => {
-                        setDraggedSteps(null);
-                        setMaxExplorationSteps(Array.isArray(v) ? v[0] : v);
-                      }}
-                    />
-                    <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
-                      How many schema-exploration steps the AI may take before it has to settle on a plan. Raise it for
-                      a wide prompt spanning many tables; lower it to fail fast on a narrow one.
-                    </p>
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+            <AiSettingsPopover
+              value={settings}
+              onChange={setSettings}
+              explorationStepsCeiling={config.AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
+            >
+              {(value, onChange) => (
+                <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
+                  <Switch
+                    checked={value.wantsDateRange}
+                    onCheckedChange={(checked) => onChange({ ...value, wantsDateRange: checked })}
+                  />
+                  Date range filter
+                </label>
+              )}
+            </AiSettingsPopover>
           </div>
 
           <Textarea

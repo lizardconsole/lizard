@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { planQuery } from "@/app/api/ai";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
-import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
+import {
+  AI_MAX_SCOPE_CONNECTIONS,
+  AI_MAX_QUERY_RETRIES,
+  AI_MAX_EXPLORATION_STEPS,
+  AI_QUERY_MAX_EXPLORATION_STEPS_CEILING,
+  AI_TEMPERATURE_DEFAULT,
+} from "@/config";
 import type { AiQueryEvent, AiQueryPlan, PlanQueryResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
@@ -24,6 +30,13 @@ const bodySchema = z
     // Narrows `connections` to just these schema names — only meaningful (and
     // only ever sent by the UI) for a single postgres connection.
     schemas: z.array(z.string()).optional(),
+    maxExplorationSteps: z
+      .number()
+      .int()
+      .min(4)
+      .max(AI_QUERY_MAX_EXPLORATION_STEPS_CEILING)
+      .default(AI_MAX_EXPLORATION_STEPS),
+    temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
     // Opaque conversation state from a prior "conversation" SSE event, sent
     // back so a follow-up question keeps model context. The client only ever
     // round-trips this — it's never hand-constructed — so there's no value in
@@ -90,7 +103,14 @@ async function* runQuery(
     const { plan, responseMessages, finalToolCallId }: PlanQueryResult = yield* planQuery(
       body.question,
       body.connections,
-      { autoDetectRelations: body.autoDetectRelations, signal, initialMessages, schemas: body.schemas },
+      {
+        autoDetectRelations: body.autoDetectRelations,
+        signal,
+        initialMessages,
+        schemas: body.schemas,
+        maxExplorationSteps: body.maxExplorationSteps,
+        temperature: body.temperature,
+      },
     );
 
     yield { type: "phase", phase: "executing" };

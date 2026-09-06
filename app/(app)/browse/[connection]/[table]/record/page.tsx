@@ -58,7 +58,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { ExportDialog } from "@/components/export-dialog";
-import { feature } from "@/components/feature-flags";
+import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 
 function RelatedCard({
@@ -668,7 +668,7 @@ function HasManyCard({
         title={meta.label}
         subtitle={`${[source.connection, source.schema, source.table].filter(Boolean).join(".")} · via ${fkColumn}`}
         menu={[
-          ...(feature("export")
+          ...(config.features.export
             ? [{ label: "Export", icon: <Download className="size-3.5" />, onClick: () => setExporting(true) }]
             : []),
           {
@@ -990,7 +990,7 @@ function RecordView() {
         <span className="tag code">{pkText}</span>
       </div>
       {meta.writable && (
-        <div className="flex items-center justify-start sm:justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
+        <div className="flex items-center justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
           <ButtonGroup className="shrink-0">
             <Button size="sm" variant="secondary" onClick={editHere}>
               <Pencil className="size-3.5" /> Edit

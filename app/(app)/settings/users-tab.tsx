@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -23,6 +24,7 @@ import { withParams, request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/use-debounced";
+import { config } from "@/config/client";
 
 type Role = "admin" | "user";
 type TeamRole = "reader" | "editor" | "manager";
@@ -273,7 +275,7 @@ function EditUserForm({ user, onDone }: { user: UserRow; onDone: () => void }) {
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid sm:grid-cols-3 gap-2">
         <div>
           <label className="label" htmlFor={nameId}>
             Name
@@ -489,7 +491,7 @@ function CreateUserForm({
       <p className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
         Create user
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid sm:grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor={emailId}>
             Email *
@@ -562,14 +564,13 @@ function CreateUserForm({
 
 // ---------- tab ----------
 
-const PAGE_SIZE = 20;
-
 // Global role and team-role filters share option shape with the pickers
 // above — same colors, same values, one definition each.
 const ROLE_FILTER_OPTIONS = ROLE_OPTIONS;
 const TEAM_ROLE_FILTER_OPTIONS = TEAM_ROLE_OPTIONS;
 
 export function UsersTab() {
+  const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { user: self, isAdmin } = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
@@ -609,7 +610,13 @@ export function UsersTab() {
     queryKey: ["users", urlQ, roleFilter, teamRoleFilter, page],
     queryFn: async ({ signal }) => {
       const res = await fetch(
-        withParams("/api/users", { q: urlQ, role: roleFilter, teamRole: teamRoleFilter, page, pageSize: PAGE_SIZE }),
+        withParams("/api/users", {
+          q: urlQ,
+          role: roleFilter,
+          teamRole: teamRoleFilter,
+          page,
+          pageSize: DEFAULT_PAGE_SIZE,
+        }),
         { signal },
       );
       const rows = (await res.json()) as UserRow[];
@@ -620,7 +627,7 @@ export function UsersTab() {
   });
   const users = data?.rows ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
 
   return (
     <div className="space-y-6">
@@ -696,29 +703,9 @@ export function UsersTab() {
       {total > 0 && (
         <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--muted-foreground)" }}>
           <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+            Showing {(page - 1) * DEFAULT_PAGE_SIZE + 1}–{Math.min(page * DEFAULT_PAGE_SIZE, total)} of {total}
           </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => updateParams({ page: String(page - 1) })}
-            >
-              Previous
-            </Button>
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => updateParams({ page: String(page + 1) })}
-            >
-              Next
-            </Button>
-          </div>
+          <Pagination page={page} pageCount={totalPages} onChange={(p) => updateParams({ page: String(p) })} />
         </div>
       )}
     </div>

@@ -18,7 +18,7 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
-import { ChipSelect } from "@/components/ui/chip-select";
+import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { request } from "@/lib/request";
 import { tagChipStyle } from "@/lib/data/tag-colors";
@@ -168,28 +168,7 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      {allTags.length > 0 && (
-        <div className="flex items-center gap-2 mb-4">
-          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
-            Filter by tag
-          </span>
-          <ChipSelect
-            multiple
-            items={allTags}
-            getKey={(t) => t}
-            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
-            value={tagFilter}
-            onChange={setTagFilter}
-            className="flex-1 min-w-0"
-            scrollOnMobile
-          />
-          {tagFilter.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
+      <TagFilterBar tags={allTags} value={tagFilter} onChange={setTagFilter} />
 
       {isLoading && (
         <div className="space-y-3" aria-hidden>
@@ -228,9 +207,9 @@ export function ConnectionsTab() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-[14px] shrink-0">{c.name}</span>
-                      <div className="flex items-center gap-2 min-w-0 sm:flex-wrap max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <Badge variant="secondary" className="shrink-0">
                           {ENGINE_LABELS[c.engine]}
                         </Badge>

@@ -34,7 +34,7 @@ function PaginationLink({ className, isActive, size = "icon", ...props }: Pagina
     <Button
       variant={isActive ? "outline" : "ghost"}
       size={size}
-      className={cn(className)}
+      className={cn(isActive && "rounded-full border-transparent bg-card shadow-sm hover:bg-card", className)}
       nativeButton={false}
       render={
         <a aria-current={isActive ? "page" : undefined} data-slot="pagination-link" data-active={isActive} {...props} />
@@ -49,9 +49,14 @@ function PaginationPrevious({
   ...props
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
-    <PaginationLink aria-label="Go to previous page" size="default" className={cn("pl-1.5!", className)} {...props}>
+    <PaginationLink
+      aria-label="Go to previous page"
+      size={text ? "default" : "icon"}
+      className={cn(text && "pl-1.5!", className)}
+      {...props}
+    >
       <ChevronLeftIcon data-icon="inline-start" />
-      <span className="hidden sm:block">{text}</span>
+      {text && <span className="hidden sm:block">{text}</span>}
     </PaginationLink>
   );
 }
@@ -62,8 +67,13 @@ function PaginationNext({
   ...props
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
-    <PaginationLink aria-label="Go to next page" size="default" className={cn("pr-1.5!", className)} {...props}>
-      <span className="hidden sm:block">{text}</span>
+    <PaginationLink
+      aria-label="Go to next page"
+      size={text ? "default" : "icon"}
+      className={cn(text && "pr-1.5!", className)}
+      {...props}
+    >
+      {text && <span className="hidden sm:block">{text}</span>}
       <ChevronRightIcon data-icon="inline-end" />
     </PaginationLink>
   );

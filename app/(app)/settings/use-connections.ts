@@ -12,7 +12,7 @@
 // can say so rather than quietly looking complete.
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { ConnectionRow } from "./connection-form";
-import { MAX_CONNECTION_PAGE } from "@/config";
+import { config } from "@/config/client";
 import { withParams } from "@/lib/request";
 
 const CONNECTIONS_QUERY_KEY = ["connections"] as const;
@@ -31,7 +31,7 @@ export interface UseConnectionsOptions {
 }
 
 export function useConnections(options?: UseConnectionsOptions) {
-  const { enabled, q = "", limit = MAX_CONNECTION_PAGE } = options ?? {};
+  const { enabled, q = "", limit = config.MAX_CONNECTION_PAGE } = options ?? {};
   return useQuery<ConnectionsPage>({
     queryKey: [...CONNECTIONS_QUERY_KEY, q, limit],
     queryFn: async ({ signal }) => {

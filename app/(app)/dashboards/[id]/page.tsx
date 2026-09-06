@@ -81,8 +81,8 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dash]);
 
-  const { data: allDashboards } = useDashboards();
-  const otherDashboards = (allDashboards ?? []).filter((d) => d.id !== id && d.options?.layout !== "solo");
+  const { data: dashboardsPage } = useDashboards();
+  const otherDashboards = (dashboardsPage?.rows ?? []).filter((d) => d.id !== id && d.options?.layout !== "solo");
 
   const updateVar = (name: string, patch: any) => {
     const next = varValues.map((v) => (v.name === name ? { ...v, ...patch } : v));

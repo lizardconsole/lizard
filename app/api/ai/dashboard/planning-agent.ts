@@ -70,6 +70,7 @@ export interface PlanningAgentOptions {
   autoDetectRelations?: boolean;
   wantsDateRange: boolean;
   maxExplorationSteps?: number;
+  temperature?: number;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   schemas?: string[];
@@ -95,6 +96,7 @@ export async function* runDashboardPlanningAgent(
     autoDetectRelations = false,
     wantsDateRange,
     maxExplorationSteps = AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    temperature,
     signal,
     initialMessages,
     schemas,
@@ -126,7 +128,7 @@ export async function* runDashboardPlanningAgent(
     system: [
       {
         role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, FINAL_TOOL_NAME),
+        content: systemPrompt(skeleton, extraSystemRules, FINAL_TOOL_NAME, maxExplorationSteps),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
         },
@@ -143,6 +145,7 @@ export async function* runDashboardPlanningAgent(
     ],
     messages,
     tools,
+    temperature,
     stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(maxExplorationSteps)],
     prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
   });

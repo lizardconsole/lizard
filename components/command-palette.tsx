@@ -37,6 +37,7 @@ import type { TableSearchResult } from "@/lib/data/table-search";
 import { cn } from "@/lib/utils";
 import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface Item {
   key: string;
@@ -109,13 +110,15 @@ function includesCI(haystack: string, needle: string): boolean {
 }
 
 function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const isMobile = useIsMobile();
   const router = useRouter();
   const [raw, setRaw] = useState("");
   const debounced = useDebounced(raw, 250);
   const parsed = useMemo(() => parseQuery(debounced), [debounced]);
 
   const { data: connectionList = [] } = useConnections();
-  const { data: dashboards } = useDashboards({ enabled: open });
+  const { data: dashboardsPage } = useDashboards({ enabled: open });
+  const dashboards = dashboardsPage?.rows;
   const connections = connectionList;
 
   // Fresh input every time the palette opens, so a previous query doesn't linger.
@@ -275,6 +278,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        fullScreen={isMobile}
         className="flex flex-col gap-3 p-3 sm:max-w-none"
         style={{ width: 560, maxWidth: "92vw", maxHeight: "70vh" }}
       >
@@ -431,7 +435,7 @@ export function CommandPaletteTrigger({
       onClick={() => setOpen(true)}
       aria-label="Search (⌘K)"
       className={cn(
-        "flex h-8 items-center gap-2 rounded-md border px-2.5 text-[13px] transition-colors hoverable",
+        "flex h-8 items-center gap-2 rounded-full border px-2.5 text-[13px] transition-colors hoverable",
         alwaysExpanded ? "w-full min-w-50 justify-start" : "w-8 justify-center sm:w-auto sm:min-w-50 sm:justify-start",
         className,
       )}

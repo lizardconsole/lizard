@@ -15,7 +15,8 @@ const SAVED_DASHBOARDS_IN_DRAWER = 8;
 // than filtered in the browser: the full searchable library lives at
 // /dashboards and this is a shortcut to it.
 export function SavedDashboardsPanel() {
-  const { data: pinned } = useDashboards({ pinnedOnly: true, limit: SAVED_DASHBOARDS_IN_DRAWER });
+  const { data } = useDashboards({ pinnedOnly: true, limit: SAVED_DASHBOARDS_IN_DRAWER });
+  const pinned = data?.rows;
 
   return (
     <>

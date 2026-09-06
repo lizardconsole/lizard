@@ -105,7 +105,11 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         {col.default && (
           <Fact>
             default{" "}
-            <span className="code truncate max-w-40" style={{ color: "var(--foreground)" }} title={col.default}>
+            <span
+              className="code truncate max-w-40 inline-block align-bottom"
+              style={{ color: "var(--foreground)" }}
+              title={col.default}
+            >
               {col.default}
             </span>
           </Fact>
@@ -133,7 +137,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
       )}
 
       {showComment && col.comment && (
-        <p className="text-[12px] mt-1.5" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[12px] mt-1.5 wrap-break-word" style={{ color: "var(--muted-foreground)" }}>
           {col.comment}
         </p>
       )}

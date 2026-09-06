@@ -6,11 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
-import { ChipSelect } from "@/components/ui/chip-select";
+import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
@@ -58,7 +59,7 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid sm:grid-cols-2 gap-2">
         <div>
           <label className="label">Name</label>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
@@ -98,7 +99,7 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
   const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
 
   return (
-    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "transparent" }}>
+    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "var(--border)" }}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
@@ -340,28 +341,7 @@ export function TeamsTab() {
         )}
       </div>
 
-      {allTags.length > 0 && (
-        <div className="flex items-center gap-2 mb-4">
-          <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
-            Filter by tag
-          </span>
-          <ChipSelect
-            multiple
-            items={allTags}
-            getKey={(t) => t}
-            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
-            value={tagFilter}
-            onChange={setTagFilter}
-            className="flex-1 min-w-0"
-            scrollOnMobile
-          />
-          {tagFilter.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
+      <TagFilterBar tags={allTags} value={tagFilter} onChange={setTagFilter} />
 
       {isAdmin && (
         <CreateTeamForm
@@ -396,27 +376,7 @@ export function TeamsTab() {
           <span>
             Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
           </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => updateParams({ page: String(page - 1) })}
-            >
-              Previous
-            </Button>
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => updateParams({ page: String(page + 1) })}
-            >
-              Next
-            </Button>
-          </div>
+          <Pagination page={page} pageCount={totalPages} onChange={(p) => updateParams({ page: String(p) })} />
         </div>
       )}
     </div>

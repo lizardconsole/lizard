@@ -2,9 +2,9 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { currentUser } from "@/lib/auth/session";
-import { readFeatureFlags } from "@/lib/flags";
+import { readClientConfig } from "@/config/read-client";
 import { AuthProvider } from "@/components/auth-context";
-import { FeatureFlagsProvider } from "@/components/feature-flags";
+import { ClientConfigProvider } from "@/config/client";
 import { AppShell } from "@/components/app-shell";
 import { hydrateAppShell } from "./hydrate-app-shell";
 
@@ -24,11 +24,11 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   // the hooks below resolve from memory on their first render.
   return (
     <HydrationBoundary state={dehydrate(qc)}>
-      <FeatureFlagsProvider value={readFeatureFlags()}>
+      <ClientConfigProvider value={readClientConfig()}>
         <AuthProvider>
           <AppShell>{children}</AppShell>
         </AuthProvider>
-      </FeatureFlagsProvider>
+      </ClientConfigProvider>
     </HydrationBoundary>
   );
 }

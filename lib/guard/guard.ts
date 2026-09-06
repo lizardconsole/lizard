@@ -1,14 +1,10 @@
 import type { SqlDialect } from "@/lib/types";
 import { MAX_RESULT_ROWS } from "@/config";
+import { GuardError } from "./guard-error";
+
+export { GuardError };
 
 export const MAX_ROWS = MAX_RESULT_ROWS;
-
-export class GuardError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "GuardError";
-  }
-}
 
 export interface GuardedSql {
   cleanSql: string;

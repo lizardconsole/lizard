@@ -7,10 +7,9 @@
 // conversation" button, for staying in the box instead of reaching for the
 // mouse. Shift+Enter is left alone so a multi-line question is still
 // possible.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Loader2, Sparkles } from "lucide-react";
 import { InputGroupTextarea } from "@/components/ui/input-group";
-import { Switch } from "@/components/ui/switch";
 import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
 import { cn } from "@/lib/utils";
 
@@ -20,9 +19,6 @@ export interface ComposerProps {
   onAsk: (question: string) => void;
   onStop: () => void;
   onNewConversation: () => void;
-  showAutoDetectRelations: boolean;
-  autoDetectRelations: boolean;
-  onAutoDetectRelationsChange: (checked: boolean) => void;
   // Most-recent-first, for up-arrow recall (shell-history style).
   history: string[];
   // The in-flight turn's trace, only while busy — a transient "thinking…"
@@ -30,6 +26,7 @@ export interface ComposerProps {
   // message permanently. undefined/empty once done, so it disappears
   // rather than lingering as a stale record on a finished message.
   trace?: TraceStep[];
+  settingsSlot: ReactNode;
 }
 
 export function Composer({
@@ -38,11 +35,9 @@ export function Composer({
   onAsk,
   onStop,
   onNewConversation,
-  showAutoDetectRelations,
-  autoDetectRelations,
-  onAutoDetectRelationsChange,
   history,
   trace,
+  settingsSlot,
 }: ComposerProps) {
   const [question, setQuestion] = useState("");
   // null = editing a fresh draft, not cycling. draftRef holds that draft so
@@ -66,17 +61,7 @@ export function Composer({
           <AgentTrace steps={trace} running={busy} />
         </div>
       )}
-      {showAutoDetectRelations && (
-        <div className="w-full max-w-3xl flex justify-end">
-          <label
-            className="flex items-center gap-1.5 cursor-pointer text-[11.5px]"
-            style={{ color: "var(--muted-foreground-faint)" }}
-          >
-            <Switch size="sm" checked={autoDetectRelations} onCheckedChange={onAutoDetectRelationsChange} />
-            Guess relations without a declared FK
-          </label>
-        </div>
-      )}
+      <div className="w-full max-w-3xl flex justify-end">{settingsSlot}</div>
       <div
         className="flex w-full max-w-3xl items-center gap-2 rounded-[50px] border bg-card py-1.5 pr-1.5 pl-4 shadow-lg"
         style={{ borderColor: "var(--border)" }}

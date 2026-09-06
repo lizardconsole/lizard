@@ -26,7 +26,12 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
 const TRUNCATED_GUIDANCE =
   "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_schema (full catalog) first, then describe_table.";
 
-export function systemPrompt(skeleton: Skeleton, extraSystemRules: string, finalToolName: string): string {
+export function systemPrompt(
+  skeleton: Skeleton,
+  extraSystemRules: string,
+  finalToolName: string,
+  maxExplorationSteps: number,
+): string {
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
@@ -36,7 +41,7 @@ ${skeleton.truncated ? "Schema (PARTIAL listing of table names — not all table
 
 ${skeleton.text}
 
-${guidance} Batch tool calls per turn; skip tables not needed.
+${guidance} Batch tool calls per turn; skip tables not needed. Budget: ${maxExplorationSteps} turns max before calling ${finalToolName}.
 
 RULES (strict):
 - SELECT only. One statement. No comments. No semicolons.

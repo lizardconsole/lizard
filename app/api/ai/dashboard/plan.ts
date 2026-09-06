@@ -7,6 +7,7 @@ export interface PlanDashboardOptions {
   autoDetectRelations?: boolean;
   wantsDateRange: boolean;
   maxExplorationSteps?: number;
+  temperature?: number;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   schemas?: string[];
@@ -20,6 +21,7 @@ export async function* planDashboard(
     autoDetectRelations = false,
     wantsDateRange: forcedDateRange,
     maxExplorationSteps,
+    temperature,
     signal,
     initialMessages,
     schemas,
@@ -39,6 +41,7 @@ export async function* planDashboard(
     autoDetectRelations,
     wantsDateRange: forcedDateRange,
     maxExplorationSteps,
+    temperature,
     signal,
     initialMessages,
     schemas,

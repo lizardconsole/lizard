@@ -7,7 +7,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection-option";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
-import { DEFAULT_CONNECTION_PAGE } from "@/config";
+import { config } from "@/config/client";
 
 export type { ConnectionOption };
 
@@ -31,7 +31,7 @@ export interface UseConnectionsOptions {
 export function useConnections({
   term = "",
   tags = [],
-  limit = DEFAULT_CONNECTION_PAGE,
+  limit = config.DEFAULT_CONNECTION_PAGE,
   enabled = true,
 }: UseConnectionsOptions = {}) {
   const result = useQuery<ConnectionOption[]>({

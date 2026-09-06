@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -267,15 +268,7 @@ export function AuditTab() {
           </p>
         )}
       </Card>
-      <div className="flex items-center gap-3 mt-3 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-        <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-          ← Prev
-        </Button>
-        <span>Page {page + 1}</span>
-        <Button variant="secondary" size="sm" disabled={!data?.hasMore} onClick={() => setPage((p) => p + 1)}>
-          Next →
-        </Button>
-      </div>
+      <Pagination.Simple page={page} hasMore={!!data?.hasMore} onChange={setPage} className="mt-3" />
     </div>
   );
 }

@@ -23,7 +23,7 @@ import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useConnections } from "@/components/connections/use-connections";
 import { useAuth } from "@/components/auth-context";
-import { feature } from "@/components/feature-flags";
+import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "../explore-context";
 import type { BlockSpec, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
@@ -189,7 +189,7 @@ export function SqlTab() {
               )}
               <div
                 className={cn(
-                  "flex flex-wrap content-start gap-1",
+                  "flex flex-wrap content-start gap-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin",
                   connections.length > CONN_FILTER_THRESHOLD && "max-h-40 overflow-y-auto scrollbar-thin",
                 )}
               >
@@ -199,7 +199,12 @@ export function SqlTab() {
                   </p>
                 )}
                 {visibleConnections.map((c) => (
-                  <Chip key={c.id} active={selectedNames.includes(c.name)} onClick={() => toggleConnection(c.name)}>
+                  <Chip
+                    key={c.id}
+                    active={selectedNames.includes(c.name)}
+                    onClick={() => toggleConnection(c.name)}
+                    className="shrink-0"
+                  >
                     {c.name}
                   </Chip>
                 ))}
@@ -262,7 +267,7 @@ export function SqlTab() {
                 size="md"
               />
               <span className="flex-1" />
-              {feature("export") && (
+              {config.features.export && (
                 <Button size="sm" variant="ghost" onClick={() => setExporting(true)}>
                   <Download className="size-3.5" /> Export
                 </Button>

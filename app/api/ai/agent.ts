@@ -5,7 +5,7 @@ import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
 import { logAiUsage, logAiCall } from "@/lib/logger";
-import { AI_MAX_EXPLORATION_STEPS, AI_PROMPT_CACHE_TTL } from "@/config";
+import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
 import { buildSkeleton } from "./skeleton";
@@ -67,6 +67,8 @@ interface RunPlanningAgentOptions<TPlan> {
   initialMessages?: ModelMessage[];
   autoDetectRelations?: boolean;
   schemas?: string[];
+  maxExplorationSteps: number;
+  temperature?: number;
 }
 
 export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
@@ -84,7 +86,18 @@ export async function* runPlanningAgent<
 >(
   opts: RunPlanningAgentOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
-  const { question, scope, autoDetectRelations, buildExtraRules, finalTool, signal, initialMessages, schemas } = opts;
+  const {
+    question,
+    scope,
+    autoDetectRelations,
+    buildExtraRules,
+    finalTool,
+    signal,
+    initialMessages,
+    schemas,
+    maxExplorationSteps,
+    temperature,
+  } = opts;
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   assertScopeIntrospectable(catalog, scope);
   const skeleton = buildSkeleton(catalog, scope);
@@ -110,7 +123,7 @@ export async function* runPlanningAgent<
     system: [
       {
         role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, finalTool.name),
+        content: systemPrompt(skeleton, extraSystemRules, finalTool.name, maxExplorationSteps),
         providerOptions: {
           anthropic: { cacheControl: CACHE_CONTROL },
         },
@@ -127,7 +140,8 @@ export async function* runPlanningAgent<
     ],
     messages,
     tools,
-    stopWhen: [hasToolCall(finalTool.name), stepCountIs(AI_MAX_EXPLORATION_STEPS)],
+    temperature,
+    stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxExplorationSteps)],
     prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
   });
 
@@ -168,7 +182,7 @@ export async function* runPlanningAgent<
   const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
   if (!finalCall) {
     throw new Error(
-      `AI couldn't settle on a query after ${AI_MAX_EXPLORATION_STEPS} exploration steps — try a more specific question.`,
+      `AI couldn't settle on a query after ${maxExplorationSteps} exploration steps — try a more specific question.`,
     );
   }
   yield { type: "phase", phase: "planning" };

@@ -82,7 +82,7 @@ export function ChipSelect<T>(props: ChipSelectProps<T>) {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={`Filter ${items.length}…`}
-          className="mb-1.5 h-7 text-[12.5px]"
+          className={cn("mb-1.5 h-7 text-[12.5px]", scrollOnMobile && "max-sm:hidden")}
         />
       )}
       <div

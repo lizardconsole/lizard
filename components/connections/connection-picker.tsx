@@ -2,7 +2,7 @@
 
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { DataSelect } from "@/components/ui/data-select";
-import { CONNECTION_PICKER_SELECT_THRESHOLD, DEFAULT_CONNECTION_PAGE } from "@/config";
+import { config } from "@/config/client";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useDebounceFn } from "@/hooks/use-debounce-fn";
 import { useEffect, useMemo, useState } from "react";
@@ -13,7 +13,7 @@ export type { ConnectionOption };
 
 const SPINNER_DELAY_MS = 250;
 
-export function useConnectionSearch(term: string, enabled: boolean, limit = DEFAULT_CONNECTION_PAGE) {
+export function useConnectionSearch(term: string, enabled: boolean, limit = config.DEFAULT_CONNECTION_PAGE) {
   const query = useConnections({ term, limit, enabled });
   const loading = useDebounced(query.isFetching, SPINNER_DELAY_MS);
   return { ...query, loading };
@@ -134,7 +134,7 @@ export function ConnectionPicker({ excludeIds, ...props }: ConnectionPickerProps
     return connections.filter((c) => c.id === selectedId || !excludeIds.has(c.id));
   }, [connections, excludeIds, selectedId]);
 
-  if (total !== null && total <= CONNECTION_PICKER_SELECT_THRESHOLD) {
+  if (total !== null && total <= config.CONNECTION_PICKER_SELECT_THRESHOLD) {
     return (
       <DataSelect
         items={items}
