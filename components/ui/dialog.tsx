@@ -38,18 +38,6 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
 
 export interface DialogContentProps extends DialogPrimitive.Popup.Props {
   showCloseButton?: boolean;
-  /**
-   * Fills the viewport instead of sitting as a centered card.
-   *
-   * For dialogs that are really a workspace rather than a prompt — the panel
-   * editor has a SQL editor, an AI prompt, a result preview and a field rail,
-   * and at card size they all share one scrollbar, so the rail scrolls out of
-   * reach while you're editing the query it configures. Full screen lets the
-   * body lay out its own independently scrolling panes.
-   *
-   * The content is a flex column with no padding of its own — a full-screen
-   * dialog owns its header/body/footer structure.
-   */
   fullScreen?: boolean;
 }
 

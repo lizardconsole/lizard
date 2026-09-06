@@ -40,6 +40,8 @@ export interface Turn {
 export interface AskOptions {
   connections: string[];
   autoDetectRelations: boolean;
+  maxExplorationSteps: number;
+  temperature: number;
   schemas?: string[];
 }
 
@@ -152,6 +154,8 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
           question: q,
           connections: options.connections,
           autoDetectRelations: options.autoDetectRelations,
+          maxExplorationSteps: options.maxExplorationSteps,
+          temperature: options.temperature,
           schemas: options.schemas,
           conversation: conversationRef.current,
         },

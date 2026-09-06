@@ -48,6 +48,8 @@ export interface PlanQueryOptions {
   // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
   // a single postgres connection.
   schemas?: string[];
+  maxExplorationSteps: number;
+  temperature?: number;
 }
 
 // An async generator: yields progress (AiAgentEvent) as the model explores
@@ -61,7 +63,7 @@ export async function* planQuery(
   question: string,
   // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
-  { autoDetectRelations = false, signal, initialMessages, schemas }: PlanQueryOptions,
+  { autoDetectRelations = false, signal, initialMessages, schemas, maxExplorationSteps, temperature }: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   return yield* runPlanningAgent({
     question,
@@ -74,6 +76,8 @@ export async function* planQuery(
     signal,
     initialMessages,
     schemas,
+    maxExplorationSteps,
+    temperature,
   });
 }
 
@@ -100,13 +104,23 @@ export interface PlanChartOptions {
   // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
   // a single postgres connection.
   schemas?: string[];
+  maxExplorationSteps: number;
+  temperature?: number;
 }
 
 export async function* planChart(
   prompt: string,
   // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
-  { variables, autoDetectRelations = false, signal, initialMessages, schemas }: PlanChartOptions,
+  {
+    variables,
+    autoDetectRelations = false,
+    signal,
+    initialMessages,
+    schemas,
+    maxExplorationSteps,
+    temperature,
+  }: PlanChartOptions,
 ): AsyncGenerator<AiAgentEvent<BlockSpec>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: prompt,
@@ -118,6 +132,8 @@ export async function* planChart(
     signal,
     initialMessages,
     schemas,
+    maxExplorationSteps,
+    temperature,
   });
 
   let step = await gen.next();

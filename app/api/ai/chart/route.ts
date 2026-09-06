@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { planChart } from "@/app/api/ai";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
-import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
+import {
+  AI_MAX_SCOPE_CONNECTIONS,
+  AI_MAX_QUERY_RETRIES,
+  AI_MAX_EXPLORATION_STEPS,
+  AI_QUERY_MAX_EXPLORATION_STEPS_CEILING,
+  AI_TEMPERATURE_DEFAULT,
+} from "@/config";
 import type { AiChartEvent, PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
@@ -36,6 +42,13 @@ const bodySchema = z
     // Narrows `connections` to just these schema names — only meaningful (and
     // only ever sent by the UI) for a single postgres connection.
     schemas: z.array(z.string()).optional(),
+    maxExplorationSteps: z
+      .number()
+      .int()
+      .min(4)
+      .max(AI_QUERY_MAX_EXPLORATION_STEPS_CEILING)
+      .default(AI_MAX_EXPLORATION_STEPS),
+    temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
     message: "schemas requires a single connection",
@@ -70,6 +83,8 @@ async function* runChart(
         signal,
         initialMessages,
         schemas: body.schemas,
+        maxExplorationSteps: body.maxExplorationSteps,
+        temperature: body.temperature,
       },
     );
 

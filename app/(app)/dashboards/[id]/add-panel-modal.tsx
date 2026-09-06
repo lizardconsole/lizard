@@ -14,16 +14,19 @@ import { useConnections } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { AiSettingsPopover, type AiSettingsValue } from "@/components/ai/ai-settings-popover";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
+import { usePref } from "@/hooks/use-pref";
+import { aiScopedPrefKey } from "@/lib/ai-pref-keys";
+import { AI_MAX_EXPLORATION_STEPS, AI_TEMPERATURE_DEFAULT } from "@/config";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
 import { DataSelect } from "@/components/ui/data-select";
@@ -80,15 +83,15 @@ export function AddPanelModal({
   }, [firstConnection]);
 
   // Narrows scope to specific schemas — postgres only (see filterCatalogSchemas).
-  const {
-    singleConnection,
-    singleConnectionInfo,
-    schemaScope,
-    setSchemaScope,
-    autoDetectRelations,
-    setAutoDetectRelations,
-  } = useAiScopePrefs(scope);
+  const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
+
+  const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
+  const [settings, setSettings] = usePref<AiSettingsValue>(settingKey("settings"), {
+    autoDetectRelations: false,
+    maxExplorationSteps: AI_MAX_EXPLORATION_STEPS,
+    temperature: AI_TEMPERATURE_DEFAULT,
+  });
 
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
     if (target === "federated") return "duckdb";
@@ -109,7 +112,9 @@ export function AddPanelModal({
           prompt,
           connections: scope,
           variables: variables.length ? variables : undefined,
-          autoDetectRelations,
+          autoDetectRelations: settings.autoDetectRelations,
+          maxExplorationSteps: settings.maxExplorationSteps,
+          temperature: settings.temperature,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
         generateSignal(),
@@ -221,10 +226,7 @@ export function AddPanelModal({
                     className="min-w-48"
                   />
                 )}
-                <label className="flex items-center gap-2 text-[12px] select-none cursor-pointer text-muted-foreground">
-                  <Switch checked={autoDetectRelations} onCheckedChange={setAutoDetectRelations} />
-                  Guess relations
-                </label>
+                <AiSettingsPopover value={settings} onChange={setSettings} />
               </div>
               <div className="flex gap-2">
                 <Input

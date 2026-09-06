@@ -5,6 +5,7 @@ import {
   AI_MAX_SCOPE_CONNECTIONS,
   AI_DASHBOARD_MAX_EXPLORATION_STEPS,
   AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING,
+  AI_TEMPERATURE_DEFAULT,
 } from "@/config";
 import type { AiDashboardEvent } from "@/lib/types";
 import { fail } from "@/lib/api";
@@ -28,6 +29,7 @@ const bodySchema = z
       .min(4)
       .max(AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING)
       .default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
+    temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
     schemas: z.array(z.string()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
@@ -46,6 +48,7 @@ async function* runDashboardGenerate(
     autoDetectRelations: body.autoDetectRelations ?? false,
     wantsDateRange: body.wantsDateRange,
     maxExplorationSteps: body.maxExplorationSteps,
+    temperature: body.temperature,
     signal,
     schemas: body.schemas,
     actor: actorId,

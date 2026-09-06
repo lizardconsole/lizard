@@ -298,13 +298,19 @@ export function DialogContent({
   const mode = useDialogMode();
 
   if (mode === "dialog") {
+    if (fullScreen) {
+      return (
+        <BaseDialogContent className={className} style={style} showCloseButton={showCloseButton} fullScreen {...props}>
+          {children}
+        </BaseDialogContent>
+      );
+    }
     const box = resolveDialogBox({ size, resizable, width, height, minWidth, minHeight });
     return (
       <BaseDialogContent
         className={cn(box.className, className)}
         style={{ ...box.style, ...style }}
         showCloseButton={showCloseButton}
-        fullScreen={fullScreen}
         {...props}
       >
         {children}
