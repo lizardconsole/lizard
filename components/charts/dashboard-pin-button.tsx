@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards, type DashboardsPage } from "@/components/charts/use-dashboards";
 
 export function DashboardPinButton({
   dashboardId,
@@ -15,11 +15,6 @@ export function DashboardPinButton({
   size = "sm",
 }: {
   dashboardId: string;
-  // Only needed where more than one pin button is ever on screen at once
-  // (the library list) — a generic label is ambiguous to a screen reader
-  // there, since every card's button would otherwise announce the same
-  // thing. Single-dashboard contexts (the dashboard page itself) can omit
-  // it; "Pin to sidebar" is already unambiguous with only one on the page.
   dashboardName?: string;
   pinned: boolean;
   variant?: "secondary" | "ghost";
@@ -31,8 +26,8 @@ export function DashboardPinButton({
       await request.patch(`/api/dashboards/${dashboardId}/pin`, { pinned: next });
     },
     onMutate: (next) => {
-      qc.setQueriesData<Dashboard[]>({ queryKey: useDashboards.key }, (old) =>
-        old?.map((d) => (d.id === dashboardId ? { ...d, pinned: next } : d)),
+      qc.setQueriesData<DashboardsPage>({ queryKey: useDashboards.key }, (old) =>
+        old ? { ...old, rows: old.rows.map((d) => (d.id === dashboardId ? { ...d, pinned: next } : d)) } : old,
       );
       qc.setQueryData<Dashboard>(["dashboard", dashboardId], (old) => (old ? { ...old, pinned: next } : old));
     },

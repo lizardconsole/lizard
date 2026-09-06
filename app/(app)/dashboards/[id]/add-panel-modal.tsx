@@ -212,7 +212,7 @@ export function AddPanelModal({
               </TabsList>
             )}
 
-            <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8">
+            <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8 p-1 -m-1">
               <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                 <div className="min-w-64 flex-1">
                   <ConnectionScopePicker value={scope} onChange={setScope} />

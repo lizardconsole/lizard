@@ -46,7 +46,7 @@ export function hydrateAppShell(qc: QueryClient, user: User): void {
   );
   qc.setQueryData(
     dashboardListKey("", PINNED_PAGE, true),
-    listDashboardsFor(user, { limit: PINNED_PAGE, pinnedOnly: true }).rows,
+    listDashboardsFor(user, { limit: PINNED_PAGE, pinnedOnly: true }),
   );
   qc.setQueryData(userPrefKey(SIDEBAR_CONNECTION_PREF_KEY), seedSavedConnection);
 
