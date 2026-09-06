@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { config } from "@/config/client";
 
 interface Item {
   key: string;
@@ -116,7 +117,19 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const debounced = useDebounced(raw, 250);
   const parsed = useMemo(() => parseQuery(debounced), [debounced]);
 
-  const { data: connectionList = [] } = useConnections();
+  const connectionSearchTerm =
+    parsed.kind === "global"
+      ? parsed.text.trim()
+      : parsed.kind === "category" && parsed.category === "connections"
+        ? parsed.text.trim()
+        : parsed.kind === "connection"
+          ? parsed.connectionPrefix.trim()
+          : "";
+  const { data: connectionList = [] } = useConnections({
+    term: connectionSearchTerm,
+    limit: config.PAGE_MAX_SIZE,
+    enabled: open,
+  });
   const { data: dashboardsPage } = useDashboards({ enabled: open });
   const dashboards = dashboardsPage?.rows;
   const connections = connectionList;

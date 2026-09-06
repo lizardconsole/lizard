@@ -7,6 +7,14 @@ export function cn(...inputs: ClassValue[]) {
 
 export const NUL = String.fromCharCode(0);
 
+export function range(start: number, end: number): number[] {
+  return Array.from({ length: end - start }, (_, i) => start + i);
+}
+
+export function signature(...parts: unknown[]): string {
+  return parts.map((p) => JSON.stringify(p)).join(NUL);
+}
+
 export function quoteIdentifier(str: string): string {
   return `"${str.replace(/"/g, '""')}"`;
 }

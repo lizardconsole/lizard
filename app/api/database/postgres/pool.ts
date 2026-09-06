@@ -24,7 +24,7 @@ import {
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, AbortError } from "@/lib/errors";
 
 // Re-exported so existing callers (crud.ts, execute.ts) keep importing the
 // client-shape type from the module that hands out getClient, without also
@@ -255,19 +255,18 @@ interface ProbeConfig {
   options?: string | null;
 }
 
-// One-off connectivity probe that does NOT touch the pool cache — used by the
-// "Test connection" button and the connection-list status. Returns null on
-// success or the error message. Dispatches by engine.
-export async function probeCredentials(cfg: ProbeConfig): Promise<string | null> {
-  if (cfg.engine === "mysql") return probeMysql(cfg);
+export async function probeCredentials(cfg: ProbeConfig, signal?: AbortSignal): Promise<string | null> {
+  if (signal?.aborted) throw signal.reason ?? new AbortError();
+  if (cfg.engine === "mysql") return probeMysql(cfg, signal);
   if (cfg.engine === "mongo") {
     const { probeMongo } = await import("@/app/api/database/mongo/client");
-    return probeMongo(cfg);
+    return probeMongo(cfg, signal);
   }
-  return probePostgres(cfg);
+  return probePostgres(cfg, signal);
 }
 
-async function probePostgres(cfg: ProbeConfig): Promise<string | null> {
+async function probePostgres(cfg: ProbeConfig, signal?: AbortSignal): Promise<string | null> {
+  if (signal?.aborted) throw signal.reason ?? new AbortError();
   const pool = new Pool({
     host: cfg.host,
     port: cfg.port,
@@ -276,44 +275,97 @@ async function probePostgres(cfg: ProbeConfig): Promise<string | null> {
     password: cfg.password,
     ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
     max: 1,
-    connectionTimeoutMillis: 7_000,
-    options: "-c statement_timeout=7000",
+    connectionTimeoutMillis: 1_500,
+    options: "-c statement_timeout=1500",
   });
-  try {
-    await pool.query("SELECT 1");
-    return null;
-  } catch (e) {
-    return errorMessage(e);
-  } finally {
-    await pool.end().catch(() => {});
-  }
+
+  return new Promise<string | null>((resolve, reject) => {
+    let settled = false;
+    function finish(result: string | null) {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort", onAbort);
+      pool.end().catch(() => {});
+      resolve(result);
+    }
+    function onAbort() {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort", onAbort);
+      pool.end().catch(() => {});
+      reject(signal?.reason ?? new AbortError());
+    }
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    pool
+      .query("SELECT 1")
+      .then(() => finish(null))
+      .catch((e) => {
+        if (signal?.aborted) onAbort();
+        else finish(errorMessage(e));
+      });
+  });
 }
 
-async function probeMysql(cfg: ProbeConfig): Promise<string | null> {
-  // Lazy-load the driver so the module graph only pulls in mysql2 when a MySQL
-  // connection is actually probed.
+async function probeMysql(cfg: ProbeConfig, signal?: AbortSignal): Promise<string | null> {
+  if (signal?.aborted) throw signal.reason ?? new AbortError();
   const mysql = await import("mysql2/promise");
   let conn: Awaited<ReturnType<typeof mysql.createConnection>> | null = null;
-  try {
-    conn = await mysql.createConnection({
-      host: cfg.host,
-      port: cfg.port,
-      database: cfg.database,
-      user: cfg.user,
-      password: cfg.password,
-      ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
-      connectTimeout: 7_000,
-    });
-    await conn.query("SELECT 1");
-    return null;
-  } catch (e) {
-    return errorMessage(e);
-  } finally {
-    if (conn) await conn.end().catch(() => {});
-  }
+
+  return new Promise<string | null>((resolve, reject) => {
+    let settled = false;
+    function finish(result: string | null) {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort", onAbort);
+      if (conn) {
+        conn.destroy();
+        conn.end().catch(() => {});
+      }
+      resolve(result);
+    }
+    function onAbort() {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort", onAbort);
+      if (conn) {
+        conn.destroy();
+        conn.end().catch(() => {});
+      }
+      reject(signal?.reason ?? new AbortError());
+    }
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    mysql
+      .createConnection({
+        host: cfg.host,
+        port: cfg.port,
+        database: cfg.database || undefined,
+        user: cfg.user,
+        password: cfg.password,
+        ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+        connectTimeout: 1_500,
+      })
+      .then(async (c) => {
+        conn = c;
+        if (signal?.aborted) return onAbort();
+        await conn.query("SELECT 1");
+        finish(null);
+      })
+      .catch((e) => {
+        if (signal?.aborted) onAbort();
+        else finish(errorMessage(e));
+      });
+  });
 }
 
-export async function testConnection(conn: ConnectionConfig): Promise<{ read: string | null; write: string | null }> {
+export async function testConnection(
+  conn: ConnectionConfig,
+  signal?: AbortSignal,
+): Promise<{ read: string | null; write: string | null }> {
+  if (signal?.aborted) throw signal.reason ?? new AbortError();
   const base = {
     engine: conn.engine,
     host: conn.host,
@@ -322,17 +374,27 @@ export async function testConnection(conn: ConnectionConfig): Promise<{ read: st
     ssl: conn.ssl,
     options: conn.options,
   };
-  const read = await probeCredentials({ ...base, user: conn.readUser, password: conn.readPassword });
-  let write: string | null = null;
-  if (!conn.readOnly) {
-    const wUser = conn.writeUser || conn.readUser;
-    const wPass = conn.writePassword ?? conn.readPassword;
-    write = await probeCredentials({ ...base, user: wUser, password: wPass ?? "" });
+
+  const wUser = conn.writeUser || conn.readUser;
+  const wPass = conn.writePassword ?? conn.readPassword;
+  const sameCreds = !conn.readOnly && wUser === conn.readUser && (wPass ?? "") === (conn.readPassword ?? "");
+
+  if (conn.readOnly || sameCreds) {
+    const read = await probeCredentials({ ...base, user: conn.readUser, password: conn.readPassword }, signal);
+    if (signal?.aborted) throw signal.reason ?? new AbortError();
+    return { read, write: conn.readOnly ? null : read };
   }
+
+  const [read, write] = await Promise.all([
+    probeCredentials({ ...base, user: conn.readUser, password: conn.readPassword }, signal),
+    probeCredentials({ ...base, user: wUser, password: wPass ?? "" }, signal),
+  ]);
+
+  if (signal?.aborted) throw signal.reason ?? new AbortError();
   return { read, write };
 }
 
-export async function discoverDatabases(cfg: {
+export interface DiscoverDatabasesConfig {
   engine: DbEngine;
   host: string;
   port: number;
@@ -341,7 +403,9 @@ export async function discoverDatabases(cfg: {
   password?: string;
   ssl: boolean;
   options?: string | null;
-}): Promise<string[]> {
+}
+
+export async function discoverDatabases(cfg: DiscoverDatabasesConfig): Promise<string[]> {
   if (cfg.engine === "mysql") {
     const mysql = await import("mysql2/promise");
     let conn: any = null;

@@ -25,13 +25,13 @@ export interface AiSettingsPopoverProps<T extends AiSettingsValue> {
 export function AiSettingsPopover<T extends AiSettingsValue>({
   value,
   onChange,
-  explorationStepsCeiling = config.AI_QUERY_MAX_EXPLORATION_STEPS_CEILING,
+  explorationStepsCeiling = config.AI_MAX_EXPLORATION_STEPS_CEILING,
   className,
   children,
 }: AiSettingsPopoverProps<T>) {
   const [draggedSteps, setDraggedSteps] = useState<number | null>(null);
   const [draggedTemperature, setDraggedTemperature] = useState<number | null>(null);
-  const shownSteps = draggedSteps ?? value.maxExplorationSteps;
+  const shownSteps = draggedSteps ?? Math.min(value.maxExplorationSteps, explorationStepsCeiling);
   const shownTemperature = draggedTemperature ?? value.temperature;
 
   return (

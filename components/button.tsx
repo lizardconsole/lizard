@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Button as BaseButton } from "@/components/ui/button";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { useControllableState } from "@/hooks/use-controllable-state";
 
 type BaseProps = React.ComponentProps<typeof BaseButton>;

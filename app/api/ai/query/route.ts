@@ -5,7 +5,7 @@ import {
   AI_MAX_SCOPE_CONNECTIONS,
   AI_MAX_QUERY_RETRIES,
   AI_MAX_EXPLORATION_STEPS,
-  AI_QUERY_MAX_EXPLORATION_STEPS_CEILING,
+  AI_MAX_EXPLORATION_STEPS_CEILING,
   AI_TEMPERATURE_DEFAULT,
 } from "@/config";
 import type { AiQueryEvent, AiQueryPlan, PlanQueryResult } from "@/lib/types";
@@ -34,7 +34,7 @@ const bodySchema = z
       .number()
       .int()
       .min(4)
-      .max(AI_QUERY_MAX_EXPLORATION_STEPS_CEILING)
+      .max(AI_MAX_EXPLORATION_STEPS_CEILING)
       .default(AI_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
     // Opaque conversation state from a prior "conversation" SSE event, sent

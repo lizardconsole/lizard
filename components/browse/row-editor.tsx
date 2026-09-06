@@ -19,6 +19,13 @@ import { MediaPreview, type MediaKind } from "./media-preview";
 import { RowEditorModeToggle } from "./row-editor-mode-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
 import { NumberInput } from "@/components/ui/number-input";
 import { ToggleInput } from "@/components/ui/toggle-input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,7 +35,7 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { Dialog as ResizableDialog } from "@/components/dialog";
 import { Rating } from "@/components/ui/rating";
 import { marked } from "marked";
-import { Loader2, Maximize2, X } from "lucide-react";
+import { Loader2, RefreshCw, X } from "lucide-react";
 import { AvatarCell } from "./avatar-cell";
 import { tzOptions } from "@/lib/data/timezones";
 
@@ -68,6 +75,11 @@ function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
     if (m) return `${m[1]}T${m[2]}`;
   }
   if (cm.widget === "date" && typeof v === "string") return v.slice(0, 10);
+  // Anything else object-shaped (e.g. a PostGIS geometry column, or any
+  // udtName guessWidget doesn't recognize) has no dedicated widget — without
+  // this, String(v) on a plain object renders the input's value as the
+  // literal text "[object Object]".
+  if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
 
@@ -77,25 +89,14 @@ function ReferenceInput({ cm, value, onChange }: { cm: ColumnMeta; value: string
 
   return (
     <>
-      <div className="flex gap-1.5">
-        {/* Clearing here writes NULL, so it's only offered where the column
-            accepts one. */}
-        <RefCombobox
-          target={ref}
-          value={value}
-          clearable={cm.col.nullable}
-          className="flex-1"
-          onSelect={(id) => onChange(id)}
-        />
-        <Button
-          variant="secondary"
-          type="button"
-          title={`Browse ${ref.table} in a full table with filters`}
-          onClick={() => setBrowsing(true)}
-        >
-          <Maximize2 />
-        </Button>
-      </div>
+      <RefCombobox
+        target={ref}
+        value={value}
+        clearable={cm.col.nullable}
+        className="w-full"
+        onSelect={(id) => onChange(id)}
+        onBrowse={() => setBrowsing(true)}
+      />
       {browsing && (
         <ReferencePickerModal
           target={ref}
@@ -127,7 +128,7 @@ function ChipInput({ value, onChange }: { value: string; onChange: (v: string) =
     setDraft("");
   };
   return (
-    <div className="flex h-auto min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-card py-1 px-2.5">
+    <div className="flex h-auto min-h-8 w-full flex-wrap items-center gap-1 rounded-full border border-input bg-card py-1 px-2.5">
       {items.map((it, i) => (
         <span key={i} className="tag flex items-center gap-1" style={{ fontSize: 11.5 }}>
           {it}
@@ -410,7 +411,7 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                     </span>
                   </label>
                   {disabled ? (
-                    <div className="code flex min-h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-60">
+                    <div className="code flex h-8 w-full items-center rounded-full border border-input bg-card px-3 py-1 text-sm opacity-60">
                       {cm.redacted ? (
                         <RedactedValue value={row?.[name]} />
                       ) : row ? (
@@ -443,24 +444,27 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                   ) : cm.widget === "array" ? (
                     <ChipInput value={v} onChange={(nv) => setVal(name, nv)} />
                   ) : cm.widget === "uuid" ? (
-                    <div className="flex gap-1.5">
-                      <Input
+                    <InputGroup>
+                      <InputGroupInput
                         className="code"
                         value={v}
                         placeholder="uuid"
                         onChange={(e) => setVal(name, e.target.value)}
                       />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        title="Generate a random UUID"
-                        onClick={() => setVal(name, crypto.randomUUID())}
-                      >
-                        ⟳
-                      </Button>
-                    </div>
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          size="icon-xs"
+                          variant="ghost"
+                          title="Generate a random UUID"
+                          className="text-muted-foreground hover:text-foreground"
+                          onClick={() => setVal(name, crypto.randomUUID())}
+                        >
+                          <RefreshCw className="size-3" />
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
                   ) : cm.widget === "bytea" ? (
-                    <div className="code flex min-h-8 w-full items-center rounded-lg border border-input bg-card px-2.5 py-1 opacity-70">
+                    <div className="code flex h-8 w-full items-center rounded-full border border-input bg-card px-3 py-1 text-sm opacity-70">
                       {row ? toInputValue(cm, row[name]) || "∅" : "∅"}
                       <span className="ml-2" style={{ color: "var(--muted-foreground-faint)", fontSize: 11 }}>
                         binary — not editable here
@@ -500,20 +504,22 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                       onChange={(value) => setVal(name, String(value))}
                     />
                   ) : cm.widget === "color" ? (
-                    <div className="flex gap-2 items-center">
-                      <Input
-                        type="color"
-                        className="w-10 h-10 p-0 border rounded cursor-pointer shrink-0"
-                        value={v || "#000000"}
-                        onChange={(e) => setVal(name, e.target.value)}
-                      />
-                      <Input
+                    <InputGroup>
+                      <InputGroupAddon align="inline-start">
+                        <input
+                          type="color"
+                          className="size-5 rounded-full border-0 p-0 cursor-pointer bg-transparent"
+                          value={v || "#000000"}
+                          onChange={(e) => setVal(name, e.target.value)}
+                        />
+                      </InputGroupAddon>
+                      <InputGroupInput
                         placeholder="#000000"
                         value={v}
                         onChange={(e) => setVal(name, e.target.value)}
-                        className="font-mono flex-1"
+                        className="font-mono"
                       />
-                    </div>
+                    </InputGroup>
                   ) : cm.widget === "percent" ? (
                     <div className="flex gap-3 items-center">
                       <input
@@ -524,17 +530,19 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                         value={Number(v) || 0}
                         onChange={(e) => setVal(name, e.target.value)}
                       />
-                      <div className="flex items-center gap-1 shrink-0 w-20">
-                        <Input
+                      <InputGroup className="w-24 shrink-0">
+                        <InputGroupInput
                           type="number"
                           min="0"
                           max="100"
                           value={v}
                           onChange={(e) => setVal(name, e.target.value)}
-                          className="w-16 text-right"
+                          className="text-right"
                         />
-                        <span className="text-sm font-medium text-muted-foreground">%</span>
-                      </div>
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupText>%</InputGroupText>
+                        </InputGroupAddon>
+                      </InputGroup>
                     </div>
                   ) : cm.widget === "rating" ? (
                     <div className="flex items-center gap-2 py-1">
@@ -552,18 +560,17 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                       )}
                     </div>
                   ) : cm.widget === "currency" ? (
-                    <div className="relative flex items-center">
-                      <span className="absolute left-3 text-muted-foreground select-none">
-                        {getCurrencySymbol(getLocalCurrency())}
-                      </span>
-                      <Input
+                    <InputGroup>
+                      <InputGroupAddon align="inline-start">
+                        <InputGroupText>{getCurrencySymbol(getLocalCurrency())}</InputGroupText>
+                      </InputGroupAddon>
+                      <InputGroupInput
                         type="number"
-                        className="pl-7"
                         placeholder="0.00"
                         value={v}
                         onChange={(e) => setVal(name, e.target.value)}
                       />
-                    </div>
+                    </InputGroup>
                   ) : cm.widget === "markdown" ? (
                     <div className="space-y-1.5 w-full">
                       <div className="flex items-center justify-between border-b pb-1 mb-1">

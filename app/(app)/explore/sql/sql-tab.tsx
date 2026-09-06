@@ -6,31 +6,29 @@
 // Mongo has no native single-connection SQL dialect (registry.ts: dialect:
 // null), so selecting a Mongo connection always runs through the federated
 // DuckDB path under the hood, regardless of the mode toggle below.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Play, Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { useAction } from "@/hooks/use-action";
 import { useKey } from "@/hooks/use-key";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { Card, CardContent } from "@/components/ui/card";
-import { Chip } from "@/components/ui/chip";
-import { Input } from "@/components/ui/input";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
-import { useConnections } from "@/components/connections/use-connections";
+import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
-import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "../explore-context";
+import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
 import type { BlockSpec, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
 import { dialectForEngines } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
-import { cn } from "@/lib/utils";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 
@@ -38,65 +36,27 @@ import { ExportDialog } from "@/components/export-dialog";
 // query can run immediately without waiting a render for setState to land.
 interface RunOverrides {
   sql: string;
-  mode: SqlMode;
   selectedNames: string[];
 }
 
 export function SqlTab() {
   const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
-  const { data: connectionList = [] } = useConnections();
   const { isEditor } = useAuth();
-  const [mode, setMode] = useState<SqlMode>("single");
-  const connections = connectionList;
 
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [sql, setSql] = useState("");
 
-  const [connFilter, setConnFilter] = useState("");
-  const CONN_FILTER_THRESHOLD = 12;
-  const visibleConnections = connFilter.trim()
-    ? connections.filter((c) => c.name.toLowerCase().includes(connFilter.trim().toLowerCase()))
-    : connections;
-
-  // Defaults to the first eligible connection once the catalog loads.
-  const firstConnectionName = connections[0]?.name;
-  const defaulted = useRef(false);
-  useEffect(() => {
-    if (!defaulted.current && firstConnectionName) {
-      setSelectedNames([firstConnectionName]);
-      defaulted.current = true;
-    }
-  }, [firstConnectionName]);
+  const connectionsByName = useConnectionsByName(selectedNames);
+  const enginesOf = (names: string[]): DbEngine[] =>
+    names.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e);
 
   useConsumeRestore(pendingRestoreSql, consumeRestoreSql, (entry: SqlHistoryEntry) => {
-    setMode(entry.mode);
     setSelectedNames(entry.connections);
     setSql(entry.text);
-    defaulted.current = true; // a restored pick overrides the first-connection default
   });
 
-  // Single-connection mode: a chip click replaces the selection. Federated
-  // mode: a chip click toggles that connection in/out of the attach set.
-  const toggleConnection = (name: string) => {
-    if (mode === "single") {
-      setSelectedNames([name]);
-    } else {
-      setSelectedNames((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
-    }
-  };
-
-  // collapse a multi-selection down to one when leaving federated mode
-  const switchMode = (next: SqlMode) => {
-    setMode(next);
-    if (next === "single") setSelectedNames((prev) => prev.slice(0, 1));
-  };
-
-  const engineByName = useMemo(() => new Map(connections.map((c) => [c.name, c.engine as DbEngine])), [connections]);
-  const selected = connections.find((c) => c.name === selectedNames[0]) ?? null;
-  const canRun = mode === "single" ? !!selected : selectedNames.length > 0;
-  const enginesOf = (names: string[]): DbEngine[] =>
-    names.map((n) => engineByName.get(n)).filter((e): e is DbEngine => !!e);
-  const federated = mode === "federated" || requiresFederation(enginesOf(selectedNames));
+  const canRun = selectedNames.length > 0;
+  const federated = requiresFederation(enginesOf(selectedNames));
 
   const [result, setResult] = useState<QueryResult | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -121,7 +81,7 @@ export function SqlTab() {
   // is picked from the active selected visualization, ensuring the page opens
   // matching exactly what is shown on screen.
   const savingSpec: BlockSpec | null =
-    result && (selected || federated) && active
+    result && selectedNames.length > 0 && active
       ? {
           title: "",
           query: {
@@ -138,14 +98,17 @@ export function SqlTab() {
 
   const runAction = useAction(async (overrides: RunOverrides | undefined, signal) => {
     const runSql = overrides?.sql ?? sql;
-    const runMode = overrides?.mode ?? mode;
     const runSelectedNames = overrides?.selectedNames ?? selectedNames;
-    const runSelected = connections.find((c) => c.name === runSelectedNames[0]) ?? null;
-    const runCanRun = runMode === "single" ? !!runSelected : runSelectedNames.length > 0;
-    const runFederated = runMode === "federated" || requiresFederation(enginesOf(runSelectedNames));
+    const runCanRun = runSelectedNames.length > 0;
+    const runFederated = requiresFederation(enginesOf(runSelectedNames));
 
     if (!runCanRun || !runSql.trim()) return;
-    recordHistory({ type: "sql", text: runSql, mode: runMode, connections: runSelectedNames });
+    recordHistory({
+      type: "sql",
+      text: runSql,
+      mode: runFederated ? "federated" : "single",
+      connections: runSelectedNames,
+    });
     setError(null);
     try {
       const body = await request.post<QueryResult>(
@@ -172,43 +135,8 @@ export function SqlTab() {
       <Card>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-start gap-1">
-            <Chip
-              active={mode === "federated"}
-              onClick={() => switchMode(mode === "federated" ? "single" : "federated")}
-            >
-              federate
-            </Chip>
             <div className="min-w-40 flex-1">
-              {connections.length > CONN_FILTER_THRESHOLD && (
-                <Input
-                  value={connFilter}
-                  onChange={(e) => setConnFilter(e.target.value)}
-                  placeholder={`Filter ${connections.length} connections…`}
-                  className="mb-1.5 h-7 text-[12.5px]"
-                />
-              )}
-              <div
-                className={cn(
-                  "flex flex-wrap content-start gap-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin",
-                  connections.length > CONN_FILTER_THRESHOLD && "max-h-40 overflow-y-auto scrollbar-thin",
-                )}
-              >
-                {visibleConnections.length === 0 && (
-                  <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                    No matches.
-                  </p>
-                )}
-                {visibleConnections.map((c) => (
-                  <Chip
-                    key={c.id}
-                    active={selectedNames.includes(c.name)}
-                    onClick={() => toggleConnection(c.name)}
-                    className="shrink-0"
-                  >
-                    {c.name}
-                  </Chip>
-                ))}
-              </div>
+              <ConnectionScopePicker value={selectedNames} onChange={setSelectedNames} autoSelectFirst />
             </div>
           </div>
           {selectedNames.length > 1 && (
@@ -284,7 +212,9 @@ export function SqlTab() {
                       target: federated ? "federated" : "single",
                       connections: selectedNames,
                       sql,
-                      dialect: federated ? "duckdb" : (selected!.engine as SqlDialect),
+                      dialect: federated
+                        ? "duckdb"
+                        : ((connectionsByName.get(selectedNames[0])?.engine ?? "postgres") as SqlDialect),
                     },
                     view: active.view,
                     linkTo: null,

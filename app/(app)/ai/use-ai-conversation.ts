@@ -12,7 +12,7 @@ import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { stream } from "@/components/ai/ai-stream";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { useSignal } from "@/hooks/use-signal";
 import { newConversationId, saveConversationMessages, touchConversation } from "./ai-conversations-store";

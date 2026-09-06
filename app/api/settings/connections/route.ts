@@ -6,11 +6,12 @@ import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { connectionSchema, redact } from "@/lib/connections-shared";
 import { requireUser, requireAdmin } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
-import { DEFAULT_CONNECTION_PAGE, MAX_CONNECTION_PAGE } from "@/config";
+import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 
 const getQuery = createSearchParams({
   q: z.string().optional(),
-  limit: z.coerce.number().catch(DEFAULT_CONNECTION_PAGE),
+  limit: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
+  offset: z.coerce.number().int().min(0).default(0),
   // Repeated ?tags=a&tags=b keys — standard HTML multi-value form encoding,
   // not a comma-joined single value.
   tags: z.array(z.string()).default([]),
@@ -27,13 +28,6 @@ export async function GET(req: Request) {
     const query = getQuery(new URL(req.url));
     const q = query.q;
 
-    // Always capped, with or without `q`. This used to return the entire
-    // readable registry whenever `q` was absent, which at a database per
-    // microservice is thousands of rows shipped to the browser on a request
-    // that only ever fills a page of a table. Callers that need more page
-    // through it.
-    const limit = Math.min(MAX_CONNECTION_PAGE, Math.max(1, query.limit));
-
     // `tags` narrows to connections carrying every one of them, served by the
     // in-memory tag index (see listConnectionsByTags). Applied before the
     // readable filter is irrelevant either way — both are cheap — but keeping
@@ -46,7 +40,7 @@ export async function GET(req: Request) {
     }
 
     const total = conns.length;
-    const page = conns.slice(0, limit).map(redact);
+    const page = conns.slice(query.offset, query.offset + query.limit).map(redact);
     // The array shape is what every existing caller reads, so the count rides
     // along in a header rather than wrapping the body in an envelope.
     return ok(page, { headers: { "X-Total-Count": String(total) } });

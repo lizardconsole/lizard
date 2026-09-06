@@ -7,6 +7,17 @@ export class CrudError extends Error {
   }
 }
 
+export class AbortError extends DOMException {
+  constructor(message = "Operation aborted") {
+    super(message, "AbortError");
+  }
+}
+
+export function isAbortError(e: unknown): boolean {
+  if (e instanceof AbortError) return true;
+  return (e instanceof DOMException) && e.name === "AbortError";
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof AggregateError && !e.message) {
     return e.errors.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");

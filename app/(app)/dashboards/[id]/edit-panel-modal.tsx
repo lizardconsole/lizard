@@ -11,7 +11,7 @@ import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { useAction } from "@/hooks/use-action";
 import { request } from "@/lib/request";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 
 export function EditPanelModal({
   panel,
