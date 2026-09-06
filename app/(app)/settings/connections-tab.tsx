@@ -17,13 +17,15 @@ import { invalidateConnections } from "@/components/connections/use-connections"
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useQueryParams } from "@/hooks/use-query-param";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Pagination } from "@/components/pagination";
 import { config } from "@/config/client";
 import { request } from "@/lib/request";
 import { tagChipStyle } from "@/lib/data/tag-colors";
+
+const TYPING_DEBOUNCE_MS = 250;
 
 interface ConnectionStatus {
   read: string | null;
@@ -101,29 +103,30 @@ export function ConnectionsTab() {
     confirmLabel: "Remove connection",
   });
 
-  // Search runs server-side and the result is a bounded page — this page no
-  // longer holds the whole registry, which at a database per microservice was
-  // thousands of rows fetched to render a screenful.
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounced(search, 250);
-  const [pageIndex, setPageIndex] = useState(0);
-  const handleSearchChange = (value: string) => {
-    setSearch(value);
-    setPageIndex(0);
-  };
-  const { data: page, isLoading } = useConnections({
-    q: debouncedSearch,
+  // Search, tags, and page all live in the query string — reloading, sharing
+  // a link, or hitting back after opening a connection restores the same
+  // slice of the list instead of resetting to page 1 with no filters.
+  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useQueryParams(
+    ["q", "tags", "page"],
+    TYPING_DEBOUNCE_MS,
+    { tags: Array, page: Number },
+  );
+  const page = Math.max(1, pageParam || 1);
+  const pageIndex = page - 1;
+  const handleSearchChange = (value: string) => setParams({ q: value, page: null });
+
+  const { data: connectionsPage, isLoading } = useConnections({
+    q: search,
     limit: config.DEFAULT_PAGE_SIZE,
     offset: pageIndex * config.DEFAULT_PAGE_SIZE,
   });
-  const connections = page?.rows;
-  const total = page?.total ?? 0;
+  const connections = connectionsPage?.rows;
+  const total = connectionsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / config.DEFAULT_PAGE_SIZE));
   // Filter facets come from the server's tag index, not from the loaded
   // connections: a tag that currently matches nothing visible should still be
   // offered, otherwise the facet list flickers as you narrow.
   const allTags = useConnectionTags();
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Tag narrowing stays client-side, over the page already fetched — combined
   // with the server-side page size, a tag can only narrow this page, never
   // reach into another one — the "showing X–Y of Z" line below keeps that honest.
@@ -180,7 +183,7 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags} value={tagFilter} onChange={setTagFilter} />
+      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next })} />
 
       {isLoading && (
         <div className="space-y-3" aria-hidden>
@@ -320,7 +323,7 @@ export function ConnectionsTab() {
               Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–
               {pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of {total} connections
             </p>
-            <Pagination page={pageIndex + 1} pageCount={pageCount} onChange={(p) => setPageIndex(p - 1)} />
+            <Pagination page={page} pageCount={pageCount} onChange={(p) => setParams({ page: p })} />
           </div>
         )}
         {connections?.length === 0 && (

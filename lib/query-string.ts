@@ -1,15 +1,20 @@
-// Query params as a plain object. A null/undefined/empty value removes the key,
-// which is what "unset" means for every param in this app — there is no
-// meaningful `?q=` with nothing after it.
-export type QueryParams = Record<string, string | null | undefined>;
+// Query params as a plain object. A null/undefined/empty value (or an empty
+// array) removes the key, which is what "unset" means for every param in
+// this app — there is no meaningful `?q=` with nothing after it. An array
+// value becomes one repeated key (?tags=a&tags=b), not a joined string.
+export type QueryParams = Record<string, string | string[] | null | undefined>;
 
 // Merge `params` into `base` and render the result. Returns no leading "?" —
 // an empty result must not become a bare "?", so the caller decides.
 export function stringify(params: QueryParams, base?: string | URLSearchParams): string {
   const q = new URLSearchParams(base);
   for (const [key, value] of Object.entries(params)) {
-    if (value) q.set(key, value);
-    else q.delete(key);
+    q.delete(key);
+    if (Array.isArray(value)) {
+      for (const v of value) q.append(key, v);
+    } else if (value) {
+      q.set(key, value);
+    }
   }
   return q.toString();
 }
