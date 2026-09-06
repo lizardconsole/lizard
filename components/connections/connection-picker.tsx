@@ -13,7 +13,7 @@ export type { ConnectionOption };
 
 const SPINNER_DELAY_MS = 250;
 
-export function useConnectionSearch(term: string, enabled: boolean, limit = config.DEFAULT_CONNECTION_PAGE) {
+export function useConnectionSearch(term: string, enabled: boolean, limit = config.DEFAULT_PAGE_SIZE) {
   const query = useConnections({ term, limit, enabled });
   const loading = useDebounced(query.isFetching, SPINNER_DELAY_MS);
   return { ...query, loading };

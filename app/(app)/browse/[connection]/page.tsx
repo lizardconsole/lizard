@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
-import { useConnections } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { SchemaPicker } from "@/components/connections/schema-picker";
 import { supportsSchemas, type TableInfo } from "@/lib/types";
@@ -128,7 +128,7 @@ function SchemaGrid({
 
 export default function ConnectionPage() {
   const { connection } = useParams<{ connection: string }>();
-  const { data: connectionList = [], isLoading, error } = useConnections();
+  const { connection: conn, isLoading, error } = useConnection(connection);
   const [search, setSearch] = useState("");
   // Which one schema's tables are actually loaded — a connection can have
   // thousands of schemas (multi-tenant "org_*"-style Postgres DBs are
@@ -136,8 +136,6 @@ export default function ConnectionPage() {
   // table-introspection request per schema. Defaults to the first schema
   // (preferring "public") once the schema list itself arrives.
   const [activeSchema, setActiveSchema] = useState<string | null>(null);
-
-  const conn = useMemo(() => connectionList.find((c) => c.name === connection), [connectionList, connection]);
   // Schema names for this one connection load lazily here (this page only
   // ever needs its own connection's schemas, not the whole fleet's) — see
   // /api/catalog/[connection]/schemas.

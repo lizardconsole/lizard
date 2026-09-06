@@ -31,10 +31,6 @@ export const FEDERATED_QUERY_CONCURRENCY = env.int("LIZARD_FEDERATED_QUERY_CONCU
 // How long an idle connection pool survives before being closed and forgotten.
 export const POOL_IDLE_TTL_MS = env.int("LIZARD_POOL_IDLE_TTL_MS", 10 * 60_000);
 
-// Page size for /api/connections, and the ceiling on what it will ever return.
-export const DEFAULT_CONNECTION_PAGE = env.int("LIZARD_DEFAULT_CONNECTION_PAGE", 20);
-export const MAX_CONNECTION_PAGE = env.int("LIZARD_MAX_CONNECTION_PAGE", 100);
-
 // At or below this many options, pickers render a plain Select instead of a
 // search-as-you-type combobox.
 export const CONNECTION_PICKER_SELECT_THRESHOLD = env.int("LIZARD_CONNECTION_PICKER_SELECT_THRESHOLD", 12);

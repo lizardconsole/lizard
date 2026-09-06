@@ -64,12 +64,19 @@ export default function GenerateDashboardPage() {
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
-  const [settings, setSettings] = usePref<DashboardAiSettings>(settingKey("settings"), {
-    autoDetectRelations: false,
-    wantsDateRange: true,
-    maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-    temperature: config.AI_TEMPERATURE_DEFAULT,
-  });
+  const [rawSettings, setRawSettings] = usePref<Omit<DashboardAiSettings, "temperature"> & { temperature?: number }>(
+    settingKey("settings"),
+    {
+      autoDetectRelations: false,
+      wantsDateRange: true,
+      maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    },
+  );
+  const settings: DashboardAiSettings = {
+    ...rawSettings,
+    temperature: rawSettings.temperature ?? config.AI_TEMPERATURE_DEFAULT,
+  };
+  const setSettings = (next: DashboardAiSettings) => setRawSettings(next);
 
   const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
   const [planInputs, setPlanInputs] = useState<string | null>(null);
@@ -172,11 +179,7 @@ export default function GenerateDashboardPage() {
                 className="min-w-48"
               />
             )}
-            <AiSettingsPopover
-              value={settings}
-              onChange={setSettings}
-              explorationStepsCeiling={config.AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
-            >
+            <AiSettingsPopover value={settings} onChange={setSettings}>
               {(value, onChange) => (
                 <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
                   <Switch

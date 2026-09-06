@@ -1,20 +1,32 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
+import {
+  ChevronRight,
+  Sparkles,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  Search,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { useConnectionTags } from "./settings/use-connection-tags";
+import { useDebounced } from "@/hooks/use-debounced";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChipSelect } from "@/components/ui/chip-select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ConnectionCardSkeleton } from "@/components/skeleton";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
+import { range } from "@/lib/utils";
 
 function greeting() {
   const h = new Date().getHours();
@@ -56,7 +68,18 @@ export function HomeContent() {
   const { user } = useAuth();
   const aiEnabled = config.features.ai;
   const [tagFilter, setTagFilter] = useState<string[]>([]);
-  const { data: visible = [], isLoading } = useConnections({ tags: tagFilter });
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search, 250);
+  const {
+    data: visible = [],
+    isLoading,
+    isFetching,
+  } = useConnections({ term: debouncedSearch, tags: tagFilter, limit: config.DEFAULT_PAGE_SIZE });
+  const [totalVisible, setTotalVisible] = useState<number | null>(null);
+  useEffect(() => {
+    if (debouncedSearch === "" && !isFetching) setTotalVisible(visible.length);
+  }, [debouncedSearch, isFetching, visible]);
+  const truncated = debouncedSearch === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
   const allTags = useConnectionTags();
   const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore/ai");
 
@@ -103,46 +126,53 @@ export function HomeContent() {
         </Button>
       </div>
 
-      {allTags.length > 0 && (
-        <div className="flex items-start gap-2 mb-3">
-          <ChipSelect
-            multiple
-            items={allTags}
-            getKey={(t) => t}
-            getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
-            value={tagFilter}
-            onChange={setTagFilter}
-            className="flex-1"
+      <div className="flex items-start gap-2 mb-3 flex-wrap">
+        <InputGroup className="max-w-72">
+          <InputGroupAddon align="inline-start">
+            <Search className="size-3.5" />
+          </InputGroupAddon>
+          <InputGroupInput
+            placeholder="Search your databases…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
           />
-          {tagFilter.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
-              Clear
-            </Button>
+          {search && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton size="icon-xs" title="Clear" aria-label="Clear" onClick={() => setSearch("")}>
+                <X />
+              </InputGroupButton>
+            </InputGroupAddon>
           )}
-        </div>
-      )}
+        </InputGroup>
+        {allTags.length > 0 && (
+          <>
+            <ChipSelect
+              multiple
+              items={allTags}
+              getKey={(t) => t}
+              getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
+              value={tagFilter}
+              onChange={setTagFilter}
+              className="flex-1"
+            />
+            {tagFilter.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
+                Clear
+              </Button>
+            )}
+          </>
+        )}
+      </div>
 
       {isLoading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-hidden>
-          {Array.from({ length: 4 }, (_, i) => (
-            <Card key={i} className="p-0">
-              <div className="px-5 py-4 flex items-start gap-3">
-                <Skeleton className="size-10 shrink-0 rounded-lg" />
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-5 w-16 rounded-4xl" />
-                  </div>
-                  <Skeleton className="h-3 w-40 mt-2" />
-                  <Skeleton className="h-2.5 w-20 mt-3" />
-                </div>
-              </div>
-            </Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" aria-hidden>
+          {range(0, 6).map((i) => (
+            <ConnectionCardSkeleton key={i} />
           ))}
         </div>
       )}
 
-      {!isLoading && tagFilter.length === 0 && visible.length === 0 && (
+      {!isLoading && tagFilter.length === 0 && !search && visible.length === 0 && (
         <Card className="px-6 py-10 text-center">
           <p className="text-[14px] mb-1">No connections yet</p>
           <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
@@ -154,14 +184,20 @@ export function HomeContent() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {visible.map((c) => (
           <ConnectionCard key={c.id} connection={c} />
         ))}
       </div>
-      {visible.length === 0 && tagFilter.length > 0 && (
+      {visible.length === 0 && (tagFilter.length > 0 || search) && (
         <p className="text-[13px] py-6 text-center" style={{ color: "var(--muted-foreground)" }}>
-          No connections with {tagFilter.map((t) => `"${t}"`).join(" and ")}.
+          No connections match
+          {tagFilter.length > 0 ? ` ${tagFilter.map((t) => `"${t}"`).join(" and ")}` : " your search"}.
+        </p>
+      )}
+      {truncated && (
+        <p className="text-[12px] pt-3 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
+          Showing the first {config.DEFAULT_PAGE_SIZE} — search to find more.
         </p>
       )}
     </div>

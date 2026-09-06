@@ -4,7 +4,7 @@ import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import {
   AI_MAX_SCOPE_CONNECTIONS,
   AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-  AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING,
+  AI_MAX_EXPLORATION_STEPS_CEILING,
   AI_TEMPERATURE_DEFAULT,
 } from "@/config";
 import type { AiDashboardEvent } from "@/lib/types";
@@ -27,7 +27,7 @@ const bodySchema = z
       .number()
       .int()
       .min(4)
-      .max(AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING)
+      .max(AI_MAX_EXPLORATION_STEPS_CEILING)
       .default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
     schemas: z.array(z.string()).optional(),

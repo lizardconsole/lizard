@@ -16,7 +16,7 @@ import {
   SIDEBAR_OPEN_PREF_KEY,
   SIDEBAR_PINS_OPEN_PREF_KEY,
 } from "@/components/sidebar/pref-keys";
-import { DEFAULT_CONNECTION_PAGE, MAX_PINNED_DASHBOARDS } from "@/config";
+import { DEFAULT_PAGE_SIZE, MAX_PINNED_DASHBOARDS } from "@/config";
 
 const PINNED_PAGE = MAX_PINNED_DASHBOARDS + 1;
 
@@ -35,13 +35,13 @@ export function resolveSidebarConnectionSeed(
 
 export function hydrateAppShell(qc: QueryClient, user: User): void {
   const readable = readableConnectionIds(user);
-  const { rows } = listConnectionOptions({ readable, limit: DEFAULT_CONNECTION_PAGE });
+  const { rows } = listConnectionOptions({ readable, limit: DEFAULT_PAGE_SIZE });
   const savedConnectionName = getUserPref(user.id, SIDEBAR_CONNECTION_PREF_KEY) as string | null;
   const seedSavedConnection = resolveSidebarConnectionSeed(rows, readable, savedConnectionName);
 
   qc.setQueryData(ME_QUERY_KEY, { user: publicUser(user, listTeamRolesForUser(user.id)) });
   qc.setQueryData(
-    connectionListKey("", [], DEFAULT_CONNECTION_PAGE),
+    connectionListKey("", [], DEFAULT_PAGE_SIZE),
     rows.map((c) => toConnectionOption(c, canWrite(user, c.id))),
   );
   qc.setQueryData(

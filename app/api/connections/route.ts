@@ -3,7 +3,7 @@ import { listConnectionOptions } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
 import { readableConnectionIds, canWrite } from "@/lib/auth/store";
 import { toConnectionOption } from "@/lib/metadata/connection-option";
-import { DEFAULT_CONNECTION_PAGE, MAX_CONNECTION_PAGE } from "@/config";
+import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 
 // The connection list, bounded and searchable. Full management (credentials,
 // enable/disable) lives at /api/settings/connections.
@@ -22,10 +22,7 @@ export async function GET(req: Request) {
     const q = url.searchParams.get("q") ?? undefined;
     // Repeatable: ?tags=prod&tags=eu narrows to connections carrying both.
     const tags = url.searchParams.getAll("tags").filter(Boolean);
-    const limit = Math.min(
-      MAX_CONNECTION_PAGE,
-      Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_CONNECTION_PAGE),
-    );
+    const limit = Math.min(PAGE_MAX_SIZE, Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_PAGE_SIZE));
 
     // Search, tag narrowing and the readable set are all applied in SQL, so
     // `total` counts what this user can actually see and the page is full

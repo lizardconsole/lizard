@@ -68,6 +68,11 @@ function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
     if (m) return `${m[1]}T${m[2]}`;
   }
   if (cm.widget === "date" && typeof v === "string") return v.slice(0, 10);
+  // Anything else object-shaped (e.g. a PostGIS geometry column, or any
+  // udtName guessWidget doesn't recognize) has no dedicated widget — without
+  // this, String(v) on a plain object renders the input's value as the
+  // literal text "[object Object]".
+  if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
 

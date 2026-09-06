@@ -28,14 +28,15 @@ export interface UseConnectionsOptions {
   // Server-side search over name and database. Empty lists the first page.
   q?: string;
   limit?: number;
+  offset?: number;
 }
 
 export function useConnections(options?: UseConnectionsOptions) {
-  const { enabled, q = "", limit = config.MAX_CONNECTION_PAGE } = options ?? {};
+  const { enabled, q = "", limit = config.DEFAULT_PAGE_SIZE, offset = 0 } = options ?? {};
   return useQuery<ConnectionsPage>({
-    queryKey: [...CONNECTIONS_QUERY_KEY, q, limit],
+    queryKey: [...CONNECTIONS_QUERY_KEY, q, limit, offset],
     queryFn: async ({ signal }) => {
-      const res = await fetch(withParams("/api/settings/connections", { q, limit }), { signal });
+      const res = await fetch(withParams("/api/settings/connections", { q, limit, offset }), { signal });
       const rows = (await res.json()) as ConnectionRow[];
       // An absent header (error body, or a proxy that strips it) falls back to
       // the page length, which just means "no truncation notice".

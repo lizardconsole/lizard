@@ -6,8 +6,7 @@ import type { ClientConfig } from "./read-client";
 export const config: ClientConfig = {
   features: { ai: false, export: false, import: false },
   DEFAULT_PAGE_SIZE: 0,
-  MAX_CONNECTION_PAGE: 0,
-  DEFAULT_CONNECTION_PAGE: 0,
+  PAGE_MAX_SIZE: 0,
   CONNECTION_PICKER_SELECT_THRESHOLD: 0,
   SCHEMA_PICKER_SELECT_THRESHOLD: 0,
   MAX_PINNED_DASHBOARDS: 0,
@@ -20,8 +19,7 @@ export const config: ClientConfig = {
   AI_MAX_SCOPE_CONNECTIONS: 0,
   AI_TEMPERATURE_DEFAULT: 0,
   AI_DASHBOARD_MAX_EXPLORATION_STEPS: 0,
-  AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING: 0,
-  AI_QUERY_MAX_EXPLORATION_STEPS_CEILING: 0,
+  AI_MAX_EXPLORATION_STEPS_CEILING: 0,
 };
 
 export function ClientConfigProvider({ value, children }: { value: ClientConfig; children: ReactNode }) {

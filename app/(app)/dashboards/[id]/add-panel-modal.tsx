@@ -4,17 +4,17 @@
 // (AI) or write the SQL directly, preview the result, then save. Split out of
 // grid-view.tsx because the solo view needs it too, for the "add your one
 // panel" empty state a fresh solo dashboard starts in.
-import { useEffect, useRef, useState } from "react";
-import type { BlockSpec, DashboardVariable, QueryResult, SqlDialect } from "@/lib/types";
+import { useState } from "react";
+import type { BlockSpec, DashboardVariable, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
+import { requiresFederation } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
-import { useConnections } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { useConnectionsByName } from "@/components/connections/use-connections";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettingsPopover, type AiSettingsValue } from "@/components/ai/ai-settings-popover";
@@ -28,14 +28,8 @@ import { aiScopedPrefKey } from "@/lib/ai-pref-keys";
 import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
-import { DataSelect } from "@/components/ui/data-select";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
-
-const SQL_TARGET_OPTIONS: { value: "single" | "federated"; label: string }[] = [
-  { value: "single", label: "single" },
-  { value: "federated", label: "federated" },
-];
 
 interface BlockPreview {
   spec: BlockSpec;
@@ -57,7 +51,6 @@ export function AddPanelModal({
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState<string[]>([]);
   const [sql, setSql] = useState("");
-  const [sqlTarget, setSqlTarget] = useState<"single" | "federated">("single");
   const [sqlConns, setSqlConns] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<BlockPreview | null>(null);
@@ -65,37 +58,32 @@ export function AddPanelModal({
   const generateSignal = useSignal();
   const runSqlSignal = useSignal();
 
-  const { data: connectionList = [] } = useConnections();
-  const catalogConnections = connectionList;
-  const connections = catalogConnections.map((c) => c.name);
-  const sqlConnections = catalogConnections
-    .filter((c) => c.engine === "postgres" || c.engine === "mysql")
-    .map((c) => c.name);
-
-  const firstConnection = connections[0];
-  const defaultedScope = useRef(false);
-  useEffect(() => {
-    if (!defaultedScope.current && firstConnection) {
-      defaultedScope.current = true;
-      setScope([firstConnection]);
-    }
-  }, [firstConnection]);
+  const knownConnectionNames = [...new Set([...sqlConns, ...scope])];
+  const sqlConnectionsByName = useConnectionsByName(knownConnectionNames);
+  const targetFor = (conns: string[]): "single" | "federated" =>
+    requiresFederation(conns.map((n) => sqlConnectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e))
+      ? "federated"
+      : "single";
+  const sqlTarget = targetFor(sqlConns);
 
   // Narrows scope to specific schemas — postgres only (see filterCatalogSchemas).
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
-  const [settings, setSettings] = usePref<AiSettingsValue>(settingKey("settings"), {
-    autoDetectRelations: false,
-    maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS,
-    temperature: config.AI_TEMPERATURE_DEFAULT,
-  });
+  const [rawSettings, setRawSettings] = usePref<Omit<AiSettingsValue, "temperature"> & { temperature?: number }>(
+    settingKey("settings"),
+    { autoDetectRelations: false, maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS },
+  );
+  const settings: AiSettingsValue = {
+    ...rawSettings,
+    temperature: rawSettings.temperature ?? config.AI_TEMPERATURE_DEFAULT,
+  };
+  const setSettings = (next: AiSettingsValue) => setRawSettings(next);
 
-  const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {
-    if (target === "federated") return "duckdb";
-    const conn = catalogConnections.find((c) => c.name === conns[0]);
-    return conn?.engine === "mysql" ? "mysql" : "postgres";
+  const dialectFor = (conns: string[]): SqlDialect => {
+    if (targetFor(conns) === "federated") return "duckdb";
+    return (sqlConnectionsByName.get(conns[0])?.engine as SqlDialect) ?? "postgres";
   };
 
   const generate = async () => {
@@ -125,7 +113,6 @@ export function AddPanelModal({
           spec = event.plan;
           setPreview({ spec: event.plan });
           setSql(event.plan.query.sql);
-          setSqlTarget(event.plan.query.target);
           setSqlConns(event.plan.query.connections);
         } else if (event.type === "result") {
           setPreview({ spec: spec ?? emptySpec(), result: event.result });
@@ -141,15 +128,15 @@ export function AddPanelModal({
   };
 
   const emptySpec = (): BlockSpec => {
-    const conns = sqlConns.length ? sqlConns : sqlConnections.slice(0, 1);
+    const conns = sqlConns.length ? sqlConns : scope;
     return {
       title: "New panel",
       view: { kind: "table", columns: null },
       query: {
-        target: sqlTarget,
+        target: targetFor(conns),
         connections: conns,
         sql,
-        dialect: dialectFor(sqlTarget, conns),
+        dialect: dialectFor(conns),
       },
       linkTo: null,
       cacheSeconds: null,
@@ -167,7 +154,7 @@ export function AddPanelModal({
               sql,
               target: sqlTarget,
               connections: sqlConns,
-              dialect: dialectFor(sqlTarget, sqlConns),
+              dialect: dialectFor(sqlConns),
             },
           }
         : emptySpec();
@@ -215,7 +202,7 @@ export function AddPanelModal({
             <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8 p-1 -m-1">
               <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                 <div className="min-w-64 flex-1">
-                  <ConnectionScopePicker value={scope} onChange={setScope} />
+                  <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst />
                 </div>
                 {singleConnection && singleConnectionEngine === "postgres" && (
                   <SchemaScopePicker
@@ -322,36 +309,7 @@ export function AddPanelModal({
                 >
                   Data source
                 </div>
-                <div className="flex gap-2 items-center flex-wrap">
-                  <DataSelect
-                    items={SQL_TARGET_OPTIONS}
-                    value={SQL_TARGET_OPTIONS.find((o) => o.value === sqlTarget) ?? null}
-                    onChange={(o) => o && setSqlTarget(o.value)}
-                    size="sm"
-                    className="w-32"
-                  />
-                  {sqlConnections.map((c) => {
-                    const active = sqlConns.includes(c);
-                    return (
-                      <Badge
-                        key={c}
-                        variant={active ? "default" : "outline"}
-                        className={active ? undefined : "bg-muted"}
-                        render={
-                          <button
-                            onClick={() =>
-                              setSqlConns((s) =>
-                                sqlTarget === "single" ? [c] : s.includes(c) ? s.filter((x) => x !== c) : [...s, c],
-                              )
-                            }
-                          />
-                        }
-                      >
-                        {c}
-                      </Badge>
-                    );
-                  })}
-                </div>
+                <ConnectionScopePicker value={sqlConns} onChange={setSqlConns} className="max-w-md" />
               </div>
 
               <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5 min-w-0 overflow-y-auto lg:overflow-visible scrollbar-thin">

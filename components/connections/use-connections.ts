@@ -3,7 +3,7 @@
 // Replaced useCatalog, which fetched every readable connection unbounded and
 // let each caller .find() through it. Split by what callers actually ask:
 // useConnections() lists, useConnection(name) resolves one.
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection-option";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
@@ -31,7 +31,7 @@ export interface UseConnectionsOptions {
 export function useConnections({
   term = "",
   tags = [],
-  limit = config.DEFAULT_CONNECTION_PAGE,
+  limit = config.DEFAULT_PAGE_SIZE,
   enabled = true,
 }: UseConnectionsOptions = {}) {
   const result = useQuery<ConnectionOption[]>({
@@ -51,19 +51,44 @@ export function useConnections({
  * Not `useConnections().data?.find(...)`: a page can't answer this for a
  * connection sorting past the page size.
  */
+async function fetchConnectionByName(name: string, signal?: AbortSignal): Promise<ConnectionOption | null> {
+  const res = await fetch(`/api/connections/${encodeURIComponent(name)}`, { signal });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("Failed to load connection");
+  return res.json();
+}
+
 export function useConnection(name: string | undefined) {
   const query = useQuery<ConnectionOption | null>({
     queryKey: connectionByNameKey(name ?? ""),
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`/api/connections/${encodeURIComponent(name!)}`, { signal });
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error("Failed to load connection");
-      return res.json();
-    },
+    queryFn: ({ signal }) => fetchConnectionByName(name!, signal),
     enabled: !!name,
     staleTime: CONNECTIONS_STALE_TIME_MS,
   });
   return { connection: query.data ?? null, isLoading: query.isLoading, error: query.error as Error | null };
+}
+
+/**
+ * Resolves several connections by name at once — for a caller that only
+ * holds a name list (e.g. from ConnectionScopePicker, which returns names,
+ * not full ConnectionOption objects) and needs each one's real engine to
+ * build a query itself, regardless of whether that name is still present in
+ * whatever page the picker's own search last fetched.
+ */
+export function useConnectionsByName(names: string[]): Map<string, ConnectionOption> {
+  const results = useQueries({
+    queries: names.map((name) => ({
+      queryKey: connectionByNameKey(name),
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchConnectionByName(name, signal),
+      staleTime: CONNECTIONS_STALE_TIME_MS,
+    })),
+  });
+  const byName = new Map<string, ConnectionOption>();
+  names.forEach((name, i) => {
+    const data = results[i]?.data;
+    if (data) byName.set(name, data);
+  });
+  return byName;
 }
 
 export function invalidateConnections(qc: QueryClient) {

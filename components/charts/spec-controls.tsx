@@ -21,7 +21,8 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from "@/components/ui/combobox";
-import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/use-connections";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { supportsSchemas } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
@@ -119,7 +120,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   // the connection drops it back to null. Row clicks only wire up once
   // connection/table/keyField/keyColumn are all non-empty.
   const link = spec.linkTo;
-  const { data: linkConnections = [] } = useConnections();
   const linkConnection = link?.connection ?? "";
   // Resolved on its own rather than searched in the page above: a saved link
   // may point at a connection that sorts past it.
@@ -437,12 +437,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
         <Section title="Details link">
           <div>
             <label className="label">Connection</label>
-            <DataSelect
-              items={linkConnections}
+            <ConnectionPicker
               value={linkConn}
               onChange={(c) => setLink({ connection: c?.name ?? "", schema: null, table: "", keyColumn: "" })}
-              getValue={(c) => c.name}
-              getLabel={(c) => c.name}
               placeholder="— none —"
               clearable
               className="w-full"

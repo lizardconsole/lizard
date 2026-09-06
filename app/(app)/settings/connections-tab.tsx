@@ -20,6 +20,8 @@ import { useConnectionTags } from "./use-connection-tags";
 import { useDebounced } from "@/hooks/use-debounced";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Pagination } from "@/components/pagination";
+import { config } from "@/config/client";
 import { request } from "@/lib/request";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 
@@ -104,18 +106,28 @@ export function ConnectionsTab() {
   // thousands of rows fetched to render a screenful.
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
-  const { data: page, isLoading } = useConnections({ q: debouncedSearch });
+  const [pageIndex, setPageIndex] = useState(0);
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    setPageIndex(0);
+  };
+  const { data: page, isLoading } = useConnections({
+    q: debouncedSearch,
+    limit: config.DEFAULT_PAGE_SIZE,
+    offset: pageIndex * config.DEFAULT_PAGE_SIZE,
+  });
   const connections = page?.rows;
+  const total = page?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / config.DEFAULT_PAGE_SIZE));
   // Filter facets come from the server's tag index, not from the loaded
   // connections: a tag that currently matches nothing visible should still be
   // offered, otherwise the facet list flickers as you narrow.
   const allTags = useConnectionTags();
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Tag narrowing stays client-side, over the page already fetched — combined
-  // with a server-side page limit that means a tag can only narrow what's
-  // shown, never reach past it. The count notice below keeps that honest.
+  // with the server-side page size, a tag can only narrow this page, never
+  // reach into another one — the "showing X–Y of Z" line below keeps that honest.
   const visible = connections?.filter((c) => tagFilter.every((t) => c.tags?.includes(t)));
-  const truncated = (page?.total ?? 0) > (connections?.length ?? 0);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => request.del(`/api/settings/connections/${id}`),
@@ -153,7 +165,7 @@ export function ConnectionsTab() {
           <InputGroupInput
             placeholder="Search connections by name or database…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
           />
         </InputGroup>
         {isAdmin && (
@@ -302,10 +314,14 @@ export function ConnectionsTab() {
             </Card>
           );
         })}
-        {truncated && (
-          <p className="text-[12.5px] px-1 py-2" style={{ color: "var(--muted-foreground-faint)" }}>
-            Showing {connections?.length} of {page?.total} connections — search to narrow.
-          </p>
+        {!isLoading && total > config.DEFAULT_PAGE_SIZE && (
+          <div className="flex items-center justify-between gap-3 px-1 py-2">
+            <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–
+              {pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of {total} connections
+            </p>
+            <Pagination page={pageIndex + 1} pageCount={pageCount} onChange={(p) => setPageIndex(p - 1)} />
+          </div>
         )}
         {connections?.length === 0 && (
           <Card className="px-6 py-10 text-center">
