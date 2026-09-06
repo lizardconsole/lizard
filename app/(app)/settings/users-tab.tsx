@@ -24,7 +24,7 @@ import { withParams, request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/use-debounced";
-import { DEFAULT_PAGE_SIZE } from "@/config";
+import { config } from "@/config/client";
 
 type Role = "admin" | "user";
 type TeamRole = "reader" | "editor" | "manager";
@@ -570,6 +570,7 @@ const ROLE_FILTER_OPTIONS = ROLE_OPTIONS;
 const TEAM_ROLE_FILTER_OPTIONS = TEAM_ROLE_OPTIONS;
 
 export function UsersTab() {
+  const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { user: self, isAdmin } = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
@@ -609,7 +610,13 @@ export function UsersTab() {
     queryKey: ["users", urlQ, roleFilter, teamRoleFilter, page],
     queryFn: async ({ signal }) => {
       const res = await fetch(
-        withParams("/api/users", { q: urlQ, role: roleFilter, teamRole: teamRoleFilter, page, pageSize: DEFAULT_PAGE_SIZE }),
+        withParams("/api/users", {
+          q: urlQ,
+          role: roleFilter,
+          teamRole: teamRoleFilter,
+          page,
+          pageSize: DEFAULT_PAGE_SIZE,
+        }),
         { signal },
       );
       const rows = (await res.json()) as UserRow[];

@@ -8,7 +8,10 @@ import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 
 const getQuery = createSearchParams({
   q: z.string().optional(),
-  pinned: z.enum(["0", "1"]).optional().transform((v) => v === "1"),
+  pinned: z
+    .enum(["0", "1"])
+    .optional()
+    .transform((v) => v === "1"),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
   offset: z.coerce.number().int().min(0).default(0),
 });

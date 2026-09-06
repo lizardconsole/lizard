@@ -9,7 +9,6 @@ import type { BlockSpec, DashboardVariable, QueryResult, SqlDialect } from "@/li
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
-import { feature } from "@/components/feature-flags";
 import { useConnections } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
@@ -26,7 +25,7 @@ import { isAbortError } from "@/lib/is-abort-error";
 import { useSignal } from "@/hooks/use-signal";
 import { usePref } from "@/hooks/use-pref";
 import { aiScopedPrefKey } from "@/lib/ai-pref-keys";
-import { AI_MAX_EXPLORATION_STEPS, AI_TEMPERATURE_DEFAULT } from "@/config";
+import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
 import { DataSelect } from "@/components/ui/data-select";
@@ -53,7 +52,7 @@ export function AddPanelModal({
   onAdd: (spec: BlockSpec) => Promise<void> | void;
   onClose: () => void;
 }) {
-  const aiEnabled = feature("ai");
+  const aiEnabled = config.features.ai;
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState<string[]>([]);
@@ -89,8 +88,8 @@ export function AddPanelModal({
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
   const [settings, setSettings] = usePref<AiSettingsValue>(settingKey("settings"), {
     autoDetectRelations: false,
-    maxExplorationSteps: AI_MAX_EXPLORATION_STEPS,
-    temperature: AI_TEMPERATURE_DEFAULT,
+    maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS,
+    temperature: config.AI_TEMPERATURE_DEFAULT,
   });
 
   const dialectFor = (target: "single" | "federated", conns: string[]): SqlDialect => {

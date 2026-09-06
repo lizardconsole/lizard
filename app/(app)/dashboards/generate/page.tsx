@@ -31,11 +31,7 @@ import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
-import {
-  AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-  AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING,
-  AI_TEMPERATURE_DEFAULT,
-} from "@/config";
+import { config } from "@/config/client";
 
 interface DashboardAiSettings extends AiSettingsValue {
   wantsDateRange: boolean;
@@ -71,8 +67,8 @@ export default function GenerateDashboardPage() {
   const [settings, setSettings] = usePref<DashboardAiSettings>(settingKey("settings"), {
     autoDetectRelations: false,
     wantsDateRange: true,
-    maxExplorationSteps: AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-    temperature: AI_TEMPERATURE_DEFAULT,
+    maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    temperature: config.AI_TEMPERATURE_DEFAULT,
   });
 
   const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
@@ -179,7 +175,7 @@ export default function GenerateDashboardPage() {
             <AiSettingsPopover
               value={settings}
               onChange={setSettings}
-              explorationStepsCeiling={AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
+              explorationStepsCeiling={config.AI_DASHBOARD_MAX_EXPLORATION_STEPS_CEILING}
             >
               {(value, onChange) => (
                 <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">

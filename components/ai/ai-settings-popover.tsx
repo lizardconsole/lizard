@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AI_QUERY_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
+import { config } from "@/config/client";
 
 export interface AiSettingsValue {
   autoDetectRelations: boolean;
@@ -25,7 +25,7 @@ export interface AiSettingsPopoverProps<T extends AiSettingsValue> {
 export function AiSettingsPopover<T extends AiSettingsValue>({
   value,
   onChange,
-  explorationStepsCeiling = AI_QUERY_MAX_EXPLORATION_STEPS_CEILING,
+  explorationStepsCeiling = config.AI_QUERY_MAX_EXPLORATION_STEPS_CEILING,
   className,
   children,
 }: AiSettingsPopoverProps<T>) {

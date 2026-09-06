@@ -14,7 +14,7 @@ import {
   ComboboxEmpty,
   useComboboxAnchor,
 } from "@/components/ui/combobox";
-import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
+import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useConnectionSearch } from "./connection-picker";
 
@@ -34,7 +34,7 @@ export interface ConnectionScopeChipsProps {
 export function ConnectionScopePicker({
   value,
   onChange,
-  max = AI_MAX_SCOPE_CONNECTIONS,
+  max = config.AI_MAX_SCOPE_CONNECTIONS,
   placeholder = "Add a connection…",
   className,
   autoSelectFirst = false,

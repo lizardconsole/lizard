@@ -23,7 +23,7 @@ import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useConnections } from "@/components/connections/use-connections";
 import { useAuth } from "@/components/auth-context";
-import { feature } from "@/components/feature-flags";
+import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry, type SqlMode } from "../explore-context";
 import type { BlockSpec, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
@@ -267,7 +267,7 @@ export function SqlTab() {
                 size="md"
               />
               <span className="flex-1" />
-              {feature("export") && (
+              {config.features.export && (
                 <Button size="sm" variant="ghost" onClick={() => setExporting(true)}>
                   <Download className="size-3.5" /> Export
                 </Button>

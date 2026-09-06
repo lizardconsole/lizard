@@ -29,4 +29,4 @@ export const AUDIT_FLUSH_MS = env.int("LIZARD_AUDIT_FLUSH_MS", 1000, { min: 1 })
 // Fraction of the table a prune must free before triggering VACUUM — SQLite
 // reuses freed pages on its own otherwise, so this only fires after a large
 // drop (first run, or tightening the policy).
-export const AUDIT_VACUUM_THRESHOLD = env.float("LIZARD_AUDIT_VACUUM_THRESHOLD", 0.2, { min: 0, max: 1 });
+export const AUDIT_VACUUM_THRESHOLD = env.number("LIZARD_AUDIT_VACUUM_THRESHOLD", 0.2, { min: 0, max: 1 });

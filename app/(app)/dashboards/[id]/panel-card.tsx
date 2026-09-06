@@ -18,7 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { DashboardSummary, DashboardVariable, Panel, QueryResult } from "@/lib/types";
-import { DEFAULT_PANEL_CACHE_SECONDS, PANEL_REFRESH_MAX_JITTER_MS } from "@/config";
+import { config } from "@/config/client";
 import { stableJitterMs } from "@/lib/jitter";
 import { useInView } from "@/hooks/use-in-view";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -71,6 +71,8 @@ export function PanelCard({
   onCrossFilter,
   onTimeRangeSelect,
 }: PanelCardProps) {
+  const DEFAULT_PANEL_CACHE_SECONDS = config.DEFAULT_PANEL_CACHE_SECONDS;
+  const PANEL_REFRESH_MAX_JITTER_MS = config.PANEL_REFRESH_MAX_JITTER_MS;
   const qc = useQueryClient();
   const { spec } = panel;
   const chartRef = useRef<EchartsExportHandle | null>(null);

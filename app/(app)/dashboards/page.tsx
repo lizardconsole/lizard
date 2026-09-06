@@ -23,16 +23,16 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { useAuth, canManage } from "@/components/auth-context";
-import { feature } from "@/components/feature-flags";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Pagination } from "@/components/pagination";
-import { DEFAULT_PAGE_SIZE } from "@/config";
+import { config } from "@/config/client";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
 export default function DashboardsPage() {
+  const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
   const router = useRouter();
   const { user, isAdmin, isEditor } = useAuth();
@@ -116,7 +116,7 @@ export default function DashboardsPage() {
                 <ChevronDown className="size-3.5" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {feature("ai") && (
+                {config.features.ai && (
                   <DropdownMenuItem render={<Link href="/dashboards/generate" />}>
                     <Sparkles className="size-3.5" /> Generate with AI
                   </DropdownMenuItem>

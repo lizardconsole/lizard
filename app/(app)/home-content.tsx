@@ -4,7 +4,7 @@ import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
-import { feature } from "@/components/feature-flags";
+import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { useConnectionTags } from "./settings/use-connection-tags";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
@@ -54,7 +54,7 @@ const QUICK_LINKS: QuickLink[] = [
 
 export function HomeContent() {
   const { user } = useAuth();
-  const aiEnabled = feature("ai");
+  const aiEnabled = config.features.ai;
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const { data: visible = [], isLoading } = useConnections({ tags: tagFilter });
   const allTags = useConnectionTags();
@@ -103,10 +103,6 @@ export function HomeContent() {
         </Button>
       </div>
 
-      {/* Above the grid unconditionally — loading or not — so it never
-          shifts position once the connections list resolves. allTags is
-          seeded server-side (see page.tsx), so it's already there on the
-          very first paint, loading or not. */}
       {allTags.length > 0 && (
         <div className="flex items-start gap-2 mb-3">
           <ChipSelect

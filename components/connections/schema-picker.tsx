@@ -11,7 +11,7 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from "@/components/ui/combobox";
-import { SCHEMA_PICKER_SELECT_THRESHOLD } from "@/config";
+import { config } from "@/config/client";
 
 export interface SchemaPickerProps {
   connectionName: string | undefined;
@@ -32,7 +32,7 @@ export function SchemaPicker({
 }: SchemaPickerProps) {
   const { schemas, isLoading } = useConnectionSchemas(connectionName);
 
-  if (schemas.length <= SCHEMA_PICKER_SELECT_THRESHOLD) {
+  if (schemas.length <= config.SCHEMA_PICKER_SELECT_THRESHOLD) {
     return (
       <DataSelect
         items={schemas}

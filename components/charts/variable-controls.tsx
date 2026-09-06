@@ -15,7 +15,7 @@ import {
   selectedValues,
   withSelection,
 } from "@/lib/dashboard-variables";
-import { DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS } from "@/config";
+import { config } from "@/config/client";
 import { useDebounced } from "@/hooks/use-debounced";
 import {
   DropdownMenu,
@@ -299,7 +299,7 @@ function fetchAutocompleteOptions(
         connections: variable.connections,
         sql,
         dialect: variable.dialect,
-        cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
       },
       { signal },
     )
@@ -405,7 +405,7 @@ function QueryBackedSelect({
         connections: source.connections,
         sql: source.sql,
         dialect: source.dialect,
-        cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
       }),
     enabled: source.connections.length > 0 && !!source.sql.trim(),
     staleTime: 5 * 60_000,

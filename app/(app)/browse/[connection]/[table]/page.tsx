@@ -53,7 +53,7 @@ import { Pagination } from "@/components/pagination";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
-import { feature } from "@/components/feature-flags";
+import { config } from "@/config/client";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
 import { useQueryParams } from "@/hooks/use-query-param";
@@ -442,7 +442,7 @@ export default function TablePage() {
             <Columns3 className="size-3.5" /> Schema
           </Button>
           <ButtonGroup>
-            {feature("export") && (
+            {config.features.export && (
               <Button
                 variant="secondary"
                 size="icon"
@@ -453,7 +453,7 @@ export default function TablePage() {
                 <Download className="size-3.5" />
               </Button>
             )}
-            {meta.writable && feature("import") && (
+            {meta.writable && config.features.import && (
               <Button
                 variant="secondary"
                 size="icon"

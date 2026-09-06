@@ -29,7 +29,6 @@ const getQuery = createSearchParams({
   page: z.coerce.number().int().min(1).default(1),
 });
 
-
 export async function GET(req: Request) {
   try {
     await requireAdmin();

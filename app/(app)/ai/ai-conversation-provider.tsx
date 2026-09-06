@@ -13,7 +13,7 @@ import { SchemaScopePicker } from "@/components/connections/schema-scope-picker"
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
-import { AI_MAX_EXPLORATION_STEPS, AI_TEMPERATURE_DEFAULT } from "@/config";
+import { config } from "@/config/client";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";
@@ -46,11 +46,18 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
-  const [settings, setSettings] = usePref<AiSettingsValue>(settingKey("settings"), {
-    autoDetectRelations: false,
-    maxExplorationSteps: AI_MAX_EXPLORATION_STEPS,
-    temperature: AI_TEMPERATURE_DEFAULT,
-  });
+  const [rawSettings, setRawSettings] = usePref<Omit<AiSettingsValue, "temperature"> & { temperature?: number }>(
+    settingKey("settings"),
+    { autoDetectRelations: false, maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS },
+  );
+  const effectiveTemperature =
+    rawSettings.temperature ?? (rawSettings.autoDetectRelations ? 0 : config.AI_TEMPERATURE_DEFAULT);
+  const settings: AiSettingsValue = { ...rawSettings, temperature: effectiveTemperature };
+  const setSettings = (next: AiSettingsValue) =>
+    setRawSettings({
+      ...next,
+      temperature: next.temperature === effectiveTemperature ? rawSettings.temperature : next.temperature,
+    });
 
   const { turns, busy, ask, rerun, startNew, stop, restoredScope } = useAiConversation({
     conversationId,
@@ -122,12 +129,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             </CardContent>
           </Card>
         </div>
-
         <div className="flex-1 min-h-0 flex flex-col">{children}</div>
-
-        {/* No boxed dock behind this cluster (Direction A doesn't have one) —
-            the composer's own pill + shadow is what reads as "pinned",
-            floating directly on the page background the same as the rest. */}
         <div className="shrink-0">
           <Composer
             disabled={scope.length === 0}

@@ -52,8 +52,7 @@ import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY } from "./pref-keys";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import { feature } from "@/components/feature-flags";
-import { MAX_PINNED_DASHBOARDS } from "@/config";
+import { config } from "@/config/client";
 import { ThemeToggle } from "./theme-toggle";
 import { SchemaSection, TableListSkeleton } from "./schema-section";
 
@@ -73,7 +72,8 @@ export function Sidebar() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();
-  const aiEnabled = feature("ai");
+  const aiEnabled = config.features.ai;
+  const MAX_PINNED_DASHBOARDS = config.MAX_PINNED_DASHBOARDS;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
