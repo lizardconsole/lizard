@@ -9,7 +9,7 @@ import { MongoClient, type Db } from "mongodb";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
 import { poolKey, type Role } from "../pool/pools-helper";
 import { logPoolError } from "@/lib/logger";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, AbortError } from "@/lib/errors";
 
 // Per-operation time budget for reads. There is no connection-level equivalent
 // in MongoDB, so it is threaded through as `maxTimeMS` on each read op.
@@ -124,10 +124,8 @@ export async function getMongoDb(conn: ConnectionConfig, role: Role): Promise<Db
   return client.db(conn.database);
 }
 
-// One-off connectivity probe that does NOT touch the client cache — used by the
-// "Test connection" button and the connection-list status.
-export async function probeMongo(cfg: {
-  engine: DbEngine;
+export interface MongoProbeConfig {
+  engine?: DbEngine;
   host: string;
   port: number;
   database: string;
@@ -135,22 +133,9 @@ export async function probeMongo(cfg: {
   password: string;
   ssl: boolean;
   options?: string | null;
-}): Promise<string | null> {
-  const client = new MongoClient(buildMongoUri(cfg), { maxPoolSize: 1 });
-  try {
-    await client.connect();
-    await client.db(cfg.database || "admin").command({ ping: 1 });
-    return null;
-  } catch (e) {
-    return errorMessage(e);
-  } finally {
-    await client.close().catch(() => {});
-  }
 }
 
-// Enumerate databases on the server, for the connection form's database picker.
-// Requires the `listDatabases` privilege; returns [] when it is not granted.
-export async function discoverMongoDatabases(cfg: {
+export interface DiscoverMongoDatabasesConfig {
   host: string;
   port: number;
   database: string;
@@ -158,7 +143,52 @@ export async function discoverMongoDatabases(cfg: {
   password?: string;
   ssl: boolean;
   options?: string | null;
-}): Promise<string[]> {
+}
+
+export async function probeMongo(cfg: MongoProbeConfig, signal?: AbortSignal): Promise<string | null> {
+  if (signal?.aborted) throw signal.reason ?? new AbortError();
+  const client = new MongoClient(buildMongoUri(cfg), {
+    maxPoolSize: 1,
+    serverSelectionTimeoutMS: 1_500,
+    connectTimeoutMS: 1_500,
+  });
+
+  return new Promise<string | null>((resolve, reject) => {
+    let settled = false;
+    function finish(result: string | null) {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort", onAbort);
+      client.close().catch(() => {});
+      resolve(result);
+    }
+    function onAbort() {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort", onAbort);
+      client.close().catch(() => {});
+      reject(signal?.reason ?? new AbortError());
+    }
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    client
+      .connect()
+      .then(async () => {
+        if (signal?.aborted) return onAbort();
+        await client.db(cfg.database || "admin").command({ ping: 1 });
+        finish(null);
+      })
+      .catch((e) => {
+        if (signal?.aborted) onAbort();
+        else finish(errorMessage(e));
+      });
+  });
+}
+
+// Enumerate databases on the server, for the connection form's database picker.
+// Requires the `listDatabases` privilege; returns [] when it is not granted.
+export async function discoverMongoDatabases(cfg: DiscoverMongoDatabasesConfig): Promise<string[]> {
   const client = new MongoClient(buildMongoUri({ ...cfg, password: cfg.password ?? "" }), { maxPoolSize: 1 });
   try {
     await client.connect();

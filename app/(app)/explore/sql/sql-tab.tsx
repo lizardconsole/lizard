@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { useAction } from "@/hooks/use-action";
 import { useKey } from "@/hooks/use-key";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { Card, CardContent } from "@/components/ui/card";
 import { SqlEditor } from "@/components/ui/sql-editor";

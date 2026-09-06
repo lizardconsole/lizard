@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useSearchParams } from "next/navigation";
 import { Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
@@ -20,10 +19,10 @@ import { useConnection } from "@/components/connections/use-connections";
 import { UsersCombobox, type UserOption } from "./user-combobox";
 import { AccessGrantsEditor } from "./access-grants-editor";
 import { TeamMembersModal } from "./team-members-modal";
-import { withParams, request } from "@/lib/request";
+import { request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useQueryParams } from "@/hooks/use-query-param";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
 const PAGE_SIZE = 20;
@@ -81,7 +80,15 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
   );
 }
 
-function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
+function TeamCard({
+  team,
+  isAdmin,
+  onTagClick,
+}: {
+  team: TeamRow;
+  isAdmin: boolean;
+  onTagClick?: (tag: string) => void;
+}) {
   const qc = useQueryClient();
   const [managingMembers, setManagingMembers] = useState(false);
   const [managingGrants, setManagingGrants] = useState(false);
@@ -112,7 +119,13 @@ function TeamCard({ team, isAdmin }: { team: TeamRow; isAdmin: boolean }) {
           {team.tags.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
               {team.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
+                <Badge
+                  key={tag}
+                  variant="secondary"
+                  className="shrink-0 cursor-pointer hover:opacity-80"
+                  style={tagChipStyle(tag)}
+                  onClick={() => onTagClick?.(tag)}
+                >
                   {tag}
                 </Badge>
               ))}
@@ -246,39 +259,15 @@ function CreateTeamForm({
 export function TeamsTab() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const [createOpen, setCreateOpen] = useState(false);
 
-  const urlQ = searchParams.get("q") ?? "";
-  const tagFilter = searchParams.getAll("tags");
-  const connectionFilter = searchParams.get("connection");
-  const { connection: connectionFilterInfo } = useConnection(connectionFilter ?? undefined);
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
-
-  function updateParams(patch: Record<string, string | null>) {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === null || value === "") next.delete(key);
-      else next.set(key, value);
-    }
-    router.replace(`?${next.toString()}`, { scroll: false });
-  }
-
-  function setTagFilter(next: string[]) {
-    const params = new URLSearchParams(searchParams);
-    params.delete("tags");
-    next.forEach((t) => params.append("tags", t));
-    params.delete("page");
-    router.replace(`?${params.toString()}`, { scroll: false });
-  }
-
-  const [searchDraft, setSearchDraft] = useState(urlQ);
-  const debouncedSearch = useDebounced(searchDraft, 300);
-  useEffect(() => {
-    if (debouncedSearch !== urlQ) updateParams({ q: debouncedSearch, page: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch]);
+  const [{ q: search, tags: tagFilter, connection: connectionFilter, page: pageParam }, setParams] = useQueryParams(
+    ["q", "tags", "connection", "page"],
+    300,
+    { tags: Array, page: Number },
+  );
+  const page = Math.max(1, pageParam || 1);
+  const { connection: connectionFilterInfo } = useConnection(connectionFilter || undefined);
 
   const { data: allTags = [] } = useQuery<string[]>({
     queryKey: ["teams", "tags"],
@@ -289,20 +278,27 @@ export function TeamsTab() {
   // route (GET /api/teams) does the scoping, this just renders whatever
   // comes back.
   const { data, isLoading } = useQuery<{ rows: TeamRow[]; total: number }>({
-    queryKey: [...TEAMS_QUERY_KEY, urlQ, tagFilter, connectionFilter, page],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(
-        withParams("/api/teams", { q: urlQ, tags: tagFilter, connection: connectionFilter, page, pageSize: PAGE_SIZE }),
-        { signal },
-      );
-      const rows = (await res.json()) as TeamRow[];
-      const total = Number(res.headers.get("X-Total-Count")) || rows.length;
-      return { rows, total };
-    },
+    queryKey: [...TEAMS_QUERY_KEY, search, tagFilter, connectionFilter, page],
+    queryFn: ({ signal }) =>
+      request.page<TeamRow>("/api/teams", {
+        params: {
+          q: search,
+          tags: tagFilter,
+          connection: connectionFilter || undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        },
+        signal,
+      }),
   });
   const teams = data?.rows ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const handleTagClick = (tag: string) => {
+    const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
+    setParams({ tags: next, page: null });
+  };
 
   return (
     <div className="space-y-6">
@@ -322,14 +318,14 @@ export function TeamsTab() {
               <Search className="size-3.5" />
             </InputGroupAddon>
             <InputGroupInput
-              value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
+              value={search}
+              onChange={(e) => setParams({ q: e.target.value, page: null })}
               placeholder="Search teams by name…"
             />
           </InputGroup>
           <ConnectionPicker
             value={connectionFilterInfo}
-            onChange={(c) => updateParams({ connection: c?.name ?? null, page: null })}
+            onChange={(c) => setParams({ connection: c?.name ?? null, page: null })}
             placeholder="Any connection"
             className="w-full sm:w-auto bg-card"
           />
@@ -341,7 +337,7 @@ export function TeamsTab() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags} value={tagFilter} onChange={setTagFilter} />
+      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isAdmin && (
         <CreateTeamForm
@@ -357,7 +353,7 @@ export function TeamsTab() {
         </p>
       ) : teams.length === 0 ? (
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          {urlQ
+          {search
             ? "No teams match that search."
             : isAdmin
               ? "No teams yet."
@@ -366,7 +362,7 @@ export function TeamsTab() {
       ) : (
         <div className="space-y-3">
           {teams.map((t) => (
-            <TeamCard key={t.id} team={t} isAdmin={isAdmin} />
+            <TeamCard key={t.id} team={t} isAdmin={isAdmin} onTagClick={handleTagClick} />
           ))}
         </div>
       )}
@@ -376,7 +372,7 @@ export function TeamsTab() {
           <span>
             Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
           </span>
-          <Pagination page={page} pageCount={totalPages} onChange={(p) => updateParams({ page: String(p) })} />
+          <Pagination page={page} pageCount={totalPages} onChange={(p) => setParams({ page: p })} />
         </div>
       )}
     </div>

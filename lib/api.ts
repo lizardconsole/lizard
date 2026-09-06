@@ -49,3 +49,9 @@ export function fail(e: unknown): NextResponse {
   if (e instanceof ZodError) return NextResponse.json({ error: formatZodError(e) }, { status: 400 });
   return NextResponse.json({ error: errorMessage(e) }, { status: 500 });
 }
+
+export namespace fail {
+  export function closed(message?: string): NextResponse {
+    return NextResponse.json({ error: message ?? "Operation cancelled by client" }, { status: 499 });
+  }
+}

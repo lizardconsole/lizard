@@ -3,9 +3,11 @@
 import { request } from "@/lib/request";
 import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Maximize2 } from "lucide-react";
 import { useDebounced } from "@/hooks/use-debounced";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { InputGroupButton } from "@/components/ui/input-group";
 import { dataApiUrl } from "./data-api";
 import {
   Combobox,
@@ -100,9 +102,18 @@ export interface RefComboboxProps {
   clearable?: boolean;
   placeholder?: string;
   className?: string;
+  onBrowse?: () => void;
 }
 
-export function RefCombobox({ target, value, onSelect, clearable = false, placeholder, className }: RefComboboxProps) {
+export function RefCombobox({
+  target,
+  value,
+  onSelect,
+  clearable = false,
+  placeholder,
+  className,
+  onBrowse,
+}: RefComboboxProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
@@ -138,9 +149,22 @@ export function RefCombobox({ target, value, onSelect, clearable = false, placeh
       itemToStringLabel={(o) => o.label}
     >
       <ComboboxInput placeholder={placeholder ?? `Search ${target.table}…`} className={className} showClear={clearable}>
-        {loading && (
-          <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
+        {onBrowse && (
+          <InputGroupButton
+            size="icon-xs"
+            variant="ghost"
+            title={`Browse ${target.table} in a full table`}
+            className="text-muted-foreground hover:text-foreground"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onBrowse();
+            }}
+          >
+            <Maximize2 className="size-3" />
+          </InputGroupButton>
         )}
+        {loading && <Loader2 className="pointer-events-none size-3.5 animate-spin text-muted-foreground" />}
       </ComboboxInput>
       <ComboboxContent>
         <ComboboxEmpty>No matches</ComboboxEmpty>
@@ -163,9 +187,10 @@ export interface RefMultiComboboxProps {
   onChange: (ids: string[]) => void;
   placeholder?: string;
   className?: string;
+  onBrowse?: () => void;
 }
 
-export function RefMultiCombobox({ target, value, onChange, placeholder, className }: RefMultiComboboxProps) {
+export function RefMultiCombobox({ target, value, onChange, placeholder, className, onBrowse }: RefMultiComboboxProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
@@ -207,10 +232,23 @@ export function RefMultiCombobox({ target, value, onChange, placeholder, classNa
           <ComboboxChip key={o.id}>{o.label}</ComboboxChip>
         ))}
         <ComboboxChipsInput placeholder={value.length ? "" : (placeholder ?? `Search ${target.table}…`)} />
-        {/* Out of the layout flow and delayed — see the single picker above. */}
-        {loading && (
-          <Loader2 className="pointer-events-none absolute top-2.5 right-2 size-3.5 animate-spin text-muted-foreground" />
+        {onBrowse && (
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            title={`Browse ${target.table} in a full table`}
+            className="text-muted-foreground hover:text-foreground shrink-0"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onBrowse();
+            }}
+          >
+            <Maximize2 className="size-3" />
+          </Button>
         )}
+        {/* Out of the layout flow and delayed — see the single picker above. */}
+        {loading && <Loader2 className="pointer-events-none size-3.5 animate-spin text-muted-foreground" />}
       </ComboboxChips>
       <ComboboxContent className="w-full min-w-55">
         <ComboboxEmpty className="py-2 text-center text-xs text-muted-foreground">No matches</ComboboxEmpty>

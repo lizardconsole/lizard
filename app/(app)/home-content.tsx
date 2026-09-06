@@ -16,12 +16,12 @@ import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { useConnectionTags } from "./settings/use-connection-tags";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useQueryParams } from "@/hooks/use-query-param";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChipSelect } from "@/components/ui/chip-select";
+import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { ConnectionCardSkeleton } from "@/components/skeleton";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -64,24 +64,31 @@ const QUICK_LINKS: QuickLink[] = [
   },
 ];
 
+const TYPING_DEBOUNCE_MS = 250;
+
 export function HomeContent() {
   const { user } = useAuth();
   const aiEnabled = config.features.ai;
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounced(search, 250);
+  const [{ q: search, tags: tagFilter }, setParams] = useQueryParams(["q", "tags"], TYPING_DEBOUNCE_MS, {
+    tags: Array,
+  });
   const {
     data: visible = [],
     isLoading,
     isFetching,
-  } = useConnections({ term: debouncedSearch, tags: tagFilter, limit: config.DEFAULT_PAGE_SIZE });
+  } = useConnections({ term: search, tags: tagFilter, limit: config.DEFAULT_PAGE_SIZE });
   const [totalVisible, setTotalVisible] = useState<number | null>(null);
   useEffect(() => {
-    if (debouncedSearch === "" && !isFetching) setTotalVisible(visible.length);
-  }, [debouncedSearch, isFetching, visible]);
-  const truncated = debouncedSearch === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
+    if (search === "" && !isFetching) setTotalVisible(visible.length);
+  }, [search, isFetching, visible]);
+  const truncated = search === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
   const allTags = useConnectionTags();
   const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore/ai");
+
+  const handleTagClick = (tag: string) => {
+    const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
+    setParams({ tags: next });
+  };
 
   return (
     <div className="container mx-auto">
@@ -126,43 +133,27 @@ export function HomeContent() {
         </Button>
       </div>
 
-      <div className="flex items-start gap-2 mb-3 flex-wrap">
-        <InputGroup className="max-w-72">
+      <div className="mb-3">
+        <InputGroup className="w-full sm:max-w-96">
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
           <InputGroupInput
             placeholder="Search your databases…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => setParams({ q: e.target.value })}
           />
           {search && (
             <InputGroupAddon align="inline-end">
-              <InputGroupButton size="icon-xs" title="Clear" aria-label="Clear" onClick={() => setSearch("")}>
+              <InputGroupButton size="icon-xs" title="Clear" aria-label="Clear" onClick={() => setParams({ q: null })}>
                 <X />
               </InputGroupButton>
             </InputGroupAddon>
           )}
         </InputGroup>
-        {allTags.length > 0 && (
-          <>
-            <ChipSelect
-              multiple
-              items={allTags}
-              getKey={(t) => t}
-              getTitle={(t, active) => (active ? `Stop filtering by ${t}` : `Filter to ${t}`)}
-              value={tagFilter}
-              onChange={setTagFilter}
-              className="flex-1"
-            />
-            {tagFilter.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => setTagFilter([])}>
-                Clear
-              </Button>
-            )}
-          </>
-        )}
       </div>
+
+      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next })} />
 
       {isLoading && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" aria-hidden>
@@ -186,7 +177,7 @@ export function HomeContent() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {visible.map((c) => (
-          <ConnectionCard key={c.id} connection={c} />
+          <ConnectionCard key={c.id} connection={c} onTagClick={handleTagClick} />
         ))}
       </div>
       {visible.length === 0 && (tagFilter.length > 0 || search) && (
@@ -204,7 +195,13 @@ export function HomeContent() {
   );
 }
 
-function ConnectionCard({ connection: c }: { connection: ConnectionOption }) {
+function ConnectionCard({
+  connection: c,
+  onTagClick,
+}: {
+  connection: ConnectionOption;
+  onTagClick?: (tag: string) => void;
+}) {
   const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (
     <Link
@@ -242,7 +239,17 @@ function ConnectionCard({ connection: c }: { connection: ConnectionOption }) {
             {c.tags?.length > 0 && (
               <div className="flex items-center gap-1 flex-wrap mt-1.5">
                 {c.tags.map((tag) => (
-                  <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
+                  <Badge
+                    key={tag}
+                    variant="secondary"
+                    className="shrink-0 cursor-pointer hover:opacity-80"
+                    style={tagChipStyle(tag)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onTagClick?.(tag);
+                    }}
+                  >
                     {tag}
                   </Badge>
                 ))}

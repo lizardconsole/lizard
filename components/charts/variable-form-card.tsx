@@ -33,7 +33,7 @@ import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
 import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
 import { request } from "@/lib/request";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { useAction } from "@/hooks/use-action";
 import { cn } from "@/lib/utils";
 

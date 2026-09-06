@@ -17,7 +17,7 @@ import { ToggleInput } from "@/components/ui/toggle-input";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { Maximize2, X } from "lucide-react";
+import { X } from "lucide-react";
 
 type Kind = "text" | "number" | "date" | "boolean" | "enum" | "reference" | "array" | "jsonb";
 
@@ -272,10 +272,8 @@ function ConditionRow({
               className="flex-1 min-w-35"
               value={values}
               onChange={(ids) => onChange({ ...cond, values: ids })}
+              onBrowse={() => setBrowsing(true)}
             />
-            <Button variant="secondary" size="sm" type="button" title="Browse" onClick={() => setBrowsing(true)}>
-              <Maximize2 />
-            </Button>
           </div>
         );
       }
@@ -360,17 +358,8 @@ function ConditionRow({
             clearable
             className="flex-1 min-w-35"
             onSelect={(id) => onChange({ ...cond, value: id })}
+            onBrowse={() => setBrowsing(true)}
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            type="button"
-
-            title="Browse"
-            onClick={() => setBrowsing(true)}
-          >
-            <Maximize2 />
-          </Button>
         </div>
       );
     }

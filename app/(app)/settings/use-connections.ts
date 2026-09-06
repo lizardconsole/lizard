@@ -13,7 +13,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { ConnectionRow } from "./connection-form";
 import { config } from "@/config/client";
-import { withParams } from "@/lib/request";
+import { request } from "@/lib/request";
 
 const CONNECTIONS_QUERY_KEY = ["connections"] as const;
 
@@ -27,22 +27,20 @@ export interface UseConnectionsOptions {
   enabled?: boolean;
   // Server-side search over name and database. Empty lists the first page.
   q?: string;
+  tags?: string[];
   limit?: number;
   offset?: number;
 }
 
 export function useConnections(options?: UseConnectionsOptions) {
-  const { enabled, q = "", limit = config.DEFAULT_PAGE_SIZE, offset = 0 } = options ?? {};
+  const { enabled, q = "", tags = [], limit = config.DEFAULT_PAGE_SIZE, offset = 0 } = options ?? {};
   return useQuery<ConnectionsPage>({
-    queryKey: [...CONNECTIONS_QUERY_KEY, q, limit, offset],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(withParams("/api/settings/connections", { q, limit, offset }), { signal });
-      const rows = (await res.json()) as ConnectionRow[];
-      // An absent header (error body, or a proxy that strips it) falls back to
-      // the page length, which just means "no truncation notice".
-      const total = Number(res.headers.get("X-Total-Count")) || rows.length;
-      return { rows, total };
-    },
+    queryKey: [...CONNECTIONS_QUERY_KEY, q, tags, limit, offset],
+    queryFn: ({ signal }) =>
+      request.page<ConnectionRow>("/api/settings/connections", {
+        params: { q, tags, limit, offset },
+        signal,
+      }),
     enabled,
   });
 }

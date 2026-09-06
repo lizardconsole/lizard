@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { stringify, type QueryParams } from "@/lib/query-string";
+import { stringify, type QueryParams, type QueryParamType } from "@/lib/query-string";
 
-export type QueryParamType = typeof Boolean | typeof Number | typeof String | typeof Array;
+export type { QueryParamType };
 
 type ParamValue<T> = T extends typeof Boolean
   ? boolean
@@ -12,24 +12,30 @@ type ParamValue<T> = T extends typeof Boolean
       ? string[]
       : string;
 
-function decode<T extends QueryParamType | undefined>(type: T, raw: string | string[]): ParamValue<T> {
+function decode<T extends QueryParamType | undefined>(
+  type: T,
+  raw: string | string[] | null | undefined,
+): ParamValue<T> {
   if (type === Array) return (Array.isArray(raw) ? raw : raw ? [raw] : []) as ParamValue<T>;
-  const single = Array.isArray(raw) ? (raw[0] ?? "") : raw;
+  const single = Array.isArray(raw) ? (raw[0] ?? "") : (raw ?? "");
   if (type === Boolean) return (single === "true") as ParamValue<T>;
   if (type === Number) return (single === "" ? 0 : Number(single) || 0) as ParamValue<T>;
   return single as ParamValue<T>;
 }
 
 function encode(type: QueryParamType | undefined, value: unknown): string | string[] | null {
-  if (value === null || value === undefined) return null;
-  if (type === Array) return (value as string[]).length ? (value as string[]) : null;
+  if (value === null || value === undefined || value === "") return null;
+  if (type === Array) return Array.isArray(value) && value.length ? value : null;
   if (type === Boolean) return value ? "true" : null;
   if (type === Number) return Number.isFinite(value as number) && value !== 0 ? String(value) : null;
-  return (value as string) || null;
+  return String(value);
 }
 
 function rawEquals(value: string | string[] | null | undefined, urlValues: string[]): boolean {
-  if (Array.isArray(value)) return value.length === urlValues.length && value.every((v, i) => v === urlValues[i]);
+  if (Array.isArray(value)) {
+    if (value.length !== urlValues.length) return false;
+    return value.every((v, i) => v === urlValues[i]);
+  }
   return (value || null) === (urlValues[0] ?? null);
 }
 
@@ -56,7 +62,6 @@ export function useQueryParams<K extends string, T extends Partial<Record<K, Que
       Object.fromEntries(keys.map((key, i) => [key, decode(types?.[key], resolvedRaw[i])])) as {
         [P in K]: ParamValue<T[P]>;
       },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [keys.join(","), signature],
   );
 
@@ -72,26 +77,29 @@ export function useQueryParams<K extends string, T extends Partial<Record<K, Que
     });
   }, [searchParams]);
 
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-
-  const set = useCallback(
-    (patch: Partial<{ [P in K]: ParamValue<T[P]> | null }>) => {
-      const encoded: QueryParams = {};
-      for (const [key, value] of Object.entries(patch)) {
-        encoded[key] = encode(typesRef.current?.[key as K], value);
-      }
-      setPending((p) => ({ ...p, ...encoded }));
+  useEffect(() => {
+    return () => {
       if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
 
-      const write = () =>
-        router.replace(`?${stringify(encoded, window.location.search)}`, {
-          scroll: false,
-        });
-      if (debounceMs <= 0) write();
-      else timer.current = setTimeout(write, debounceMs);
-    },
-    [router, debounceMs],
-  );
+  function set(patch: Partial<{ [P in K]: ParamValue<T[P]> | null }>) {
+    const encoded: QueryParams = {};
+    for (const [key, value] of Object.entries(patch)) {
+      encoded[key] = encode(typesRef.current?.[key as K], value);
+    }
+    setPending((p) => ({ ...p, ...encoded }));
+    if (timer.current) clearTimeout(timer.current);
+
+    function write() {
+      const search = typeof window !== "undefined" ? window.location.search : searchParams.toString();
+      const qs = stringify(encoded, search);
+      router.replace(qs ? `?${qs}` : window.location.pathname, { scroll: false });
+    }
+
+    if (debounceMs <= 0) write();
+    else timer.current = setTimeout(write, debounceMs);
+  }
 
   return [values, set];
 }

@@ -4,6 +4,7 @@ import { probeCredentials } from "@/app/api/database/postgres/pool";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
 import { requireAdmin } from "@/lib/auth/session";
+import { isAbortError } from "@/lib/errors";
 
 import { getConnection } from "@/lib/metadata/store";
 
@@ -78,33 +79,33 @@ export async function POST(req: Request) {
       return fail(new Error("host and database are required to test"));
     }
 
-    const read = await probeCredentials({
+    const baseProbe = {
       engine,
       host,
       port,
       database,
-      user: readUser ?? "",
-      password: readPassword,
       ssl,
       options,
-    });
-    let write: string | null = null;
-    if (!readOnly) {
-      const wUser = writeUser || readUser || "";
-      const wPass = writePassword || readPassword;
-      write = await probeCredentials({
-        engine,
-        host,
-        port,
-        database,
-        user: wUser,
-        password: wPass,
-        ssl,
-        options,
-      });
+    };
+
+    const wUser = writeUser || readUser || "";
+    const wPass = writePassword || readPassword;
+    const sameCreds = !readOnly && wUser === (readUser ?? "") && (wPass ?? "") === (readPassword ?? "");
+
+    if (readOnly || sameCreds) {
+      const read = await probeCredentials({ ...baseProbe, user: readUser ?? "", password: readPassword }, req.signal);
+      return ok({ read, write: readOnly ? null : read });
     }
+
+    const [read, write] = await Promise.all([
+      probeCredentials({ ...baseProbe, user: readUser ?? "", password: readPassword }, req.signal),
+      probeCredentials({ ...baseProbe, user: wUser, password: wPass }, req.signal),
+    ]);
     return ok({ read, write });
   } catch (e) {
+    if (req.signal.aborted || isAbortError(e)) {
+      return fail.closed("Request cancelled");
+    }
     return fail(e);
   }
 }

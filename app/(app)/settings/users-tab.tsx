@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import {
   ComboboxItem,
 } from "@/components/ui/combobox";
 import type { TeamOption } from "./teams-combobox";
-import { withParams, request } from "@/lib/request";
+import { request } from "@/lib/request";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/use-debounced";
@@ -574,6 +574,7 @@ export function UsersTab() {
   const { user: self, isAdmin } = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -594,7 +595,8 @@ export function UsersTab() {
       if (value === null || value === "") next.delete(key);
       else next.set(key, value);
     }
-    router.replace(`?${next.toString()}`, { scroll: false });
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
   // A local draft so typing doesn't fire a URL update (and a request) on
@@ -608,21 +610,17 @@ export function UsersTab() {
 
   const { data, isLoading: usersLoading } = useQuery<{ rows: UserRow[]; total: number }>({
     queryKey: ["users", urlQ, roleFilter, teamRoleFilter, page],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(
-        withParams("/api/users", {
+    queryFn: ({ signal }) =>
+      request.page<UserRow>("/api/users", {
+        params: {
           q: urlQ,
           role: roleFilter,
           teamRole: teamRoleFilter,
           page,
           pageSize: DEFAULT_PAGE_SIZE,
-        }),
-        { signal },
-      );
-      const rows = (await res.json()) as UserRow[];
-      const total = Number(res.headers.get("X-Total-Count")) || rows.length;
-      return { rows, total };
-    },
+        },
+        signal,
+      }),
     enabled: isAdmin,
   });
   const users = data?.rows ?? [];

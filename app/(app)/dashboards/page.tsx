@@ -12,7 +12,7 @@ import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useQueryParams } from "@/hooks/use-query-param";
 import { useAction } from "@/hooks/use-action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
@@ -31,41 +31,40 @@ import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
+const TYPING_DEBOUNCE_MS = 250;
+
 export default function DashboardsPage() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
   const router = useRouter();
   const { user, isAdmin, isEditor } = useAuth();
-  // Search runs server-side against a bounded page — this list absorbed the
-  // saved-query library, so it's what a fleet's whole page collection lands
-  // in, and it can't be a flat unbounded fetch.
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounced(search, 250);
-  // Reset to the first page whenever the search narrows/widens the result
-  // set — staying on page 6 of a query that now has 2 pages would just show
-  // an empty list with no obvious explanation.
-  const [pageIndex, setPageIndex] = useState(0);
-  const handleSearchChange = (value: string) => {
-    setSearch(value);
-    setPageIndex(0);
-  };
+  // Search, tags, and page all live in the query string — reloading, sharing
+  // a link, or hitting back after opening a dashboard restores the same
+  // slice of the list instead of resetting to page 1 with no filters.
+  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useQueryParams(
+    ["q", "tags", "page"],
+    TYPING_DEBOUNCE_MS,
+    { tags: Array, page: Number },
+  );
+  const page = Math.max(1, pageParam || 1);
+  const pageIndex = page - 1;
+  const handleSearchChange = (value: string) => setParams({ q: value, page: null });
 
-  const { data: page, isLoading } = useDashboards({
-    q: debouncedSearch,
+  const { data: dashboardsPage, isLoading } = useDashboards({
+    q: search,
     limit: DEFAULT_PAGE_SIZE,
     offset: pageIndex * DEFAULT_PAGE_SIZE,
   });
-  const dashboards = page?.rows;
+  const dashboards = dashboardsPage?.rows;
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
     queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Tag narrowing is client-side over the fetched page, same trade-off as the
   // connections tab: it narrows what's shown within the current page, it
   // doesn't reach across pages.
   const visible = (dashboards ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
-  const total = page?.total ?? 0;
+  const total = dashboardsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
@@ -130,7 +129,7 @@ export default function DashboardsPage() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags ?? []} value={tagFilter} onChange={setTagFilter} />
+      <TagFilterBar tags={allTags ?? []} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -180,11 +179,22 @@ export default function DashboardsPage() {
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                   </div>
                   {d.tags.length > 0 && (
-                    <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                    <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
                       {d.tags.map((t) => (
-                        <span key={t} className="tag" style={{ ...tagChipStyle(t), fontSize: 10 }}>
+                        <button
+                          key={t}
+                          type="button"
+                          className="tag cursor-pointer hover:opacity-80"
+                          style={{ ...tagChipStyle(t), fontSize: 10 }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const next = tagFilter.includes(t) ? tagFilter.filter((x) => x !== t) : [...tagFilter, t];
+                            setParams({ tags: next, page: null });
+                          }}
+                        >
                           {t}
-                        </span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -226,7 +236,7 @@ export default function DashboardsPage() {
             Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + (dashboards?.length ?? 0)} of{" "}
             {total} dashboards
           </p>
-          <Pagination page={pageIndex + 1} pageCount={pageCount} onChange={(p) => setPageIndex(p - 1)} />
+          <Pagination page={page} pageCount={pageCount} onChange={(p) => setParams({ page: p })} />
         </div>
       )}
 
@@ -239,8 +249,7 @@ export default function DashboardsPage() {
                 type="button"
                 className="underline underline-offset-2"
                 onClick={() => {
-                  handleSearchChange("");
-                  setTagFilter([]);
+                  setParams({ q: null, tags: null, page: null });
                 }}
               >
                 Clear filters

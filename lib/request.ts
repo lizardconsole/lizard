@@ -32,6 +32,11 @@ export function withParams(url: string, params: RequestParams | undefined): stri
   return `${url}${url.includes("?") ? "&" : "?"}${query}`;
 }
 
+export interface PageResult<T> {
+  rows: T[];
+  total: number;
+}
+
 export async function request<T = unknown>(url: string, init?: RequestOptions): Promise<T> {
   const { params, ...rest } = init ?? {};
   const res = await fetch(withParams(url, params), rest);
@@ -41,6 +46,14 @@ export async function request<T = unknown>(url: string, init?: RequestOptions): 
 }
 
 export namespace request {
+  export async function page<T = unknown>(url: string, init?: RequestOptions): Promise<PageResult<T>> {
+    const { params, ...rest } = init ?? {};
+    const res = await fetch(withParams(url, params), rest);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Request failed");
+    const total = Number(res.headers.get("X-Total-Count")) || (Array.isArray(body) ? body.length : 0);
+    return { rows: body, total };
+  }
   export function post<T = unknown>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
     return request<T>(url, {
       ...init,

@@ -24,7 +24,7 @@ import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
 import { useSignal } from "@/hooks/use-signal";

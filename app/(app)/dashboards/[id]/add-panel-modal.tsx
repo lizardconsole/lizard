@@ -21,7 +21,7 @@ import { AiSettingsPopover, type AiSettingsValue } from "@/components/ai/ai-sett
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { request } from "@/lib/request";
-import { isAbortError } from "@/lib/is-abort-error";
+import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/use-signal";
 import { usePref } from "@/hooks/use-pref";
 import { aiScopedPrefKey } from "@/lib/ai-pref-keys";

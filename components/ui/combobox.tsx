@@ -54,7 +54,7 @@ function ComboboxInput({
   return (
     <InputGroup className={cn("w-auto", className)}>
       <ComboboxPrimitive.Input render={<InputGroupInput disabled={disabled} />} {...props} />
-      <InputGroupAddon align="inline-end">
+      <InputGroupAddon align="inline-end" className="gap-0">
         {showTrigger && (
           <InputGroupButton
             size="icon-xs"
@@ -66,8 +66,8 @@ function ComboboxInput({
           />
         )}
         {showClear && <ComboboxClear disabled={disabled} />}
+        {children}
       </InputGroupAddon>
-      {children}
     </InputGroup>
   );
 }
