@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarRange, LayoutGrid, Plug, TriangleAlert, Upload } from "lucide-react";
@@ -10,7 +10,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
-import { useConnections } from "@/components/connections/use-connections";
+import { useConnectionLookup } from "@/components/connections/use-connections";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
@@ -28,7 +28,7 @@ export default function ImportDashboardPage() {
   const [dropping, setDropping] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const { parsed, error } = readDashboardExport(json);
+  const { parsed, error } = useMemo(() => readDashboardExport(json), [json]);
 
   const loadFile = async (file: File | null | undefined) => {
     if (file) setJson(await file.text());
@@ -144,10 +144,12 @@ interface ExportPreviewProps {
 }
 
 function ExportPreview({ dashboard }: ExportPreviewProps) {
-  const { data: connections } = useConnections();
-  const known = new Set(connections.map((c) => c.name));
-  const referenced = [...new Set(dashboard.panels.flatMap((p) => p.spec.query?.connections ?? []))];
-  const missing = referenced.filter((name) => !known.has(name));
+  const referenced = useMemo(
+    () => [...new Set(dashboard.panels.flatMap((p) => p.spec.query?.connections ?? []))],
+    [dashboard],
+  );
+  const { byName, pending } = useConnectionLookup(referenced);
+  const missing = pending ? [] : referenced.filter((name) => !byName.has(name));
 
   return (
     <div className="border-t border-border pt-3 mt-1 space-y-3">
