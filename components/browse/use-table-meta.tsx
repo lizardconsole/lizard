@@ -197,13 +197,18 @@ export function buildTableMeta(
 // pickers. Components that already have `catalog` from a parent (e.g. to
 // build meta for several tables at once) should keep calling buildTableMeta
 // directly instead.
+export const schemaMetaKey = (connection: string | undefined, schema: string | undefined) =>
+  ["schema-meta", connection, schema] as const;
+
+export const SCHEMA_META_STALE_TIME_MS = 60 * 60_000;
+
 export function useSchemaMeta(connection: string | undefined, schema: string | undefined) {
   const {
     data: schemaMeta,
     isLoading,
     error,
   } = useQuery<SchemaDetail>({
-    queryKey: ["schema-meta", connection, schema],
+    queryKey: schemaMetaKey(connection, schema),
     // The heaviest read in the app — a live introspection that can run to
     // hundreds of KB — so navigating away mid-flight must actually cancel it.
     queryFn: ({ signal }) =>
@@ -219,7 +224,7 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
     // navigation back into a table. Real changes still show up immediately:
     // every customization flow calls useSchemaTab().invalidate(), which
     // invalidates this key for the whole connection.
-    staleTime: 60 * 60_000,
+    staleTime: SCHEMA_META_STALE_TIME_MS,
   });
   return { schemaMeta, isLoading, error };
 }

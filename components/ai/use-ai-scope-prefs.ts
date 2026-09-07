@@ -2,7 +2,7 @@
 
 import { useConnPref } from "@/hooks/use-pref";
 import { useConnection, useConnections, type ConnectionOption } from "@/components/connections/use-connections";
-import { prefKey } from "@/lib/ai-pref-keys";
+import { prefKey } from "@/lib/scope-pref-keys";
 
 export interface AiScopePrefs {
   singleConnection: string | null;

@@ -12,7 +12,7 @@ import { ConnectionScopePicker } from "@/components/connections/connection-scope
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
+import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";
@@ -38,7 +38,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const params = useParams<{ conversation?: string }>();
   const conversationId = params.conversation ?? null;
 
-  const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
+  const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
@@ -57,14 +57,13 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   useRestoreScope(restoredScope, setScope);
 
   const { data: firstConnection } = useConnections();
-  const didDefaultScope = useRef(scope.length > 0);
+  const didDefaultScope = useRef(false);
   useEffect(() => {
     const first = firstConnection?.[0]?.name;
-    if (!didDefaultScope.current && first) {
-      didDefaultScope.current = true;
-      setScope([first]);
-    }
-  }, [firstConnection]);
+    if (scopeLoading || didDefaultScope.current || !first) return;
+    didDefaultScope.current = true;
+    if (scope.length === 0) setScope([first]);
+  }, [firstConnection, scopeLoading]);
 
   const askOptions = {
     ...settings,

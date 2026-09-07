@@ -5,6 +5,7 @@ import type { Dashboard, DashboardSummary } from "@/lib/types";
 
 export interface DashboardListQuery {
   q?: string;
+  tags?: string[];
   limit: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -41,10 +42,10 @@ function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
 // waiting to happen.
 export function listDashboardsFor(
   user: User,
-  { q, limit, offset, pinnedOnly = false }: DashboardListQuery,
+  { q, tags, limit, offset, pinnedOnly = false }: DashboardListQuery,
 ): DashboardListPage {
   const pinned = listPinnedDashboardIds(user.id);
-  const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, pinnedOnly, limit, offset });
+  const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, tags, pinnedOnly, limit, offset });
   const rows = page.rows.map((d) => toDashboardSummary(filterReadablePanels(user, d), pinned.has(d.id)));
   return { rows, total: page.total };
 }

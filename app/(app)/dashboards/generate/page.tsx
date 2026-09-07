@@ -30,7 +30,7 @@ import { useRequireAccess } from "@/hooks/use-require-access";
 import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
+import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 
 interface DashboardAiSettings extends AiSettingsValue {

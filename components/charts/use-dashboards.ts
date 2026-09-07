@@ -16,6 +16,7 @@ export interface UseDashboardsOptions {
   enabled?: boolean;
   // Server-side name search.
   q?: string;
+  tags?: string[];
   limit?: number;
   offset?: number;
   // Only the caller's pinned dashboards. Filtered server-side: the sidebar
@@ -32,13 +33,14 @@ export interface DashboardsPage {
 }
 
 export function useDashboards(options?: UseDashboardsOptions) {
-  const { enabled, q = "", limit, offset = 0, pinnedOnly = false } = options ?? {};
+  const { enabled, q = "", tags = [], limit, offset = 0, pinnedOnly = false } = options ?? {};
   return useQuery<DashboardsPage>({
-    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset),
+    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags),
     queryFn: ({ signal }) =>
       request.page<DashboardSummary>("/api/dashboards", {
         params: {
           q: q || undefined,
+          tags: tags.length ? tags : undefined,
           limit,
           offset: offset || undefined,
           pinned: pinnedOnly ? "1" : undefined,

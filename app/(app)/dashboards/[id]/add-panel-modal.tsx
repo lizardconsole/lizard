@@ -23,7 +23,8 @@ import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/use-signal";
-import { aiScopedPrefKey } from "@/lib/ai-pref-keys";
+import { usePref } from "@/hooks/use-pref";
+import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
@@ -48,7 +49,7 @@ export function AddPanelModal({
   const aiEnabled = config.features.ai;
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
-  const [scope, setScope] = useState<string[]>([]);
+  const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [sql, setSql] = useState("");
   const [sqlConns, setSqlConns] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -191,7 +192,7 @@ export function AddPanelModal({
             <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8 p-1 -m-1">
               <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                 <div className="min-w-64 flex-1">
-                  <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst />
+                  <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
                 </div>
                 {singleConnection && singleConnectionEngine === "postgres" && (
                   <SchemaScopePicker

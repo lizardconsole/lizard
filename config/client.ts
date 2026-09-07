@@ -7,6 +7,8 @@ export const config: ClientConfig = {
   features: { ai: false, export: false, import: false },
   DEFAULT_PAGE_SIZE: 0,
   PAGE_MAX_SIZE: 0,
+  QUERY_BATCH_MAX: 0,
+  SQL_COMPLETION_MAX_CONNECTIONS: 0,
   CONNECTION_PICKER_SELECT_THRESHOLD: 0,
   SCHEMA_PICKER_SELECT_THRESHOLD: 0,
   MAX_PINNED_DASHBOARDS: 0,

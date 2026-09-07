@@ -1,25 +1,12 @@
 "use client";
 
-// Lightweight code syntax highlighting: react-simple-code-editor renders a
-// highlighted <pre> under a transparent <textarea>, so these behave exactly
-// like a controlled Textarea — just colored. Token colors live in
-// globals.css (.code-highlight) on the app's CSS variables, so they follow
-// the theme. For a real editor (schema-aware autocomplete, bracket
-// matching), the upgrade path is CodeMirror 6 + @codemirror/lang-*.
-import Editor from "react-simple-code-editor";
-import Prism from "prismjs";
-import "prismjs/components/prism-sql";
-import "prismjs/components/prism-json";
+import { useMemo } from "react";
+import CodeMirror from "@uiw/react-codemirror";
 
 import { WandSparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-
-type CodeLanguage = "sql" | "json";
-
-function highlightCode(code: string, language: CodeLanguage): string {
-  return Prism.highlight(code, Prism.languages[language], language);
-}
+import { codeEditorExtensions, highlightSql, type CodeEditorOptions, type CodeLanguage } from "@/lib/code-editor";
 
 function CodeEditor({
   value,
@@ -28,6 +15,9 @@ function CodeEditor({
   placeholder,
   minRows = 4,
   className,
+  dialect,
+  schema,
+  defaultSchema,
 }: {
   value: string;
   onChange: (code: string) => void;
@@ -35,28 +25,27 @@ function CodeEditor({
   placeholder?: string;
   minRows?: number;
   className?: string;
-}) {
+} & CodeEditorOptions) {
+  const extensions = useMemo(
+    () => codeEditorExtensions(language, { dialect, schema, defaultSchema }),
+    [language, dialect, schema, defaultSchema],
+  );
+
   return (
-    // resize-y + overflow-auto turn this into a textarea-like drag handle in
-    // the bottom-right corner — height only (the editor is always w-full).
-    // The Editor's own minHeight:100% makes it fill whatever height the box
-    // currently has, whether that's the initial minRows-based one or
-    // whatever the user dragged it to.
     <div
       className={cn(
-        "code-highlight code w-full resize-y overflow-auto rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
+        "w-full resize-y overflow-hidden rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
         className,
       )}
       style={{ minHeight: minRows * 20 + 20 }}
     >
-      <Editor
+      <CodeMirror
         value={value}
-        onValueChange={onChange}
-        highlight={(code) => highlightCode(code, language)}
+        onChange={onChange}
         placeholder={placeholder}
-        padding={10}
-        textareaClassName="outline-none placeholder:text-muted-foreground"
-        style={{ fontFamily: "var(--mono)", fontSize: 12.5, minHeight: "100%" }}
+        extensions={extensions}
+        height="100%"
+        basicSetup={{ highlightActiveLine: false, highlightActiveLineGutter: false }}
       />
     </div>
   );
@@ -68,13 +57,16 @@ export function SqlEditor({
   placeholder,
   minRows = 4,
   className,
+  dialect,
+  schema,
+  defaultSchema,
 }: {
   value: string;
   onChange: (sql: string) => void;
   placeholder?: string;
   minRows?: number;
   className?: string;
-}) {
+} & CodeEditorOptions) {
   return (
     <CodeEditor
       value={value}
@@ -83,6 +75,9 @@ export function SqlEditor({
       placeholder={placeholder}
       minRows={minRows}
       className={className}
+      dialect={dialect}
+      schema={schema}
+      defaultSchema={defaultSchema}
     />
   );
 }
@@ -106,9 +101,9 @@ export function SqlCode({
   return (
     <pre
       className={cn("code-highlight code", singleLine ? "truncate" : "whitespace-pre-wrap", className)}
-      // Prism.highlight escapes the input; the only HTML here is Prism's own
-      // token <span>s.
-      dangerouslySetInnerHTML={{ __html: highlightCode(sql, "sql") }}
+      // highlightSql escapes the input; the only HTML here is its own token
+      // <span>s.
+      dangerouslySetInnerHTML={{ __html: highlightSql(sql) }}
     />
   );
 }

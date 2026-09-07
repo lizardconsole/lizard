@@ -4,10 +4,11 @@ import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
-import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
+import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
 
 const getQuery = createSearchParams({
   q: z.string().optional(),
+  tags: z.array(z.string().min(1)).max(TAG_FILTER_MAX).optional(),
   pinned: z
     .enum(["0", "1"])
     .optional()
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
 
     const { rows, total } = listDashboardsFor(user, {
       q: query.q,
+      tags: query.tags,
       limit: query.limit,
       offset: query.offset,
       pinnedOnly: query.pinned,

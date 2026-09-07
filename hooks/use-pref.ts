@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { userPrefKey, userConnPrefKey } from "@/lib/query-keys";
 
-export function usePref<T>(key: string, defaultValue: T): [T, (next: T) => void] {
+export function usePref<T>(key: string, defaultValue: T): [T, (next: T) => void, boolean] {
   const qc = useQueryClient();
-  const { data: pref = defaultValue } = useQuery<T>({
+  const { data: pref = defaultValue, isPending } = useQuery<T>({
     queryKey: userPrefKey(key),
     queryFn: () => request<T | null>("/api/prefs", { params: { key } }).then((v) => v ?? defaultValue),
     staleTime: Infinity,
@@ -13,7 +13,7 @@ export function usePref<T>(key: string, defaultValue: T): [T, (next: T) => void]
     qc.setQueryData(userPrefKey(key), next);
     request.post("/api/prefs", { key, value: next }).catch(() => {});
   };
-  return [pref, setPref];
+  return [pref, setPref, isPending];
 }
 
 export function useConnPref<T>(

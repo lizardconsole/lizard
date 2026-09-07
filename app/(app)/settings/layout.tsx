@@ -5,13 +5,14 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { Database, Download, ScrollText, User, Users } from "lucide-react";
 
 const TABS = [
-  { value: "connections", label: "Connections", adminOnly: false },
-  { value: "users", label: "Users", adminOnly: true },
-  { value: "teams", label: "Teams", adminOnly: false },
-  { value: "exports", label: "Exports", adminOnly: false },
-  { value: "audit", label: "Audit log", adminOnly: true },
+  { value: "connections", label: "Connections", icon: Database, adminOnly: false },
+  { value: "users", label: "Users", icon: User, adminOnly: true },
+  { value: "teams", label: "Teams", icon: Users, adminOnly: false },
+  { value: "exports", label: "Exports", icon: Download, adminOnly: false },
+  { value: "audit", label: "Audit log", icon: ScrollText, adminOnly: true },
 ] as const;
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
@@ -34,7 +35,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           <TabsList className="w-max min-w-max">
             {TABS.map((t) => (
               <TabsTrigger key={t.value} value={t.value} disabled={t.adminOnly && !isAdmin} className="flex-none">
-                {t.label}
+                <t.icon className="size-3.5" /> {t.label}
               </TabsTrigger>
             ))}
           </TabsList>

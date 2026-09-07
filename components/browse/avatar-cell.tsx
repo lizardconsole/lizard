@@ -1,3 +1,4 @@
+import { User } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 
 export interface AvatarCellProps {
@@ -5,6 +6,10 @@ export interface AvatarCellProps {
   className?: string;
   size?: "sm" | "md" | "lg";
 }
+
+const fallbackIcon = (
+  <User className="size-3 group-data-[size=default]/avatar:size-4 group-data-[size=lg]/avatar:size-5" />
+);
 
 export function AvatarCell({ value, className, size = "sm" }: AvatarCellProps) {
   const text = String(value || "").trim();
@@ -15,7 +20,7 @@ export function AvatarCell({ value, className, size = "sm" }: AvatarCellProps) {
   if (!text) {
     return (
       <Avatar size={mappedSize} className={className}>
-        <AvatarFallback>👤</AvatarFallback>
+        <AvatarFallback>{fallbackIcon}</AvatarFallback>
       </Avatar>
     );
   }
@@ -26,23 +31,24 @@ export function AvatarCell({ value, className, size = "sm" }: AvatarCellProps) {
     return (
       <Avatar size={mappedSize} className={className}>
         <AvatarImage src={text} alt="Avatar" />
-        <AvatarFallback>👤</AvatarFallback>
+        <AvatarFallback>{fallbackIcon}</AvatarFallback>
       </Avatar>
     );
   }
 
-  const initials =
-    text
-      .split(/\s+/)
-      .map((p) => p[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join("")
-      .toUpperCase() || "👤";
+  const initials = text
+    .split(/\s+/)
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 
   return (
     <Avatar size={mappedSize} className={className}>
-      <AvatarFallback className="bg-primary/10 text-primary font-bold">{initials}</AvatarFallback>
+      <AvatarFallback className={initials ? "bg-primary/10 text-primary font-bold" : undefined}>
+        {initials || fallbackIcon}
+      </AvatarFallback>
     </Avatar>
   );
 }

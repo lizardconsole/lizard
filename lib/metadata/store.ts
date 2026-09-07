@@ -1031,6 +1031,7 @@ export interface ListDashboardsOptions {
   userId: string;
   isAdmin?: boolean;
   q?: string;
+  tags?: string[];
   pinnedOnly?: boolean;
   limit?: number;
   offset?: number;
@@ -1042,28 +1043,32 @@ export interface DashboardPage {
 }
 
 export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
-  const { userId, isAdmin = false, q, pinnedOnly = false, limit = 50, offset = 0 } = opts;
+  const { userId, isAdmin = false, q, tags = [], pinnedOnly = false, limit = 50, offset = 0 } = opts;
   const where: string[] = [];
   const params: string[] = [];
   if (pinnedOnly) {
-    where.push("EXISTS (SELECT 1 FROM dashboard_pins p WHERE p.dashboard_id = id AND p.user_id = ?)");
+    where.push("EXISTS (SELECT 1 FROM dashboard_pins p WHERE p.dashboard_id = d.id AND p.user_id = ?)");
     params.push(userId);
   }
   if (!isAdmin) {
     where.push(
-      `(shared = 1 OR owner_id = ? OR id IN (
+      `(d.shared = 1 OR d.owner_id = ? OR d.id IN (
         SELECT dt.dashboard_id FROM dashboard_teams dt JOIN team_members tm ON tm.team_id = dt.team_id WHERE tm.user_id = ?
       ))`,
     );
     params.push(userId, userId);
   }
   if (q?.trim()) {
-    where.push("LOWER(name) LIKE ?");
+    where.push("LOWER(d.name) LIKE ?");
     params.push(`%${q.trim().toLowerCase()}%`);
+  }
+  for (const tag of tags) {
+    where.push(tagFilterClause(DASHBOARD_TAGS, "d"));
+    params.push(tag);
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards ${whereSql}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards d ${whereSql}`).get(...params) as { n: number }).n;
   const rows = prepared(
     `SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d ${whereSql} ORDER BY d.created_at DESC LIMIT ? OFFSET ?`,
   ).all(...params, limit, offset) as Record<string, unknown>[];

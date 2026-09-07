@@ -76,9 +76,12 @@ export function EditPanelModal({
         <div className="min-h-0 flex-1 flex flex-col p-5 gap-4">
           <div className="text-[14px] font-semibold pr-8">Edit panel</div>
 
-          <div className="flex-1 min-h-0 flex gap-5 min-w-0">
+          <div className="flex-1 min-h-0 flex max-lg:flex-col gap-5 min-w-0 max-lg:overflow-y-auto max-lg:scrollbar-thin">
             <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
-              <div className="flex-1 min-h-0 panel p-3 flex flex-col" style={{ background: "var(--background)" }}>
+              <div
+                className="flex-1 min-h-0 max-lg:min-h-64 panel p-3 flex flex-col"
+                style={{ background: "var(--background)" }}
+              >
                 <div className="text-[13px] font-medium mb-2 shrink-0">{spec.title}</div>
                 <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
                   {queryError ? (
@@ -117,8 +120,8 @@ export function EditPanelModal({
               </div>
             </div>
 
-            <div className="w-72 shrink-0 min-h-0 flex flex-col gap-3">
-              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+            <div className="w-full lg:w-72 shrink-0 min-h-0 flex flex-col gap-3">
+              <div className="flex-1 min-h-0 overflow-y-auto max-lg:overflow-visible scrollbar-thin">
                 {result ? (
                   <SpecControls spec={spec} result={result} onChange={setSpec} />
                 ) : (
