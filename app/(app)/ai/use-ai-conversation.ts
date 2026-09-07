@@ -12,6 +12,7 @@ import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { stream } from "@/components/ai/ai-stream";
+import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { useSignal } from "@/hooks/use-signal";
@@ -37,11 +38,8 @@ export interface Turn {
   trace?: TraceStep[];
 }
 
-export interface AskOptions {
+export interface AskOptions extends Partial<AiSettingsValue> {
   connections: string[];
-  autoDetectRelations: boolean;
-  maxExplorationSteps: number;
-  temperature: number;
   schemas?: string[];
 }
 

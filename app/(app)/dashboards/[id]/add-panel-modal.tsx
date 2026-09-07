@@ -17,13 +17,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { AiSettingsPopover, type AiSettingsValue } from "@/components/ai/ai-settings-popover";
+import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/use-signal";
-import { usePref } from "@/hooks/use-pref";
 import { aiScopedPrefKey } from "@/lib/ai-pref-keys";
 import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
@@ -71,15 +70,7 @@ export function AddPanelModal({
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
-  const [rawSettings, setRawSettings] = usePref<Omit<AiSettingsValue, "temperature"> & { temperature?: number }>(
-    settingKey("settings"),
-    { autoDetectRelations: false, maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS },
-  );
-  const settings: AiSettingsValue = {
-    ...rawSettings,
-    temperature: rawSettings.temperature ?? config.AI_TEMPERATURE_DEFAULT,
-  };
-  const setSettings = (next: AiSettingsValue) => setRawSettings(next);
+  const [settings, setSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => {
     if (targetFor(conns) === "federated") return "duckdb";
@@ -99,9 +90,7 @@ export function AddPanelModal({
           prompt,
           connections: scope,
           variables: variables.length ? variables : undefined,
-          autoDetectRelations: settings.autoDetectRelations,
-          maxExplorationSteps: settings.maxExplorationSteps,
-          temperature: settings.temperature,
+          ...settings,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
         generateSignal(),
@@ -212,7 +201,7 @@ export function AddPanelModal({
                     className="min-w-48"
                   />
                 )}
-                <AiSettingsPopover value={settings} onChange={setSettings} />
+                <AiSettings prefKey={settingKey("settings")} onChange={setSettings} />
               </div>
               <div className="flex gap-2">
                 <Input
