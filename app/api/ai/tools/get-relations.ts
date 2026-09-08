@@ -1,10 +1,15 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog } from "@/lib/types";
-import { matchesGlob, vfkMatchesSource, vfkSummary } from "@/lib/introspect/virtual-fk";
+import { matchesGlob, vfkMatchesSource } from "@/lib/introspect/virtual-fk";
+import { virtualFksToDbml } from "@/lib/introspect/dbml";
 import { catalogIndex, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionNameResolver, findTable } from "../catalog-text";
 import type { TableRef } from "./describe-table";
+
+function ref(fromSchema: string, fromTable: string, fromColumns: string[], to: string): string {
+  return `Ref: "${fromSchema}"."${fromTable}"."${fromColumns.join(",")}" > ${to}`;
+}
 
 function getRelationsForOne(catalog: Catalog, connection: string, schema: string, table: string): string {
   const found = findTable(catalog, connection, schema, table);
@@ -13,14 +18,12 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
   if (found) {
     for (const fk of found.table.foreignKeys) {
       hits.push(
-        `${connection}.${schema}.${table}.${fk.columns.join(",")} → ${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns.join(",")}`,
+        ref(schema, table, fk.columns, `"${fk.referencedSchema}"."${fk.referencedTable}"."${fk.referencedColumns.join(",")}"`),
       );
     }
 
     for (const { fromTable, fk } of incomingFksFor(found.conn, schema, table)) {
-      hits.push(
-        `${connection}.${schema}.${fromTable}.${fk.columns.join(",")} → ${connection}.${schema}.${table}.${fk.referencedColumns.join(",")}`,
-      );
+      hits.push(ref(schema, fromTable, fk.columns, `"${schema}"."${table}"."${fk.referencedColumns.join(",")}"`));
     }
   }
   const connId = found?.conn.connectionId;
@@ -29,23 +32,26 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
     // list. Schema/table are globs, so those still have to be matched one by
     // one — but against a handful of candidates instead of all of them.
     for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
-      if (vfkMatchesSource(v, connId, schema, table)) {
-        hits.push(`${connection}.${schema}.${table} → ${vfkSummary(v, resolveConnectionName)}`);
-      } else if (v.toConnection === connId && matchesGlob(v.toTable, table)) {
-        hits.push(
-          `${resolveConnectionName(v.fromConnection)}.${v.fromSchema}.${v.fromTable} → ${connection}.${schema}.${table} (via ${v.pairs.map((p) => `${p.from}=${p.to}`).join(", ")})`,
-        );
-      }
+      const virtualFks = [];
+      if (vfkMatchesSource(v, connId, schema, table)) virtualFks.push(v);
+      else if (v.toConnection === connId && matchesGlob(v.toTable, table)) virtualFks.push(v);
+      if (virtualFks.length === 0) continue;
+      hits.push(
+        virtualFksToDbml(virtualFks, {
+          resolveConnectionName,
+          inScope: () => true,
+        }),
+      );
     }
   }
-  return hits.length ? hits.join("\n") : "no relations found";
+  return hits.length ? hits.join("\n") : "// no relations found";
 }
 
 export function getRelations(catalog: Catalog, tables: TableRef[]): string {
   return tables
     .map(
       ({ connection, schema, table }) =>
-        `${connection}.${schema}.${table}:\n${getRelationsForOne(catalog, connection, schema, table)}`,
+        `// relations for ${connection}.${schema}.${table}\n${getRelationsForOne(catalog, connection, schema, table)}`,
     )
     .join("\n\n");
 }
@@ -67,6 +73,6 @@ export function getRelationsLabel(input: { tables?: TableRef[] }): string {
 }
 
 export function getRelationsSummary(output: unknown): string {
-  const n = (String(output).match(/→/g) ?? []).length;
+  const n = (String(output).match(/^Ref: /gm) ?? []).length;
   return n === 0 ? "no relations found" : `found ${n} relation${n === 1 ? "" : "s"}`;
 }

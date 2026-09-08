@@ -7,8 +7,9 @@
 // unused; at the "tables" tier it's the only way to see a column.
 import { tool } from "ai";
 import { z } from "zod";
-import type { Catalog } from "@/lib/types";
+import type { Catalog, TableInfo } from "@/lib/types";
 import { getColumnOverrides } from "@/lib/metadata/store";
+import { connectionToDbml } from "@/lib/introspect/dbml";
 import { findTable, formatColumn, tableHeader } from "../catalog-text";
 
 export interface TableRef {
@@ -26,16 +27,34 @@ export function describeOneTable(catalog: Catalog, connection: string, schema: s
   return `${tableHeader(t, `${connection}.`)}\ncolumns: ${cols}`;
 }
 
+// One DBML document per connection, matching the format the system prompt
+// primed the model with — mixing notations across a conversation is what makes
+// a model start guessing at which column list it is reading.
 export function describeTable(catalog: Catalog, tables: TableRef[]): string {
-  return tables
-    .map(({ connection, schema, table }) => describeOneTable(catalog, connection, schema, table))
-    .join("\n\n");
+  const byConnection = new Map<string, TableInfo[]>();
+  const missing: string[] = [];
+  for (const { connection, schema, table } of tables) {
+    const found = findTable(catalog, connection, schema, table);
+    if (!found) {
+      missing.push(`// no such table: ${connection}.${schema}.${table}`);
+      continue;
+    }
+    const list = byConnection.get(connection);
+    if (list) list.push(found.table);
+    else byConnection.set(connection, [found.table]);
+  }
+
+  const blocks = [...byConnection.entries()].map(([connection, found]) => {
+    const conn = findTable(catalog, connection, found[0].schema, found[0].name)!.conn;
+    return connectionToDbml(conn, found);
+  });
+  return [...blocks, ...missing].join("\n\n");
 }
 
 export function createDescribeTableTool(catalog: Catalog) {
   return tool({
     description:
-      "Full column list (types, pk/fk/enum/nullable) for one or more tables — pass every table you need in one call rather than one at a time.",
+      "Full DBML definition (columns, types, pk/unique/not-null, indexes, refs) for one or more tables — pass every table you need in one call rather than one at a time.",
     inputSchema: z.object({
       tables: z.array(z.object({ connection: z.string(), schema: z.string(), table: z.string() })).min(1),
     }),
@@ -49,6 +68,6 @@ export function describeTableLabel(input: { tables?: TableRef[] }): string {
 }
 
 export function describeTableSummary(output: unknown): string {
-  const n = String(output).split("\n\n").filter(Boolean).length;
+  const n = (String(output).match(/^Table /gm) ?? []).length;
   return `read ${n} table${n === 1 ? "" : "s"}`;
 }

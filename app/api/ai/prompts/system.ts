@@ -1,3 +1,4 @@
+import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import type { Skeleton, SkeletonDetail } from "../skeleton";
 
 // How hard to push toward answering in one turn, per skeleton tier (see
@@ -5,12 +6,14 @@ import type { Skeleton, SkeletonDetail } from "../skeleton";
 // already has everything; claiming that when it holds table names alone
 // just produces plans written against guessed column names.
 const HEADING: Record<SkeletonDetail, string> = {
+  dbml: `Schema as DBML (${DBML_MEDIA_TYPE}) — complete: every column with its type and settings, Ref lines for foreign keys. \`//\` lines are comments; a relation marked VIRTUAL RELATIONSHIP is joinable but has no foreign key in the database:`,
   columns: "Schema (complete — every column, with type/pk/fk→ref/enum):",
   names: "Schema (tables and column names, no types):",
   tables: "Schema (table names only):",
 };
 
 const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
+  dbml: "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
   columns:
     "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
   names:
@@ -35,11 +38,12 @@ export function systemPrompt(
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
+  const body = skeleton.detail === "dbml" ? `\`\`\`dbml\n${skeleton.text}\n\`\`\`` : skeleton.text;
   return `Lizard SQL planner.
 
 ${skeleton.truncated ? "Schema (PARTIAL listing of table names — not all tables shown):" : HEADING[skeleton.detail]}
 
-${skeleton.text}
+${body}
 
 ${guidance} Batch tool calls per turn; skip tables not needed. Budget: ${maxExplorationSteps} turns max before calling ${finalToolName}.
 

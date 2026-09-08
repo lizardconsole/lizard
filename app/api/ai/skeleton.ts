@@ -1,9 +1,10 @@
 import type { Catalog } from "@/lib/types";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
+import { catalogToDbml, estimateDbmlChars } from "@/lib/introspect/dbml";
 import { AI_SKELETON_CHAR_BUDGET } from "@/config";
 import { connectionNameResolver, formatColumn, inScope, tableHeader } from "./catalog-text";
 
-export type SkeletonDetail = "columns" | "names" | "tables";
+export type SkeletonDetail = "dbml" | "columns" | "names" | "tables";
 
 export interface Skeleton {
   text: string;
@@ -11,7 +12,7 @@ export interface Skeleton {
   truncated: boolean;
 }
 
-const TIERS: SkeletonDetail[] = ["columns", "names", "tables"];
+const TIERS: SkeletonDetail[] = ["dbml", "columns", "names", "tables"];
 const TRUNCATION_MARKER = "… (listing truncated — more tables exist than are shown)";
 
 export function buildSkeleton(catalog: Catalog, scope?: string[], budget = AI_SKELETON_CHAR_BUDGET): Skeleton {
@@ -36,6 +37,7 @@ function render(
   budget: number,
   truncate = false,
 ): string | null {
+  if (detail === "dbml") return renderDbml(catalog, scope, budget);
   const parts: string[] = [];
   let size = 0;
   // The generator is lazy, so a tier that blows its budget in the first
@@ -50,6 +52,22 @@ function render(
     parts.push(line);
   }
   return parts.join("\n");
+}
+
+// Generated whole-document rather than line by line, so an oversized scope is
+// rejected on a cheap arithmetic estimate before @dbml/core is ever handed
+// 20,000 tables to format.
+function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: number): string | null {
+  let estimate = 0;
+  for (const conn of catalog.connections) {
+    if (!inScope(conn.connectionName, scope) || conn.error) continue;
+    for (const schema of conn.schemas) {
+      estimate += estimateDbmlChars(schema.tables);
+      if (estimate > budget) return null;
+    }
+  }
+  const text = catalogToDbml(catalog, { scope, resolveConnectionName: connectionNameResolver(catalog) });
+  return text.length > budget ? null : text;
 }
 
 function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined): Generator<string> {
