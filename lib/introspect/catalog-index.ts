@@ -103,19 +103,35 @@ export function catalogIndex(catalog: Catalog): CatalogIndex {
   const nameById = new Map<string, string>();
   for (const c of catalog.connections) {
     byName.set(c.connectionName, c);
+    byName.set(c.connectionName.toLowerCase(), c);
     nameById.set(c.connectionId, c.connectionName);
+    nameById.set(c.connectionName, c.connectionName);
   }
 
   const vfksByConnection = new Map<string, VirtualFk[]>();
-  const attach = (connId: string, v: VirtualFk) => {
-    const bucket = vfksByConnection.get(connId);
-    if (bucket) bucket.push(v);
-    else vfksByConnection.set(connId, [v]);
+  const attach = (connKey: string, v: VirtualFk) => {
+    const bucket = vfksByConnection.get(connKey);
+    if (bucket) {
+      if (!bucket.includes(v)) bucket.push(v);
+    } else {
+      vfksByConnection.set(connKey, [v]);
+    }
   };
   for (const v of catalog.virtualFks) {
     attach(v.fromConnection, v);
-    // A self-referential virtual FK would otherwise be listed twice.
-    if (v.toConnection !== v.fromConnection) attach(v.toConnection, v);
+    const fromName = nameById.get(v.fromConnection);
+    if (fromName) {
+      attach(fromName, v);
+      attach(fromName.toLowerCase(), v);
+    }
+    if (v.toConnection !== v.fromConnection) {
+      attach(v.toConnection, v);
+      const toName = nameById.get(v.toConnection);
+      if (toName) {
+        attach(toName, v);
+        attach(toName.toLowerCase(), v);
+      }
+    }
   }
 
   const index: CatalogIndex = { byName, nameById, vfksByConnection };

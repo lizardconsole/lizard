@@ -1,16 +1,9 @@
 "use client";
 
-// The left-side AI response. Nothing renders here until there's actually
-// something to say (a plan or an error) — the "thinking" status lives as a
-// transient indicator near the composer instead (see composer.tsx's trace
-// prop), not baked into this message permanently. Once there's a plan, this
-// is the explanation plus one control — a truncated, syntax-highlighted
-// single-line SQL preview with the "Show query" icon at its end, together
-// acting as one button that opens a dialog with the full SQL (view/edit/run/
-// close all in one place; see sql-preview.tsx).
 import { useState } from "react";
-import { Code2, Sparkles } from "lucide-react";
+import { Code2, Loader2, Play, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { SqlCode } from "@/components/ui/sql-editor";
 import { SqlPreview } from "./sql-preview";
@@ -52,16 +45,42 @@ export function AiMessage({ turn, onRun, onStop }: AiMessageProps) {
           </p>
         )}
         {turn.plan && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Show query"
-            onClick={() => setDialogOpen(true)}
-            className="mt-1.5 w-full min-w-0 justify-start gap-1.5 px-1.5 -ml-2"
-          >
-            <SqlCode sql={turn.plan.sql} singleLine className="min-w-0 flex-1 text-left text-[11.5px]" />
-            <Code2 className="size-3.5 shrink-0" />
-          </Button>
+          <div className="mt-1.5 flex items-center gap-1 -ml-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Show query"
+              onClick={() => setDialogOpen(true)}
+              className="h-7 min-w-0 flex-1 justify-start gap-1.5 px-2 font-normal"
+            >
+              <SqlCode sql={turn.plan.sql} singleLine className="min-w-0 flex-1 text-left text-[11.5px]" />
+              <Code2 className="size-3.5 shrink-0 opacity-70" />
+            </Button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Run query"
+                    disabled={turn.running}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRun(turn.plan!.sql);
+                    }}
+                    className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  >
+                    {turn.running || turn.queryRunning ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Play className="size-3.5" />
+                    )}
+                  </Button>
+                }
+              />
+              <TooltipContent side="top">Re-run query</TooltipContent>
+            </Tooltip>
+          </div>
         )}
       </div>
       {turn.plan && (

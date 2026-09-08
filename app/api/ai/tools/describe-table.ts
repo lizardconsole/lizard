@@ -8,23 +8,14 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog, TableInfo } from "@/lib/types";
-import { getColumnOverrides } from "@/lib/metadata/store";
+import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { connectionToDbml } from "@/lib/introspect/dbml";
-import { findTable, formatColumn, tableHeader } from "../catalog-text";
+import { findTable } from "../catalog-text";
 
 export interface TableRef {
   connection: string;
   schema: string;
   table: string;
-}
-
-export function describeOneTable(catalog: Catalog, connection: string, schema: string, table: string): string {
-  const found = findTable(catalog, connection, schema, table);
-  if (!found) return `No such table: ${connection}.${schema}.${table}`;
-  const { table: t } = found;
-  const widgets = new Map(getColumnOverrides(found.conn.connectionId, schema, table).map((o) => [o.column, o.widget]));
-  const cols = t.columns.map((c) => formatColumn(c, t, widgets.get(c.name))).join(", ");
-  return `${tableHeader(t, `${connection}.`)}\ncolumns: ${cols}`;
 }
 
 // One DBML document per connection, matching the format the system prompt
@@ -51,14 +42,19 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
   return [...blocks, ...missing].join("\n\n");
 }
 
-export function createDescribeTableTool(catalog: Catalog) {
+export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
     description:
       "Full DBML definition (columns, types, pk/unique/not-null, indexes, refs) for one or more tables — pass every table you need in one call rather than one at a time.",
     inputSchema: z.object({
       tables: z.array(z.object({ connection: z.string(), schema: z.string(), table: z.string() })).min(1),
     }),
-    execute: async ({ tables }) => describeTable(catalog, tables),
+    execute: async ({ tables }) => {
+      if ("describeTable" in catalog) {
+        return catalog.describeTable(tables);
+      }
+      return describeTable(catalog, tables);
+    },
   });
 }
 

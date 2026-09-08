@@ -14,6 +14,9 @@ import { systemPrompt } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
 
+import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
+import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
+
 interface FinalTool<TPlan> {
   name: string;
   description: string;
@@ -66,6 +69,7 @@ interface RunPlanningAgentOptions<TPlan> {
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   autoDetectRelations?: boolean;
+  expandScope?: boolean;
   schemas?: string[];
   maxExplorationSteps: number;
   temperature?: number;
@@ -88,8 +92,9 @@ export async function* runPlanningAgent<
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   const {
     question,
-    scope,
+    scope: rawScope,
     autoDetectRelations,
+    expandScope,
     buildExtraRules,
     finalTool,
     signal,
@@ -98,17 +103,18 @@ export async function* runPlanningAgent<
     maxExplorationSteps,
     temperature,
   } = opts;
-  const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
-  assertScopeIntrospectable(catalog, scope);
-  const skeleton = buildSkeleton(catalog, scope);
-  const forcedConnection = resolveForcedConnection(catalog, scope);
-  const extraSystemRules = buildExtraRules(forcedConnection);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
+  assertScopeIntrospectable(catalog, rawScope);
+  const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
+  const skeleton = buildSkeleton(catalog, rawScope);
+  const forcedConnection = resolveForcedConnection(catalog, rawScope);
+  const extraSystemRules = buildExtraRules(expandScope ? null : forcedConnection);
   const today = todayInZone(await requestTimezone());
 
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
 
   const tools = {
-    ...createExplorationTools(catalog, scope, autoDetectRelations),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations),
     [finalTool.name]: tool({
       description: finalTool.description,
       inputSchema: finalTool.schema,
@@ -187,13 +193,13 @@ export async function* runPlanningAgent<
   }
   yield { type: "phase", phase: "planning" };
   const rawInput = toolInputObject(finalCall.input, `${finalTool.name} payload`);
-  if (forcedConnection) {
+  if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
     rawInput.target = forcedConnection.target;
     rawInput.dialect = forcedConnection.dialect;
     rawInput.connections = [forcedConnection.name];
   }
   const plan = finalTool.schema.parse(rawInput);
-  if (forcedConnection) {
+  if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
     if (
       forcedConnection.target === "single" &&
       plan.sql.toLowerCase().includes(`${forcedConnection.name.toLowerCase()}.`)
@@ -203,6 +209,28 @@ export async function* runPlanningAgent<
       );
     }
   }
+
+  const nameToCanonical = new Map<string, string>();
+  for (const c of onDemandCatalog.catalog.connections) {
+    nameToCanonical.set(c.connectionId, c.connectionName);
+    nameToCanonical.set(c.connectionName, c.connectionName);
+    nameToCanonical.set(c.connectionName.toLowerCase(), c.connectionName);
+  }
+  plan.connections = plan.connections.map((c) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+
+  const validConnections = new Set(onDemandCatalog.allInScopeConnections);
+  for (const conn of plan.connections) {
+    if (!validConnections.has(conn)) {
+      throw new Error(`Connection "${conn}" is not in scope for this query.`);
+    }
+  }
+  if (plan.connections.length > AI_MAX_SCOPE_CONNECTIONS) {
+    throw new Error(`Query exceeded maximum of ${AI_MAX_SCOPE_CONNECTIONS} connections.`);
+  }
+  if (!expandScope && plan.connections.some((c) => !rawScope.includes(c))) {
+    throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
+  }
+
   yield { type: "plan", plan };
   return {
     plan,

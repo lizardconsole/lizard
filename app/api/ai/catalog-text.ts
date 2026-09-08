@@ -2,13 +2,14 @@ import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/ty
 import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
+import { getConnection } from "@/lib/metadata/store";
 
 export function inScope(name: string, scope?: string[]): boolean {
   return !scope || scope.length === 0 || scope.includes(name);
 }
 
 export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): void {
-  const inScopeConnections = catalog.connections.filter((c) => inScope(c.connectionName, scope));
+  const inScopeConnections = catalog.connections.filter((c) => inScope(c.connectionName, scope) || (scope && inScope(c.connectionId, scope)));
   if (inScopeConnections.length === 0) {
     if (!scope?.length) return;
     throw new Error(
@@ -46,7 +47,7 @@ export function findTable(catalog: Catalog, connection: string, schema: string, 
 
 export function connectionNameResolver(catalog: Catalog): (id: string) => string {
   const { nameById } = catalogIndex(catalog);
-  return (id) => nameById.get(id) ?? id;
+  return (id) => nameById.get(id) ?? getConnection(id)?.name ?? id;
 }
 
 /** `public.orders (~12000 rows, view) — comment`, without the connection prefix. */

@@ -9,12 +9,14 @@ interface DbmlField {
   name: string;
   type: { type_name: string };
   not_null: boolean;
+  dbdefault?: { type: "expression"; value: string };
   note?: string;
 }
 
 interface DbmlIndex {
-  name: string;
+  name?: string;
   unique?: boolean;
+  pk?: boolean;
   columns: { type: "column"; value: string }[];
 }
 
@@ -56,6 +58,11 @@ function tableNote(table: TableInfo): string | undefined {
   if (table.comment) bits.push(oneLine(table.comment));
   if (table.kind === "view") bits.push("view");
   bits.push(isRowEstimateKnown(table.rowEstimate) ? `~${table.rowEstimate} rows` : "row count unknown");
+  for (const check of table.checkConstraints ?? []) {
+    if (!check.inColumn && check.expression) {
+      bits.push(`check: ${oneLine(check.expression)}`);
+    }
+  }
   return bits.join(" — ");
 }
 
@@ -91,24 +98,50 @@ function toDbmlSchema(tables: TableInfo[]): DbmlSchema {
       name: column.name,
       type: { type_name: column.udtName || column.dataType },
       not_null: !column.nullable,
+      dbdefault: column.default ? { type: "expression" as const, value: column.default } : undefined,
       note: columnNote(column, table, outOfScopeFks.get(column.name)),
     }));
 
     const constraints: Record<string, { pk?: boolean; unique?: boolean }> = {};
-    for (const column of table.primaryKey) constraints[column] = { ...constraints[column], pk: true };
+    if (table.primaryKey.length === 1) {
+      constraints[table.primaryKey[0]] = { pk: true };
+    }
     for (const unique of table.uniqueConstraints) {
       if (unique.length === 1) constraints[unique[0]] = { ...constraints[unique[0]], unique: true };
     }
     schema.tableConstraints[id] = constraints;
 
     const columnNames = new Set(table.columns.map((c) => c.name));
-    schema.indexes[id] = table.indexes
-      .filter((index) => !index.primary && index.columns.length > 0 && index.columns.every((c) => columnNames.has(c)))
-      .map((index) => ({
-        name: index.name,
-        unique: index.unique,
-        columns: index.columns.map((value) => ({ type: "column" as const, value })),
-      }));
+    const indexes: DbmlIndex[] = [];
+
+    if (table.primaryKey.length > 1 && table.primaryKey.every((c) => columnNames.has(c))) {
+      indexes.push({
+        name: `${table.name}_pk`,
+        pk: true,
+        columns: table.primaryKey.map((value) => ({ type: "column" as const, value })),
+      });
+    }
+
+    for (const unique of table.uniqueConstraints) {
+      if (unique.length > 1 && unique.every((c) => columnNames.has(c))) {
+        indexes.push({
+          name: `${table.name}_${unique.join("_")}_unique`,
+          unique: true,
+          columns: unique.map((value) => ({ type: "column" as const, value })),
+        });
+      }
+    }
+
+    for (const index of table.indexes) {
+      if (!index.primary && index.columns.length > 0 && index.columns.every((c) => columnNames.has(c))) {
+        indexes.push({
+          name: index.name,
+          unique: index.unique,
+          columns: index.columns.map((value) => ({ type: "column" as const, value })),
+        });
+      }
+    }
+    schema.indexes[id] = indexes;
 
     for (const fk of table.foreignKeys) {
       if (!present.has(tableKey(fk.referencedSchema, fk.referencedTable))) continue;

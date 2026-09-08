@@ -155,6 +155,14 @@ export function pruneOrphanTags(): number {
 
 // ---------- connections ----------
 
+function safeDecrypt<T extends string | null | undefined>(value: T, fallback: T): T | string {
+  try {
+    return decrypt(value);
+  } catch {
+    return fallback;
+  }
+}
+
 function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   return {
     id: r.id as string,
@@ -164,9 +172,9 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
     port: r.port as number,
     database: r.database as string,
     readUser: r.read_user as string,
-    readPassword: decrypt(r.read_password as string),
+    readPassword: safeDecrypt(r.read_password as string, ""),
     writeUser: (r.write_user as string | null) ?? null,
-    writePassword: decrypt(r.write_password as string | null),
+    writePassword: safeDecrypt(r.write_password as string | null, null),
     ssl: !!r.ssl,
     allowedSchemas: r.allowed_schemas ? JSON.parse(r.allowed_schemas as string) : null,
     options: (r.options as string) || null,
@@ -190,6 +198,7 @@ const allConnections = memo<ConnectionConfig[]>(() =>
 // row order.
 const connectionsByKey = memo<Map<string, ConnectionConfig>>(() => {
   const byKey = new Map<string, ConnectionConfig>();
+  for (const c of allConnections()) byKey.set(c.name.toLowerCase(), c);
   for (const c of allConnections()) byKey.set(c.name, c);
   for (const c of allConnections()) byKey.set(c.id, c);
   return byKey;
@@ -305,7 +314,8 @@ export function listConnections(names?: string[]): ConnectionConfig[] {
   const all = allConnections();
   if (names && names.length > 0) {
     const wanted = new Set(names);
-    return all.filter((c) => wanted.has(c.name));
+    const wantedLower = new Set(names.map((n) => n.toLowerCase()));
+    return all.filter((c) => wanted.has(c.name) || wanted.has(c.id) || wantedLower.has(c.name.toLowerCase()));
   }
   return all;
 }

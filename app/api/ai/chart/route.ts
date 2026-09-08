@@ -25,8 +25,7 @@ const variableSchema = z.object({
   to: z.string().optional(),
 });
 
-// `connections` is required and non-empty — no fleet-wide mode; see
-// ../query/route.ts and getCatalog.
+
 const bodySchema = z
   .object({
     prompt: z.string().min(1),
@@ -39,6 +38,7 @@ const bodySchema = z
       ),
     variables: z.array(variableSchema).optional(),
     autoDetectRelations: z.boolean().optional(),
+    expandScope: z.boolean().optional(),
     // Narrows `connections` to just these schema names — only meaningful (and
     // only ever sent by the UI) for a single postgres connection.
     schemas: z.array(z.string()).optional(),
@@ -55,15 +55,10 @@ const bodySchema = z
     path: ["schemas"],
   });
 
-// Covers the full tool-loop (several sequential LLM calls) plus the guarded
-// query execution that follows it. Next only accepts a literal here — route
-// segment config is read statically, so it can't come from @/config.
+
 export const maxDuration = 120;
 
-// Planning + preview execution as one async-generator pipeline yielding SSE
-// events, exactly like /api/ai/query. If execution fails, the error is fed
-// back to the agent so it can write a corrected query, capped to a configurable
-// retry limit.
+
 async function* runChart(
   body: z.infer<typeof bodySchema>,
   actorId: string,
@@ -80,6 +75,7 @@ async function* runChart(
       {
         variables: body.variables,
         autoDetectRelations: body.autoDetectRelations ?? false,
+        expandScope: body.expandScope ?? false,
         signal,
         initialMessages,
         schemas: body.schemas,

@@ -5,6 +5,7 @@ import { validateAndFixDashboard } from "./validation-agent";
 
 export interface PlanDashboardOptions {
   autoDetectRelations?: boolean;
+  expandScope?: boolean;
   wantsDateRange: boolean;
   maxExplorationSteps?: number;
   temperature?: number;
@@ -19,6 +20,7 @@ export async function* planDashboard(
   scope: string[],
   {
     autoDetectRelations = false,
+    expandScope = false,
     wantsDateRange: forcedDateRange,
     maxExplorationSteps,
     temperature,
@@ -39,6 +41,7 @@ export async function* planDashboard(
     finalToolCallId,
   } = yield* runDashboardPlanningAgent(prompt, scope, {
     autoDetectRelations,
+    expandScope,
     wantsDateRange: forcedDateRange,
     maxExplorationSteps,
     temperature,
@@ -47,8 +50,22 @@ export async function* planDashboard(
     schemas,
   });
 
+  const referencedScope = Array.from(
+    new Set([
+      ...scope,
+      ...rawPanels.flatMap((p) => p.spec.query.connections),
+      ...rawVariables.flatMap((v) =>
+        v.type === "autocomplete"
+          ? v.connections
+          : v.type === "select" && v.source.kind === "query"
+            ? v.source.connections
+            : [],
+      ),
+    ]),
+  );
+
   const { panels, variables, variableWarnings } = yield* validateAndFixDashboard(rawPanels, rawVariables, {
-    scope,
+    scope: referencedScope,
     actor,
     signal,
     schemas,

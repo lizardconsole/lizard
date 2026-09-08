@@ -1,15 +1,21 @@
 import type { Catalog } from "@/lib/types";
+import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "./search-schema";
 import { createDescribeTableTool, describeTableLabel, describeTableSummary } from "./describe-table";
 import { createGetRelationsTool, getRelationsLabel, getRelationsSummary } from "./get-relations";
 import { createTestRelationTool, testRelationLabel, testRelationSummary } from "./test-relation";
 import { createPreviewDataTool, previewDataLabel, previewDataSummary } from "./preview-data";
 
-export function createExplorationTools(catalog: Catalog, scope?: string[], autoDetectRelations = false) {
+export function createExplorationTools(
+  catalog: Catalog | OnDemandCatalog,
+  scope?: string[],
+  autoDetectRelations = false,
+) {
+  const rawCatalog = "catalog" in catalog ? catalog.catalog : catalog;
   const tools: Record<string, any> = {
-    search_schema: createSearchSchemaTool(catalog, scope),
+    search_schema: createSearchSchemaTool(rawCatalog, scope),
     describe_table: createDescribeTableTool(catalog),
-    get_relations: createGetRelationsTool(catalog),
+    get_relations: createGetRelationsTool(rawCatalog),
     preview_data: createPreviewDataTool(catalog),
   };
 

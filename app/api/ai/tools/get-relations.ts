@@ -1,14 +1,27 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog } from "@/lib/types";
+import { getConnection } from "@/lib/metadata/store";
 import { matchesGlob, vfkMatchesSource } from "@/lib/introspect/virtual-fk";
 import { virtualFksToDbml } from "@/lib/introspect/dbml";
 import { catalogIndex, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionNameResolver, findTable } from "../catalog-text";
 import type { TableRef } from "./describe-table";
 
-function ref(fromSchema: string, fromTable: string, fromColumns: string[], to: string): string {
-  return `Ref: "${fromSchema}"."${fromTable}"."${fromColumns.join(",")}" > ${to}`;
+function formatFieldRef(schema: string, table: string, columns: string[]): string {
+  const fields = columns.length === 1 ? `"${columns[0]}"` : `(${columns.map((c) => `"${c}"`).join(", ")})`;
+  return `"${schema}"."${table}".${fields}`;
+}
+
+function ref(
+  fromSchema: string,
+  fromTable: string,
+  fromColumns: string[],
+  toSchema: string,
+  toTable: string,
+  toColumns: string[],
+): string {
+  return `Ref: ${formatFieldRef(fromSchema, fromTable, fromColumns)} > ${formatFieldRef(toSchema, toTable, toColumns)}`;
 }
 
 function getRelationsForOne(catalog: Catalog, connection: string, schema: string, table: string): string {
@@ -18,23 +31,31 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
   if (found) {
     for (const fk of found.table.foreignKeys) {
       hits.push(
-        ref(schema, table, fk.columns, `"${fk.referencedSchema}"."${fk.referencedTable}"."${fk.referencedColumns.join(",")}"`),
+        ref(
+          schema,
+          table,
+          fk.columns,
+          fk.referencedSchema,
+          fk.referencedTable,
+          fk.referencedColumns,
+        ),
       );
     }
 
     for (const { fromTable, fk } of incomingFksFor(found.conn, schema, table)) {
-      hits.push(ref(schema, fromTable, fk.columns, `"${schema}"."${table}"."${fk.referencedColumns.join(",")}"`));
+      hits.push(ref(schema, fromTable, fk.columns, schema, table, fk.referencedColumns));
     }
   }
-  const connId = found?.conn.connectionId;
+  const conn = getConnection(connection);
+  const connId = found?.conn.connectionId ?? conn?.id;
   if (connId) {
     // Only the virtual FKs touching this connection, not the fleet's whole
     // list. Schema/table are globs, so those still have to be matched one by
     // one — but against a handful of candidates instead of all of them.
     for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
       const virtualFks = [];
-      if (vfkMatchesSource(v, connId, schema, table)) virtualFks.push(v);
-      else if (v.toConnection === connId && matchesGlob(v.toTable, table)) virtualFks.push(v);
+      if (vfkMatchesSource(v, connId, schema, table) || (conn && vfkMatchesSource(v, conn.name, schema, table))) virtualFks.push(v);
+      else if ((v.toConnection === connId || (conn && (v.toConnection === conn.id || v.toConnection === conn.name))) && matchesGlob(v.toTable, table)) virtualFks.push(v);
       if (virtualFks.length === 0) continue;
       hits.push(
         virtualFksToDbml(virtualFks, {

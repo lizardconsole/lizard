@@ -72,6 +72,53 @@ describe("catalog to DBML mapping", () => {
     expect(dbml).toContain("not null");
   });
 
+  it("includes column defaults as DBML expressions", () => {
+    const withDefaults = table("items", [
+      column("id", { udtName: "int8", nullable: false }),
+      column("created_at", { udtName: "timestamptz", default: "now()" }),
+      column("status", { default: "'pending'" }),
+    ]);
+    const dbml = tablesToDbml([withDefaults]);
+    expect(dbml).toContain("default: `now()`");
+    expect(dbml).toContain("default: `'pending'`");
+  });
+
+  it("handles composite primary keys in an indexes block", () => {
+    const compositePk = table(
+      "order_items",
+      [
+        column("order_id", { udtName: "int8", nullable: false }),
+        column("item_id", { udtName: "int8", nullable: false }),
+        column("quantity", { udtName: "int4", nullable: false }),
+      ],
+      { primaryKey: ["order_id", "item_id"] },
+    );
+    const dbml = tablesToDbml([compositePk]);
+    expect(dbml).toMatch(/Indexes\s*\{\s*\(order_id, item_id\) \[pk/);
+  });
+
+  it("handles composite unique constraints in an indexes block", () => {
+    const compositeUnique = table(
+      "org_members",
+      [
+        column("id", { udtName: "int8", nullable: false }),
+        column("org_id", { udtName: "uuid", nullable: false }),
+        column("user_id", { udtName: "uuid", nullable: false }),
+      ],
+      { uniqueConstraints: [["org_id", "user_id"]] },
+    );
+    const dbml = tablesToDbml([compositeUnique]);
+    expect(dbml).toMatch(/Indexes\s*\{\s*\(org_id, user_id\) \[unique/);
+  });
+
+  it("includes non-enum check constraints in the table note", () => {
+    const withCheck = table("accounts", [column("balance", { udtName: "numeric" })], {
+      checkConstraints: [{ name: "positive_balance", expression: "balance >= 0", inColumn: null, inValues: null }],
+    });
+    const dbml = tablesToDbml([withCheck]);
+    expect(dbml).toContain("check: balance >= 0");
+  });
+
   it("puts enum values in the column note, where DBML has nowhere else for them", () => {
     expect(tablesToDbml([orders, customers])).toContain("enum: paid | refunded");
   });

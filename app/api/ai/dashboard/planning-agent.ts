@@ -29,6 +29,8 @@ import type { DatetimeRange } from "@/lib/date-presets";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { generateText } from "../generate-text";
 
+import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
+
 function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
   if (v.type === "text") return { name: v.name, label: v.label, type: "text", value: v.value };
   if (v.type === "autocomplete") {
@@ -68,6 +70,7 @@ function pinToForcedConnection(target: unknown, forced: ForcedConnection): void 
 
 export interface PlanningAgentOptions {
   autoDetectRelations?: boolean;
+  expandScope?: boolean;
   wantsDateRange: boolean;
   maxExplorationSteps?: number;
   temperature?: number;
@@ -91,9 +94,10 @@ const FINAL_TOOL_NAME = "submit_dashboard_plan";
 
 export async function* runDashboardPlanningAgent(
   prompt: string,
-  scope: string[],
+  rawScope: string[],
   {
     autoDetectRelations = false,
+    expandScope = false,
     wantsDateRange,
     maxExplorationSteps = AI_DASHBOARD_MAX_EXPLORATION_STEPS,
     temperature,
@@ -102,18 +106,19 @@ export async function* runDashboardPlanningAgent(
     schemas,
   }: PlanningAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, PlanningAgentResult> {
-  const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
-  assertScopeIntrospectable(catalog, scope);
-  const skeleton = buildSkeleton(catalog, scope);
-  const forcedConnection = resolveForcedConnection(catalog, scope);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
+  assertScopeIntrospectable(catalog, rawScope);
+  const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
+  const skeleton = buildSkeleton(catalog, rawScope);
+  const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
-  const extraSystemRules = `${sqlRules(forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
+  const extraSystemRules = `${sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
   const today = todayInZone(await requestTimezone());
 
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${prompt}` }];
 
   const tools = {
-    ...createExplorationTools(catalog, scope, autoDetectRelations),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit the finished dashboard plan.",
       inputSchema: wantsDateRange ? datedDashboardPlanSchema : dashboardPlanSchema,
@@ -192,7 +197,7 @@ export async function* runDashboardPlanningAgent(
   }
   yield { type: "phase", phase: "planning" };
   const rawInput = toolInputObject(finalCall.input, "dashboard plan");
-  if (forcedConnection) {
+  if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
     if (Array.isArray(rawInput.panels)) {
       for (const p of rawInput.panels) pinToForcedConnection(p, forcedConnection);
     }
@@ -205,7 +210,23 @@ export async function* runDashboardPlanningAgent(
   }
   const { plan: rawPlan, warnings: planWarnings } = parseDashboardPlan(rawInput);
 
-  const known = new Set(scope);
+  const nameToCanonical = new Map<string, string>();
+  for (const c of onDemandCatalog.catalog.connections) {
+    nameToCanonical.set(c.connectionId, c.connectionName);
+    nameToCanonical.set(c.connectionName, c.connectionName);
+    nameToCanonical.set(c.connectionName.toLowerCase(), c.connectionName);
+  }
+
+  for (const p of rawPlan.panels) {
+    p.connections = p.connections.map((c) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+  }
+  for (const v of rawPlan.variables) {
+    if (v.source && "connections" in v.source && Array.isArray(v.source.connections)) {
+      v.source.connections = v.source.connections.map((c: string) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+    }
+  }
+
+  const known = new Set(onDemandCatalog.allInScopeConnections);
   const unknownIn = (connections: string[]) => connections.filter((c) => !known.has(c));
   const panels = rawPlan.panels.filter((p) => {
     const unknown = unknownIn(p.connections);

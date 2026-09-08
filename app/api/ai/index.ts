@@ -42,6 +42,7 @@ export interface PlanQueryOptions {
   // declared relation — see prompts/query.ts's joinRule doc comment. Never
   // extends to federated (cross-connection) joins regardless of this flag.
   autoDetectRelations?: boolean;
+  expandScope?: boolean;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   // Narrows `scope` to just these schema names — see filterCatalogSchemas
@@ -63,12 +64,21 @@ export async function* planQuery(
   question: string,
   // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
-  { autoDetectRelations = false, signal, initialMessages, schemas, maxExplorationSteps, temperature }: PlanQueryOptions,
+  {
+    autoDetectRelations = false,
+    expandScope = false,
+    signal,
+    initialMessages,
+    schemas,
+    maxExplorationSteps,
+    temperature,
+  }: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   return yield* runPlanningAgent({
     question,
     scope,
     autoDetectRelations,
+    expandScope,
     buildExtraRules(forced) {
       return `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`;
     },
@@ -98,6 +108,7 @@ function formatVariableRules(variables?: AiPromptVariable[]): string {
 export interface PlanChartOptions {
   variables?: AiPromptVariable[];
   autoDetectRelations?: boolean;
+  expandScope?: boolean;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
   // Narrows `scope` to just these schema names — see filterCatalogSchemas
@@ -115,6 +126,7 @@ export async function* planChart(
   {
     variables,
     autoDetectRelations = false,
+    expandScope = false,
     signal,
     initialMessages,
     schemas,
@@ -126,6 +138,7 @@ export async function* planChart(
     question: prompt,
     scope,
     autoDetectRelations,
+    expandScope,
     buildExtraRules: (forced) =>
       `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
