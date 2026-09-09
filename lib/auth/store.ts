@@ -1,7 +1,3 @@
-// Auth data layer: users, sessions, teams. Passwords hashed with scrypt
-// (node:crypto, no external deps). Sessions are opaque random tokens stored
-// server-side. Connection/dashboard access flows entirely through team
-// membership — see the "teams" section below.
 import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { prepared, tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
 
@@ -510,4 +506,19 @@ export function readableConnectionIds(user: User): "all" | Set<string> {
      WHERE tm.user_id = ?`,
   ).all(user.id) as { connection_id: string }[];
   return new Set(rows.map((r) => r.connection_id));
+}
+
+export interface AuditScope {
+  actorIds: string[];
+  connectionIds: string[];
+}
+
+export function auditScopeFor(user: User): AuditScope | null {
+  if (user.role === "admin") return null;
+  const teamIds = listManagedTeams(user.id).map((t) => t.id);
+  const membersByTeam = listTeamMembersFor(teamIds);
+  const grantsByTeam = listTeamGrantsFor(teamIds);
+  const actorIds = [...new Set([...membersByTeam.values()].flat().map((m) => m.id))];
+  const connectionIds = [...new Set([...grantsByTeam.values()].flat().map((g) => g.connectionId))];
+  return { actorIds, connectionIds };
 }

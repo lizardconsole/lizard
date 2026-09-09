@@ -25,11 +25,19 @@ export interface DateRangePickerProps {
   from: string;
   to: string;
   includeTime?: boolean;
+  requireBothEnds?: boolean;
   onChange: (patch: { from: string; to: string }) => void;
   triggerClassName?: string;
 }
 
-export function DateRangePicker({ from, to, includeTime = false, onChange, triggerClassName }: DateRangePickerProps) {
+export function DateRangePicker({
+  from,
+  to,
+  includeTime = false,
+  requireBothEnds = true,
+  onChange,
+  triggerClassName,
+}: DateRangePickerProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [draftFromDate, setDraftFromDate] = useState("");
@@ -70,7 +78,7 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
         render={
           <Button variant="secondary" size="sm" className={cn("justify-start gap-1.5 px-2", triggerClassName)}>
             <CalendarDays className="size-3" />
-            {from && to ? `${from} - ${to}` : "Pick a range"}
+            {from && to ? `${from} - ${to}` : from ? `From ${from}` : to ? `Until ${to}` : "Pick a range"}
           </Button>
         }
       />
@@ -130,7 +138,11 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
               </div>
             </div>
             <div className="flex justify-end">
-              <Button size="sm" disabled={!draftFromDate || !draftToDate} onClick={apply}>
+              <Button
+                size="sm"
+                disabled={requireBothEnds ? !draftFromDate || !draftToDate : !draftFromDate && !draftToDate}
+                onClick={apply}
+              >
                 Apply
               </Button>
             </div>

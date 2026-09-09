@@ -1,8 +1,9 @@
 "use client";
 
 import { request } from "@/lib/request";
+import { config } from "@/config/client";
+import { useQueryParams } from "@/hooks/use-query-param";
 
-import { useEffect, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,30 +13,29 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { UserCombobox, type UserOption } from "./user-combobox";
-import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
+import { UserCombobox, useUser } from "../user-combobox";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
+import { useConnection } from "@/components/connections/use-connections";
 import { DateRangePicker } from "@/components/daterange-picker";
 import type { AuditRow } from "@/lib/types";
 
-interface AuditResponse {
+interface AuditPage {
   rows: AuditRow[];
-
   hasMore: boolean;
-  retention: { readDays: number; writeDays: number; maxRows: number };
+  total?: number;
 }
 
-function retentionSummary(r: AuditResponse["retention"] | undefined): string {
-  if (!r) return "";
+function retentionSummary(): string {
   const parts: string[] = [];
-  if (r.readDays > 0) parts.push(`queries for ${r.readDays} days`);
-  if (r.writeDays > 0) parts.push(`writes and errors for ${r.writeDays} days`);
-  if (parts.length === 0 && r.maxRows > 0) return `Keeps the most recent ${r.maxRows.toLocaleString()} entries.`;
+  if (config.AUDIT_READ_RETENTION_DAYS > 0) parts.push(`queries for ${config.AUDIT_READ_RETENTION_DAYS} days`);
+  if (config.AUDIT_WRITE_RETENTION_DAYS > 0)
+    parts.push(`writes and errors for ${config.AUDIT_WRITE_RETENTION_DAYS} days`);
+  if (parts.length === 0 && config.AUDIT_MAX_ROWS > 0)
+    return `Keeps the most recent ${config.AUDIT_MAX_ROWS.toLocaleString()} entries.`;
   if (parts.length === 0) return "";
-  const cap = r.maxRows > 0 ? `, up to ${r.maxRows.toLocaleString()} entries` : "";
+  const cap = config.AUDIT_MAX_ROWS > 0 ? `, up to ${config.AUDIT_MAX_ROWS.toLocaleString()} entries` : "";
   return `Keeps ${parts.join(" and ")}${cap}.`;
 }
-
-const PAGE_SIZE = 50;
 
 function actorLabel(row: AuditRow): string {
   return row.actor_email ?? row.actor;
@@ -68,34 +68,28 @@ const ACTIONS = [
 ];
 
 export function AuditTab() {
-  const [page, setPage] = useState(0);
-  const [actorUser, setActorUser] = useState<UserOption | null>(null);
-  const actor = actorUser?.id ?? null;
-  const [action, setAction] = useState<string | null>(null);
-  const [connectionOption, setConnectionOption] = useState<ConnectionOption | null>(null);
-  const connection = connectionOption?.id ?? null;
-  const [errorsOnly, setErrorsOnly] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-
-  // The column stores a user id, so the filter is an exact match on it — the
-  // picker hands over the id directly rather than resolving anything by name.
+  const [{ actor, action, connection, errorsOnly, from, to, page: pageParam }, setParams] = useQueryParams(
+    ["actor", "action", "connection", "errorsOnly", "from", "to", "page"],
+    0,
+    { errorsOnly: Boolean, page: Number },
+  );
+  const page = Math.max(0, pageParam);
+  const { user: actorUser } = useUser(actor || undefined);
+  const { connection: connectionOption } = useConnection(connection || undefined);
   const filters = { actor, action, connection, errorsOnly, from, to };
   const filtered = !!(actor || action || connection || errorsOnly || from || to);
 
-  // Page 3 of the old filter is meaningless under a new one, and would show an
-  // empty table rather than the matches sitting on page 0.
-  useEffect(() => {
-    setPage(0);
-  }, [actor, action, connection, errorsOnly, from, to]);
+  function clearFilters() {
+    setParams({ actor: null, action: null, connection: null, errorsOnly: null, from: null, to: null, page: null });
+  }
 
-  const { data, isPending, isFetching } = useQuery<AuditResponse>({
+  const { data, isPending, isFetching } = useQuery<AuditPage>({
     queryKey: ["audit", page, filters],
-    queryFn: ({ signal }) =>
-      request<AuditResponse>("/api/audit", {
+    queryFn: async ({ signal }) => {
+      const { rows: fetched, total } = await request.page<AuditRow>("/api/audit", {
         params: {
           page,
-          pageSize: PAGE_SIZE,
+          pageSize: config.DEFAULT_PAGE_SIZE,
           actor: actor || undefined,
           action: action || undefined,
           connection: connection || undefined,
@@ -104,39 +98,38 @@ export function AuditTab() {
           to: to || undefined,
         },
         signal,
-      }),
+      });
+      const hasMore = fetched.length > config.DEFAULT_PAGE_SIZE;
+      return {
+        rows: hasMore ? fetched.slice(0, config.DEFAULT_PAGE_SIZE) : fetched,
+        hasMore,
+        total: filtered ? total : undefined,
+      };
+    },
     placeholderData: keepPreviousData,
-    // Auto-refresh only makes sense on the newest page — refetching page 3
-    // every 10s would shift rows underneath the reader as new entries land.
     refetchInterval: page === 0 ? 10_000 : false,
   });
   const rows = data?.rows;
-
-  function clearFilters() {
-    setActorUser(null);
-    setAction(null);
-    setConnectionOption(null);
-    setErrorsOnly(false);
-    setFrom("");
-    setTo("");
-  }
 
   return (
     <div>
       <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
         Every query and write Lizard has executed, newest first.{" "}
-        {/* Someone reading an audit log needs to know what it doesn't contain —
-            "no entries before X" must not be mistaken for "nothing happened". */}
         <span title="Configure with LIZARD_AUDIT_READ_RETENTION_DAYS / LIZARD_AUDIT_WRITE_RETENTION_DAYS / LIZARD_AUDIT_MAX_ROWS">
-          {retentionSummary(data?.retention)}
+          {retentionSummary()}
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <UserCombobox value={actorUser} onChange={setActorUser} placeholder="Any actor…" className="w-full sm:w-56" />
+        <UserCombobox
+          value={actorUser}
+          onChange={(u) => setParams({ actor: u?.id || null, page: null })}
+          placeholder="Any actor…"
+          className="w-full sm:w-56"
+        />
         <DataSelect
           items={ACTIONS}
           value={ACTIONS.find((a) => a.value === action) ?? null}
-          onChange={(a) => setAction(a?.value ?? null)}
+          onChange={(a) => setParams({ action: a?.value || null, page: null })}
           placeholder="Any action"
           clearable
           clearLabel="Any action"
@@ -146,7 +139,7 @@ export function AuditTab() {
 
         <ConnectionPicker
           value={connectionOption}
-          onChange={setConnectionOption}
+          onChange={(c) => setParams({ connection: c?.id || null, page: null })}
           placeholder="Any connection…"
           className="w-full sm:w-56 bg-card"
         />
@@ -155,15 +148,17 @@ export function AuditTab() {
           from={from}
           to={to}
           includeTime
-          onChange={(r) => {
-            setFrom(r.from);
-            setTo(r.to);
-          }}
-          triggerClassName="w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card h-8 rounded-lg border-input dark:border-input text-sm"
+          requireBothEnds={false}
+          onChange={(r) => setParams({ from: r.from || null, to: r.to || null, page: null })}
+          triggerClassName="w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card h-8 text-sm"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
-          <Checkbox checked={errorsOnly} onCheckedChange={(v) => setErrorsOnly(v === true)} className="bg-card" />
+          <Checkbox
+            checked={errorsOnly}
+            onCheckedChange={(v) => setParams({ errorsOnly: v === true, page: null })}
+            className="bg-card"
+          />
           Errors only
         </label>
 
@@ -268,7 +263,15 @@ export function AuditTab() {
           </p>
         )}
       </Card>
-      <Pagination.Simple page={page} hasMore={!!data?.hasMore} onChange={setPage} className="mt-3" />
+      <Pagination.Simple
+        page={page}
+        hasMore={!!data?.hasMore}
+        onChange={(p) => setParams({ page: p })}
+        total={data?.total}
+        pageSize={config.DEFAULT_PAGE_SIZE}
+        suffix={data?.total != null && <> · {data.total.toLocaleString()} results</>}
+        className="mt-3"
+      />
     </div>
   );
 }

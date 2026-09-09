@@ -1,10 +1,25 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth/session";
-import { updateUser, deleteUser, getUserById, listUsers } from "@/lib/auth/store";
+import { requireAdmin, requireUser, AuthError } from "@/lib/auth/session";
+import { updateUser, deleteUser, getUserById, listUsers, listManagedTeams } from "@/lib/auth/store";
 import { countOwnedResources, logAudit } from "@/lib/metadata/store";
 
 type Params = { params: Promise<{ id: string }> };
+
+export async function GET(_req: Request, { params }: Params) {
+  try {
+    const requester = await requireUser();
+    if (requester.role !== "admin" && listManagedTeams(requester.id).length === 0) {
+      throw new AuthError("You do not manage any team", 403);
+    }
+    const { id } = await params;
+    const user = getUserById(id);
+    if (!user) return fail(new Error("User not found"));
+    return ok({ id: user.id, email: user.email, name: user.name });
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 const patchSchema = z.object({
   name: z.string().nullable().optional(),

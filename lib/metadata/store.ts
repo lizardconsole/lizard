@@ -1540,20 +1540,23 @@ export interface AuditFilters {
   action?: string; // exact
   connection?: string; // one connection id out of the JSON array in `connections`
   errorsOnly?: boolean;
-  // Inclusive bounds on created_at. A bare "YYYY-MM-DD" expands to the whole
-  // day (see lib/day-bounds.ts) — same "no time means the whole day" rule
-  // the dashboard date-range variable uses. Compared as literal strings
-  // against created_at (UTC), with no timezone conversion — also matching
-  // the dashboard variable, which substitutes these straight into SQL as-is.
+
   from?: string;
   to?: string;
+  scope?: AuditScopeFilter;
 }
 
-export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
-  // Read-your-writes: an action performed a moment ago may still be buffered,
-  // and an audit log that doesn't show what just happened is worse than a slow
-  // one.
-  flushAudit();
+interface AuditScopeFilter {
+  actorIds: string[];
+  connectionIds: string[];
+}
+
+interface AuditWhere {
+  clause: string;
+  params: (string | number)[];
+}
+
+function buildAuditWhere(filters: AuditFilters): AuditWhere {
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (filters.actor) {
@@ -1582,10 +1585,33 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
     where.push("a.created_at <= ?");
     params.push(isDateOnly(filters.to) ? dayEnd(filters.to) : filters.to);
   }
+  if (filters.scope) {
+    const { actorIds, connectionIds } = filters.scope;
+    const parts: string[] = [];
+    if (actorIds.length > 0) {
+      parts.push("a.actor IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(actorIds));
+    }
+    if (connectionIds.length > 0) {
+      parts.push(
+        "EXISTS (SELECT 1 FROM json_each(a.connections) je WHERE je.value IN (SELECT value FROM json_each(?)))",
+      );
+      params.push(JSON.stringify(connectionIds));
+    }
+    where.push(parts.length > 0 ? `(${parts.join(" OR ")})` : "0 = 1");
+  }
   // Built by concatenation, but only from fixed fragments — every value is
   // bound. That also keeps the statement cache finite: there are 16 possible
-  // filter combinations, so at most 16 compiled statements.
-  const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  // filter combinations, so at most 16 compiled statements per query shape.
+  return { clause: where.length > 0 ? `WHERE ${where.join(" AND ")}` : "", params };
+}
+
+export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
+  // Read-your-writes: an action performed a moment ago may still be buffered,
+  // and an audit log that doesn't show what just happened is worse than a slow
+  // one.
+  flushAudit();
+  const { clause, params } = buildAuditWhere(filters);
   // Both id columns are resolved to their labels here rather than by the
   // client, which would otherwise need the whole user table and the whole
   // connection registry in memory just to caption 50 rows.
@@ -1706,8 +1732,10 @@ export function pruneAudit(): number {
   return removed;
 }
 
-export function countAudit(): number {
-  return (prepared("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n;
+export function countAudit(filters: AuditFilters = {}): number {
+  flushAudit();
+  const { clause, params } = buildAuditWhere(filters);
+  return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as { n: number }).n;
 }
 
 // ---------- export jobs ----------
