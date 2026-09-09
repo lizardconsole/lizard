@@ -39,7 +39,7 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
   }
   const source: SelectSource = v.source
     ? { kind: "query", ...v.source }
-    : { kind: "static", options: v.staticOptions ?? [] };
+    : { kind: "static", options: v.staticOptions };
   const value =
     source.kind === "static" && !source.options.some((o) => o.value === v.value)
       ? (source.options[0]?.value ?? v.value)

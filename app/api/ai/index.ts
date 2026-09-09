@@ -19,6 +19,7 @@ import {
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
 import { chartPlanSchema, toBlockSpec } from "./chart-plan";
+import { nullable } from "./nullable";
 import { type ModelMessage } from "ai";
 
 // ---------- plans & validation ----------
@@ -32,9 +33,9 @@ const planSchema = z.object({
   chartTypeHints: z
     .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
     .catch([]),
-  xField: z.string().nullable().catch(null),
+  xField: nullable(z.string()),
   yFields: z.array(z.string()).catch([]),
-  seriesField: z.string().nullable().catch(null),
+  seriesField: nullable(z.string()),
 });
 
 export interface PlanQueryOptions {

@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { DATETIME_UNITS, isCalendarUnit, type DatetimeRange, type DatetimeUnit } from "@/lib/date-presets";
+import { nullable } from "../nullable";
 
 export const datetimePlanSchema = z.object({
-  value: z.number().nullable(),
+  value: nullable(z.number()),
   unit: z.enum(DATETIME_UNITS),
 });
 
