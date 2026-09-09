@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CHART_TYPE_HINTS, type BlockSpec, type BlockView, type ChartTypeHint } from "@/lib/types";
+import { nullable } from "./nullable";
 
 export const chartPlanSchema = z.object({
   title: z.string(),
@@ -8,9 +9,9 @@ export const chartPlanSchema = z.object({
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
-  xField: z.string().nullable(),
+  xField: nullable(z.string()),
   yFields: z.array(z.string()),
-  seriesField: z.string().nullable(),
+  seriesField: nullable(z.string()),
 });
 
 export type ChartPlan = z.infer<typeof chartPlanSchema>;

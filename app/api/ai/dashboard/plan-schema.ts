@@ -2,6 +2,7 @@ import { z } from "zod";
 import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
+import { nullable } from "../nullable";
 import type { DatetimeRange } from "@/lib/date-presets";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
@@ -25,14 +26,14 @@ export const dashboardVariablePlanSchema = z
     type: z.enum(["text", "select", "autocomplete"]),
     value: z.string(),
     multi: z.boolean().optional(),
-    source: z.object(querySourceFieldsSchema).nullable(),
-    staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).nullable(),
+    source: nullable(z.object(querySourceFieldsSchema)),
+    staticOptions: nullable(z.array(z.object({ label: z.string(), value: z.string() })), []),
   })
   .refine(
     (v) => {
       if (v.type === "select") {
-        if ((v.source !== null) === (v.staticOptions !== null)) return false;
-        if (v.staticOptions !== null) return v.staticOptions.length > 0;
+        const hasStatic = v.staticOptions.length > 0;
+        if ((v.source !== null) === hasStatic) return false;
         return true;
       }
       if (v.type === "autocomplete") return v.source !== null;

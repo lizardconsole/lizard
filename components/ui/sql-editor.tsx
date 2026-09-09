@@ -1,12 +1,41 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
+import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 
 import { WandSparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { codeEditorExtensions, highlightSql, type CodeEditorOptions, type CodeLanguage } from "@/lib/code-editor";
+
+const SQL_FORMATTER_DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
+
+function FormatButton({ title, disabled, onClick }: { title: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      className="absolute top-1 right-1"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <WandSparkles />
+    </Button>
+  );
+}
+
+function EditorWithFormat({ button, children }: { button: ReactNode; children: ReactNode }) {
+  return (
+    <div className="relative">
+      {children}
+      {button}
+    </div>
+  );
+}
 
 function CodeEditor({
   value,
@@ -67,18 +96,31 @@ export function SqlEditor({
   minRows?: number;
   className?: string;
 } & CodeEditorOptions) {
+  const trimmed = value.trim();
+
+  const format = () => {
+    if (trimmed === "") return;
+    try {
+      onChange(formatDialect(value, { dialect: SQL_FORMATTER_DIALECTS[dialect ?? "postgres"] }));
+    } catch {
+      // leave the editor untouched if it doesn't parse
+    }
+  };
+
   return (
-    <CodeEditor
-      value={value}
-      onChange={onChange}
-      language="sql"
-      placeholder={placeholder}
-      minRows={minRows}
-      className={className}
-      dialect={dialect}
-      schema={schema}
-      defaultSchema={defaultSchema}
-    />
+    <EditorWithFormat button={<FormatButton title="Format SQL" disabled={trimmed === ""} onClick={format} />}>
+      <CodeEditor
+        value={value}
+        onChange={onChange}
+        language="sql"
+        placeholder={placeholder}
+        minRows={minRows}
+        className={className}
+        dialect={dialect}
+        schema={schema}
+        defaultSchema={defaultSchema}
+      />
+    </EditorWithFormat>
   );
 }
 
@@ -137,7 +179,9 @@ export function JsonEditor({
   };
 
   return (
-    <div className="relative">
+    <EditorWithFormat
+      button={<FormatButton title="Format JSON" disabled={!valid || trimmed === ""} onClick={format} />}
+    >
       <CodeEditor
         value={value}
         onChange={onChange}
@@ -146,18 +190,6 @@ export function JsonEditor({
         minRows={minRows}
         className={className}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-1 right-1"
-        title="Format JSON"
-        aria-label="Format JSON"
-        disabled={!valid || trimmed === ""}
-        onClick={format}
-      >
-        <WandSparkles />
-      </Button>
-    </div>
+    </EditorWithFormat>
   );
 }
