@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { AiSettingsPopover, type AiSettingsValue } from "@/components/ai/ai-settings-popover";
+import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { useDashboards } from "@/components/charts/use-dashboards";
@@ -30,7 +30,7 @@ import { useRequireAccess } from "@/hooks/use-require-access";
 import { useSignal } from "@/hooks/use-signal";
 import { useKey } from "@/hooks/use-key";
 import { usePref } from "@/hooks/use-pref";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/ai-pref-keys";
+import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 
 interface DashboardAiSettings extends AiSettingsValue {
@@ -64,19 +64,7 @@ export default function GenerateDashboardPage() {
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
-  const [rawSettings, setRawSettings] = usePref<Omit<DashboardAiSettings, "temperature"> & { temperature?: number }>(
-    settingKey("settings"),
-    {
-      autoDetectRelations: false,
-      wantsDateRange: true,
-      maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-    },
-  );
-  const settings: DashboardAiSettings = {
-    ...rawSettings,
-    temperature: rawSettings.temperature ?? config.AI_TEMPERATURE_DEFAULT,
-  };
-  const setSettings = (next: DashboardAiSettings) => setRawSettings(next);
+  const [settings, setSettings] = useState<DashboardAiSettings>();
 
   const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
   const [planInputs, setPlanInputs] = useState<string | null>(null);
@@ -99,10 +87,7 @@ export default function GenerateDashboardPage() {
         {
           prompt,
           connections: scope,
-          autoDetectRelations: settings.autoDetectRelations,
-          wantsDateRange: settings.wantsDateRange,
-          maxExplorationSteps: settings.maxExplorationSteps,
-          temperature: settings.temperature,
+          ...settings,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
         generateSignal(),
@@ -179,7 +164,11 @@ export default function GenerateDashboardPage() {
                 className="min-w-48"
               />
             )}
-            <AiSettingsPopover value={settings} onChange={setSettings}>
+            <AiSettings<DashboardAiSettings>
+              prefKey={settingKey("settings")}
+              defaults={{ wantsDateRange: true, maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS }}
+              onChange={setSettings}
+            >
               {(value, onChange) => (
                 <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
                   <Switch
@@ -189,7 +178,7 @@ export default function GenerateDashboardPage() {
                   Date range filter
                 </label>
               )}
-            </AiSettingsPopover>
+            </AiSettings>
           </div>
 
           <Textarea

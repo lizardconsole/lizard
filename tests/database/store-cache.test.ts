@@ -81,6 +81,7 @@ describe("override caches", () => {
       searchable: true,
       defaultSort: null,
       defaultSortDir: null,
+      tags: [],
     });
 
     expect(store.listTableOverridesForConnection(a.id).map((o) => o.label)).toEqual(["Users"]);
@@ -98,6 +99,7 @@ describe("override caches", () => {
       searchable: true,
       defaultSort: null,
       defaultSortDir: null,
+      tags: [],
     });
     expect(store.listTableOverridesForConnection(a.id).map((o) => o.label)).toEqual(["People"]);
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { runGuardedQueryBatch } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
+import { QUERY_BATCH_MAX } from "@/config";
 
 const querySchema = z.object({
   id: z.string().min(1),
@@ -13,7 +14,7 @@ const querySchema = z.object({
 });
 
 const bodySchema = z.object({
-  queries: z.array(querySchema).min(1).max(100),
+  queries: z.array(querySchema).min(1).max(QUERY_BATCH_MAX),
 });
 
 export async function POST(req: Request) {

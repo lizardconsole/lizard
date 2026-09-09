@@ -7,6 +7,8 @@ export const config: ClientConfig = {
   features: { ai: false, export: false, import: false },
   DEFAULT_PAGE_SIZE: 0,
   PAGE_MAX_SIZE: 0,
+  QUERY_BATCH_MAX: 0,
+  SQL_COMPLETION_MAX_CONNECTIONS: 0,
   CONNECTION_PICKER_SELECT_THRESHOLD: 0,
   SCHEMA_PICKER_SELECT_THRESHOLD: 0,
   MAX_PINNED_DASHBOARDS: 0,
@@ -20,6 +22,9 @@ export const config: ClientConfig = {
   AI_TEMPERATURE_DEFAULT: 0,
   AI_DASHBOARD_MAX_EXPLORATION_STEPS: 0,
   AI_MAX_EXPLORATION_STEPS_CEILING: 0,
+  AUDIT_READ_RETENTION_DAYS: 0,
+  AUDIT_WRITE_RETENTION_DAYS: 0,
+  AUDIT_MAX_ROWS: 0,
 };
 
 export function ClientConfigProvider({ value, children }: { value: ClientConfig; children: ReactNode }) {

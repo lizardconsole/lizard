@@ -24,6 +24,8 @@ import { migration as m0024 } from "./0024_user_prefs";
 import { migration as m0025 } from "./0025_user_conn_prefs";
 import { migration as m0026 } from "./0026_connection_description";
 import { migration as m0027 } from "./0027_tags";
+import { migration as m0028 } from "./0028_table_tags";
+import { migration as m0029 } from "./0029_connection_label";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -56,4 +58,6 @@ export const MIGRATIONS: Migration[] = [
   m0025,
   m0026,
   m0027,
+  m0028,
+  m0029,
 ];

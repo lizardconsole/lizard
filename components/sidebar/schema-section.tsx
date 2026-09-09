@@ -7,6 +7,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { tableHref } from "@/components/browse/use-schema-param";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
+import { tagColorFor } from "@/lib/data/tag-colors";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   SidebarGroupLabel,
@@ -68,13 +69,17 @@ function TableRow({
   const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
   const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name });
   const active = pathname === path || pathname.startsWith(path + "/");
+  const tagBorder = t.override?.tags?.length ? tagColorFor(t.override.tags).border : undefined;
 
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
-        className={hidden ? "line-through" : undefined}
-        style={hidden ? { color: "var(--muted-foreground-faint)" } : undefined}
+        className={`${hidden ? "line-through" : ""} ${tagBorder ? "border-l" : ""}`.trim() || undefined}
+        style={{
+          ...(hidden ? { color: "var(--muted-foreground-faint)" } : undefined),
+          ...(tagBorder ? { borderLeftColor: tagBorder } : undefined),
+        }}
         render={
           <Link
             href={href}
@@ -191,7 +196,7 @@ export function SchemaSection({
   return (
     <div className="mb-1">
       {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-      <SidebarMenu>
+      <SidebarMenu className="gap-px">
         {visibleTables.map((t) => (
           <TableRow
             key={`${connectionId}:${t.name}`}
@@ -218,7 +223,7 @@ export function SchemaSection({
         </Button>
       )}
       {showHidden && (
-        <SidebarMenu>
+        <SidebarMenu className="gap-px">
           {hiddenTables.map((t) => (
             <TableRow
               key={`${connectionId}:${t.name}`}

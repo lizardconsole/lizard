@@ -1,5 +1,3 @@
-// Lizard's own metadata store — a local SQLite file (node:sqlite, zero deps).
-// Never writes to any target database.
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { unlink } from "node:fs/promises";
@@ -127,6 +125,30 @@ export function listTagsInUse(join: TagJoin): string[] {
   return rows.map((r) => r.name);
 }
 
+const tagNameById = memo<Map<number, string>>(() => {
+  const rows = prepared("SELECT id, name FROM tags").all() as { id: number; name: string }[];
+  return new Map(rows.map((r) => [r.id, r.name]));
+});
+
+function tagNamesForIds(tagIds: number[] | null): string[] {
+  if (!tagIds) return [];
+  const byId = tagNameById();
+  return tagIds.map((id) => byId.get(id)).filter((name): name is string => !!name);
+}
+
+function resolveTagIds(names: string[]): number[] {
+  const ids: number[] = [];
+  for (const raw of names) {
+    const name = raw.trim();
+    if (!name) continue;
+    prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    if (row) ids.push(row.id);
+  }
+  tagNameById.invalidate();
+  return ids;
+}
+
 export const TAG_SUGGESTION_LIMIT = 20;
 
 export function searchTags(q = "", limit = TAG_SUGGESTION_LIMIT): string[] {
@@ -155,18 +177,27 @@ export function pruneOrphanTags(): number {
 
 // ---------- connections ----------
 
+function safeDecrypt<T extends string | null | undefined>(value: T, fallback: T): T | string {
+  try {
+    return decrypt(value);
+  } catch {
+    return fallback;
+  }
+}
+
 function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   return {
     id: r.id as string,
     name: r.name as string,
+    label: (r.label as string | null) || (r.name as string),
     engine: r.engine as DbEngine,
     host: r.host as string,
     port: r.port as number,
     database: r.database as string,
     readUser: r.read_user as string,
-    readPassword: decrypt(r.read_password as string),
+    readPassword: safeDecrypt(r.read_password as string, ""),
     writeUser: (r.write_user as string | null) ?? null,
-    writePassword: decrypt(r.write_password as string | null),
+    writePassword: safeDecrypt(r.write_password as string | null, null),
     ssl: !!r.ssl,
     allowedSchemas: r.allowed_schemas ? JSON.parse(r.allowed_schemas as string) : null,
     options: (r.options as string) || null,
@@ -190,6 +221,7 @@ const allConnections = memo<ConnectionConfig[]>(() =>
 // row order.
 const connectionsByKey = memo<Map<string, ConnectionConfig>>(() => {
   const byKey = new Map<string, ConnectionConfig>();
+  for (const c of allConnections()) byKey.set(c.name.toLowerCase(), c);
   for (const c of allConnections()) byKey.set(c.name, c);
   for (const c of allConnections()) byKey.set(c.id, c);
   return byKey;
@@ -203,6 +235,7 @@ function invalidateConnections(): void {
 export interface ConnectionPickerRow {
   id: string;
   name: string;
+  label: string;
   engine: DbEngine;
   database: string;
   // Freeform grouping labels, so the home page can show and filter by them.
@@ -217,6 +250,7 @@ function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
   return {
     id: r.id as string,
     name: r.name as string,
+    label: (r.label as string | null) || (r.name as string),
     engine: r.engine as DbEngine,
     database: r.database as string,
     tags: r.tags ? JSON.parse(r.tags as string) : [],
@@ -224,7 +258,7 @@ function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
   };
 }
 
-const PICKER_COLUMNS = `c.id, c.name, c.engine, c.database, c.read_only, ${tagsColumn(CONNECTION_TAGS, "c")}`;
+const PICKER_COLUMNS = `c.id, c.name, c.label, c.engine, c.database, c.read_only, ${tagsColumn(CONNECTION_TAGS, "c")}`;
 
 // Escapes SQLite LIKE wildcards in user input so a name/database containing
 // a literal % or _ doesn't act as one.
@@ -250,12 +284,10 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
   const params: string[] = [];
 
   if (term) {
-    clauses.push("(c.name LIKE ? ESCAPE '\\' OR c.database LIKE ? ESCAPE '\\')");
-    params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
+    clauses.push("(c.name LIKE ? ESCAPE '\\' OR c.label LIKE ? ESCAPE '\\' OR c.database LIKE ? ESCAPE '\\')");
+    params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
   }
-  // Same one-EXISTS-per-tag shape as listConnectionsByTags, for the same
-  // reason: the SQL varies with how many tags are selected, not with how
-  // large the tag vocabulary is, so the statement cache stays small.
+
   for (const tag of tags) {
     clauses.push(tagFilterClause(CONNECTION_TAGS, "c"));
     params.push(tag);
@@ -305,7 +337,8 @@ export function listConnections(names?: string[]): ConnectionConfig[] {
   const all = allConnections();
   if (names && names.length > 0) {
     const wanted = new Set(names);
-    return all.filter((c) => wanted.has(c.name));
+    const wantedLower = new Set(names.map((n) => n.toLowerCase()));
+    return all.filter((c) => wanted.has(c.name) || wanted.has(c.id) || wantedLower.has(c.name.toLowerCase()));
   }
   return all;
 }
@@ -340,11 +373,12 @@ export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
 export function addConnection(input: ConnectionInput): ConnectionConfig {
   const id = randomUUID();
   prepared(
-    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, read_only, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO connections (id, name, label, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, read_only, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name,
+    input.label || null,
     input.engine,
     input.host,
     input.port,
@@ -365,6 +399,11 @@ export function addConnection(input: ConnectionInput): ConnectionConfig {
   return getConnection(id)!;
 }
 
+function rawConnectionLabel(id: string): string | null {
+  const r = prepared("SELECT label FROM connections WHERE id = ?").get(id) as { label: string | null } | undefined;
+  return r?.label ?? null;
+}
+
 export function updateConnection(id: string, input: Partial<ConnectionInput>): ConnectionConfig | null {
   const existing = getConnection(id);
   if (!existing) return null;
@@ -375,10 +414,12 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
   // `undefined`, so the UPDATE would throw "cannot be bound to parameter".
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
+  const rawLabel: string | null = input.label !== undefined ? input.label || null : rawConnectionLabel(id);
   prepared(
-    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, read_only=?, description=? WHERE id=?`,
+    `UPDATE connections SET name=?, label=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, read_only=?, description=? WHERE id=?`,
   ).run(
     merged.name,
+    rawLabel,
     merged.engine,
     merged.host,
     merged.port,
@@ -543,6 +584,7 @@ export function getTableOverride(connectionId: string, schema: string, table: st
     searchable: !!r.searchable,
     defaultSort: (r.default_sort as string) || null,
     defaultSortDir: (r.default_sort_dir as "asc" | "desc") || null,
+    tags: tagNamesForIds(parseJsonColumn<number[]>(r.tag_ids)),
   };
 }
 
@@ -558,6 +600,7 @@ function mapTableOverrideRow(r: Record<string, unknown>): TableOverride {
     searchable: !!r.searchable,
     defaultSort: (r.default_sort as string) || null,
     defaultSortDir: (r.default_sort_dir as "asc" | "desc") || null,
+    tags: tagNamesForIds(parseJsonColumn<number[]>(r.tag_ids)),
   };
 }
 
@@ -590,13 +633,15 @@ export const listTableOverridesForConnection = memo((connectionId: string): Tabl
 });
 
 export function setTableOverride(o: TableOverride): void {
+  const tagIds = resolveTagIds(o.tags ?? []);
   prepared(
-    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir, tag_ids)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name)
        DO UPDATE SET hidden=excluded.hidden, display_column=excluded.display_column, label=excluded.label,
                      primary_key=excluded.primary_key, searchable=excluded.searchable,
-                     default_sort=excluded.default_sort, default_sort_dir=excluded.default_sort_dir`,
+                     default_sort=excluded.default_sort, default_sort_dir=excluded.default_sort_dir,
+                     tag_ids=excluded.tag_ids`,
   ).run(
     o.connectionId,
     o.schema,
@@ -608,6 +653,7 @@ export function setTableOverride(o: TableOverride): void {
     o.searchable ? 1 : 0,
     o.defaultSort,
     o.defaultSortDir,
+    tagIds.length ? JSON.stringify(tagIds) : null,
   );
   listTableOverridesForConnection.invalidate(o.connectionId);
 }
@@ -1031,6 +1077,7 @@ export interface ListDashboardsOptions {
   userId: string;
   isAdmin?: boolean;
   q?: string;
+  tags?: string[];
   pinnedOnly?: boolean;
   limit?: number;
   offset?: number;
@@ -1042,28 +1089,32 @@ export interface DashboardPage {
 }
 
 export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
-  const { userId, isAdmin = false, q, pinnedOnly = false, limit = 50, offset = 0 } = opts;
+  const { userId, isAdmin = false, q, tags = [], pinnedOnly = false, limit = 50, offset = 0 } = opts;
   const where: string[] = [];
   const params: string[] = [];
   if (pinnedOnly) {
-    where.push("EXISTS (SELECT 1 FROM dashboard_pins p WHERE p.dashboard_id = id AND p.user_id = ?)");
+    where.push("EXISTS (SELECT 1 FROM dashboard_pins p WHERE p.dashboard_id = d.id AND p.user_id = ?)");
     params.push(userId);
   }
   if (!isAdmin) {
     where.push(
-      `(shared = 1 OR owner_id = ? OR id IN (
+      `(d.shared = 1 OR d.owner_id = ? OR d.id IN (
         SELECT dt.dashboard_id FROM dashboard_teams dt JOIN team_members tm ON tm.team_id = dt.team_id WHERE tm.user_id = ?
       ))`,
     );
     params.push(userId, userId);
   }
   if (q?.trim()) {
-    where.push("LOWER(name) LIKE ?");
+    where.push("LOWER(d.name) LIKE ?");
     params.push(`%${q.trim().toLowerCase()}%`);
+  }
+  for (const tag of tags) {
+    where.push(tagFilterClause(DASHBOARD_TAGS, "d"));
+    params.push(tag);
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards ${whereSql}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards d ${whereSql}`).get(...params) as { n: number }).n;
   const rows = prepared(
     `SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d ${whereSql} ORDER BY d.created_at DESC LIMIT ? OFFSET ?`,
   ).all(...params, limit, offset) as Record<string, unknown>[];
@@ -1489,20 +1540,23 @@ export interface AuditFilters {
   action?: string; // exact
   connection?: string; // one connection id out of the JSON array in `connections`
   errorsOnly?: boolean;
-  // Inclusive bounds on created_at. A bare "YYYY-MM-DD" expands to the whole
-  // day (see lib/day-bounds.ts) — same "no time means the whole day" rule
-  // the dashboard date-range variable uses. Compared as literal strings
-  // against created_at (UTC), with no timezone conversion — also matching
-  // the dashboard variable, which substitutes these straight into SQL as-is.
+
   from?: string;
   to?: string;
+  scope?: AuditScopeFilter;
 }
 
-export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
-  // Read-your-writes: an action performed a moment ago may still be buffered,
-  // and an audit log that doesn't show what just happened is worse than a slow
-  // one.
-  flushAudit();
+interface AuditScopeFilter {
+  actorIds: string[];
+  connectionIds: string[];
+}
+
+interface AuditWhere {
+  clause: string;
+  params: (string | number)[];
+}
+
+function buildAuditWhere(filters: AuditFilters): AuditWhere {
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (filters.actor) {
@@ -1531,10 +1585,33 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
     where.push("a.created_at <= ?");
     params.push(isDateOnly(filters.to) ? dayEnd(filters.to) : filters.to);
   }
+  if (filters.scope) {
+    const { actorIds, connectionIds } = filters.scope;
+    const parts: string[] = [];
+    if (actorIds.length > 0) {
+      parts.push("a.actor IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(actorIds));
+    }
+    if (connectionIds.length > 0) {
+      parts.push(
+        "EXISTS (SELECT 1 FROM json_each(a.connections) je WHERE je.value IN (SELECT value FROM json_each(?)))",
+      );
+      params.push(JSON.stringify(connectionIds));
+    }
+    where.push(parts.length > 0 ? `(${parts.join(" OR ")})` : "0 = 1");
+  }
   // Built by concatenation, but only from fixed fragments — every value is
   // bound. That also keeps the statement cache finite: there are 16 possible
-  // filter combinations, so at most 16 compiled statements.
-  const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  // filter combinations, so at most 16 compiled statements per query shape.
+  return { clause: where.length > 0 ? `WHERE ${where.join(" AND ")}` : "", params };
+}
+
+export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
+  // Read-your-writes: an action performed a moment ago may still be buffered,
+  // and an audit log that doesn't show what just happened is worse than a slow
+  // one.
+  flushAudit();
+  const { clause, params } = buildAuditWhere(filters);
   // Both id columns are resolved to their labels here rather than by the
   // client, which would otherwise need the whole user table and the whole
   // connection registry in memory just to caption 50 rows.
@@ -1549,7 +1626,7 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
   return prepared(
     `SELECT a.*,
             u.email AS actor_email,
-            (SELECT json_group_array(COALESCE(c.name, je.value))
+            (SELECT json_group_array(COALESCE(c.label, c.name, je.value))
                FROM json_each(a.connections) je
                LEFT JOIN connections c ON c.id = je.value) AS connection_names
      FROM audit_log a
@@ -1655,8 +1732,10 @@ export function pruneAudit(): number {
   return removed;
 }
 
-export function countAudit(): number {
-  return (prepared("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n;
+export function countAudit(filters: AuditFilters = {}): number {
+  flushAudit();
+  const { clause, params } = buildAuditWhere(filters);
+  return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as { n: number }).n;
 }
 
 // ---------- export jobs ----------

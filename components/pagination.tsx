@@ -20,27 +20,41 @@ interface PaginationProps {
   siblingCount?: number;
 }
 
-function pageRange(page: number, pageCount: number, siblingCount: number): (number | "ellipsis")[] {
-  const totalVisible = siblingCount * 2 + 5;
-  if (pageCount <= totalVisible) return Array.from({ length: pageCount }, (_, i) => i + 1);
-
-  const left = Math.max(page - siblingCount, 1);
-  const right = Math.min(page + siblingCount, pageCount);
-  const showLeftEllipsis = left > 2;
-  const showRightEllipsis = right < pageCount - 1;
-
-  const range: (number | "ellipsis")[] = [1];
-  if (showLeftEllipsis) range.push("ellipsis");
-  for (let i = left; i <= right; i++) if (i !== 1 && i !== pageCount) range.push(i);
-  if (showRightEllipsis) range.push("ellipsis");
-  range.push(pageCount);
-  return range;
+function range(start: number, end: number): number[] {
+  const length = end - start + 1;
+  return length > 0 ? Array.from({ length }, (_, i) => start + i) : [];
 }
 
-// Numbered pagination built on the shadcn ui/pagination primitives — those
-// are pure layout (an <a>-based link, prev/next, ellipsis), so the actual
-// page-number windowing lives here, and every link is a callback instead of
-// an href since these lists are client-state pages, not routed ones.
+function pageRange(page: number, pageCount: number, siblingCount: number, boundaryCount = 1): (number | "ellipsis")[] {
+  const startPages = range(1, Math.min(boundaryCount, pageCount));
+  const endPages = range(Math.max(pageCount - boundaryCount + 1, boundaryCount + 1), pageCount);
+
+  const siblingsStart = Math.max(
+    Math.min(page - siblingCount, pageCount - boundaryCount - siblingCount * 2 - 1),
+    boundaryCount + 2,
+  );
+  const siblingsEnd = Math.min(
+    Math.max(page + siblingCount, boundaryCount + siblingCount * 2 + 2),
+    endPages.length > 0 ? endPages[0] - 2 : pageCount - 1,
+  );
+
+  return [
+    ...startPages,
+    ...(siblingsStart > boundaryCount + 2
+      ? (["ellipsis"] as const)
+      : boundaryCount + 1 < pageCount - boundaryCount
+        ? [boundaryCount + 1]
+        : []),
+    ...range(siblingsStart, siblingsEnd),
+    ...(siblingsEnd < pageCount - boundaryCount - 1
+      ? (["ellipsis"] as const)
+      : pageCount - boundaryCount > boundaryCount
+        ? [pageCount - boundaryCount]
+        : []),
+    ...endPages,
+  ];
+}
+
 export function Pagination({ page, pageCount, onChange: onPageChange, className, siblingCount = 1 }: PaginationProps) {
   if (pageCount <= 1) return null;
   const pages = pageRange(page, pageCount, siblingCount);
@@ -68,7 +82,13 @@ export function Pagination({ page, pageCount, onChange: onPageChange, className,
             </PaginationItem>
           ) : (
             <PaginationItem key={p}>
-              <PaginationLink href="#" aria-label={`Page ${p}`} isActive={p === page} onClick={go(p)}>
+              <PaginationLink
+                href="#"
+                aria-label={`Page ${p}`}
+                isActive={p === page}
+                onClick={go(p)}
+                className="w-auto min-w-8 px-1.5"
+              >
                 {p}
               </PaginationLink>
             </PaginationItem>

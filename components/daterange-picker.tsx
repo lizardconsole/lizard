@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { DATE_PRESETS, TIME_PRESETS, resolvePreset, type DatePreset } from "@/lib/date-presets";
 import { Input } from "@/components/ui/input";
@@ -25,11 +25,20 @@ export interface DateRangePickerProps {
   from: string;
   to: string;
   includeTime?: boolean;
+  requireBothEnds?: boolean;
   onChange: (patch: { from: string; to: string }) => void;
   triggerClassName?: string;
 }
 
-export function DateRangePicker({ from, to, includeTime = false, onChange, triggerClassName }: DateRangePickerProps) {
+export function DateRangePicker({
+  from,
+  to,
+  includeTime = false,
+  requireBothEnds = true,
+  onChange,
+  triggerClassName,
+}: DateRangePickerProps) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [draftFromDate, setDraftFromDate] = useState("");
   const [draftFromTime, setDraftFromTime] = useState("");
@@ -69,7 +78,7 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
         render={
           <Button variant="secondary" size="sm" className={cn("justify-start gap-1.5 px-2", triggerClassName)}>
             <CalendarDays className="size-3" />
-            {from && to ? `${from} - ${to}` : "Pick a range"}
+            {from && to ? `${from} - ${to}` : from ? `From ${from}` : to ? `Until ${to}` : "Pick a range"}
           </Button>
         }
       />
@@ -85,9 +94,12 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
           </div>
           <div className="flex flex-col gap-3 p-3 w-80">
             <div>
-              <label className="label">From</label>
+              <label className="label" htmlFor={`${id}-from`}>
+                From
+              </label>
               <div className="flex items-center gap-2">
                 <Input
+                  id={`${id}-from`}
                   type="date"
                   className="flex-1 min-w-0"
                   value={draftFromDate}
@@ -104,9 +116,12 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
               </div>
             </div>
             <div>
-              <label className="label">To</label>
+              <label className="label" htmlFor={`${id}-to`}>
+                To
+              </label>
               <div className="flex items-center gap-2">
                 <Input
+                  id={`${id}-to`}
                   type="date"
                   className="flex-1 min-w-0"
                   value={draftToDate}
@@ -123,7 +138,11 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
               </div>
             </div>
             <div className="flex justify-end">
-              <Button size="sm" disabled={!draftFromDate || !draftToDate} onClick={apply}>
+              <Button
+                size="sm"
+                disabled={requireBothEnds ? !draftFromDate || !draftToDate : !draftFromDate && !draftToDate}
+                onClick={apply}
+              >
                 Apply
               </Button>
             </div>

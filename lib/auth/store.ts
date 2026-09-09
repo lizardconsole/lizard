@@ -1,7 +1,3 @@
-// Auth data layer: users, sessions, teams. Passwords hashed with scrypt
-// (node:crypto, no external deps). Sessions are opaque random tokens stored
-// server-side. Connection/dashboard access flows entirely through team
-// membership — see the "teams" section below.
 import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { prepared, tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
 
@@ -443,7 +439,7 @@ export function listTeamRolesForUser(userId: string): { id: string; role: TeamRo
 
 export function listTeamGrants(teamId: string): TeamGrant[] {
   const rows = prepared(
-    `SELECT tc.connection_id, tc.access, c.name AS connection_name FROM team_connections tc
+    `SELECT tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id = ?`,
   ).all(teamId) as { connection_id: string; access: Access; connection_name: string | null }[];
   return rows.map((r) => ({
@@ -459,7 +455,7 @@ export function listTeamGrantsFor(teamIds: string[]): Map<string, TeamGrant[]> {
   if (teamIds.length === 0) return byTeam;
   const placeholders = teamIds.map(() => "?").join(",");
   const rows = prepared(
-    `SELECT tc.team_id, tc.connection_id, tc.access, c.name AS connection_name FROM team_connections tc
+    `SELECT tc.team_id, tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id IN (${placeholders})`,
   ).all(...teamIds) as { team_id: string; connection_id: string; access: Access; connection_name: string | null }[];
   for (const r of rows) {
@@ -510,4 +506,19 @@ export function readableConnectionIds(user: User): "all" | Set<string> {
      WHERE tm.user_id = ?`,
   ).all(user.id) as { connection_id: string }[];
   return new Set(rows.map((r) => r.connection_id));
+}
+
+export interface AuditScope {
+  actorIds: string[];
+  connectionIds: string[];
+}
+
+export function auditScopeFor(user: User): AuditScope | null {
+  if (user.role === "admin") return null;
+  const teamIds = listManagedTeams(user.id).map((t) => t.id);
+  const membersByTeam = listTeamMembersFor(teamIds);
+  const grantsByTeam = listTeamGrantsFor(teamIds);
+  const actorIds = [...new Set([...membersByTeam.values()].flat().map((m) => m.id))];
+  const connectionIds = [...new Set([...grantsByTeam.values()].flat().map((g) => g.connectionId))];
+  return { actorIds, connectionIds };
 }

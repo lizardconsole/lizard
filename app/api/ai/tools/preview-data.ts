@@ -6,6 +6,7 @@ import { getClient } from "@/app/api/database";
 import { getDriver } from "@/app/api/database/registry";
 import { getConnection } from "@/lib/metadata/store";
 import type { Catalog } from "@/lib/types";
+import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { normalizeCellValue } from "@/lib/csv-value";
 import { resolveScopedConnection } from "./scoped-connection";
 
@@ -20,7 +21,7 @@ function safeSerialize(rows: Record<string, unknown>[]): string {
   return Papa.unparse({ fields, data });
 }
 
-export function createPreviewDataTool(catalog: Catalog) {
+export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
     description: `Sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE}/page) on any engine — check column formats/values.`,
     inputSchema: z.object({
@@ -35,7 +36,7 @@ export function createPreviewDataTool(catalog: Catalog) {
       assert(signal, "preview_data executed without an abortSignal");
       let conn;
       try {
-        conn = resolveScopedConnection(catalog, connection);
+        conn = await resolveScopedConnection(catalog, connection);
       } catch (e) {
         return e instanceof Error ? e.message : String(e);
       }

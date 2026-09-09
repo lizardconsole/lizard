@@ -8,7 +8,7 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
-import type { VisibilityState, Updater } from "@tanstack/react-table";
+import type { ColumnVisibilityState, Updater } from "@tanstack/react-table";
 
 // `schema` should be the resolved, always-concrete schema (e.g. TableMeta's
 // internal schemaMeta.name, not the possibly-undefined public meta.schema) —
@@ -33,15 +33,15 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
     staleTime: Infinity,
   });
 
-  // stored map is { [column]: hidden }; TanStack's VisibilityState is
+  // stored map is { [column]: hidden }; TanStack's ColumnVisibilityState is
   // { [column]: isVisible } (absent = visible) — invert on the way in.
-  const columnVisibility = useMemo<VisibilityState>(() => {
-    const out: VisibilityState = {};
+  const columnVisibility = useMemo<ColumnVisibilityState>(() => {
+    const out: ColumnVisibilityState = {};
     for (const [col, hidden] of Object.entries(data ?? {})) out[col] = !hidden;
     return out;
   }, [data]);
 
-  function setColumnVisibility(updater: Updater<VisibilityState>) {
+  function setColumnVisibility(updater: Updater<ColumnVisibilityState>) {
     if (!enabled) return;
     const next = typeof updater === "function" ? updater(columnVisibility) : updater;
     // All/None (or any other multi-column change) can touch every column at

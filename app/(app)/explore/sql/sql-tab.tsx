@@ -21,6 +21,9 @@ import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
+import { usePref } from "@/hooks/use-pref";
+import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
@@ -43,7 +46,7 @@ export function SqlTab() {
   const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
   const { isEditor } = useAuth();
 
-  const [selectedNames, setSelectedNames] = useState<string[]>([]);
+  const [selectedNames, setSelectedNames, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [sql, setSql] = useState("");
 
   const connectionsByName = useConnectionsByName(selectedNames);
@@ -57,6 +60,12 @@ export function SqlTab() {
 
   const canRun = selectedNames.length > 0;
   const federated = requiresFederation(enginesOf(selectedNames));
+  const editorDialect: SqlDialect = federated
+    ? "duckdb"
+    : enginesOf(selectedNames)[0] === "mysql"
+      ? "mysql"
+      : "postgres";
+  const completion = useSqlCompletionSchema(selectedNames);
 
   const [result, setResult] = useState<QueryResult | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -136,7 +145,11 @@ export function SqlTab() {
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-start gap-1">
             <div className="min-w-40 flex-1">
-              <ConnectionScopePicker value={selectedNames} onChange={setSelectedNames} autoSelectFirst />
+              <ConnectionScopePicker
+                value={selectedNames}
+                onChange={setSelectedNames}
+                autoSelectFirst={!scopeLoading}
+              />
             </div>
           </div>
           {selectedNames.length > 1 && (
@@ -154,6 +167,9 @@ export function SqlTab() {
                 : "select * from …"
             }
             minRows={3}
+            dialect={editorDialect}
+            schema={completion.schema}
+            defaultSchema={completion.defaultSchema}
           />
           <div className="flex items-center gap-2">
             <AsyncButton

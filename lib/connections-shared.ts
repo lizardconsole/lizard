@@ -7,6 +7,7 @@ export const connectionBaseSchema = z.object({
     .min(1)
     .max(40)
     .regex(/^[a-zA-Z0-9_-]+$/, "letters, digits, hyphens and underscores"),
+  label: z.string().min(1).max(120).nullish(),
   engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]),
   host: z.string().min(1),
   // optional on input — defaulted from the engine on create (see connectionSchema)

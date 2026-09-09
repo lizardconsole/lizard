@@ -1,6 +1,7 @@
 "use client";
 
 import { request } from "@/lib/request";
+import { config } from "@/config/client";
 import type { QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
 
 interface QuerySpec {
@@ -19,6 +20,7 @@ interface BatchResultItem {
 
 interface PendingItem {
   spec: QuerySpec;
+  signal?: AbortSignal;
   resolve: (r: QueryResult) => void;
   reject: (e: unknown) => void;
 }
@@ -47,13 +49,33 @@ function flush() {
     group.push(item);
     groups.set(key, group);
   });
-  for (const group of groups.values()) runGroup(group);
+  const maxPerBatch = Math.max(1, config.QUERY_BATCH_MAX);
+  for (const group of groups.values()) {
+    for (let i = 0; i < group.length; i += maxPerBatch) {
+      runGroup(group.slice(i, i + maxPerBatch));
+    }
+  }
 }
 
 async function runGroup(group: PendingItem[]) {
   const queries = group.map((item, i) => ({ id: String(i), ...item.spec }));
+  const controller = new AbortController();
+  let waiting = group.length;
+  for (const item of group) {
+    item.signal?.addEventListener(
+      "abort",
+      () => {
+        if (--waiting === 0) controller.abort(item.signal?.reason);
+      },
+      { once: true },
+    );
+  }
   try {
-    const res = await request.post<{ results: BatchResultItem[] }>("/api/query/batch", { queries });
+    const res = await request.post<{ results: BatchResultItem[] }>(
+      "/api/query/batch",
+      { queries },
+      { signal: controller.signal },
+    );
     const byId = new Map(res.results.map((r) => [r.id, r]));
     group.forEach((item, i) => {
       const r = byId.get(String(i));
@@ -72,7 +94,7 @@ export function loadQuery(spec: QuerySpec, { signal }: { signal?: AbortSignal })
       reject(signal.reason);
       return;
     }
-    const item: PendingItem = { spec, resolve, reject };
+    const item: PendingItem = { spec, signal, resolve, reject };
     pending.push(item);
     schedule();
     signal?.addEventListener(

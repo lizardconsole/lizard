@@ -227,7 +227,7 @@ function ConnectionCard({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-semibold text-[14px] truncate">{c.name}</span>
+              <span className="font-semibold text-[14px] truncate">{c.label}</span>
               <Badge variant="secondary" className="shrink-0">
                 {ENGINE_LABELS[c.engine]}
               </Badge>

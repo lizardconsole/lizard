@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
@@ -14,10 +14,12 @@ import {
   DialogFooter,
 } from "@/components/dialog";
 import { DataSelect } from "@/components/ui/data-select";
+import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { UserCombobox, type UserOption } from "./user-combobox";
 import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
+import { useAsyncSubmit } from "@/hooks/use-async-submit";
 
 type TeamMemberRole = "reader" | "editor" | "manager";
 
@@ -104,6 +106,121 @@ const MemberRow = memo(function MemberRow({
   );
 });
 
+interface InviteUserFormProps {
+  teamId: string;
+  onCreated: (member: TeamMemberDraft) => void;
+}
+
+interface CreatedUser {
+  id: string;
+  email: string;
+  name: string | null;
+}
+
+function InviteUserForm({ teamId, onCreated }: InviteUserFormProps) {
+  const [open, setOpen] = useState(false);
+  const emailId = useId();
+  const nameId = useId();
+  const passwordId = useId();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [teamRole, setTeamRole] = useState<TeamMemberRole>("reader");
+  const { busy, error, setError, run } = useAsyncSubmit();
+
+  const reset = () => {
+    setEmail("");
+    setName("");
+    setPassword("");
+    setTeamRole("reader");
+    setError(null);
+    setOpen(false);
+  };
+
+  const submit = () =>
+    run(async () => {
+      const created = await request.post<CreatedUser>("/api/users", {
+        email,
+        name: name || undefined,
+        password,
+        role: "user",
+        teams: [{ id: teamId, role: teamRole }],
+      });
+      onCreated({ id: created.id, email: created.email, name: created.name, teamRole });
+      reset();
+    });
+
+  if (!open) {
+    return (
+      <Button variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
+        + Invite new user
+      </Button>
+    );
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor={emailId}>
+            Email *
+          </label>
+          <Input
+            id={emailId}
+            name="email"
+            type="email"
+            autoComplete="email"
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor={nameId}>
+            Name (optional)
+          </label>
+          <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor={passwordId}>
+            Password * (min 8 chars)
+          </label>
+          <Input
+            id={passwordId}
+            name="new-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="label">Role on this team</label>
+          <DataSelect
+            items={ROLE_OPTIONS}
+            value={ROLE_OPTIONS.find((o) => o.value === teamRole) ?? null}
+            onChange={(o) => o && setTeamRole(o.value)}
+            className="w-full"
+          />
+        </div>
+      </div>
+      {error && (
+        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <AsyncButton disabled={busy || !email || password.length < 8} onClick={submit}>
+          {busy ? "Creating…" : "Create & add"}
+        </AsyncButton>
+        <Button variant="secondary" onClick={reset}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function TeamMembersModal({
   open,
   onOpenChange,
@@ -129,9 +246,6 @@ export function TeamMembersModal({
   const [draft, setDraft] = useState<TeamMemberDraft[]>([]);
   const [search, setSearch] = useState("");
 
-  // Seeded off the fetch, not off `open` — the rows land after the dialog
-  // does. Tracking the seeded array identity means a background refetch
-  // mid-edit re-seeds only if it actually returned something new.
   const [seeded, setSeeded] = useState<TeamMemberDraft[] | null>(null);
   if (open && members && seeded !== members) {
     setSeeded(members);
@@ -167,6 +281,10 @@ export function TeamMembersModal({
     setDraft((d) => [...d, { id: u.id, email: u.email, name: u.name, teamRole: "reader" }]);
   };
   const removeMember = useCallback((id: string) => setDraft((d) => d.filter((m) => m.id !== id)), []);
+  const onInvited = useCallback((member: TeamMemberDraft) => {
+    setDraft((d) => [...d, member]);
+    setSeeded((s) => (s ? [...s, member] : s));
+  }, []);
   const setRole = useCallback(
     (id: string, teamRole: TeamMemberRole) => setDraft((d) => d.map((m) => (m.id === id ? { ...m, teamRole } : m))),
     [],
@@ -267,13 +385,16 @@ export function TeamMembersModal({
               Showing {shown.rows.length} of {shown.total} — search to find anyone not listed.
             </p>
           )}
-          <UserCombobox
-            value={null}
-            onChange={(u) => u && addMember(u)}
-            placeholder="Add a member…"
-            className="w-full"
-            excludeIds={memberIds}
-          />
+          <div className="flex flex-col gap-2">
+            <UserCombobox
+              value={null}
+              onChange={(u) => u && addMember(u)}
+              placeholder="Add a member…"
+              className="w-full"
+              excludeIds={memberIds}
+            />
+            <InviteUserForm teamId={teamId} onCreated={onInvited} />
+          </div>
         </div>
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAction } from "@/hooks/use-action";
@@ -26,6 +26,7 @@ import { request } from "@/lib/request";
 export interface ConnectionRow {
   id: string;
   name: string;
+  label: string;
   engine: DbEngine;
   host: string;
   port: number;
@@ -44,6 +45,7 @@ export interface ConnectionRow {
 interface FormState {
   engine: DbEngine;
   name: string;
+  label: string;
   host: string;
   port: string;
   database: string;
@@ -61,6 +63,7 @@ interface FormState {
 const BLANK: FormState = {
   engine: "postgres",
   name: "",
+  label: "",
   host: "localhost",
   port: String(DEFAULT_PORTS.postgres),
   database: "",
@@ -82,6 +85,15 @@ const URI_PLACEHOLDER: Record<DbEngine, string> = {
   mongo: "mongodb://user:password@host:27017/database",
 };
 
+function slugify(s: string): string {
+  const slug = s
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return slug.slice(0, 40) || "connection";
+}
+
 export function ConnectionForm({
   mode,
   initial,
@@ -93,11 +105,13 @@ export function ConnectionForm({
 }) {
   const qc = useQueryClient();
   const knownTags = useTags();
+  const id = useId();
   const [form, setForm] = useState<FormState>(
     initial
       ? {
           engine: initial.engine,
           name: initial.name,
+          label: initial.label,
           host: initial.host,
           port: String(initial.port),
           database: initial.database,
@@ -113,6 +127,8 @@ export function ConnectionForm({
         }
       : BLANK,
   );
+  const [labelTouched, setLabelTouched] = useState(mode === "edit");
+  const [nameTouched, setNameTouched] = useState(mode === "edit");
   const [uri, setUri] = useState("");
   const [uriMsg, setUriMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,6 +174,26 @@ export function ConnectionForm({
       [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value,
     }));
 
+  function onNameChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setNameTouched(true);
+    const name = e.target.value;
+    setForm((f) => ({ ...f, name }));
+  }
+
+  function onLabelChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setLabelTouched(true);
+    const label = e.target.value;
+    setForm((f) => ({ ...f, label, name: nameTouched ? f.name : slugify(label) }));
+  }
+
+  function onDatabaseChange(database: string) {
+    setForm((f) => {
+      const label = labelTouched ? f.label : database;
+      const name = nameTouched ? f.name : slugify(label);
+      return { ...f, database, label, name };
+    });
+  }
+
   // Switching engine swaps the port to the new engine's default when the
   // current port is still a (any engine's) default — so a hand-typed port is
   // never clobbered, but the common case just works.
@@ -185,7 +221,8 @@ export function ConnectionForm({
     setForm((f) => ({
       ...f,
       engine: p.engine,
-      name: f.name || p.name,
+      name: nameTouched ? f.name : p.name,
+      label: labelTouched ? f.label : p.database,
       host: p.host,
       port: String(p.port),
       database: p.database,
@@ -242,6 +279,7 @@ export function ConnectionForm({
       const base = {
         engine: form.engine,
         name: form.name,
+        label: form.label || null,
         host: form.host,
         port: Number(form.port),
         database: form.database,
@@ -299,12 +337,12 @@ export function ConnectionForm({
     <Dialog open={Boolean(mode)} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         showCloseButton
-        className="w-160 max-w-[94vw] sm:max-w-160 max-h-[90vh] overflow-y-auto scrollbar-thin"
+        className="w-3xl max-w-[94vw] sm:max-w-3xl max-h-[90vh] overflow-y-auto scrollbar-thin"
       >
         <DialogHeader className="flex flex-row items-center justify-between pr-8">
           <DialogTitle className="flex items-center gap-2">
             <EngineIcon engine={form.engine} className="size-5" />
-            {mode === "create" ? "Add connection" : `Edit “${initial?.name}”`}
+            {mode === "create" ? "Add connection" : `Edit “${initial?.label}”`}
           </DialogTitle>
           {mode === "create" && (
             <Button
@@ -321,13 +359,38 @@ export function ConnectionForm({
 
         {activeTab === "uri" ? (
           <div className="flex flex-col gap-4">
-            <div>
-              <label className="label">Name (identifier, e.g. users_service)</label>
-              <Input value={form.name} onChange={set("name")} placeholder="users_service" className="w-full" />
+            <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
+              <div>
+                <label className="label" htmlFor={`${id}-uri-label`}>
+                  Label (display name, defaults to the identifier)
+                </label>
+                <Input
+                  id={`${id}-uri-label`}
+                  value={form.label}
+                  onChange={onLabelChange}
+                  placeholder="Users Service"
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor={`${id}-uri-name`}>
+                  Name (identifier, e.g. users_service)
+                </label>
+                <Input
+                  id={`${id}-uri-name`}
+                  value={form.name}
+                  onChange={onNameChange}
+                  placeholder="users_service"
+                  className="w-full"
+                />
+              </div>
             </div>
             <div>
-              <label className="label">Connection URI</label>
+              <label className="label" htmlFor={`${id}-uri`}>
+                Connection URI
+              </label>
               <Input
+                id={`${id}-uri`}
                 className="code"
                 placeholder={URI_PLACEHOLDER[form.engine]}
                 value={uri}
@@ -363,14 +426,36 @@ export function ConnectionForm({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <div>
-              <label className="label">Connection Name (identifier, e.g. users_service)</label>
-              <Input value={form.name} onChange={set("name")} placeholder="users_service" className="w-full" />
+            <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
+              <div>
+                <label className="label" htmlFor={`${id}-label`}>
+                  Label (display name, defaults to the database)
+                </label>
+                <Input
+                  id={`${id}-label`}
+                  value={form.label}
+                  onChange={onLabelChange}
+                  placeholder="Users Service"
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor={`${id}-name`}>
+                  Connection Name (identifier, e.g. users_service)
+                </label>
+                <Input
+                  id={`${id}-name`}
+                  value={form.name}
+                  onChange={onNameChange}
+                  placeholder="users_service"
+                  className="w-full"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-3">
-                <label className="label">Engine</label>
+                <span className="label">Engine</span>
                 <DataSelect
                   items={DB_ENGINES}
                   value={form.engine}
@@ -386,16 +471,21 @@ export function ConnectionForm({
                 />
               </div>
               <div className="sm:col-span-6">
-                <label className="label">Host</label>
+                <label className="label" htmlFor={`${id}-host`}>
+                  Host
+                </label>
                 <Input
+                  id={`${id}-host`}
                   value={form.host}
                   onChange={set("host")}
                   placeholder={form.engine === "mongo" ? "host or host1,host2" : "localhost"}
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="label">Port</label>
-                <Input value={form.port} onChange={set("port")} />
+                <label className="label" htmlFor={`${id}-port`}>
+                  Port
+                </label>
+                <Input id={`${id}-port`} value={form.port} onChange={set("port")} />
               </div>
             </div>
 
@@ -415,12 +505,17 @@ export function ConnectionForm({
             {!useSeparateReadWrite ? (
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="label">Username (optional)</label>
-                  <Input value={form.readUser} onChange={set("readUser")} placeholder="db_user" />
+                  <label className="label" htmlFor={`${id}-read-user`}>
+                    Username (optional)
+                  </label>
+                  <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="db_user" />
                 </div>
                 <div>
-                  <label className="label">Password (optional)</label>
+                  <label className="label" htmlFor={`${id}-read-password`}>
+                    Password (optional)
+                  </label>
                   <Input
+                    id={`${id}-read-password`}
                     type="password"
                     value={form.readPassword}
                     onChange={set("readPassword")}
@@ -431,12 +526,17 @@ export function ConnectionForm({
             ) : (
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="label">Read user (SELECT role)</label>
-                  <Input value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
+                  <label className="label" htmlFor={`${id}-read-user`}>
+                    Read user (SELECT role)
+                  </label>
+                  <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
                 </div>
                 <div>
-                  <label className="label">Read password</label>
+                  <label className="label" htmlFor={`${id}-read-password`}>
+                    Read password
+                  </label>
                   <Input
+                    id={`${id}-read-password`}
                     type="password"
                     value={form.readPassword}
                     onChange={set("readPassword")}
@@ -444,12 +544,22 @@ export function ConnectionForm({
                   />
                 </div>
                 <div>
-                  <label className="label">Write user (CRUD role)</label>
-                  <Input value={form.writeUser} onChange={set("writeUser")} placeholder="lizard_write" />
+                  <label className="label" htmlFor={`${id}-write-user`}>
+                    Write user (CRUD role)
+                  </label>
+                  <Input
+                    id={`${id}-write-user`}
+                    value={form.writeUser}
+                    onChange={set("writeUser")}
+                    placeholder="lizard_write"
+                  />
                 </div>
                 <div>
-                  <label className="label">Write password</label>
+                  <label className="label" htmlFor={`${id}-write-password`}>
+                    Write password
+                  </label>
                   <Input
+                    id={`${id}-write-password`}
                     type="password"
                     value={form.writePassword}
                     onChange={set("writePassword")}
@@ -485,7 +595,7 @@ export function ConnectionForm({
               </h3>
               <DatabaseSelect
                 value={form.database}
-                onChange={(val) => setForm((f) => ({ ...f, database: val }))}
+                onChange={onDatabaseChange}
                 connectionId={initial?.id}
                 engine={form.engine}
                 host={form.host}
@@ -518,13 +628,14 @@ export function ConnectionForm({
               </div>
 
               <div>
-                <label className="text-[13px] font-medium block mb-1">
+                <label className="text-[13px] font-medium block mb-1" htmlFor={`${id}-description`}>
                   Description
                   <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">
                     what this connection is for — helps AI generate better queries
                   </span>
                 </label>
                 <Textarea
+                  id={`${id}-description`}
                   value={form.description}
                   onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                   placeholder="e.g. order service — holds orders, order_items, refunds"
@@ -534,8 +645,11 @@ export function ConnectionForm({
 
               {form.engine === "mongo" && (
                 <div>
-                  <label className="label">Driver Options</label>
+                  <label className="label" htmlFor={`${id}-options`}>
+                    Driver Options
+                  </label>
                   <Input
+                    id={`${id}-options`}
                     className="code w-full"
                     placeholder="authSource=admin&replicaSet=rs0&readPreference=secondary"
                     value={form.options}

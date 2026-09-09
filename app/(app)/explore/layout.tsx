@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NUL } from "@/lib/utils";
-import { History as HistoryIcon } from "lucide-react";
+import { History as HistoryIcon, LayoutDashboard, Search, Terminal } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -66,10 +66,10 @@ function ExploreChrome({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3 mb-4">
           <TabsList>
             <TabsTrigger value="sql" nativeButton={false} render={<Link href="/explore/sql" />}>
-              SQL query
+              <Terminal className="size-3.5" /> SQL query
             </TabsTrigger>
             <TabsTrigger value="search" nativeButton={false} render={<Link href="/explore/search" />}>
-              Search
+              <Search className="size-3.5" /> Search
             </TabsTrigger>
           </TabsList>
           <span className="flex-1" />
@@ -97,8 +97,12 @@ function ExploreChrome({ children }: { children: ReactNode }) {
             className="flex-1 min-h-0 flex flex-col px-4"
           >
             <TabsList className="mb-2 self-start">
-              <TabsTrigger value="history">History</TabsTrigger>
-              <TabsTrigger value="saved">Saved dashboards</TabsTrigger>
+              <TabsTrigger value="history">
+                <HistoryIcon className="size-3.5" /> History
+              </TabsTrigger>
+              <TabsTrigger value="saved">
+                <LayoutDashboard className="size-3.5" /> Saved dashboards
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
               <HistoryList history={history} onSelect={restoreEntry} />

@@ -8,7 +8,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
-const { aiScopedPrefKey, prefKey } = await import("@/lib/ai-pref-keys");
+const { aiScopedPrefKey, prefKey } = await import("@/lib/scope-pref-keys");
 
 describe("ai pref key shape", () => {
   it("is all lowercase and dot-separated", () => {

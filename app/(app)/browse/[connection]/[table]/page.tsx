@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
+import { useConnection } from "@/components/connections/use-connections";
 import { NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import Link from "next/link";
@@ -77,6 +78,7 @@ export default function TablePage() {
     isLoading: catalogLoading,
     error: catalogError,
   } = useTableMeta(params.connection, schema, params.table);
+  const { connection } = useConnection(params.connection);
 
   const rowEditorMode = useRowEditorMode(meta ?? null);
 
@@ -409,7 +411,7 @@ export default function TablePage() {
         className="mb-4"
         items={[
           { label: "Home", link: "/" },
-          { label: params.connection, link: `/browse/${params.connection}` },
+          { label: connection?.label ?? params.connection, link: `/browse/${params.connection}` },
           { label: meta.label },
         ]}
       />

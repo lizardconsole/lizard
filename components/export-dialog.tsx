@@ -17,7 +17,7 @@
 //    capped at MAX_RESULT_ROWS and sitting in memory, so there's nothing to
 //    stream or queue — format-conversion and download happen entirely
 //    client-side (lib/csv.ts), no request at all.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import type { TableMeta } from "@/components/browse/use-table-meta";
 import { dataApiUrl } from "@/components/browse/data-api";
@@ -66,6 +66,7 @@ async function triggerBlobDownload(res: Response, filename: string) {
 }
 
 export function ExportDialog({ source, onClose }: { source: ExportSource; onClose: () => void }) {
+  const id = useId();
   const [format, setFormat] = useState<Format>("csv");
   const [rowLimit, setRowLimit] = useState("10000");
   const [columns, setColumns] = useState<Set<string>>(() => {
@@ -188,8 +189,11 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
 
             {source.kind === "table" && (
               <div>
-                <label className="label">Row limit</label>
+                <label className="label" htmlFor={`${id}-row-limit`}>
+                  Row limit
+                </label>
                 <Input
+                  id={`${id}-row-limit`}
                   type="number"
                   min={1}
                   value={rowLimit}

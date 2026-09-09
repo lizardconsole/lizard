@@ -75,7 +75,12 @@ export function useConnection(name: string | undefined) {
  * build a query itself, regardless of whether that name is still present in
  * whatever page the picker's own search last fetched.
  */
-export function useConnectionsByName(names: string[]): Map<string, ConnectionOption> {
+export interface ConnectionLookup {
+  byName: Map<string, ConnectionOption>;
+  pending: boolean;
+}
+
+export function useConnectionLookup(names: string[]): ConnectionLookup {
   const results = useQueries({
     queries: names.map((name) => ({
       queryKey: connectionByNameKey(name),
@@ -88,7 +93,11 @@ export function useConnectionsByName(names: string[]): Map<string, ConnectionOpt
     const data = results[i]?.data;
     if (data) byName.set(name, data);
   });
-  return byName;
+  return { byName, pending: results.some((r) => r.isPending) };
+}
+
+export function useConnectionsByName(names: string[]): Map<string, ConnectionOption> {
+  return useConnectionLookup(names).byName;
 }
 
 export function invalidateConnections(qc: QueryClient) {

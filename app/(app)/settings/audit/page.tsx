@@ -1,5 +1,38 @@
-import { AuditTab } from "../audit-tab";
+import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
+import { requireUser } from "@/lib/auth/session";
+import { getUserById, listManagedTeams, canRead, canWrite } from "@/lib/auth/store";
+import { getConnectionOption } from "@/lib/metadata/store";
+import { toConnectionOption } from "@/lib/metadata/connection-option";
+import { connectionByNameKey } from "@/lib/query-keys";
+import { AuditTab } from "./audit-tab";
 
-export default function Page() {
-  return <AuditTab />;
+type Params = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function Page({ searchParams }: Params) {
+  const qc = new QueryClient();
+
+  try {
+    const user = await requireUser();
+    const sp = await searchParams;
+    const actorId = typeof sp.actor === "string" ? sp.actor : undefined;
+    const connectionId = typeof sp.connection === "string" ? sp.connection : undefined;
+
+    if (actorId) {
+      const allowed = user.role === "admin" || listManagedTeams(user.id).length > 0;
+      const target = allowed ? getUserById(actorId) : null;
+      qc.setQueryData(["users", "byId", actorId], target ? { id: target.id, email: target.email, name: target.name } : null);
+    }
+
+    if (connectionId) {
+      const conn = getConnectionOption(connectionId);
+      const value = conn && canRead(user, conn.id) ? toConnectionOption(conn, canWrite(user, conn.id)) : null;
+      qc.setQueryData(connectionByNameKey(connectionId), value);
+    }
+  } catch {}
+
+  return (
+    <HydrationBoundary state={dehydrate(qc)}>
+      <AuditTab />
+    </HydrationBoundary>
+  );
 }

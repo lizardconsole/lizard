@@ -2,7 +2,7 @@
 
 import { useConnPref } from "@/hooks/use-pref";
 import { useConnection, useConnections, type ConnectionOption } from "@/components/connections/use-connections";
-import { prefKey } from "@/lib/ai-pref-keys";
+import { prefKey } from "@/lib/scope-pref-keys";
 
 export interface AiScopePrefs {
   singleConnection: string | null;
@@ -12,6 +12,8 @@ export interface AiScopePrefs {
   setSchemaScope: (next: string[]) => void;
   autoDetectRelations: boolean;
   setAutoDetectRelations: (next: boolean) => void;
+  expandScope: boolean;
+  setExpandScope: (next: boolean) => void;
 }
 
 export function useAiScopePrefs(scope: string[]): AiScopePrefs {
@@ -35,6 +37,13 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
     { enabled: !!connectionId },
   );
 
+  const [expandScope, setExpandScope] = useConnPref<boolean>(
+    connectionId ?? "",
+    prefKey("expand.scope", schemaScope.toSorted().join(",")),
+    false,
+    { enabled: !!connectionId },
+  );
+
   return {
     singleConnection,
     singleConnectionInfo,
@@ -43,5 +52,7 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
     setSchemaScope,
     autoDetectRelations,
     setAutoDetectRelations,
+    expandScope,
+    setExpandScope,
   };
 }

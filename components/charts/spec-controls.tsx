@@ -3,7 +3,7 @@
 // Field controls to shape a BlockSpec against a known QueryResult. Rendered
 // as a narrow, full-height rail (Grafana's panel-options sidebar) — grouped
 // into labeled sections rather than one flat stack.
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView, RecordView } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types";
 import { Input } from "@/components/ui/input";
@@ -97,6 +97,7 @@ export interface SpecControlsProps {
 }
 
 export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
+  const id = useId();
   const cols = result.columns.map((c) => c.name);
   const columnsByName = useMemo(() => new Map(result.columns.map((c) => [c.name, c])), [result.columns]);
 
@@ -150,8 +151,14 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
     <div className="space-y-4">
       <Section title="Panel">
         <div>
-          <label className="label">Title</label>
-          <Input value={spec.title} onChange={(e) => onChange({ ...spec, title: e.target.value })} />
+          <label className="label" htmlFor={`${id}-title`}>
+            Title
+          </label>
+          <Input
+            id={`${id}-title`}
+            value={spec.title}
+            onChange={(e) => onChange({ ...spec, title: e.target.value })}
+          />
         </div>
         <div>
           <label className="label">View</label>
@@ -461,7 +468,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
           )}
           {linkConnection && (
             <div>
-              <label className="label">Table</label>
+              <label className="label" htmlFor={`${id}-link-table`}>
+                Table
+              </label>
               <Combobox
                 items={linkTables.map((t) => t.name)}
                 value={link?.table ?? ""}
@@ -471,7 +480,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                   setLink({ table: name, keyColumn: t ? (effectiveKey(t)[0] ?? t.columns[0]?.name ?? "") : "" });
                 }}
               >
-                <ComboboxInput placeholder="— select table —" className="w-full" />
+                <ComboboxInput id={`${id}-link-table`} placeholder="— select table —" className="w-full" />
                 <ComboboxContent>
                   <ComboboxEmpty>No tables found</ComboboxEmpty>
                   <ComboboxList>
@@ -516,8 +525,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
         <Section title="Thresholds">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="label">Warn at</label>
+              <label className="label" htmlFor={`${id}-warn`}>
+                Warn at
+              </label>
               <Input
+                id={`${id}-warn`}
                 type="number"
                 value={chart!.thresholds?.warn ?? ""}
                 onChange={(e) =>
@@ -533,8 +545,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               />
             </div>
             <div>
-              <label className="label">Crit at</label>
+              <label className="label" htmlFor={`${id}-crit`}>
+                Crit at
+              </label>
               <Input
+                id={`${id}-crit`}
                 type="number"
                 value={chart!.thresholds?.crit ?? ""}
                 onChange={(e) =>
@@ -571,8 +586,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
 
       <Section title="Caching">
         <div>
-          <label className="label">Server cache (seconds)</label>
+          <label className="label" htmlFor={`${id}-cache-seconds`}>
+            Server cache (seconds)
+          </label>
           <Input
+            id={`${id}-cache-seconds`}
             type="number"
             min={0}
             max={3600}

@@ -54,3 +54,21 @@ const dashboardExportSchema = z.object({
 export function parseDashboardExport(json: string): DashboardExport {
   return dashboardExportSchema.parse(JSON.parse(json)) as unknown as DashboardExport;
 }
+
+export interface DashboardExportRead {
+  parsed: DashboardExport | null;
+  error: string | null;
+}
+
+export function readDashboardExport(json: string): DashboardExportRead {
+  if (!json.trim()) return { parsed: null, error: null };
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return { parsed: null, error: "Not valid JSON." };
+  }
+  const result = dashboardExportSchema.safeParse(data);
+  if (!result.success) return { parsed: null, error: z.prettifyError(result.error) };
+  return { parsed: result.data as unknown as DashboardExport, error: null };
+}

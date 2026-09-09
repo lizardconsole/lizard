@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
@@ -10,6 +10,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { RowEditorModeToggle } from "@/components/browse/row-editor-mode-toggle";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 function EditRowView() {
@@ -18,6 +19,7 @@ function EditRowView() {
   const router = useRouter();
   const schema = useSchemaParam();
   const { meta } = useTableMeta(params.connection, schema, params.table);
+  const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
 
   const pk = useMemo(() => {
     try {
@@ -46,7 +48,7 @@ function EditRowView() {
       />
       <h1 className={cn("text-lg font-semibold", meta && pk ? "mb-2" : "mb-4")}>Edit {meta?.label ?? params.table}</h1>
       {meta && pk && (
-        <div className="mb-4">
+        <div className="mb-4 flex items-center gap-1.5">
           <RowEditorModeToggle
             meta={meta}
             mode="page"
@@ -57,6 +59,17 @@ function EditRowView() {
               params: { pk: JSON.stringify(pk) },
             })}
           />
+          {meta.engine === "mongo" && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[12px]"
+              onClick={() => setEditorMode((m) => (m === "fields" ? "json" : "fields"))}
+            >
+              {editorMode === "json" ? "Switch to fields" : "Switch to JSON"}
+            </Button>
+          )}
         </div>
       )}
 
@@ -81,7 +94,7 @@ function EditRowView() {
       ) : (
         <Card>
           <CardContent>
-            <RowEditorForm meta={meta} row={row} editorMode="fields" onDone={done} />
+            <RowEditorForm meta={meta} row={row} editorMode={editorMode} onDone={done} />
           </CardContent>
         </Card>
       )}

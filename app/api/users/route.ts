@@ -1,16 +1,18 @@
 import { z } from "zod";
 import { ok, fail, createSearchParams } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, requireUser, AuthError } from "@/lib/auth/session";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 import {
   listUsersPage,
   createUser,
   getUserByEmail,
   listTeamsWithRoleForUser,
+  listManagedTeams,
   addTeamMember,
   setTeamMemberRole,
   getTeamById,
 } from "@/lib/auth/store";
+import { logAudit } from "@/lib/metadata/store";
 
 const createSchema = z.object({
   email: z.string().email(),
@@ -50,17 +52,28 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    await requireAdmin();
+    const actor = await requireUser();
+    const isAdmin = actor.role === "admin";
+    const managedTeamIds = isAdmin ? null : new Set(listManagedTeams(actor.id).map((t) => t.id));
+    if (!isAdmin && managedTeamIds!.size === 0) {
+      throw new AuthError("Admins and team managers only", 403);
+    }
     const body = createSchema.parse(await req.json());
+    if (!isAdmin) {
+      if (body.role !== "user") throw new AuthError("Only admins can create admin accounts", 403);
+      const teams = body.teams ?? [];
+      if (teams.length === 0 || teams.some((t) => !managedTeamIds!.has(t.id))) {
+        throw new AuthError("You can only add this user to a team you manage", 403);
+      }
+    }
     if (getUserByEmail(body.email)) return fail(new Error("A user with that email already exists"));
     const user = createUser(body);
-    // Silently skips a stale id (team deleted between page load and submit)
-    // rather than failing the whole account creation over it.
     for (const t of body.teams ?? []) {
       if (!getTeamById(t.id)) continue;
       addTeamMember(t.id, user.id);
       if (t.role !== "reader") setTeamMemberRole(t.id, user.id, t.role);
     }
+    logAudit({ actor: actor.id, action: "user_created", sql: user.email });
     return ok(user, { status: 201 });
   } catch (e) {
     return fail(e);

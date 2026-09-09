@@ -27,6 +27,7 @@ const bodySchema = z
         `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
       ),
     autoDetectRelations: z.boolean().optional(),
+    expandScope: z.boolean().optional(),
     // Narrows `connections` to just these schema names — only meaningful (and
     // only ever sent by the UI) for a single postgres connection.
     schemas: z.array(z.string()).optional(),
@@ -105,6 +106,7 @@ async function* runQuery(
       body.connections,
       {
         autoDetectRelations: body.autoDetectRelations,
+        expandScope: body.expandScope,
         signal,
         initialMessages,
         schemas: body.schemas,

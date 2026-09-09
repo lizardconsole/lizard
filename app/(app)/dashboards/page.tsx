@@ -29,7 +29,6 @@ import { Pagination } from "@/components/pagination";
 import { config } from "@/config/client";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
-import { ImportDashboardDialog } from "./import-dashboard-dialog";
 
 const TYPING_DEBOUNCE_MS = 250;
 
@@ -52,23 +51,19 @@ export default function DashboardsPage() {
 
   const { data: dashboardsPage, isLoading } = useDashboards({
     q: search,
+    tags: tagFilter,
     limit: DEFAULT_PAGE_SIZE,
     offset: pageIndex * DEFAULT_PAGE_SIZE,
   });
-  const dashboards = dashboardsPage?.rows;
   const { data: allTags } = useQuery<string[]>({
     queryKey: ["dashboard-tags"],
     queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
-  // Tag narrowing is client-side over the fetched page, same trade-off as the
-  // connections tab: it narrows what's shown within the current page, it
-  // doesn't reach across pages.
-  const visible = (dashboards ?? []).filter((d) => tagFilter.every((t) => d.tags.includes(t)));
+  const visible = dashboardsPage?.rows ?? [];
   const total = dashboardsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const [creating, setCreating] = useState(false);
-  const [importingDash, setImportingDash] = useState(false);
 
   const handleCreateDashboard = async (values: DashboardSaveDialogValues) => {
     const dashboard = await request.post<{ id: string }>("/api/dashboards", values);
@@ -120,7 +115,7 @@ export default function DashboardsPage() {
                     <Sparkles className="size-3.5" /> Generate with AI
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onClick={() => setImportingDash(true)}>
+                <DropdownMenuItem render={<Link href="/dashboards/import" />}>
                   <Upload className="size-3.5" /> Import dashboard
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -233,8 +228,8 @@ export default function DashboardsPage() {
       {!isLoading && total > DEFAULT_PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-3">
           <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + (dashboards?.length ?? 0)} of{" "}
-            {total} dashboards
+            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + visible.length} of {total}{" "}
+            dashboards
           </p>
           <Pagination page={page} pageCount={pageCount} onChange={(p) => setParams({ page: p })} />
         </div>
@@ -269,15 +264,6 @@ export default function DashboardsPage() {
         defaultLayout="grid"
         submitLabel="Create"
         onSubmit={handleCreateDashboard}
-      />
-
-      <ImportDashboardDialog
-        open={importingDash}
-        onOpenChange={setImportingDash}
-        onImported={(dashboardId) => {
-          useDashboards.invalidate(qc);
-          router.push(`/dashboards/${dashboardId}`);
-        }}
       />
     </div>
   );

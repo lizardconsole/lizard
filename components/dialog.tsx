@@ -89,7 +89,7 @@ function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: Dialog
   );
 }
 
-function DialogTrigger(props: React.ComponentProps<typeof UiDialogTrigger>) {
+function DialogTrigger(props: Omit<React.ComponentProps<typeof UiDialogTrigger>, "handle">) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerTrigger {...props} /> : <UiDialogTrigger {...props} />;
 }

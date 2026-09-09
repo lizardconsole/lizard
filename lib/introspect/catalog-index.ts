@@ -1,31 +1,7 @@
-// Lookup indexes over a Catalog, so the hot paths stop doing linear scans.
-//
-// A registry can hold thousands of connections and a connection tens of
-// thousands of tables, and the naive shape of every lookup here is a
-// `.find()` chain: scan connections by name, scan that connection's schemas,
-// scan that schema's tables. One of those per describe_table/get_relations
-// call, per planning run, per request. Same for "which FKs point at this
-// table", which scanned every sibling table's every FK.
-//
-// Two levels, because they have very different lifetimes:
-//
-//   ConnectionCatalog  tables and incoming FKs. Expensive to build (O(all
-//                      tables)) but the object identity is owned by the
-//                      catalog cache, so a WeakMap keyed on it means the
-//                      index is built once per *introspection* and reused by
-//                      every request until that connection is re-introspected.
-//   Catalog            connection-by-name/id and virtual FKs. Rebuilt per
-//                      request (getCatalog returns a fresh wrapper each
-//                      time), but it's only O(connections + virtual FKs).
-//
-// Both are WeakMap-keyed, so nothing here keeps a catalog alive past its
-// eviction from the cache.
 import type { Catalog, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
 import type { IncomingForeignKey } from "./foreign-keys";
 import { NUL } from "@/lib/utils";
 
-// NUL can't occur in an identifier from any of the engines, so it separates
-// schema from table without the ambiguity a "." would carry.
 const SEP = NUL;
 
 function tableKey(schema: string, table: string): string {
@@ -33,9 +9,7 @@ function tableKey(schema: string, table: string): string {
 }
 
 export interface ConnectionIndex {
-  /** schema+table → the table, replacing a schemas.find().tables.find() chain. */
   tables: Map<string, TableInfo>;
-  /** schema+table → the FKs in other tables that reference it. */
   incomingFks: Map<string, IncomingForeignKey[]>;
 }
 
@@ -51,8 +25,6 @@ export function connectionIndex(conn: ConnectionCatalog): ConnectionIndex {
     for (const t of schema.tables) {
       tables.set(tableKey(schema.name, t.name), t);
       for (const fk of t.foreignKeys) {
-        // Same-schema references only, matching incomingForeignKeys() — the
-        // browse UI's relationship lists and this must agree on what counts.
         if (fk.referencedSchema !== schema.name) continue;
         if (fk.referencedTable === t.name) continue; // self-reference
         const key = tableKey(fk.referencedSchema, fk.referencedTable);
@@ -103,19 +75,35 @@ export function catalogIndex(catalog: Catalog): CatalogIndex {
   const nameById = new Map<string, string>();
   for (const c of catalog.connections) {
     byName.set(c.connectionName, c);
+    byName.set(c.connectionName.toLowerCase(), c);
     nameById.set(c.connectionId, c.connectionName);
+    nameById.set(c.connectionName, c.connectionName);
   }
 
   const vfksByConnection = new Map<string, VirtualFk[]>();
-  const attach = (connId: string, v: VirtualFk) => {
-    const bucket = vfksByConnection.get(connId);
-    if (bucket) bucket.push(v);
-    else vfksByConnection.set(connId, [v]);
+  const attach = (connKey: string, v: VirtualFk) => {
+    const bucket = vfksByConnection.get(connKey);
+    if (bucket) {
+      if (!bucket.includes(v)) bucket.push(v);
+    } else {
+      vfksByConnection.set(connKey, [v]);
+    }
   };
   for (const v of catalog.virtualFks) {
     attach(v.fromConnection, v);
-    // A self-referential virtual FK would otherwise be listed twice.
-    if (v.toConnection !== v.fromConnection) attach(v.toConnection, v);
+    const fromName = nameById.get(v.fromConnection);
+    if (fromName) {
+      attach(fromName, v);
+      attach(fromName.toLowerCase(), v);
+    }
+    if (v.toConnection !== v.fromConnection) {
+      attach(v.toConnection, v);
+      const toName = nameById.get(v.toConnection);
+      if (toName) {
+        attach(toName, v);
+        attach(toName.toLowerCase(), v);
+      }
+    }
   }
 
   const index: CatalogIndex = { byName, nameById, vfksByConnection };

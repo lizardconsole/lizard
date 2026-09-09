@@ -78,19 +78,28 @@ const orders = table(
 );
 
 describe("AI schema skeleton tiers", () => {
-  it("describes every column when the scope fits the budget", () => {
+  it("renders DBML when the scope fits the budget", () => {
     const { detail, text } = buildSkeleton(catalogOf([orders]));
-    expect(detail).toBe("columns");
-    // Types, pk, fk targets and enum values are all what lets the model skip
+    expect(detail).toBe("dbml");
+    // Types, keys, fk targets and enum values are all what lets the model skip
     // a describe_table round-trip.
-    expect(text).toContain("id int8 pk");
-    expect(text).toContain("fk→public.customers.id");
-    expect(text).toContain("enum:paid|refunded");
+    expect(text).toContain('Table "orders"');
+    expect(text).toContain("int8");
+    expect(text).toContain("enum: paid | refunded");
+    expect(text).toContain("customers");
   });
 
-  it("falls back to bare column names when full detail is too large", () => {
+  it("falls back to the compact column format when DBML is too large", () => {
     const budget = buildSkeleton(catalogOf([orders])).text.length - 1;
     const { detail, text } = buildSkeleton(catalogOf([orders]), undefined, budget);
+    expect(detail).toBe("columns");
+    expect(text).toContain("id int8 pk");
+    expect(text).toContain("fk→public.customers.id");
+  });
+
+  it("falls back to bare column names when even the compact format is too large", () => {
+    const compact = buildSkeleton(catalogOf([orders]), undefined, buildSkeleton(catalogOf([orders])).text.length - 1);
+    const { detail, text } = buildSkeleton(catalogOf([orders]), undefined, compact.text.length - 1);
     expect(detail).toBe("names");
     expect(text).toContain("id, customer_id, status");
     expect(text).not.toContain("enum:paid|refunded");
@@ -143,7 +152,7 @@ describe("AI schema skeleton tiers", () => {
     const broken = catalogOf([orders], { error: "connection refused" });
     expect(buildSkeleton(broken).text).toBe("");
     expect(buildSkeleton(catalogOf([orders]), ["other"]).text).toBe("");
-    expect(buildSkeleton(catalogOf([orders]), ["shop"]).text).toContain("public.orders");
+    expect(buildSkeleton(catalogOf([orders]), ["shop"]).text).toContain('Table "orders"');
   });
 
   it("stops rendering once over budget instead of building the whole catalog", () => {

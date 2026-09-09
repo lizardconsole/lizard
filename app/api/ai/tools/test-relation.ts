@@ -3,9 +3,10 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
 import type { Catalog } from "@/lib/types";
+import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { resolveScopedConnection } from "./scoped-connection";
 
-export function createTestRelationTool(catalog: Catalog) {
+export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
     description:
       "Test a join hypothesis between two columns in the same connection — confirms it actually matches rows.",
@@ -22,7 +23,7 @@ export function createTestRelationTool(catalog: Catalog) {
       assert(signal, "test_relation executed without an abortSignal");
       let conn;
       try {
-        conn = resolveScopedConnection(catalog, connection);
+        conn = await resolveScopedConnection(catalog, connection);
       } catch (e) {
         return e instanceof Error ? e.message : String(e);
       }
@@ -33,7 +34,6 @@ export function createTestRelationTool(catalog: Catalog) {
       const s1 = schema1 || "public";
       const s2 = schema2 || "public";
 
-      // Build safe quoted SQL queries for verification
       let sql = "";
       if (conn.engine === "postgres") {
         sql = `SELECT 1 FROM "${s1}"."${table1}" t1 JOIN "${s2}"."${table2}" t2 ON t1."${column1}" = t2."${column2}" LIMIT 5;`;

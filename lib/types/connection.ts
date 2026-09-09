@@ -34,6 +34,7 @@ export const DEFAULT_PORTS: Record<DbEngine, number> = {
 export interface ConnectionConfig {
   id: string;
   name: string; // unique slug-ish label, used as the federation alias
+  label: string; // free-form display name; resolved to `name` at read time when unset
   engine: DbEngine;
   host: string;
   port: number;
@@ -67,7 +68,7 @@ export interface ConnectionConfig {
 // that create standard connections don't need to know about the flags.
 export type ConnectionInput = Omit<
   ConnectionConfig,
-  "id" | "createdAt" | "disabled" | "readOnly" | "tags" | "description"
+  "id" | "createdAt" | "disabled" | "readOnly" | "tags" | "description" | "label"
 > & {
   disabled?: boolean;
   readOnly?: boolean;
@@ -75,4 +76,5 @@ export type ConnectionInput = Omit<
   // same reasoning as `disabled`.
   tags?: string[];
   description?: string | null;
+  label?: string | null;
 };

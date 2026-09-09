@@ -5,7 +5,11 @@ import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
 import { resolveForcedConnection, toolInput } from "../agent";
-import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "../tools/search-schema";
+import {
+  createSearchTableOrColumnTool,
+  searchTableOrColumnLabel,
+  searchTableOrColumnSummary,
+} from "../tools/search-table-or-column";
 import {
   createDescribeTableTool,
   describeTableLabel,
@@ -225,8 +229,8 @@ interface FixAgentOptions {
 
 function toolCallLabel(name: string, input: unknown): string {
   switch (name) {
-    case "search_schema":
-      return searchSchemaLabel(input as { queries?: string[] });
+    case "search_table_or_column":
+      return searchTableOrColumnLabel(input as { queries?: string[] });
     case "describe_table":
       return describeTableLabel(input as { tables?: TableRef[] });
     default:
@@ -236,8 +240,8 @@ function toolCallLabel(name: string, input: unknown): string {
 
 function toolResultSummary(name: string, output: unknown): string {
   switch (name) {
-    case "search_schema":
-      return searchSchemaSummary(output);
+    case "search_table_or_column":
+      return searchTableOrColumnSummary(output);
     case "describe_table":
       return describeTableSummary(output);
     default:
@@ -251,7 +255,7 @@ async function* runFixAgent(
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const tools = {
-    search_schema: createSearchSchemaTool(catalog, scope),
+    search_table_or_column: createSearchTableOrColumnTool(catalog, scope),
     describe_table: createDescribeTableTool(catalog),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit corrected target/connections/sql/dialect for every id listed below.",
@@ -263,7 +267,7 @@ async function* runFixAgent(
     model: getAiModel(),
     abortSignal: signal,
     system:
-      "Fix broken dashboard queries — each one below failed with a real execution error. \${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_schema/describe_table to find the real column/table/connection names, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
+      "Fix broken dashboard queries — each one below failed with a real execution error. \${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
     messages: [
       {
         role: "user",

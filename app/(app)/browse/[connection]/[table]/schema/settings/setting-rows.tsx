@@ -5,9 +5,9 @@
 // the right-hand side of each row — a value or a control — so a setting sits in
 // the same place whichever mode you're in.
 import { Card } from "@/components/ui/card";
-import { ArrowDownUp, KeyRound, PanelLeft, Search, Tag, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, KeyRound, PanelLeft, Search, Tag, Tags, type LucideIcon } from "lucide-react";
 
-export type SettingId = "label" | "displayColumn" | "sidebar" | "search" | "defaultSort" | "configuredKey";
+export type SettingId = "label" | "displayColumn" | "sidebar" | "search" | "defaultSort" | "configuredKey" | "tags";
 
 const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   label: { label: "Label", icon: Tag },
@@ -16,9 +16,10 @@ const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   search: { label: "Global search", icon: Search },
   defaultSort: { label: "Default sort", icon: ArrowDownUp },
   configuredKey: { label: "Configured key", icon: KeyRound },
+  tags: { label: "Tags", icon: Tags },
 };
 
-const ORDER: SettingId[] = ["label", "displayColumn", "sidebar", "search", "defaultSort", "configuredKey"];
+const ORDER: SettingId[] = ["label", "displayColumn", "sidebar", "search", "defaultSort", "configuredKey", "tags"];
 
 export interface SettingRow {
   content: React.ReactNode;

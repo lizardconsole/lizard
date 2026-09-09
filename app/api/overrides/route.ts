@@ -23,6 +23,7 @@ const tableOverrideSchema = z.object({
   searchable: z.boolean().default(false),
   defaultSort: z.string().nullable().default(null),
   defaultSortDir: z.enum(["asc", "desc"]).nullable().default(null),
+  tags: z.array(z.string()).default([]),
 });
 
 const columnOverrideSchema = z.object({

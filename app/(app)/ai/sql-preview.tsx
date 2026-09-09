@@ -51,7 +51,7 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
     <div>
       <div className="flex items-center gap-1.5 mb-2 flex-wrap">
         <span className="tag" style={{ color: "var(--info)" }}>
-          {plan.target === "federated" ? "federated · duckdb" : `single · ${plan.dialect}`}
+          {plan.target === "federated" ? "federated" : `single · ${plan.dialect}`}
         </span>
         {plan.connections.map((c) => (
           <span key={c} className="tag" style={{ color: "var(--success)" }}>

@@ -2,7 +2,7 @@ import type { ForcedConnection } from "../agent";
 
 function joinRule(autoDetectRelations: boolean): string {
   if (autoDetectRelations) return "- Joins: verify guessed relations using test_relation.";
-  return "- Joins: real FK or declared VIRTUAL FK only (fk→ tags / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
+  return "- Joins: real FK or declared VIRTUAL FK only (Ref lines / fk → column notes / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
 }
 
 function sharedRules(autoDetectRelations: boolean, includeExplanation = true): string {
