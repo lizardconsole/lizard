@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog } from "@/lib/types";
+import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { getConnection } from "@/lib/metadata/store";
 import { matchesGlob, vfkMatchesSource } from "@/lib/introspect/virtual-fk";
 import { virtualFksToDbml } from "@/lib/introspect/dbml";
@@ -30,16 +31,7 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
   const hits: string[] = [];
   if (found) {
     for (const fk of found.table.foreignKeys) {
-      hits.push(
-        ref(
-          schema,
-          table,
-          fk.columns,
-          fk.referencedSchema,
-          fk.referencedTable,
-          fk.referencedColumns,
-        ),
-      );
+      hits.push(ref(schema, table, fk.columns, fk.referencedSchema, fk.referencedTable, fk.referencedColumns));
     }
 
     for (const { fromTable, fk } of incomingFksFor(found.conn, schema, table)) {
@@ -49,13 +41,15 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
   const conn = getConnection(connection);
   const connId = found?.conn.connectionId ?? conn?.id;
   if (connId) {
-    // Only the virtual FKs touching this connection, not the fleet's whole
-    // list. Schema/table are globs, so those still have to be matched one by
-    // one — but against a handful of candidates instead of all of them.
     for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
       const virtualFks = [];
-      if (vfkMatchesSource(v, connId, schema, table) || (conn && vfkMatchesSource(v, conn.name, schema, table))) virtualFks.push(v);
-      else if ((v.toConnection === connId || (conn && (v.toConnection === conn.id || v.toConnection === conn.name))) && matchesGlob(v.toTable, table)) virtualFks.push(v);
+      if (vfkMatchesSource(v, connId, schema, table) || (conn && vfkMatchesSource(v, conn.name, schema, table)))
+        virtualFks.push(v);
+      else if (
+        (v.toConnection === connId || (conn && (v.toConnection === conn.id || v.toConnection === conn.name))) &&
+        matchesGlob(v.toTable, table)
+      )
+        virtualFks.push(v);
       if (virtualFks.length === 0) continue;
       hits.push(
         virtualFksToDbml(virtualFks, {
@@ -77,14 +71,14 @@ export function getRelations(catalog: Catalog, tables: TableRef[]): string {
     .join("\n\n");
 }
 
-export function createGetRelationsTool(catalog: Catalog) {
+export function createGetRelationsTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
     description:
       "Real and virtual foreign keys touching one or more tables, in either direction — pass every table you need in one call rather than one at a time.",
     inputSchema: z.object({
       tables: z.array(z.object({ connection: z.string(), schema: z.string(), table: z.string() })).min(1),
     }),
-    execute: async ({ tables }) => getRelations(catalog, tables),
+    execute: async ({ tables }) => getRelations("catalog" in catalog ? catalog.catalog : catalog, tables),
   });
 }
 

@@ -16,10 +16,11 @@ export interface ScopeExpansionOptions {
 export class OnDemandCatalog {
   readonly initialScope: string[];
   readonly dynamicConnections = new Set<string>();
-  catalog: Catalog;
   readonly expandScope: boolean;
   readonly autoDetectRelations: boolean;
   readonly maxDynamicConnections: number;
+
+  catalog: Catalog;
 
   constructor(catalog: Catalog, initialScope: string[], options: ScopeExpansionOptions = {}) {
     this.catalog = { ...catalog, connections: [...catalog.connections] };
@@ -80,8 +81,12 @@ export class OnDemandCatalog {
     return this.catalog.virtualFks.some((v) => {
       const vFromConn = getConnection(v.fromConnection);
       const vToConn = getConnection(v.toConnection);
-      const fromIds = [v.fromConnection, vFromConn?.id, vFromConn?.name, vFromConn?.name.toLowerCase()].filter(Boolean) as string[];
-      const toIds = [v.toConnection, vToConn?.id, vToConn?.name, vToConn?.name.toLowerCase()].filter(Boolean) as string[];
+      const fromIds = [v.fromConnection, vFromConn?.id, vFromConn?.name, vFromConn?.name.toLowerCase()].filter(
+        Boolean,
+      ) as string[];
+      const toIds = [v.toConnection, vToConn?.id, vToConn?.name, vToConn?.name.toLowerCase()].filter(
+        Boolean,
+      ) as string[];
       const fromLoaded = fromIds.some((id) => loadedConnectionIds.has(id));
       const toLoaded = toIds.some((id) => loadedConnectionIds.has(id));
       const fromTarget = fromIds.some((id) => targetIds.has(id));
@@ -113,7 +118,7 @@ export class OnDemandCatalog {
     };
     this.dynamicConnections.add(conn.name);
 
-    return connCatalog;
+    return connEntry;
   }
 
   async findTable(connection: string, schema: string, table: string): Promise<FoundTable | null> {
@@ -146,7 +151,9 @@ export class OnDemandCatalog {
       const found = await this.findTable(connection, schema, table);
       if (!found) {
         if (!this.expandScope && !this.initialScope.includes(connection)) {
-          missing.push(`// connection "${connection}" is outside of scope (enable expand scope to query cross-database)`);
+          missing.push(
+            `// connection "${connection}" is outside of scope (enable expand scope to query cross-database)`,
+          );
         } else {
           missing.push(`// no such table: ${connection}.${schema}.${table}`);
         }

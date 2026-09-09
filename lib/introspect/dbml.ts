@@ -37,19 +37,21 @@ interface DbmlSchema {
   enums: never[];
 }
 
-const tableKey = (schema: string, table: string) => `${schema}.${table}`;
+export const dbmlTableKey = (schema: string, table: string) => `${schema}.${table}`;
+const tableKey = dbmlTableKey;
 
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function columnNote(column: ColumnInfo, table: TableInfo, danglingFk?: string): string | undefined {
+function columnNote(column: ColumnInfo, table: TableInfo, danglingFk?: string, extra?: string): string | undefined {
   const bits: string[] = [];
   if (column.comment) bits.push(oneLine(column.comment));
   const values = selectOptions(table, column);
   if (values?.length) bits.push(`enum: ${values.join(" | ")}`);
   if (column.isGenerated) bits.push("generated");
   if (danglingFk) bits.push(danglingFk);
+  if (extra) bits.push(extra);
   return bits.length ? bits.join(" — ") : undefined;
 }
 
@@ -66,7 +68,7 @@ function tableNote(table: TableInfo): string | undefined {
   return bits.join(" — ");
 }
 
-function toDbmlSchema(tables: TableInfo[]): DbmlSchema {
+function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): DbmlSchema {
   const schema: DbmlSchema = {
     tables: [],
     fields: {},
@@ -92,14 +94,14 @@ function toDbmlSchema(tables: TableInfo[]): DbmlSchema {
     schema.tables.push({
       name: table.name,
       schemaName: table.schema,
-      note: [tableNote(table), ...unexpressible].filter(Boolean).join(" — "),
+      note: [tableNote(table), ...unexpressible, tableNotes?.get(id)].filter(Boolean).join(" — "),
     });
     schema.fields[id] = table.columns.map((column) => ({
       name: column.name,
       type: { type_name: column.udtName || column.dataType },
       not_null: !column.nullable,
       dbdefault: column.default ? { type: "expression" as const, value: column.default } : undefined,
-      note: columnNote(column, table, outOfScopeFks.get(column.name)),
+      note: columnNote(column, table, outOfScopeFks.get(column.name), columnNotes?.get(`${id}.${column.name}`)),
     }));
 
     const constraints: Record<string, { pk?: boolean; unique?: boolean }> = {};
@@ -176,21 +178,95 @@ export function estimateDbmlChars(tables: TableInfo[]): number {
   return total;
 }
 
-export function tablesToDbml(tables: TableInfo[]): string {
+export function tablesToDbml(
+  tables: TableInfo[],
+  tableNotes?: Map<string, string>,
+  columnNotes?: Map<string, string>,
+): string {
   const withColumns = tables.filter((t) => t.columns.length > 0);
   if (withColumns.length === 0) return "";
-  return String(importer.generateDbml(toDbmlSchema(withColumns))).trim();
+  return String(importer.generateDbml(toDbmlSchema(withColumns, tableNotes, columnNotes))).trim();
 }
 
-export function connectionToDbml(conn: ConnectionCatalog, tables?: TableInfo[]): string {
+export function connectionToDbml(
+  conn: ConnectionCatalog,
+  tables?: TableInfo[],
+  tableNotes?: Map<string, string>,
+  columnNotes?: Map<string, string>,
+): string {
   const header = `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"`;
-  const body = tablesToDbml(tables ?? conn.schemas.flatMap((s) => s.tables));
+  const body = tablesToDbml(tables ?? conn.schemas.flatMap((s) => s.tables), tableNotes, columnNotes);
   return body ? `${header}\n${body}` : `${header}\n// no readable tables`;
 }
 
 export interface VirtualRefOptions {
   resolveConnectionName: (id: string) => string;
   inScope: (connectionName: string) => boolean;
+}
+
+function vfkExtras(vfk: VirtualFk): string[] {
+  return [
+    vfk.label ? `labelled "${oneLine(vfk.label)}"` : null,
+    vfk.constants.length
+      ? `also require ${vfk.constants
+          .map((c) => `${c.side === "source" ? vfk.fromTable : vfk.toTable}.${c.toColumn} = '${c.value}'`)
+          .join(" AND ")}`
+      : null,
+    vfk.joinHint ? `hint: ${oneLine(vfk.joinHint)}` : null,
+  ].filter(Boolean) as string[];
+}
+
+export function virtualFkColumnNotes(
+  virtualFks: VirtualFk[],
+  connectionId: string,
+  { resolveConnectionName, inScope }: VirtualRefOptions,
+): Map<string, string> {
+  const notes = new Map<string, string>();
+  for (const vfk of virtualFks) {
+    if (vfk.pairs.length !== 1) continue;
+    const from = resolveConnectionName(vfk.fromConnection);
+    const to = resolveConnectionName(vfk.toConnection);
+    if (!inScope(from) || !inScope(to)) continue;
+    const [pair] = vfk.pairs;
+    const extras = vfkExtras(vfk);
+
+    if (vfk.fromConnection === connectionId) {
+      notes.set(
+        `${dbmlTableKey(vfk.fromSchema, vfk.fromTable)}.${pair.from}`,
+        [
+          "VIRTUAL RELATIONSHIP — no foreign key exists in the database",
+          `join to ${to}.${vfk.toSchema}.${vfk.toTable}.${pair.to}`,
+          ...extras,
+        ].join(" — "),
+      );
+    }
+    if (vfk.toConnection === connectionId) {
+      notes.set(
+        `${dbmlTableKey(vfk.toSchema, vfk.toTable)}.${pair.to}`,
+        [
+          "VIRTUAL RELATIONSHIP — no foreign key exists in the database",
+          `join to ${from}.${vfk.fromSchema}.${vfk.fromTable}.${pair.from}`,
+          ...extras,
+        ].join(" — "),
+      );
+    }
+  }
+  return notes;
+}
+
+function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, inScope }: VirtualRefOptions): string {
+  const lines: string[] = [];
+  for (const vfk of virtualFks) {
+    if (vfk.pairs.length !== 1) continue;
+    const from = resolveConnectionName(vfk.fromConnection);
+    const to = resolveConnectionName(vfk.toConnection);
+    if (!inScope(from) || !inScope(to) || from !== to) continue;
+    const [pair] = vfk.pairs;
+    lines.push(
+      `Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`,
+    );
+  }
+  return lines.join("\n");
 }
 
 export function virtualFksToDbml(
@@ -237,10 +313,19 @@ export interface CatalogDbmlOptions {
 
 export function catalogToDbml(catalog: Catalog, { scope, resolveConnectionName }: CatalogDbmlOptions): string {
   const inScope = (name: string) => !scope || scope.length === 0 || scope.includes(name);
+  const options = { resolveConnectionName, inScope };
+  const resolvable = catalog.virtualFks.filter((v) => v.pairs.length === 1);
+  const unexpressible = catalog.virtualFks.filter((v) => v.pairs.length !== 1);
+
   const blocks = catalog.connections
     .filter((conn) => inScope(conn.connectionName) && !conn.error)
-    .map((conn) => connectionToDbml(conn));
-  const virtual = virtualFksToDbml(catalog.virtualFks, { resolveConnectionName, inScope });
+    .map((conn) =>
+      connectionToDbml(conn, undefined, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)),
+    );
+
+  const refs = virtualFkRefs(resolvable, options);
+  if (refs) blocks.push(refs);
+  const virtual = virtualFksToDbml(unexpressible, options);
   if (virtual) blocks.push(virtual);
   return blocks.join("\n\n");
 }

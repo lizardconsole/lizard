@@ -23,11 +23,11 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
 };
 
 // A truncated listing inverts the guidance above: the model must not treat
-// what it can see as the whole world, and search_schema — which queries the
-// full catalog, not this excerpt — becomes the mandatory first move rather
-// than an optional one.
+// what it can see as the whole world, and search_table_or_column — which
+// queries the full catalog, not this excerpt — becomes the mandatory first
+// move rather than an optional one.
 const TRUNCATED_GUIDANCE =
-  "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_schema (full catalog) first, then describe_table.";
+  "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column (full catalog) first, then describe_table.";
 
 export function systemPrompt(
   skeleton: Skeleton,

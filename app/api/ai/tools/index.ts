@@ -1,6 +1,10 @@
 import type { Catalog } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { createSearchSchemaTool, searchSchemaLabel, searchSchemaSummary } from "./search-schema";
+import {
+  createSearchTableOrColumnTool,
+  searchTableOrColumnLabel,
+  searchTableOrColumnSummary,
+} from "./search-table-or-column";
 import { createDescribeTableTool, describeTableLabel, describeTableSummary } from "./describe-table";
 import { createGetRelationsTool, getRelationsLabel, getRelationsSummary } from "./get-relations";
 import { createTestRelationTool, testRelationLabel, testRelationSummary } from "./test-relation";
@@ -11,11 +15,10 @@ export function createExplorationTools(
   scope?: string[],
   autoDetectRelations = false,
 ) {
-  const rawCatalog = "catalog" in catalog ? catalog.catalog : catalog;
   const tools: Record<string, any> = {
-    search_schema: createSearchSchemaTool(rawCatalog, scope),
+    search_table_or_column: createSearchTableOrColumnTool(catalog, scope),
     describe_table: createDescribeTableTool(catalog),
-    get_relations: createGetRelationsTool(rawCatalog),
+    get_relations: createGetRelationsTool(catalog),
     preview_data: createPreviewDataTool(catalog),
   };
 
@@ -31,8 +34,8 @@ export function createExplorationTools(
 
 export function explorationToolLabel(name: string, input: any): string {
   switch (name) {
-    case "search_schema":
-      return searchSchemaLabel(input);
+    case "search_table_or_column":
+      return searchTableOrColumnLabel(input);
     case "describe_table":
       return describeTableLabel(input);
     case "get_relations":
@@ -48,8 +51,8 @@ export function explorationToolLabel(name: string, input: any): string {
 
 export function explorationToolSummary(name: string, output: unknown): string {
   switch (name) {
-    case "search_schema":
-      return searchSchemaSummary(output);
+    case "search_table_or_column":
+      return searchTableOrColumnSummary(output);
     case "describe_table":
       return describeTableSummary(output);
     case "get_relations":

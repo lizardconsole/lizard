@@ -224,3 +224,70 @@ describe("catalogToDbml", () => {
     expect(catalogToDbml(catalog, { scope: ["other"], resolveConnectionName: (id) => id })).toBe("");
   });
 });
+
+describe("catalogToDbml with virtual FKs", () => {
+  const invoices = table("invoices", [
+    column("id", { udtName: "int8", nullable: false }),
+    column("order_ref", { udtName: "int8", nullable: false }),
+  ]);
+
+  const sameConnVfk: VirtualFk = {
+    id: "v1",
+    fromConnection: "c1",
+    fromSchema: "public",
+    fromTable: "invoices",
+    toConnection: "c1",
+    toSchema: "public",
+    toTable: "orders",
+    pairs: [{ from: "order_ref", to: "id" }],
+    constants: [],
+    joinHint: null,
+    label: "Invoice → Order",
+  };
+
+  function catalogWith(virtualFks: VirtualFk[]): Catalog {
+    return {
+      connections: [
+        {
+          connectionId: "c1",
+          connectionName: "shop",
+          engine: "postgres",
+          database: "shop",
+          schemas: [{ name: "public", tables: [invoices, orders, customers] }],
+          fetchedAt: new Date().toISOString(),
+        },
+        {
+          connectionId: "c2",
+          connectionName: "billing",
+          engine: "postgres",
+          database: "billing",
+          schemas: [{ name: "public", tables: [orders] }],
+          fetchedAt: new Date().toISOString(),
+        },
+      ],
+      virtualFks,
+    };
+  }
+
+  it("emits a real bare Ref for a same-connection virtual FK, with the virtual marker on the field note instead", () => {
+    const dbml = catalogToDbml(catalogWith([sameConnVfk]), { resolveConnectionName: (id) => (id === "c1" ? "shop" : "billing") });
+    expect(dbml).toMatch(/^Ref: "public"\."invoices"\."order_ref" > "public"\."orders"\."id"$/m);
+    expect(dbml).not.toContain("// VIRTUAL RELATIONSHIP");
+    expect(dbml).toMatch(/"order_ref" int8 \[not null, note: '[^']*VIRTUAL RELATIONSHIP/);
+    expect(dbml).toContain("Invoice → Order");
+  });
+
+  it("notes both sides of a cross-connection virtual FK without faking a Ref", () => {
+    const cross: VirtualFk = { ...sameConnVfk, toConnection: "c2" };
+    const dbml = catalogToDbml(catalogWith([cross]), { resolveConnectionName: (id) => (id === "c1" ? "shop" : "billing") });
+    expect(dbml).not.toContain("Ref:");
+    expect(dbml).toMatch(/"order_ref" int8 \[not null, note: '[^']*join to billing\.public\.orders\.id/);
+    expect(dbml).toMatch(/"id" int8 \[unique, pk, not null, note: '[^']*join to shop\.public\.invoices\.order_ref/);
+  });
+
+  it("still falls back to the comment form for a multi-pair virtual FK", () => {
+    const composite: VirtualFk = { ...sameConnVfk, pairs: [{ from: "order_ref", to: "id" }, { from: "order_ref", to: "id" }] };
+    const dbml = catalogToDbml(catalogWith([composite]), { resolveConnectionName: (id) => (id === "c1" ? "shop" : "billing") });
+    expect(dbml).toContain("// VIRTUAL RELATIONSHIP");
+  });
+});

@@ -13,13 +13,17 @@ import type { FkLabels } from "@/lib/types";
 import { RefetchBar } from "./refetch-bar";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import {
-  useReactTable,
-  getCoreRowModel,
+  useTable,
   flexRender,
   createColumnHelper,
+  tableFeatures,
+  columnVisibilityFeature,
+  columnSizingFeature,
+  columnResizingFeature,
+  rowSelectionFeature,
   type ColumnDef,
   type ColumnSizingState,
-  type VisibilityState,
+  type ColumnVisibilityState,
   type RowSelectionState,
   type Updater,
 } from "@tanstack/react-table";
@@ -69,8 +73,8 @@ interface Props {
   // Controlled column-visibility ("Columns ▾" toggle). Omit to fall back to
   // local, unpersisted state (e.g. the reference picker modal, which doesn't
   // need this to survive reloads).
-  columnVisibility?: VisibilityState;
-  onColumnVisibilityChange?: (updater: Updater<VisibilityState>) => void;
+  columnVisibility?: ColumnVisibilityState;
+  onColumnVisibilityChange?: (updater: Updater<ColumnVisibilityState>) => void;
   // Controlled column widths, persisted per-user (see use-column-widths.ts).
   // Omit to fall back to local, unpersisted state.
   columnSizing?: ColumnSizingState;
@@ -88,7 +92,14 @@ interface Props {
   columnsButtonContainer?: HTMLElement | null;
 }
 
-const helper = createColumnHelper<Row>();
+const features = tableFeatures({
+  columnVisibilityFeature,
+  columnSizingFeature,
+  columnResizingFeature,
+  rowSelectionFeature,
+});
+
+const helper = createColumnHelper<typeof features, Row>();
 
 // deterministic skeleton cell widths to avoid re-render flicker
 const SK_WIDTHS = [72, 55, 88, 64, 91, 48, 76, 60, 83, 44];
@@ -138,7 +149,7 @@ function DataGridImpl({
   const [localSizing, setLocalSizing] = useState<ColumnSizingState>({});
   const colSizing = controlledSizing ?? localSizing;
   const setColSizing = onColumnSizingChange ?? setLocalSizing;
-  const [localVisibility, setLocalVisibility] = useState<VisibilityState>({});
+  const [localVisibility, setLocalVisibility] = useState<ColumnVisibilityState>({});
   const columnVisibility = controlledVisibility ?? localVisibility;
   const setColumnVisibility = onColumnVisibilityChange ?? setLocalVisibility;
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
@@ -152,7 +163,7 @@ function DataGridImpl({
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
   const [columnSearch, setColumnSearch] = useState("");
 
-  const colDefs = useMemo<ColumnDef<Row>[]>(
+  const colDefs = useMemo<ColumnDef<typeof features, Row>[]>(
     () => [
       ...(onSelectionChange
         ? [
@@ -176,7 +187,7 @@ function DataGridImpl({
                   aria-label="Select row"
                 />
               ),
-            }) as ColumnDef<Row>,
+            }) as ColumnDef<typeof features, Row>,
           ]
         : []),
       ...columns.map((cm) =>
@@ -264,14 +275,15 @@ function DataGridImpl({
                   </ButtonGroup>
                 </div>
               ),
-            }) as ColumnDef<Row>,
+            }) as ColumnDef<typeof features, Row>,
           ]
         : []),
     ],
     [columns, fkLabels, onSelectionChange, viewHref, onEdit, onDuplicate],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: rows,
     columns: colDefs,
     state: { columnSizing: colSizing, columnVisibility, rowSelection },
@@ -279,7 +291,6 @@ function DataGridImpl({
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
     columnResizeMode: "onChange",
-    getCoreRowModel: getCoreRowModel(),
     enableRowSelection: !!onSelectionChange,
   });
 
