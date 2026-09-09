@@ -127,6 +127,30 @@ export function listTagsInUse(join: TagJoin): string[] {
   return rows.map((r) => r.name);
 }
 
+const tagNameById = memo<Map<number, string>>(() => {
+  const rows = prepared("SELECT id, name FROM tags").all() as { id: number; name: string }[];
+  return new Map(rows.map((r) => [r.id, r.name]));
+});
+
+function tagNamesForIds(tagIds: number[] | null): string[] {
+  if (!tagIds) return [];
+  const byId = tagNameById();
+  return tagIds.map((id) => byId.get(id)).filter((name): name is string => !!name);
+}
+
+function resolveTagIds(names: string[]): number[] {
+  const ids: number[] = [];
+  for (const raw of names) {
+    const name = raw.trim();
+    if (!name) continue;
+    prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    if (row) ids.push(row.id);
+  }
+  tagNameById.invalidate();
+  return ids;
+}
+
 export const TAG_SUGGESTION_LIMIT = 20;
 
 export function searchTags(q = "", limit = TAG_SUGGESTION_LIMIT): string[] {
@@ -167,6 +191,7 @@ function rowToConnection(r: Record<string, unknown>): ConnectionConfig {
   return {
     id: r.id as string,
     name: r.name as string,
+    label: (r.label as string | null) || (r.name as string),
     engine: r.engine as DbEngine,
     host: r.host as string,
     port: r.port as number,
@@ -212,6 +237,7 @@ function invalidateConnections(): void {
 export interface ConnectionPickerRow {
   id: string;
   name: string;
+  label: string;
   engine: DbEngine;
   database: string;
   // Freeform grouping labels, so the home page can show and filter by them.
@@ -226,6 +252,7 @@ function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
   return {
     id: r.id as string,
     name: r.name as string,
+    label: (r.label as string | null) || (r.name as string),
     engine: r.engine as DbEngine,
     database: r.database as string,
     tags: r.tags ? JSON.parse(r.tags as string) : [],
@@ -233,7 +260,7 @@ function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
   };
 }
 
-const PICKER_COLUMNS = `c.id, c.name, c.engine, c.database, c.read_only, ${tagsColumn(CONNECTION_TAGS, "c")}`;
+const PICKER_COLUMNS = `c.id, c.name, c.label, c.engine, c.database, c.read_only, ${tagsColumn(CONNECTION_TAGS, "c")}`;
 
 // Escapes SQLite LIKE wildcards in user input so a name/database containing
 // a literal % or _ doesn't act as one.
@@ -259,8 +286,8 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
   const params: string[] = [];
 
   if (term) {
-    clauses.push("(c.name LIKE ? ESCAPE '\\' OR c.database LIKE ? ESCAPE '\\')");
-    params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
+    clauses.push("(c.name LIKE ? ESCAPE '\\' OR c.label LIKE ? ESCAPE '\\' OR c.database LIKE ? ESCAPE '\\')");
+    params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
   }
   // Same one-EXISTS-per-tag shape as listConnectionsByTags, for the same
   // reason: the SQL varies with how many tags are selected, not with how
@@ -350,11 +377,12 @@ export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
 export function addConnection(input: ConnectionInput): ConnectionConfig {
   const id = randomUUID();
   prepared(
-    `INSERT INTO connections (id, name, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, read_only, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO connections (id, name, label, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, read_only, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name,
+    input.label || null,
     input.engine,
     input.host,
     input.port,
@@ -375,6 +403,11 @@ export function addConnection(input: ConnectionInput): ConnectionConfig {
   return getConnection(id)!;
 }
 
+function rawConnectionLabel(id: string): string | null {
+  const r = prepared("SELECT label FROM connections WHERE id = ?").get(id) as { label: string | null } | undefined;
+  return r?.label ?? null;
+}
+
 export function updateConnection(id: string, input: Partial<ConnectionInput>): ConnectionConfig | null {
   const existing = getConnection(id);
   if (!existing) return null;
@@ -385,10 +418,12 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
   // `undefined`, so the UPDATE would throw "cannot be bound to parameter".
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
+  const rawLabel: string | null = input.label !== undefined ? input.label || null : rawConnectionLabel(id);
   prepared(
-    `UPDATE connections SET name=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, read_only=?, description=? WHERE id=?`,
+    `UPDATE connections SET name=?, label=?, engine=?, host=?, port=?, database=?, read_user=?, read_password=?, write_user=?, write_password=?, ssl=?, allowed_schemas=?, options=?, disabled=?, read_only=?, description=? WHERE id=?`,
   ).run(
     merged.name,
+    rawLabel,
     merged.engine,
     merged.host,
     merged.port,
@@ -553,6 +588,7 @@ export function getTableOverride(connectionId: string, schema: string, table: st
     searchable: !!r.searchable,
     defaultSort: (r.default_sort as string) || null,
     defaultSortDir: (r.default_sort_dir as "asc" | "desc") || null,
+    tags: tagNamesForIds(parseJsonColumn<number[]>(r.tag_ids)),
   };
 }
 
@@ -568,6 +604,7 @@ function mapTableOverrideRow(r: Record<string, unknown>): TableOverride {
     searchable: !!r.searchable,
     defaultSort: (r.default_sort as string) || null,
     defaultSortDir: (r.default_sort_dir as "asc" | "desc") || null,
+    tags: tagNamesForIds(parseJsonColumn<number[]>(r.tag_ids)),
   };
 }
 
@@ -600,13 +637,15 @@ export const listTableOverridesForConnection = memo((connectionId: string): Tabl
 });
 
 export function setTableOverride(o: TableOverride): void {
+  const tagIds = resolveTagIds(o.tags ?? []);
   prepared(
-    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir, tag_ids)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name)
        DO UPDATE SET hidden=excluded.hidden, display_column=excluded.display_column, label=excluded.label,
                      primary_key=excluded.primary_key, searchable=excluded.searchable,
-                     default_sort=excluded.default_sort, default_sort_dir=excluded.default_sort_dir`,
+                     default_sort=excluded.default_sort, default_sort_dir=excluded.default_sort_dir,
+                     tag_ids=excluded.tag_ids`,
   ).run(
     o.connectionId,
     o.schema,
@@ -618,6 +657,7 @@ export function setTableOverride(o: TableOverride): void {
     o.searchable ? 1 : 0,
     o.defaultSort,
     o.defaultSortDir,
+    tagIds.length ? JSON.stringify(tagIds) : null,
   );
   listTableOverridesForConnection.invalidate(o.connectionId);
 }

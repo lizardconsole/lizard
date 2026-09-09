@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { Switch } from "@/components/ui/switch";
+import { TagsInput } from "@/components/ui/tags-input";
+import { useTags } from "@/components/use-tags";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { TableMeta } from "@/components/browse/use-table-meta";
 import type { TableOverride } from "@/lib/types";
@@ -46,6 +48,8 @@ export function TableSettingsEditor({
   // so the picker would vanish the moment one was set.
   const hasRealKey = meta.hasRealKey;
   const [pkCols, setPkCols] = useState<string[]>(tableOv?.primaryKey ?? []);
+  const [tags, setTags] = useState<string[]>(tableOv?.tags ?? []);
+  const knownTags = useTags();
 
   useEffect(() => {
     setTableLabel(tableOv?.label ?? "");
@@ -55,6 +59,7 @@ export function TableSettingsEditor({
     setDefaultSort(tableOv?.defaultSort ?? "");
     setDefaultSortDir(tableOv?.defaultSortDir ?? "desc");
     setPkCols(tableOv?.primaryKey ?? []);
+    setTags(tableOv?.tags ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
@@ -71,6 +76,7 @@ export function TableSettingsEditor({
       searchable,
       defaultSort: defaultSort || null,
       defaultSortDir: defaultSort ? defaultSortDir : null,
+      tags,
     });
     onSaved();
   }
@@ -132,6 +138,9 @@ export function TableSettingsEditor({
           )}
         </div>
       ),
+    },
+    tags: {
+      content: <TagsInput value={tags} onChange={setTags} suggestions={knownTags} placeholder="e.g. pii, hot-path…" />,
     },
   };
 

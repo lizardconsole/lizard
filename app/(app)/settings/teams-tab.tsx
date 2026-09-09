@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
@@ -38,6 +38,7 @@ interface TeamRow {
 
 function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
   const qc = useQueryClient();
+  const id = useId();
   const [name, setName] = useState(team.name);
   const [tags, setTags] = useState(team.tags);
   const { busy, error, run } = useAsyncSubmit();
@@ -60,8 +61,10 @@ function EditTeamForm({ team, onDone }: { team: TeamRow; onDone: () => void }) {
     <div className="mt-2 space-y-2">
       <div className="grid sm:grid-cols-2 gap-2">
         <div>
-          <label className="label">Name</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="label" htmlFor={`${id}-name`}>
+            Name
+          </label>
+          <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
           <label className="label">Tags</label>
@@ -198,6 +201,7 @@ function CreateTeamForm({
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
 }) {
+  const id = useId();
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [managers, setManagers] = useState<UserOption[]>([]);
@@ -228,8 +232,10 @@ function CreateTeamForm({
         Create team
       </p>
       <div>
-        <label className="label">Name *</label>
-        <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        <label className="label" htmlFor={`${id}-name`}>
+          Name *
+        </label>
+        <Input id={`${id}-name`} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div>
         <label className="label">Tags</label>

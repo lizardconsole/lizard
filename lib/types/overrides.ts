@@ -38,6 +38,8 @@ export interface TableOverride {
 
   defaultSort: string | null;
   defaultSortDir: "asc" | "desc" | null;
+
+  tags: string[];
 }
 
 export interface ColumnOverride {

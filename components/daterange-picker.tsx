@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { DATE_PRESETS, TIME_PRESETS, resolvePreset, type DatePreset } from "@/lib/date-presets";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ export interface DateRangePickerProps {
 }
 
 export function DateRangePicker({ from, to, includeTime = false, onChange, triggerClassName }: DateRangePickerProps) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [draftFromDate, setDraftFromDate] = useState("");
   const [draftFromTime, setDraftFromTime] = useState("");
@@ -85,9 +86,12 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
           </div>
           <div className="flex flex-col gap-3 p-3 w-80">
             <div>
-              <label className="label">From</label>
+              <label className="label" htmlFor={`${id}-from`}>
+                From
+              </label>
               <div className="flex items-center gap-2">
                 <Input
+                  id={`${id}-from`}
                   type="date"
                   className="flex-1 min-w-0"
                   value={draftFromDate}
@@ -104,9 +108,12 @@ export function DateRangePicker({ from, to, includeTime = false, onChange, trigg
               </div>
             </div>
             <div>
-              <label className="label">To</label>
+              <label className="label" htmlFor={`${id}-to`}>
+                To
+              </label>
               <div className="flex items-center gap-2">
                 <Input
+                  id={`${id}-to`}
                   type="date"
                   className="flex-1 min-w-0"
                   value={draftToDate}

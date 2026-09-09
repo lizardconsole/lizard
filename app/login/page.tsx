@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useId, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ function LoginForm() {
   });
   const needsSetup = setup?.needsSetup;
 
+  const id = useId();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -67,13 +68,18 @@ function LoginForm() {
         <div className="space-y-3">
           {needsSetup && (
             <div>
-              <label className="label">Name (optional)</label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
+              <label className="label" htmlFor={`${id}-name`}>
+                Name (optional)
+              </label>
+              <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
             </div>
           )}
           <div>
-            <label className="label">Email</label>
+            <label className="label" htmlFor={`${id}-email`}>
+              Email
+            </label>
             <Input
+              id={`${id}-email`}
               type="email"
               autoFocus
               value={email}
@@ -82,8 +88,11 @@ function LoginForm() {
             />
           </div>
           <div>
-            <label className="label">Password{needsSetup && " (min 8 characters)"}</label>
+            <label className="label" htmlFor={`${id}-password`}>
+              Password{needsSetup && " (min 8 characters)"}
+            </label>
             <Input
+              id={`${id}-password`}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

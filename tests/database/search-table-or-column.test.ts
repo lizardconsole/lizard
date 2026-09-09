@@ -199,6 +199,7 @@ describe("searchTableOrColumn", () => {
       searchable: true,
       defaultSort: null,
       defaultSortDir: null,
+      tags: [],
     });
     store.setColumnOverride({
       connectionId: "mydb",
@@ -223,6 +224,26 @@ describe("searchTableOrColumn", () => {
     expect(text).toContain('Table "orders"');
     expect(text).toMatch(/Note: '[^']*label: "Customer Orders"/);
     expect(text).toMatch(/"revenue" numeric \[note: 'label: "Revenue \(USD\)"'\]/);
+  });
+
+  it("finds a table by a tag alone, with no name/comment/column overlap", () => {
+    store.setTableOverride({
+      connectionId: "mydb",
+      schema: "public",
+      table: "revenue_reports",
+      hidden: false,
+      displayColumn: null,
+      label: null,
+      primaryKey: null,
+      searchable: true,
+      defaultSort: null,
+      defaultSortDir: null,
+      tags: ["finance-critical"],
+    });
+
+    const { format, text } = searchTableOrColumn(catalog, ["finance-critical"]);
+    expect(format).toBe("dbml");
+    expect(text).toContain('Table "revenue_reports"');
   });
 
   it("keeps both sides as real search matches and still emits the real Ref between them", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SavedView, SavedViewConfig } from "@/lib/types";
 import { request } from "@/lib/request";
@@ -49,6 +49,7 @@ interface ViewSettingsEditorProps {
 export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
   const { user, isAdmin } = useAuth();
   const qc = useQueryClient();
+  const id = useId();
 
   const { data: rawViews, isLoading } = useSavedViews(meta.connectionId, meta.resolvedSchema, meta.table.name);
   const allViews = rawViews ?? [];
@@ -142,11 +143,14 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
         </Card>
 
         <Card className="p-4 gap-0">
-          <label className="label">Views shown inline</label>
+          <label className="label" htmlFor={`${id}-inline-count`}>
+            Views shown inline
+          </label>
           <p className="text-[12px] mb-2" style={{ color: "var(--muted-foreground)" }}>
             Built-in + saved views combined — the rest overflow into the switcher's dropdown.
           </p>
           <Input
+            id={`${id}-inline-count`}
             type="number"
             min={1}
             className="w-20"

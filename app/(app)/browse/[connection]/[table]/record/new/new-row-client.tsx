@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
@@ -9,6 +9,7 @@ import { useSchemaParam, tableHref } from "@/components/browse/use-schema-param"
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 
 function NewRowView() {
   const params = useParams<{ connection: string; table: string }>();
@@ -16,6 +17,7 @@ function NewRowView() {
   const router = useRouter();
   const schema = useSchemaParam();
   const { meta } = useTableMeta(params.connection, schema, params.table);
+  const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
 
   const fromPk = useMemo(() => {
     try {
@@ -46,9 +48,22 @@ function NewRowView() {
           { label: fromPk ? "Duplicate" : "New" },
         ]}
       />
-      <h1 className="text-lg font-semibold mb-4">
-        {fromPk ? `Duplicate ${meta?.label ?? params.table} row` : `New ${meta?.label ?? params.table} row`}
-      </h1>
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">
+          {fromPk ? `Duplicate ${meta?.label ?? params.table} row` : `New ${meta?.label ?? params.table} row`}
+        </h1>
+        {meta?.engine === "mongo" && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-[12px]"
+            onClick={() => setEditorMode((m) => (m === "fields" ? "json" : "fields"))}
+          >
+            {editorMode === "json" ? "Switch to fields" : "Switch to JSON"}
+          </Button>
+        )}
+      </div>
 
       {!meta || (fromPk && isFetching && !duplicateFrom) ? (
         <Card>
@@ -73,7 +88,7 @@ function NewRowView() {
               meta={meta}
               row={null}
               duplicateFrom={duplicateFrom ?? null}
-              editorMode="fields"
+              editorMode={editorMode}
               onDone={done}
             />
           </CardContent>

@@ -79,6 +79,7 @@ export async function POST(req: Request) {
 
     const conn = addConnection({
       name: body.name,
+      label: body.label,
       engine: body.engine,
       host: body.host,
       port: body.port,

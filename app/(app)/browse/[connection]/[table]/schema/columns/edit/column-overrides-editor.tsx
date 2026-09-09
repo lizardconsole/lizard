@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { X } from "lucide-react";
@@ -154,6 +154,7 @@ function AddColumnDialog({
   onAdd: (draft: NewColumnDraft) => void;
 }) {
   const isMongo = engine === "mongo";
+  const id = useId();
   // readonly is fixed true, not a toggle — this column's value comes from
   // its definition above, not direct edits, and the row editor would
   // silently discard an edit to it anyway (writableColumns in crud.ts gates
@@ -217,9 +218,12 @@ function AddColumnDialog({
       >
         <div className="space-y-3">
           <div>
-            <label className="label">{isMongo ? "Nested path" : "SQL expression"}</label>
+            <label className="label" htmlFor={`${id}-expression`}>
+              {isMongo ? "Nested path" : "SQL expression"}
+            </label>
             {isMongo ? (
               <Input
+                id={`${id}-expression`}
                 placeholder="e.g. account.id"
                 value={draft.name}
                 onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
@@ -228,6 +232,7 @@ function AddColumnDialog({
             ) : (
               <>
                 <Textarea
+                  id={`${id}-expression`}
                   placeholder="e.g. CONCAT_WS(' ', first_name, last_name)"
                   value={draft.name}
                   onChange={(e) => {

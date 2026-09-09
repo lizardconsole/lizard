@@ -5,7 +5,7 @@ import Papa from "papaparse";
 import type { Catalog, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { scopedTables, formatColumn, connectionNameResolver, type FoundTable } from "../catalog-text";
-import { getColumnOverrides, getTableOverride } from "@/lib/metadata/store";
+import { getColumnOverrides, getTableOverride, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { findTableIn, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionToDbml, dbmlTableKey, estimateDbmlChars, virtualFksToDbml } from "@/lib/introspect/dbml";
 import { vfkMatchesSource, matchesGlob, resolveToSchema, isPattern } from "@/lib/introspect/virtual-fk";
@@ -80,7 +80,7 @@ function buildDbmlResult(
     const score = bestScore.get(key)!.toFixed(2);
     const note = colNames.length
       ? `search match ${score} — matched via column${colNames.length > 1 ? "s" : ""} ${colNames.map((c) => `"${c}"`).join(", ")}`
-      : `search match ${score} — matched by table name`;
+      : `search match ${score} — matched by table name, comment, or tag`;
     addTable(conn, table, note);
   }
 
@@ -237,9 +237,24 @@ export function searchTableOrColumn(
   const tableByKey = new Map(
     tables.map((found) => [`${found.conn.connectionName}.${found.table.schema}.${found.table.name}`, found]),
   );
+
+  const tagsByConnection = new Map<string, Map<string, string[]>>();
+  const tableTagsFor = (conn: ConnectionCatalog, schema: string, table: string): string[] => {
+    let byTable = tagsByConnection.get(conn.connectionId);
+    if (!byTable) {
+      byTable = new Map(
+        listTableOverridesForConnection(conn.connectionId)
+          .filter((o) => o.tags.length > 0)
+          .map((o) => [`${o.schema} ${o.table}`, o.tags]),
+      );
+      tagsByConnection.set(conn.connectionId, byTable);
+    }
+    return byTable.get(`${schema} ${table}`) ?? [];
+  };
+
   const tableEntries: TableEntry[] = tables.map(({ conn, table: t }) => ({
     key: `${conn.connectionName}.${t.schema}.${t.name}`,
-    label: [t.name, t.comment ?? ""].join(" ").trim(),
+    label: [t.name, t.comment ?? "", ...tableTagsFor(conn, t.schema, t.name)].join(" ").trim(),
   }));
   const columnEntries: ColumnEntry[] = tables.flatMap(({ conn, table: t }) =>
     t.columns.map((c) => ({ key: `${conn.connectionName}.${t.schema}.${t.name}`, name: c.name })),

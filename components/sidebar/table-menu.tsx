@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Copy, Download, Eye, EyeOff, Tag } from "lucide-react";
+import { Copy, Download, Eye, EyeOff, Tag, Tags } from "lucide-react";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { schemaHref } from "@/components/browse/use-schema-param";
@@ -18,6 +18,8 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { TagsInput } from "@/components/ui/tags-input";
+import { useTags } from "@/components/use-tags";
 import { Button as AsyncButton } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import type { TableOverride } from "@/lib/types";
@@ -42,6 +44,7 @@ function withOverridePatch(
     searchable: current?.searchable ?? false,
     defaultSort: current?.defaultSort ?? null,
     defaultSortDir: current?.defaultSortDir ?? null,
+    tags: current?.tags ?? [],
     ...patch,
   };
 }
@@ -82,6 +85,9 @@ export function TableMenu({
 
   const [labelOpen, setLabelOpen] = useState(false);
   const [label, setLabel] = useState(current?.label ?? "");
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [tags, setTags] = useState<string[]>(current?.tags ?? []);
+  const knownTags = useTags();
   const [exporting, setExporting] = useState(false);
 
   const save = async (patch: Partial<TableOverride>): Promise<boolean> => {
@@ -106,6 +112,15 @@ export function TableMenu({
 
   const saveLabel = async () => {
     if (await save({ label: label.trim() || null })) setLabelOpen(false);
+  };
+
+  const openTagsEditor = () => {
+    setTags(current?.tags ?? []);
+    setTagsOpen(true);
+  };
+
+  const saveTags = async () => {
+    if (await save({ tags })) setTagsOpen(false);
   };
 
   return (
@@ -147,6 +162,9 @@ export function TableMenu({
         <DropdownMenuItem onClick={openLabelEditor}>
           <Tag className="size-3.5" /> {current?.label ? "Edit label" : "Add label"}
         </DropdownMenuItem>
+        <DropdownMenuItem onClick={openTagsEditor}>
+          <Tags className="size-3.5" /> {current?.tags?.length ? "Edit tags" : "Add tags"}
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={toggleHidden}>
           {current?.hidden ? (
             <>
@@ -179,6 +197,20 @@ export function TableMenu({
         >
           <Input value={label} placeholder={table} autoFocus onChange={(e) => setLabel(e.target.value)} />
         </form>
+      </Dialog>
+
+      <Dialog
+        open={tagsOpen}
+        onOpenChange={setTagsOpen}
+        title={`Tags for ${qualified}`}
+        size="sm"
+        footer={
+          <AsyncButton size="sm" onClick={saveTags}>
+            Save
+          </AsyncButton>
+        }
+      >
+        <TagsInput value={tags} onChange={setTags} suggestions={knownTags} placeholder="e.g. pii, hot-path…" />
       </Dialog>
 
       {/* No filter/sort context out here, unlike the table page's own Export

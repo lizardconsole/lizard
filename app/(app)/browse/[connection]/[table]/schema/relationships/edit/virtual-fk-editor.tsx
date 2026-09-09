@@ -4,7 +4,7 @@
 // the source side (schema/table) is governed by the page's scope, so this only
 // asks for the target and the join. Composite keys and constant filters are
 // always available.
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useId } from "react";
 import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo, ResolvedVirtualFk } from "@/lib/types";
@@ -74,6 +74,7 @@ export function VirtualFkEditor({
 }: VirtualFkEditorProps) {
   // simple: target locked to the current connection + schema (missing-FK case).
   // advanced: pick a target in any connection/schema (cross-service).
+  const id = useId();
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [toConnection, setToConnection] = useState(meta.connection);
   const [toSchema, setToSchema] = useState(defaultToSchema);
@@ -358,7 +359,9 @@ export function VirtualFkEditor({
                 </>
               )}
               <div>
-                <label className="label">{showTargetScope ? "Target table" : "References table"}</label>
+                <label className="label" htmlFor={`${id}-target-table`}>
+                  {showTargetScope ? "Target table" : "References table"}
+                </label>
                 <Combobox
                   items={targetSchemaMeta?.tables.map((t) => t.name) ?? []}
                   value={toTable}
@@ -367,7 +370,12 @@ export function VirtualFkEditor({
                   }}
                   disabled={!toSchema}
                 >
-                  <ComboboxInput placeholder="— select table —" className="w-full" disabled={!toSchema} />
+                  <ComboboxInput
+                    id={`${id}-target-table`}
+                    placeholder="— select table —"
+                    className="w-full"
+                    disabled={!toSchema}
+                  />
                   <ComboboxContent>
                     <ComboboxEmpty>No tables found</ComboboxEmpty>
                     <ComboboxList>
@@ -517,12 +525,22 @@ export function VirtualFkEditor({
 
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <label className="label">Label (optional)</label>
-                <Input placeholder="e.g. Owner" value={label} onChange={(e) => setLabel(e.target.value)} />
+                <label className="label" htmlFor={`${id}-label`}>
+                  Label (optional)
+                </label>
+                <Input
+                  id={`${id}-label`}
+                  placeholder="e.g. Owner"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                />
               </div>
               <div>
-                <label className="label">AI join hint (optional)</label>
+                <label className="label" htmlFor={`${id}-join-hint`}>
+                  AI join hint (optional)
+                </label>
                 <Input
+                  id={`${id}-join-hint`}
                   placeholder="free-text for complex joins"
                   value={joinHint}
                   onChange={(e) => setJoinHint(e.target.value)}

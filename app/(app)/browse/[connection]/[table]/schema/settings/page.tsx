@@ -36,6 +36,9 @@ export default function SettingsTab() {
         />
       ),
     },
+    tags: {
+      content: <SettingValue value={ov?.tags?.length ? ov.tags.join(", ") : "none"} custom={!!ov?.tags?.length} />,
+    },
   };
 
   // Only for a table with no real key — otherwise Constraints already shows it.

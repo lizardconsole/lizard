@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Check } from "lucide-react";
 import {
@@ -38,6 +38,7 @@ export function DatabaseSelect({
   ssl,
   options,
 }: DatabaseSelectProps) {
+  const id = useId();
   const [dbOptions, setDbOptions] = useState<string[]>([]);
   const [discovering, setDiscovering] = useState(false);
 
@@ -73,7 +74,9 @@ export function DatabaseSelect({
   return (
     <div className="col-span-2">
       <div className="flex items-center justify-between mb-1.5">
-        <label className="label mb-0">Database</label>
+        <label className="label mb-0" htmlFor={`${id}-database`}>
+          Database
+        </label>
         {dbOptions.length > 0 ? (
           <span className="text-[12px] text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
             <Check className="size-3.5" /> {dbOptions.length} databases found
@@ -103,6 +106,7 @@ export function DatabaseSelect({
           }}
         >
           <ComboboxInput
+            id={`${id}-database`}
             placeholder="Select or type database name"
             className="w-full"
             onChange={(e) => onChange(e.target.value)}
@@ -119,7 +123,12 @@ export function DatabaseSelect({
           </ComboboxContent>
         </Combobox>
       ) : (
-        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Select or type database name" />
+        <Input
+          id={`${id}-database`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Select or type database name"
+        />
       )}
     </div>
   );

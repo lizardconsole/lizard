@@ -7,7 +7,7 @@
 // three hand-maintained copies that drift. Lives here rather than under
 // app/explore, its other caller, because a dashboard is what's being made —
 // Explore just triggers it.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid, Rows3 } from "lucide-react";
@@ -65,6 +65,7 @@ export function DashboardSaveDialog({
   onSubmit,
 }: DashboardSaveDialogProps) {
   const allTags = useTags();
+  const id = useId();
   const { data: myTeams } = useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
     queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { mine: 1 }, signal }),
@@ -127,8 +128,11 @@ export function DashboardSaveDialog({
             </p>
           )}
           <div>
-            <label className="label">Name</label>
+            <label className="label" htmlFor={`${id}-name`}>
+              Name
+            </label>
             <Input
+              id={`${id}-name`}
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
