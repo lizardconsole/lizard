@@ -64,6 +64,7 @@ const ACTIONS = [
   { value: "team_member_removed", label: "team member removed" },
   { value: "team_member_role_changed", label: "team member role changed" },
   { value: "team_grant_changed", label: "team grant changed" },
+  { value: "user_created", label: "user created" },
   { value: "user_role_changed", label: "user role changed" },
 ];
 
@@ -195,8 +196,6 @@ export function AuditTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {/* First load has nothing to keep on screen, so the table renders
-                its own shape rather than collapsing to an empty card. */}
               {isPending &&
                 Array.from({ length: 8 }, (_, i) => (
                   <TableRow key={`skeleton-${i}`} aria-hidden>
