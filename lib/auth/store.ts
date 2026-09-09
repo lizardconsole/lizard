@@ -443,7 +443,7 @@ export function listTeamRolesForUser(userId: string): { id: string; role: TeamRo
 
 export function listTeamGrants(teamId: string): TeamGrant[] {
   const rows = prepared(
-    `SELECT tc.connection_id, tc.access, c.name AS connection_name FROM team_connections tc
+    `SELECT tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id = ?`,
   ).all(teamId) as { connection_id: string; access: Access; connection_name: string | null }[];
   return rows.map((r) => ({
@@ -459,7 +459,7 @@ export function listTeamGrantsFor(teamIds: string[]): Map<string, TeamGrant[]> {
   if (teamIds.length === 0) return byTeam;
   const placeholders = teamIds.map(() => "?").join(",");
   const rows = prepared(
-    `SELECT tc.team_id, tc.connection_id, tc.access, c.name AS connection_name FROM team_connections tc
+    `SELECT tc.team_id, tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id IN (${placeholders})`,
   ).all(...teamIds) as { team_id: string; connection_id: string; access: Access; connection_name: string | null }[];
   for (const r of rows) {

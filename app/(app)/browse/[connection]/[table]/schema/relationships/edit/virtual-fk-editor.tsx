@@ -331,7 +331,7 @@ export function VirtualFkEditor({
                         setToSchema(!picked || hasSchema ? "" : picked.database);
                       }}
                       getValue={(c) => c.name}
-                      getLabel={(c) => c.name}
+                      getLabel={(c) => c.label}
                       placeholder="— select —"
                       className="w-full"
                     />

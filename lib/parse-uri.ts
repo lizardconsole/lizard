@@ -1,6 +1,4 @@
-// Parse a database connection string into Lizard connection fields, using the
-// WHATWG URL parser. Handles postgres://, mysql://, and mongodb:// (+srv),
-// url-encoded credentials, an optional port, and sslmode.
+import ConnectionString from "mongodb-connection-string-url";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
 
 export interface ParsedUri {
@@ -11,15 +9,10 @@ export interface ParsedUri {
   user: string;
   password: string;
   ssl: boolean;
-  // Remaining driver options (query params other than the ones we interpret as
-  // `ssl`) as a URL query string with no leading "?", or null when there are
-  // none. Preserved so e.g. Mongo's authSource/directConnection survive.
   options: string | null;
-  name: string; // suggested identifier derived from the database name
+  name: string;
 }
 
-// Query params we consume directly into structured fields, so they are not
-// echoed back into the free-form `options` string.
 const CONSUMED_PARAMS = new Set(["sslmode", "ssl"]);
 
 const SCHEME_ENGINE: Record<string, DbEngine> = {
@@ -30,69 +23,41 @@ const SCHEME_ENGINE: Record<string, DbEngine> = {
   "mongodb+srv:": "mongo",
 };
 
-// `new URL()` can't parse a replica-set URI's comma-separated host list
-// (mongodb://h1:27017,h2:27017,h3/db) — this pulls it out first so the rest
-// can still go through the normal parser.
-function extractMongoHostList(s: string): { hostList: string; start: number } | null {
-  if (!/^mongodb:\/\//i.test(s)) return null;
-  const authorityStart = s.indexOf("//") + 2;
-  const rest = s.slice(authorityStart);
-  const authorityEnd = rest.search(/[/?#]/);
-  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
-  const atIdx = authority.lastIndexOf("@");
-  const hostList = atIdx === -1 ? authority : authority.slice(atIdx + 1);
-  if (!hostList.includes(",")) return null;
-  return { hostList, start: authorityStart + (atIdx === -1 ? 0 : atIdx + 1) };
-}
-
-export function parseConnectionUri(raw: string): ParsedUri | null {
-  const s = raw.trim();
-  if (!s) return null;
-
-  let multiHost: string | null = null;
-  let parseable = s;
-  const found = extractMongoHostList(s);
-  if (found) {
-    multiHost = found.hostList;
-    const firstHost = multiHost.split(",")[0];
-    parseable = s.slice(0, found.start) + firstHost + s.slice(found.start + multiHost.length);
-  }
-
-  let u: URL;
-  try {
-    u = new URL(parseable);
-  } catch {
-    return null;
-  }
-  const engine = SCHEME_ENGINE[u.protocol];
-  if (!engine) return null;
-  const database = decodeURIComponent(u.pathname.replace(/^\//, ""));
-  const sslmode = u.searchParams.get("sslmode");
-  const sslQuery = u.searchParams.get("ssl");
-  // mongodb+srv implies TLS; otherwise honor an explicit sslmode or ssl parameter.
-  const ssl =
-    u.protocol === "mongodb+srv:" ||
+function sslFromParams(searchParams: URLSearchParams): boolean {
+  const sslmode = searchParams.get("sslmode");
+  const sslQuery = searchParams.get("ssl");
+  return (
     sslmode === "require" ||
     sslmode === "verify-full" ||
     sslmode === "verify-ca" ||
     sslmode === "true" ||
-    sslQuery === "true";
-  // Preserve every other query param (authSource, directConnection,
-  // readPreference, replicaSet, …) so a re-built driver URI keeps them.
+    sslQuery === "true"
+  );
+}
+
+function finish(
+  engine: DbEngine,
+  host: string,
+  port: number | undefined,
+  database: string,
+  user: string,
+  password: string,
+  ssl: boolean,
+  searchParams: URLSearchParams,
+): ParsedUri {
   const extra = new URLSearchParams();
-  for (const [k, v] of u.searchParams) {
+  for (const [k, v] of searchParams) {
     if (!CONSUMED_PARAMS.has(k)) extra.append(k, v);
   }
-  const options = extra.toString() || null;
   return {
     engine,
-    host: multiHost ?? (u.hostname || "localhost"),
-    port: u.port ? Number(u.port) : DEFAULT_PORTS[engine],
+    host,
+    port: port ?? DEFAULT_PORTS[engine],
     database,
-    user: decodeURIComponent(u.username || ""),
-    password: decodeURIComponent(u.password || ""),
+    user,
+    password,
     ssl,
-    options,
+    options: extra.toString() || null,
     name: (database || "db")
       .toLowerCase()
       .replace(/[^a-z0-9_]/g, "_")
@@ -100,5 +65,58 @@ export function parseConnectionUri(raw: string): ParsedUri | null {
   };
 }
 
-// Back-compat alias for callers that still say "postgres".
+function parseMongoUri(s: string): ParsedUri | null {
+  let cs: ConnectionString;
+  try {
+    cs = new ConnectionString(s);
+  } catch {
+    return null;
+  }
+  const host = cs.hosts
+    .map((h) => {
+      const i = h.lastIndexOf(":");
+      return i === -1 ? decodeURIComponent(h) : `${decodeURIComponent(h.slice(0, i))}:${h.slice(i + 1)}`;
+    })
+    .join(",");
+  const firstPort = cs.hosts[0]?.includes(":")
+    ? Number(cs.hosts[0].slice(cs.hosts[0].lastIndexOf(":") + 1))
+    : undefined;
+  const searchParams = new URLSearchParams(cs.searchParams.toString());
+  return finish(
+    "mongo",
+    host,
+    firstPort,
+    decodeURIComponent(cs.pathname.replace(/^\//, "")),
+    decodeURIComponent(cs.username || ""),
+    decodeURIComponent(cs.password || ""),
+    cs.protocol === "mongodb+srv:" || sslFromParams(searchParams),
+    searchParams,
+  );
+}
+
+export function parseConnectionUri(raw: string): ParsedUri | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (/^mongodb(\+srv)?:\/\//i.test(s)) return parseMongoUri(s);
+
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  const engine = SCHEME_ENGINE[u.protocol];
+  if (!engine) return null;
+  return finish(
+    engine,
+    u.hostname || "localhost",
+    u.port ? Number(u.port) : undefined,
+    decodeURIComponent(u.pathname.replace(/^\//, "")),
+    decodeURIComponent(u.username || ""),
+    decodeURIComponent(u.password || ""),
+    sslFromParams(u.searchParams),
+    u.searchParams,
+  );
+}
+
 export const parsePostgresUri = parseConnectionUri;

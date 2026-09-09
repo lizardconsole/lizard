@@ -24,7 +24,7 @@ export function useConnectionSearch(term: string, enabled: boolean, limit = conf
 function ConnectionLabel({ connection, showDetail }: { connection: ConnectionOption; showDetail: boolean }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col items-start">
-      <span className="w-full truncate">{connection.name}</span>
+      <span className="w-full truncate">{connection.label}</span>
       {showDetail && (
         <span className="w-full truncate text-[11px] text-muted-foreground">
           {connection.engine}/{connection.database}
@@ -71,7 +71,7 @@ export function ConnectionsCombobox({
       value={value}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={onChange}
-      inputValue={open ? search : (value?.name ?? "")}
+      inputValue={open ? search : (value?.label ?? "")}
       onInputValueChange={(v) => {
         setSearch(v);
         debouncedOnSearch(v);
@@ -87,7 +87,7 @@ export function ConnectionsCombobox({
 
       filter={null}
       autoHighlight
-      itemToStringLabel={(c) => c.name}
+      itemToStringLabel={(c) => c.label}
     >
       <ComboboxInput placeholder={placeholder} className={className} showClear={clearable}>
         {loading && (
@@ -142,7 +142,7 @@ export function ConnectionPicker({ excludeIds, ...props }: ConnectionPickerProps
         onChange={props.onChange}
         getValue={(c) => c.id}
         getLabel={(c) => <ConnectionLabel connection={c} showDetail={props.showDetail !== false} />}
-        getTriggerLabel={(c) => c.name}
+        getTriggerLabel={(c) => c.label}
         placeholder={props.placeholder ?? "Any connection…"}
         clearable={props.clearable ?? true}
         clearLabel={props.clearLabel ?? props.placeholder ?? "Any connection…"}

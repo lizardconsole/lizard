@@ -1,5 +1,3 @@
-// Lizard's own metadata store — a local SQLite file (node:sqlite, zero deps).
-// Never writes to any target database.
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { unlink } from "node:fs/promises";
@@ -289,9 +287,7 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
     clauses.push("(c.name LIKE ? ESCAPE '\\' OR c.label LIKE ? ESCAPE '\\' OR c.database LIKE ? ESCAPE '\\')");
     params.push(`%${likeEscape(term)}%`, `%${likeEscape(term)}%`, `%${likeEscape(term)}%`);
   }
-  // Same one-EXISTS-per-tag shape as listConnectionsByTags, for the same
-  // reason: the SQL varies with how many tags are selected, not with how
-  // large the tag vocabulary is, so the statement cache stays small.
+
   for (const tag of tags) {
     clauses.push(tagFilterClause(CONNECTION_TAGS, "c"));
     params.push(tag);
@@ -1604,7 +1600,7 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
   return prepared(
     `SELECT a.*,
             u.email AS actor_email,
-            (SELECT json_group_array(COALESCE(c.name, je.value))
+            (SELECT json_group_array(COALESCE(c.label, c.name, je.value))
                FROM json_each(a.connections) je
                LEFT JOIN connections c ON c.id = je.value) AS connection_names
      FROM audit_log a

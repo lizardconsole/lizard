@@ -158,9 +158,9 @@ export default function ConnectionPage() {
 
   return (
     <div className="container">
-      <Breadcrumbs className="mb-5" items={[{ label: "Home", link: "/" }, { label: conn.name }]} />
+      <Breadcrumbs className="mb-5" items={[{ label: "Home", link: "/" }, { label: conn.label }]} />
 
-      <h1 className="text-xl font-semibold mb-1">{conn.name}</h1>
+      <h1 className="text-xl font-semibold mb-1">{conn.label}</h1>
       <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
         {conn.database}
         {!schemasLoading && !schemasError && ` · ${schemas.length} schema${schemas.length !== 1 ? "s" : ""}`}

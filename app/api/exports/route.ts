@@ -20,7 +20,7 @@ export async function GET() {
         id: j.id,
         // A connection that's since been renamed/deleted keeps its id rather
         // than vanishing from the list — same convention the audit log uses.
-        connectionName: getConnection(j.connectionId)?.name ?? j.connectionId,
+        connectionName: getConnection(j.connectionId)?.label ?? j.connectionId,
         schema: j.schema,
         table: j.table,
         format: j.format,

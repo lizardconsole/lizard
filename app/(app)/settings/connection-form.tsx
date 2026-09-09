@@ -337,12 +337,12 @@ export function ConnectionForm({
     <Dialog open={Boolean(mode)} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         showCloseButton
-        className="w-176 max-w-[94vw] sm:max-w-176 max-h-[90vh] overflow-y-auto scrollbar-thin"
+        className="w-3xl max-w-[94vw] sm:max-w-3xl max-h-[90vh] overflow-y-auto scrollbar-thin"
       >
         <DialogHeader className="flex flex-row items-center justify-between pr-8">
           <DialogTitle className="flex items-center gap-2">
             <EngineIcon engine={form.engine} className="size-5" />
-            {mode === "create" ? "Add connection" : `Edit “${initial?.name}”`}
+            {mode === "create" ? "Add connection" : `Edit “${initial?.label}”`}
           </DialogTitle>
           {mode === "create" && (
             <Button

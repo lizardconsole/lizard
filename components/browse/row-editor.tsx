@@ -1,7 +1,7 @@
 "use client";
 
 // Right-side drawer with an auto-generated form for creating/editing a row.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
@@ -112,7 +112,14 @@ function ReferenceInput({ cm, value, onChange }: { cm: ColumnMeta; value: string
 // Tag/chip editor for array columns. Value is a JSON string of the element
 // list; elements are edited as text (Postgres coerces them to the element type
 // on write). Add with Enter or comma, remove with the chip's ✕.
-function ChipInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+interface ChipInputProps {
+  value: string;
+  onChange: (v: string) => void;
+  name?: string;
+  id?: string;
+}
+
+function ChipInput({ value, onChange, name, id }: ChipInputProps) {
   let items: string[] = [];
   try {
     const parsed = value ? JSON.parse(value) : [];
@@ -142,6 +149,8 @@ function ChipInput({ value, onChange }: { value: string; onChange: (v: string) =
         </span>
       ))}
       <input
+        id={id}
+        name={name}
         className="flex-1 min-w-16 bg-transparent outline-none text-[13px]"
         placeholder={items.length ? "" : "add value…"}
         value={draft}
@@ -173,6 +182,7 @@ export interface RowEditorFormProps {
 
 export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields", onDone }: RowEditorFormProps) {
   const qc = useQueryClient();
+  const formId = useId();
   const isCreate = row === null;
   const editable = meta.columns;
   const [values, setValues] = useState<Record<string, string | string[]>>({});
@@ -398,12 +408,13 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
             {editable.map((cm) => {
               const name = cm.col.name;
+              const fieldId = `${formId}-${name}`;
               const raw = values[name] ?? "";
               const v = typeof raw === "string" ? raw : "";
               const disabled = cm.readonly;
               return (
                 <div key={name} className={WIDE_WIDGETS.has(cm.widget) ? "sm:col-span-2" : undefined}>
-                  <label className="label">
+                  <label className="label" htmlFor={fieldId}>
                     {cm.label}
                     {cm.required && !disabled && <span style={{ color: "var(--destructive)" }}> *</span>}
                     <span className="ml-2 code" style={{ color: "var(--muted-foreground-faint)", fontSize: 10.5 }}>
@@ -442,10 +453,12 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                       className="w-full"
                     />
                   ) : cm.widget === "array" ? (
-                    <ChipInput value={v} onChange={(nv) => setVal(name, nv)} />
+                    <ChipInput value={v} name={name} id={fieldId} onChange={(nv) => setVal(name, nv)} />
                   ) : cm.widget === "uuid" ? (
                     <InputGroup>
                       <InputGroupInput
+                        id={fieldId}
+                        name={name}
                         className="code"
                         value={v}
                         placeholder="uuid"
@@ -481,6 +494,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                     />
                   ) : cm.widget === "textarea" || cm.widget === "html" ? (
                     <Textarea
+                      id={fieldId}
+                      name={name}
                       className={cm.widget === "html" ? "code" : undefined}
                       rows={cm.widget === "textarea" ? 3 : 8}
                       value={v}
@@ -488,7 +503,13 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                     />
                   ) : cm.widget === "image" || cm.widget === "video" || cm.widget === "audio" ? (
                     <div>
-                      <Input placeholder="URL" value={v} onChange={(e) => setVal(name, e.target.value)} />
+                      <Input
+                        id={fieldId}
+                        name={name}
+                        placeholder="URL"
+                        value={v}
+                        onChange={(e) => setVal(name, e.target.value)}
+                      />
                       {v && (
                         <MediaPreview
                           kind={cm.widget as MediaKind}
@@ -499,6 +520,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                     </div>
                   ) : cm.widget === "number" && !cm.redacted ? (
                     <NumberInput
+                      id={fieldId}
+                      name={name}
                       numeric={cm.col.numeric}
                       value={v === "" ? "" : Number(v)}
                       onChange={(value) => setVal(name, String(value))}
@@ -514,6 +537,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                         />
                       </InputGroupAddon>
                       <InputGroupInput
+                        id={fieldId}
+                        name={name}
                         placeholder="#000000"
                         value={v}
                         onChange={(e) => setVal(name, e.target.value)}
@@ -532,6 +557,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                       />
                       <InputGroup className="w-24 shrink-0">
                         <InputGroupInput
+                          id={fieldId}
+                          name={name}
                           type="number"
                           min="0"
                           max="100"
@@ -565,6 +592,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                         <InputGroupText>{getCurrencySymbol(getLocalCurrency())}</InputGroupText>
                       </InputGroupAddon>
                       <InputGroupInput
+                        id={fieldId}
+                        name={name}
                         type="number"
                         placeholder="0.00"
                         value={v}
@@ -594,6 +623,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                         />
                       ) : (
                         <Textarea
+                          id={fieldId}
+                          name={name}
                           rows={4}
                           placeholder="Type markdown here..."
                           value={v}
@@ -605,6 +636,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                     <div className="flex items-center gap-3 w-full">
                       <AvatarCell value={v} size="md" className="shrink-0 border shadow-sm" />
                       <Input
+                        id={fieldId}
+                        name={name}
                         placeholder="e.g. Image URL or user name/initials"
                         value={v}
                         onChange={(e) => setVal(name, e.target.value)}
@@ -640,9 +673,11 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                       onChange={(val) => setVal(name, val)}
                     />
                   ) : cm.redacted ? (
-                    <RedactedInput value={v} onChange={(nv) => setVal(name, nv)} />
+                    <RedactedInput id={fieldId} name={name} value={v} onChange={(nv) => setVal(name, nv)} />
                   ) : (
                     <Input
+                      id={fieldId}
+                      name={name}
                       type={
                         cm.widget === "date"
                           ? "date"

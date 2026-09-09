@@ -192,7 +192,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
       .map((c) => ({
         key: `c-${c.id}`,
         href: `/browse/${c.name}`,
-        label: c.name,
+        label: c.label,
         sub: c.engine,
         icon: <Database className="size-3.5" />,
       }));

@@ -10,6 +10,7 @@ import type { ConnectionConfig, DbEngine } from "@/lib/types";
 import { poolKey, type Role } from "../pool/pools-helper";
 import { logPoolError } from "@/lib/logger";
 import { errorMessage, AbortError } from "@/lib/errors";
+import { forMongo } from "@/lib/federation/dsn";
 
 // Per-operation time budget for reads. There is no connection-level equivalent
 // in MongoDB, so it is threaded through as `maxTimeMS` on each read op.
@@ -53,24 +54,7 @@ interface MongoCredentials {
   options?: string | null;
 }
 export function buildMongoUri(c: MongoCredentials): string {
-  const auth = c.user ? `${encodeURIComponent(c.user)}:${encodeURIComponent(c.password)}@` : "";
-  const hostList = c.host
-    .split(",")
-    .map((h) => h.trim())
-    .filter(Boolean)
-    .map((h) => (h.includes(":") ? h : `${h}:${c.port}`))
-    .join(",");
-  const isMultiHost = hostList.includes(",");
-  const params = new URLSearchParams(c.options ?? "");
-  if (!isMultiHost && !params.has("directConnection") && !params.has("replicaSet") && !params.has("readPreference")) {
-    params.set("directConnection", "true");
-  }
-  if (!params.has("serverSelectionTimeoutMS")) params.set("serverSelectionTimeoutMS", "8000");
-  if (!params.has("retryWrites")) params.set("retryWrites", "true");
-  if (c.ssl && !params.has("tls") && !params.has("ssl")) params.set("tls", "true");
-  const qs = params.toString();
-  const dbSeg = c.database ? `/${encodeURIComponent(c.database)}` : "";
-  return `mongodb://${auth}${hostList}${dbSeg}${qs ? `?${qs}` : ""}`;
+  return forMongo(c);
 }
 
 function credsFor(conn: ConnectionConfig, role: Role): MongoCredentials {

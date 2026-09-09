@@ -164,8 +164,13 @@ function ConnectionCard({
               href={`/browse/${c.name}`}
               className="font-semibold text-[14px] shrink-0 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-xs"
             >
-              {c.name}
+              {c.label}
             </Link>
+            {c.label !== c.name && (
+              <span className="text-[12px] code shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                {c.name}
+              </span>
+            )}
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="secondary" className="shrink-0">
                 {ENGINE_LABELS[c.engine]}
@@ -374,7 +379,7 @@ export function ConnectionsTab() {
               setFormMode("create");
             }}
             onRemove={async (conn) => {
-              if (!(await confirmRemove(`Remove "${conn.name}"?`))) return;
+              if (!(await confirmRemove(`Remove "${conn.label}"?`))) return;
               deleteMutation.mutate(conn.id);
             }}
             onToggleDisabled={(id, disabled) => toggleDisabled.mutate({ id, disabled })}

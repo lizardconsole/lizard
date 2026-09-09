@@ -110,7 +110,7 @@ export function AccessGrantsEditor({
   const removeGrant = (connectionId: string) => setDraft((d) => d.filter((g) => g.connectionId !== connectionId));
   const addGrant = (c: ConnectionOption) => {
     if (grantedIds.has(c.id)) return;
-    setDraft((d) => [...d, { connectionId: c.id, connectionName: c.name, access: "read" }]);
+    setDraft((d) => [...d, { connectionId: c.id, connectionName: c.label, access: "read" }]);
   };
 
   const save = async () => {
