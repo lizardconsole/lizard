@@ -150,74 +150,77 @@ function InviteUserForm({ teamId, onCreated }: InviteUserFormProps) {
       reset();
     });
 
-  if (!open) {
-    return (
+  return (
+    <>
       <Button variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
         + Invite new user
       </Button>
-    );
-  }
-
-  return (
-    <div className="space-y-2 rounded-lg border p-3">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div>
-          <label className="label" htmlFor={emailId}>
-            Email *
-          </label>
-          <Input
-            id={emailId}
-            name="email"
-            type="email"
-            autoComplete="email"
-            autoFocus
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div>
-          <label className="label" htmlFor={nameId}>
-            Name (optional)
-          </label>
-          <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor={passwordId}>
-            Password * (min 8 chars)
-          </label>
-          <Input
-            id={passwordId}
-            name="new-password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <div>
-          <label className="label">Role on this team</label>
-          <DataSelect
-            items={ROLE_OPTIONS}
-            value={ROLE_OPTIONS.find((o) => o.value === teamRole) ?? null}
-            onChange={(o) => o && setTeamRole(o.value)}
-            className="w-full"
-          />
-        </div>
-      </div>
-      {error && (
-        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={reset}>
-          Cancel
-        </Button>
-        <AsyncButton disabled={busy || !email || password.length < 8} onClick={submit}>
-          {busy ? "Creating…" : "Create & add"}
-        </AsyncButton>
-      </div>
-    </div>
+      <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : reset())}>
+        <DialogContent showCloseButton className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Invite new user</DialogTitle>
+            <DialogDescription>Creates an account and adds them straight to this team.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor={emailId}>
+                Email *
+              </label>
+              <Input
+                id={emailId}
+                name="email"
+                type="email"
+                autoComplete="email"
+                autoFocus
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor={nameId}>
+                Name (optional)
+              </label>
+              <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div>
+              <label className="label" htmlFor={passwordId}>
+                Password * (min 8 chars)
+              </label>
+              <Input
+                id={passwordId}
+                name="new-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label">Role on this team</label>
+              <DataSelect
+                items={ROLE_OPTIONS}
+                value={ROLE_OPTIONS.find((o) => o.value === teamRole) ?? null}
+                onChange={(o) => o && setTeamRole(o.value)}
+                className="w-full"
+              />
+            </div>
+          </div>
+          {error && (
+            <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={reset}>
+              Cancel
+            </Button>
+            <AsyncButton disabled={busy || !email || password.length < 8} onClick={submit}>
+              {busy ? "Creating…" : "Create & add"}
+            </AsyncButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -248,13 +251,16 @@ export function TeamMembersEditor({
   const [search, setSearch] = useState("");
 
   const [seeded, setSeeded] = useState<TeamMemberDraft[] | null>(null);
-  if (open && members && seeded !== members) {
+  const [syncedFrom, setSyncedFrom] = useState<TeamMemberDraft[] | null>(null);
+  if (open && members && members !== syncedFrom) {
+    setSyncedFrom(members);
     setSeeded(members);
     setDraft(members);
   }
 
   useEffect(() => {
     if (!open) {
+      setSyncedFrom(null);
       setSeeded(null);
       setSearch("");
     }

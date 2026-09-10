@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { z } from "zod";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
@@ -16,10 +16,7 @@ import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { UserCombobox, useUser } from "./user-combobox";
-import { AccessGrantsEditor } from "./access-grants-editor";
-import { TeamMembersModal } from "./team-members-modal";
 import { request } from "@/lib/request";
-import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/use-query-schema";
 import { config } from "@/config/client";
 
@@ -34,34 +31,24 @@ interface TeamRow {
   grantCount: number;
 }
 
-function TeamCard({
-  team,
-  isAdmin,
-  onTagClick,
-}: {
-  team: TeamRow;
-  isAdmin: boolean;
-  onTagClick?: (tag: string) => void;
-}) {
-  const qc = useQueryClient();
-  const [managingMembers, setManagingMembers] = useState(false);
-  const [managingGrants, setManagingGrants] = useState(false);
-  const confirmDelete = useConfirm({
-    description: "Members lose whatever connections and dashboards this team granted them. This can't be undone.",
-    confirmLabel: "Delete team",
-  });
-
-  const del = useMutation({
-    mutationFn: () => request.del(`/api/teams/${team.id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_QUERY_KEY }),
-  });
-
+function TeamCard({ team, onTagClick }: { team: TeamRow; onTagClick?: (tag: string) => void }) {
   const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
 
   return (
-    <Card className="p-4 space-y-2 border border-l ring-0" style={{ borderLeftColor: tagColor ?? "var(--border)" }}>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex-1 min-w-0">
+    <Link
+      href={`/settings/teams/${team.id}`}
+      className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <Card
+        className="group h-full p-4 space-y-2 border border-l ring-0 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
+        style={
+          {
+            "--card-tag": tagColor ?? "var(--primary)",
+            borderLeftColor: tagColor ?? "var(--border)",
+          } as CSSProperties
+        }
+      >
+        <div className="min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
             {team.name}
           </span>
@@ -77,7 +64,10 @@ function TeamCard({
                   variant="secondary"
                   className="shrink-0 cursor-pointer hover:opacity-80"
                   style={tagChipStyle(tag)}
-                  onClick={() => onTagClick?.(tag)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onTagClick?.(tag);
+                  }}
                 >
                   {tag}
                 </Badge>
@@ -85,54 +75,8 @@ function TeamCard({
             </div>
           )}
         </div>
-        {isAdmin && (
-          <div className="flex items-center justify-end gap-1.5 w-full sm:w-auto sm:shrink-0">
-            <Button
-              variant="secondary"
-              size="icon-sm"
-              title="Edit"
-              nativeButton={false}
-              render={<Link href={`/settings/teams/${team.id}/edit`} />}
-            >
-              <Pencil className="size-3.5" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              style={{ color: "var(--destructive)" }}
-              onClick={async () => {
-                if (!(await confirmDelete(`Delete "${team.name}"?`))) return;
-                del.mutate();
-              }}
-            >
-              Delete
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" size="sm" className="text-[12px]" onClick={() => setManagingMembers(true)}>
-          Manage members
-        </Button>
-        <Button variant="secondary" size="sm" className="text-[12px]" onClick={() => setManagingGrants(true)}>
-          Manage grants
-        </Button>
-      </div>
-
-      <TeamMembersModal
-        open={managingMembers}
-        onOpenChange={setManagingMembers}
-        teamId={team.id}
-        invalidateQueryKey={[...TEAMS_QUERY_KEY]}
-      />
-      <AccessGrantsEditor
-        open={managingGrants}
-        onOpenChange={setManagingGrants}
-        basePath={`/api/teams/${team.id}/grants`}
-        invalidateQueryKey={[...TEAMS_QUERY_KEY]}
-      />
-    </Card>
+      </Card>
+    </Link>
   );
 }
 
@@ -148,8 +92,10 @@ export function TeamsTab() {
   const PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { isAdmin } = useAuth();
 
-  const [{ q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam }, setParams] =
-    useTeamsParams(300);
+  const [
+    { q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam },
+    setParams,
+  ] = useTeamsParams(300);
   const page = Math.max(1, pageParam || 1);
   const { connection: connectionFilterInfo } = useConnection(connectionFilter || undefined);
   const { user: memberFilterInfo } = useUser(memberFilter || undefined);
@@ -248,7 +194,7 @@ export function TeamsTab() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {teams.map((t) => (
-            <TeamCard key={t.id} team={t} isAdmin={isAdmin} onTagClick={handleTagClick} />
+            <TeamCard key={t.id} team={t} onTagClick={handleTagClick} />
           ))}
         </div>
       )}

@@ -126,6 +126,7 @@ export function ConnectionGrantsEditor({
       ...upserts.map((g) => request.post(basePath, { connectionId: g.connectionId, access: g.access })),
       ...removals.map((g) => request.post(basePath, { connectionId: g.connectionId, access: null })),
     ]);
+    qc.invalidateQueries({ queryKey: [basePath] });
     qc.invalidateQueries({ queryKey: invalidateQueryKey });
     setSeeded(draft);
     onSaved?.();

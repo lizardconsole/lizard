@@ -60,7 +60,7 @@ export function DataSelect<T, V>({
 }) {
   const selectedValue = value ? getValue(value) : null;
   const hasSelectedItem = selectedValue !== null && items.some((item) => getValue(item) === selectedValue);
-  const selected = hasSelectedItem ? selectedValue : clearable ? NONE : undefined;
+  const selected = hasSelectedItem ? selectedValue : clearable ? NONE : null;
 
   const selectItems = [
     ...(clearable ? [{ value: NONE, label: clearLabel }] : []),

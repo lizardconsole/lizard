@@ -57,7 +57,7 @@ export default function EditTeamPage() {
         await request.patch(`/api/teams/${id}`, fields);
         qc.invalidateQueries({ queryKey: ["teams"] });
       }
-      router.push("/settings/teams");
+      router.push(`/settings/teams/${id}`);
     });
   }
 
@@ -92,7 +92,7 @@ export default function EditTeamPage() {
               </p>
             )}
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" nativeButton={false} render={<Link href="/settings/teams" />}>
+              <Button variant="secondary" nativeButton={false} render={<Link href={`/settings/teams/${id}`} />}>
                 Cancel
               </Button>
               <Button disabled={busy || !name.trim()} onClick={submit}>
