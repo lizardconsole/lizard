@@ -11,7 +11,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request) {
   try {
     await requireUser();
-    const { q, limit } = getQuery(new URL(req.url));
+    const { q, limit } = getQuery(req);
     return ok(searchTags(q, limit));
   } catch (e) {
     return fail(e);

@@ -13,12 +13,11 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
 import { tableHref, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
-import { useSaveScope } from "./use-save-scope";
+import { useSaveScope, useScopeParams } from "./use-save-scope";
 import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
 import { Edit, Eye } from "lucide-react";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { useSchemaTab } from "./use-schema-tab";
-import { useQueryParams } from "@/hooks/use-query-param";
 import { TYPING_DEBOUNCE_MS } from "./filter-input";
 
 interface SchemaLayoutProps {
@@ -203,7 +202,7 @@ function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
   const { hasSchema, scope, pattern, matchedSchemas, setScope } = useSaveScope(meta, schemaMeta, connection);
   // Debounced by the store, which also serves the pending value back — so
   // saveSchema follows what's typed without a write per keystroke.
-  const [{ pattern: draft }, setPatternParam] = useQueryParams(["scope", "pattern"], TYPING_DEBOUNCE_MS);
+  const [{ pattern: draft }, setPatternParam] = useScopeParams(TYPING_DEBOUNCE_MS);
 
   if (!hasSchema || meta.schema === "public") return null;
 

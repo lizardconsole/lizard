@@ -5,6 +5,7 @@ import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, Users, X } from "lucide-react";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
@@ -12,7 +13,7 @@ import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import { useAction } from "@/hooks/use-action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
@@ -32,19 +33,18 @@ import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard
 
 const TYPING_DEBOUNCE_MS = 250;
 
+const useDashboardsParams = createQuerySchema({
+  q: z.string().default(""),
+  tags: z.array(z.string()).default([]),
+  page: z.coerce.number().default(0),
+});
+
 export default function DashboardsPage() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
   const router = useRouter();
   const { user, isAdmin, isEditor } = useAuth();
-  // Search, tags, and page all live in the query string — reloading, sharing
-  // a link, or hitting back after opening a dashboard restores the same
-  // slice of the list instead of resetting to page 1 with no filters.
-  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useQueryParams(
-    ["q", "tags", "page"],
-    TYPING_DEBOUNCE_MS,
-    { tags: Array, page: Number },
-  );
+  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useDashboardsParams(TYPING_DEBOUNCE_MS);
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
@@ -231,7 +231,7 @@ export default function DashboardsPage() {
             Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + visible.length} of {total}{" "}
             dashboards
           </p>
-          <Pagination page={page} pageCount={pageCount} onChange={(p) => setParams({ page: p })} />
+          <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
         </div>
       )}
 

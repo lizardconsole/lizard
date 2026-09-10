@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
     await requireConnectionAccess(connection, "read");
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     if (!query.column) return fail(new Error("column query param is required"));
     const mode = query.mode === "prefix" ? "prefix" : "contains";
     const options = await columnSuggestions(connection, query.schema, table, query.column, query.q, {

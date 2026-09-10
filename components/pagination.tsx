@@ -14,10 +14,10 @@ import { cn } from "@/lib/utils";
 
 interface PaginationProps {
   page: number;
-  pageCount: number;
+  total: number;
   onChange: (page: number) => void;
   className?: string;
-  siblingCount?: number;
+  siblings?: number;
 }
 
 function range(start: number, end: number): number[] {
@@ -55,7 +55,13 @@ function pageRange(page: number, pageCount: number, siblingCount: number, bounda
   ];
 }
 
-export function Pagination({ page, pageCount, onChange: onPageChange, className, siblingCount = 1 }: PaginationProps) {
+export function Pagination({
+  page,
+  total: pageCount,
+  onChange: onPageChange,
+  className,
+  siblings: siblingCount = 1,
+}: PaginationProps) {
   if (pageCount <= 1) return null;
   const pages = pageRange(page, pageCount, siblingCount);
   const go = (p: number) => (e: React.MouseEvent) => {
@@ -129,7 +135,7 @@ export namespace Pagination {
         style={{ color: "var(--muted-foreground)" }}
       >
         {pageCount && pageCount > 1 ? (
-          <Pagination page={page + 1} pageCount={pageCount} onChange={(p) => onChange(p - 1)} className="mx-0 w-fit" />
+          <Pagination page={page + 1} total={pageCount} onChange={(p) => onChange(p - 1)} className="mx-0 w-fit" />
         ) : (
           <>
             <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => onChange(page - 1)}>

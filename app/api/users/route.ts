@@ -34,7 +34,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request) {
   try {
     await requireAdmin();
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     const { rows, total } = listUsersPage({
       q: query.q,
       role: query.role,

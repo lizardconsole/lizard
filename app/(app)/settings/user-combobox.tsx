@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useDebounced } from "@/hooks/use-debounced";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Combobox,
   ComboboxInput,
@@ -39,13 +40,45 @@ export function useUser(id: string | undefined) {
   return { user: query.data ?? null, isLoading: query.isLoading };
 }
 
+function initialsFor(name: string | null, email: string): string {
+  const source = name?.trim() || email;
+  return source
+    .split(/\s+/)
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+export function UserAvatar({
+  user,
+  size = "sm",
+  className,
+}: {
+  user: Pick<UserOption, "name" | "email">;
+  size?: "sm" | "default" | "lg";
+  className?: string;
+}) {
+  return (
+    <Avatar size={size} className={className}>
+      <AvatarFallback className="bg-primary/10 text-primary font-bold">
+        {initialsFor(user.name, user.email)}
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
 // Stacked, not inline: the popup is only as wide as its anchor, so the parens
 // form cropped mid-word.
 function UserLabel({ user }: { user: UserOption }) {
   return (
-    <span className="flex min-w-0 flex-1 flex-col items-start">
-      <span className="w-full truncate">{user.email}</span>
-      {user.name && <span className="w-full truncate text-[11px] text-muted-foreground">{user.name}</span>}
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <UserAvatar user={user} />
+      <span className="flex min-w-0 flex-1 flex-col items-start">
+        <span className="w-full truncate">{user.email}</span>
+        {user.name && <span className="w-full truncate text-[11px] text-muted-foreground">{user.name}</span>}
+      </span>
     </span>
   );
 }

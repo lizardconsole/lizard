@@ -2,7 +2,8 @@
 
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { z } from "zod";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -68,12 +69,18 @@ const ACTIONS = [
   { value: "user_role_changed", label: "user role changed" },
 ];
 
+const useAuditParams = createQuerySchema({
+  actor: z.string().default(""),
+  action: z.string().default(""),
+  connection: z.string().default(""),
+  errorsOnly: z.coerce.boolean(),
+  from: z.string().default(""),
+  to: z.string().default(""),
+  page: z.coerce.number().default(0),
+});
+
 export function AuditTab() {
-  const [{ actor, action, connection, errorsOnly, from, to, page: pageParam }, setParams] = useQueryParams(
-    ["actor", "action", "connection", "errorsOnly", "from", "to", "page"],
-    0,
-    { errorsOnly: Boolean, page: Number },
-  );
+  const [{ actor, action, connection, errorsOnly, from, to, page: pageParam }, setParams] = useAuditParams();
   const page = Math.max(0, pageParam);
   const { user: actorUser } = useUser(actor || undefined);
   const { connection: connectionOption } = useConnection(connection || undefined);
@@ -134,15 +141,14 @@ export function AuditTab() {
           placeholder="Any action"
           clearable
           clearLabel="Any action"
-          size="sm"
-          className="w-full sm:w-40 bg-card"
+          className="h-8 w-full sm:w-40 bg-card"
         />
 
         <ConnectionPicker
           value={connectionOption}
           onChange={(c) => setParams({ connection: c?.id || null, page: null })}
           placeholder="Any connection…"
-          className="w-full sm:w-56 bg-card"
+          className="h-8 w-full sm:w-56 bg-card"
         />
 
         <DateRangePicker
@@ -151,7 +157,7 @@ export function AuditTab() {
           includeTime
           requireBothEnds={false}
           onChange={(r) => setParams({ from: r.from || null, to: r.to || null, page: null })}
-          triggerClassName="w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card h-8 text-sm"
+          triggerClassName="h-8 w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card text-sm"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">

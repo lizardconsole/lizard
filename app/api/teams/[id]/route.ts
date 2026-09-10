@@ -6,6 +6,18 @@ import { logAudit } from "@/lib/metadata/store";
 
 type Params = { params: Promise<{ id: string }> };
 
+export async function GET(_req: Request, { params }: Params) {
+  try {
+    await requireAdmin();
+    const { id } = await params;
+    const team = getTeamById(id);
+    if (!team) return fail(new Error("Team not found"));
+    return ok(team);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 const patchSchema = z.object({
   name: z.string().min(1).optional(),
   tags: z.array(z.string()).optional(),

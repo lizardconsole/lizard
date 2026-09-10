@@ -15,7 +15,7 @@ const getQuery = createSearchParams({
 // row sees the same thread.
 export async function GET(req: Request) {
   try {
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     if (!query.connectionId || !query.schema || !query.table || !query.pk) {
       return fail(new Error("connectionId, schema, table and pk are required"));
     }

@@ -34,7 +34,7 @@ export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
     await requireConnectionAccess(connection, "read");
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     const filters: FilterCondition[] = query.filters ? JSON.parse(query.filters) : [];
     const combinator: Combinator = query.combinator;
     const dateRange =

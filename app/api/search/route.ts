@@ -22,7 +22,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const { q, connection: connectionPrefix, schema } = getQuery(new URL(req.url));
+    const { q, connection: connectionPrefix, schema } = getQuery(req);
 
     // With neither a real query nor a connection scope there's nothing bounded
     // to return — the palette searches the cheap client-side sets (connection

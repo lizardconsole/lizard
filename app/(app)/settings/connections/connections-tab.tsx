@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { z } from "zod";
 import { Check, Lock, Search, TriangleAlert, Loader2 } from "lucide-react";
 import { ConnectionForm, type ConnectionRow } from "../connection-form";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import { invalidateConnections } from "@/components/connections/use-connections"
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "../use-connections";
 import { useConnectionTags } from "../use-connection-tags";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Pagination } from "@/components/pagination";
@@ -28,6 +29,12 @@ import { tagChipStyle } from "@/lib/data/tag-colors";
 const TYPING_DEBOUNCE_MS = 250;
 
 import { useInView } from "@/hooks/use-in-view";
+
+const useConnectionsParams = createQuerySchema({
+  q: z.string().default(""),
+  tags: z.array(z.string()).default([]),
+  page: z.coerce.number().default(0),
+});
 
 interface ConnectionStatus {
   read: string | null;
@@ -264,11 +271,7 @@ export function ConnectionsTab() {
     confirmLabel: "Remove connection",
   });
 
-  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useQueryParams(
-    ["q", "tags", "page"],
-    TYPING_DEBOUNCE_MS,
-    { tags: Array, page: Number },
-  );
+  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useConnectionsParams(TYPING_DEBOUNCE_MS);
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
@@ -392,7 +395,7 @@ export function ConnectionsTab() {
               Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–
               {pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of {total} connections
             </p>
-            <Pagination page={page} pageCount={pageCount} onChange={(p) => setParams({ page: p })} />
+            <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
           </div>
         )}
         {connections?.length === 0 && (

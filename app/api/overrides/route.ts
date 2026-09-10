@@ -105,7 +105,7 @@ const deleteQuery = createSearchParams({
 
 export async function DELETE(req: Request) {
   try {
-    const query = deleteQuery(new URL(req.url));
+    const query = deleteQuery(req);
     if (!query.connectionId || !query.schema || !query.table || !query.column) {
       return fail(new Error("connectionId, schema, table, and column are all required"));
     }

@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireAdmin, requireUser, AuthError } from "@/lib/auth/session";
-import { updateUser, deleteUser, getUserById, listUsers, listManagedTeams } from "@/lib/auth/store";
+import {
+  updateUser,
+  deleteUser,
+  getUserById,
+  listUsers,
+  listManagedTeams,
+  listTeamsWithRoleForUser,
+} from "@/lib/auth/store";
 import { countOwnedResources, logAudit } from "@/lib/metadata/store";
 
 type Params = { params: Promise<{ id: string }> };
@@ -15,7 +22,8 @@ export async function GET(_req: Request, { params }: Params) {
     const { id } = await params;
     const user = getUserById(id);
     if (!user) return fail(new Error("User not found"));
-    return ok({ id: user.id, email: user.email, name: user.name });
+    if (requester.role !== "admin") return ok({ id: user.id, email: user.email, name: user.name });
+    return ok({ ...user, teams: listTeamsWithRoleForUser(user.id) });
   } catch (e) {
     return fail(e);
   }

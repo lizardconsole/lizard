@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { z } from "zod";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-context";
 import { toast } from "sonner";
@@ -49,6 +50,8 @@ function tempPanelId() {
 
 const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};
 
+const useEditParams = createQuerySchema({ edit: z.coerce.boolean(), panel: z.uuid().optional() });
+
 interface GridDashboardViewProps {
   dash: Dashboard;
   sortedPanels: Panel[];
@@ -77,10 +80,8 @@ export function GridDashboardView({
   const qc = useQueryClient();
   const { isEditor } = useAuth();
   const [adding, setAdding] = useState(false);
-  // Which row the open add-panel modal is aiming at; null means the toolbar
-  // opened it, which appends to the bottom of the grid.
+
   const [addingToRow, setAddingToRow] = useState<string | null>(null);
-  const [editingPanel, setEditingPanel] = useState<Panel | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [saving, setSaving] = useState(false);
   const confirmDiscard = useConfirm({
@@ -88,23 +89,13 @@ export function GridDashboardView({
     confirmLabel: "Discard",
     destructive: true,
   });
-  // `?edit=true` (the library's "New dashboard" and the duplicate flow both
-  // land here) opens straight into edit mode instead of an empty read view.
-  // Gated on isEditor too — a viewer typing the param directly must not get
-  // a working edit mode just because the URL asked for one.
-  const [{ edit: editModeParam }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
-  const editMode = editModeParam && isEditor;
 
-  // Draft state: while editing, this array — not `dash.panels` — is the
-  // source of truth for the grid. Nothing here touches the network until
-  // Save; seeded fresh from the server state each time edit mode is entered.
+  const [{ edit: editModeParam, panel: editingPanelId }, setEditParam] = useEditParams();
+  const editMode = editModeParam && isEditor;
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
-  // Collapsing in read mode is the reader's own view of a dashboard they may
-  // not even own, so it's a per-user preference (keyed by dashboard + row
-  // id) rather than something written back into the dashboard's own saved
-  // rows — only edit mode's draft reaches the server.
+
   const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(
     `dashboard.rows.collapsed.${dash.id}`,
     EMPTY_ROW_COLLAPSE_PREFS,
@@ -131,6 +122,7 @@ export function GridDashboardView({
   }, [editMode]);
 
   const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
+  const editingPanel = editMode && editingPanelId ? (panels.find((p) => p.id === editingPanelId) ?? null) : null;
   const rows = editMode ? (draftRows ?? savedRows) : viewRows;
   const dirty =
     editMode &&
@@ -165,7 +157,7 @@ export function GridDashboardView({
   const exitEditMode = async (discardIfDirty: boolean) => {
     if (dirty && !discardIfDirty && !(await confirmDiscard("Discard unsaved changes?"))) return;
     setDraftPanels(null);
-    setEditParam({ edit: null });
+    setEditParam({ edit: null, panel: null });
   };
 
   const usesDatetimeToken = useMemo(
@@ -195,11 +187,6 @@ export function GridDashboardView({
     [width],
   );
 
-  // Position for a newly added/duplicated draft panel — mirrors the server's
-  // own default (POST /panels with no `pos`: {x:0, y:maxY, w:6, h:8}), so a
-  // draft-created panel lands in the same place a saved one always has.
-  // Row headers count toward the bottom edge too, so a panel added under an
-  // empty row lands inside it rather than on top of its header.
   const nextDraftPos = () => {
     const panelBottom = (draftPanels ?? []).reduce((m, p) => (hiddenIds.has(p.id) ? m : Math.max(m, p.y + p.h)), 0);
     const rowBottom = (draftRows ?? []).reduce((m, r) => Math.max(m, r.y + 1), 0);
@@ -298,8 +285,6 @@ export function GridDashboardView({
     toast(`Duplicated "${p.spec.title}"`);
   };
 
-  // Copying to *another* dashboard doesn't touch the one being edited here,
-  // so it's outside the draft — this stays an immediate write, as before.
   const copyPanelTo = async (p: Panel, targetId: string, targetName: string) => {
     try {
       await request.post(`/api/dashboards/${targetId}/panels`, { spec: p.spec });
@@ -311,10 +296,6 @@ export function GridDashboardView({
     qc.invalidateQueries({ queryKey: ["dashboard", targetId] });
   };
 
-  // Diffs draftPanels against the last-known server state and fires the
-  // batch of writes needed to catch it up, then snapshots a version. Draft
-  // state is only cleared on full success — a failure leaves the user's
-  // edits intact so nothing is lost.
   const commitDraft = async () => {
     if (!draftPanels) return;
     setSaving(true);
@@ -333,8 +314,7 @@ export function GridDashboardView({
         return orig && (orig.x !== p.x || orig.y !== p.y || orig.w !== p.w || orig.h !== p.h);
       });
       const deletes = dash.panels.filter((p) => !draftIds.has(p.id));
-      // Filled in as creates land, so a collapsed row saved in the same pass
-      // stores the real ids of the panels it's holding, not the temp ones.
+
       const createdIds = new Map<string, string>();
 
       for (const p of creates) {
@@ -359,20 +339,11 @@ export function GridDashboardView({
         });
       }
 
-      // Rows live in the dashboard's options blob, so they save as one PATCH
-      // rather than per-row writes — and only when they actually changed, to
-      // keep an ordinary panel edit from rewriting options it didn't touch.
       const rowsToSave = remapRowPanelIds(draftRows ?? savedRows, createdIds);
       if (JSON.stringify(rowsToSave) !== JSON.stringify(savedRows)) {
         await request.patch(`/api/dashboards/${dash.id}`, { options: { rows: rowsToSave } });
       }
 
-      // Not fatal: every panel write above already landed, so the edits
-      // themselves are safe either way — only the history entry for this
-      // Save would be missing. Throwing here would re-open a draft whose
-      // diff no longer matches reality (the writes it describes already
-      // happened), risking a double-apply — most cheaply, a delete retried
-      // against a panel that's already gone.
       const versionSaved = await request
         .post(`/api/dashboards/${dash.id}/versions`)
         .then(() => true)
@@ -381,7 +352,7 @@ export function GridDashboardView({
       await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
       setDraftPanels(null);
       setDraftRows(null);
-      setEditParam({ edit: null });
+      setEditParam({ edit: null, panel: null });
       toast(versionSaved ? "Dashboard saved" : "Dashboard saved, but the version snapshot failed");
     } catch (e) {
       toast((e as Error).message || "Couldn't save changes");
@@ -399,7 +370,7 @@ export function GridDashboardView({
         editable={editMode}
         otherDashboards={otherDashboards}
         onDelete={() => deletePanelDraft(p)}
-        onEdit={() => setEditingPanel(p)}
+        onEdit={() => setEditParam({ panel: p.id })}
         onDuplicate={() => duplicatePanelDraft(p)}
         onCopyTo={(targetId, targetName) => copyPanelTo(p, targetId, targetName)}
         onCrossFilter={onCrossFilter}
@@ -423,12 +394,6 @@ export function GridDashboardView({
     />
   );
 
-  // Rows and panels share one layout, so they also share one top-to-bottom
-  // reading order — which is what the stacked (narrow-screen) fallback and
-  // the grid's children both need. Not memoized: it holds rendered nodes, so
-  // a dependency list would have to name everything renderCard closes over
-  // (the refresh interval, the variable values, ...) and go stale the moment
-  // it didn't. Sorting one dashboard's panels costs nothing next to that.
   const items = [
     ...rows.map((r) => ({ key: rowLayoutId(r.id), y: r.y, node: renderRow(r), height: 1 })),
     ...visiblePanels.map((p) => ({ key: p.id, y: p.y, node: renderCard(p), height: p.h })),
@@ -464,15 +429,8 @@ export function GridDashboardView({
       />
       <div className="flex items-center gap-1 mb-1 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
-        {/* Pinning is a personal bookmark, not something done *to* the
-            dashboard — it belongs beside the name, the way a star does, and
-            grouping it with Settings and Duplicate only made those two look
-            like they were the same kind of thing too. */}
         <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
-        {/* One cluster per kind of thing, rather than one long strip: what
-            data is shown, what to add to the dashboard, what to do with the
-            dashboard itself, then the pair that ends the editing session. */}
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
             {(dash.options.showDatetime || usesDatetimeToken) && (
@@ -487,10 +445,6 @@ export function GridDashboardView({
           </ButtonGroup>
           {editMode && (
             <>
-              {/* Split button: adding a panel is what this is for nearly
-                  every time, so it stays one click, and the rarer things to
-                  add hang off the chevron rather than each claiming its own
-                  slot in the toolbar. */}
               <ButtonGroup>
                 <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                   <Plus className="size-3.5" /> Add panel
@@ -510,10 +464,6 @@ export function GridDashboardView({
               </ButtonGroup>
             </>
           )}
-          {/* Managing the dashboard as a whole: one leaves for its settings,
-              the other makes a copy of it. Both are about this dashboard as
-              an object rather than about what's currently on it. Neither is
-              shown to a viewer — both only ever lead to edits they can't save. */}
           {isEditor && (
             <ButtonGroup>
               <Button
@@ -615,7 +565,7 @@ export function GridDashboardView({
         <EditPanelModal
           panel={editingPanel}
           variables={hasDatetime ? [...variables, datetime] : variables}
-          onClose={() => setEditingPanel(null)}
+          onClose={() => setEditParam({ panel: null })}
           onSave={handleEditPanelSave}
         />
       )}

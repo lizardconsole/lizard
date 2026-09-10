@@ -17,7 +17,7 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    const { connection: connections, schema, table } = getQuery(new URL(req.url));
+    const { connection: connections, schema, table } = getQuery(req);
     // The connections are caller-supplied and this returns real schema
     // detail, so being logged in isn't enough — authorize before introspecting.
     await requireAllReadable(connections);

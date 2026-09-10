@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Dashboard, Panel } from "@/lib/types";
+import { z } from "zod";
+import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import {
   applySearchParamsToVariables,
   withVariablesInSearchParams,
@@ -23,11 +24,12 @@ import { GridDashboardView } from "./grid-view";
 import { EditPanelModal } from "./edit-panel-modal";
 import { AddPanelModal } from "./add-panel-modal";
 
+const useEditParams = createQuerySchema({ edit: z.coerce.boolean(), panel: z.string().default("") });
+
 export default function DashboardPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
-  const [editing, setEditing] = useState<Panel | null>(null);
   const [addingPanel, setAddingPanel] = useState(false);
   const searchParams = useSearchParams();
 
@@ -51,18 +53,11 @@ export default function DashboardPage() {
   }, [sortedPanels, dash?.options.showDatetime, varValues, datetime]);
 
   const layout = dash?.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid");
-  // A solo page has at most one panel by construction — adding a second
-  // promotes it to grid (see the panels route) — so this alone is enough,
-  // including the 0-panel case: a freshly created solo dashboard hasn't
-  // added its one panel yet, and should still get the solo shell.
+
   const isPageSolo = layout === "solo";
 
-  // `?edit=true` (the library's "New dashboard" and the duplicate flow both
-  // land here) means "there's exactly one useful thing to do here — do it".
-  // For a fresh solo page that's adding its one panel: the add flow opens
-  // directly, the same way an existing panel's Edit button opens its editor
-  // directly, instead of stopping at an empty-state screen first.
-  const [{ edit: openEdit }, setEditParam] = useQueryParams(["edit"], 0, { edit: Boolean });
+  const [{ edit: openEdit, panel: editingPanelId }, setEditParam] = useEditParams();
+  const editing = editingPanelId && sortedPanels[0]?.id === editingPanelId ? sortedPanels[0] : null;
   const autoAddedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!dash || !isPageSolo || sortedPanels.length > 0 || !openEdit) return;
@@ -133,7 +128,7 @@ export default function DashboardPage() {
           updateDatetime={updateDatetime}
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
-          onEditPanel={() => setEditing(sortedPanels[0])}
+          onEditPanel={() => setEditParam({ panel: sortedPanels[0]?.id ?? null })}
           onAddPanel={() => setAddingPanel(true)}
           onPatch={patch}
         />
@@ -160,7 +155,7 @@ export default function DashboardPage() {
         <EditPanelModal
           panel={editing}
           variables={editorVariables}
-          onClose={() => setEditing(null)}
+          onClose={() => setEditParam({ panel: null })}
           onSave={async (spec) => {
             await request.patch(`/api/panels/${editing.id}`, { spec });
             qc.invalidateQueries({ queryKey: ["dashboard", id] });
