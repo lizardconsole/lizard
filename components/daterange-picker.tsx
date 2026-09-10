@@ -76,8 +76,16 @@ export function DateRangePicker({
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger
         render={
-          <Button variant="secondary" size="sm" className={cn("justify-start gap-1.5 px-2", triggerClassName)}>
-            <CalendarDays className="size-3" />
+          <Button
+            variant="secondary"
+            size="sm"
+            className={cn(
+              "justify-start gap-1.5 border-input px-2.5 font-normal dark:border-input",
+              !from && !to && "text-muted-foreground",
+              triggerClassName,
+            )}
+          >
+            <CalendarDays className="size-3.5 text-muted-foreground" />
             {from && to ? `${from} - ${to}` : from ? `From ${from}` : to ? `Until ${to}` : "Pick a range"}
           </Button>
         }

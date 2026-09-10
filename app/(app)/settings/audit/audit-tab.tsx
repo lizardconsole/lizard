@@ -141,15 +141,14 @@ export function AuditTab() {
           placeholder="Any action"
           clearable
           clearLabel="Any action"
-          size="sm"
-          className="w-full sm:w-40 bg-card"
+          className="h-8 w-full sm:w-40 bg-card"
         />
 
         <ConnectionPicker
           value={connectionOption}
           onChange={(c) => setParams({ connection: c?.id || null, page: null })}
           placeholder="Any connection…"
-          className="w-full sm:w-56 bg-card"
+          className="h-8 w-full sm:w-56 bg-card"
         />
 
         <DateRangePicker
@@ -158,7 +157,7 @@ export function AuditTab() {
           includeTime
           requireBothEnds={false}
           onChange={(r) => setParams({ from: r.from || null, to: r.to || null, page: null })}
-          triggerClassName="w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card h-8 text-sm"
+          triggerClassName="h-8 w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card text-sm"
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
