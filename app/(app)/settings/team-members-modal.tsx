@@ -21,7 +21,7 @@ import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useAsyncSubmit } from "@/hooks/use-async-submit";
 
-type TeamMemberRole = "reader" | "editor" | "manager";
+export type TeamMemberRole = "reader" | "editor" | "manager";
 
 const MEMBER_RENDER_LIMIT = 50;
 
@@ -31,13 +31,13 @@ function sameRoster(a: TeamMemberDraft[], b: TeamMemberDraft[]): boolean {
   return a.every((m) => roleById.get(m.id) === m.teamRole);
 }
 
-const ROLE_COLOR: Record<TeamMemberRole, string> = {
+export const ROLE_COLOR: Record<TeamMemberRole, string> = {
   reader: "var(--muted-foreground)",
   editor: "var(--success)",
   manager: "var(--primary)",
 };
 
-const ROLE_OPTIONS: { value: TeamMemberRole; label: React.ReactNode }[] = [
+export const ROLE_OPTIONS: { value: TeamMemberRole; label: React.ReactNode }[] = [
   {
     value: "reader",
     label: <span style={{ color: ROLE_COLOR.reader }}>Reader</span>,
@@ -209,34 +209,35 @@ function InviteUserForm({ teamId, onCreated }: InviteUserFormProps) {
           {error}
         </p>
       )}
-      <div className="flex gap-2">
-        <AsyncButton disabled={busy || !email || password.length < 8} onClick={submit}>
-          {busy ? "Creating…" : "Create & add"}
-        </AsyncButton>
+      <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={reset}>
           Cancel
         </Button>
+        <AsyncButton disabled={busy || !email || password.length < 8} onClick={submit}>
+          {busy ? "Creating…" : "Create & add"}
+        </AsyncButton>
       </div>
     </div>
   );
 }
 
-export function TeamMembersModal({
-  open,
-  onOpenChange,
-  teamId,
-  invalidateQueryKey,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export interface TeamMembersEditorProps {
   teamId: string;
   invalidateQueryKey: unknown[];
-}) {
+  open?: boolean;
+  onSaved?: () => void;
+  footer?: (state: { dirty: boolean; save: () => Promise<void> }) => React.ReactNode;
+}
+
+export function TeamMembersEditor({
+  teamId,
+  invalidateQueryKey,
+  open = true,
+  onSaved,
+  footer,
+}: TeamMembersEditorProps) {
   const qc = useQueryClient();
 
-  // Fetched per team on open, rather than handed down from the teams list:
-  // a roster runs to hundreds of rows, and the list would otherwise carry
-  // every team's before anyone opened a single modal.
   const { data: members, isLoading } = useQuery<TeamMemberDraft[]>({
     queryKey: ["teams", teamId, "members"],
     queryFn: ({ signal }) => request<TeamMemberDraft[]>(`/api/teams/${teamId}/members`, { signal }),
@@ -261,9 +262,6 @@ export function TeamMembersModal({
 
   const dirty = useMemo(() => seeded !== null && !sameRoster(draft, seeded), [draft, seeded]);
 
-  // The input stays uncontrolled-fast: `search` updates on every keystroke so
-  // the field never lags, while the filter (and the 50 Select subtrees it
-  // re-renders) only runs once typing pauses.
   const debouncedSearch = useDebounced(search, 150);
 
   const shown = useMemo(() => {
@@ -317,9 +315,102 @@ export function TeamMembersModal({
     }
 
     qc.invalidateQueries({ queryKey: invalidateQueryKey });
-    onOpenChange(false);
+    setSeeded(draft);
+    onSaved?.();
   };
 
+  return (
+    <>
+      <div className="min-w-0 space-y-3">
+        {draft.length > 0 && (
+          <div className="flex justify-end">
+            <InputGroup className="max-w-64">
+              <InputGroupAddon>
+                <Search className="size-3.5" />
+              </InputGroupAddon>
+              <InputGroupInput
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search members…"
+              />
+              {search && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton aria-label="Clear search" title="Clear search" onClick={() => setSearch("")}>
+                    <X className="size-3" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+          </div>
+        )}
+        {isLoading ? (
+          <p
+            className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
+            style={{ color: "var(--muted-foreground-faint)" }}
+          >
+            Loading members…
+          </p>
+        ) : draft.length === 0 ? (
+          <p
+            className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
+            style={{ color: "var(--muted-foreground-faint)" }}
+          >
+            No members yet.
+          </p>
+        ) : shown.total === 0 ? (
+          <p
+            className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
+            style={{ color: "var(--muted-foreground-faint)" }}
+          >
+            No members match &quot;{debouncedSearch}&quot;.
+          </p>
+        ) : (
+          <ul className="scrollbar-thin max-h-[45vh] divide-y overflow-x-hidden overflow-y-auto rounded-lg border">
+            {shown.rows.map((m) => (
+              <MemberRow key={m.id} member={m} onRoleChange={setRole} onRemove={removeMember} />
+            ))}
+          </ul>
+        )}
+        {hidden > 0 && (
+          <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            Showing {shown.rows.length} of {shown.total} — search to find anyone not listed.
+          </p>
+        )}
+        <div className="flex flex-col gap-2">
+          <UserCombobox
+            value={null}
+            onChange={(u) => u && addMember(u)}
+            placeholder="Add a member…"
+            className="w-full"
+            excludeIds={memberIds}
+          />
+          <InviteUserForm teamId={teamId} onCreated={onInvited} />
+        </div>
+      </div>
+      {footer ? (
+        footer({ dirty, save })
+      ) : (
+        <div className="flex justify-end gap-2">
+          <AsyncButton disabled={!dirty} onClick={save}>
+            Save
+          </AsyncButton>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function TeamMembersModal({
+  open,
+  onOpenChange,
+  teamId,
+  invalidateQueryKey,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  teamId: string;
+  invalidateQueryKey: unknown[];
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -330,80 +421,22 @@ export function TeamMembersModal({
           <DialogTitle>Manage members</DialogTitle>
           <DialogDescription>Managers can edit this roster and the team&apos;s connection grants.</DialogDescription>
         </DialogHeader>
-        <div className="min-w-0 space-y-3">
-          {draft.length > 0 && (
-            <div className="flex justify-end">
-              <InputGroup className="max-w-64">
-                <InputGroupAddon>
-                  <Search className="size-3.5" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search members…"
-                />
-                {search && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton aria-label="Clear search" title="Clear search" onClick={() => setSearch("")}>
-                      <X className="size-3" />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
-            </div>
+        <TeamMembersEditor
+          teamId={teamId}
+          invalidateQueryKey={invalidateQueryKey}
+          open={open}
+          onSaved={() => onOpenChange(false)}
+          footer={({ dirty, save }) => (
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <AsyncButton disabled={!dirty} onClick={save}>
+                Save
+              </AsyncButton>
+            </DialogFooter>
           )}
-          {isLoading ? (
-            <p
-              className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
-              style={{ color: "var(--muted-foreground-faint)" }}
-            >
-              Loading members…
-            </p>
-          ) : draft.length === 0 ? (
-            <p
-              className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
-              style={{ color: "var(--muted-foreground-faint)" }}
-            >
-              No members yet.
-            </p>
-          ) : shown.total === 0 ? (
-            <p
-              className="rounded-lg border border-dashed px-3 py-6 text-center text-[13px]"
-              style={{ color: "var(--muted-foreground-faint)" }}
-            >
-              No members match &quot;{debouncedSearch}&quot;.
-            </p>
-          ) : (
-            <ul className="scrollbar-thin max-h-[45vh] divide-y overflow-x-hidden overflow-y-auto rounded-lg border">
-              {shown.rows.map((m) => (
-                <MemberRow key={m.id} member={m} onRoleChange={setRole} onRemove={removeMember} />
-              ))}
-            </ul>
-          )}
-          {hidden > 0 && (
-            <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Showing {shown.rows.length} of {shown.total} — search to find anyone not listed.
-            </p>
-          )}
-          <div className="flex flex-col gap-2">
-            <UserCombobox
-              value={null}
-              onChange={(u) => u && addMember(u)}
-              placeholder="Add a member…"
-              className="w-full"
-              excludeIds={memberIds}
-            />
-            <InviteUserForm teamId={teamId} onCreated={onInvited} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <AsyncButton disabled={!dirty} onClick={save}>
-            Save
-          </AsyncButton>
-        </DialogFooter>
+        />
       </DialogContent>
     </Dialog>
   );

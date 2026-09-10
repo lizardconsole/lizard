@@ -6,6 +6,7 @@
 // always available.
 import { useState, useMemo, useRef, useEffect, useId } from "react";
 import { useSearchParams } from "next/navigation";
+import { z } from "zod";
 import { X } from "lucide-react";
 import type { VfkPair, VfkConstant, TableInfo, ResolvedVirtualFk } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
@@ -19,7 +20,7 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ForeignKeyLists } from "../fk-lists";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import { useSchemaMeta, type TableMeta } from "@/components/browse/use-table-meta";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
 import { supportsSchemas } from "@/lib/types";
@@ -63,6 +64,8 @@ interface VirtualFkEditorProps {
   onSaved: () => void;
 }
 
+const useVfkParams = createQuerySchema({ vfk: z.string().default("") });
+
 export function VirtualFkEditor({
   meta,
   schemaTables,
@@ -89,7 +92,7 @@ export function VirtualFkEditor({
   const searchParams = useSearchParams();
   // Which relationship is being edited, kept in the URL so the state survives a
   // reload and is linkable. Absent means the form is creating a new one.
-  const [{ vfk: editingId }, setVfkParam] = useQueryParams(["vfk"]);
+  const [{ vfk: editingId }, setVfkParam] = useVfkParams();
   const editing = meta.virtualFks.find((v) => v.id === editingId) ?? null;
   // The last auto-filled pair, so re-picking the target table can refresh its
   // own guess without clobbering anything the user typed (see pickTable).

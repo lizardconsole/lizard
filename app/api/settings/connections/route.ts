@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   try {
     const user = await requireUser();
     const readable = readableConnectionIds(user);
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     const q = query.q;
 
     // `tags` narrows to connections carrying every one of them, served by the

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { ok, fail, createSearchParams } from "@/lib/api";
 import { requireUser, requireAdmin } from "@/lib/auth/session";
 import {
   listTeamsPage,
@@ -19,11 +19,20 @@ const createSchema = z.object({
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
+const getQuery = createSearchParams({
+  mine: z.string().optional(),
+  q: z.string().default(""),
+  tags: z.array(z.string()).optional(),
+  connection: z.string().optional(),
+  member: z.string().optional(),
+  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
 export async function GET(req: Request) {
   try {
-    const url = new URL(req.url);
-    const mine = url.searchParams.get("mine");
-    if (mine) {
+    const query = getQuery(req);
+    if (query.mine) {
       const user = await requireUser();
       const teams = listTeamsForUser(user.id);
       const membersByTeam = listTeamMembersFor(teams.map((t) => t.id));
@@ -38,29 +47,16 @@ export async function GET(req: Request) {
         }),
       );
     }
-    // Enriched (members+grants) listing: an admin sees every team; anyone
-    // else sees only the team(s) they manage — a plain member has nothing
-    // to configure here, and the Teams tab is reachable by anyone now that
-    // management can be delegated.
     const user = await requireUser();
-    const q = url.searchParams.get("q") ?? "";
-    const tags = url.searchParams.getAll("tags");
-    // Accepts either the connection's id or its name (getConnection resolves
-    // both) — the client sends the name it already has from the picker.
-    const connectionParam = url.searchParams.get("connection");
-    const connectionId = connectionParam ? (getConnection(connectionParam)?.id ?? "__none__") : undefined;
-    const pageSize = Math.min(
-      MAX_PAGE_SIZE,
-      Math.max(1, Number(url.searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
-    );
-    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+    const connectionId = query.connection ? (getConnection(query.connection)?.id ?? "__none__") : undefined;
     const pageOptions: ListTeamsPageOptions = {
-      q,
+      q: query.q,
       managerUserId: user.role === "admin" ? undefined : user.id,
-      tags,
+      memberUserId: user.role === "admin" ? (query.member ?? undefined) : undefined,
+      tags: query.tags ?? [],
       connectionId,
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
+      limit: query.pageSize,
+      offset: (query.page - 1) * query.pageSize,
     };
     const { rows: teams, total } = listTeamsPage(pageOptions);
     return ok(teams, { headers: { "X-Total-Count": String(total) } });

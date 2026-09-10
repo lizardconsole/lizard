@@ -4,11 +4,14 @@
 // Kept in the URL because each tab is its own route — React state would reset
 // on every tab change.
 
+import { z } from "zod";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { isPattern, matchesGlob } from "@/lib/introspect/virtual-fk";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
+
+export const useScopeParams = createQuerySchema({ scope: z.string().default(""), pattern: z.string().default("") });
 
 export interface SaveScope {
   // False on MySQL/Mongo, which have exactly one schema to match against.
@@ -29,7 +32,7 @@ export function useSaveScope(
 ): SaveScope {
   // Scope and pattern move together — set separately, two debounced writes
   // would race and one would revert the other.
-  const [{ scope: urlScope, pattern: urlPattern }, setScopeParams] = useQueryParams(["scope", "pattern"]);
+  const [{ scope: urlScope, pattern: urlPattern }, setScopeParams] = useScopeParams();
   const { schemas: connSchemas } = useConnectionSchemas(connection);
 
   // An existing pattern override means the user already manages by pattern.

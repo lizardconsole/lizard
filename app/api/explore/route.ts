@@ -17,7 +17,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request) {
   try {
     await requireUser();
-    const { q, connection, sessionId } = getQuery(new URL(req.url));
+    const { q, connection, sessionId } = getQuery(req);
     if (q.length < 2) return ok({ hits: [], scannedTables: 0, skippedTables: 0, partial: false });
 
     await requireAllReadable([connection]);

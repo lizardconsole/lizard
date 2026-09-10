@@ -12,6 +12,8 @@ import { substituteVariables } from "@/lib/dashboard-variables";
 import { useAction } from "@/hooks/use-action";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
+import { FixQueryButton } from "@/components/ai/fix-query-button";
+import { config } from "@/config/client";
 
 export function EditPanelModal({
   panel,
@@ -101,7 +103,7 @@ export function EditPanelModal({
 
               <div className="shrink-0 space-y-2">
                 <SqlEditor value={sql} onChange={setSql} minRows={5} />
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <AsyncButton
                     variant="secondary"
                     disabled={!sql.trim()}
@@ -111,6 +113,21 @@ export function EditPanelModal({
                   >
                     Run preview
                   </AsyncButton>
+                  {queryError && config.features.ai && (
+                    <FixQueryButton
+                      title={spec.title}
+                      query={{ ...spec.query, sql }}
+                      error={queryError}
+                      onFixed={(fixed) => {
+                        setSpec((s) => ({
+                          ...s,
+                          query: { ...s.query, target: fixed.target, connections: fixed.connections, dialect: fixed.dialect },
+                        }));
+                        setSql(fixed.sql);
+                      }}
+                      onError={setQueryError}
+                    />
+                  )}
                   {sqlDirty && (
                     <span className="text-[12px]" style={{ color: "var(--warning)" }}>
                       SQL changed — run preview before saving

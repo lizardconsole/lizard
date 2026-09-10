@@ -20,7 +20,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
 
     const { rows, total } = listDashboardsFor(user, {
       q: query.q,

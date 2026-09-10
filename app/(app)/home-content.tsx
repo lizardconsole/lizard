@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
+import { z } from "zod";
 import {
   ChevronRight,
   Sparkles,
@@ -16,7 +17,7 @@ import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { useConnectionTags } from "./settings/use-connection-tags";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -66,12 +67,12 @@ const QUICK_LINKS: QuickLink[] = [
 
 const TYPING_DEBOUNCE_MS = 250;
 
+const useHomeParams = createQuerySchema({ q: z.string().default(""), tags: z.array(z.string()).default([]) });
+
 export function HomeContent() {
   const { user } = useAuth();
   const aiEnabled = config.features.ai;
-  const [{ q: search, tags: tagFilter }, setParams] = useQueryParams(["q", "tags"], TYPING_DEBOUNCE_MS, {
-    tags: Array,
-  });
+  const [{ q: search, tags: tagFilter }, setParams] = useHomeParams(TYPING_DEBOUNCE_MS);
   const {
     data: visible = [],
     isLoading,

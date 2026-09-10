@@ -54,16 +54,19 @@ import { Pagination } from "@/components/pagination";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { RefreshCw, Columns3, Download, Upload, Plus } from "lucide-react";
+import { z } from "zod";
 import { config } from "@/config/client";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import { request } from "@/lib/request";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 const EMPTY_FK_LABELS: FkLabels = {};
-const CALENDAR_QUERY_KEYS = ["cal-y", "cal-m"] as const;
-const CALENDAR_QUERY_TYPES = { "cal-y": Number, "cal-m": Number } as const;
+const useCalendarQuery = createQuerySchema({
+  "cal-y": z.coerce.number().default(0),
+  "cal-m": z.coerce.number().default(0),
+});
 
 export default function TablePage() {
   const params = useParams<{
@@ -104,7 +107,7 @@ export default function TablePage() {
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
-  const [calendarQuery, setCalendarQuery] = useQueryParams(CALENDAR_QUERY_KEYS, 0, CALENDAR_QUERY_TYPES);
+  const [calendarQuery, setCalendarQuery] = useCalendarQuery();
   const calendarCursor = useMemo<CalendarCursor>(() => {
     const fallback = currentCalendarCursor();
     const y = calendarQuery["cal-y"];

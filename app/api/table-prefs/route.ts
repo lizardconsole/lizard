@@ -15,7 +15,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     if (!query.connectionId || !query.schema || !query.table) {
       return fail(new Error("connectionId, schema and table are required"));
     }

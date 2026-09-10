@@ -31,9 +31,9 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { VERIFIED_OK, verificationFor, warningFor, type BrokenVerification, type Verification } from "./verification";
 import { idfy, randomId } from "@/lib/id";
 
-type QueryItemQuery = z.infer<typeof querySpecSchema>;
+export type QueryItemQuery = z.infer<typeof querySpecSchema>;
 
-interface QueryItem {
+export interface QueryItem {
   id: string;
   title: string;
   query: QueryItemQuery;
@@ -221,9 +221,11 @@ const fixesSchema = z.object({
 
 const FINAL_TOOL_NAME = "submit_fixes";
 
-interface FixAgentOptions {
+export interface FixAgentOptions {
   scope: string[];
   schemas?: string[];
+  temperature?: number;
+  maxSteps?: number;
   signal: AbortSignal;
 }
 
@@ -249,9 +251,9 @@ function toolResultSummary(name: string, output: unknown): string {
   }
 }
 
-async function* runFixAgent(
+export async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
-  { scope, schemas, signal }: FixAgentOptions,
+  { scope, schemas, temperature, maxSteps, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const tools = {
@@ -266,6 +268,7 @@ async function* runFixAgent(
   const [resultPromise, progress] = generateText({
     model: getAiModel(),
     abortSignal: signal,
+    temperature,
     system:
       "Fix broken dashboard queries — each one below failed with a real execution error. \${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
     messages: [
@@ -283,7 +286,7 @@ async function* runFixAgent(
       },
     ],
     tools,
-    stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(AI_PANEL_FIX_MAX_STEPS)],
+    stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(maxSteps ?? AI_PANEL_FIX_MAX_STEPS)],
   });
 
   for await (const s of progress) {

@@ -2,9 +2,11 @@
 
 import { request } from "@/lib/request";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { toast } from "sonner";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import {
   Copy,
   Download,
@@ -126,6 +128,8 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
 const SETTINGS_TABS = ["general", "variables", "history", "json"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
+const useSettingsTabParam = createQuerySchema({ tab: z.enum(SETTINGS_TABS).default("general") });
+
 interface DashboardVersionSummary {
   id: number;
   createdAt: string;
@@ -138,7 +142,6 @@ export default function DashboardSettingsPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { isEditor, loading: authLoading } = useAuth();
 
   // Every control on this page mutates the dashboard, so it has nothing to
@@ -146,21 +149,8 @@ export default function DashboardSettingsPage() {
   // itself rather than a page whose every action would 403 in place.
   useRequireAccess(isEditor, { loading: authLoading, fallback: `/dashboards/${id}` });
 
-  // Which tab is open lives in the URL, not component state: settings is a
-  // place people link each other to ("the variables are set up wrong here"),
-  // and a reload or a back-navigation should land on the same tab rather than
-  // silently resetting to General.
-  const tabParam = searchParams.get("tab");
-  const tab: SettingsTab = SETTINGS_TABS.includes(tabParam as SettingsTab) ? (tabParam as SettingsTab) : "general";
-  const setTab = (next: string) => {
-    const params = new URLSearchParams(searchParams);
-    // "general" is the default, so it stays out of the URL rather than
-    // decorating every link with a redundant param.
-    if (next === "general") params.delete("tab");
-    else params.set("tab", next);
-    const query = params.toString();
-    router.replace(`/dashboards/${id}/settings${query ? `?${query}` : ""}`, { scroll: false });
-  };
+  const [{ tab }, setTabParam] = useSettingsTabParam();
+  const setTab = (next: string) => setTabParam({ tab: next as SettingsTab });
   // General's fields are a draft until Save — see the button in that tab.
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);

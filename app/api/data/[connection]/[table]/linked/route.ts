@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
     await requireConnectionAccess(connection, "read");
-    const query = getQuery(new URL(req.url));
+    const query = getQuery(req);
     if (!query.selfFkColumn || !query.otherFkColumn || !query.otherTable) {
       return fail(new Error("selfFkColumn, otherFkColumn and otherTable are required"));
     }

@@ -4,9 +4,10 @@
 // same threshold, same matching. The query lives in the URL (`?q=`), so a
 // filtered list survives a reload, is linkable, and carries from a tab's view
 // mode into its editor.
+import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Filter, X } from "lucide-react";
-import { useQueryParams } from "@/hooks/use-query-param";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 
 // Below this a filter box is more chrome than help — the list already fits.
 export const FILTER_THRESHOLD = 8;
@@ -14,8 +15,10 @@ export const FILTER_THRESHOLD = 8;
 // Long enough that a burst of typing lands as one navigation.
 export const TYPING_DEBOUNCE_MS = 200;
 
+const useFilterParams = createQuerySchema({ q: z.string().default("") });
+
 export function useFilterQuery(): [string, (next: string) => void] {
-  const [{ q }, set] = useQueryParams(["q"], TYPING_DEBOUNCE_MS);
+  const [{ q }, set] = useFilterParams(TYPING_DEBOUNCE_MS);
   return [q, (next) => set({ q: next })];
 }
 

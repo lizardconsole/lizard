@@ -15,19 +15,54 @@ const TABS = [
   { value: "audit", label: "Audit log", icon: ScrollText, adminOnly: false, managerOnly: true },
 ] as const;
 
+const SEGMENT_LABELS: Record<string, string> = {
+  connections: "Connections",
+  users: "Users",
+  teams: "Teams",
+  exports: "Exports",
+  audit: "Audit log",
+  create: "New",
+  edit: "Edit",
+};
+
+function isOpaqueId(segment: string): boolean {
+  return /^[0-9a-f-]{16,}$/i.test(segment) || segment.length > 24;
+}
+
+function humanize(segment: string): string {
+  return segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function breadcrumbItems(segments: string[]): { label: string; link?: string }[] {
+  const items: { label: string; link?: string }[] = [
+    { label: "Home", link: "/" },
+    { label: "Settings", link: "/settings/connections" },
+  ];
+  let path = "";
+  for (const segment of segments) {
+    path += `/${segment}`;
+    if (isOpaqueId(segment)) continue;
+    items.push({ label: SEGMENT_LABELS[segment] ?? humanize(segment), link: `/settings${path}` });
+  }
+  return items;
+}
+
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const { isAdmin, isManager, loading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
-  const active = pathname.split("/")[2] ?? "connections";
+  const segments = pathname.split("/").filter(Boolean).slice(1);
+  const active = segments[0] ?? "connections";
   const activeTab = TABS.find((t) => t.value === active);
   const allowed = (t: (typeof TABS)[number]) => (!t.adminOnly || isAdmin) && (!t.managerOnly || isManager);
+  const isUsersCreateRoute = active === "users" && segments[1] === "create";
+  const routeAllowed = !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? isManager : allowed(activeTab));
 
-  useRequireAccess(!activeTab || allowed(activeTab), { loading, fallback: "/settings/connections" });
+  useRequireAccess(routeAllowed, { loading, fallback: "/settings/connections" });
 
   return (
     <div className="container mx-auto">
-      <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Settings" }]} />
+      <Breadcrumbs className="mb-4" items={breadcrumbItems(segments)} />
       <Tabs value={active} onValueChange={(v) => router.push(`/settings/${v}`)} className="max-w-full">
         <div className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-thin">
           <TabsList className="w-max min-w-max">

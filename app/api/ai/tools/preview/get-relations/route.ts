@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     // relation whose OTHER side is a connection outside this scope still
     // shows up, just displayed by id instead of name (its config was never
     // fetched).
-    const { connection: connections, schema, table } = getQuery(new URL(req.url));
+    const { connection: connections, schema, table } = getQuery(req);
     // Caller-supplied connections returning real schema detail — authorize
     // before introspecting, not just "is anyone logged in".
     await requireAllReadable(connections);

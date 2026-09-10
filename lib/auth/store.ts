@@ -254,6 +254,7 @@ export function searchTeams(q: string, limit = 20): Team[] {
 export interface ListTeamsPageOptions {
   q?: string;
   managerUserId?: string;
+  memberUserId?: string;
   tags?: string[];
   connectionId?: string;
   limit: number;
@@ -265,24 +266,24 @@ export interface TeamsPage {
   total: number;
 }
 
-// Filtered, paginated listing for Settings > Teams — managerUserId scopes to
-// what one non-admin manages (mirrors listManagedTeams); omit it for the
-// admin, unscoped view.
 export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
   const clauses: string[] = [];
   const params: string[] = [];
-  let join = "";
   if (opts.managerUserId) {
-    join = "JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = ? AND tm.role = 'manager'";
+    clauses.push(
+      "EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ? AND tm.role = 'manager')",
+    );
     params.push(opts.managerUserId);
+  }
+  if (opts.memberUserId) {
+    clauses.push("EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ?)");
+    params.push(opts.memberUserId);
   }
   if (opts.q) {
     const term = `%${opts.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     clauses.push("t.name LIKE ? ESCAPE '\\'");
     params.push(term);
   }
-  // One EXISTS per tag (AND'd) — a team must carry every selected tag, same
-  // shape as listConnectionsByTags.
   for (const tag of opts.tags ?? []) {
     clauses.push(tagFilterClause(TEAM_TAGS, "t"));
     params.push(tag);
@@ -293,9 +294,9 @@ export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
   }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = prepared(
-    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${join} ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
   ).all(...params, opts.limit, opts.offset) as Record<string, unknown>[];
-  const total = (prepared(`SELECT COUNT(*) AS n FROM teams t ${join} ${where}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM teams t ${where}`).get(...params) as { n: number }).n;
   return { rows: rows.map(rowToTeamWithCounts), total };
 }
 
