@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import type { QuerySpec } from "@/lib/types";
-import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 import { stream } from "@/components/ai/ai-stream";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsControl, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useSignal } from "@/hooks/use-signal";
 import { isAbortError } from "@/lib/errors";
+import { config } from "@/config/client";
 
 const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set(["temperature", "maxExplorationSteps"]);
 const FIX_SETTINGS_PREF_KEY = "ai-fix-query-settings";
@@ -19,12 +20,25 @@ export interface FixQueryButtonProps {
   error: string;
   onFixed: (fixed: QuerySpec) => void;
   onError?: (message: string) => void;
+  // When the caller already shows its own AiSettings control (e.g. one
+  // shared with a "Generate"/"Run" action alongside this button), pass its
+  // value here instead of letting this button render a second, disconnected
+  // one for the same fix call.
+  settings?: AiSettingsValue;
 }
 
-export function FixQueryButton({ title, query, error, onFixed, onError }: FixQueryButtonProps) {
+const DEFAULT_FIX_SETTINGS: AiSettingsValue = {
+  autoDetectRelations: false,
+  expandScope: false,
+  maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS,
+  temperature: 0,
+};
+
+export function FixQueryButton({ title, query, error, onFixed, onError, settings: externalSettings }: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const [settings, setSettings] = useState<AiSettingsValue>();
+  const [ownSettings, setOwnSettings] = useState<AiSettingsValue>(DEFAULT_FIX_SETTINGS);
+  const settings = externalSettings ?? ownSettings;
   const signal = useSignal();
 
   async function run() {
@@ -38,8 +52,8 @@ export function FixQueryButton({ title, query, error, onFixed, onError }: FixQue
           query,
           error,
           connections: query.connections,
-          temperature: settings?.temperature,
-          maxExplorationSteps: settings?.maxExplorationSteps,
+          temperature: settings.temperature,
+          maxExplorationSteps: settings.maxExplorationSteps,
         },
         signal(),
       )) {
@@ -61,16 +75,18 @@ export function FixQueryButton({ title, query, error, onFixed, onError }: FixQue
 
   return (
     <div className="contents">
-      <Button variant="secondary" size="sm" disabled={fixing} onClick={run}>
-        {fixing ? "Fixing…" : "Fix with AI"}
-      </Button>
-      <AiSettings
-        prefKey={FIX_SETTINGS_PREF_KEY}
-        controls={FIX_SETTINGS_CONTROLS}
-        explorationStepsCeiling={FIX_STEPS_CEILING}
-        onChange={setSettings}
-      />
-      <AgentTrace steps={trace} running={fixing} className="basis-full" />
+      <AsyncButton variant="secondary" size="sm" onClick={run} onCancel={signal.abort} cancelLabel="Stop">
+        Fix with AI
+      </AsyncButton>
+      {!externalSettings && (
+        <AiSettings
+          prefKey={FIX_SETTINGS_PREF_KEY}
+          controls={FIX_SETTINGS_CONTROLS}
+          explorationStepsCeiling={FIX_STEPS_CEILING}
+          onChange={setOwnSettings}
+        />
+      )}
+      <AgentTrace steps={trace} running={fixing} className="order-first flex-1 min-w-0 text-left" />
     </div>
   );
 }

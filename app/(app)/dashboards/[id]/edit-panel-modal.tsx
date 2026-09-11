@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { BlockSpec, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import type { BlockSpec, DashboardVariable, DbEngine, Panel, QueryResult, SqlDialect } from "@/lib/types";
+import { requiresFederation } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
+import { ConnectionsUsedBadge } from "@/components/charts/connections-used-badge";
+import { SectionDivider, SectionLabel } from "@/components/charts/panel-editor-sections";
+import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { useConnectionsByName } from "@/components/connections/use-connections";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button as AsyncButton } from "@/components/button";
@@ -13,6 +18,7 @@ import { useAction } from "@/hooks/use-action";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { FixQueryButton } from "@/components/ai/fix-query-button";
+import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { config } from "@/config/client";
 
 export function EditPanelModal({
@@ -28,8 +34,20 @@ export function EditPanelModal({
 }) {
   const [spec, setSpec] = useState<BlockSpec>(panel.spec);
   const [sql, setSql] = useState(panel.spec.query.sql);
+  const [conns, setConns] = useState<string[]>(panel.spec.query.connections);
+  const [settings, setSettings] = useState<AiSettingsValue>();
   const [result, setResult] = useState<QueryResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
+
+  const connectionsByName = useConnectionsByName(conns);
+  const target: "single" | "federated" = requiresFederation(
+    conns.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e),
+  )
+    ? "federated"
+    : "single";
+  const dialect: SqlDialect =
+    target === "federated" ? "duckdb" : ((connectionsByName.get(conns[0])?.engine as SqlDialect) ?? "postgres");
+
   const run = useAction(async (s: BlockSpec, signal) => {
     setQueryError(null);
     try {
@@ -59,12 +77,18 @@ export function EditPanelModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sqlDirty = sql !== spec.query.sql;
+  const queryDirty = sql !== spec.query.sql || JSON.stringify(conns) !== JSON.stringify(spec.query.connections);
   // Returns the promise so the button can own the spinner and offer the cancel.
   const runEdited = () => {
-    const next = { ...spec, query: { ...spec.query, sql } };
+    const next = { ...spec, query: { ...spec.query, sql, connections: conns, target, dialect } };
     setSpec(next);
     return run(next);
+  };
+
+  const onFixed = (fixed: BlockSpec["query"]) => {
+    setSpec((s) => ({ ...s, query: { ...s.query, ...fixed } }));
+    setSql(fixed.sql);
+    setConns(fixed.connections);
   };
 
   const save = async () => {
@@ -80,11 +104,11 @@ export function EditPanelModal({
 
           <div className="flex-1 min-h-0 flex max-lg:flex-col gap-5 min-w-0 max-lg:overflow-y-auto max-lg:scrollbar-thin">
             <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
-              <div
-                className="flex-1 min-h-0 max-lg:min-h-64 panel p-3 flex flex-col"
-                style={{ background: "var(--background)" }}
-              >
-                <div className="text-[13px] font-medium mb-2 shrink-0">{spec.title}</div>
+              <div className="flex-1 min-h-0 max-lg:min-h-64 flex flex-col p-3">
+                <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
+                  <div className="text-[13px] font-medium">{spec.title}</div>
+                  <ConnectionsUsedBadge names={spec.query.connections} />
+                </div>
                 <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
                   {queryError ? (
                     <div
@@ -101,43 +125,51 @@ export function EditPanelModal({
                 </div>
               </div>
 
+              <SectionDivider />
+
               <div className="shrink-0 space-y-2">
+                <SectionLabel>Data source</SectionLabel>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <ConnectionScopePicker value={conns} onChange={setConns} autoSelectFirst className="max-w-md flex-1" />
+                  {config.features.ai && <AiSettings prefKey="ai-edit-panel-settings" onChange={setSettings} />}
+                </div>
                 <SqlEditor value={sql} onChange={setSql} minRows={5} />
-                <div className="flex flex-wrap items-center gap-2">
+                {queryDirty && (
+                  <div className="flex justify-end">
+                    <span className="text-[12px]" style={{ color: "var(--warning)" }}>
+                      Query changed — run preview before saving
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-auto shrink-0 space-y-2">
+                <SectionDivider />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {queryError && config.features.ai && (
+                    <FixQueryButton
+                      title={spec.title}
+                      query={{ ...spec.query, sql, connections: conns, target, dialect }}
+                      error={queryError}
+                      settings={settings}
+                      onFixed={onFixed}
+                      onError={setQueryError}
+                    />
+                  )}
                   <AsyncButton
                     variant="secondary"
-                    disabled={!sql.trim()}
+                    disabled={!sql.trim() || conns.length === 0}
                     onClick={runEdited}
                     onCancel={run.abort}
                     cancelLabel="Cancel query"
                   >
                     Run preview
                   </AsyncButton>
-                  {queryError && config.features.ai && (
-                    <FixQueryButton
-                      title={spec.title}
-                      query={{ ...spec.query, sql }}
-                      error={queryError}
-                      onFixed={(fixed) => {
-                        setSpec((s) => ({
-                          ...s,
-                          query: { ...s.query, target: fixed.target, connections: fixed.connections, dialect: fixed.dialect },
-                        }));
-                        setSql(fixed.sql);
-                      }}
-                      onError={setQueryError}
-                    />
-                  )}
-                  {sqlDirty && (
-                    <span className="text-[12px]" style={{ color: "var(--warning)" }}>
-                      SQL changed — run preview before saving
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
 
-            <div className="w-full lg:w-72 shrink-0 min-h-0 flex flex-col gap-3">
+            <div className="w-full lg:w-72 shrink-0 min-h-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-5">
               <div className="flex-1 min-h-0 overflow-y-auto max-lg:overflow-visible scrollbar-thin">
                 {result ? (
                   <SpecControls spec={spec} result={result} onChange={setSpec} />
@@ -145,9 +177,12 @@ export function EditPanelModal({
                   <Skeleton className="h-24 w-full" />
                 )}
               </div>
-              <AsyncButton className="w-full justify-center shrink-0" disabled={busy || sqlDirty} onClick={save}>
-                Save changes
-              </AsyncButton>
+              <div className="mt-auto shrink-0 space-y-2">
+                <SectionDivider />
+                <AsyncButton className="w-full justify-center" disabled={busy || queryDirty} onClick={save}>
+                  Save changes
+                </AsyncButton>
+              </div>
             </div>
           </div>
         </div>

@@ -133,6 +133,19 @@ export function sameRange(a: DatetimeRange, b: DatetimeRange): boolean {
   return a.unit === b.unit && (isCalendarUnit(a.unit) || a.value === b.value);
 }
 
+// Reverse of resolvePreset: a from/to pair only carries an implied relative
+// range if it happens to equal one of the quick picks resolved against now —
+// a custom hand-typed range has no such preset to save as a dashboard default.
+export function detectPresetRange(from: string, to: string, includeTime: boolean): DatetimeRange | null {
+  const now = new Date();
+  const candidates = includeTime ? TIME_PRESETS : DATE_PRESETS;
+  const match = candidates.find((p) => {
+    const resolved = resolvePreset(p, now);
+    return resolved.from === from && resolved.to === to;
+  });
+  return match?.range ?? null;
+}
+
 export function presetForRange(range?: DatetimeRange | null): DatePreset | null {
   if (!range || !DATETIME_UNITS.includes(range.unit)) return null;
   const known =

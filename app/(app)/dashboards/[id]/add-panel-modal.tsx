@@ -1,9 +1,5 @@
 "use client";
 
-// Add a panel to a dashboard, either grid or solo — describe it in English
-// (AI) or write the SQL directly, preview the result, then save. Split out of
-// grid-view.tsx because the solo view needs it too, for the "add your one
-// panel" empty state a fresh solo dashboard starts in.
 import { useState } from "react";
 import type { BlockSpec, DashboardVariable, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
@@ -20,6 +16,7 @@ import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceSt
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
+import { FixQueryButton } from "@/components/ai/fix-query-button";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/use-signal";
@@ -28,6 +25,8 @@ import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
+import { ConnectionsUsedBadge } from "@/components/charts/connections-used-badge";
+import { SectionDivider, SectionLabel } from "@/components/charts/panel-editor-sections";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
 
@@ -167,6 +166,12 @@ export function AddPanelModal({
     }
   };
 
+  const onSqlFixed = (fixed: BlockSpec["query"]) => {
+    setSql(fixed.sql);
+    setSqlConns(fixed.connections);
+    setPreview((p) => (p ? { ...p, spec: { ...p.spec, query: { ...p.spec.query, ...fixed } } } : p));
+  };
+
   const save = async () => {
     if (!preview?.spec) return;
     await onAdd(preview.spec);
@@ -183,188 +188,226 @@ export function AddPanelModal({
             className="flex-1 min-h-0 flex flex-col min-w-0"
           >
             {aiEnabled && (
-              <TabsList className="mb-4 shrink-0">
-                <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
-                <TabsTrigger value="sql">From SQL</TabsTrigger>
-              </TabsList>
+              <>
+                <TabsList>
+                  <TabsTrigger value="ai">✦ Describe it</TabsTrigger>
+                  <TabsTrigger value="sql">From SQL</TabsTrigger>
+                </TabsList>
+                <SectionDivider />
+              </>
             )}
 
-            <TabsContent value="ai" className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-8 p-1 -m-1">
-              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                <div className="min-w-64 flex-1">
-                  <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
-                </div>
-                {singleConnection && singleConnectionEngine === "postgres" && (
-                  <SchemaScopePicker
-                    connectionName={singleConnection}
-                    value={schemaScope}
-                    onChange={setSchemaScope}
-                    className="min-w-48"
-                  />
-                )}
-                <AiSettings prefKey={settingKey("settings")} onChange={setSettings} />
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  placeholder='e.g. "revenue by month, split by order status" or "orders per customer country" (cross-DB)'
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && generate()}
-                />
-                {busy ? (
-                  <Button variant="secondary" onClick={generateSignal.abort}>
-                    Stop
-                  </Button>
-                ) : (
-                  <Button disabled={!prompt.trim() || scope.length === 0} onClick={generate}>
-                    Generate
-                  </Button>
-                )}
-              </div>
-              <AgentTrace steps={trace} running={busy} />
-
-              {preview && (
-                <div className="border-t border-border pt-4 mt-4 space-y-4">
-                  {preview.error ? (
-                    <div
-                      className="rounded-md border px-3 py-2.5 text-[13px]"
-                      style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                    >
-                      {preview.error}
-                      {preview.spec.query.sql && <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col lg:flex-row gap-5 lg:items-start">
-                      <div className="flex-1 min-w-0 space-y-4">
+            <TabsContent
+              value="ai"
+              className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5 min-w-0 overflow-y-auto lg:overflow-visible scrollbar-thin"
+            >
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
+                <div className="flex-1 min-h-0 flex flex-col p-3">
+                  <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
+                    <SectionLabel>Preview</SectionLabel>
+                    {preview?.spec.query.connections.length ? (
+                      <ConnectionsUsedBadge names={preview.spec.query.connections} />
+                    ) : null}
+                  </div>
+                  <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+                    {preview?.error ? (
+                      <div
+                        className="rounded-md border px-3 py-2.5 text-[13px] overflow-y-auto"
+                        style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                      >
+                        {preview.error}
                         {preview.spec.query.sql && (
-                          <div className="space-y-1.5">
-                            <div
-                              className="text-[11px] font-semibold tracking-wide uppercase"
-                              style={{ color: "var(--muted-foreground-faint)" }}
-                            >
-                              Generated SQL
-                            </div>
+                          <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />
+                        )}
+                      </div>
+                    ) : preview?.result ? (
+                      <div className="flex-1 min-h-0 flex flex-col">
+                        <div className="text-[13px] font-medium mb-2 shrink-0">{preview.spec.title}</div>
+                        <div className="flex-1 min-h-0 min-w-0">
+                          <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
+                        </div>
+                        <details className="mt-2 shrink-0">
+                          <summary
+                            className="text-[12px] cursor-pointer"
+                            style={{ color: "var(--muted-foreground-faint)" }}
+                          >
+                            SQL & data
+                          </summary>
+                          <div className="max-h-40 overflow-y-auto mt-1 space-y-2">
                             <SqlCode sql={preview.spec.query.sql} className="text-[12px]" />
+                            <PreviewResultGrid result={preview.result} maxRows={20} />
                           </div>
-                        )}
-
-                        {preview.result && (
-                          <div className="space-y-2">
-                            <div
-                              className="text-[11px] font-semibold tracking-wide uppercase"
-                              style={{ color: "var(--muted-foreground-faint)" }}
-                            >
-                              Chart Preview
-                            </div>
-                            <div className="panel p-3 min-w-0" style={{ background: "var(--background)" }}>
-                              <div className="text-[13px] font-medium mb-2">{preview.spec.title}</div>
-                              <BlockRenderer spec={preview.spec} result={preview.result} height={280} />
-                              <details className="mt-2">
-                                <summary
-                                  className="text-[12px] cursor-pointer"
-                                  style={{ color: "var(--muted-foreground-faint)" }}
-                                >
-                                  Result Data
-                                </summary>
-                                <PreviewResultGrid result={preview.result} maxRows={20} />
-                              </details>
-                            </div>
-                          </div>
-                        )}
+                        </details>
                       </div>
-
-                      <div className="w-full lg:w-72 lg:shrink-0 space-y-3 lg:sticky lg:top-0">
-                        {preview.result && (
-                          <SpecControls
-                            spec={preview.spec}
-                            result={preview.result}
-                            onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
-                          />
-                        )}
-                        <AsyncButton className="w-full justify-center" disabled={!preview.result} onClick={save}>
-                          Add panel
-                        </AsyncButton>
+                    ) : (
+                      <div
+                        className="flex-1 flex items-center justify-center text-[13px]"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Generate to see your chart here.
                       </div>
+                    )}
+                  </div>
+                </div>
+
+                <SectionDivider />
+
+                <div className="shrink-0 space-y-2">
+                  <SectionLabel>Data source</SectionLabel>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="min-w-64 flex-1">
+                      <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
+                    </div>
+                    {singleConnection && singleConnectionEngine === "postgres" && (
+                      <SchemaScopePicker
+                        connectionName={singleConnection}
+                        value={schemaScope}
+                        onChange={setSchemaScope}
+                        className="min-w-48"
+                      />
+                    )}
+                    <AiSettings prefKey={settingKey("settings")} onChange={setSettings} />
+                  </div>
+                  <Input
+                    placeholder='e.g. "revenue by month, split by order status" or "orders per customer country" (cross-DB)'
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && generate()}
+                  />
+                </div>
+
+                <div className="mt-auto shrink-0 space-y-2">
+                  <SectionDivider />
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <AgentTrace steps={trace} running={busy} className="order-first flex-1 min-w-0 text-left" />
+                    {busy ? (
+                      <Button variant="secondary" onClick={generateSignal.abort}>
+                        Stop
+                      </Button>
+                    ) : (
+                      <Button disabled={!prompt.trim() || scope.length === 0} onClick={generate}>
+                        Generate
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="w-full lg:w-72 shrink-0 lg:min-h-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-5">
+                <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto scrollbar-thin">
+                  {preview?.result ? (
+                    <SpecControls
+                      spec={preview.spec}
+                      result={preview.result}
+                      onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
+                    />
+                  ) : (
+                    <div
+                      className="panel p-3 text-[12px] text-center py-4"
+                      style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
+                    >
+                      Options appear here once a preview has run.
                     </div>
                   )}
                 </div>
-              )}
+                <div className="mt-auto shrink-0 space-y-2">
+                  <SectionDivider />
+                  <AsyncButton className="w-full justify-center" disabled={!preview?.result} onClick={save}>
+                    Add panel
+                  </AsyncButton>
+                </div>
+              </div>
             </TabsContent>
 
-            <TabsContent value="sql" className="flex-1 min-h-0 flex flex-col gap-4 min-w-0">
-              <div className="shrink-0 space-y-2">
-                <div
-                  className="text-[11px] font-semibold tracking-wide uppercase"
-                  style={{ color: "var(--muted-foreground-faint)" }}
-                >
-                  Data source
-                </div>
-                <ConnectionScopePicker value={sqlConns} onChange={setSqlConns} className="max-w-md" />
-              </div>
-
-              <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5 min-w-0 overflow-y-auto lg:overflow-visible scrollbar-thin">
-                <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
-                  <div className="flex-1 min-h-0 panel p-3 flex flex-col" style={{ background: "var(--background)" }}>
-                    <div
-                      className="text-[11px] font-semibold tracking-wide uppercase mb-2 shrink-0"
-                      style={{ color: "var(--muted-foreground-faint)" }}
-                    >
-                      Preview
-                    </div>
-                    <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
-                      {preview?.error ? (
-                        <div
-                          className="rounded-md border px-3 py-2.5 text-[13px] overflow-y-auto"
-                          style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                        >
-                          {preview.error}
-                          {preview.spec.query.sql && (
-                            <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />
-                          )}
-                        </div>
-                      ) : preview?.result ? (
-                        <div className="flex-1 min-h-0 flex flex-col">
-                          <div className="text-[13px] font-medium mb-2 shrink-0">{preview.spec.title}</div>
-                          <div className="flex-1 min-h-0 min-w-0">
-                            <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
-                          </div>
-                          <details className="mt-2 shrink-0">
-                            <summary
-                              className="text-[12px] cursor-pointer"
-                              style={{ color: "var(--muted-foreground-faint)" }}
-                            >
-                              SQL & data
-                            </summary>
-                            <div className="max-h-40 overflow-y-auto mt-1 space-y-2">
-                              <SqlCode sql={preview.spec.query.sql} className="text-[12px]" />
-                              <PreviewResultGrid result={preview.result} maxRows={20} />
-                            </div>
-                          </details>
-                        </div>
-                      ) : (
-                        <div
-                          className="flex-1 flex items-center justify-center text-[13px]"
-                          style={{ color: "var(--muted-foreground)" }}
-                        >
-                          Run a preview to see your chart here.
-                        </div>
-                      )}
-                    </div>
+            <TabsContent
+              value="sql"
+              className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5 min-w-0 overflow-y-auto lg:overflow-visible scrollbar-thin"
+            >
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
+                <div className="flex-1 min-h-0 flex flex-col p-3">
+                  <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
+                    <SectionLabel>Preview</SectionLabel>
+                    {sqlConns.length > 0 && <ConnectionsUsedBadge names={sqlConns} />}
                   </div>
+                  <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+                    {preview?.error ? (
+                      <div
+                        className="rounded-md border px-3 py-2.5 text-[13px] overflow-y-auto"
+                        style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+                      >
+                        {preview.error}
+                        {preview.spec.query.sql && (
+                          <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />
+                        )}
+                      </div>
+                    ) : preview?.result ? (
+                      <div className="flex-1 min-h-0 flex flex-col">
+                        <div className="text-[13px] font-medium mb-2 shrink-0">{preview.spec.title}</div>
+                        <div className="flex-1 min-h-0 min-w-0">
+                          <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
+                        </div>
+                        <details className="mt-2 shrink-0">
+                          <summary
+                            className="text-[12px] cursor-pointer"
+                            style={{ color: "var(--muted-foreground-faint)" }}
+                          >
+                            SQL & data
+                          </summary>
+                          <div className="max-h-40 overflow-y-auto mt-1 space-y-2">
+                            <SqlCode sql={preview.spec.query.sql} className="text-[12px]" />
+                            <PreviewResultGrid result={preview.result} maxRows={20} />
+                          </div>
+                        </details>
+                      </div>
+                    ) : (
+                      <div
+                        className="flex-1 flex items-center justify-center text-[13px]"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Run a preview to see your chart here.
+                      </div>
+                    )}
+                  </div>
+                </div>
 
-                  <div className="shrink-0 space-y-2">
-                    <SqlEditor
-                      placeholder={
-                        sqlTarget === "federated"
-                          ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …"
-                          : "SELECT … FROM schema.table …"
-                      }
-                      value={sql}
-                      onChange={setSql}
-                      minRows={5}
+                <SectionDivider />
+
+                <div className="shrink-0 space-y-2">
+                  <SectionLabel>Data source</SectionLabel>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <ConnectionScopePicker
+                      value={sqlConns}
+                      onChange={setSqlConns}
+                      autoSelectFirst
+                      className="max-w-md flex-1"
                     />
-                    {/* Runs against a customer database, so it gets the same
-                        way out the Generate button has. */}
+                    {aiEnabled && <AiSettings prefKey={settingKey("settings")} onChange={setSettings} />}
+                  </div>
+                  <SqlEditor
+                    placeholder={
+                      sqlTarget === "federated"
+                        ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …"
+                        : "SELECT … FROM schema.table …"
+                    }
+                    value={sql}
+                    onChange={setSql}
+                    minRows={5}
+                  />
+                </div>
+
+                <div className="mt-auto shrink-0 space-y-2">
+                  <SectionDivider />
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {preview?.error && aiEnabled && (
+                      <FixQueryButton
+                        title={preview.spec.title}
+                        query={{ ...preview.spec.query, sql, connections: sqlConns, target: sqlTarget }}
+                        error={preview.error}
+                        settings={settings}
+                        onFixed={onSqlFixed}
+                        onError={(message) => setPreview((p) => (p ? { ...p, error: message } : p))}
+                      />
+                    )}
                     <AsyncButton
                       disabled={!sql.trim() || sqlConns.length === 0}
                       onClick={runSql}
@@ -375,25 +418,28 @@ export function AddPanelModal({
                     </AsyncButton>
                   </div>
                 </div>
+              </div>
 
-                <div className="w-full lg:w-72 shrink-0 lg:min-h-0 flex flex-col gap-3">
-                  <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto scrollbar-thin">
-                    {preview?.result ? (
-                      <SpecControls
-                        spec={preview.spec}
-                        result={preview.result}
-                        onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
-                      />
-                    ) : (
-                      <div
-                        className="panel p-3 text-[12px] text-center py-4"
-                        style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
-                      >
-                        Options appear here once a preview has run.
-                      </div>
-                    )}
-                  </div>
-                  <AsyncButton className="w-full justify-center shrink-0" disabled={!preview?.result} onClick={save}>
+              <div className="w-full lg:w-72 shrink-0 lg:min-h-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-5">
+                <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto scrollbar-thin">
+                  {preview?.result ? (
+                    <SpecControls
+                      spec={preview.spec}
+                      result={preview.result}
+                      onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))}
+                    />
+                  ) : (
+                    <div
+                      className="panel p-3 text-[12px] text-center py-4"
+                      style={{ background: "var(--background)", color: "var(--muted-foreground-faint)" }}
+                    >
+                      Options appear here once a preview has run.
+                    </div>
+                  )}
+                </div>
+                <div className="mt-auto shrink-0 space-y-2">
+                  <SectionDivider />
+                  <AsyncButton className="w-full justify-center" disabled={!preview?.result} onClick={save}>
                     Add panel
                   </AsyncButton>
                 </div>

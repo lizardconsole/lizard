@@ -55,4 +55,43 @@ describe("parseConnectionUri", () => {
     expect(parseConnectionUri("not a uri")).toBeNull();
     expect(parseConnectionUri("")).toBeNull();
   });
+
+  it("parses a multi-host mongo URI with dotted hostnames and an authSource matching the db", () => {
+    const result = parseConnectionUri(
+      "mongodb://svcUser:s3cr3t@dbhost1.example.internal:27017,dbhost2.example.internal:27017/appdb?authSource=appdb",
+    );
+    expect(result).toMatchObject({
+      engine: "mongo",
+      host: "dbhost1.example.internal:27017,dbhost2.example.internal:27017",
+      port: 27017,
+      database: "appdb",
+      user: "svcUser",
+      password: "s3cr3t",
+    });
+    expect(result?.options).toBe("authSource=appdb");
+  });
+
+  it("unwraps a URI copied from a .env file with surrounding quotes", () => {
+    const result = parseConnectionUri('MONGO_URI="mongodb://u:p@host1:27017/mydb?authSource=admin"');
+    expect(result).toMatchObject({ engine: "mongo", host: "host1:27017", database: "mydb" });
+  });
+
+  it("unwraps a URI copied from a docker-compose env line with a trailing semicolon", () => {
+    const result = parseConnectionUri("- MONGO_URI=mongodb://u:p@host1:27017/mydb;");
+    expect(result).toMatchObject({ engine: "mongo", host: "host1:27017", database: "mydb" });
+  });
+
+  it("parses a mongo URI with no credentials and an all-digit database name", () => {
+    const result = parseConnectionUri("mongodb://localhost/21343");
+    expect(result).toMatchObject({
+      engine: "mongo",
+      host: "localhost",
+      port: 27017,
+      database: "21343",
+      user: "",
+      password: "",
+      ssl: false,
+      options: null,
+    });
+  });
 });
