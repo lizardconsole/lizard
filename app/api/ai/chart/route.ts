@@ -8,8 +8,9 @@ import {
   AI_MAX_EXPLORATION_STEPS_CEILING,
   AI_TEMPERATURE_DEFAULT,
 } from "@/config";
-import type { AiChartEvent, PlanChartResult } from "@/lib/types";
+import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
+import { substituteVariables } from "@/lib/dashboard-variables";
 import { requireAllReadable } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
@@ -85,7 +86,11 @@ async function* runChart(
     try {
       await requireAllReadable(spec.query.connections);
       const { target, connections, sql, dialect } = spec.query;
-      const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
+      const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[]);
+      const result = await runGuardedQuery(
+        { target, connections, sql: substituted, dialect },
+        { actor: actorId, signal },
+      );
       yield { type: "result", result };
       return; // Success!
     } catch (e) {
