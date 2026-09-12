@@ -63,16 +63,17 @@ function CodeEditor({
   return (
     <div
       className={cn(
-        "w-full resize-y overflow-hidden rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
+        "w-full resize-y overflow-y-auto scrollbar-thin rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
         className,
       )}
-      style={{ minHeight: minRows * 20 + 20 }}
+      style={{ minHeight: minRows * 20 + 20, maxHeight: "50vh" }}
     >
       <CodeMirror
         value={value}
         onChange={onChange}
         placeholder={placeholder}
         extensions={extensions}
+        theme="none"
         height="100%"
         basicSetup={{ highlightActiveLine: false, highlightActiveLineGutter: false }}
       />

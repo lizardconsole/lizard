@@ -43,14 +43,7 @@ export async function getAuditPage(user: User, query: AuditQuery): Promise<Audit
     to: query.to,
     scope: scope ?? undefined,
   };
-  const filtered = !!(
-    query.actor ||
-    query.action ||
-    query.connection ||
-    query.errorsOnly ||
-    query.from ||
-    query.to
-  );
+  const filtered = !!(query.actor || query.action || query.connection || query.errorsOnly || query.from || query.to);
   const rows = listAudit(query.pageSize + 1, query.page * query.pageSize, filters);
   const total = filtered ? countAudit(filters) : undefined;
   const timezone = await requestTimezone();

@@ -228,7 +228,14 @@ export function connectionUri(conn: ConnectionConfig, role: Role): string {
   if (conn.engine === "mysql") {
     return forMySQL({ host: conn.host, port: conn.port, user, password: pass ?? "", database: conn.database });
   }
-  return forPostgres({ host: conn.host, port: conn.port, user, password: pass ?? "", database: conn.database, ssl: conn.ssl });
+  return forPostgres({
+    host: conn.host,
+    port: conn.port,
+    user,
+    password: pass ?? "",
+    database: conn.database,
+    ssl: conn.ssl,
+  });
 }
 
 interface ProbeConfig {

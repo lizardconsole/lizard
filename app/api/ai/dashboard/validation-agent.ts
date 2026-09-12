@@ -24,7 +24,7 @@ import {
   referencesVariable,
 } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
-import { logAiCall, logAiUsage } from "@/lib/logger";
+import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
 import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES, AI_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
 import { generateText } from "../generate-text";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -386,10 +386,15 @@ export async function* validateAndFixDashboard(
       .toArray();
     if (broken.length === 0) break;
     const failing = broken.map(([id, v]) => ({ ...current.get(id)!, error: v.error }));
-    const fixes = yield* runFixAgent(failing, { scope, schemas, signal });
-    for (const [id, query] of fixes) {
-      const existing = current.get(id);
-      if (existing) current.set(id, { ...existing, query });
+    try {
+      const fixes = yield* runFixAgent(failing, { scope, schemas, signal });
+      for (const [id, query] of fixes) {
+        const existing = current.get(id);
+        if (existing) current.set(id, { ...existing, query });
+      }
+    } catch (e) {
+      if (signal.aborted) throw e;
+      logAiError(e);
     }
     yield { type: "phase", phase: "validating" };
     problems = await heuristicCheckAll([...current.values()], testVariables, actor, signal);

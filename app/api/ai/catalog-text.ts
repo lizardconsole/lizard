@@ -9,7 +9,9 @@ export function inScope(name: string, scope?: string[]): boolean {
 }
 
 export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): void {
-  const inScopeConnections = catalog.connections.filter((c) => inScope(c.connectionName, scope) || (scope && inScope(c.connectionId, scope)));
+  const inScopeConnections = catalog.connections.filter(
+    (c) => inScope(c.connectionName, scope) || (scope && inScope(c.connectionId, scope)),
+  );
   if (inScopeConnections.length === 0) {
     if (!scope?.length) return;
     throw new Error(

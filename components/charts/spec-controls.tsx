@@ -1,8 +1,5 @@
 "use client";
 
-// Field controls to shape a BlockSpec against a known QueryResult. Rendered
-// as a narrow, full-height rail (Grafana's panel-options sidebar) — grouped
-// into labeled sections rather than one flat stack.
 import { useId, useMemo } from "react";
 import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView, RecordView } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types";
@@ -28,9 +25,6 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 
-// Label sits outside its own bordered box — the same outside-label pattern
-// as the modal's "Data source"/"Preview" blocks, rather than one shared card
-// with internal section dividers.
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
@@ -47,9 +41,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-// What a block gets when switched to a chart — bar is the least
-// assumption-laden default, and the field pickers open empty rather than
-// guessing which columns were meant.
 const DEFAULT_CHART_VIEW: ChartView = {
   kind: "chart",
   chartType: "bar",
@@ -61,8 +52,6 @@ const DEFAULT_CHART_VIEW: ChartView = {
 
 const DEFAULT_TABLE_VIEW: TableView = { kind: "table", columns: null };
 
-// Kanban needs a column to group by, so it can only be offered once the
-// result has one worth grouping on — see groupableColumns below.
 function defaultKanbanView(groupBy: string): KanbanView {
   return { kind: "kanban", groupBy, titleField: null, keyField: null };
 }
@@ -101,8 +90,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const cols = result.columns.map((c) => c.name);
   const columnsByName = useMemo(() => new Map(result.columns.map((c) => [c.name, c])), [result.columns]);
 
-  // Narrowed once here so the chart section below doesn't re-test the union
-  // on every field it touches.
   const chart = spec.view.kind === "chart" ? spec.view : null;
   const setChart = (patch: Partial<ChartView>) => {
     if (!chart) return;
@@ -112,14 +99,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const gallery = spec.view.kind === "gallery" ? spec.view : null;
   const record = spec.view.kind === "record" ? spec.view : null;
 
-  // Kanban is only offered when some column actually groups — with no schema
-  // to consult, that's decided from the returned rows.
   const groupable = useMemo(() => groupableColumns(result), [result]);
 
-  // "Details link" (row click → record page) state, driven off spec.linkTo —
-  // picking a connection seeds a linkTo object with the rest blank; clearing
-  // the connection drops it back to null. Row clicks only wire up once
-  // connection/table/keyField/keyColumn are all non-empty.
   const link = spec.linkTo;
   const linkConnection = link?.connection ?? "";
   // Resolved on its own rather than searched in the page above: a saved link
@@ -150,16 +131,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   return (
     <div className="space-y-4">
       <Section title="Panel">
-        <div>
-          <label className="label" htmlFor={`${id}-title`}>
-            Title
-          </label>
-          <Input
-            id={`${id}-title`}
-            value={spec.title}
-            onChange={(e) => onChange({ ...spec, title: e.target.value })}
-          />
-        </div>
         <div>
           <label className="label">View</label>
           {/* A table isn't a chart type, so it isn't in the chart picker —

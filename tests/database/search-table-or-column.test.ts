@@ -260,8 +260,12 @@ describe("searchTableOrColumn", () => {
     expect(format).toBe("dbml");
     expect(text).toMatch(/^Ref: "public"\."warehouse_stock"\."product_sku" > "public"\."products"\."sku"$/m);
     expect(text).not.toContain("// VIRTUAL RELATIONSHIP");
-    expect(text).toMatch(/"product_sku" text \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.products\.sku'\]/);
-    expect(text).toMatch(/"sku" text \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.warehouse_stock\.product_sku'\]/);
+    expect(text).toMatch(
+      /"product_sku" text \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.products\.sku'\]/,
+    );
+    expect(text).toMatch(
+      /"sku" text \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.warehouse_stock\.product_sku'\]/,
+    );
   });
 
   it("pulls in a virtual-FK neighbor even though it never matched the search itself", () => {
@@ -289,8 +293,12 @@ describe("searchTableOrColumn", () => {
     expect(format).toBe("dbml");
     expect(text).toContain('Table "orders"');
     expect(text).not.toMatch(/^Ref:/m);
-    expect(text).toMatch(/"customer_id" int8 \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.customers\.id'\]/);
-    expect(text).toMatch(/"id" int8 \[pk, not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to orders_service\.public\.orders\.customer_id'\]/);
+    expect(text).toMatch(
+      /"customer_id" int8 \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.customers\.id'\]/,
+    );
+    expect(text).toMatch(
+      /"id" int8 \[pk, not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to orders_service\.public\.orders\.customer_id'\]/,
+    );
   });
 
   it("still names an incoming virtual FK from a connection that isn't loaded at all, instead of going silent", () => {

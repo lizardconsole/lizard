@@ -68,7 +68,11 @@ function tableNote(table: TableInfo): string | undefined {
   return bits.join(" — ");
 }
 
-function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): DbmlSchema {
+function toDbmlSchema(
+  tables: TableInfo[],
+  tableNotes?: Map<string, string>,
+  columnNotes?: Map<string, string>,
+): DbmlSchema {
   const schema: DbmlSchema = {
     tables: [],
     fields: {},

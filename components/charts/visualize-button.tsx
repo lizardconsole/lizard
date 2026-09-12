@@ -1,7 +1,5 @@
 "use client";
 
-// One-click "Visualize" (Phase 5): turn any query result into a chart, tweak
-// it live, and save it to a dashboard as a panel.
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -85,8 +83,6 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
     }
   };
 
-  // The whole point of this button is saving the result as a dashboard
-  // panel, which is an editor+ write.
   if (!isEditor) return null;
 
   return (
@@ -105,7 +101,11 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
             </DialogHeader>
             <div className="flex gap-5 flex-col sm:flex-row min-w-0">
               <div className="flex-1 min-w-0 panel p-3" style={{ background: "var(--background)" }}>
-                <div className="text-[13px] font-medium mb-2">{spec.title}</div>
+                <Input
+                  value={spec.title}
+                  onChange={(e) => setSpec({ ...spec, title: e.target.value })}
+                  className="h-7 max-w-48 text-[13px] font-medium mb-2"
+                />
                 <BlockRenderer spec={spec} result={result} height={320} />
               </div>
               <div className="w-64 shrink-0 sm:max-h-[calc(90vh-6rem)] sm:overflow-y-auto sm:pr-1">

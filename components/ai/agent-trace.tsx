@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { Maximize2, Loader2 } from "lucide-react";
 import type { AiStreamEvent } from "@/lib/types";
+import { Dialog } from "@/components/dialog";
 
 export interface TraceStep {
   label: string;
@@ -39,7 +40,7 @@ export interface AgentTraceProps {
 }
 
 export function AgentTrace({ steps, running, className }: AgentTraceProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
   if (!steps || steps.length === 0) return null;
 
   return (
@@ -47,22 +48,25 @@ export function AgentTrace({ steps, running, className }: AgentTraceProps) {
       <button
         type="button"
         className="flex items-center gap-1.5 text-[12.5px] opacity-80 hover:opacity-100"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
+        onClick={() => setOpen(true)}
       >
-        <ChevronRight className={`size-3 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} />
-        {running && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
+        {running ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <Maximize2 className="size-3 shrink-0" />}
         <span className="truncate">{steps.at(-1)?.label}</span>
+        {steps.length > 1 && (
+          <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            · {steps.length} steps
+          </span>
+        )}
       </button>
-      {expanded && (
-        <ul className="space-y-0.5 pl-4 mt-1 text-[12.5px]" style={{ borderLeft: "2px solid var(--border)" }}>
+      <Dialog open={open} onOpenChange={setOpen} title="Agent trace" size="md">
+        <ul className="space-y-1 text-[12.5px]">
           {steps.map((step, i) => (
             <li key={i} className="opacity-80">
               · {step.label}
             </li>
           ))}
         </ul>
-      )}
+      </Dialog>
     </div>
   );
 }

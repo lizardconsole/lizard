@@ -1,24 +1,15 @@
 "use client";
 
-// A dashboard row's header — one full-width grid item that folds the panels
-// under it away. Rendered by grid-view alongside the panel cards, since it
-// lives in the same react-grid-layout layout they do.
-//
-// Shaped after Grafana's row header: the title is text you click to fold,
-// never a live input, in edit mode as much as in read mode. Renaming lives
-// behind the cog instead, because the title is the fold control — an input
-// sitting there would swallow the click the whole header is for, and would
-// also be the one always-focusable field on a page otherwise made of panels.
 import { useState } from "react";
 import { ChevronDown, ChevronRight, GripVertical, Plus, Settings2, Trash2 } from "lucide-react";
 import type { DashboardRow } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Dialog } from "@/components/dialog";
 
 interface RowHeaderProps {
   row: DashboardRow;
-  /** How many panels the row is holding — only meaningful while collapsed. */
   panelCount: number;
   editable: boolean;
   onToggle: () => void;
@@ -41,9 +32,6 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           <GripVertical className="size-3.5" />
         </span>
       )}
-      {/* Chevron and title are one control, not two: a section heading folds
-          when you click it, and splitting the hit area would leave the larger
-          half of it inert. */}
       <button
         type="button"
         className="flex items-center gap-1.5 min-w-0 cursor-pointer"
@@ -58,14 +46,9 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           </span>
         )}
       </button>
-      {/* Takes the slack, so the header reads as a section rule running out
-          to the edge rather than a few controls floating on empty space. */}
       <span className="h-px flex-1 min-w-4" style={{ background: "var(--border)" }} />
       {editable && (
         <>
-          {/* The toolbar's Add panel always appends to the bottom of the grid,
-              which lands it in the last row. This is how a panel gets into
-              this one. Hidden while collapsed: nowhere visible to put it. */}
           {!row.collapsed && (
             <Button
               variant="ghost"
@@ -109,17 +92,23 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           </Button>
         }
       >
-        <div>
-          <label className="label" htmlFor={`row-title-${row.id}`}>
-            Title
+        <div className="space-y-4">
+          <div>
+            <label className="label" htmlFor={`row-title-${row.id}`}>
+              Title
+            </label>
+            <Input
+              id={`row-title-${row.id}`}
+              value={row.title}
+              placeholder="Untitled row"
+              autoFocus
+              onChange={(e) => onRename(e.target.value)}
+            />
+          </div>
+          <label className="flex items-center justify-between gap-2" htmlFor={`row-expanded-${row.id}`}>
+            <span className="label">Start expanded</span>
+            <Switch id={`row-expanded-${row.id}`} checked={!row.collapsed} onCheckedChange={onToggle} />
           </label>
-          <Input
-            id={`row-title-${row.id}`}
-            value={row.title}
-            placeholder="Untitled row"
-            autoFocus
-            onChange={(e) => onRename(e.target.value)}
-          />
         </div>
       </Dialog>
     </div>

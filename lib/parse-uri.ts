@@ -1,4 +1,3 @@
-import ConnectionString from "mongodb-connection-string-url";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
 
 export interface ParsedUri {
@@ -66,36 +65,67 @@ function finish(
 }
 
 function parseMongoUri(s: string): ParsedUri | null {
-  let cs: ConnectionString;
-  try {
-    cs = new ConnectionString(s);
-  } catch {
-    return null;
-  }
-  const host = cs.hosts
+  const schemeMatch = s.match(/^mongodb(\+srv)?:\/\//i);
+  if (!schemeMatch) return null;
+  const isSrv = !!schemeMatch[1];
+  let rest = s.slice(schemeMatch[0].length);
+
+  const qIndex = rest.indexOf("?");
+  const query = qIndex === -1 ? "" : rest.slice(qIndex + 1);
+  rest = qIndex === -1 ? rest : rest.slice(0, qIndex);
+
+  const slashIndex = rest.indexOf("/");
+  const database = slashIndex === -1 ? "" : rest.slice(slashIndex + 1);
+  const hostSection = slashIndex === -1 ? rest : rest.slice(0, slashIndex);
+
+  const atIndex = hostSection.lastIndexOf("@");
+  const userinfo = atIndex === -1 ? "" : hostSection.slice(0, atIndex);
+  const hostList = atIndex === -1 ? hostSection : hostSection.slice(atIndex + 1);
+  if (!hostList) return null;
+
+  const colonIndex = userinfo.indexOf(":");
+  const user = colonIndex === -1 ? userinfo : userinfo.slice(0, colonIndex);
+  const password = colonIndex === -1 ? "" : userinfo.slice(colonIndex + 1);
+
+  const hostTokens = hostList
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  if (!hostTokens.length) return null;
+
+  const host = hostTokens
     .map((h) => {
       const i = h.lastIndexOf(":");
       return i === -1 ? decodeURIComponent(h) : `${decodeURIComponent(h.slice(0, i))}:${h.slice(i + 1)}`;
     })
     .join(",");
-  const firstPort = cs.hosts[0]?.includes(":")
-    ? Number(cs.hosts[0].slice(cs.hosts[0].lastIndexOf(":") + 1))
-    : undefined;
-  const searchParams = new URLSearchParams(cs.searchParams.toString());
+
+  const firstHostPort = hostTokens[0].includes(":") ? hostTokens[0].slice(hostTokens[0].lastIndexOf(":") + 1) : "";
+  const firstPort = firstHostPort ? Number(firstHostPort) : undefined;
+  if (firstPort !== undefined && !Number.isInteger(firstPort)) return null;
+
+  const searchParams = new URLSearchParams(query);
   return finish(
     "mongo",
     host,
     firstPort,
-    decodeURIComponent(cs.pathname.replace(/^\//, "")),
-    decodeURIComponent(cs.username || ""),
-    decodeURIComponent(cs.password || ""),
-    cs.protocol === "mongodb+srv:" || sslFromParams(searchParams),
+    decodeURIComponent(database),
+    decodeURIComponent(user),
+    decodeURIComponent(password),
+    isSrv || sslFromParams(searchParams),
     searchParams,
   );
 }
 
+const URI_IN_TEXT = /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/\S+/i;
+
+function extractUri(raw: string): string | null {
+  const match = raw.trim().match(URI_IN_TEXT);
+  return match ? match[0].replace(/["'`;,]+$/, "") : null;
+}
+
 export function parseConnectionUri(raw: string): ParsedUri | null {
-  const s = raw.trim();
+  const s = extractUri(raw);
   if (!s) return null;
   if (/^mongodb(\+srv)?:\/\//i.test(s)) return parseMongoUri(s);
 
