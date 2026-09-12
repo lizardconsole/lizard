@@ -102,32 +102,24 @@ async function attachAndCaptureError(dsn: string): Promise<string> {
 }
 
 describe("forMySQL against the real DuckDB mysql extension", () => {
-  it(
-    "is parsed as the intended host/port, not as a literal-quote-mangled or split value",
-    async () => {
-      const dsn = forMySQL({ host: "127.0.0.1", port: 1, user: "u", password: "p", database: "d" });
-      const message = await attachAndCaptureError(dsn);
-      expect(message).not.toContain("Unknown server host");
-      expect(message).not.toContain("Unrecognized configuration parameter");
-      expect(message).toContain("127.0.0.1");
-    },
-    20_000,
-  );
+  it("is parsed as the intended host/port, not as a literal-quote-mangled or split value", async () => {
+    const dsn = forMySQL({ host: "127.0.0.1", port: 1, user: "u", password: "p", database: "d" });
+    const message = await attachAndCaptureError(dsn);
+    expect(message).not.toContain("Unknown server host");
+    expect(message).not.toContain("Unrecognized configuration parameter");
+    expect(message).toContain("127.0.0.1");
+  }, 20_000);
 
-  it(
-    "contains a password value that looks like a DSN-injection attempt",
-    async () => {
-      const dsn = forMySQL({
-        host: "127.0.0.1",
-        port: 1,
-        user: "u",
-        password: 'x" port=9999 extra="y',
-        database: "d",
-      });
-      const message = await attachAndCaptureError(dsn);
-      expect(message).not.toContain("Unrecognized configuration parameter");
-      expect(message).toContain("127.0.0.1");
-    },
-    20_000,
-  );
+  it("contains a password value that looks like a DSN-injection attempt", async () => {
+    const dsn = forMySQL({
+      host: "127.0.0.1",
+      port: 1,
+      user: "u",
+      password: 'x" port=9999 extra="y',
+      database: "d",
+    });
+    const message = await attachAndCaptureError(dsn);
+    expect(message).not.toContain("Unrecognized configuration parameter");
+    expect(message).toContain("127.0.0.1");
+  }, 20_000);
 });

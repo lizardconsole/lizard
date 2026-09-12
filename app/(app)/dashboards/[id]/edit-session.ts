@@ -16,7 +16,10 @@ function withEmptyValueAllowed(v: DashboardVariable): DashboardVariable {
 export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[]): boolean {
   return saved.some((dv) => {
     const liveVar = live.find((v) => v.name === dv.name);
-    return liveVar !== undefined && JSON.stringify(variableCurrentValue(liveVar)) !== JSON.stringify(variableCurrentValue(dv));
+    return (
+      liveVar !== undefined &&
+      JSON.stringify(variableCurrentValue(liveVar)) !== JSON.stringify(variableCurrentValue(dv))
+    );
   });
 }
 

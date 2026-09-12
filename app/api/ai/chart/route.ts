@@ -25,7 +25,6 @@ const variableSchema = z.object({
   to: z.string().optional(),
 });
 
-
 const bodySchema = z
   .object({
     prompt: z.string().min(1),
@@ -55,9 +54,7 @@ const bodySchema = z
     path: ["schemas"],
   });
 
-
 export const maxDuration = 120;
-
 
 async function* runChart(
   body: z.infer<typeof bodySchema>,

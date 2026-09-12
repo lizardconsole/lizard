@@ -37,9 +37,7 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
     if (!v.source) throw new Error(`AI proposed autocomplete variable "${v.name}" with no source query.`);
     return { name: v.name, label: v.label, type: "autocomplete", ...v.source, value: v.value };
   }
-  const source: SelectSource = v.source
-    ? { kind: "query", ...v.source }
-    : { kind: "static", options: v.staticOptions };
+  const source: SelectSource = v.source ? { kind: "query", ...v.source } : { kind: "static", options: v.staticOptions };
   const value =
     source.kind === "static" && !source.options.some((o) => o.value === v.value)
       ? (source.options[0]?.value ?? v.value)
@@ -222,7 +220,9 @@ export async function* runDashboardPlanningAgent(
   }
   for (const v of rawPlan.variables) {
     if (v.source && "connections" in v.source && Array.isArray(v.source.connections)) {
-      v.source.connections = v.source.connections.map((c: string) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+      v.source.connections = v.source.connections.map(
+        (c: string) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c,
+      );
     }
   }
 

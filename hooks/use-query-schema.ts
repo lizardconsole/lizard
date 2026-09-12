@@ -26,9 +26,7 @@ function encodeValue(field: z.core.$ZodType, value: unknown): string[] | null {
 export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
   const keys = Object.keys(shape);
   const schema = z.object(shape);
-  const defaults = Object.fromEntries(keys.map((key) => [key, defaultFor(shape[key])])) as z.infer<
-    z.ZodObject<Shape>
-  >;
+  const defaults = Object.fromEntries(keys.map((key) => [key, defaultFor(shape[key])])) as z.infer<z.ZodObject<Shape>>;
 
   return function useQuerySchema(
     debounceMs = 0,

@@ -34,7 +34,14 @@ const DEFAULT_FIX_SETTINGS: AiSettingsValue = {
   temperature: 0,
 };
 
-export function FixQueryButton({ title, query, error, onFixed, onError, settings: externalSettings }: FixQueryButtonProps) {
+export function FixQueryButton({
+  title,
+  query,
+  error,
+  onFixed,
+  onError,
+  settings: externalSettings,
+}: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [ownSettings, setOwnSettings] = useState<AiSettingsValue>(DEFAULT_FIX_SETTINGS);

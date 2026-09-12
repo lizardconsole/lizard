@@ -37,12 +37,7 @@ export function forMongo(params: DSNParams): string {
     .join(",");
   const isMultiHost = hostList.includes(",");
   const search = new URLSearchParams(params.options ?? "");
-  if (
-    !isMultiHost &&
-    !search.has("directConnection") &&
-    !search.has("replicaSet") &&
-    !search.has("readPreference")
-  ) {
+  if (!isMultiHost && !search.has("directConnection") && !search.has("replicaSet") && !search.has("readPreference")) {
     search.set("directConnection", "true");
   }
   if (!search.has("serverSelectionTimeoutMS")) search.set("serverSelectionTimeoutMS", "8000");

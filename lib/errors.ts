@@ -15,7 +15,7 @@ export class AbortError extends DOMException {
 
 export function isAbortError(e: unknown): boolean {
   if (e instanceof AbortError) return true;
-  return (e instanceof DOMException) && e.name === "AbortError";
+  return e instanceof DOMException && e.name === "AbortError";
 }
 
 export function errorMessage(e: unknown): string {

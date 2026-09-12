@@ -146,7 +146,12 @@ export function ManualTabFields({
               <label className="label" htmlFor={`${id}-read-user`}>
                 Read user (SELECT role)
               </label>
-              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
+              <Input
+                id={`${id}-read-user`}
+                value={form.readUser}
+                onChange={set("readUser")}
+                placeholder="lizard_read"
+              />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-read-password`}>
@@ -197,7 +202,10 @@ export function ManualTabFields({
             </label>
 
             <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-              <Checkbox checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked === true }))} />
+              <Checkbox
+                checked={form.ssl}
+                onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked === true }))}
+              />
               Use SSL connection
             </label>
           </div>
@@ -212,9 +220,7 @@ export function ManualTabFields({
         </div>
 
         <div className="border-t border-border pt-3 mt-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-            Target Database
-          </h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Target Database</h3>
           <DatabaseSelect
             value={form.database}
             onChange={onDatabaseChange}
