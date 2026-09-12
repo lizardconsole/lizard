@@ -24,6 +24,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   audit: "Audit log",
   create: "New",
   edit: "Edit",
+  doctor: "AI doctor",
 };
 
 function isOpaqueId(segment: string): boolean {

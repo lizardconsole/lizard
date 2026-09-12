@@ -4,8 +4,8 @@ import { type ChangeEvent, type Dispatch, type SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type { FormState } from "./connection-form";
-import { URI_PLACEHOLDER } from "./connection-form";
+import type { FormState } from "./connection-form-state";
+import { URI_PLACEHOLDER } from "./connection-form-state";
 
 export interface UriTabFieldsProps {
   id: string;

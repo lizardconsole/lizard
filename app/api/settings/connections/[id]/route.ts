@@ -4,9 +4,21 @@ import { connectionBaseSchema, redact } from "@/lib/connections-shared";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { testConnection } from "@/app/api/database/postgres/pool";
 import { closePools } from "@/app/api/database/pool/pools";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, requireConnectionAccess } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ id: string }> };
+
+export async function GET(_req: Request, { params }: Params) {
+  try {
+    const { id } = await params;
+    await requireConnectionAccess(id, "read");
+    const conn = getConnection(id);
+    if (!conn) return fail(new Error("Connection not found"));
+    return ok(redact(conn));
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 export async function PATCH(req: Request, { params }: Params) {
   try {

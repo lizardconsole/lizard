@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
-import { Check, Lock, Search, TriangleAlert, Loader2 } from "lucide-react";
-import { ConnectionForm, type ConnectionRow } from "../connection-form";
+import { Check, Lock, Search, Sparkles, TriangleAlert, Loader2 } from "lucide-react";
+import type { ConnectionRow } from "../connection-form-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -72,8 +71,6 @@ interface ConnectionCardProps {
   tagFilter: string[];
   setParams: (patch: ConnectionParamPatch) => void;
   isAdmin: boolean;
-  onEdit: (c: ConnectionRow) => void;
-  onDuplicate: (c: ConnectionRow) => void;
   onRemove: (c: ConnectionRow) => void;
   onToggleDisabled: (id: string, disabled: boolean) => void;
   isToggling: boolean;
@@ -146,8 +143,6 @@ function ConnectionCard({
   tagFilter,
   setParams,
   isAdmin,
-  onEdit,
-  onDuplicate,
   onRemove,
   onToggleDisabled,
   isToggling,
@@ -243,11 +238,29 @@ function ConnectionCard({
           {c.disabled ? "Disabled" : "Enabled"}
         </label>
         {isAdmin && (
-          <div className="flex justify-end gap-2 w-full sm:w-auto">
-            <Button variant="secondary" size="sm" onClick={() => onEdit(c)}>
+          <div className="flex justify-end gap-2 w-full sm:w-auto flex-wrap">
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/${c.id}/doctor`} />}
+            >
+              <Sparkles /> AI doctor
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/${c.id}/edit`} />}
+            >
               Edit
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => onDuplicate(c)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/create?from=${c.id}`} />}
+            >
               Duplicate
             </Button>
             <Button variant="destructive" size="sm" onClick={() => onRemove(c)}>
@@ -263,8 +276,6 @@ function ConnectionCard({
 export function ConnectionsTab() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
-  const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
-  const [editing, setEditing] = useState<ConnectionRow | null>(null);
   const confirmRemove = useConfirm({
     description:
       "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
@@ -329,12 +340,7 @@ export function ConnectionsTab() {
           />
         </InputGroup>
         {isAdmin && (
-          <Button
-            onClick={() => {
-              setEditing(null);
-              setFormMode("create");
-            }}
-          >
+          <Button nativeButton={false} render={<Link href="/settings/connections/create" />}>
             + Add connection
           </Button>
         )}
@@ -370,17 +376,6 @@ export function ConnectionsTab() {
             tagFilter={tagFilter}
             setParams={setParams}
             isAdmin={isAdmin}
-            onEdit={(conn) => {
-              setEditing(conn);
-              setFormMode("edit");
-            }}
-            onDuplicate={(conn) => {
-              setEditing({
-                ...conn,
-                name: `${conn.name}-copy`,
-              });
-              setFormMode("create");
-            }}
             onRemove={async (conn) => {
               if (!(await confirmRemove(`Remove "${conn.label}"?`))) return;
               deleteMutation.mutate(conn.id);
@@ -408,15 +403,6 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      <ConnectionForm
-        key={editing?.id ?? formMode}
-        mode={formMode}
-        initial={editing ?? undefined}
-        onClose={() => {
-          setFormMode(null);
-          setEditing(null);
-        }}
-      />
     </div>
   );
 }
