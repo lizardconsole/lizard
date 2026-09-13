@@ -109,20 +109,22 @@ export function DoctorStepper({
                   </div>
 
                   <doctorStepper.Stepper.Title
-                    render={(props) => <span {...props} />}
                     className={cn("text-[13.5px] leading-6 mt-1.5", state === "upcoming" && "opacity-60")}
                     style={{ fontWeight: emphasis ? 600 : 500 }}
-                  >
-                    {s.title}
-                    {bar && bar.total > 0 && state !== "upcoming" && (
-                      <span
-                        className="ml-1.5 font-normal text-[12px]"
-                        style={{ color: "var(--muted-foreground-faint)" }}
-                      >
-                        {bar.done}/{bar.total}
+                    render={(props) => (
+                      <span {...props}>
+                        {s.title}
+                        {bar && bar.total > 0 && state !== "upcoming" && (
+                          <span
+                            className="ml-1.5 font-normal text-[12px]"
+                            style={{ color: "var(--muted-foreground-faint)" }}
+                          >
+                            {bar.done}/{bar.total}
+                          </span>
+                        )}
                       </span>
                     )}
-                  </doctorStepper.Stepper.Title>
+                  />
                 </Button>
                 <doctorStepper.Stepper.Description
                   className={cn("text-[12.5px] leading-5", state === "upcoming" && "opacity-60")}

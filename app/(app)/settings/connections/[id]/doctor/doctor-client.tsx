@@ -286,7 +286,12 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             )}
           </div>
         )}
-        <DoctorStepper {...steps} clickable={clickableSteps} onStepClick={(id) => setSelectedStepParam({ step: id })} />
+        <DoctorStepper
+          {...steps}
+          step={shownStep}
+          clickable={clickableSteps}
+          onStepClick={(id) => setSelectedStepParam({ step: id })}
+        />
         {(shownStep === "labels" || shownStep === "relationships") && (
           <div className="flex items-center justify-between gap-3 flex-wrap">
             {shownStep === "labels" ? (
