@@ -12,7 +12,7 @@ ENV DUCKDB_TARGET_ARCH=$TARGETARCH
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build \
-  && rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img
+  && rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img .next/standalone/data
 
 FROM node
 WORKDIR /app
