@@ -5,11 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EngineIcon } from "@/components/engine-icon";
 import { ConnectionFormFields, ConnectionFormActions } from "../connection-form";
-import {
-  useConnectionForm,
-  type ConnectionFormMode,
-  type ConnectionRow,
-} from "../connection-form-state";
+import { useConnectionForm, type ConnectionFormMode, type ConnectionRow } from "../connection-form-state";
 
 export interface ConnectionPageFormProps {
   mode: ConnectionFormMode;

@@ -1,6 +1,7 @@
 import { search } from "fast-fuzzy";
-import type { ConnectionCatalog, TableInfo } from "@/lib/types";
+import type { ConnectionCatalog, TableInfo, TableOverride } from "@/lib/types";
 import { estimateDbmlChars, dbmlTableKey } from "@/lib/introspect/dbml";
+import { resolveTableOverride } from "@/lib/introspect/overrides";
 
 export interface DoctorBatch {
   id: string;
@@ -21,6 +22,10 @@ export function batchTables(tables: TableInfo[], size: number): DoctorBatch[] {
     id: `b${i + 1}`,
     tables: tables.slice(i * step, i * step + step),
   }));
+}
+
+export function unlabelledTables(tables: TableInfo[], overrides: TableOverride[], connectionId: string): TableInfo[] {
+  return tables.filter((t) => !resolveTableOverride(overrides, connectionId, t.schema, t.name)?.label);
 }
 
 export function unresolvedForeignKeyColumns(table: TableInfo): string[] {

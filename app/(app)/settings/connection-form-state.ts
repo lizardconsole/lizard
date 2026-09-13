@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/use-query-schema";
 import { useAction } from "@/hooks/use-action";
+import { useSignal } from "@/hooks/use-signal";
 import { isAbortError } from "@/lib/errors";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
@@ -257,8 +258,10 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       },
     );
 
+  const saveSignal = useSignal();
   const save = useMutation({
     mutationFn: async () => {
+      const signal = saveSignal();
       const base = {
         engine: form.engine,
         name: form.name,
@@ -274,13 +277,17 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         description: form.description || null,
       };
       if (mode === "create") {
-        return request.post<ConnectionRow>("/api/settings/connections", {
-          ...base,
-          cloneFrom: initial ? initial.id : undefined,
-          readPassword: form.readPassword,
-          writeUser,
-          writePassword,
-        });
+        return request.post<ConnectionRow>(
+          "/api/settings/connections",
+          {
+            ...base,
+            cloneFrom: initial ? initial.id : undefined,
+            readPassword: form.readPassword,
+            writeUser,
+            writePassword,
+          },
+          { signal },
+        );
       }
       const patch: Record<string, unknown> = { ...base, writeUser };
       if (form.readPassword) patch.readPassword = form.readPassword;
@@ -289,7 +296,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       } else if (form.readPassword) {
         patch.writePassword = form.readPassword;
       }
-      return request.patch<ConnectionRow>(`/api/settings/connections/${initial!.id}`, patch);
+      return request.patch<ConnectionRow>(`/api/settings/connections/${initial!.id}`, patch, { signal });
     },
     onSuccess: (connection) => {
       useConnections.invalidate(qc);
@@ -298,7 +305,9 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       useConnectionSchemas.invalidate(qc);
       onSaved(connection);
     },
-    onError: (e: Error) => setError(e.message),
+    onError: (e: Error) => {
+      if (!isAbortError(e)) setError(e.message);
+    },
   });
 
   return {
@@ -330,6 +339,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     willTestWrite,
     error,
     save,
+    cancelSave: saveSignal.abort,
   };
 }
 

@@ -239,14 +239,16 @@ function ConnectionCard({
         </label>
         {isAdmin && (
           <div className="flex justify-end gap-2 w-full sm:w-auto flex-wrap">
-            <Button
-              variant="secondary"
-              size="sm"
-              nativeButton={false}
-              render={<Link href={`/settings/connections/${c.id}/doctor`} />}
-            >
-              <Sparkles /> AI doctor
-            </Button>
+            {config.features.ai && (
+              <Button
+                variant="secondary"
+                size="sm"
+                nativeButton={false}
+                render={<Link href={`/settings/connections/${c.id}/doctor`} />}
+              >
+                <Sparkles /> AI doctor
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -402,7 +404,6 @@ export function ConnectionsTab() {
           </Card>
         )}
       </div>
-
     </div>
   );
 }

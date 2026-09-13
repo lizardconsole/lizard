@@ -1,56 +1,86 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { Sparkles, TriangleAlert } from "lucide-react";
-import type { DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
+import { formatDistanceToNow } from "date-fns";
+import { Sparkles, Square, TriangleAlert } from "lucide-react";
+import type { DoctorProgress, DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { EngineIcon } from "@/components/engine-icon";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { request } from "@/lib/request";
-import { useConnections } from "../../../use-connections";
+import { useConnPref } from "@/hooks/use-pref";
+import { prefKey } from "@/lib/scope-pref-keys";
 import type { ConnectionRow } from "../../../connection-form-state";
-import { useDoctorScan, type DoctorScanState } from "./use-doctor-scan";
+import { useDoctorScan, type DoctorScan } from "./use-doctor-scan";
+import { useApplyFindings } from "./use-apply-findings";
+import { ApplyButton } from "./apply-button";
 import { RelationshipFindingRow, TableFindingRow, relationshipKey, tableKey } from "./finding-rows";
-import { DoctorStepper, type DoctorStepId } from "./doctor-stepper";
+import { DoctorStepper, type DoctorStepId, type DoctorStepperProps } from "./doctor-stepper";
 
-interface ApplyResult {
-  tables: number;
-  relationships: number;
+const DOCTOR_PROGRESS_KEY = prefKey("ai", "doctor", "progress");
+const BLANK_PROGRESS: DoctorProgress = { labels: null, relationships: null };
+
+function ranAgo(iso: string | null): string | undefined {
+  if (!iso) return undefined;
+  return `last completed ${formatDistanceToNow(new Date(iso), { addSuffix: true })}`;
 }
 
-interface StepperState {
-  step: DoctorStepId;
-  completed: DoctorStepId[];
-  failed: DoctorStepId | null;
-  progress: Partial<Record<DoctorStepId, { done: number; total: number }>>;
+function phaseMeta(done: number, total: number, settled: boolean, iso: string | null): string | undefined {
+  if (!settled && total > 0 && done > 0 && done < total) {
+    return `stopped after ${done} of ${total} batches — Run picks up what is left`;
+  }
+  return ranAgo(iso);
 }
 
-function stepperState(scan: DoctorScanState, applied: boolean): StepperState {
-  const total = scan.scope?.batches ?? 0;
-  const progress = {
-    labels: { done: scan.labelsDone, total },
-    relationships: { done: scan.relationshipsDone, total },
-  };
+type StepperState = Omit<DoctorStepperProps, "action">;
+
+function stepperState(scan: DoctorScan, saved: DoctorProgress, applied: boolean): StepperState {
+  const labels = { done: scan.labelsDone, total: scan.scope?.labelBatches ?? 0 };
+  const relationships = { done: scan.relationshipsDone, total: scan.scope?.relationshipBatches ?? 0 };
+  const progress = { labels, relationships };
+
+  const done = new Set(scan.completed);
+  const labelsDone = done.has("labels") || Boolean(saved.labels);
+  const relationshipsDone = done.has("relationships") || Boolean(saved.relationships);
+
   const completed: DoctorStepId[] = [];
-  if (scan.scope) completed.push("schema");
-  if (total > 0 && scan.labelsDone >= total) completed.push("labels");
-  if (total > 0 && scan.relationshipsDone >= total) completed.push("relationships");
+  if (scan.scope || saved.labels || saved.relationships) completed.push("schema");
+  if (labelsDone) completed.push("labels");
+  if (relationshipsDone) completed.push("relationships");
   if (applied) completed.push("review");
 
-  if (scan.error) {
-    const failed: DoctorStepId = scan.scope ? "labels" : "schema";
-    return { step: failed, completed, failed, progress };
+  const running: DoctorStepId[] = [];
+  if (scan.busy) {
+    if (!scan.scope) running.push("schema");
+    running.push(...scan.running);
   }
-  if (!scan.running && !scan.finished) return { step: "schema", completed: [], failed: null, progress };
-  if (!scan.scope) return { step: "schema", completed, failed: null, progress };
-  if (scan.finished) return { step: "review", completed, failed: null, progress };
-  if (scan.labelsDone < total) return { step: "labels", completed, failed: null, progress };
-  return { step: "relationships", completed, failed: null, progress };
+
+  const meta = {
+    labels: phaseMeta(labels.done, labels.total, labelsDone || scan.isRunning("labels"), saved.labels),
+    relationships: phaseMeta(
+      relationships.done,
+      relationships.total,
+      relationshipsDone || scan.isRunning("relationships"),
+      saved.relationships,
+    ),
+  };
+
+  const step = currentStep(scan, labelsDone, relationshipsDone);
+  const failed = scan.error ? step : null;
+  return { step, completed, running, failed, progress, meta };
+}
+
+function currentStep(scan: DoctorScan, labelsDone: boolean, relationshipsDone: boolean): DoctorStepId {
+  if (!scan.scope && scan.busy) return "schema";
+  if (scan.isRunning("labels")) return "labels";
+  if (scan.isRunning("relationships")) return "relationships";
+  if (scan.error) return scan.scope ? "labels" : "schema";
+  if (scan.tables.length + scan.relationships.length > 0) return "review";
+  if (!labelsDone) return "labels";
+  if (!relationshipsDone) return "relationships";
+  return "review";
 }
 
 interface SectionProps {
@@ -58,57 +88,67 @@ interface SectionProps {
   count: number;
   selected: number;
   onToggleAll: (checked: boolean) => void;
+  apply: React.ReactNode;
   children: React.ReactNode;
 }
 
-function Section({ title, count, selected, onToggleAll, children }: SectionProps) {
+function Section({ title, count, selected, onToggleAll, apply, children }: SectionProps) {
   if (count === 0) return null;
   return (
-    <Card className="p-3 gap-1">
-      <div className="flex items-center justify-between gap-3 px-1 pb-1">
+    <section className="border-t pt-3" style={{ borderColor: "var(--border)" }}>
+      <div className="flex items-center justify-between gap-3 px-1 pb-1 flex-wrap">
         <h3 className="text-[13.5px] font-semibold">
           {title}{" "}
           <span className="font-normal" style={{ color: "var(--muted-foreground-faint)" }}>
             {selected} of {count} selected
           </span>
         </h3>
-        <div className="flex gap-1">
+        <div className="flex gap-1 items-center">
           <Button variant="ghost" size="sm" onClick={() => onToggleAll(true)}>
             All
           </Button>
           <Button variant="ghost" size="sm" onClick={() => onToggleAll(false)}>
             None
           </Button>
+          {apply}
         </div>
       </div>
-      <div className="max-h-[420px] overflow-y-auto scrollbar-thin">{children}</div>
-    </Card>
+      <div className="max-h-105 overflow-y-auto scrollbar-thin">{children}</div>
+    </section>
   );
 }
 
 export function DoctorClient({ connection }: { connection: ConnectionRow }) {
-  const qc = useQueryClient();
-  const scan = useDoctorScan(connection.id);
+  const [saved, setSaved] = useConnPref<DoctorProgress>(connection.id, DOCTOR_PROGRESS_KEY, BLANK_PROGRESS);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const scan = useDoctorScan(connection.id, {
+    onPhaseComplete: (phase) => setSaved({ ...savedRef.current, [phase]: new Date().toISOString() }),
+  });
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [relabelAll, setRelabelAll] = useState(false);
+
+  const [applied, apply] = useApplyFindings(connection.id);
 
   const selectedTables = useMemo(
-    () => scan.tables.filter((t) => !excluded.has(tableKey(t))),
-    [scan.tables, excluded],
+    () => scan.tables.filter((t) => !excluded.has(tableKey(t)) && !applied.has(tableKey(t))),
+    [scan.tables, excluded, applied],
   );
   const selectedRelationships = useMemo(
-    () => scan.relationships.filter((r) => !excluded.has(relationshipKey(r))),
-    [scan.relationships, excluded],
+    () => scan.relationships.filter((r) => !excluded.has(relationshipKey(r)) && !applied.has(relationshipKey(r))),
+    [scan.relationships, excluded, applied],
   );
 
-  const toggle = (key: string, checked: boolean) =>
+  const toggle = useCallback((key: string, checked: boolean) => {
     setExcluded((prev) => {
       const next = new Set(prev);
       if (checked) next.delete(key);
       else next.add(key);
       return next;
     });
+  }, []);
 
-  const toggleMany = (keys: string[], checked: boolean) =>
+  const toggleMany = useCallback((keys: string[], checked: boolean) => {
     setExcluded((prev) => {
       const next = new Set(prev);
       for (const key of keys) {
@@ -117,42 +157,45 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
       }
       return next;
     });
+  }, []);
 
-  const apply = useMutation({
-    mutationFn: () =>
-      request.post<ApplyResult>("/api/ai/doctor/apply", {
-        connectionId: connection.id,
-        tables: selectedTables.map((t: DoctorTableFinding) => ({
-          schema: t.schema,
-          table: t.table,
-          label: t.label,
-          tags: t.tags,
-        })),
-        relationships: selectedRelationships.map((r: DoctorRelationshipFinding) => ({
-          fromSchema: r.fromSchema,
-          fromTable: r.fromTable,
-          toSchema: r.toSchema,
-          toTable: r.toTable,
-          pairs: r.pairs,
-          label: r.label,
-          joinHint: r.joinHint,
-        })),
-      }),
-    onSuccess: (result) => {
-      useConnections.invalidate(qc);
-      useConnectionSchemas.invalidate(qc);
-      toast.success(
-        `Applied ${result.tables} table ${result.tables === 1 ? "label" : "labels"} and ${result.relationships} ${
-          result.relationships === 1 ? "relationship" : "relationships"
-        }.`,
-      );
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const applyTable = useCallback(
+    (finding: DoctorTableFinding, signal: AbortSignal) => apply({ tables: [finding], relationships: [] }, signal),
+    [apply],
+  );
+  const applyRelationship = useCallback(
+    (finding: DoctorRelationshipFinding, signal: AbortSignal) =>
+      apply({ tables: [], relationships: [finding] }, signal),
+    [apply],
+  );
 
   const total = scan.tables.length + scan.relationships.length;
-  const selectedCount = selectedTables.length + selectedRelationships.length;
-  const steps = stepperState(scan, apply.isSuccess);
+  const allApplied = total > 0 && applied.size >= total;
+  const steps = stepperState(scan, saved, allApplied);
+  const everRan = Boolean(saved.labels || saved.relationships || scan.scope);
+
+  const stopButton = (
+    <Button variant="destructive" size="sm" onClick={scan.stop}>
+      <Square /> Stop
+    </Button>
+  );
+
+  const phaseAction = (id: DoctorStepId) => {
+    if (id === "review") return null;
+    if (id === "schema") return scan.busy && !scan.scope ? stopButton : null;
+    if (scan.isRunning(id)) return stopButton;
+    const label = steps.completed.includes(id) ? "Run again" : "Run";
+    return (
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={scan.busy}
+        onClick={() => scan.start({ phases: [id], relabelAll: id === "labels" ? relabelAll : false })}
+      >
+        <Sparkles /> {label}
+      </Button>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -171,13 +214,13 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
           <Button variant="secondary" nativeButton={false} render={<Link href="/settings/connections" />}>
             Back
           </Button>
-          {scan.running ? (
+          {scan.busy ? (
             <Button variant="destructive" onClick={scan.stop}>
-              Stop
+              <Square /> Stop
             </Button>
           ) : (
-            <Button onClick={scan.start}>
-              <Sparkles /> {scan.finished ? "Scan again" : "Run scan"}
+            <Button onClick={() => scan.start({ relabelAll })}>
+              <Sparkles /> {everRan ? "Run all again" : "Run all"}
             </Button>
           )}
         </div>
@@ -190,89 +233,103 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             <Badge variant="secondary">
               {scan.scope.schemas.length} {scan.scope.schemas.length === 1 ? "schema" : "schemas"}
             </Badge>
+            {scan.scope.phases.includes("labels") && (
+              <Badge variant="secondary">{scan.scope.labelTargets} unlabelled</Badge>
+            )}
           </div>
         )}
-        <DoctorStepper
-          step={steps.step}
-          completed={steps.completed}
-          failed={steps.failed}
-          progress={steps.progress}
-        />
-      </Card>
+        <DoctorStepper {...steps} action={phaseAction} />
+        <label
+          className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer w-fit"
+          style={{ color: "var(--muted-foreground)" }}
+        >
+          <Checkbox checked={relabelAll} disabled={scan.busy} onCheckedChange={setRelabelAll} />
+          Re-label tables that already have a label
+        </label>
 
-      {scan.error && (
-        <Card className="px-4 py-3">
+        {scan.error && (
           <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
             {scan.error}
           </p>
-        </Card>
-      )}
+        )}
 
-      {scan.warnings.length > 0 && (
-        <Card className="px-4 py-3 gap-1">
-          <p className="text-[13px] flex items-center gap-1.5">
-            <TriangleAlert className="size-3.5" /> {scan.warnings.length}{" "}
-            {scan.warnings.length === 1 ? "batch" : "batches"} failed — the rest of the scan is unaffected.
-          </p>
-          {scan.warnings.slice(0, 3).map((w, i) => (
-            <p key={i} className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              {w}
+        {scan.warnings.length > 0 && (
+          <div className="flex flex-col gap-0.5">
+            <p className="text-[13px] flex items-center gap-1.5">
+              <TriangleAlert className="size-3.5" /> {scan.warnings.length}{" "}
+              {scan.warnings.length === 1 ? "batch" : "batches"} failed — the rest of the scan is unaffected.
             </p>
+            {scan.warnings.slice(0, 3).map((w, i) => (
+              <p key={i} className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                {w}
+              </p>
+            ))}
+          </div>
+        )}
+
+        <Section
+          title="Table labels and tags"
+          count={scan.tables.length}
+          selected={selectedTables.length}
+          onToggleAll={(checked) => toggleMany(scan.tables.map(tableKey), checked)}
+          apply={
+            <ApplyButton
+              size="sm"
+              disabled={selectedTables.length === 0}
+              label={`Apply ${selectedTables.length} labels`}
+              onApply={(signal) => apply({ tables: selectedTables, relationships: [] }, signal)}
+            />
+          }
+        >
+          {scan.tables.map((finding) => (
+            <TableFindingRow
+              key={tableKey(finding)}
+              finding={finding}
+              checked={!excluded.has(tableKey(finding))}
+              applied={applied.has(tableKey(finding))}
+              onToggle={toggle}
+              onApply={applyTable}
+            />
           ))}
-        </Card>
-      )}
+        </Section>
 
-      <Section
-        title="Table labels and tags"
-        count={scan.tables.length}
-        selected={selectedTables.length}
-        onToggleAll={(checked) => toggleMany(scan.tables.map(tableKey), checked)}
-      >
-        {scan.tables.map((finding) => (
-          <TableFindingRow
-            key={tableKey(finding)}
-            finding={finding}
-            checked={!excluded.has(tableKey(finding))}
-            onCheckedChange={(checked) => toggle(tableKey(finding), checked)}
-          />
-        ))}
-      </Section>
+        <Section
+          title="Virtual relationships"
+          count={scan.relationships.length}
+          selected={selectedRelationships.length}
+          onToggleAll={(checked) => toggleMany(scan.relationships.map(relationshipKey), checked)}
+          apply={
+            <ApplyButton
+              size="sm"
+              disabled={selectedRelationships.length === 0}
+              label={`Apply ${selectedRelationships.length} relationships`}
+              onApply={(signal) => apply({ tables: [], relationships: selectedRelationships }, signal)}
+            />
+          }
+        >
+          {scan.relationships.map((finding) => (
+            <RelationshipFindingRow
+              key={relationshipKey(finding)}
+              finding={finding}
+              checked={!excluded.has(relationshipKey(finding))}
+              applied={applied.has(relationshipKey(finding))}
+              onToggle={toggle}
+              onApply={applyRelationship}
+            />
+          ))}
+        </Section>
 
-      <Section
-        title="Virtual relationships"
-        count={scan.relationships.length}
-        selected={selectedRelationships.length}
-        onToggleAll={(checked) => toggleMany(scan.relationships.map(relationshipKey), checked)}
-      >
-        {scan.relationships.map((finding) => (
-          <RelationshipFindingRow
-            key={relationshipKey(finding)}
-            finding={finding}
-            checked={!excluded.has(relationshipKey(finding))}
-            onCheckedChange={(checked) => toggle(relationshipKey(finding), checked)}
-          />
-        ))}
-      </Section>
-
-      {scan.finished && total === 0 && !scan.error && (
-        <Card className="px-6 py-10 text-center">
-          <p className="text-[14px] mb-1">Nothing to propose</p>
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            Every table already has a label, and no undeclared relationships stood out.
-          </p>
-        </Card>
-      )}
-
-      {total > 0 && (
-        <div className="flex items-center justify-end gap-3 sticky bottom-0 py-3 bg-background">
-          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            {selectedCount} of {total} selected
-          </p>
-          <Button disabled={selectedCount === 0 || apply.isPending} onClick={() => apply.mutate()}>
-            {apply.isPending ? "Applying…" : `Apply ${selectedCount}`}
-          </Button>
-        </div>
-      )}
+        {scan.scope && !scan.busy && total === 0 && !scan.error && (
+          <div className="border-t pt-6 pb-4 text-center" style={{ borderColor: "var(--border)" }}>
+            <p className="text-[14px] mb-1">Nothing to propose</p>
+            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              {scan.scope.labelTargets === 0
+                ? "Every table already has a label, and no undeclared relationships stood out."
+                : "No undeclared relationships stood out."}
+            </p>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

@@ -1,6 +1,13 @@
 import { generateText, hasToolCall, stepCountIs, tool, type LanguageModelUsage } from "ai";
 import { z } from "zod";
-import type { AiDoctorEvent, ConnectionCatalog, DoctorBatchKind, TableInfo } from "@/lib/types";
+import {
+  DOCTOR_PHASES,
+  type AiDoctorEvent,
+  type ConnectionCatalog,
+  type DoctorBatchKind,
+  type DoctorPhase,
+  type TableInfo,
+} from "@/lib/types";
 import {
   AI_DOCTOR_CANDIDATE_TABLES,
   AI_DOCTOR_CONCURRENCY,
@@ -14,7 +21,7 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { dbmlTableKey, tablesToDbml, virtualFkColumnNotes } from "@/lib/introspect/dbml";
-import { allTables, batchTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
+import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
 import { logAiError, logAiUsage } from "@/lib/logger";
 import {
@@ -68,6 +75,8 @@ interface DoctorJob {
 
 export interface DiagnoseOptions {
   connectionId: string;
+  phases: DoctorPhase[];
+  relabelAll?: boolean;
   signal: AbortSignal;
   temperature?: number;
 }
@@ -97,7 +106,7 @@ function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema:
 function labelNotes(connectionId: string): Map<string, string> {
   const notes = new Map<string, string>();
   for (const o of listTableOverridesForConnection(connectionId)) {
-    const bits = [o.label ? `already labelled "${o.label}"` : null, o.tags.length ? `tags: ${o.tags.join(", ")}` : null]
+    const bits = [o.label ? `label: "${o.label}"` : null, o.tags.length ? `tags: ${o.tags.join(", ")}` : null]
       .filter(Boolean)
       .join(" — ");
     if (bits) notes.set(dbmlTableKey(o.schema, o.table), bits);
@@ -136,6 +145,7 @@ async function runRelationships(
   batch: DoctorBatch,
   findings: DoctorFindings,
   index: TableIndex,
+  tableNotes: Map<string, string>,
   columnNotes: Map<string, string>,
   opts: DiagnoseOptions,
 ): Promise<AiDoctorEvent> {
@@ -143,7 +153,7 @@ async function runRelationships(
     charBudget: AI_DOCTOR_NAME_INDEX_CHAR_BUDGET,
     perColumn: AI_DOCTOR_CANDIDATE_TABLES,
   });
-  const dbml = tablesToDbml(scope, undefined, columnNotes);
+  const dbml = tablesToDbml(scope, tableNotes, columnNotes);
   const sources = batch.tables.map((t) => dbmlTableKey(t.schema, t.name));
   const result = await generateText({
     model: getAiModel(),
@@ -178,20 +188,35 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   if (catalog.error) throw new Error(`Couldn't read the schema for ${conn.name}: ${catalog.error}`);
 
   const tables: TableInfo[] = allTables(catalog).filter((t) => t.columns.length > 0);
-  const batches = batchTables(tables, AI_DOCTOR_TABLE_BATCH);
+  const overrides = listTableOverridesForConnection(conn.id);
+  const phases = opts.phases.length ? opts.phases : DOCTOR_PHASES;
+  const labelTargets = opts.relabelAll ? tables : unlabelledTables(tables, overrides, conn.id);
+
+  const labelBatches = phases.includes("labels") ? batchTables(labelTargets, AI_DOCTOR_TABLE_BATCH) : [];
+  const relationshipBatches = phases.includes("relationships") ? batchTables(tables, AI_DOCTOR_TABLE_BATCH) : [];
+
   yield {
     type: "scope",
-    tables: tables.length,
-    schemas: catalog.schemas.map((s) => s.name),
-    batches: batches.length,
+    scope: {
+      schemas: catalog.schemas.map((s) => s.name),
+      tables: tables.length,
+      labelTargets: labelTargets.length,
+      labelBatches: labelBatches.length,
+      relationshipBatches: relationshipBatches.length,
+      phases,
+    },
   };
-  if (tables.length === 0) return;
+  for (const phase of phases) {
+    const empty = phase === "labels" ? labelBatches.length === 0 : relationshipBatches.length === 0;
+    if (empty) yield { type: "phase_done", phase };
+  }
+  if (labelBatches.length === 0 && relationshipBatches.length === 0) return;
 
   const index = new TableIndex(tables);
   const virtualFks = listVirtualFksForConnection(conn.id);
   const findings = new DoctorFindings(index, {
     connectionId: conn.id,
-    overrides: listTableOverridesForConnection(conn.id),
+    overrides,
     virtualFks,
     maxTagsPerTable: AI_DOCTOR_MAX_TAGS_PER_TABLE,
   });
@@ -202,13 +227,18 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   });
   const knownTags = searchTags();
 
-  const jobs: DoctorJob[] = batches.flatMap((batch) => [
-    { kind: "labels" as const, batch },
-    { kind: "relationships" as const, batch },
+  const jobs: DoctorJob[] = [
+    ...labelBatches.map((batch) => ({ kind: "labels" as const, batch })),
+    ...relationshipBatches.map((batch) => ({ kind: "relationships" as const, batch })),
+  ];
+  const remaining = new Map<DoctorPhase, number>([
+    ["labels", labelBatches.length],
+    ["relationships", relationshipBatches.length],
   ]);
 
   const channel = new Channel<AiDoctorEvent>();
   const run = mapWithConcurrency(jobs, AI_DOCTOR_CONCURRENCY, async ({ kind, batch }) => {
+    if (opts.signal.aborted) return;
     channel.push({
       type: "batch_start",
       id: batch.id,
@@ -219,13 +249,16 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
       channel.push(
         kind === "labels"
           ? await runLabels(catalog, batch, findings, tableNotes, knownTags, opts)
-          : await runRelationships(catalog, batch, findings, index, columnNotes, opts),
+          : await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, opts),
       );
     } catch (e) {
       if (opts.signal.aborted) throw e;
       logAiError(e);
       channel.push({ type: "batch_error", id: batch.id, kind, message: errorMessage(e) });
     }
+    const left = (remaining.get(kind) ?? 1) - 1;
+    remaining.set(kind, left);
+    if (left === 0) channel.push({ type: "phase_done", phase: kind });
   }).finally(() => channel.end());
   run.catch(() => {});
 

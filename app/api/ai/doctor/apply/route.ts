@@ -3,7 +3,13 @@ import { ok, fail } from "@/lib/api";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
-import { addVirtualFk, getTableOverride, listVirtualFksForConnection, setTableOverride } from "@/lib/metadata/store";
+import {
+  addVirtualFk,
+  getTableOverride,
+  listVirtualFksForConnection,
+  logAudit,
+  setTableOverride,
+} from "@/lib/metadata/store";
 
 const tableSchema = z.object({
   schema: z.string().min(1),
@@ -17,7 +23,10 @@ const relationshipSchema = z.object({
   fromTable: z.string().min(1),
   toSchema: z.string().min(1),
   toTable: z.string().min(1),
-  pairs: z.array(z.object({ from: z.string().min(1), to: z.string().min(1) })).min(1).max(4),
+  pairs: z
+    .array(z.object({ from: z.string().min(1), to: z.string().min(1) }))
+    .min(1)
+    .max(4),
   label: z.string().max(120).nullable().default(null),
   joinHint: z.string().max(240).nullable().default(null),
 });
@@ -37,7 +46,7 @@ function mergeTags(existing: string[], incoming: string[]): string[] {
 export async function POST(req: Request) {
   try {
     const body = bodySchema.parse(await req.json());
-    await requireConnectionAccess(body.connectionId, "write");
+    const user = await requireConnectionAccess(body.connectionId, "write");
 
     for (const t of body.tables) {
       const existing = getTableOverride(body.connectionId, t.schema, t.table);
@@ -58,7 +67,10 @@ export async function POST(req: Request) {
 
     const existingFks = listVirtualFksForConnection(body.connectionId);
     const seen = new Set(
-      existingFks.map((v) => `${v.fromSchema}.${v.fromTable}|${v.toSchema}.${v.toTable}|${v.pairs.map((p) => `${p.from}>${p.to}`).join(",")}`),
+      existingFks.map(
+        (v) =>
+          `${v.fromSchema}.${v.fromTable}|${v.toSchema}.${v.toTable}|${v.pairs.map((p) => `${p.from}>${p.to}`).join(",")}`,
+      ),
     );
     let relationships = 0;
     for (const r of body.relationships) {
@@ -82,6 +94,14 @@ export async function POST(req: Request) {
 
     if (body.tables.length > 0) invalidateSearchTargets();
     if (relationships > 0) invalidateCatalog(body.connectionId);
+
+    logAudit({
+      actor: user.id,
+      action: "ai_doctor_applied",
+      sql: `${body.tables.length} table labels, ${relationships} virtual relationships`,
+      connections: [body.connectionId],
+      rowCount: body.tables.length + relationships,
+    });
 
     return ok({ tables: body.tables.length, relationships });
   } catch (e) {

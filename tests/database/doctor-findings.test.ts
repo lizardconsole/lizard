@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
-import { TableIndex, batchTables, unresolvedForeignKeyColumns } from "@/lib/ai/doctor-batches";
+import { TableIndex, batchTables, unlabelledTables, unresolvedForeignKeyColumns } from "@/lib/ai/doctor-batches";
 import type { ColumnInfo, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
 
 function column(name: string, udtName = "int8"): ColumnInfo {
@@ -181,5 +181,60 @@ describe("doctor batching", () => {
 
   it("treats undeclared id-suffixed columns as reference candidates", () => {
     expect(unresolvedForeignKeyColumns(orders)).toEqual(["user_id", "cust_id"]);
+  });
+
+  it("ignores a bare id and a column a real foreign key already claims", () => {
+    const claimed = table("public", "orders", ["id", "user_id", "team_id"], {
+      foreignKeys: [
+        {
+          constraintName: "orders_team_fk",
+          columns: ["team_id"],
+          referencedSchema: "public",
+          referencedTable: "teams",
+          referencedColumns: ["id"],
+        },
+      ],
+    });
+    expect(unresolvedForeignKeyColumns(claimed)).toEqual(["user_id"]);
+  });
+});
+
+describe("unlabelledTables", () => {
+  it("skips tables that already carry a label, whoever set it", () => {
+    const stored = [override({ table: "orders", label: "Orders" })];
+    expect(unlabelledTables([orders, users], stored, "c1").map((t) => t.name)).toEqual(["users"]);
+  });
+
+  it("keeps a table whose override exists but has no label", () => {
+    const stored = [override({ table: "orders", label: null, tags: ["billing"] })];
+    expect(unlabelledTables([orders, users], stored, "c1").map((t) => t.name)).toEqual(["orders", "users"]);
+  });
+
+  it("honours a pattern override that labels a whole schema", () => {
+    const stored = [override({ schema: "public", table: "*", label: "Everything" })];
+    expect(unlabelledTables([orders, users], stored, "c1")).toEqual([]);
+  });
+
+  it("ignores an override belonging to another connection", () => {
+    const stored = [override({ table: "orders", label: "Orders", connectionId: "other" })];
+    expect(unlabelledTables([orders, users], stored, "c1").map((t) => t.name)).toEqual(["orders", "users"]);
+  });
+});
+
+describe("TableIndex.relationshipScope", () => {
+  const invoices = table("public", "invoices", ["id", "total"]);
+  const all = [orders, users, invoices];
+
+  it("sends the whole connection when its schema fits the budget", () => {
+    const scope = new TableIndex(all).relationshipScope([orders], { charBudget: 1_000_000, perColumn: 5 });
+    expect(scope.map((t) => t.name).sort()).toEqual(["invoices", "orders", "users"]);
+  });
+
+  it("narrows to the batch plus fuzzy-matched targets once over budget", () => {
+    const scope = new TableIndex(all).relationshipScope([orders], { charBudget: 1, perColumn: 5 });
+    const names = scope.map((t) => t.name).sort();
+    expect(names).toContain("orders");
+    expect(names).toContain("users");
+    expect(names).not.toContain("invoices");
   });
 });

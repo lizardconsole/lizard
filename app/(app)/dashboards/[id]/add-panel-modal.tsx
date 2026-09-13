@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
-import type { BlockSpec, DashboardVariable, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
+import type { AiChartEvent, BlockSpec, DashboardVariable, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { FixQueryButton } from "@/components/ai/fix-query-button";
 import { request } from "@/lib/request";
@@ -148,7 +147,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     setTrace(INITIAL_TRACE);
     let spec: BlockSpec | null = null;
     try {
-      for await (const event of stream<BlockSpec>(
+      for await (const event of request.sse<AiChartEvent>(
         "/api/ai/chart",
         {
           prompt,
@@ -157,7 +156,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
           ...settings,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
-        generateSignal(),
+        { signal: generateSignal() },
       )) {
         const label = traceLabelFor(event);
         if (label) {

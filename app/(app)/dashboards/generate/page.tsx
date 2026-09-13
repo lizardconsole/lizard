@@ -8,7 +8,8 @@ import { NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, Sparkles, TriangleAlert } from "lucide-react";
-import { blockViewLabel, type AiDashboardPlan } from "@/lib/types";
+import { blockViewLabel, type AiDashboardEvent, type AiDashboardPlan } from "@/lib/types";
+import { request } from "@/lib/request";
 import type { DashboardExport } from "@/lib/dashboard-export";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,6 @@ import { ConnectionScopePicker } from "@/components/connections/connection-scope
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { stream } from "@/components/ai/ai-stream";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -82,7 +82,7 @@ export default function GenerateDashboardPage() {
     setPlanInputs(null);
     setTrace(INITIAL_TRACE);
     try {
-      for await (const event of stream<AiDashboardPlan>(
+      for await (const event of request.sse<AiDashboardEvent>(
         "/api/ai/dashboard",
         {
           prompt,
@@ -90,7 +90,7 @@ export default function GenerateDashboardPage() {
           ...settings,
           schemas: schemaScope.length ? schemaScope : undefined,
         },
-        generateSignal(),
+        { signal: generateSignal() },
       )) {
         const label = traceLabelFor(event);
         if (label) setTrace((t) => appendTraceStep(t, label));

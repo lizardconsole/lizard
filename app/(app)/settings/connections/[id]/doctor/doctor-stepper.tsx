@@ -5,54 +5,68 @@ import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const doctorStepper = defineStepper([
-  { id: "schema", title: "Read schema", description: "Introspect every table in the connection." },
-  { id: "labels", title: "Name tables", description: "Propose a human label and grouping tags per table." },
-  { id: "relationships", title: "Find relationships", description: "Spot joins the schema implies but never declared." },
-  { id: "review", title: "Review and apply", description: "Nothing is written until you apply it." },
+  { id: "schema", title: "Read schema", description: "Introspect every table." },
+  { id: "labels", title: "Name tables", description: "A human label and tags per table." },
+  { id: "relationships", title: "Find relationships", description: "Joins the schema never declared." },
+  { id: "review", title: "Review and apply", description: "Nothing is written until you apply." },
 ]);
 
 export type DoctorStepId = (typeof doctorStepper.steps)[number]["id"];
 
+type StepState = "done" | "running" | "current" | "error" | "upcoming";
+
 export interface DoctorStepperProps {
   step: DoctorStepId;
   completed: DoctorStepId[];
+  running?: DoctorStepId[];
   failed?: DoctorStepId | null;
   progress: Partial<Record<DoctorStepId, { done: number; total: number }>>;
+  meta?: Partial<Record<DoctorStepId, string>>;
+  action?: (id: DoctorStepId) => React.ReactNode;
 }
 
-function Indicator({
-  state,
-  index,
-}: {
-  state: "done" | "active" | "error" | "upcoming";
-  index: number;
-}) {
+function Indicator({ state, index }: { state: StepState; index: number }) {
   if (state === "done") return <Check className="size-3.5" />;
   if (state === "error") return <TriangleAlert className="size-3.5" />;
-  if (state === "active") return <Loader2 className="size-3.5 animate-spin" />;
+  if (state === "running") return <Loader2 className="size-3.5 animate-spin" />;
   return <span className="text-[11px]">{index + 1}</span>;
 }
 
-export function DoctorStepper({ step, completed, failed, progress }: DoctorStepperProps) {
+export function DoctorStepper({ step, completed, running = [], failed, progress, meta, action }: DoctorStepperProps) {
+  const lastIndex = doctorStepper.steps.length - 1;
   return (
-    <doctorStepper.Stepper.Root step={step} completed={completed} orientation="vertical" linear>
-      <doctorStepper.Stepper.List className="flex flex-col">
+    <doctorStepper.Stepper.Root step={step} completed={completed} orientation="horizontal" linear>
+      <doctorStepper.Stepper.List className="flex flex-row flex-wrap gap-y-5">
         <doctorStepper.Stepper.Items>
           {(s, index) => {
-            const isDone = completed.includes(s.id);
             const isError = failed === s.id;
-            const isActive = step === s.id && !isDone && !isError;
-            const state = isError ? "error" : isDone ? "done" : isActive ? "active" : "upcoming";
+            const isRunning = running.includes(s.id) && !isError;
+            const isDone = completed.includes(s.id) && !isRunning;
+            const isCurrent = step === s.id && !isDone && !isError && !isRunning;
+            const state: StepState = isError
+              ? "error"
+              : isDone
+                ? "done"
+                : isRunning
+                  ? "running"
+                  : isCurrent
+                    ? "current"
+                    : "upcoming";
+            const emphasis = state === "running" || state === "current";
             const bar = progress[s.id];
             const pct = bar && bar.total > 0 ? Math.round((bar.done / bar.total) * 100) : 0;
             return (
-              <doctorStepper.Stepper.Item key={s.id} step={s.id} className="flex gap-3">
-                <div className="flex flex-col items-center">
+              <doctorStepper.Stepper.Item
+                key={s.id}
+                step={s.id}
+                className="flex flex-col flex-1 basis-48 min-w-48 pr-4"
+              >
+                <div className="flex items-center gap-2">
                   <doctorStepper.Stepper.Indicator
                     className={cn(
                       "grid place-items-center size-6 rounded-full shrink-0",
                       state === "done" && "bg-primary text-primary-foreground",
-                      state === "active" && "bg-primary/15 text-primary",
+                      emphasis && "bg-primary/15 text-primary",
                       state === "error" && "bg-destructive/15 text-destructive",
                       state === "upcoming" && "border",
                     )}
@@ -64,37 +78,42 @@ export function DoctorStepper({ step, completed, failed, progress }: DoctorStepp
                   >
                     <Indicator state={state} index={index} />
                   </doctorStepper.Stepper.Indicator>
-                  {index < doctorStepper.steps.length - 1 && (
+                  {index < lastIndex && (
                     <span
-                      className="w-px flex-1 my-1"
+                      className="h-px flex-1 max-sm:hidden"
                       style={{ background: isDone ? "var(--primary)" : "var(--border)" }}
                     />
                   )}
                 </div>
-                <div className={cn("min-w-0 flex-1", index < doctorStepper.steps.length - 1 && "pb-4")}>
-                  <doctorStepper.Stepper.Title
-                    className={cn("text-[13.5px] leading-6", state === "upcoming" && "opacity-60")}
-                    style={{ fontWeight: state === "active" ? 600 : 500 }}
-                  >
-                    {s.title}
-                    {bar && bar.total > 0 && state !== "upcoming" && (
-                      <span className="ml-2 font-normal text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                        {bar.done}/{bar.total} batches
-                      </span>
-                    )}
-                  </doctorStepper.Stepper.Title>
-                  <doctorStepper.Stepper.Description
-                    className={cn("text-[12.5px]", state === "upcoming" && "opacity-60")}
-                    style={{ color: "var(--muted-foreground)" }}
-                  >
-                    {s.description}
-                  </doctorStepper.Stepper.Description>
-                  {state === "active" && bar && bar.total > 0 && (
-                    <div className="mt-2 h-1 max-w-xs rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
-                      <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
-                    </div>
+
+                <doctorStepper.Stepper.Title
+                  className={cn("text-[13.5px] leading-6 mt-1.5", state === "upcoming" && "opacity-60")}
+                  style={{ fontWeight: emphasis ? 600 : 500 }}
+                >
+                  {s.title}
+                  {bar && bar.total > 0 && state !== "upcoming" && (
+                    <span className="ml-1.5 font-normal text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                      {bar.done}/{bar.total}
+                    </span>
                   )}
-                </div>
+                </doctorStepper.Stepper.Title>
+                <doctorStepper.Stepper.Description
+                  className={cn("text-[12.5px] leading-5", state === "upcoming" && "opacity-60")}
+                  style={{ color: "var(--muted-foreground)" }}
+                >
+                  {s.description}
+                </doctorStepper.Stepper.Description>
+                {meta?.[s.id] && (
+                  <p className="text-[12px] mt-0.5 leading-4" style={{ color: "var(--muted-foreground-faint)" }}>
+                    {meta[s.id]}
+                  </p>
+                )}
+                {state === "running" && bar && bar.total > 0 && (
+                  <div className="mt-2 h-1 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
+                    <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+                {action?.(s.id) && <div className="mt-2 flex flex-wrap gap-2">{action(s.id)}</div>}
               </doctorStepper.Stepper.Item>
             );
           }}

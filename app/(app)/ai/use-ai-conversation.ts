@@ -11,7 +11,6 @@ import { useRef, useState } from "react";
 import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { stream } from "@/components/ai/ai-stream";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
@@ -146,7 +145,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     setBusy(true);
 
     try {
-      for await (const event of stream<AiQueryPlan>(
+      for await (const event of request.sse<AiQueryEvent>(
         "/api/ai/query",
         {
           question: q,
@@ -158,7 +157,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
           schemas: options.schemas,
           conversation: conversationRef.current,
         },
-        signal(),
+        { signal: signal() },
       )) {
         applyEvent(id, event);
       }

@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { config } from "@/config/client";
 import { ConnectionPageForm } from "../connection-page-form";
 import { useConnection } from "../../use-connection";
 import type { ConnectionRow } from "../../connection-form-state";
@@ -36,7 +37,9 @@ export default function CreateConnectionPage() {
       title={initial ? `Duplicate “${source?.label}”` : "Add connection"}
       description="Paste a connection URI or fill the fields, test it, then Lizard introspects every schema and makes the database browsable, editable and queryable."
       initial={initial}
-      onSaved={(connection) => router.push(`/settings/connections/${connection.id}/doctor`)}
+      onSaved={(connection) =>
+        router.push(config.features.ai ? `/settings/connections/${connection.id}/doctor` : "/settings/connections")
+      }
     />
   );
 }

@@ -111,14 +111,33 @@ export interface DoctorRelationshipFinding {
   note: string;
 }
 
-export type DoctorBatchKind = "labels" | "relationships";
+export type DoctorPhase = "labels" | "relationships";
+export type DoctorBatchKind = DoctorPhase;
+
+export const DOCTOR_PHASES: DoctorPhase[] = ["labels", "relationships"];
+
+export interface DoctorScope {
+  schemas: string[];
+  tables: number;
+  labelTargets: number;
+  labelBatches: number;
+  relationshipBatches: number;
+  phases: DoctorPhase[];
+}
+
+/** When each phase last ran to completion, per user and connection. */
+export interface DoctorProgress {
+  labels: string | null;
+  relationships: string | null;
+}
 
 /** /api/ai/doctor — reads one connection's whole catalog and proposes metadata. */
 export type AiDoctorEvent =
-  | { type: "scope"; tables: number; schemas: string[]; batches: number }
-  | { type: "batch_start"; id: string; kind: DoctorBatchKind; tables: string[] }
-  | { type: "batch_error"; id: string; kind: DoctorBatchKind; message: string }
+  | { type: "scope"; scope: DoctorScope }
+  | { type: "batch_start"; id: string; kind: DoctorPhase; tables: string[] }
+  | { type: "batch_error"; id: string; kind: DoctorPhase; message: string }
   | { type: "tables"; id: string; tables: DoctorTableFinding[] }
   | { type: "relationships"; id: string; relationships: DoctorRelationshipFinding[] }
+  | { type: "phase_done"; phase: DoctorPhase }
   | { type: "error"; message: string }
   | { type: "done" };

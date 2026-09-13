@@ -112,21 +112,16 @@ export function ConnectionFormActions({ controller: c, cancel }: ConnectionFormA
       </AsyncButton>
       <span className="flex-1" />
       {cancel}
-      <Button
-        disabled={c.save.isPending}
+      <AsyncButton
+        onCancel={c.cancelSave}
+        cancelLabel="Cancel save"
         onClick={() => {
           c.test.abort();
-          c.save.mutate();
+          return c.save.mutateAsync().catch(() => {});
         }}
       >
-        {c.save.isPending
-          ? "Saving…"
-          : c.test.pending
-            ? "Continue"
-            : c.mode === "create"
-              ? "Save connection"
-              : "Save changes"}
-      </Button>
+        {c.test.pending ? "Continue" : c.mode === "create" ? "Save connection" : "Save changes"}
+      </AsyncButton>
     </div>
   );
 }

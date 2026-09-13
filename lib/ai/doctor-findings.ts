@@ -1,10 +1,4 @@
-import type {
-  DoctorRelationshipFinding,
-  DoctorTableFinding,
-  TableInfo,
-  TableOverride,
-  VirtualFk,
-} from "@/lib/types";
+import type { DoctorRelationshipFinding, DoctorTableFinding, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
 import { dbmlTableKey } from "@/lib/introspect/dbml";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import type { TableIndex } from "./doctor-batches";
@@ -79,7 +73,12 @@ export class DoctorFindings {
       if (!label) continue;
 
       const tags = this.normalizeTags(finding.tags);
-      const existing = resolveTableOverride(this.options.overrides, this.options.connectionId, table.schema, table.name);
+      const existing = resolveTableOverride(
+        this.options.overrides,
+        this.options.connectionId,
+        table.schema,
+        table.name,
+      );
       const known = new Set((existing?.tags ?? []).map((t) => t.toLowerCase()));
       if (existing?.label === label && tags.every((t) => known.has(t))) continue;
 
