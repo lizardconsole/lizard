@@ -26,10 +26,6 @@ export class Column implements ColumnInfo {
   maxLength: number | null;
   numeric: ColumnNumericInfo | null;
 
-  // null for a Mongo-backed table — Mongo has no SQL dialect (see
-  // app/api/database/registry.ts's Driver.dialect), and the mongo data path
-  // (app/api/database/mongo/data.ts) never renders a column through this
-  // class; it reads ColumnInfo fields directly off the plain object.
   #dialect: Dialect | null;
 
   constructor(info: ColumnInfo, dialect: Dialect | null) {
@@ -66,9 +62,6 @@ export class Column implements ColumnInfo {
       const ident = this.dialect.quoteIdent(this.name);
       return tableAlias ? `${tableAlias}.${ident}` : ident;
     }
-    // this.name IS the raw expression here — without an explicit alias the
-    // driver would hand back a driver-chosen name (?column?/col_0), breaking
-    // every downstream row-keying assumption.
     return `(${assertSafeFragment(this.name)}) AS ${this.dialect.quoteIdent(this.name)}`;
   }
 

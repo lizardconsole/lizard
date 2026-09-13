@@ -1,5 +1,3 @@
-// AI planning-agent limits — how far the on-demand schema-exploration tool
-// loop can go, and the sampling defaults for generation.
 import { env } from "./env";
 
 export const AI_MAX_EXPLORATION_STEPS = env.int("LIZARD_AI_MAX_EXPLORATION_STEPS", 8);
@@ -18,3 +16,9 @@ export const AI_MAX_QUERY_RETRIES = env.int("LIZARD_AI_MAX_QUERY_RETRIES", 3);
 export const AI_DASHBOARD_FIX_MAX_RETRIES = env.int("LIZARD_AI_DASHBOARD_FIX_MAX_RETRIES", 2);
 
 export const AI_PROMPT_CACHE_TTL = env.str("LIZARD_AI_PROMPT_CACHE_TTL", "1h") as "5m" | "1h";
+
+export const AI_DOCTOR_TABLE_BATCH = env.int("LIZARD_AI_DOCTOR_TABLE_BATCH", 25);
+export const AI_DOCTOR_CONCURRENCY = env.int("LIZARD_AI_DOCTOR_CONCURRENCY", 4);
+export const AI_DOCTOR_MAX_TAGS_PER_TABLE = env.int("LIZARD_AI_DOCTOR_MAX_TAGS_PER_TABLE", 4);
+export const AI_DOCTOR_CANDIDATE_TABLES = env.int("LIZARD_AI_DOCTOR_CANDIDATE_TABLES", 12);
+export const AI_DOCTOR_NAME_INDEX_CHAR_BUDGET = env.int("LIZARD_AI_DOCTOR_NAME_INDEX_CHAR_BUDGET", 20_000);

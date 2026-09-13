@@ -16,8 +16,6 @@ const getQuery = createSearchParams({
   selfValue: z.string().default(""),
 });
 
-// Phase 8.5 — M2M linked records. [schema]/[table] here is the JUNCTION
-// table; query params describe both FK columns and the other side.
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;

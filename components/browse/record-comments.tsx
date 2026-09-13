@@ -1,7 +1,5 @@
 "use client";
 
-// Phase 8.9 — per-record comments. Pure Lizard-side (no target-DB access);
-// rendered on the record detail page.
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";

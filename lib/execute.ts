@@ -142,9 +142,6 @@ export async function runGuardedQuery(
         )
       : runFederated(conns, guarded.wrappedSql, guarded.cleanSql, exec, timezone, req.params);
   try {
-    // Only coalescable when there's a cache key: that key is exactly the
-    // "same query, same result" identity, and without one (an uncached
-    // Explore run) a caller is asking for a fresh execution.
     const result = cacheKey ? await inFlight.run(cacheKey, signal, execute) : await execute(signal);
     logAudit({
       actor,

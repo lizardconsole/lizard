@@ -130,8 +130,6 @@ describe("catalog to DBML mapping", () => {
   });
 
   it("keeps a foreign key whose target table is out of scope as a column note", () => {
-    // DBML can only express a Ref between two tables it can see, and dropping
-    // the key outright would hide the one hint that a join exists at all.
     const dbml = tablesToDbml([orders]);
     expect(dbml).not.toMatch(/^Ref/m);
     expect(dbml).toContain("fk → public.customers.id");

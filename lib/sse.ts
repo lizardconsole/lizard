@@ -5,17 +5,13 @@ export function sse(data: AsyncGenerator) {
       const send = (e: unknown) => {
         try {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
-        } catch {
-          /* client already gone */
-        }
+        } catch {}
       };
       for await (const event of data) send(event);
       send({ type: "done" });
       try {
         controller.close();
-      } catch {
-        /* already closed */
-      }
+      } catch {}
     },
   });
 

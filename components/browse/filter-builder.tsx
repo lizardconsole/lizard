@@ -21,9 +21,6 @@ import { X } from "lucide-react";
 
 type Kind = "text" | "number" | "date" | "boolean" | "enum" | "reference" | "array" | "jsonb";
 
-// identifies the table being filtered, so a "tag" widget column's value
-// editor can pull suggestions from that column's own existing values (same
-// source the row-editor's TagInput/AutocompleteInput use).
 export interface FilterTarget {
   connection: string;
   schema: string | undefined;
@@ -89,7 +86,6 @@ const OPS_BY_KIND: Record<Kind, FilterOp[]> = {
   jsonb: ["jsonbcontains", "null", "notnull"],
 };
 
-// friendlier labels for the date comparison ops
 function opLabel(kind: Kind, op: FilterOp): string {
   if (kind === "date") {
     if (op === "gt") return "after";
@@ -100,29 +96,17 @@ function opLabel(kind: Kind, op: FilterOp): string {
   return OP_LABEL[op];
 }
 
-// cond.value is a real boolean only for "boolean" kind, which never reaches
-// these text-shaped editors — narrows the type for them.
 function strValue(v: string | boolean | number | undefined): string {
   return typeof v === "string" ? v : "";
 }
 
-// same narrowing, but for TypedInput's number-capable editors — unlike
-// strValue this must preserve a real number, or the display collapses to ""
-// on every render right after the user types a valid value (the input then
-// looks like it's rejecting keystrokes, since the DOM value keeps snapping
-// back to empty under them). Boolean values never reach these editors — the
-// "boolean" kind uses its own Select branch instead — so only undefined
-// needs collapsing.
 function editorValue(v: string | boolean | number | undefined): string | number {
   return v === undefined ? "" : (v as string | number);
 }
 
-// narrows to NumberInput's stricter value type.
 function numValue(v: string | boolean | number | undefined): number | "" {
   return typeof v === "number" ? v : "";
 }
-
-// ---------- one condition row ----------
 
 function ConditionRow({
   columns,
@@ -134,8 +118,6 @@ function ConditionRow({
 }: {
   columns: ColumnMeta[];
   target: FilterTarget;
-  // Which columns the server can filter without a full scan — gates the
-  // indexed "is" autocomplete (see valueEditor's "text" + "eq" branch below).
   indexedColumns: string[];
   cond: FilterCondition;
   onChange: (c: FilterCondition) => void;
@@ -145,8 +127,6 @@ function ConditionRow({
   const kind = kindOf(cm);
   const ops = OPS_BY_KIND[kind];
   const noValue = NO_VALUE_OPS.includes(cond.op);
-  // A timestamp column gets the split date + optional time inputs; a plain
-  // date column has no time to give, so it keeps the bare date input.
   const isTimestamp = cm.col.udtName.startsWith("timestamp");
   const dateType = "date";
   const [browsing, setBrowsing] = useState(false);
@@ -181,9 +161,6 @@ function ConditionRow({
           </div>
         );
       }
-      // A timestamp range takes a date per bound and a time only if you want
-      // one: an empty start time means from the start of that day, an empty
-      // end time means through the end of it. See DateTimeFilterInput.
       if (isTimestamp) {
         return (
           <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -225,7 +202,6 @@ function ConditionRow({
 
     if (cond.op === "in" || cond.op === "arraycontains" || cond.op === "arrayoverlap") {
       const values = cond.values ?? [];
-      // enum "in": checklist
       if (kind === "enum" && cm.options) {
         return (
           <div className="flex flex-wrap gap-1 max-w-70">
@@ -250,9 +226,6 @@ function ConditionRow({
           </div>
         );
       }
-      // reference "in": multi-select chip combobox, same search backend as
-      // the single-value RefCombobox above, plus a "browse full table" escape
-      // hatch for finding a row that's hard to reach by typing.
       if (kind === "reference") {
         return (
           <div className="flex items-center gap-1 min-w-45">
@@ -277,8 +250,6 @@ function ConditionRow({
           </div>
         );
       }
-      // "tag" widget "in": same multi-chip combobox the row-editor uses,
-      // suggesting from that column's own existing tag values.
       if (cm.widget === "tag") {
         return (
           <TagInput
@@ -291,10 +262,6 @@ function ConditionRow({
           />
         );
       }
-      // text/number/plain-array "in": same multi-chip combobox, backed by the
-      // column's own distinct values for suggestions but free to add any typed
-      // value as its own chip (values here aren't constrained to what already
-      // exists in the table).
       return (
         <TagInput
           connection={target.connection}
@@ -309,7 +276,6 @@ function ConditionRow({
       );
     }
 
-    // single-value editors
     if (kind === "boolean") {
       return (
         <ToggleInput
@@ -348,10 +314,6 @@ function ConditionRow({
               onClose={() => setBrowsing(false)}
             />
           )}
-          {/* Always clearable, regardless of the column's nullability —
-              emptying a filter drops the condition's value, it doesn't write
-              NULL. The combobox's own X is the only one; this used to render a
-              second Clear button beside it. */}
           <RefCombobox
             target={cm.ref!}
             value={strValue(cond.value)}
@@ -384,9 +346,6 @@ function ConditionRow({
         />
       );
     }
-    // Indexed "is" fast path: a case-sensitive prefix-match autocomplete
-    // (mode="prefix") that can use a plain index on the column, instead of
-    // the free-text input below with no query behind it at all.
     if (kind === "text" && cond.op === "eq" && indexedColumns.includes(cm.col.name)) {
       return (
         <AutocompleteInput
@@ -400,9 +359,6 @@ function ConditionRow({
       );
     }
 
-    // A single-bound timestamp filter reads the same way: leaving the time
-    // empty means the whole day, so "= the 2nd" matches everything that day
-    // rather than only rows stored at midnight.
     if (isTimestamp) {
       return (
         <DateTimeFilterInput
@@ -414,7 +370,6 @@ function ConditionRow({
       );
     }
 
-    // text / date single value
     return (
       <TypedInput
         className="flex-1 min-w-30"
@@ -427,8 +382,6 @@ function ConditionRow({
   };
 
   return (
-    // items-center, not items-start: the remove button is shorter than the
-    // inputs, so top-aligning it left it floating above their baseline.
     <div className="flex w-full items-center gap-1.5 flex-wrap">
       <ColumnsSelect
         items={columns.map((c) => c.col)}
@@ -454,9 +407,6 @@ function ConditionRow({
         getLabel={(o) => opLabel(kind, o)}
         className="w-36 shrink-0"
       />
-      {/* Takes the remaining width rather than leaving the row half empty.
-          Still present for value-less ops (is null, is empty) so the remove
-          button lands in the same place on every row. */}
       <div className="flex min-w-0 flex-1 items-center gap-1">{valueEditor()}</div>
       <Button
         variant="destructive"
@@ -472,9 +422,6 @@ function ConditionRow({
   );
 }
 
-// ---------- the builder ----------
-
-// Reusable filter panel (no trigger button — embed wherever needed).
 export function FilterPanel({
   columns,
   target,
@@ -486,15 +433,10 @@ export function FilterPanel({
 }: {
   columns: ColumnMeta[];
   target: FilterTarget;
-  // Which columns the server can filter without a full scan — gates the
-  // indexed "is" autocomplete on each condition row (see ConditionRow).
   indexedColumns?: string[];
   value: FilterSet;
   onChange: (set: FilterSet) => void;
   onClose?: () => void;
-  // Column a fresh condition should default to — the table's "display"
-  // column reads better as a first filter than whatever happens to be
-  // columns[0] (often the PK). Falls back to columns[0] when absent/hidden.
   displayColumn?: string | null;
 }) {
   const defaultColumn = () => columns.find((c) => c.col.name === displayColumn) ?? columns[0];

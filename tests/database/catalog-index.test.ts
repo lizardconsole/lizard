@@ -49,7 +49,6 @@ describe("connection index", () => {
   const orders = table("public", "orders", { foreignKeys: [fk(["customer_id"], "public", "customers", ["id"])] });
   const invoices = table("public", "invoices", { foreignKeys: [fk(["customer_id"], "public", "customers", ["id"])] });
   const customers = table("public", "customers");
-  // A self-reference, which must not be reported as an incoming FK.
   const employees = table("public", "employees", { foreignKeys: [fk(["manager_id"], "public", "employees", ["id"])] });
   const conn = connection("shop", [orders, invoices, customers, employees]);
 

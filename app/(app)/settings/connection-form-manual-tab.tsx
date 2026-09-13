@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { TagsInput } from "@/components/ui/tags-input";
 import { DatabaseSelect } from "./database-select";
-import type { FormState } from "./connection-form";
+import type { FormState } from "./connection-form-state";
 
 export interface ManualTabFieldsProps {
   id: string;

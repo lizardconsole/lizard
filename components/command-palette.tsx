@@ -1,20 +1,5 @@
 "use client";
 
-// ⌘K "Go to" navigation palette. Jumps to a table, connection, dashboard, or
-// page — it does NOT search row content (that's Explore / ⌘E). Grammar:
-//
-//   orders            global: tables + connections + dashboards + pages
-//   prod/             everything in connections starting "prod"
-//   prod/ord          tables ~ord in prod
-//   prod/public/ord   schema public, table ~ord, in prod
-//   dash/rev          dashboards ~rev
-//
-// The first segment before a "/" is a scope: a reserved category word
-// (dashboards/connections/settings, matched by startsWith so `dash/` works)
-// wins, otherwise it's a connection-name prefix. Connections, dashboards and
-// pages are filtered client-side from already-cached data; tables come from
-// /api/search (name-only, server-side) because the client only holds the
-// active connection's loaded schemas — the "/" scope is what loads the rest.
 import {
   createContext,
   useContext,
@@ -53,9 +38,6 @@ interface Section {
   items: Item[];
 }
 
-// Reserved scope words win the first segment over a connection prefix, matched
-// by startsWith so a partial (`dash`, `set`) still resolves. These are unlikely
-// to also be connection names; a genuine collision just shows both groups.
 const RESERVED = ["dashboards", "connections", "settings"] as const;
 type Reserved = (typeof RESERVED)[number];
 
@@ -94,7 +76,6 @@ function parseQuery(raw: string): Parsed {
   const scope = segs[0].toLowerCase();
   const cat = scope.length > 0 ? RESERVED.find((r) => r.startsWith(scope)) : undefined;
   if (cat) return { kind: "category", category: cat, text: segs.slice(1).join("/").trim() };
-  // conn/table  → schema undefined;  conn/schema/table → middle is the schema.
   if (segs.length >= 3) {
     return {
       kind: "connection",
@@ -134,13 +115,10 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const dashboards = dashboardsPage?.rows;
   const connections = connectionList;
 
-  // Fresh input every time the palette opens, so a previous query doesn't linger.
   useEffect(() => {
     if (open) setRaw("");
   }, [open]);
 
-  // Only these two shapes hit the (server-side) table endpoint; categories
-  // never do. Null = don't fetch.
   const tableParams = useMemo<{ q: string; connection: string; schema: string } | null>(() => {
     if (parsed.kind === "global") {
       return parsed.text.trim().length >= 2 ? { q: parsed.text.trim(), connection: "", schema: "" } : null;
@@ -243,7 +221,6 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
     if (parsed.kind === "connection") {
       const pfx = parsed.connectionPrefix;
-      // the connection landing page itself, plus its tables
       push(
         "Databases",
         connectionItems((n) => n.toLowerCase().startsWith(pfx.toLowerCase())),
@@ -252,7 +229,6 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
       return out;
     }
 
-    // global
     const t = parsed.text;
     push("Tables", tableItems);
     push(
@@ -265,13 +241,11 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
     );
     push("Pages", pageItems(t));
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parsed, tableItems, connections, dashboards]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 
   const [selected, setSelected] = useState(0);
-  // Any change to the result set re-anchors selection to the top.
   useEffect(() => setSelected(0), [debounced, flat.length]);
 
   const navigate = (href: string) => {
@@ -334,7 +308,6 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
             </p>
           )}
           {sections.map((section) => {
-            // running offset so each item's flat index (for selection) is stable
             const start = flat.findIndex((f) => f.key === section.items[0].key);
             return (
               <div key={section.title} className="mb-2">
@@ -402,9 +375,6 @@ export function useCommandPalette(): CommandPaletteContextValue {
   return ctx;
 }
 
-// Owns the ⌘K palette's open state and the shortcut, so every trigger (the
-// top-right search box, the keyboard shortcut, anything else) drives one shared
-// instance. Mounted once, high in the tree — see components/app-shell.tsx.
 export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -429,9 +399,6 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// A placeholder search box that opens the palette on click — not a real input,
-// just the affordance. Positioning (e.g. absolute, top-right of the breadcrumb
-// row) is left to the caller via className/style.
 export function CommandPaletteTrigger({
   className,
   style,

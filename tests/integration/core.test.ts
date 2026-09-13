@@ -1,5 +1,3 @@
-// End-to-end core test against the docker-compose demo fleet.
-// Requires: `docker compose up -d` (users-db on 54321, orders-db on 54322).
 import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,8 +11,6 @@ const { getCatalog } = await import("@/lib/introspect/catalog");
 const { listRows, listGroupedRows, createRow, updateRow, deleteRow, getRow } = await import("@/app/api/data/crud");
 const { runGuardedQuery } = await import("@/lib/execute");
 
-// These take a required cancellation signal (see QueryOptions in crud.ts) —
-// tests have no request to hang one off of, so a never-aborted one stands in.
 const noAbort = { signal: new AbortController().signal };
 
 beforeAll(() => {
@@ -48,7 +44,6 @@ beforeAll(() => {
     options: null,
   });
   addVirtualFk({
-    // stable connection ids, not names — see the VirtualFk type comment.
     fromConnection: orders.id,
     fromSchema: "public",
     fromTable: "orders",
@@ -64,7 +59,6 @@ beforeAll(() => {
 
 describe("introspection", () => {
   it("builds a catalog across both connections and all schemas", async () => {
-    // Named explicitly: getCatalog has no fleet-wide mode, by design.
     const catalog = await getCatalog({ scope: ["users_service", "orders_service"], refresh: true });
     expect(catalog.connections).toHaveLength(2);
     const users = catalog.connections.find((c) => c.connectionName === "users_service")!;
@@ -101,7 +95,6 @@ describe("CRUD", () => {
     );
     expect(res.rows.length).toBe(10);
     expect(res.hasMore).toBe(true);
-    // product_id FK labels resolved to product names
     expect(Object.keys(res.fkLabels)).toContain("product_id");
 
     const filtered = await listRows(
@@ -120,9 +113,6 @@ describe("CRUD", () => {
   });
 
   it("keeps the calendar's month bound AND'd even when the user's own filters are combined with OR", async () => {
-    // total_cents >= 0 is true for every order, so an unguarded OR would let
-    // it swallow the (otherwise all-excluding) date range below — the bug
-    // this regression test is for.
     const alwaysTrueFilter = [{ column: "total_cents" as const, op: "gte" as const, value: 0 }];
 
     const impossibleMonth = await listGroupedRows(
@@ -143,8 +133,6 @@ describe("CRUD", () => {
     expect(impossibleMonth.rows).toHaveLength(0);
     expect(Object.keys(impossibleMonth.groupCounts)).toHaveLength(0);
 
-    // Sanity check: a date range that does cover the seeded data still
-    // returns rows — the fix isn't just excluding everything unconditionally.
     const wideOpen = await listGroupedRows(
       {
         connection: "orders_service",
@@ -176,7 +164,6 @@ describe("CRUD", () => {
     );
     expect(Object.keys(all.rows[0])).toContain("unit_price_cents");
 
-    // Ask for one column that is neither the key nor an FK.
     const narrowed = await listRows(
       {
         connection: "orders_service",
@@ -190,11 +177,8 @@ describe("CRUD", () => {
     );
     const returned = Object.keys(narrowed.rows[0]);
     expect(returned).toContain("qty");
-    // The point of the exercise: what wasn't asked for isn't read.
     expect(returned).not.toContain("unit_price_cents");
-    // The key comes back regardless — the grid needs it to open or delete a row.
     expect(returned).toContain("id");
-    // And so does the FK column, or its labels could not be resolved.
     expect(returned).toContain("product_id");
     expect(Object.keys(narrowed.fkLabels)).toContain("product_id");
   });

@@ -11,11 +11,6 @@ import { GuardError } from "@/lib/guard/guard";
 
 type Params = { params: Promise<{ connection: string; table: string }> };
 
-// Test-runs a candidate virtual-column expression against the real table and
-// reports success or the database's own rejection — the DB is the validator,
-// not a hand-rolled expression parser (see plan doc). Always 200s with an
-// { ok } body: a rejected expression is an expected outcome the settings UI
-// shows inline, not a request failure.
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;

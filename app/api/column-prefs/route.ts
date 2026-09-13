@@ -3,9 +3,6 @@ import { ok, fail } from "@/lib/api";
 import { getUserColumnPrefs, setUserColumnPrefs } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
 
-// One user's personal "Columns" visibility toggle for the grid — distinct
-// from /api/overrides, which is a shared structural hide applied for every
-// user across every surface.
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
@@ -22,9 +19,6 @@ export async function GET(req: Request) {
   }
 }
 
-// Batched on purpose: the "Columns" menu's All/None toggles (and any other
-// multi-column change) flip every column at once — one request carrying the
-// whole set, not one request per column (see setUserColumnPrefs).
 const bodySchema = z.object({
   connectionId: z.string().min(1),
   schema: z.string().min(1),

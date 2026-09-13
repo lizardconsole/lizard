@@ -1,8 +1,5 @@
 "use client";
 
-// See info/page.tsx — /customize is now /schema/<tab>/edit. The old Grid tab
-// folded into Settings (default sort is a table-level setting), so both land
-// on the same place.
 import { useEffect } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useSchemaParam, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
@@ -29,7 +26,6 @@ export default function LegacyCustomizeRedirect() {
         schema,
         table: params.table,
         tab: target,
-        // Views has no edit twin — it's an editor already.
         edit: target !== "views",
       }),
     );

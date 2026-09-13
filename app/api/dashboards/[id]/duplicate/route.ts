@@ -9,15 +9,6 @@ import {
   assertOwnTeams,
 } from "@/lib/auth/session";
 
-// "Save as": copy a page, its blocks, and its layout under a new name. The
-// copy belongs to whoever made it, not to the original's owner — it's a new
-// page that happens to start from an existing one.
-//
-// Variables and refresh carry over; pins do not, since a pin is per-user
-// state about a specific page rather than part of the page itself.
-// Name, tags and sharing are all worth deciding at copy time — a copy usually
-// exists to become something slightly different. Anything omitted inherits
-// from the source.
 const bodySchema = z.object({
   name: z.string().min(1).optional(),
   tags: z.array(z.string()).optional(),
@@ -36,8 +27,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const source = filterReadablePanels(user, raw);
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));
-    // Not just body.teamIds: a copy the duplicator now owns must not silently
-    // inherit a team share they aren't themselves a member of.
     const teamIds = body.teamIds ?? source.teamIds;
     await assertOwnTeams(user, teamIds);
     const copy = addDashboard({

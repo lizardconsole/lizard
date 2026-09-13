@@ -1,7 +1,5 @@
 "use client";
 
-// View mode of the Columns tab. Not a <table>: column widths can't fit both an
-// 8-character name and a paragraph-long comment, so cards size themselves.
 import { useMemo } from "react";
 import type { ColumnMeta } from "@/components/browse/use-table-meta";
 import { humanize } from "@/lib/introspect/heuristics";
@@ -39,8 +37,6 @@ export function ColumnCards({ columns, primaryKey, uniqueConstraints = [] }: Col
           <ColumnHeader
             col={cm.col}
             isPk={primaryKey.includes(cm.col.name)}
-            // cm.label falls back to humanize(name) — pass it only when it's a
-            // real rename, not the derived one.
             label={cm.label === humanize(cm.col.name) ? undefined : cm.label}
           />
           <div className="mt-1.5">

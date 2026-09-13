@@ -11,8 +11,8 @@ interface AuthValue {
   user: AuthUser | null;
   loading: boolean;
   isAdmin: boolean;
-  isEditor: boolean; // admin, or editor/manager on at least one team
-  isManager: boolean; // admin, or manager on at least one team
+  isEditor: boolean;
+  isManager: boolean;
   refresh: () => void;
 }
 

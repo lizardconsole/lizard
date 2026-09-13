@@ -1,16 +1,5 @@
 "use client";
 
-// Unified view switcher: built-in view types (table/kanban/gallery/...) and
-// saved views (named filter+sort+column bundles, see lib/types/views.ts) in
-// one tab row. Exactly one tab is ever active — clicking a built-in type
-// switches render mode only (filters untouched) and deselects any saved
-// view; clicking a saved view applies its full config and becomes the active
-// tab. Everything beyond the table's configured inline count (see
-// use-saved-views.ts's maxInlineViews, default DEFAULT_MAX_INLINE_VIEWS)
-// folds into a single caret-down dropdown: whatever overflowed, a divider,
-// "Add new view", and "Settings" (hide/unhide built-ins and saved views,
-// delete a saved view, set the inline count — customize/view-settings-editor.tsx,
-// the "Views" tab of the customize page).
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
@@ -33,8 +22,6 @@ import { schemaHref } from "@/components/browse/use-schema-param";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
 import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
 
-// One entry in the unified switcher — a built-in type or a real saved view,
-// so inline/overflow slicing and rendering can treat both uniformly.
 type SwitchItem = { kind: "builtin"; viewType: ViewType } | { kind: "saved"; view: SavedView };
 
 export function ViewTabs({
@@ -50,8 +37,6 @@ export function ViewTabs({
   onApplySavedView,
 }: {
   connectionId: string;
-  // The URL-facing connection name (params.connection) — connectionId is the
-  // stable internal id the /api/views query is keyed by, a different value.
   connectionName: string;
   schema: string;
   table: string;
@@ -59,11 +44,6 @@ export function ViewTabs({
   viewType: ViewType;
   onSelectBuiltIn: (v: ViewType) => void;
   currentConfig: SavedViewConfig;
-  // Which saved view (if any) is the active tab — a saved view is a whole
-  // scene (viewType + filters + sort + ...), so the parent tracks it
-  // separately from `viewType` (a direct built-in-tab click changes that on
-  // its own without counting as "still viewing" the saved view) and reflects
-  // it in the URL (?view=) so reloading/sharing preserves it.
   activeViewId: string | null;
   onApplySavedView: (view: SavedView) => void;
 }) {
@@ -74,8 +54,6 @@ export function ViewTabs({
 
   const { data: rawViews } = useSavedViews(connectionId, schema, table);
   const allViews = rawViews ?? [];
-  // Hidden custom views are only reachable from the settings page (that's
-  // the whole point of hiding one) — never shown inline or in overflow.
   const visibleCustom = customSavedViews(allViews).filter((v) => !v.config.hidden);
 
   const save = useMutation({
@@ -181,9 +159,6 @@ export function ViewTabs({
               </DropdownMenuItem>
             ))}
             {overflow.length > 0 && <DropdownMenuSeparator />}
-            {/* Saved views here are always created shared (see the POST
-                below), which is table-wide customization — editor+, matching
-                what /api/views now enforces. */}
             {isEditor && (
               <DropdownMenuItem onClick={() => setSaveOpen(true)}>
                 <Plus className="size-3.5" /> Add new view

@@ -1,8 +1,5 @@
 "use client";
 
-// Replaced useCatalog, which fetched every readable connection unbounded and
-// let each caller .find() through it. Split by what callers actually ask:
-// useConnections() lists, useConnection(name) resolves one.
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection-option";
@@ -11,7 +8,6 @@ import { config } from "@/config/client";
 
 export type { ConnectionOption };
 
-// Only connection mutations change this, and they invalidate explicitly.
 const CONNECTIONS_STALE_TIME_MS = 60 * 60_000;
 
 const NO_DATA: ConnectionOption[] = [];
@@ -22,12 +18,6 @@ export interface UseConnectionsOptions {
   enabled?: boolean;
 }
 
-/**
- * The default call is the one the authenticated layout seeds, so it never
- * fetches. Every list of connections must go through here — a call site that
- * builds its own ["connections", ...] key and fetches /api/connections again
- * misses that hydration and costs a round trip on boot.
- */
 export function useConnections({
   term = "",
   tags = [],
@@ -45,12 +35,6 @@ export function useConnections({
   return { ...result, data: result.data ?? NO_DATA };
 }
 
-/**
- * Null once resolved and absent — deleted or unreadable, the route doesn't say which.
- *
- * Not `useConnections().data?.find(...)`: a page can't answer this for a
- * connection sorting past the page size.
- */
 async function fetchConnectionByName(name: string, signal?: AbortSignal): Promise<ConnectionOption | null> {
   const res = await fetch(`/api/connections/${encodeURIComponent(name)}`, { signal });
   if (res.status === 404) return null;
@@ -68,13 +52,6 @@ export function useConnection(name: string | undefined) {
   return { connection: query.data ?? null, isLoading: query.isLoading, error: query.error as Error | null };
 }
 
-/**
- * Resolves several connections by name at once — for a caller that only
- * holds a name list (e.g. from ConnectionScopePicker, which returns names,
- * not full ConnectionOption objects) and needs each one's real engine to
- * build a query itself, regardless of whether that name is still present in
- * whatever page the picker's own search last fetched.
- */
 export interface ConnectionLookup {
   byName: Map<string, ConnectionOption>;
   pending: boolean;

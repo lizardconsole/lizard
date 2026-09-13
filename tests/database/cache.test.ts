@@ -20,8 +20,6 @@ describe("memo", () => {
   });
 
   it("caches an empty result rather than re-querying it every call", () => {
-    // A falsy-but-valid value (no overrides configured) is the common case; a
-    // truthiness check here would re-run the query on every read.
     let calls = 0;
     const load = memo(() => {
       calls++;
@@ -51,7 +49,7 @@ describe("memo", () => {
     load("b");
     load.invalidate("a");
     expect(load("a")).toBe("a3");
-    expect(load("b")).toBe("b2"); // untouched
+    expect(load("b")).toBe("b2");
   });
 
   it("invalidates every key when called with no argument", () => {
@@ -93,7 +91,6 @@ describe("statement cache", () => {
 
     const sel = "SELECT id FROM t ORDER BY id";
     expect((prepared(sel).all() as { id: string }[]).map((r) => r.id)).toEqual(["a", "b"]);
-    // A reused statement must still see later writes.
     prepared("INSERT INTO t VALUES (?)").run("c");
     expect((prepared(sel).all() as { id: string }[]).map((r) => r.id)).toEqual(["a", "b", "c"]);
 

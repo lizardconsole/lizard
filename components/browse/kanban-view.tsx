@@ -1,7 +1,5 @@
 "use client";
 
-// Kanban board: dropping a card issues an UPDATE of the group column, backed
-// by the grouped fetch (use-grouped-rows.ts) rather than the table's flat page.
 import { useEffect, useState, type ReactNode } from "react";
 import { undoableAction } from "@/lib/undoable-action";
 import { request } from "@/lib/request";
@@ -48,9 +46,6 @@ function KanbanCard({
   onOpen: () => void;
   children: ReactNode;
 }) {
-  // The overlay (rendered by DragOverlay below) is what visibly follows the
-  // pointer — this source element just dims in place, so it doesn't also
-  // translate and double up with the overlay copy.
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled });
   return (
     <Card
@@ -80,9 +75,6 @@ export function KanbanView({
   rows: Row[];
   fkLabels: FkLabels;
   groupBy: string;
-  // exact per-group row count from the server (see listGroupedRows) — lets a
-  // column that was capped at the per-group fetch limit say "+N more" instead
-  // of silently looking complete.
   groupCounts?: Record<string, number>;
   onOpen: (row: Row) => void;
   onChanged: () => void;
@@ -92,16 +84,9 @@ export function KanbanView({
   const nullable = cm?.col.nullable ?? true;
   const canWrite = meta.writable && effectiveKey(meta.table).length > 0;
 
-  // A card mid-undo-window: shown in its new column locally while the real
-  // PATCH is still deferred (see move() below). Keyed by the row's pk so it
-  // survives the row object itself changing identity across refetches.
   const [pendingMoves, setPendingMoves] = useState<Record<string, unknown>>({});
   const pkKey = (row: Row) => JSON.stringify(rowPk(meta, row));
 
-  // Once a refetch brings back a row whose real value matches a pending
-  // override, the override has served its purpose (the move committed) and
-  // can be dropped — otherwise it would linger forever, keyed against a pk
-  // that may no longer even resolve to the same object identity.
   useEffect(() => {
     setPendingMoves((s) => {
       if (Object.keys(s).length === 0) return s;
@@ -116,11 +101,8 @@ export function KanbanView({
       }
       return changed ? next : s;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, groupBy]);
 
-  // column order: explicit options (enum / check-IN), else booleans, else the
-  // distinct values present in the loaded rows.
   const NULL_KEY = "∅";
   let keys: string[];
   if (cm?.options) keys = [...cm.options];
@@ -141,13 +123,9 @@ export function KanbanView({
     if (key === NULL_KEY) return "∅ none";
     if (cm?.optionLabels?.[key]) return cm.optionLabels[key];
     if (!cm?.ref) return key;
-    // A reference label can depend on more than the grouped value (polymorphic
-    // relations key on a discriminator too), so resolve it against a row that
-    // actually belongs to this group.
     const sample = rows.find((r) => String(r[groupBy]) === key);
     return (sample && fkLabelFor(fkLabels, groupBy, sample)) ?? key;
   };
-  // Normalize bool values: MySQL returns 1/0, Postgres returns true/false.
   const normalizeBool = (v: unknown): string => {
     if (v === true || v === 1 || v === "1" || v === "true") return "true";
     if (v === false || v === 0 || v === "0" || v === "false") return "false";
@@ -161,9 +139,6 @@ export function KanbanView({
     return String(v);
   };
 
-  // `groupCounts` keys come straight from the DB (raw column value, "" for
-  // null) — normalize the same way `groupOf` normalizes rows so they can be
-  // looked up by display key.
   const totalFor = (key: string): number | undefined => {
     if (!groupCounts) return undefined;
     if (key === NULL_KEY) return groupCounts[""];

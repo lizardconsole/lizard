@@ -14,7 +14,6 @@ const fallbackIcon = (
 export function AvatarCell({ value, className, size = "sm" }: AvatarCellProps) {
   const text = String(value || "").trim();
 
-  // Map size prop: sm -> sm, md -> default, lg -> lg
   const mappedSize = size === "md" ? "default" : size;
 
   if (!text) {

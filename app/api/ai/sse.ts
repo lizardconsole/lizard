@@ -3,10 +3,6 @@ import { requireUser, requireAllReadable } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";
 import { errorMessage } from "@/lib/errors";
 
-/**
- * Authenticates the user and parses the request body against the schema,
- * checking that all scope connections are readable.
- */
 export async function validateRequest<T extends { connections: string[] }>(
   req: Request,
   schema: z.ZodType<T>,
@@ -17,10 +13,6 @@ export async function validateRequest<T extends { connections: string[] }>(
   return { user, body };
 }
 
-/**
- * Wraps an async generator stream in a try-catch to log any thrown errors
- * and yield a final error event instead of crashing the stream.
- */
 export async function* guardStream<T>(
   stream: AsyncGenerator<T>,
 ): AsyncGenerator<T | { type: "error"; message: string }> {

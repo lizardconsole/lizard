@@ -14,9 +14,6 @@ export default function GraphTab() {
   const focusId = `${meta.resolvedSchema}.${meta.table.name}`;
   const graph = buildNeighborGraph(meta.connectionId, meta.resolvedSchema, schemaMeta, meta.table.name);
 
-  // Clicking the centered table is a no-op (already here); a neighbor
-  // re-centers on that table's own graph, so you walk the schema one hop at a
-  // time instead of parsing a whole schema graph at once.
   function onNodeClick(node: GraphNode) {
     if (node.id === focusId) return;
     router.push(schemaHref({ connection, schema: node.schema, table: node.table, tab: "graph" }));

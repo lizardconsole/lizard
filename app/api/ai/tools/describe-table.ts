@@ -1,10 +1,3 @@
-// describe_table tool: full column list (types, pk/fk/enum/nullable) for one
-// or more tables in a single call, so the model can inspect every table it
-// needs for a multi-panel dashboard without spending one exploration step
-// per table. Whether the model needs this at all depends on how detailed a
-// skeleton the scope fit into (../skeleton.ts) — at the "columns" tier the
-// same information is already in the system prompt and this tool goes
-// unused; at the "tables" tier it's the only way to see a column.
 import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog, TableInfo } from "@/lib/types";
@@ -18,9 +11,6 @@ export interface TableRef {
   table: string;
 }
 
-// One DBML document per connection, matching the format the system prompt
-// primed the model with — mixing notations across a conversation is what makes
-// a model start guessing at which column list it is reading.
 export function describeTable(catalog: Catalog, tables: TableRef[]): string {
   const byConnection = new Map<string, TableInfo[]>();
   const missing: string[] = [];

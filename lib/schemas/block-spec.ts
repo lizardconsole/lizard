@@ -1,6 +1,3 @@
-// Request validation for a BlockSpec, shared by the two panel routes that
-// accept one (create and update). Previously each declared its own copy, so
-// a change to the spec shape had to be made twice and could silently drift.
 import { z } from "zod";
 import { CHART_TYPES, type ChartType } from "@/lib/types";
 
@@ -27,8 +24,6 @@ export const querySpecSchema = z.object({
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
 });
 
-// Discriminated on `kind`, mirroring BlockView — zod rejects a chart body
-// carrying table fields (and vice versa) instead of silently keeping them.
 export const blockViewSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("chart"),
@@ -46,8 +41,6 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     kind: z.literal("kanban"),
     groupBy: z.string(),
     titleField: z.string().nullable(),
-    // An arbitrary query result has no primary key, so the column that
-    // identifies a row is stated rather than assumed.
     keyField: z.string().nullable(),
   }),
   z.object({

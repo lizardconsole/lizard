@@ -1,10 +1,6 @@
 import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import type { Skeleton, SkeletonDetail } from "../skeleton";
 
-// How hard to push toward answering in one turn, per skeleton tier (see
-// ../skeleton.ts). Only the "columns" tier can honestly tell the model it
-// already has everything; claiming that when it holds table names alone
-// just produces plans written against guessed column names.
 const HEADING: Record<SkeletonDetail, string> = {
   dbml: `Schema as DBML (${DBML_MEDIA_TYPE}) — complete: every column with its type and settings, Ref lines for foreign keys. \`//\` lines are comments; a relation marked VIRTUAL RELATIONSHIP is joinable but has no foreign key in the database:`,
   columns: "Schema (complete — every column, with type/pk/fk→ref/enum):",
@@ -22,10 +18,6 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
     "Look up tables via tools when column names or relations are ambiguous. If table structure clear from the skeleton or prompt, call TOOL immediately in turn 1.",
 };
 
-// A truncated listing inverts the guidance above: the model must not treat
-// what it can see as the whole world, and search_table_or_column — which
-// queries the full catalog, not this excerpt — becomes the mandatory first
-// move rather than an optional one.
 const TRUNCATED_GUIDANCE =
   "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column (full catalog) first, then describe_table.";
 

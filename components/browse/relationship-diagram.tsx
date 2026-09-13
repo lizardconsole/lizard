@@ -1,15 +1,5 @@
 "use client";
 
-// Column-aware ER diagram for a table's Graph tab. Each table renders as a
-// real React component (not a chart symbol) so it can show a scrollable
-// column list, an expand/collapse toggle, and edges anchored to the exact
-// joined column — none of which ECharts' generic `graph` series can do.
-// Layout comes from dagre (lib/relationship-layout.ts), a layered algorithm
-// that reads better for FK relationships than force-directed jitter.
-//
-// The stylesheet is imported here rather than in the root layout so it ships
-// with this route's CSS instead of on every page — including /login, which
-// has no diagram on it.
 import "@xyflow/react/dist/style.css";
 import { formatRowEstimate } from "@/lib/row-estimate";
 import { useCallback, useMemo, useState } from "react";
@@ -36,20 +26,8 @@ const ROW_H = 24;
 const TOGGLE_ROW_H = 22;
 const MAX_LIST_ROWS = 10;
 const EXTERNAL_H = 52;
-// A table can easily have more "relevant" (PK + edge-touching) columns than
-// fit comfortably on a card (e.g. a wide join/custom-fields table with one
-// column per relationship) — cap the default view too, not just "all
-// columns", so a card never grows with the number of relationships either.
 const DEFAULT_VISIBLE_CAP = 6;
 
-// Default-visible columns are PK + whatever this node's edges actually
-// touch, capped to a small number — independent of both the table's total
-// column count AND its relationship count. Expanding swaps in the full
-// column list (still capped/scrollable, see MAX_LIST_ROWS) rather than
-// growing the card without bound. `relevantAll` (uncapped) is exposed
-// separately so the node can still render an (invisible) anchor for every
-// edge-touching column even when capped out of the visible list — an edge
-// always needs a real handle to connect to.
 function columnInfo(node: GraphNode, edges: GraphEdge[], expanded: boolean) {
   if (!node.columns) {
     return { visible: [] as ColumnInfo[], canToggle: false, hiddenCount: 0, relevantAll: [] as ColumnInfo[] };
@@ -61,9 +39,6 @@ function columnInfo(node: GraphNode, edges: GraphEdge[], expanded: boolean) {
   return { visible, canToggle: hiddenCount > 0, hiddenCount, relevantAll: relevantCols };
 }
 
-// Which of this node's columns actually carry an outgoing/incoming edge —
-// a column only gets a connector dot when it's genuinely connected to
-// something, not on every visible row.
 function anchorSets(nodeId: string, edges: GraphEdge[]): { outgoing: Set<string>; incoming: Set<string> } {
   const outgoing = new Set<string>();
   const incoming = new Set<string>();
@@ -112,10 +87,6 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
     onNavigate,
   } = data;
   const visibleNames = new Set(visible.map((c) => c.name));
-  // Every edge-touching column needs a real handle to connect to, even when
-  // it's capped out of the visible rows — render those collapsed at the
-  // header boundary instead of a specific row, rather than leaving edges
-  // with nowhere valid to attach.
   const collapsedAnchors = relevantAll.filter((c) => !visibleNames.has(c.name));
 
   if (node.external) {
@@ -131,9 +102,6 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
           position: "relative",
         }}
       >
-        {/* A placeholder node has no per-column rows, but an edge still needs
-            a real handle to attach to — one generic handle per side, rather
-            than nothing (which React Flow silently fails to connect to). */}
         <Handle type="target" position={Position.Left} id="in-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <Handle
           type="source"
@@ -254,8 +222,6 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
   );
 }
 
-// Self-referencing FKs (source === target node) degenerate to a zero-length
-// line with the default edge path — bulge the curve out to the side instead.
 function SelfLoopEdge({ sourceX, sourceY, targetX, targetY, style, markerEnd }: EdgeProps) {
   const dx = 50;
   const path = `M ${sourceX},${sourceY} C ${sourceX + dx},${sourceY - 30} ${targetX + dx},${targetY + 30} ${targetX},${targetY}`;
@@ -288,8 +254,6 @@ export function RelationshipDiagram({
     });
   }, []);
 
-  // Re-run whenever expand state changes — cheap position math, not a
-  // physics simulation, so cards never overlap regardless of which are expanded.
   const positions = useMemo(() => {
     const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
     return layoutGraph(graph, (id) => nodeHeight(nodesById.get(id)!, graph.edges, expandedIds.has(id)));
@@ -336,10 +300,6 @@ export function RelationshipDiagram({
         const fromCol = e.columns.from[0];
         const toCol = e.columns.to[0];
         const dashed = e.kind === "virtual";
-        // A placeholder ("external") node renders no per-column handles — see
-        // TableNode — just one generic handle per side, so an edge touching
-        // one must target that instead of the usual `in-${column}`/
-        // `out-${column}` id, which doesn't exist on that node.
         const sourceExternal = nodesById.get(e.source)?.external;
         const targetExternal = nodesById.get(e.target)?.external;
         return {

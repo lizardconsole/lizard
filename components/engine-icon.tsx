@@ -1,6 +1,3 @@
-// Brand marks for the supported database engines. Single-path logos (from
-// simple-icons) so they render crisply at any size. Default to each brand's
-// color; pass `className` to size (e.g. "size-4") or recolor.
 import type { DbEngine } from "@/lib/types";
 
 const PATHS: Record<DbEngine, string> = {
@@ -31,7 +28,6 @@ export function EngineIcon({
 }: {
   engine: DbEngine;
   className?: string;
-  // false → inherit currentColor instead of the brand color
   brandColor?: boolean;
 }) {
   return (

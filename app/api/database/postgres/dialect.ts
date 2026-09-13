@@ -1,7 +1,3 @@
-// Postgres SQL-text primitives. This is the single source of truth for the
-// fragments currently inlined across app/api/data/crud.ts and lib/data/filters.ts;
-// Phase 9A migrates those consumers onto it. Behavior here mirrors today's code
-// exactly — extracting it, not changing it.
 import type { Dialect, MappedError } from "@/app/api/database/driver";
 
 export const postgresDialect: Dialect = {
@@ -46,7 +42,6 @@ export const postgresDialect: Dialect = {
     return ["BEGIN TRANSACTION READ ONLY"];
   },
 
-  // Ported verbatim from crud.ts:friendlyDbError (SQLSTATE codes).
   mapError(e): MappedError | null {
     const err = e as {
       code?: string;

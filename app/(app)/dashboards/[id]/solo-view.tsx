@@ -20,8 +20,6 @@ import { ErrorBoundary } from "@/components/ui/error-boundary";
 
 interface SoloDashboardViewProps {
   dash: Dashboard;
-  // Null right after a solo dashboard is created — solo pages hold at most
-  // one panel, and this one hasn't been added yet.
   panel: Panel | null;
   variables: DashboardVariable[];
   datetime: DashboardVariable;

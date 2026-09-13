@@ -4,7 +4,6 @@ import { requireConnectionAccess } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ connection: string; table: string }> };
 
-// Reference-picker options: GET ?column=<referenced column>&q=<search>
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;

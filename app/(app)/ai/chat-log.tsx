@@ -22,9 +22,6 @@ export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
   const prevLen = useRef(0);
   const scrollRef = useScrollToLatest<HTMLDivElement>(turns.at(-1)?.id);
 
-  // A newly asked question points the accordion at itself right away, so its
-  // result shows the moment it's ready — matches how the old single "active
-  // preview" always showed the latest turn.
   useEffect(() => {
     if (turns.length > prevLen.current) {
       const last = turns.at(-1);
@@ -49,10 +46,6 @@ export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
             <div key={turn.id} className="flex flex-col gap-1.5">
               <UserMessage turn={turn} />
               <AiMessage turn={turn} onRun={(sql) => runTurn(turn, sql)} onStop={onStop} />
-              {/* queryRunning is set only by runQuery (the dialog's Run, or
-                  the hydration hook's eager reload) — never by ask(), whose
-                  own execute phase is already covered by the composer
-                  trace. No other gating needed. */}
               {resultOpen && turn.queryRunning && (
                 <div
                   className="flex items-center gap-2 py-2 pl-1 text-[13px]"

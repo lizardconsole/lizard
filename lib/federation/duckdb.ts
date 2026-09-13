@@ -46,9 +46,7 @@ export async function runFederated(
     [Symbol.dispose]: () => {
       try {
         dbInstance.closeSync();
-      } catch {
-        /* noop */
-      }
+      } catch {}
     },
   });
   const dbConn = await instance.connect();
@@ -56,18 +54,14 @@ export async function runFederated(
     [Symbol.dispose]: () => {
       try {
         dbConn.closeSync();
-      } catch {
-        /* noop */
-      }
+      } catch {}
     },
   });
 
   const interrupt = () => {
     try {
       db.interrupt();
-    } catch {
-      /* already finished */
-    }
+    } catch {}
   };
   const timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
   signal.addEventListener("abort", interrupt);

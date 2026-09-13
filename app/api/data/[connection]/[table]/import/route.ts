@@ -7,8 +7,6 @@ type Params = {
   params: Promise<{ connection: string; table: string }>;
 };
 
-// Phase 8.7 — CSV import. The client parses the file and maps columns; this
-// route just bulk-inserts the already-mapped row objects.
 const bodySchema = z.object({
   rows: z.array(z.record(z.string(), z.unknown())).min(1),
 });

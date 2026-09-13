@@ -33,38 +33,15 @@ interface RefOption {
   label: string;
 }
 
-/**
- * A row with no usable label falls back to its id.
- *
- * The refs endpoint returns whatever the target table's display column holds,
- * and that's empty in two ordinary cases: the table has no display column
- * configured, or this particular row's value is blank. Either way an empty
- * label renders as an empty option — a row you can't identify, tell apart from
- * its neighbours, or confirm you picked. The id is always there and always
- * unique, so it's what's left to show.
- */
 export function withFallbackLabel(o: RefOption): RefOption {
   return o.label?.trim() ? o : { ...o, label: o.id };
 }
 
-/**
- * Whether to offer the typed text as a literal id.
- *
- * The escape hatch lets someone name a key that isn't in the current result
- * page. It must NOT fire when the text matches a real option's *label*: the
- * input renders the selected row's label, the combobox echoes that back as if
- * it were typed, and an option synthesized from it would carry the **label as
- * its id** — so re-picking the same row wrote the display text into the
- * foreign-key column. That showed up in filters as the value turning into the
- * label, and in the row editor as a corrupt FK.
- */
 export function shouldOfferFreeform(search: string, options: RefOption[]): boolean {
   const trimmed = search.trim();
   return trimmed !== "" && !options.some((o) => o.id === trimmed || o.label === trimmed);
 }
 
-// `signal` is required, not optional — an optional one is how cancellation
-// gets quietly dropped at a call site.
 async function fetchRefOptions(target: RefTarget, q: string, signal: AbortSignal): Promise<RefOption[]> {
   const rows = await request<RefOption[]>(
     dataApiUrl({
@@ -76,16 +53,12 @@ async function fetchRefOptions(target: RefTarget, q: string, signal: AbortSignal
     }),
     { signal },
   );
-  // Normalised here rather than at each render site, so the single picker,
-  // the multi picker, their chips and their list rows can't disagree.
   return rows.map(withFallbackLabel);
 }
 
 function refOptionsQuery(target: RefTarget, q: string, enabled: boolean) {
   return {
     queryKey: ["refs", target.connection, target.schema, target.table, target.column, q],
-    // Typeahead — cancel superseded requests so a slow response for an older
-    // term can't overwrite a newer one.
     queryFn: ({ signal }: { signal: AbortSignal }) => fetchRefOptions(target, q, signal),
     enabled,
   };
@@ -119,7 +92,6 @@ export function RefCombobox({
   const [open, setOpen] = useState(false);
   const { data: options = [], isFetching } = useRefOptions(target, debouncedSearch, open);
   const { data: initial = [] } = useRefOptions(target, value ?? "", !!value && !open);
-  // Delayed, so a fast lookup never flashes a spinner for one frame.
   const loading = useDebounced(isFetching, 250);
 
   const known = [...options, ...initial];
@@ -247,7 +219,6 @@ export function RefMultiCombobox({ target, value, onChange, placeholder, classNa
             <Maximize2 className="size-3" />
           </Button>
         )}
-        {/* Out of the layout flow and delayed — see the single picker above. */}
         {loading && <Loader2 className="pointer-events-none size-3.5 animate-spin text-muted-foreground" />}
       </ComboboxChips>
       <ComboboxContent className="w-full min-w-55">

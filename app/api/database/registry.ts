@@ -1,20 +1,14 @@
-// Engine → Dialect/Driver resolver. The one place that knows which engines are
-// wired. Feature code calls getDialect(conn.engine) / getDriver(conn.engine)
-// and never imports a concrete engine module directly, so adding an engine is a
-// single edit here plus its implementation folder.
 import type { DbEngine } from "@/lib/types";
 import { EngineNotSupportedError, type Dialect, type Driver } from "@/app/api/database/driver";
 import { postgresDialect } from "@/app/api/database/postgres/dialect";
 import { mysqlDialect } from "@/app/api/database/mysql/dialect";
 import { introspectMongo } from "@/app/api/database/mongo/introspect";
 
-// Relational SQL-text primitives per engine.
 const DIALECTS: Partial<Record<DbEngine, Dialect>> = {
   postgres: postgresDialect,
   mysql: mysqlDialect,
 };
 
-// Full drivers (introspect + I/O) per engine.
 const DRIVERS: Partial<Record<DbEngine, Driver>> = {
   postgres: {
     engine: "postgres",
@@ -34,8 +28,6 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
     },
     defaultSchema: (conn) => conn.database,
   },
-  // Mongo is a document store: no SQL dialect, its own data builder. The
-  // connection's database is the single synthetic schema (like MySQL).
   mongo: {
     engine: "mongo",
     dialect: null,

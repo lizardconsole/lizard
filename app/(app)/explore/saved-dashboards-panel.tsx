@@ -5,15 +5,8 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Button } from "@/components/ui/button";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 
-// Pinned dashboards shown in Explore's History drawer — a shortcut, not the
-// library, so it stays short.
 const SAVED_DASHBOARDS_IN_DRAWER = 8;
 
-// Rendered inside Explore's shared History drawer (see explore/layout.tsx) as
-// the "Saved dashboards" tab — reachable from the drawer regardless of which
-// Explore tab is active. Pinned pages only, fetched pinned-filtered rather
-// than filtered in the browser: the full searchable library lives at
-// /dashboards and this is a shortcut to it.
 export function SavedDashboardsPanel() {
   const { data } = useDashboards({ pinnedOnly: true, limit: SAVED_DASHBOARDS_IN_DRAWER });
   const pinned = data?.rows;

@@ -1,8 +1,5 @@
 "use client";
 
-// The styled primitive from ui/button, plus: return a promise from onClick and
-// it shows a pending state and toasts a failure. Return nothing and it's the
-// primitive.
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -32,7 +29,6 @@ export function Button({
   ...props
 }: ButtonProps) {
   const [pending, setPending] = useControllableState(controlledPending, false);
-  // A click can outlive its button (a save that navigates away).
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -57,8 +53,6 @@ export function Button({
     try {
       await result;
     } catch (e) {
-      // Cancelling via onCancel rejects the same promise. The user knows they
-      // did it, so it isn't news worth toasting.
       if (!isAbortError(e)) toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       if (alive.current) setPending(false);
@@ -69,8 +63,6 @@ export function Button({
     <BaseButton
       {...props}
       aria-busy={pending || undefined}
-      // Stays clickable while pending when there's something to cancel — the
-      // click is the cancel. Otherwise pending means inert, as before.
       disabled={disabled || (pending && !onCancel)}
       onClick={handleClick as BaseProps["onClick"]}
     >

@@ -24,12 +24,6 @@ export function buildSkeleton(catalog: Catalog, scope?: string[], budget = AI_SK
   return { text, detail: "tables", truncated: true };
 }
 
-/**
- * The rendered skeleton, or null if it went over `budget` partway through.
- *
- * With `truncate`, it never returns null: it stops at the budget, appends a
- * marker, and returns what fit.
- */
 function render(
   catalog: Catalog,
   detail: SkeletonDetail,
@@ -40,10 +34,8 @@ function render(
   if (detail === "dbml") return renderDbml(catalog, scope, budget);
   const parts: string[] = [];
   let size = 0;
-  // The generator is lazy, so a tier that blows its budget in the first
-  // hundred lines never formats the hundred-thousandth table.
   for (const line of skeletonLines(catalog, detail, scope)) {
-    size += line.length + 1; // +1 for the newline join() will add
+    size += line.length + 1;
     if (size > budget) {
       if (!truncate) return null;
       parts.push(TRUNCATION_MARKER);
@@ -54,9 +46,6 @@ function render(
   return parts.join("\n");
 }
 
-// Generated whole-document rather than line by line, so an oversized scope is
-// rejected on a cheap arithmetic estimate before @dbml/core is ever handed
-// 20,000 tables to format.
 function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: number): string | null {
   let estimate = 0;
   for (const conn of catalog.connections) {
@@ -94,8 +83,6 @@ function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[
     }
   }
 
-  // Virtual FKs are the only way a cross-connection join is knowable, and
-  // there are rarely many, so they're listed in full at every tier.
   const resolveConnectionName = connectionNameResolver(catalog);
   for (const v of catalog.virtualFks) {
     const from = resolveConnectionName(v.fromConnection);

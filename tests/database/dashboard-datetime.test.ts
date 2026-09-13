@@ -13,9 +13,6 @@ const range = (from: string, to: string): DateRangeVariable => ({
   includeTime: true,
 });
 
-// A bound with no time means a whole day. It's stored bare — so the picker's
-// label and the URL stay free of a time nobody chose — and only becomes
-// concrete when it reaches SQL.
 describe("date-range substitution", () => {
   it("expands a bare start date to the first instant of that day", () => {
     const sql = substituteVariables("select * from t where a >= '${datetime.from}'", [
@@ -25,8 +22,6 @@ describe("date-range substitution", () => {
   });
 
   it("expands a bare end date to the last instant of that day", () => {
-    // The bug this closes: a panel doing BETWEEN would otherwise compare
-    // against midnight and drop everything after 00:00:00 on the closing day.
     const sql = substituteVariables("select * from t where a <= '${datetime.to}'", [range("2026-08-02", "2026-08-04")]);
     expect(sql).toBe("select * from t where a <= '2026-08-04 23:59:59'");
   });
@@ -42,7 +37,6 @@ describe("date-range substitution", () => {
   });
 
   it("still leaves unknown tokens untouched", () => {
-    // A typo should surface as a SQL error, not a silently empty predicate.
     expect(substituteVariables("${nope.from}", [range("2026-08-02", "2026-08-04")])).toBe("${nope.from}");
   });
 });

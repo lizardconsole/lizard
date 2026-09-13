@@ -21,9 +21,6 @@ const table = {
 const clause = (column: string, op: string, extra: Record<string, unknown>) =>
   buildFilterClause(table, [{ column, op, ...extra }] as never[], "and", postgresDialect);
 
-// A timestamp column filtered by a bare date means that whole day. The trap
-// this exists to close: `created_at = '2026-08-02'` compares against midnight
-// and matches nothing, because every real row carries a time.
 describe("whole-day semantics on timestamp columns", () => {
   it("expands an equality on a bare date into that day's half-open range", () => {
     const { clause: sql, values } = clause("created_at", "eq", { value: "2026-08-02" });
@@ -40,8 +37,6 @@ describe("whole-day semantics on timestamp columns", () => {
   });
 
   it("reads each between bound independently", () => {
-    // Bare start → from that day's first instant. Bare end → through its last,
-    // expressed half-open so the final day is included whole.
     const { values } = clause("created_at", "between", { value: "2026-08-02", value2: "2026-08-04" });
     expect(values).toEqual(["2026-08-02 00:00:00", "2026-08-05 00:00:00"]);
   });
@@ -59,9 +54,6 @@ describe("whole-day semantics on timestamp columns", () => {
     expect(sql).toContain("BETWEEN");
   });
 
-  // "after the 2nd" excludes all of the 2nd; "on or before the 2nd" includes
-  // all of it. Both bounds move to the far edge of the day, or the day gets
-  // cut in half at midnight.
   it("moves 'after' past the end of the named day", () => {
     const { clause: sql, values } = clause("created_at", "gt", { value: "2026-08-02" });
     expect(sql).toContain(">=");
@@ -89,7 +81,6 @@ describe("whole-day semantics on timestamp columns", () => {
       "2026-12-31 00:00:00",
       "2027-01-01 00:00:00",
     ]);
-    // Leap day — a naive +1 on the date string would produce 2028-02-30.
     expect(clause("created_at", "eq", { value: "2028-02-28" }).values).toEqual([
       "2028-02-28 00:00:00",
       "2028-02-29 00:00:00",
@@ -99,7 +90,6 @@ describe("whole-day semantics on timestamp columns", () => {
 
 describe("non-timestamp columns are untouched", () => {
   it("leaves a plain date column as a straight equality", () => {
-    // A `date` column has no time component, so there's no day to expand into.
     const { clause: sql, values } = clause("due_on", "eq", { value: "2026-08-02" });
     expect(sql).toContain(" = ");
     expect(values).toEqual(["2026-08-02"]);

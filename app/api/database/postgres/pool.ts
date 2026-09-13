@@ -27,19 +27,12 @@ import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
 
-// Re-exported so existing callers (crud.ts, execute.ts) keep importing the
-// client-shape type from the module that hands out getClient, without also
-// needing to know it's actually defined in pools-helper.ts.
 export type { DbClient } from "../pool/pools-helper";
 
-// Return timestamps as raw strings instead of JS Date objects so the
-// machine's local timezone never shifts the value during parsing.
-types.setTypeParser(1114, (v) => v); // timestamp without timezone
-types.setTypeParser(1184, (v) => v); // timestamp with timezone
-types.setTypeParser(1082, (v) => v); // date
+types.setTypeParser(1114, (v) => v);
+types.setTypeParser(1184, (v) => v);
+types.setTypeParser(1082, (v) => v);
 
-// Idle pools are closed and forgotten rather than kept for the life of the
-// process — see PoolRegistry and POOL_IDLE_TTL_MS.
 const pools = new PoolRegistry<Pool>({
   idleMs: POOL_IDLE_TTL_MS,
   dispose: (pool) => void pool.end().catch(() => {}),
@@ -71,15 +64,7 @@ export function getPool(conn: ConnectionConfig, role: Role): Pool {
   return pool;
 }
 
-// poolKey is just id:role, so a pool survives an edit to its connection's
-// host/port/database/credentials — without closing it here the cached pool
-// would keep serving the pre-edit config forever. Deleting a connection has
-// the same problem: its pool(s) would otherwise stay open with no way to
-// reach them again. Called (alongside mysql's closePools) from the
-// connections API on update/delete — see close-pools.ts.
 export function closePools(connectionId: string): void {
-  // delete() closes the pool via the registry's dispose — no separate end()
-  // here, or it would be called twice.
   for (const role of ["read", "write"] as const) {
     pools.delete(poolKey(connectionId, role));
   }
@@ -103,8 +88,6 @@ async function ensureSessionTimezone(client: PoolClient, timezone: string): Prom
   }
 }
 
-// pg sets this from the server's startup message (pg/lib/client.js) but
-// @types/pg doesn't declare it.
 function backendPid(client: PoolClient): number | null {
   return (client as unknown as { processID?: number | null }).processID ?? null;
 }
@@ -134,22 +117,12 @@ export async function getPostgresClient(
   try {
     await ensureSessionTimezone(client, timezone);
   } catch (e) {
-    // We already own this connection, and no caller has it yet to release it in
-    // their finally. Without this the connection stays checked out forever, and
-    // since the usual cause is a pooled connection that died on the wire, it
-    // recurs until the pool has no connections left at all.
     client.release(true);
     throw e;
   }
 
   const dispose = once();
-  // Held so release() can wait for an in-flight cancel to land before the
-  // connection goes back to the pool. Without that, our query could reject,
-  // the connection be handed to another request, and the late cancel kill
-  // *their* query on the same backend.
   let pendingCancel: Promise<void> | null = null;
-  // Cancel is per-query: once a statement settles there is nothing to cancel,
-  // and firing anyway would target whatever runs next on this backend.
   let inFlight: { active: boolean } | null = null;
 
   const cancel = () => {
@@ -157,16 +130,10 @@ export async function getPostgresClient(
     if (!current?.active) return;
     const processID = backendPid(client);
     if (processID == null) {
-      // No backend id (connection never completed startup) — nothing to aim a
-      // cancel at, so the old socket-drop is all that's left.
       dispose(() => client.release(true));
       return;
     }
     pendingCancel = cancelPostgresBackend(conn, role, processID).catch((e) => {
-      // The cancel request itself failed — pool exhausted, permissions, the
-      // server gone. Fall back to dropping the socket: worse for the pool, but
-      // it's the only lever left, and it must not surface as an unhandled
-      // rejection on the request that was already abandoned.
       logPoolError({ connection: conn.name, engine: conn.engine, role }, e);
       dispose(() => client.release(true));
     });
@@ -176,8 +143,6 @@ export async function getPostgresClient(
     {
       async query(sql, params, opts) {
         const current = { active: true };
-        // Before anything is marked in flight: bindAbort throws on an
-        // already-aborted signal, and there is nothing to unwind yet.
         const detach = bindAbort(opts.signal, cancel);
         inFlight = current;
         try {
@@ -246,8 +211,6 @@ interface ProbeConfig {
   user: string;
   password: string;
   ssl: boolean;
-  // Free-form Mongo driver options (authSource/directConnection/…). Ignored by
-  // the relational probes.
   options?: string | null;
 }
 

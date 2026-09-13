@@ -1,17 +1,9 @@
 "use client";
 
-// Owns the live conversation: turns and the model's own context
-// (conversationRef). Loading/saving to storage lives in
-// use-conversation-hydration.ts and use-persist-conversation.ts — this file
-// is just turn state plus the actions that mutate it (ask/rerun/startNew).
-// Reopening a conversation re-runs just its last turn; older turns re-run
-// on demand when their Play button is clicked (see chat-log.tsx) — there's
-// no single "active" turn, every turn renders inline in the transcript.
 import { useRef, useState } from "react";
 import type { ModelMessage } from "ai";
 import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { stream } from "@/components/ai/ai-stream";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
@@ -26,14 +18,7 @@ export interface Turn {
   plan?: AiQueryPlan;
   result?: QueryResult;
   error?: string;
-  // Broad: something is in flight for this turn (ask()'s whole lifecycle,
-  // or a plain runQuery) — used to disable/spin the query dialog's Run
-  // button regardless of source.
   running?: boolean;
-  // Narrow: runQuery specifically is in flight, set only by runQuery below
-  // (never by ask()). chat-log's own fallback loading indicator checks this
-  // instead of running — ask()'s execute phase already has the composer
-  // trace covering it, so this field is never true while ask() is running.
   queryRunning?: boolean;
   trace?: TraceStep[];
 }
@@ -47,9 +32,6 @@ interface UseAiConversationOptions {
   conversationId: string | null;
   scope: string[];
   schemaScope: string[];
-  // Called exactly once, the first time a turn is asked on a not-yet-persisted
-  // (conversationId === null) conversation — the caller (AiConversationProvider)
-  // owns navigating to /ai/<id> with it; this hook only mints the id.
   onConversationId: (id: string) => void;
 }
 
@@ -57,8 +39,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const signal = useSignal();
-  // Named alias: `stop` is this hook's own exported API, not a second name
-  // for the controller.
   const stop = signal.abort;
   const nextId = useRef(0);
   const idRef = useRef(conversationId);
@@ -146,7 +126,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     setBusy(true);
 
     try {
-      for await (const event of stream<AiQueryPlan>(
+      for await (const event of request.sse.post<AiQueryEvent>(
         "/api/ai/query",
         {
           question: q,
@@ -158,7 +138,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
           schemas: options.schemas,
           conversation: conversationRef.current,
         },
-        signal(),
+        { signal: signal() },
       )) {
         applyEvent(id, event);
       }
@@ -176,8 +156,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     await runQuery(id, turn.plan, sql);
   };
 
-  // Local-only reset, no navigation — startNew+ask() (Ctrl+Enter) lands
-  // directly on the new conversation's URL without detouring through /ai.
   const startNew = () => {
     stop();
     idRef.current = null;

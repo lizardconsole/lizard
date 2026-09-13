@@ -51,9 +51,6 @@ const columnOverrideSchema = z.object({
 export async function GET() {
   try {
     const user = await requireUser();
-    // Overrides carry table/column names, labels, and which columns are
-    // marked redacted — scoped to the connections the caller can read, or
-    // the whole fleet's shape leaks to anyone with an account.
     const readable = readableConnectionIds(user);
     const tables = listTableOverrides();
     const columns = listColumnOverrides();
@@ -70,16 +67,9 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
-    // The row is addressed by connectionId, so this has to check that exact
-    // connection — a blanket editor check would let an editor of one
-    // connection flip `redacted`, `hidden`, or `primaryKey` on any column of
-    // any other one.
     await requireConnectionAccess(body.connectionId, "write");
     if (body.kind === "table") {
       setTableOverride(body);
-      // the resolved searchable-table cache doesn't know this specific write
-      // just changed the flag it's keyed on — cheap to blow away entirely
-      // since it rebuilds lazily on the next search anyway.
       invalidateSearchTargets();
     } else {
       setColumnOverride(body);
@@ -90,12 +80,6 @@ export async function POST(req: Request) {
   }
 }
 
-// Only column overrides are ever deleted outright — a table override just
-// gets reset back to defaults via POST. This exists specifically to
-// un-promote a virtual/nested column (see column-overrides-editor.tsx's
-// "Add column"): unlike an ordinary column, its override row *is* the thing
-// that makes it a column at all, so "remove it" has to delete the row, not
-// reset its fields.
 const deleteQuery = createSearchParams({
   connectionId: z.string().optional(),
   schema: z.string().optional(),

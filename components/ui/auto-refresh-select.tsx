@@ -1,8 +1,5 @@
 "use client";
 
-// Shared Grafana-style auto-refresh picker — every "how often should this
-// view re-fetch itself" dropdown (table browsing, dashboards, …) renders
-// through this instead of repeating the option list and select boilerplate.
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DataSelect } from "@/components/ui/data-select";
@@ -21,12 +18,9 @@ export function AutoRefreshSelect({
   onChange,
   size = "sm",
   className,
-  // Off when this sits directly beside a manual refresh button that already
-  // carries its own RefreshCw — showing the icon twice in the same cluster
-  // reads as a mistake, not emphasis (see the browse table toolbar).
   showIcon = true,
 }: {
-  value: number; // ms, 0 = off
+  value: number;
   onChange: (ms: number) => void;
   size?: "sm" | "default";
   className?: string;

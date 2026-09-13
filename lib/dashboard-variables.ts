@@ -90,7 +90,6 @@ function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
 
     const end = findBlockEnd(sql, i + BLOCK_OPEN.length);
     if (end === -1) {
-      // Unclosed — leave it as written rather than swallowing the rest.
       out += sql.slice(i);
       break;
     }
@@ -137,7 +136,6 @@ function skipNonCode(sql: string, i: number): number {
   if (ch === "'" || ch === '"') {
     let j = i + 1;
     while (j < sql.length) {
-      // Doubled quote is an escaped one, not the end.
       if (sql[j] === ch && sql[j + 1] === ch) j += 2;
       else if (sql[j] === ch) return j + 1;
       else j += 1;
@@ -177,22 +175,12 @@ export function withAiValidationProbes(variables: DashboardVariable[]): Dashboar
   ];
 }
 
-// A user can clear these at any time regardless of any flag — a free-text
-// box, a single-select (the picker can start unset), an autocomplete's
-// search/selection box. Not multi-select: an empty multi already substitutes
-// safely via `IN (NULL)` (see sqlList). Not daterange: once
-// options.showDatetime is on there's no "unset" state in the picker.
 function isClearable(v: DashboardVariable): boolean {
   if (v.type === "text") return true;
   if (v.type === "select") return !v.multi;
   return v.type === "autocomplete";
 }
 
-// The counterpart probe to withAiValidationProbes above: every clearable
-// variable forced empty, plus an empty ${q}. SQL that references one of these
-// bare (not wrapped in [[ ... ]]) substitutes the literal text "NULL" instead
-// of dropping the clause — this is how that authoring mistake gets caught
-// even though the "everything filled in" probe above passes clean.
 export function withEmptyValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
   const today = new Date();
   return [
@@ -218,24 +206,17 @@ export function substituteVariables(sql: string, variables: DashboardVariable[])
       if (!v) return match;
       if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
       if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
-      // Bare usage of an empty/All variable still has to leave valid SQL. NULL
-      // matches nothing, which is visibly wrong and points at the fix: wrap the
-      // clause in [[ ]] so it drops out instead.
       if (isEmptyVariable(v)) return "NULL";
       return v.value;
     },
   );
 }
 
-// What a select variable currently has selected, whichever mode it is in, so
-// callers never have to know which field holds it.
 export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {
   if (!v.multi) return v.value ? [v.value] : [];
   return v.values ?? [];
 }
 
-// The inverse. Single-select keeps only the last pick, so toggling `multi` off
-// in settings can't leave a stale list behind driving the SQL.
 export function withSelection(
   v: Extract<DashboardVariable, { type: "select" }>,
   next: string[],
@@ -244,30 +225,11 @@ export function withSelection(
   return { ...v, values: next, value: next[0] ?? "" };
 }
 
-// A multi-select reaches SQL as a ready-to-use list: `IN (${status})`. It has
-// to arrive quoted, because the panel can't wrap each element itself the way it
-// wraps a single value ('${status}'). Quotes inside a value are doubled — the
-// values come from data, not from whoever wrote the panel.
-//
-// An empty selection becomes NULL rather than nothing at all: `IN ()` is a
-// syntax error in Postgres and MySQL, while `IN (NULL)` is valid and matches no
-// rows, which is what "nothing selected" should show.
 function sqlList(values: string[]): string {
   if (values.length === 0) return "NULL";
   return values.map((value) => `'${value.replace(/'/g, "''")}'`).join(", ");
 }
 
-// A range bound with no time means a whole day, and the picker stores it that
-// way — bare, so the trigger label and the URL stay free of a time nobody
-// chose. SQL is where that has to become concrete: a panel writing
-// `created_at BETWEEN '${datetime.from}' AND '${datetime.to}'` would otherwise
-// compare against midnight on both ends and silently drop everything after
-// 00:00:00 on the closing day.
-//
-// So what reaches SQL always carries a time: the day's first instant for the
-// lower bound, its last for the upper. Closed rather than half-open because
-// the panel owns the comparison operator — it's usually BETWEEN, and there's
-// no way from here to rewrite it into `< next day`.
 function rangeLowerBound(value: string): string {
   return isDateOnly(value) ? dayStart(value) : value;
 }
@@ -276,18 +238,8 @@ function rangeUpperBound(value: string): string {
   return isDateOnly(value) ? dayEnd(value) : value;
 }
 
-// User-managed variables (text/select — never daterange, see above) live in
-// the URL under Grafana's own `var-<name>` prefix, distinct from the datetime
-// range's plain from/to params — current filter state is bookmarkable/
-// shareable/back-button-navigable rather than living only in React state
-// that resets on refresh. Matching Grafana's convention (rather than
-// something bespoke) means a query string built for one is legible/portable
-// to someone used to the other.
 const VAR_PREFIX = "var-";
 
-// Overlays URL param values onto the dashboard's saved variable defaults —
-// called once per dashboard load so a shared/bookmarked link reproduces the
-// same filter state, not just the defaults.
 export function applySearchParamsToVariables(
   variables: DashboardVariable[],
   params: URLSearchParams,
@@ -296,15 +248,11 @@ export function applySearchParamsToVariables(
     if (v.type === "daterange") return v;
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
-    // Repeated keys (?var-status=open&var-status=paid), not a delimiter — a
-    // value containing the delimiter would otherwise split into two selections.
     if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key));
     return { ...v, value: params.get(key) ?? "" };
   });
 }
 
-// Rewrites every var-* entry in `base` to match `variables`' current
-// values, leaving unrelated params (e.g. ?edit=1, ?from=/?to=) untouched.
 export function withVariablesInSearchParams(base: URLSearchParams, variables: DashboardVariable[]): URLSearchParams {
   const params = new URLSearchParams(base);
   for (const key of [...params.keys()]) {

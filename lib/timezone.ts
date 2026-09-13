@@ -1,41 +1,6 @@
-// The timezone a request's timestamps are read and rendered in.
-//
-// The rule for the whole app: the *database session* does the converting, and
-// what crosses the wire is already in the display zone. Nothing on the client
-// converts a date — the drivers deliberately return timestamps as raw strings
-// (see the setTypeParser calls in postgres/pool.ts and mysql's dateStrings),
-// and parsing them into JS Dates anywhere would reintroduce the machine's own
-// timezone as a silent third party.
-//
-// This only moves values that genuinely carry an instant: Postgres
-// `timestamptz`, MySQL `TIMESTAMP`, and Mongo's BSON Date. A Postgres
-// `timestamp`/`date` or a MySQL `DATETIME` has no zone at all — a birthday, a
-// local opening time, a legacy server-local NOW() — and shifting those would
-// invent an offset the data never had. Session timezone gives that split for
-// free on the SQL engines: it's the engine's own rule, not one we maintain.
 import { cookies } from "next/headers";
 import { DEFAULT_TIMEZONE, TIMEZONE_COOKIE } from "@/config";
 
-// IANA's own "backward" compatibility links — deprecated zone names that
-// `Intl` still resolves without error (so isValidTimezone below would accept
-// them), but that a database's own bundled zoneinfo can reject outright.
-// Concretely: Debian's `tzdata` package (what the official Postgres/MySQL
-// Docker images use) ships the *text* link table (tzdata.zi) but not the
-// compiled binary files for the deprecated names themselves — only the
-// canonical target exists on disk. `Asia/Calcutta` (still what some OSes
-// report for India) is the case that surfaced this: valid per `Intl`,
-// rejected by Postgres with `invalid value for parameter "TimeZone"`.
-//
-// Generated from the actual `backward` links (`grep '^L'
-// /usr/share/zoneinfo/tzdata.zi`) in the postgres:18.4 image, tzdata 2026b —
-// the current, complete set as of this writing, minus 5 entries confirmed
-// (empirically, against that same image) to already work as literal values —
-// UTC/GMT/GMT+0/GMT-0/GMT0 are special-cased by Postgres itself, not
-// resolved via a zoneinfo file lookup the way every other name here is,
-// so remapping them would be a needless, surprising rewrite of an input
-// that was never actually broken. Re-extract the same way to refresh if a
-// future tzdata release adds more (re-verify anything UTC/GMT-shaped before
-// including it, for the same reason).
 const LEGACY_ZONE_ALIASES: Record<string, string> = {
   "Africa/Asmera": "Africa/Asmara",
   "Africa/Timbuktu": "Africa/Bamako",
@@ -196,10 +161,6 @@ const LEGACY_ZONE_ALIASES: Record<string, string> = {
   Zulu: "Etc/UTC",
 };
 
-// Intl throws on an unknown zone, which is the only reliable cross-runtime
-// validation — the supported-values list isn't available on every runtime.
-// Memoized because this runs on every query and the answer never changes for
-// a given string.
 const validated = new Map<string, boolean>();
 
 function isValidTimezone(tz: string): boolean {
@@ -216,21 +177,6 @@ function isValidTimezone(tz: string): boolean {
   return ok;
 }
 
-/**
- * A trusted IANA zone name, or UTC.
- *
- * Every value that reaches a `SET TIME ZONE` passes through here first. The
- * input is client-controlled, so an unrecognised or malformed one falls back
- * to UTC rather than being forwarded. The statements are parameterized too,
- * but a value that reaches the database at all should be one we recognise.
- *
- * A known legacy alias (LEGACY_ZONE_ALIASES) is rewritten to its canonical
- * name first — both so it's the *correct* zone rather than a UTC fallback,
- * and because that canonical name is what a database's zoneinfo actually has
- * a file for. app/api/database/postgres/pool.ts still catches a `SET`
- * failure and falls back to UTC as a last resort, for any zone this map
- * doesn't happen to cover.
- */
 export function resolveTimezone(value: string | null | undefined): string {
   const tz = value?.trim();
   if (!tz) return DEFAULT_TIMEZONE;
@@ -238,17 +184,6 @@ export function resolveTimezone(value: string | null | undefined): string {
   return isValidTimezone(canonical) ? canonical : DEFAULT_TIMEZONE;
 }
 
-/**
- * An IANA zone as a fixed UTC offset ("+05:30", "-04:00", "+00:00").
- *
- * MySQL's `SET time_zone` only accepts a named zone ("Asia/Kolkata") when the
- * server's mysql.time_zone* tables have been populated via
- * mysql_tzinfo_to_sql — not the default on a fresh install (including the
- * official Docker image), and not something this app can assume. It always
- * accepts a numeric offset, though, so that's what MySQL sessions get instead
- * of the name — Postgres keeps the name since its zoneinfo is bundled and
- * always available.
- */
 export function toUtcOffset(tz: string, at: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: tz,
@@ -268,12 +203,6 @@ export function toUtcOffset(tz: string, at: Date = new Date()): string {
   return `${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
 }
 
-/**
- * "Today" as the requester sees it, not the server — a naive `new
- * Date().toISOString().slice(0, 10)` reads the server's UTC clock, which is
- * the wrong calendar day for anyone west of UTC in the morning or east of it
- * near midnight.
- */
 export function todayInZone(timezone: string, at: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone,
@@ -285,28 +214,12 @@ export function todayInZone(timezone: string, at: Date = new Date()): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-/**
- * Renders a UTC "YYYY-MM-DD HH:MM:SS" into `timezone`, same shape out.
- *
- * For timestamps out of the metadata store: SQLite's `datetime('now')` is UTC
- * and carries no zone marker, and SQLite has no session timezone, so this one
- * store can't follow the engine-converts rule at the top of this file.
- *
- * sv-SE because its locale format is already `YYYY-MM-DD HH:mm:ss` — the shape
- * the column is stored in — so no part-by-part reassembly is needed.
- */
 export function formatUtcInZone(utc: string, timezone: string): string {
   const at = new Date(`${utc.replace(" ", "T")}Z`);
   if (Number.isNaN(at.getTime())) return utc;
   return at.toLocaleString("sv-SE", { timeZone: timezone });
 }
 
-/**
- * The current request's timezone, from the cookie the client sets.
- *
- * Falls back to UTC outside a request scope — scripts, tests, and anything
- * running at module load, where `cookies()` throws.
- */
 export async function requestTimezone(): Promise<string> {
   try {
     return resolveTimezone((await cookies()).get(TIMEZONE_COOKIE)?.value);

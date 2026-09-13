@@ -1,6 +1,5 @@
 "use client";
 
-// Right-side drawer with an auto-generated form for creating/editing a row.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
@@ -41,9 +40,7 @@ import { tzOptions } from "@/lib/data/timezones";
 
 interface Props {
   meta: TableMeta;
-  row: Record<string, unknown> | null; // null = create
-  // Phase 8.2: seed a *create* form from an existing row (duplicate). PK
-  // columns are cleared so the DB assigns fresh keys.
+  row: Record<string, unknown> | null;
   duplicateFrom?: Record<string, unknown> | null;
   refetchOnOpen?: boolean;
   pageHref?: string;
@@ -52,17 +49,8 @@ interface Props {
 
 function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
   if (v === null || v === undefined) return cm.widget === "tag" ? [] : "";
-  // ToggleInput's value is matched against the literal strings "true"/
-  // "false" — trust the widget rather than `String(v)`, or a MySQL
-  // tinyint(1) column (raw 0/1) would leave an existing row's toggle
-  // unselected on edit.
   if (cm.widget === "toggle") return toBoolean(v) ? "true" : "false";
   if (cm.widget === "json") return typeof v === "string" ? v : JSON.stringify(v, null, 2);
-  // "array" editor state is held as a JSON string of the element list
-  // (ChipInput's convention). "tag" is kept as a real string[] end to end —
-  // the server already normalizes it to an array on every read (see
-  // normalizeTagColumns in app/api/data/crud.ts), and TagInput's Combobox needs
-  // the real array, not a serialized form of it.
   if (cm.widget === "array") return JSON.stringify(Array.isArray(v) ? v : []);
   if (cm.widget === "tag") return Array.isArray(v) ? v.map(String) : [];
   if (cm.widget === "bytea") {
@@ -75,10 +63,6 @@ function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
     if (m) return `${m[1]}T${m[2]}`;
   }
   if (cm.widget === "date" && typeof v === "string") return v.slice(0, 10);
-  // Anything else object-shaped (e.g. a PostGIS geometry column, or any
-  // udtName guessWidget doesn't recognize) has no dedicated widget — without
-  // this, String(v) on a plain object renders the input's value as the
-  // literal text "[object Object]".
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
@@ -109,9 +93,6 @@ function ReferenceInput({ cm, value, onChange }: { cm: ColumnMeta; value: string
   );
 }
 
-// Tag/chip editor for array columns. Value is a JSON string of the element
-// list; elements are edited as text (Postgres coerces them to the element type
-// on write). Add with Enter or comma, remove with the chip's ✕.
 interface ChipInputProps {
   value: string;
   onChange: (v: string) => void;
@@ -124,9 +105,7 @@ function ChipInput({ value, onChange, name, id }: ChipInputProps) {
   try {
     const parsed = value ? JSON.parse(value) : [];
     if (Array.isArray(parsed)) items = parsed.map((x) => String(x));
-  } catch {
-    /* treat as empty */
-  }
+  } catch {}
   const [draft, setDraft] = useState("");
   const commit = (raw: string) => {
     const next = raw.trim();
@@ -191,32 +170,23 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
   const [jsonErrors, setJsonErrors] = useState<Record<string, string>>({});
   const [jsonText, setJsonText] = useState("");
 
-  // Lets the seeding effect below see the latest `touched` without also
-  // re-running every time the user types (it only depends on `row`).
   const touchedRef = useRef<Set<string>>(touched);
   useEffect(() => {
     touchedRef.current = touched;
   }, [touched]);
 
   useEffect(() => {
-    // This also fires when the background refetch (refetchOnOpen) upgrades
-    // `row` from the caller's possibly-stale/partial copy to the freshly
-    // fetched one — skip re-seeding once the user has actually started
-    // editing, so a slow network can't yank back an in-progress edit.
     if (touchedRef.current.size > 0) return;
     const source = row ?? duplicateFrom ?? null;
     const init: Record<string, string | string[]> = {};
     for (const cm of editable) {
-      // when duplicating, clear key columns so the DB assigns new ones
       const clear = !!duplicateFrom && !row && effectiveKey(meta.table).includes(cm.col.name);
       init[cm.col.name] = source && !clear ? toInputValue(cm, source[cm.col.name]) : cm.widget === "tag" ? [] : "";
     }
     setValues(init);
     setJsonText(JSON.stringify(source ?? {}, null, 2));
-    // duplicated fields count as user-entered so create sends them all
     setTouched(duplicateFrom && !row ? new Set(Object.keys(init)) : new Set());
     setError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row, duplicateFrom, meta.table.name]);
 
   const rowKey = effectiveKey(meta.table);
@@ -237,17 +207,15 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
     for (const cm of editable) {
       const name = cm.col.name;
       if (cm.readonly) continue;
-      if (!isCreate && !touched.has(name)) continue; // only send changed fields on update
+      if (!isCreate && !touched.has(name)) continue;
       const raw = values[name] ?? "";
       const isEmpty = Array.isArray(raw) ? raw.length === 0 : raw === "";
-      // inline required-field validation (Phase 8.2) — catch NOT NULL with no
-      // default before the round-trip instead of surfacing a DB 23502 error
       if (isEmpty && cm.required && cm.widget !== "toggle") {
         errs[name] = "Required";
         continue;
       }
       if (isEmpty && cm.widget !== "toggle") {
-        if (isCreate && cm.col.default !== null) continue; // let the DB default apply
+        if (isCreate && cm.col.default !== null) continue;
         data[name] = null;
         continue;
       }
@@ -266,35 +234,21 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
           }
           break;
         case "array": {
-          // held as a JSON string of the element list; empty → null. Sent
-          // as a real array — coerceValue (app/api/data/crud.ts) is what
-          // decides whether the underlying column needs it stringified
-          // (plain text/varchar) or can take it natively (json/jsonb, or a
-          // real DB array type), same as the "json" widget.
           let arr: unknown[] = [];
           try {
             arr = raw ? JSON.parse(raw as string) : [];
-          } catch {
-            /* treat as empty */
-          }
+          } catch {}
           data[name] = arr.length ? arr : null;
           break;
         }
         case "tag": {
-          // held as a real string[] end to end (see toInputValue) — sent as
-          // a real array, same coerceValue handoff as "array" above.
           const arr = Array.isArray(raw) ? raw : [];
           data[name] = arr.length ? arr : null;
           break;
         }
         case "bytea":
-          // binary editing is not supported here; never send it back
           continue;
         case "autocomplete":
-          // the editor is always a text combobox regardless of the
-          // underlying column type (same display/typing as "text") — but a
-          // numeric column needs a real number on write, same coercion as
-          // the "number" widget above, or the value round-trips as text.
           data[name] = NUMERIC_UDTS.has(cm.col.udtName) ? Number(raw) : raw;
           break;
         default:
@@ -351,11 +305,6 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
     setTouched((s) => new Set(s).add(name));
   };
 
-  // Live validity for "json" widget fields — buildPayload() only re-checks
-  // JSON on save, which would otherwise leave the Save button clickable (and
-  // only fail after a round trip) while the user is mid-edit on invalid
-  // JSON. Scoped to just this field's key so it never clobbers another
-  // field's stale "Required" entry from a previous failed save attempt.
   const setJsonValidity = (name: string, raw: string) => {
     const trimmed = raw.trim();
     let invalid = false;
@@ -750,7 +699,6 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
     const obj: Record<string, unknown> = {};
     for (const k of rowKeyCols) obj[k] = initialRow[k];
     return obj;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRow, rowKeyCols.join(",")]);
 
   const {
@@ -759,9 +707,6 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
     isFetching: freshRowLoading,
   } = useFreshRow(meta.connection, meta.schema, meta.table.name, initialPk, !!refetchOnOpen);
 
-  // Render immediately with whatever the caller already had — the refetch
-  // (see use-fresh-row.ts) just upgrades it in place once it lands, rather
-  // than blocking the whole form behind a spinner.
   const row = refetchOnOpen ? (freshRow ?? initialRow) : initialRow;
   const isCreate = row === null;
 

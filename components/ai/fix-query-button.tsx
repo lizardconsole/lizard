@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { QuerySpec } from "@/lib/types";
+import type { AiStreamEvent, QuerySpec } from "@/lib/types";
+import { request } from "@/lib/request";
 import { Button as AsyncButton } from "@/components/button";
-import { stream } from "@/components/ai/ai-stream";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsControl, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useSignal } from "@/hooks/use-signal";
@@ -20,10 +20,6 @@ export interface FixQueryButtonProps {
   error: string;
   onFixed: (fixed: QuerySpec) => void;
   onError?: (message: string) => void;
-  // When the caller already shows its own AiSettings control (e.g. one
-  // shared with a "Generate"/"Run" action alongside this button), pass its
-  // value here instead of letting this button render a second, disconnected
-  // one for the same fix call.
   settings?: AiSettingsValue;
 }
 
@@ -52,7 +48,7 @@ export function FixQueryButton({
     setFixing(true);
     setTrace(INITIAL_TRACE);
     try {
-      for await (const event of stream<QuerySpec>(
+      for await (const event of request.sse.post<AiStreamEvent<QuerySpec>>(
         "/api/ai/dashboard/fix-panel",
         {
           title,
@@ -62,7 +58,7 @@ export function FixQueryButton({
           temperature: settings.temperature,
           maxExplorationSteps: settings.maxExplorationSteps,
         },
-        signal(),
+        { signal: signal() },
       )) {
         const label = traceLabelFor(event);
         if (label) {

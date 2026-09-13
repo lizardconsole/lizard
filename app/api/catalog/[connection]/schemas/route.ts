@@ -5,10 +5,6 @@ import { getConnection } from "@/lib/metadata/store";
 import { listSchemaNames } from "@/lib/introspect/catalog";
 import { NextResponse } from "next/server";
 
-// Cheap, connection-scoped schema name list — no table/column/FK
-// introspection. Called lazily once a connection is actually selected (see
-// components/browse/use-connection-schemas.ts), unlike /api/catalog, which
-// only ever lists connections themselves now.
 export async function GET(_req: Request, { params }: { params: Promise<{ connection: string }> }) {
   try {
     const user = await requireUser();

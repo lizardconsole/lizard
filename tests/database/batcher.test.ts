@@ -28,7 +28,6 @@ describe("createBatcher", () => {
   });
 
   it("times from the first item of a batch, not the most recent", () => {
-    // Otherwise a steady trickle of items could defer the flush indefinitely.
     const writes: number[][] = [];
     const b = createBatcher<number>({ size: 100, intervalMs: 1000, flush: (i) => writes.push(i) });
     b.add(1);
@@ -62,9 +61,6 @@ describe("createBatcher", () => {
   });
 
   it("drops a failing batch instead of retrying it forever", () => {
-    // A batch that can't be written usually can't be written on the next
-    // attempt either; requeueing would stall everything behind it and grow the
-    // queue without bound.
     const onError = vi.fn<(error: unknown, items: number[]) => void>();
     const flush = vi.fn<(items: number[]) => void>(() => {
       throw new Error("disk full");
@@ -99,7 +95,6 @@ describe("createBatcher", () => {
     b.add(1);
     b.flush();
     vi.advanceTimersByTime(5000);
-    // The elapsed timer must not fire a second, empty write.
     expect(writes).toEqual([[1]]);
   });
 });

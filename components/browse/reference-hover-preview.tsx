@@ -1,10 +1,5 @@
 "use client";
 
-// Wraps a reference cell's rendered label so hovering it previews a few
-// fields of the row it actually points at, instead of requiring a click
-// through to the related table. The preview only fetches once the card is
-// actually open — with hundreds of reference cells on a page, fetching every
-// one eagerly would be its own N+1 problem.
 import { useState, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
@@ -47,9 +42,6 @@ export function ReferenceHoverPreview({
 
   const { data, isLoading } = useQuery<Record<string, unknown> | null>({
     queryKey: ["ref-preview", target.connection, target.schema, target.table, target.column, String(value)],
-    // Hover-triggered, so dragging the pointer across a column of references
-    // opens and abandons these in quick succession — without `signal` each one
-    // runs to completion against the database.
     queryFn: async ({ signal }) => {
       const body = await request<{ rows?: Record<string, unknown>[] }>(
         dataApiUrl({

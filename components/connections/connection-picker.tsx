@@ -19,8 +19,6 @@ export function useConnectionSearch(term: string, enabled: boolean, limit = conf
   return { ...query, loading };
 }
 
-// Stacked, not inline: the popup is only as wide as its anchor, so the parens
-// form cropped mid-word.
 function ConnectionLabel({ connection, showDetail }: { connection: ConnectionOption; showDetail: boolean }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col items-start">

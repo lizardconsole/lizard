@@ -1,8 +1,5 @@
 "use client";
 
-// Read-only foreign-key lists (virtual / native / incoming) for one table,
-// shared by both halves of the Relationships tab. A wide table can have 50+
-// incoming FKs, so they're grouped by referencing table and laid out in a grid.
 import { useMemo } from "react";
 import Link from "next/link";
 import type { ForeignKeyInfo, TableInfo, VirtualFk, ResolvedVirtualFk } from "@/lib/types";
@@ -40,37 +37,20 @@ import {
 
 interface ForeignKeyListsProps {
   table: TableInfo;
-  // Every table in this table's own schema — scanned for real FKs, and
-  // (paired with allVirtualFks) virtual ones, pointing back at this table so
-  // the "incoming" list has something to read.
   schemaTables: TableInfo[];
-  // Outgoing from this table — the vfks it declares itself.
   virtualFks: VirtualFk[];
-  // Every virtual FK touching this connection, unfiltered by table — the
-  // incoming side has to scan all of them the same way incomingForeignKeys
-  // scans every sibling table's real FKs (see incomingVirtualForeignKeys).
   allVirtualFks: ResolvedVirtualFk[];
   connectionId: string;
   resolveConnectionName: (id: string) => string;
-  // Connection *name* (URLs use names, not ids). Omit for unlinked names.
   connection?: string;
   deletingId?: string | null;
-  // Omit for a read-only rendering (e.g. the Info sheet) — hides the delete button.
   onDeleteVirtualFk?: (id: string) => void;
-  // A new virtual FK is being submitted — shows a skeleton row and suppresses
-  // the "No relationships yet" flash while the list is about to grow.
   saving?: boolean;
-  // Where "Add relationship" goes when there are none. Omitted by the editor,
-  // which already has the form on screen.
   addHref?: string;
-  // Loads a relationship into the editor's form. Omitted in view mode.
   editHref?: (id: string) => string;
-  // The one currently loaded there, marked so the form and the row agree.
   editingId?: string | null;
 }
 
-// One row of the "Referenced by" list — either a real FK constraint or a
-// virtual one, from some sibling table pointing at the one being viewed.
 type IncomingEntry = { kind: "real"; fk: ForeignKeyInfo } | { kind: "virtual"; vfk: VirtualFk };
 
 export function ForeignKeyLists({
@@ -90,8 +70,6 @@ export function ForeignKeyLists({
 }: ForeignKeyListsProps) {
   const [filter, setFilter] = useFilterQuery();
 
-  // Memoized on the same inputs as the grouping below: a fresh array each
-  // render would stop that memo ever hitting, and this scans the whole schema.
   const incomingFks = useMemo(() => incomingForeignKeys(table, schemaTables), [table, schemaTables]);
   const incomingVfks = useMemo(
     () => incomingVirtualForeignKeys(allVirtualFks, connectionId, table.schema, table.name, schemaTables),
@@ -99,8 +77,6 @@ export function ForeignKeyLists({
   );
   const incomingCount = incomingFks.length + incomingVfks.length;
 
-  // One entry per referencing table: created_by/updated_by is one row, not
-  // two, and a table that's both really and virtually linked is one row too.
   const incomingGroups = useMemo(() => {
     const byTable = new Map<string, IncomingEntry[]>();
     const add = (fromTable: string, entry: IncomingEntry) => {
@@ -125,19 +101,11 @@ export function ForeignKeyLists({
       ),
   );
 
-  // Incoming keys nearly always land on the PK — named once in the subtitle
-  // rather than repeated as "→ id" on every row.
   const pk = table.primaryKey.length === 1 ? table.primaryKey[0] : null;
 
   function tableLink(schema: string, name: string, conn?: string) {
     return (
-      <TableRef
-        connection={conn ?? connection}
-        schema={schema}
-        table={name}
-        // Schema is only worth the pixels when it differs from the one we're on.
-        showSchema={schema !== table.schema}
-      />
+      <TableRef connection={conn ?? connection} schema={schema} table={name} showSchema={schema !== table.schema} />
     );
   }
 
@@ -218,8 +186,6 @@ export function ForeignKeyLists({
                         entry.kind === "real" ? (
                           <span key={entry.fk.constraintName} className="tag code" title={entry.fk.constraintName}>
                             {entry.fk.columns.join(", ")}
-                            {/* the common "→ id" case is already stated in the
-                                section hint — only spell out the odd ones. */}
                             {!(
                               pk &&
                               entry.fk.referencedColumns.length === 1 &&
@@ -236,9 +202,6 @@ export function ForeignKeyLists({
                               className="size-2.5 shrink-0"
                               style={{ color: "var(--muted-foreground-faint)" }}
                             />
-                            {/* pairs[].from is the sibling (referencing) table's column —
-                                the same role fk.columns plays for a real FK. pairs[].to is
-                                this table's column, elided when it's just the PK. */}
                             {entry.vfk.pairs.map((p) => p.from).join(", ")}
                             {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0].to === pk) && (
                               <> → {entry.vfk.pairs.map((p) => p.to).join(", ")}</>
@@ -367,9 +330,6 @@ export function ForeignKeyLists({
         </section>
       )}
 
-      {/* Only when the table is genuinely unlinked. A table with foreign keys
-          and no virtual ones is the normal case — flagging that absence would
-          read as something missing. */}
       {nothingAtAll && (
         <EmptyState
           icon={Link2}
@@ -421,7 +381,6 @@ function SectionHeader({ icon: Icon, label, count, hint, className = "mb-1.5" }:
 interface RowProps {
   children: React.ReactNode;
   muted?: boolean;
-  // Loaded in the editor's form — the row the changes above belong to.
   active?: boolean;
   title?: string;
 }
@@ -444,8 +403,6 @@ function Row({ children, muted = false, active = false, title }: RowProps) {
   );
 }
 
-// A source column: the fixed half of every row, so it reads as data rather
-// than prose.
 interface ColProps {
   children: React.ReactNode;
 }
@@ -462,9 +419,6 @@ function Arrow() {
   return <ArrowRight className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />;
 }
 
-// Related table name — a link into that table's own Relationships tab when the
-// target is concrete. Glob/`$schema` virtual-FK targets resolve per row, so
-// there's no single page to point at and they stay plain text.
 interface TableRefProps {
   connection?: string;
   schema: string;

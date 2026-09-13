@@ -22,7 +22,6 @@ describe("override resolution", () => {
   it("naming the table outranks naming only the schema", () => {
     const all = [tbl("tenant_1", "*", "SCHEMA-WIDE"), tbl("tenant_*", "users", "TABLE-SPECIFIC")];
     expect(resolveTableOverride(all, "c1", "tenant_1", "users")?.label).toBe("TABLE-SPECIFIC");
-    // …but the schema-wide row still applies to every other table there.
     expect(resolveTableOverride(all, "c1", "tenant_1", "orders")?.label).toBe("SCHEMA-WIDE");
   });
 

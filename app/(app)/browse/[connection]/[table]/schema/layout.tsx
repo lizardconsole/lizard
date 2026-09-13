@@ -1,7 +1,5 @@
 "use client";
 
-// Every section is a nested route (…/schema/columns), and so is edit mode
-// (…/schema/columns/edit).
 import Link from "next/link";
 import { formatRowEstimate } from "@/lib/row-estimate";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -18,7 +16,6 @@ import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta
 import { Edit, Eye } from "lucide-react";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 import { useSchemaTab } from "./use-schema-tab";
-import { TYPING_DEBOUNCE_MS } from "./filter-input";
 
 interface SchemaLayoutProps {
   children: React.ReactNode;
@@ -35,10 +32,6 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0];
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
 
-  // Customizing table/column metadata needs write access to the connection
-  // (requireConnectionAccess(..., "write") on the overrides API) — a reader
-  // landing on an /edit URL directly (bookmark, typed path) bounces back to
-  // the read view rather than a page whose every save would 403 in place.
   useRequireAccess(!edit || isEditor, {
     loading: authLoading,
     fallback: schemaHref({
@@ -65,7 +58,6 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const rowEstimate = formatRowEstimate(meta.table.rowEstimate);
 
   return (
-    // The graph is a canvas — the extra room is the point of that tab.
     <div className={active.seg === "graph" ? undefined : "container"}>
       <Breadcrumbs
         className="mb-4"
@@ -109,11 +101,8 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
                   key={t.seg}
                   value={t.seg}
                   className="flex-none"
-                  // Each trigger *is* the link, so it renders an <a>, not the
-                  // <button> Base UI assumes by default.
                   nativeButton={false}
                   render={
-                    // View page always: a draft can't follow you to the next tab.
                     <Link
                       href={schemaHref({
                         connection,
@@ -171,18 +160,12 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   );
 }
 
-// Which schemas the customizations apply to: this one, or a glob (`org_*`).
-// Carried across the view/edit toggle: everything except the editor's own
-// `vfk`, so a filter typed while reading still applies while editing.
 function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
   const q = new URLSearchParams(searchParams);
   q.delete("vfk");
   return q;
 }
 
-// Carried across tabs: only the save scope, which governs the whole page. `q`
-// is left behind on purpose — a query that filters columns means nothing to the
-// relationships list.
 function scopeOnly(searchParams: URLSearchParams): URLSearchParams {
   const q = new URLSearchParams();
   for (const key of ["scope", "pattern"]) {
@@ -200,9 +183,8 @@ interface ScopeBarProps {
 
 function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
   const { hasSchema, scope, pattern, matchedSchemas, setScope } = useSaveScope(meta, schemaMeta, connection);
-  // Debounced by the store, which also serves the pending value back — so
-  // saveSchema follows what's typed without a write per keystroke.
-  const [{ pattern: draft }, setPatternParam] = useScopeParams(TYPING_DEBOUNCE_MS);
+
+  const [{ pattern: draft }, setPatternParam] = useScopeParams({ debounce: 200 });
 
   if (!hasSchema || meta.schema === "public") return null;
 

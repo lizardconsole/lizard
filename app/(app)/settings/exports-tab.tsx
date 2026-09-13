@@ -1,10 +1,5 @@
 "use client";
 
-// A user's own export job history — lets you come back for a large export
-// after closing the dialog that started it (see components/export-dialog.tsx),
-// cancel one from here instead of the originating dialog, and shows why one
-// failed if it did. Scoped to the current user server-side (GET
-// /api/exports), not admin-only.
 import { request } from "@/lib/request";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -58,8 +53,6 @@ export function ExportsTab() {
   const { data: jobs, isPending } = useQuery<ExportJobSummary[]>({
     queryKey: ["export-jobs"],
     queryFn: ({ signal }) => request<ExportJobSummary[]>("/api/exports", { signal }),
-    // Only keeps polling while something here could still change — a page
-    // full of finished/failed jobs shouldn't refetch every couple seconds.
     refetchInterval: (query) => {
       const list = query.state.data as ExportJobSummary[] | undefined;
       return list?.some((j) => j.status === "queued" || j.status === "running") ? 2000 : false;

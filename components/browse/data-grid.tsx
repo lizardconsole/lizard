@@ -1,11 +1,5 @@
 "use client";
 
-// Data grid built on @tanstack/react-table + shadcn's Table primitives,
-// following shadcn's own data-table doc pattern (Table > TableHeader/
-// TableBody, flexRender per header/cell). table-layout:fixed + an explicit
-// width on every th/td (driven by TanStack column sizing held in React
-// state) keeps header/body aligned and drives live column-resize. Sorting
-// stays server-side: header clicks call back to the parent to refetch.
 import { memo, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -51,8 +45,6 @@ import { useColumnSearch } from "./use-column-search";
 
 type Row = Record<string, unknown>;
 
-// Below this many toggleable columns, scanning the list by eye is easier
-// than typing — the search box only earns its keep past that.
 const COLUMN_SEARCH_THRESHOLD = 10;
 
 interface Props {
@@ -70,25 +62,12 @@ interface Props {
   maxHeight?: string;
   isLoading?: boolean;
   isFetching?: boolean;
-  // Controlled column-visibility ("Columns ▾" toggle). Omit to fall back to
-  // local, unpersisted state (e.g. the reference picker modal, which doesn't
-  // need this to survive reloads).
   columnVisibility?: ColumnVisibilityState;
   onColumnVisibilityChange?: (updater: Updater<ColumnVisibilityState>) => void;
-  // Controlled column widths, persisted per-user (see use-column-widths.ts).
-  // Omit to fall back to local, unpersisted state.
   columnSizing?: ColumnSizingState;
   onColumnSizingChange?: (updater: Updater<ColumnSizingState>) => void;
-  // Phase 8.2 — row-selection checkboxes for bulk actions. Omit to hide the
-  // selection column entirely (e.g. the reference picker modal).
   onSelectionChange?: (rows: Row[]) => void;
-  // Bump this (e.g. a counter) to force-clear the current row selection —
-  // e.g. after "Clear" or a bulk delete completes, independent of `rows`
-  // changing (rowSelection already resets whenever `rows` itself changes).
   clearSelectionSignal?: number;
-  // Portal target for the "Columns" toggle button — lets the caller place it
-  // in its own toolbar row (e.g. alongside Refresh) instead of DataGrid's
-  // default right-aligned row above the table. Omit to render it inline.
   columnsButtonContainer?: HTMLElement | null;
 }
 
@@ -101,10 +80,8 @@ const features = tableFeatures({
 
 const helper = createColumnHelper<typeof features, Row>();
 
-// deterministic skeleton cell widths to avoid re-render flicker
 const SK_WIDTHS = [72, 55, 88, 64, 91, 48, 76, 60, 83, 44];
 
-// initial width heuristic: short types narrow, references/text wider
 function defaultWidth(cm: ColumnMeta): number {
   if (["bool", "int2", "int4", "int8", "date"].includes(cm.col.udtName)) return 120;
   if (cm.ref) return 230;
@@ -113,15 +90,6 @@ function defaultWidth(cm: ColumnMeta): number {
   return 170;
 }
 
-// The heaviest thing this component does is reconcile every visible
-// cell (rows × columns) — real cost even at a 50-row page size once a
-// table has dozens of columns (FK hover previews, formatCell, etc. per
-// cell). Callers (TablePage in particular) hold a lot of unrelated UI
-// state — dialogs, selection, sort — in the same component that also
-// renders this grid, so any of those toggling forces a fresh render here
-// too unless it's short-circuited (see arePropsEqual below, which is what
-// actually does the short-circuiting — memo() alone is a no-op without it,
-// since every prop here needs its own equality rule to be worth anything).
 function DataGridImpl({
   columns,
   rows,
@@ -145,7 +113,6 @@ function DataGridImpl({
   clearSelectionSignal,
   columnsButtonContainer,
 }: Props) {
-  // holding sizing in React state guarantees a re-render on every resize tick
   const [localSizing, setLocalSizing] = useState<ColumnSizingState>({});
   const colSizing = controlledSizing ?? localSizing;
   const setColSizing = onColumnSizingChange ?? setLocalSizing;
@@ -153,13 +120,8 @@ function DataGridImpl({
   const columnVisibility = controlledVisibility ?? localVisibility;
   const setColumnVisibility = onColumnVisibilityChange ?? setLocalVisibility;
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  // row identity is by index, which only stays valid for the currently-loaded
-  // page — drop any stale selection whenever the page's rows change.
   useEffect(() => setRowSelection({}), [rows]);
   useEffect(() => setRowSelection({}), [clearSelectionSignal]);
-  // "Columns ▾" search — a wide table can have dozens of columns, so filter
-  // the toggle list instead of making the user scroll for one. Cleared
-  // whenever the menu closes so it doesn't carry over stale to the next open.
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
   const [columnSearch, setColumnSearch] = useState("");
 
@@ -294,11 +256,9 @@ function DataGridImpl({
     enableRowSelection: !!onSelectionChange,
   });
 
-  // notify the parent with actual row objects whenever selection changes
   useEffect(() => {
     if (!onSelectionChange) return;
     onSelectionChange(table.getSelectedRowModel().rows.map((r) => r.original));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowSelection]);
 
   const leafColumns = table.getVisibleLeafColumns();
@@ -331,9 +291,6 @@ function DataGridImpl({
                 variant="ghost"
                 size="sm"
                 className="h-5 px-1.5 text-[11px]"
-                // One state update for every column at once — not a
-                // toggleVisibility() loop, which dispatches (and therefore
-                // persists) one column at a time.
                 onClick={() =>
                   table.setColumnVisibility((old) => ({
                     ...old,
@@ -364,9 +321,6 @@ function DataGridImpl({
                 type="search"
                 value={columnSearch}
                 onChange={(e) => setColumnSearch(e.target.value)}
-                // stop the keystroke from reaching the menu's roving-focus /
-                // typeahead handling — otherwise letters jump-select items
-                // instead of typing into the box.
                 onKeyDown={(e) => e.stopPropagation()}
                 placeholder="Search columns…"
                 className="h-7 text-[12px]"
@@ -406,9 +360,6 @@ function DataGridImpl({
                 <TableRow key={hg.id} className="hover:bg-transparent">
                   {hg.headers.map((header) => {
                     const w = header.getSize();
-                    // the leading row-selection column (Phase 8.2) and the
-                    // trailing view/edit actions column have no ColumnMeta —
-                    // they're UI controls, not data columns.
                     if (header.column.id === "__select") {
                       return (
                         <TableHead
@@ -448,13 +399,6 @@ function DataGridImpl({
                                 {flexRender(header.column.columnDef.header, header.getContext())}
                                 {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
                               </span>
-                              {/* The grab area stays a comfortable 4px, but its
-                                  right edge draws a 1px rule so every column shows a
-                                  divider at rest. That was invisible before —
-                                  transparent until hover — so the header read as one
-                                  undivided strip and nothing suggested the columns
-                                  could be resized at all. Tints on hover, goes solid
-                                  while dragging. */}
                               <span
                                 onMouseDown={header.getResizeHandler()}
                                 onTouchStart={header.getResizeHandler()}
@@ -504,11 +448,6 @@ function DataGridImpl({
                 : table.getRowModel().rows.map((row) => (
                     <TableRow
                       key={row.id}
-                      // Only onRowClick/rowClickable makes the whole row a
-                      // click target (record page, reference picker). When a
-                      // caller uses the pinned view/edit actions column
-                      // instead, the row itself isn't clickable, so the base
-                      // hover highlight would be misleading.
                       className={`group ${rowClickable ? "cursor-pointer" : "hover:bg-transparent"}`}
                       onClick={() => onRowClick?.(row.original)}
                     >
@@ -541,18 +480,6 @@ function DataGridImpl({
   );
 }
 
-// `columns` is trusted via plain reference equality, same as
-// columnVisibility/columnSizing below — all three are expected to come from
-// a memoized source upstream (meta.columns is already stable via
-// useTableMeta's own useMemo; TablePage's `visibleCols` wraps its `.filter()`
-// over that in a useMemo too) rather than being rebuilt fresh every render.
-// Iterates every prop rather than hand-listing them, so a prop added to
-// `Props` later is compared automatically instead of silently being missed
-// here. Function-typed props (onToggleSort, onEdit, etc.) are the one
-// deliberate exception, skipped entirely: each one's actual behavior is
-// fully determined by other props already compared here (or by stable
-// setState setters), so a fresh closure every render is expected and safe
-// to treat as unchanged, not a sign anything really changed.
 function arePropsEqual(prev: Props, next: Props): boolean {
   for (const key of Object.keys(next) as (keyof Props)[]) {
     const prevValue = prev[key];

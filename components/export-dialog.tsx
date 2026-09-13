@@ -1,22 +1,5 @@
 "use client";
 
-// Export as CSV/JSON — format, which columns, and (table source only) a row
-// limit and which FK columns to also emit a resolved "(label)" companion
-// for (see app/api/data/crud.ts's runExport).
-//
-// Two sources, two very different execution paths behind the same dialog:
-//  - "table": the browse grid's live table. Can be huge, so it's server-
-//    driven — a small export streams straight back and this dialog awaits
-//    it directly; a large one (see EXPORT_ROW_LIMIT) becomes a background
-//    job instead. This dialog only registers that job (see
-//    lib/exports/active-jobs) and closes immediately — components/
-//    export-progress.tsx, mounted once in AppShell, is what actually polls
-//    it to completion, so the job survives this dialog closing or the user
-//    navigating away entirely.
-//  - "result": an already-fetched QueryResult (AI/SQL Explorer). Already
-//    capped at MAX_RESULT_ROWS and sitting in memory, so there's nothing to
-//    stream or queue — format-conversion and download happen entirely
-//    client-side (lib/csv.ts), no request at all.
 import { useId, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import type { TableMeta } from "@/components/browse/use-table-meta";
@@ -46,9 +29,6 @@ export type ExportSource =
   | { kind: "table"; meta: TableMeta; visibleColumns: string[] | undefined; currentQuery: ExportQuery }
   | { kind: "result"; result: QueryResult; filename: string };
 
-// One shape both sources reduce to for the Columns checklist — a table's
-// ColumnMeta and a QueryResult's QueryResultColumn have nothing else in
-// common structurally.
 function columnOptions(source: ExportSource): { name: string; label: string }[] {
   return source.kind === "table"
     ? source.meta.columns.map((c) => ({ name: c.col.name, label: c.label }))
@@ -88,8 +68,6 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     setError(null);
 
     if (source.kind === "result") {
-      // Already in memory and already bounded (MAX_RESULT_ROWS) — no request,
-      // no job, just build the file and hand it to the browser.
       const cols = [...columns];
       const content = format === "csv" ? resultToCsv(source.result, cols) : resultToJson(source.result, cols);
       downloadBlob(content, format === "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8", filename);
@@ -116,9 +94,6 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
         },
       );
       if (res.status === 202) {
-        // Large export — hand the job off to the always-mounted global
-        // tracker (components/export-progress.tsx) and close immediately,
-        // rather than keeping this dialog open to poll it itself.
         const { jobId } = await res.json();
         addActiveExportJob({ jobId, label: filename });
         onClose();

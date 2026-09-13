@@ -12,15 +12,9 @@ const getQuery = createSearchParams({
   q: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
   offset: z.coerce.number().int().min(0).default(0),
-  // Repeated ?tags=a&tags=b keys — standard HTML multi-value form encoding,
-  // not a comma-joined single value.
   tags: z.array(z.string()).default([]),
 });
 
-// Full connection management — every (redacted) field, search, tag
-// filtering, create. Backs Settings > Connections. See /api/connections for
-// the lean, disabled-excluded picker every other "choose a connection" UI
-// uses instead.
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
@@ -28,10 +22,6 @@ export async function GET(req: Request) {
     const query = getQuery(req);
     const q = query.q;
 
-    // `tags` narrows to connections carrying every one of them, served by the
-    // in-memory tag index (see listConnectionsByTags). Applied before the
-    // readable filter is irrelevant either way — both are cheap — but keeping
-    // the access check last means a tag can never widen what someone sees.
     let conns = listConnectionsByTags(query.tags).filter((c) => readable === "all" || readable.has(c.id));
 
     if (q) {
@@ -41,8 +31,6 @@ export async function GET(req: Request) {
 
     const total = conns.length;
     const page = conns.slice(query.offset, query.offset + query.limit).map(redact);
-    // The array shape is what every existing caller reads, so the count rides
-    // along in a header rather than wrapping the body in an envelope.
     return ok(page, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);

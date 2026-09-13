@@ -2,10 +2,6 @@ import { ok, fail } from "@/lib/api";
 import { requireUser, AuthError } from "@/lib/auth/session";
 import { searchUsers, listManagedTeams } from "@/lib/auth/store";
 
-// Backs UserCombobox — an admin's Create-user form and a team manager's "add
-// member" picker both need to find someone by name/email, but neither needs
-// (or should see) role/disabled/other team memberships, so this stays a
-// separate, trimmed endpoint rather than a mode of GET /api/users.
 export async function GET(req: Request) {
   try {
     const user = await requireUser();

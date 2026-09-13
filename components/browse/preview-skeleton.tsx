@@ -1,8 +1,5 @@
 "use client";
 
-// Shared loading placeholder for hover-preview popups (see
-// ReferenceHoverPreview and CalendarEventPreview) — a title bar plus a
-// handful of label/value rows, shaped like the field list it stands in for.
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function PreviewSkeleton({ rows = 5 }: { rows?: number }) {

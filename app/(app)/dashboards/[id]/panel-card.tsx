@@ -1,8 +1,5 @@
 "use client";
 
-// One panel: runs its query, renders the block, and carries the per-panel
-// actions. Split out of the dashboard page so the solo layout can render it
-// too without importing the page itself.
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -43,11 +40,7 @@ import { loadQuery } from "./query-batch-loader";
 interface PanelCardProps {
   panel: Panel;
   refreshSeconds: number | null;
-  // Current values of the dashboard's variables — substituted into spec.sql
-  // (${name} tokens) before every fetch, and part of the query key.
   variables: DashboardVariable[];
-  // Dashboard edit mode: the drag handle and the panel menu (edit / duplicate
-  // / delete) only exist while editing — view mode is a clean read surface.
   editable: boolean;
   otherDashboards: DashboardSummary[];
   onDelete: () => void;
@@ -100,8 +93,6 @@ export function PanelCard({
     refetchInterval: refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
   });
 
-  // PNG export only makes sense for the ECharts-backed views — a table view
-  // and a stat render as markup, not an echarts instance.
   const canExportImage = spec.view.kind === "chart" && spec.view.chartType !== "stat";
   const exportCsv = () => {
     if (!data) return;
@@ -119,8 +110,6 @@ export function PanelCard({
   return (
     <div ref={viewportRef} className="panel p-3 flex flex-col min-w-0 h-full w-full overflow-hidden">
       <div className="flex items-center gap-1.5 mb-2">
-        {/* GridLayout's dragConfig.handle targets this class — whole-card drag
-            would fight ECharts' pointer handling and the scrollable grid. */}
         {editable && (
           <span
             className="drag-handle shrink-0 cursor-grab active:cursor-grabbing"
@@ -150,9 +139,6 @@ export function PanelCard({
             <DropdownMenuItem onClick={() => setExpanded(true)}>
               <Expand className="size-3.5" /> Expand
             </DropdownMenuItem>
-            {/* A client-side refetch of data you can already see — grouped
-                with the other read actions, not gated behind edit mode,
-                which left a viewer no way to refresh a stale panel. */}
             <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
               <RefreshCw className="size-3.5" /> Refresh data
             </DropdownMenuItem>
@@ -216,11 +202,6 @@ export function PanelCard({
         width="min(90vw, 72rem)"
         height="min(85vh, 46rem)"
       >
-        {/* Same clamp the card body above uses, and for the same reason: a
-            wide table has to scroll inside its own box. Without it the table
-            widens the dialog's scroll area instead, and the close button —
-            absolutely positioned against the popup — slides out of the corner
-            as soon as anything is scrolled sideways. */}
         <div className="h-full min-w-0 overflow-hidden">
           {data && (
             <BlockRenderer

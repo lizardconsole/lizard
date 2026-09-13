@@ -1,6 +1,5 @@
 "use client";
 
-// Schema-level analog of ConnectionPicker (./connection-picker.tsx).
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { DataSelect } from "@/components/ui/data-select";
 import {

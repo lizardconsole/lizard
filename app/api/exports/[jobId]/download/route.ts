@@ -25,17 +25,8 @@ export async function GET(_req: Request, { params }: Params) {
     const filePath = job.filePath;
     const stream = createReadStream(filePath);
 
-    // Deleted once handed off to the response rather than waiting to confirm
-    // the client received every byte — a failed/interrupted download is rare
-    // and the job row (kept until the next TTL sweep) lets the user re-export;
-    // trying to hook "fully flushed" precisely isn't worth the complexity.
-    // Async unlink, not unlinkSync: a synchronous fs call here would block
-    // the event loop for every other concurrent request on this process —
-    // exactly the kind of blocking this whole feature exists to avoid.
     stream.on("close", () => {
-      void unlink(filePath).catch(() => {
-        /* already gone */
-      });
+      void unlink(filePath).catch(() => {});
       updateExportJob(jobId, { filePath: null });
     });
 

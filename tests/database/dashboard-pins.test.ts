@@ -16,9 +16,6 @@ describe("pinned dashboard listing", () => {
   it("finds a pin that falls outside the requested page", () => {
     const user = auth.createUser({ email: "pinner@corp.com", password: "pw12345678", role: "user" });
 
-    // The pin is the oldest dashboard, and listDashboards orders newest-first,
-    // so with limit 6 it sits well outside the first page. Filtering a fetched
-    // page down to its pinned rows would miss it entirely.
     const oldest = store.addDashboard({ name: "Pinned but old", ownerId: user.id, shared: true });
     for (let i = 0; i < 10; i++) {
       store.addDashboard({ name: `Newer ${i}`, ownerId: user.id, shared: true });

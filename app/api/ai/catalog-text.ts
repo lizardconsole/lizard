@@ -52,7 +52,6 @@ export function connectionNameResolver(catalog: Catalog): (id: string) => string
   return (id) => nameById.get(id) ?? getConnection(id)?.name ?? id;
 }
 
-/** `public.orders (~12000 rows, view) — comment`, without the connection prefix. */
 export function tableHeader(t: TableInfo, qualifier = ""): string {
   const comment = t.comment ? ` — ${t.comment}` : "";
   const rows = isRowEstimateKnown(t.rowEstimate) ? `~${t.rowEstimate} rows` : "row count unknown";
@@ -65,8 +64,6 @@ export function formatColumn(c: ColumnInfo, t: TableInfo, widget?: string | null
   else if (t.indexedColumns.includes(c.name)) bits.push("idx");
   const fk = t.foreignKeys.find((f) => f.columns.length === 1 && f.columns[0] === c.name);
   if (fk) bits.push(`fk→${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns[0]}`);
-  // Covers native enums AND check-constraint value lists (e.g. status IN
-  // ('active','inactive')), not just native enums.
   const values = selectOptions(t, c);
   if (values?.length) bits.push(`enum:${values.join("|")}`);
   if (!c.nullable) bits.push("nn");
@@ -74,7 +71,6 @@ export function formatColumn(c: ColumnInfo, t: TableInfo, widget?: string | null
   return bits.join(" ");
 }
 
-/** Every in-scope, non-errored connection, with its tables flattened out. */
 export function* scopedTables(catalog: Catalog, scope?: string[]): Generator<FoundTable> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;

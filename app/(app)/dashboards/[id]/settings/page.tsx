@@ -62,7 +62,6 @@ interface DashboardPatch {
   shared?: boolean;
   tags?: string[];
   teamIds?: string[];
-  // Merged server-side, so sending one toggle doesn't clear the others.
   options?: Partial<DashboardOptions>;
 }
 
@@ -73,7 +72,6 @@ interface VariableRowProps {
   onRemove: () => void;
 }
 
-/** The default/current value, as a short readable string. */
 function variableSummary(v: DashboardVariable): string {
   if (v.type === "daterange") return `${v.from} → ${v.to}`;
   if (v.type === "select") {
@@ -144,14 +142,10 @@ export default function DashboardSettingsPage() {
   const router = useRouter();
   const { isEditor, loading: authLoading } = useAuth();
 
-  // Every control on this page mutates the dashboard, so it has nothing to
-  // offer a viewer — a bookmarked/typed URL bounces back to the dashboard
-  // itself rather than a page whose every action would 403 in place.
   useRequireAccess(isEditor, { loading: authLoading, fallback: `/dashboards/${id}` });
 
   const [{ tab }, setTabParam] = useSettingsTabParam();
   const setTab = (next: string) => setTabParam({ tab: next as SettingsTab });
-  // General's fields are a draft until Save — see the button in that tab.
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [shared, setShared] = useState(true);
@@ -163,8 +157,6 @@ export default function DashboardSettingsPage() {
   const [importing, setImporting] = useState(false);
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
-  // The editable copy of this dashboard's export. Seeded from the server and
-  // re-seeded when the server's version changes — but never over your edits.
   const [json, setJson] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
 
@@ -204,13 +196,8 @@ export default function DashboardSettingsPage() {
     }
   };
 
-  // Same name/tags/shared/layout picker as "Duplicate dashboard" — unlike
-  // Restore this never touches the dashboard being viewed, it's a fresh
-  // copy, so there's nothing to confirm, just to name.
   const [creatingFromVersion, setCreatingFromVersion] = useState<DashboardVersionSummary | null>(null);
 
-  // Re-seeds when the saved dashboard changes — including right after a save,
-  // which is what makes the dirty check settle again.
   const resetGeneral = useCallback(() => {
     if (!dash) return;
     setName(dash.name);
@@ -225,9 +212,6 @@ export default function DashboardSettingsPage() {
     resetGeneral();
   }, [resetGeneral]);
 
-  // Only meaningful with 0-1 panels: a second panel promotes to grid on its
-  // own (see the panels route), so the choice is moot above that, and this
-  // stays out of the dirty check rather than becoming untouchable-but-dirty.
   const layoutEditable = !!dash && dash.panels.length <= 1;
   const generalDirty =
     !!dash &&
@@ -246,19 +230,11 @@ export default function DashboardSettingsPage() {
       ? [storedPreset, ...TIME_PRESETS]
       : TIME_PRESETS;
 
-  // Follows the server while the editor is untouched, and stops the moment it
-  // isn't — a background refetch must not discard what you're typing. Tracked
-  // as an explicit flag rather than by comparing against the last seeded value:
-  // that comparison has to happen inside the state updater, which React may
-  // invoke more than once, and the second pass would see its own result.
   const jsonEdited = useRef(false);
   useEffect(() => {
     if (!jsonEdited.current) setJson(exportedJson);
   }, [exportedJson]);
 
-  // Parses the editor's contents and opens the confirmation. Parse errors
-  // surface next to the editor rather than as a toast that scrolls away while
-  // you're looking at the JSON that caused them.
   const reviewImport = async () => {
     let parsed: DashboardExport;
     try {
@@ -276,10 +252,6 @@ export default function DashboardSettingsPage() {
     await performImport(parsed);
   };
 
-  // Throws on failure rather than swallowing it. This used to ignore the
-  // response entirely, so a rejected write looked exactly like a successful
-  // one — the form closed, the list re-rendered from the unchanged server
-  // state, and the change just wasn't there.
   const patch = async (fields: DashboardPatch) => {
     try {
       await request.patch(`/api/dashboards/${id}`, fields);
@@ -288,21 +260,16 @@ export default function DashboardSettingsPage() {
       throw e;
     }
     qc.invalidateQueries({ queryKey: ["dashboard", id] });
-    // Tag edits change the vocabulary the library and save dialog offer.
     qc.invalidateQueries({ queryKey: ["dashboard-tags"] });
     useDashboards.invalidate(qc);
   };
 
-  // Async Button (components/button) owns the pending state and toasts a
-  // failure on its own — the dialog only needs to close itself on success.
   const deleteThisDashboard = async () => {
     await request.del(`/api/dashboards/${id}`);
     useDashboards.invalidate(qc);
     router.push("/dashboards");
   };
 
-  // Grafana's "Export dashboard JSON" — a portable definition (name,
-  // refresh, variables, panels) with no instance-specific ids.
   const exportJson = () => {
     if (!dash) return;
     const json = JSON.stringify(toDashboardExport(dash), null, 2);
@@ -316,20 +283,15 @@ export default function DashboardSettingsPage() {
     downloadBlob(json, "application/json", filename);
   };
 
-  // Loads the file into the editor rather than importing straight away — the
-  // JSON is visible and editable before anything replaces the dashboard.
   const onFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    e.target.value = ""; // lets picking the same file again re-fire onChange
+    e.target.value = "";
     if (!file) return;
     jsonEdited.current = true;
     setJson(await file.text());
     setImportError(null);
   };
 
-  // Destructive — replaces this dashboard's name/refresh/variables and
-  // deletes every existing panel in favor of the imported ones. Confirmed via
-  // confirmReplace before this ever runs.
   const performImport = async (pendingImport: DashboardExport) => {
     if (!dash) return;
     setImporting(true);
@@ -356,14 +318,8 @@ export default function DashboardSettingsPage() {
     }
   };
 
-  // Filters out any legacy "daterange" entries from before the time range
-  // became a built-in dashboard feature instead of a variable — nothing
-  // should still be creating these, but old stored data might have one.
   const variables = (dash?.variables ?? []).filter((v) => v.type !== "daterange");
 
-  // Which blocks actually reference a variable, by title — the answer to "is
-  // this thing doing anything?", which previously required reading every
-  // block's SQL by hand.
   const blocksUsing = (name: string): string[] =>
     (dash?.panels ?? [])
       .filter((p) => referencesVariable(p.spec.query.sql, name))
@@ -371,8 +327,6 @@ export default function DashboardSettingsPage() {
 
   const removeVariable = (i: number) => {
     if (!dash) return;
-    // patch() toasts and rethrows; nothing more to do here, but the rejection
-    // has to be consumed or it surfaces as an unhandled one.
     patch({ variables: variables.filter((_, idx) => idx !== i) }).catch(() => {});
   };
 
@@ -383,9 +337,7 @@ export default function DashboardSettingsPage() {
     try {
       await patch({ variables: next });
       setEditing(null);
-    } catch {
-      // Form stays open with the user's input intact — patch() already said why.
-    }
+    } catch {}
   };
 
   if (!dash) {
@@ -432,13 +384,6 @@ export default function DashboardSettingsPage() {
               </Field>
               <Field>
                 <FieldLabel>Tags</FieldLabel>
-                {/* Tags were storable from the moment a dashboard could be
-                    saved from Explore, but there was nowhere to change them
-                    afterwards — so a dashboard's tags were fixed at creation
-                    and the library's tag filter had almost nothing to filter
-                    on. Suggestions come from the tag index, not from the
-                    dashboards currently listed, so the vocabulary doesn't
-                    shrink to whatever happens to be on screen. */}
                 <div className="max-w-sm">
                   <TagsInput
                     value={tags}
@@ -492,10 +437,6 @@ export default function DashboardSettingsPage() {
             </FieldGroup>
           </Card>
 
-          {/* One explicit save for the whole tab. These used to persist as you
-              touched them — a toggle wrote immediately while the name waited
-              for a blur — so nothing on screen said whether your edits were
-              stored. */}
           <div className="flex items-center gap-2">
             <Button
               onClick={() =>
@@ -545,10 +486,6 @@ export default function DashboardSettingsPage() {
           </Card>
         </TabsContent>
 
-        {/* One editor for both directions. The dashboard's own definition is
-            what you edit — so "export, tweak, re-apply" is the same surface as
-            "paste someone else's and apply", instead of a read-only preview
-            beside a separate paste box. */}
         <TabsContent value="json" className="space-y-4">
           <Card className="p-4">
             <div className="text-[13px] font-semibold">Dashboard JSON</div>
@@ -593,7 +530,6 @@ export default function DashboardSettingsPage() {
                 <Button
                   variant="ghost"
                   onClick={() => {
-                    // Back to following the server, not just back to its text.
                     jsonEdited.current = false;
                     setJson(exportedJson);
                     setImportError(null);
@@ -614,12 +550,6 @@ export default function DashboardSettingsPage() {
         </TabsContent>
 
         <TabsContent value="variables" className="space-y-3">
-          {/* The built-in date range isn't a user-defined variable (no name to
-              pick, no type to choose), but it *is* the variable people reach
-              for first — so it sits at the top of this list as a switch rather
-              than being hidden as an implicit always-on control. Off by
-              default: a page is generic now, and most hold one saved result
-              with no time dimension at all. */}
           <Card className="p-3 space-y-2.5">
             <div className="flex items-center gap-3">
               <div className="min-w-0">
@@ -635,12 +565,6 @@ export default function DashboardSettingsPage() {
                 onCheckedChange={(showDatetime) => patch({ options: { showDatetime } }).catch(() => {})}
               />
             </div>
-            {/* Only once the picker exists: the opening range is a property of
-                a control this dashboard doesn't have until the switch is on.
-                Stored as a preset, not a from/to — see DashboardOptions
-                .datetimeDefault for why a dashboard wants "the last day"
-                rather than the two specific days that meant on the day it was
-                configured. */}
             {(dash.options.showDatetime ?? false) && (
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="datetime-default">Opens on</FieldLabel>
@@ -709,9 +633,6 @@ export default function DashboardSettingsPage() {
                 <div className="flex items-center gap-3">
                   <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
                   <div className="min-w-0 flex-1">
-                    {/* Already in the viewer's zone — see the route. Parsing it
-                        back into a Date would read the zoneless string as local
-                        and shift it a second time. */}
                     <div className="text-[13px] font-medium">{v.createdAt}</div>
                     <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
                       {v.panelCount} panel{v.panelCount === 1 ? "" : "s"}

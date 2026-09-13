@@ -24,10 +24,6 @@ export interface ConnectionScopeChipsProps {
   max?: number;
   placeholder?: string;
   className?: string;
-  // Seeds `value` with the first connection found, once, the first time any
-  // load — for a caller where an empty scope isn't a real starting point
-  // (e.g. generate-dashboard-modal.tsx) and making someone open the picker
-  // just to pick the obvious first option is a wasted click.
   autoSelectFirst?: boolean;
 }
 
@@ -52,10 +48,6 @@ export function ConnectionScopePicker({
     if (!needsDefault || defaulted.current || found.length === 0) return;
     defaulted.current = true;
     onChange([found[0].name]);
-    // Only ever fires once, the first time a default is both wanted and
-    // available — onChange/found identity churn on every keystroke elsewhere
-    // in this component and must not re-trigger it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsDefault, found]);
 
   const names = found.map((c) => c.name);
@@ -102,7 +94,6 @@ export function ConnectionScopePicker({
             />
           </span>
         </ComboboxChips>
-        {/* Out of the layout flow, and delayed — see the boxed picker's own. */}
         {loading && (
           <Loader2 className="pointer-events-none absolute top-1.5 right-2 size-3.5 animate-spin text-muted-foreground" />
         )}

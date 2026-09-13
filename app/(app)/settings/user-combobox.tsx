@@ -69,8 +69,6 @@ export function UserAvatar({
   );
 }
 
-// Stacked, not inline: the popup is only as wide as its anchor, so the parens
-// form cropped mid-word.
 function UserLabel({ user }: { user: UserOption }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -168,8 +166,6 @@ export function UsersCombobox({
   });
   const loading = useDebounced(isFetching, 250);
 
-  // Already-selected users stay in `items` so they still render as chips
-  // even once the current search no longer returns them.
   const items = [...value, ...found.filter((u) => !value.some((v) => v.id === u.id))];
 
   return (

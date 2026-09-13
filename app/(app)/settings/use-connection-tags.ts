@@ -1,10 +1,5 @@
 "use client";
 
-// Every tag in use across the connection registry — suggestions when editing a
-// connection's tags, and the facet list when filtering the connections list.
-// Served from the server's in-memory tag index (see listConnectionTags), so
-// this is cheap enough to keep fresh rather than deriving it from whatever
-// subset of connections a page happens to have loaded.
 import { request } from "@/lib/request";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { CONNECTION_TAGS_QUERY_KEY } from "@/lib/query-keys";

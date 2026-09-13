@@ -1,0 +1,346 @@
+"use client";
+
+import { useId, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import { createQuerySchema } from "@/hooks/use-query-schema";
+import { useAction } from "@/hooks/use-action";
+import { useSignal } from "@/hooks/use-signal";
+import { isAbortError } from "@/lib/errors";
+import { parseConnectionUri } from "@/lib/parse-uri";
+import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { ENGINE_LABELS } from "@/components/engine-icon";
+import { useTags } from "@/components/use-tags";
+import { invalidateConnections } from "@/components/connections/use-connections";
+import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { request } from "@/lib/request";
+import { useConnections } from "./use-connections";
+import { useConnectionTags } from "./use-connection-tags";
+
+export interface ConnectionRow {
+  id: string;
+  name: string;
+  label: string;
+  engine: DbEngine;
+  host: string;
+  port: number;
+  database: string;
+  readUser: string;
+  writeUser: string | null;
+  hasWrite: boolean;
+  ssl: boolean;
+  options?: string | null;
+  disabled: boolean;
+  readOnly: boolean;
+  tags: string[];
+  description: string | null;
+}
+
+export interface FormState {
+  engine: DbEngine;
+  name: string;
+  label: string;
+  host: string;
+  port: string;
+  database: string;
+  readUser: string;
+  readPassword: string;
+  writeUser: string;
+  writePassword: string;
+  ssl: boolean;
+  readOnly: boolean;
+  options: string;
+  tags: string[];
+  description: string;
+}
+
+export interface TestResult {
+  read: string | null;
+  write: string | null;
+}
+
+export type ConnectionFormMode = "create" | "edit";
+export type ConnectionFormTab = "uri" | "manual";
+
+export interface UseConnectionFormOptions {
+  mode: ConnectionFormMode;
+  initial?: ConnectionRow;
+  onSaved: (connection: ConnectionRow) => void;
+}
+
+const BLANK: FormState = {
+  engine: "postgres",
+  name: "",
+  label: "",
+  host: "localhost",
+  port: String(DEFAULT_PORTS.postgres),
+  database: "",
+  readUser: "",
+  readPassword: "",
+  writeUser: "",
+  writePassword: "",
+  ssl: false,
+  readOnly: false,
+  options: "",
+  tags: [],
+  description: "",
+};
+
+export const URI_PLACEHOLDER: Record<DbEngine, string> = {
+  postgres: "postgres://user:password@host:5432/database?sslmode=require",
+  mysql: "mysql://user:password@host:3306/database",
+  mongo: "mongodb://user:password@host:27017/database",
+};
+
+const useConnectionFormParams = createQuerySchema({
+  tab: z.enum(["uri", "manual"]).optional(),
+});
+
+function slugify(s: string): string {
+  const slug = s
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return slug.slice(0, 40) || "connection";
+}
+
+function toFormState(initial: ConnectionRow | undefined): FormState {
+  if (!initial) return BLANK;
+  return {
+    engine: initial.engine,
+    name: initial.name,
+    label: initial.label,
+    host: initial.host,
+    port: String(initial.port),
+    database: initial.database,
+    readUser: initial.readUser,
+    readPassword: "",
+    writeUser: initial.writeUser ?? "",
+    writePassword: "",
+    ssl: initial.ssl,
+    readOnly: initial.readOnly ?? false,
+    options: initial.options ?? "",
+    tags: initial.tags ?? [],
+    description: initial.description ?? "",
+  };
+}
+
+export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormOptions) {
+  const qc = useQueryClient();
+  const knownTags = useTags();
+  const id = useId();
+  const [form, setForm] = useState<FormState>(() => toFormState(initial));
+  const [labelTouched, setLabelTouched] = useState(mode === "edit");
+  const [nameTouched, setNameTouched] = useState(mode === "edit");
+  const [uri, setUri] = useState("");
+  const [uriMsg, setUriMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const [{ tab }, setParams] = useConnectionFormParams();
+  const activeTab: ConnectionFormTab = tab ?? (mode === "create" && !initial ? "uri" : "manual");
+  const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
+  const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
+  const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(
+    initial ? initial.writeUser !== null && initial.writeUser !== initial.readUser : false,
+  );
+
+  const isDuplicate = mode === "create" && !!initial;
+  const passwordPlaceholder =
+    mode === "edit" ? "•••• unchanged" : isDuplicate ? "•••• cloned (credentials loaded)" : "";
+
+  const isUriTab = activeTab === "uri";
+  const writeUser = isUriTab
+    ? uriAccess === "readonly"
+      ? null
+      : form.writeUser
+    : useSeparateReadWrite
+      ? form.writeUser || null
+      : form.readUser;
+  const writePassword = isUriTab
+    ? uriAccess === "readonly"
+      ? null
+      : form.writePassword
+    : useSeparateReadWrite
+      ? form.writePassword || null
+      : form.readPassword;
+  const willTestWrite = isUriTab ? uriAccess === "readwrite" : !form.readOnly;
+  const readOnly = isUriTab ? uriAccess === "readonly" : form.readOnly;
+
+  const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+
+  function onNameChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setNameTouched(true);
+    setForm((f) => ({ ...f, name: e.target.value }));
+  }
+
+  function onLabelChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setLabelTouched(true);
+    const label = e.target.value;
+    setForm((f) => ({ ...f, label, name: nameTouched ? f.name : slugify(label) }));
+  }
+
+  function onDatabaseChange(database: string) {
+    setForm((f) => {
+      const label = labelTouched ? f.label : database;
+      return { ...f, database, label, name: nameTouched ? f.name : slugify(label) };
+    });
+  }
+
+  const setEngine = (engine: DbEngine) => {
+    setTestResult(null);
+    setForm((f) => {
+      const portIsDefault = Object.values(DEFAULT_PORTS).some((p) => String(p) === f.port) || f.port === "";
+      return { ...f, engine, port: portIsDefault ? String(DEFAULT_PORTS[engine]) : f.port };
+    });
+  };
+
+  const applyUri = (raw: string) => {
+    setUri(raw);
+    setTestResult(null);
+    if (!raw.trim()) {
+      setUriMsg(null);
+      return;
+    }
+    const p = parseConnectionUri(raw);
+    if (!p) {
+      setUriMsg("Not a valid postgres://, mysql:// or mongodb:// URI");
+      return;
+    }
+    setUriMsg(`Parsed ${ENGINE_LABELS[p.engine]} — credentials filled`);
+    setForm((f) => ({
+      ...f,
+      engine: p.engine,
+      name: nameTouched ? f.name : p.name,
+      label: labelTouched ? f.label : p.database,
+      host: p.host,
+      port: String(p.port),
+      database: p.database,
+      readUser: p.user,
+      readPassword: p.password,
+      writeUser: p.user,
+      writePassword: p.password,
+      ssl: p.ssl,
+      options: p.options ?? "",
+    }));
+  };
+
+  const test = useAction((_: void, signal) =>
+    request.post<TestResult>(
+      "/api/connections/test",
+      {
+        connectionId: initial ? initial.id : undefined,
+        engine: form.engine,
+        host: form.host,
+        port: Number(form.port),
+        database: form.database,
+        readUser: form.readUser,
+        readPassword: form.readPassword,
+        writeUser,
+        writePassword,
+        ssl: form.ssl,
+        readOnly,
+        options: form.options || null,
+      },
+      { signal },
+    ),
+  );
+
+  const runTest = () =>
+    test().then(
+      (r) => {
+        setTestResult(r);
+        setError(null);
+      },
+      (e) => {
+        if (!isAbortError(e)) setError(e instanceof Error ? e.message : String(e));
+      },
+    );
+
+  const saveSignal = useSignal();
+  const save = useMutation({
+    mutationFn: async () => {
+      const signal = saveSignal();
+      const base = {
+        engine: form.engine,
+        name: form.name,
+        label: form.label || null,
+        host: form.host,
+        port: Number(form.port),
+        database: form.database,
+        readUser: form.readUser,
+        ssl: form.ssl,
+        readOnly,
+        options: form.options || null,
+        tags: form.tags,
+        description: form.description || null,
+      };
+      if (mode === "create") {
+        return request.post<ConnectionRow>(
+          "/api/settings/connections",
+          {
+            ...base,
+            cloneFrom: initial ? initial.id : undefined,
+            readPassword: form.readPassword,
+            writeUser,
+            writePassword,
+          },
+          { signal },
+        );
+      }
+      const patch: Record<string, unknown> = { ...base, writeUser };
+      if (form.readPassword) patch.readPassword = form.readPassword;
+      if (useSeparateReadWrite) {
+        if (form.writePassword) patch.writePassword = form.writePassword;
+      } else if (form.readPassword) {
+        patch.writePassword = form.readPassword;
+      }
+      return request.patch<ConnectionRow>(`/api/settings/connections/${initial!.id}`, patch, { signal });
+    },
+    onSuccess: (connection) => {
+      useConnections.invalidate(qc);
+      useConnectionTags.invalidate(qc);
+      invalidateConnections(qc);
+      useConnectionSchemas.invalidate(qc);
+      onSaved(connection);
+    },
+    onError: (e: Error) => {
+      if (!isAbortError(e)) setError(e.message);
+    },
+  });
+
+  return {
+    id,
+    form,
+    setForm,
+    set,
+    mode,
+    initial,
+    isDuplicate,
+    passwordPlaceholder,
+    knownTags,
+    activeTab,
+    setActiveTab,
+    uri,
+    uriMsg,
+    applyUri,
+    uriAccess,
+    setUriAccess,
+    useSeparateReadWrite,
+    setUseSeparateReadWrite,
+    onNameChange,
+    onLabelChange,
+    onDatabaseChange,
+    setEngine,
+    test,
+    runTest,
+    testResult,
+    willTestWrite,
+    error,
+    save,
+    cancelSave: saveSignal.abort,
+  };
+}
+
+export type ConnectionFormController = ReturnType<typeof useConnectionForm>;

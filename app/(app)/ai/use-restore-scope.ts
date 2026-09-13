@@ -11,10 +11,6 @@ interface RestoredScope {
   schemaScope: string[];
 }
 
-// Applies a reopened conversation's saved scope. Resolves the connection id
-// independently of the caller's current scope so schemaScope is written
-// straight to the right connection, rather than relying on the caller's own
-// state to catch up first (state updates aren't synchronous).
 export function useRestoreScope(restoredScope: RestoredScope | null, setScope: (next: string[]) => void): void {
   const connectionName = restoredScope?.scope.length === 1 ? restoredScope.scope[0] : null;
   const { connection } = useConnection(connectionName ?? undefined);
@@ -31,6 +27,5 @@ export function useRestoreScope(restoredScope: RestoredScope | null, setScope: (
         .post("/api/conn-prefs", { connectionId, key: "schemaScope", value: restoredScope.schemaScope })
         .catch(() => {});
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoredScope, connectionId, connectionName]);
 }

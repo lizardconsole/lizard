@@ -1,9 +1,5 @@
 "use client";
 
-// One confirm-delete dialog, reused everywhere something asks "are you
-// sure" before an irreversible action — was copy-pasted per call site
-// (connections, dashboards, teams, users), which is exactly the kind of
-// drift that makes one of them quietly diverge from the rest.
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,15 +17,10 @@ export interface ConfirmDialogProps {
   title: React.ReactNode;
   description: React.ReactNode;
   confirmLabel: string;
-  // Shown on the confirm button while onConfirm is in flight — defaults to
-  // "<confirmLabel>…".
   pendingLabel?: string;
   pending?: boolean;
   onConfirm: () => void;
-  // Every current use is a delete; false switches the confirm button to the
-  // default (non-destructive) variant for a confirm that isn't one.
   destructive?: boolean;
-  // Larger than the default "sm" for a description that needs the room.
   size?: "default" | "sm";
 }
 

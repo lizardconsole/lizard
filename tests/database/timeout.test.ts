@@ -24,8 +24,6 @@ describe("withTimeout", () => {
   });
 
   it("does not leave the timer holding the event loop open", async () => {
-    // A live timer per call would, across a fan-out over a large registry,
-    // mean thousands of pending timers after the work already finished.
     const before = process.getActiveResourcesInfo?.().filter((r) => r === "Timeout").length ?? 0;
     await withTimeout(after(1, 1), 30_000, "too slow", noAbort);
     const remaining = process.getActiveResourcesInfo?.().filter((r) => r === "Timeout").length ?? 0;
@@ -35,7 +33,6 @@ describe("withTimeout", () => {
   it("does not surface a late rejection as an unhandled rejection", async () => {
     const late = new Promise((_, reject) => setTimeout(() => reject(new Error("late failure")), 20));
     await expect(withTimeout(late, 5, "too slow", noAbort)).rejects.toBeInstanceOf(TimeoutError);
-    // Give the late rejection time to fire; an unhandled one would fail the run.
     await after(40, null);
   });
 });

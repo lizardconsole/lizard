@@ -1,15 +1,15 @@
 import type { NextConfig } from "next";
 import { withSerwist } from "@serwist/turbopack";
 
+const duckdbArch = process.env.DUCKDB_TARGET_ARCH === "amd64" ? "x64" : "arm64";
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  images: { unoptimized: true },
   serverExternalPackages: ["@duckdb/node-api", "pg", "pino", "pino-pretty"],
   outputFileTracingIncludes: {
     "/**": [
-      "./node_modules/@duckdb/node-bindings-linux-x64/**",
-      "./node_modules/@duckdb/node-bindings-linux-x64-musl/**",
-      "./node_modules/@duckdb/node-bindings-linux-arm64/**",
-      "./node_modules/@duckdb/node-bindings-linux-arm64-musl/**",
+      `./node_modules/@duckdb/node-bindings-linux-${duckdbArch}/**`,
       "./node_modules/pino-pretty/**",
       "./node_modules/colorette/**",
       "./node_modules/dateformat/**",

@@ -1,22 +1,5 @@
 "use client";
 
-// Per-connection access editor, shared by anything that grants read/write on
-// a set of connections to some other entity (today: teams). Parameterized by
-// `basePath` rather than hardcoding who it's granting to.
-//
-// A dedicated modal with an explicit Save, not a live-updating inline panel:
-// every click used to be its own round trip the instant you made it, which
-// made "add three connections, actually I meant read not write on that one"
-// three or four separate writes with no way to back out short of manually
-// undoing each. A draft you can walk back before Save fixes that.
-//
-// Renders only the (bounded) set of connections already granted, and adds a
-// new one via search — not by listing every connection in the registry and
-// rendering a control per row. A fleet runs to hundreds/thousands of
-// connections; the old "map over the whole list" shape only ever showed the
-// first page of them (whatever useConnections' default limit happened to
-// be) and made finding one to grant a scroll-and-hunt. Same pattern as
-// MembersEditor's UserCombobox for the same reason.
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
@@ -43,12 +26,6 @@ export interface Grant {
   access: Access;
 }
 
-// Capitalized to match the role labels in team-members-modal.tsx — the two
-// modals sit next to each other behind adjacent buttons on the same team row.
-// This is a ceiling on top of each member's own role (see
-// lib/auth/store.ts's canWrite): "Read" forces the connection read-only for
-// everyone on the team, even a manager; "Read + write" only *allows*
-// editor/manager members to write — a reader still can't, regardless.
 const ACCESS_OPTIONS: { value: Access; label: string }[] = [
   { value: "read", label: "Read (read-only for everyone)" },
   { value: "write", label: "Read + write (editors/managers)" },

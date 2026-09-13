@@ -1,10 +1,3 @@
-// AI text-to-SQL / text-to-chart planning. The model only ever produces a
-// structured plan (validated with zod); execution always goes through the SQL
-// Guard + read-only roles. The guard, not the prompt, is the security boundary.
-//
-// Schema exploration is on-demand rather than a full catalog dump — see
-// ./agent.ts for the tool-calling loop and ./tools/ for each tool's catalog
-// slicing.
 import { z } from "zod";
 import {
   CHART_TYPE_HINTS,
@@ -22,8 +15,6 @@ import { chartPlanSchema, toBlockSpec } from "./chart-plan";
 import { nullable } from "./nullable";
 import { type ModelMessage } from "ai";
 
-// ---------- plans & validation ----------
-
 const planSchema = z.object({
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
@@ -39,31 +30,17 @@ const planSchema = z.object({
 });
 
 export interface PlanQueryOptions {
-  // Opt-in relaxation of the join rule for same-connection tables with no
-  // declared relation — see prompts/query.ts's joinRule doc comment. Never
-  // extends to federated (cross-connection) joins regardless of this flag.
   autoDetectRelations?: boolean;
   expandScope?: boolean;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
-  // Narrows `scope` to just these schema names — see filterCatalogSchemas
-  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
-  // a single postgres connection.
   schemas?: string[];
   maxExplorationSteps: number;
   temperature?: number;
 }
 
-// An async generator: yields progress (AiAgentEvent) as the model explores
-// the catalog, then returns the finished plan once it calls submit_plan.
-// `for await`/`yield*` (see /api/ai/query's route) gets both live.
-//
-// Every optional param after `signal` (a required one) lives together in one
-// trailing options object instead of staying positional — a required
-// parameter can't follow an optional one in a plain positional list.
 export async function* planQuery(
   question: string,
-  // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
   {
     autoDetectRelations = false,
@@ -112,9 +89,6 @@ export interface PlanChartOptions {
   expandScope?: boolean;
   signal: AbortSignal;
   initialMessages?: ModelMessage[];
-  // Narrows `scope` to just these schema names — see filterCatalogSchemas
-  // (./catalog-text.ts). Only meaningful (and only ever sent by the UI) for
-  // a single postgres connection.
   schemas?: string[];
   maxExplorationSteps: number;
   temperature?: number;
@@ -122,7 +96,6 @@ export interface PlanChartOptions {
 
 export async function* planChart(
   prompt: string,
-  // The connections to plan against — required and non-empty; see getCatalog.
   scope: string[],
   {
     variables,

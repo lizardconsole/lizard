@@ -1,10 +1,5 @@
 "use client";
 
-// One row in the History drawer — owns its own navigation (a real Link to
-// its conversation, not a synthetic onSelect the list has to wire up) and
-// its own deletion (confirm, remove from storage, and if it was the one
-// currently open, leave that dead URL for the bare /ai route instead of
-// stranding the user on a conversation that no longer exists).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
@@ -21,11 +16,7 @@ export function Conversation({
 }: {
   conversation: ConversationSummary;
   active: boolean;
-  // Purely so the drawer can close itself on click — the navigation itself
-  // is the Link below, not something the parent orchestrates.
   onNavigate: () => void;
-  // Lets the list drop this row from its own state; deletion itself already
-  // happened by the time this fires.
   onDeleted: (id: string) => void;
 }) {
   const router = useRouter();

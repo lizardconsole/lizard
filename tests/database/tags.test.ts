@@ -33,9 +33,7 @@ describe("normalized tags", () => {
 
     expect(store.getConnection(c.id)?.tags).toEqual(["billing", "prod"]);
     expect(store.getDashboard(d.id)?.tags).toEqual(["prod", "weekly"]);
-    // "prod" was coined on a connection and is offered on dashboards too.
     expect(store.searchTags()).toEqual(expect.arrayContaining(["billing", "prod", "weekly"]));
-    // Facets stay per-entity so a filter chip can't match nothing.
     expect(store.listConnectionTags()).toContain("billing");
     expect(store.listConnectionTags()).not.toContain("weekly");
     expect(store.listDashboardTags()).not.toContain("billing");
@@ -46,7 +44,6 @@ describe("normalized tags", () => {
     const a = store.addDashboard({ name: "A", ownerId: owner.id, tags: ["Staging"] });
     const b = store.addDashboard({ name: "B", ownerId: owner.id, tags: ["staging"] });
     expect(store.getDashboard(a.id)?.tags).toEqual(["Staging"]);
-    // Second spelling reuses the first tag row rather than creating a twin.
     expect(store.searchTags().filter((t) => t.toLowerCase() === "staging")).toHaveLength(1);
     expect(store.getDashboard(b.id)?.tags).toEqual(["Staging"]);
   });
@@ -94,7 +91,6 @@ describe("normalized tags", () => {
     expect(store.searchTags()).toContain("lonely");
     store.updateDashboard(d.id, { tags: [] });
     expect(store.getDashboard(d.id)?.tags).toEqual([]);
-    // Name survives the last untagging until swept.
     expect(store.searchTags()).toContain("lonely");
     store.pruneOrphanTags();
     expect(store.searchTags()).not.toContain("lonely");

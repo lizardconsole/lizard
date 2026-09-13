@@ -19,15 +19,10 @@ interface ConnectionHitGroup {
   hits: GlobalSearchHit[];
 }
 
-// A request to resolve a connection through the bounded search endpoint.
-// `name` null means "no particular one — take the first result", which is how
-// the initial default is seeded.
 interface PendingConnection {
   name: string | null;
 }
 
-// Groups preserve the hits' original (server-ranked) order — the group
-// itself just appears at its first hit's position, not re-sorted.
 function groupByConnection(hits: GlobalSearchHit[]): ConnectionHitGroup[] {
   const groups: ConnectionHitGroup[] = [];
   for (const h of hits) {
@@ -44,43 +39,19 @@ function groupByConnection(hits: GlobalSearchHit[]): ConnectionHitGroup[] {
 export function SearchTab() {
   const { recordHistory, pendingRestoreSearch, consumeRestoreSearch } = useExplore();
 
-  // Exactly one connection, always. Searching every connection at once is
-  // gone: it meant introspecting the whole registry before the box was
-  // usable, and at a database per microservice it never finished the scan
-  // anyway — it returned whatever the 6s deadline happened to reach and
-  // called it a result.
-  //
-  // Resolved through the same bounded search the picker uses, never from the
-  // full registry.
-  //
-  // `pending` is an explicit "resolve this" request rather than being derived
-  // from the value being empty. Keying it off emptiness meant any transient
-  // null — notably clearing the input — re-ran the query and snapped a
-  // connection straight back in, so the picker appeared to refuse to be
-  // changed. It's set exactly twice: once to seed a default (name null —
-  // whichever connection comes back first), and again when history restores a
-  // specific one.
   const [connectionOption, setConnectionOption] = useState<ConnectionOption | null>(null);
   const [pending, setPending] = useState<PendingConnection | null>({ name: null });
   const connFilter = connectionOption?.name ?? "";
-  // Two different questions, so two different reads: seeding a default takes
-  // the shared (hydrated) list, restoring a specific name resolves that one
-  // connection directly — searching a page for it would miss any connection
-  // sorting past it.
   const { data: defaults } = useConnections({ enabled: pending?.name == null });
   const { connection: named } = useConnection(pending?.name ?? undefined);
   const candidates = pending?.name == null ? defaults : named ? [named] : undefined;
   useEffect(() => {
     if (!pending || !candidates?.length) return;
-    // Substring search can return near-misses, so prefer the exact name when
-    // one was asked for.
     setConnectionOption(candidates.find((c) => c.name === pending.name) ?? candidates[0]);
     setPending(null);
   }, [candidates, pending]);
 
   const [query, setQuery] = useState("");
-  // Only a submit (Enter or the Search button) moves `query` into
-  // `submitted` — the query fires off that, not every keystroke.
   const [submitted, setSubmitted] = useState("");
   const enabled = submitted.trim().length >= 2;
 
@@ -97,14 +68,6 @@ export function SearchTab() {
     recordHistory({ type: "search", text: query, connFilter });
   };
 
-  // Which tables are searchable doesn't depend on the query text, so it's
-  // resolved once per connection (not on every keystroke) and cached
-  // server-side under this id — see app/api/explore/session/route.ts.
-  //
-  // Re-resolved whenever the selected connection changes, because the scan is
-  // now scoped server-side: the chip used to filter already-fetched hits from
-  // a fleet-wide scan, which meant introspecting every registered connection
-  // to answer a question about one.
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [sessionLoading, setSessionLoading] = useState(true);
   useEffect(() => {
@@ -117,9 +80,7 @@ export function SearchTab() {
       .then((data) => {
         if (!cancelled && data.sessionId) setSessionId(data.sessionId);
       })
-      .catch(() => {
-        /* leave sessionId unset; the search falls back to resolving fresh */
-      })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setSessionLoading(false);
       });
@@ -139,8 +100,6 @@ export function SearchTab() {
     enabled: enabled && !!connFilter,
   });
 
-  // No client-side narrowing left to do — the server scanned exactly the
-  // selected connection.
   const hits = data?.hits ?? [];
 
   return (

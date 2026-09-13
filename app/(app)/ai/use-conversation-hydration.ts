@@ -6,9 +6,6 @@ import type { AiQueryPlan } from "@/lib/types";
 import { loadConversation, loadConversationMessages } from "./ai-conversations-store";
 import type { Turn } from "./use-ai-conversation";
 
-// Distinct from every real conversationId (string | null) so the guard
-// below can't mistake "never hydrated yet" for "already hydrated for this
-// id" on the very first render.
 const NOT_HYDRATED = Symbol("not-hydrated");
 
 export interface UseConversationHydrationOptions {
@@ -33,10 +30,6 @@ export function useConversationHydration({
   runQuery,
 }: UseConversationHydrationOptions) {
   const hydratedForRef = useRef<string | null | typeof NOT_HYDRATED>(NOT_HYDRATED);
-  // What this conversation was actually asked with, restored from storage —
-  // the caller applies this to its scope picker on load so reopening an old
-  // conversation shows what it was really about, not just whatever the
-  // global "last used" pref currently has.
   const [restoredScope, setRestoredScope] = useState<{ scope: string[]; schemaScope: string[] } | null>(null);
 
   useEffect(() => {
@@ -70,27 +63,11 @@ export function useConversationHydration({
     const last = hydrated.at(-1);
     if (last?.plan) runQuery(last.id, last.plan, last.plan.sql);
 
-    // Reset the guard on cleanup, not just set it on entry: StrictMode
-    // double-invokes this effect in dev, and its cleanup aborts the eager
-    // runQuery fetch above (via the shared signal in useSignal). Without
-    // resetting here, the remount's guard would see conversationId already
-    // marked hydrated and skip retrying it, permanently stranding the turn
-    // on the aborted request's "Stopped." error. Production never
-    // double-invokes effects, so this is a no-op there.
     return () => {
       hydratedForRef.current = NOT_HYDRATED;
     };
-    // stop/runQuery are stable enough in practice for this mount-keyed
-    // effect (defined fresh each render, but this only needs to run once
-    // per conversationId change) — re-listing them would refire on every
-    // render, exactly what this effect must not do.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
-  // Lets ask()/startNew() preempt the guard when THEY change idRef — that
-  // transition is this component's own navigation echo, not "open a
-  // different conversation," and must not re-hydrate over (or reset) the
-  // turn that was just optimistically added.
   const markHydrated = (id: string | null) => {
     hydratedForRef.current = id;
   };

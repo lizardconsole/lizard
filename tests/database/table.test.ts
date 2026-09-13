@@ -57,14 +57,6 @@ describe("Table/Column — dialect binding", () => {
     expect(table.findColumn("nope")).toBeUndefined();
   });
 
-  // Regression: resolveTable() used to call getDialect(conn.engine)
-  // unconditionally, which throws "SQL dialect \"mongo\" is not supported
-  // yet" for Mongo connections before the caller ever got a chance to branch
-  // away to the mongo-specific code path — breaking every browse route
-  // against a Mongo connection. A Table for Mongo must construct cleanly
-  // with a null dialect (matching Driver.dialect: Dialect | null in
-  // app/api/database/registry.ts), since the mongo data path never calls
-  // .ref()/.toSelect() on it.
   it("constructs cleanly with a null dialect (Mongo has no SQL dialect)", () => {
     const table = new Table(rawTable([col("_id")]), null);
     expect(table.columns.map((c) => c.name)).toEqual(["_id"]);

@@ -3,8 +3,6 @@ import { resolveTimezone } from "@/lib/timezone";
 import { cacheKeyFor } from "@/lib/query-cache";
 import { DEFAULT_TIMEZONE } from "@/config";
 
-// The value arrives in a client-set cookie and ends up as the argument to a
-// session `SET TIME ZONE`, so it is untrusted input on its way to the database.
 describe("resolveTimezone", () => {
   it("accepts a real IANA zone", () => {
     expect(resolveTimezone("Asia/Kolkata")).toBe("Asia/Kolkata");
@@ -24,14 +22,10 @@ describe("resolveTimezone", () => {
   });
 
   it("rejects an injection attempt rather than forwarding it", () => {
-    // The statement is parameterized as well, but a value that reaches the
-    // database at all should be one we recognise.
     expect(resolveTimezone("UTC'; DROP TABLE users; --")).toBe(DEFAULT_TIMEZONE);
   });
 });
 
-// Timezone changes what a query returns — timestamptz renders in it, and a
-// whole-day range resolves against it — so two zones must not share an entry.
 describe("query cache key", () => {
   const req = {
     target: "single" as const,

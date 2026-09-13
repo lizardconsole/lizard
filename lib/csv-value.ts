@@ -1,10 +1,3 @@
-// Pre-CSV/JSON-safe normalization for a raw DB cell value, shared by the
-// client (lib/csv.ts) and server (lib/exports/writers.ts) writers — a
-// Buffer-shaped object renders as its byte length rather than a huge
-// base64 dump, anything else non-primitive gets JSON.stringify'd. Actual
-// field quoting/escaping (commas, embedded quotes, newlines) is delegated
-// to papaparse in both writers — this only decides what representation a
-// value gets before that, which papaparse can't know on its own.
 export function normalizeCellValue(v: unknown): string | number | boolean | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "object") {

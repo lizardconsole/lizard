@@ -3,9 +3,6 @@ import { ok, fail } from "@/lib/api";
 import { getDashboard, setDashboardPinned } from "@/lib/metadata/store";
 import { AuthError, requireUser, canAccessDashboard } from "@/lib/auth/session";
 
-// Pinning is a personal preference — any authenticated user (a bare "user"
-// role, or a reader-tier team member, too) can pin dashboards for their own
-// sidebar, hence requireUser rather than an edit-access check.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser();

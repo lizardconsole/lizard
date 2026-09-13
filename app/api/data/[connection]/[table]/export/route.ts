@@ -16,10 +16,6 @@ type Params = {
   params: Promise<{ connection: string; table: string }>;
 };
 
-// Loosely validated on purpose, matching every other filters-bearing route in
-// this app (see app/api/data/[connection]/[table]/route.ts's GET): the real
-// safety boundary is buildFilterClause's parameterization downstream, not
-// request validation modeling FilterCondition's exact shape here too.
 const bodySchema = z.object({
   format: z.enum(["csv", "json"]),
   rowLimit: z.number().int().positive(),
@@ -32,16 +28,6 @@ const bodySchema = z.object({
   search: z.string().optional(),
 });
 
-// A dialog now drives this (format/limit/columns/related-label choices), so
-// it's a POST with a body instead of a plain <a href download> link.
-//
-// Direct vs queued is decided here off the table's cached rowEstimate — the
-// same cheap signal listRows/mongoListRows already trust for their own
-// count-vs-estimate branch (see estimateRowCount). Direct exports still
-// stream (no more buffering the whole result into one string first); queued
-// ones hand back a job id immediately and write to a temp file in the
-// background — see lib/metadata/store.ts's export_jobs functions and the
-// sibling status/download routes under app/api/exports/[jobId]/.
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
@@ -69,7 +55,6 @@ export async function POST(req: Request, { params }: Params) {
     const contentType = body.format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8";
     const rowEstimate = await estimateRowCount(connection, schema, table);
 
-    // An unknown estimate queues rather than streams — see lib/row-estimate.ts.
     if (isRowEstimateKnown(rowEstimate) && rowEstimate <= EXPORT_ROW_LIMIT) {
       const pass = new PassThrough();
       runExport(spec, pass, { signal: req.signal }).then(
@@ -101,17 +86,9 @@ export async function POST(req: Request, { params }: Params) {
       search: spec.search,
       userId: user.id,
     });
-    const filePath = join(/*turbopackIgnore: true*/ exportsDir(), `${job.id}.${body.format}`);
+    const filePath = join(exportsDir(), `${job.id}.${body.format}`);
     updateExportJob(job.id, { status: "running", filePath });
 
-    // Detached on purpose: the request returns the job id immediately, the
-    // export keeps running after the response is sent. Not tied to
-    // req.signal (the request that started it is already over) — its own
-    // controller is registered instead, so a user-initiated cancel (see
-    // app/api/exports/[jobId]/cancel/route.ts) can reach it directly, the
-    // same client.cancel() mechanism req.signal drives elsewhere. An
-    // abandoned job nobody cancels is still reclaimed by pruneExportJobs'
-    // TTL sweep.
     const controller = new AbortController();
     registerExportJob(job.id, controller);
     void (async () => {
@@ -130,8 +107,6 @@ export async function POST(req: Request, { params }: Params) {
           error: cancelled ? null : e instanceof Error ? e.message : String(e),
           completed: true,
         });
-        // A partial file from a failed/cancelled export isn't worth keeping
-        // around until the next TTL sweep — clean it up now.
         await unlink(filePath).catch(() => {});
       } finally {
         unregisterExportJob(job.id);

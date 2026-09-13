@@ -5,13 +5,6 @@ import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireAnyTeamEditor, requireAllReadable, assertOwnTeams } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
 
-// Saving from Explore creates a one-panel dashboard, not a saved query. That
-// is what makes a saved result open as something you read rather than a query
-// you re-run — it inherits layout, variables, refresh, result caching,
-// sharing, and pinning from dashboards, none of which a SavedQuery ever had.
-//
-// The panel is created wide and tall on purpose: a dashboard that exists to show
-// one result should fill the grid, not sit in a quarter of it.
 const bodySchema = z.object({
   name: z.string().min(1),
   spec: blockSpecSchema,
@@ -25,8 +18,6 @@ export async function POST(req: Request) {
   try {
     const user = await requireAnyTeamEditor();
     const body = bodySchema.parse(await req.json());
-    // The spec carries connection names straight from the client, so authorize
-    // them before persisting anything that would later be executed.
     await requireAllReadable(body.spec.query.connections);
     await assertOwnTeams(user, body.teamIds ?? []);
 

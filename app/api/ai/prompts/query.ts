@@ -37,7 +37,6 @@ ${sharedRules(autoDetectRelations, includeExplanation)}`;
 ${sharedRules(autoDetectRelations, includeExplanation)}`;
 }
 
-// Minimal hint rules for planQuery — only what's needed to fill chartTypeHints/xField/yFields.
 export const QUERY_CHART_HINT_RULES = `- stat: single aggregate — one row, one value; chartTypeHints=["stat"], yFields=[that column].
 - xField/yFields: output columns of the SQL only.`;
 

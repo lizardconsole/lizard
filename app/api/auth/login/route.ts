@@ -11,7 +11,6 @@ export async function POST(req: Request) {
   try {
     const body = schema.parse(await req.json());
     const user = getUserByEmail(body.email);
-    // constant-ish failure message; don't reveal which part was wrong
     if (!user || user.disabled || !verifyPassword(body.password, user.passwordHash)) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }

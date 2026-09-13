@@ -9,9 +9,6 @@ const getQuery = createSearchParams({
   table: z.string().optional(),
 });
 
-// Generic per-user, per-table preference blob (view type, group-by, ...) —
-// one JSON object per table instead of a dedicated table+route per
-// preference. GET returns the whole blob; POST upserts a single key.
 export async function GET(req: Request) {
   try {
     const user = await requireUser();

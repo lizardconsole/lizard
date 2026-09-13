@@ -1,7 +1,3 @@
-// The date-range quick picks — Grafana's quick-range convention.
-//
-// Lives in lib/ rather than beside the picker that renders it because a
-// dashboard's *default* range is one of these too.
 import { format, subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear } from "date-fns";
 
 export const DATETIME_UNITS = [
@@ -23,18 +19,11 @@ export interface DatetimeRange {
   unit: DatetimeUnit;
 }
 
-// Most presets are "from X to now" (just a `from` fn); "Last year" is a fixed
-// prior calendar year, so it needs its own `to` as well rather than `now`.
 export interface DatePreset {
   label: string;
   range: DatetimeRange;
   from: (now: Date) => Date;
   to?: (now: Date) => Date;
-  /**
-   * Whether this range is finer than a day, and so needs a time to mean
-   * anything. "Last 6 hours" does; "Last 7 days" doesn't, and emitting a time
-   * for it would pin the range to whatever o'clock the button was pressed.
-   */
   subDay?: boolean;
 }
 
@@ -104,10 +93,8 @@ const YEAR_TIER: DatePreset[] = [
   preset(null, "last_year"),
 ];
 
-/** Day-granularity picks, for a range that carries no time of day. */
 export const DATE_PRESETS: DatePreset[] = [preset(null, "today"), preset(7, "days"), preset(30, "days"), ...YEAR_TIER];
 
-/** The same, plus the sub-day "last N minutes/hours" picks. */
 export const TIME_PRESETS: DatePreset[] = [
   preset(15, "minutes"),
   preset(30, "minutes"),
@@ -133,9 +120,6 @@ export function sameRange(a: DatetimeRange, b: DatetimeRange): boolean {
   return a.unit === b.unit && (isCalendarUnit(a.unit) || a.value === b.value);
 }
 
-// Reverse of resolvePreset: a from/to pair only carries an implied relative
-// range if it happens to equal one of the quick picks resolved against now —
-// a custom hand-typed range has no such preset to save as a dashboard default.
 export function detectPresetRange(from: string, to: string, includeTime: boolean): DatetimeRange | null {
   const now = new Date();
   const candidates = includeTime ? TIME_PRESETS : DATE_PRESETS;

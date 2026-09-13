@@ -1,11 +1,5 @@
 "use client";
 
-// Numeric input built on TypedInput (real `number` values, not strings),
-// driven by the column's actual numeric metadata (see ColumnNumericInfo)
-// instead of a hand-picked step/min per call site: `scale` sets the input's
-// step (0 → whole numbers, 2 → cents, ...) and `unsigned` blocks "-" and
-// sets min={0}. Pass `numeric: null` for a column with no numeric metadata
-// (falls back to step="any", no min).
 import * as React from "react";
 import type { ColumnNumericInfo } from "@/lib/types";
 import { TypedInput } from "@/components/ui/typed-input";

@@ -8,15 +8,11 @@ import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
 import type { AuthUser } from "@/components/auth-context";
 
-// Only accept a same-origin relative path — anything else (protocol-relative
-// "//evil.com", absolute URLs) is an open-redirect vector, so fall back home.
 function safeRedirectTarget(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
   return raw;
 }
 
-// useSearchParams() bails the whole tree up to the nearest Suspense boundary
-// out of prerendering, so it's isolated here rather than in the page export.
 function LoginForm() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -57,7 +53,6 @@ function LoginForm() {
     <div className="h-screen flex items-center justify-center px-4" style={{ background: "var(--background)" }}>
       <div className="panel p-7 w-95 max-w-full">
         <div className="flex items-center gap-2 mb-1">
-          {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
           <img src="/icon-64.png" alt="" width={24} height={24} />
           <span className="text-lg font-semibold tracking-tight">Lizard</span>
         </div>
