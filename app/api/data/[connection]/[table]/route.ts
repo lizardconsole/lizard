@@ -22,9 +22,6 @@ const getQuery = createSearchParams({
   maxGroups: z.coerce.number().catch(50),
   page: z.coerce.number().catch(0),
   pageSize: z.coerce.number().catch(50),
-  // Calendar's visible-month scope — kept out of `filters`/`combinator` so it
-  // stays AND'd regardless of the user's own filter combinator. See
-  // listGroupedRows's dateRangeClause.
   dateRangeColumn: z.string().optional(),
   dateRangeGte: z.string().optional(),
   dateRangeLt: z.string().optional(),

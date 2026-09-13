@@ -1,10 +1,3 @@
-// Cross-table global search's Mongo counterpart (see lib/data/global-search.ts,
-// which owns table-eligibility/session/budget logic and dispatches the actual
-// per-table query by engine). Column selection and match-mode (exact vs
-// word-start) are engine-agnostic — lib/data/search-match.ts's matchTargetFor/
-// matchesTerm operate on TableInfo only — so this only swaps out the SQL
-// WHERE-building for a driver-level find(), the same split used for FK-label
-// resolution (see fk-lookup.ts).
 import type { ConnectionConfig, TableInfo } from "@/lib/types";
 import type { MatchTarget } from "@/lib/data/search-match";
 import { matchTargetFor, matchesTerm } from "@/lib/data/search-match";
@@ -16,21 +9,6 @@ import { requestTimezone } from "@/lib/timezone";
 
 type MongoFilter = Record<string, unknown>;
 
-// The one place that turns a MatchTarget (indexed columns only — see
-// matchTargetFor) into a Mongo query. Shared by global search
-// (searchOneMongoCollection below) and the per-table search box
-// (buildMongoSearchFilter, called from data.ts's whereFor) so both stay
-// scoped to indexed columns and index-usable query shapes, matching the SQL
-// path's searchClauseFor/buildMatchClause.
-//
-// "exact" is a typed equality (coerceValue handles the ObjectId/number/bool
-// coercion an id column needs). "wordstart" mirrors buildMatchClause's two
-// OR'd SQL predicates (startsField, startsWord) as two *separate* anchored
-// regexes rather than one `(^|\s)term` alternation: MongoDB only recognizes a
-// regex as an index-usable "prefix expression" when the pattern *itself*
-// starts with a literal `^` — folding both branches into one alternation
-// loses that recognition entirely, forcing an unbounded scan even for a
-// plain prefix match.
 export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, term: string): MongoFilter | null {
   if (target.columns.length === 0) return null;
   const escaped = escapeRegex(term);
@@ -48,8 +26,6 @@ export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, ter
   return ors.length === 1 ? ors[0] : { $or: ors };
 }
 
-// Per-table search box's Mongo counterpart to searchClauseFor (SQL). Resolves
-// its own indexed-column target from the term/pk shape, same as global search.
 export function buildMongoSearchFilter(conn: ConnectionConfig, table: TableInfo, term: string): MongoFilter | null {
   const t = term.trim();
   if (!t) return null;
@@ -87,8 +63,6 @@ export async function searchOneMongoCollection(
     const row = serializeDoc(doc, timezone);
     const pk: Record<string, unknown> = {};
     for (const k of key) pk[k] = row[k];
-    // Which candidate column actually satisfied the filter — same
-    // not-first-non-null rule as the relational path (see searchOneTable).
     const matchedColumn =
       target.columns.find(({ col, mode }) => matchesTerm(String(row[col.name] ?? ""), term, mode))?.col.name ??
       target.columns[0].col.name;

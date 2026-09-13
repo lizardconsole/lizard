@@ -1,8 +1,5 @@
 "use client";
 
-// Renders a parsed JSON value as a readable, structured tree instead of a raw
-// code dump: humanized keys, nested objects as indented sections, primitive
-// arrays as chips, object arrays as compact stacked rows. Theme-aware.
 import type { ReactNode } from "react";
 import { humanize } from "@/lib/introspect/heuristics";
 import { BooleanValue } from "@/components/browse/boolean-value";
@@ -44,8 +41,6 @@ function Primitive({ value }: { value: unknown }) {
 const JSON_TOKEN_RE =
   /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
-// Colorizes a JSON.stringify'd string for the raw-JSON view — keys, strings,
-// numbers, booleans, and null each get their own color, matching Primitive's palette.
 export function JsonSyntax({ text }: { text: string }) {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
@@ -55,7 +50,7 @@ export function JsonSyntax({ text }: { text: string }) {
   while ((m = JSON_TOKEN_RE.exec(text))) {
     if (m.index > lastIndex) nodes.push(text.slice(lastIndex, m.index));
     const token = m[0];
-    let color = "var(--info)"; // number
+    let color = "var(--info)";
     if (token.startsWith('"')) {
       color = /:\s*$/.test(token) ? "var(--primary)" : "var(--success)";
     } else if (token === "true" || token === "false") {
@@ -86,10 +81,8 @@ function KeyLabel({ name }: { name: string }) {
 }
 
 export function JsonView({ value, depth = 0 }: { value: unknown; depth?: number }) {
-  // empty
   if (value === null || value === undefined) return <Primitive value={value} />;
 
-  // arrays
   if (Array.isArray(value)) {
     if (value.length === 0) return <span style={{ color: "var(--muted-foreground-faint)" }}>—</span>;
     const allPrimitive = value.every((v) => v === null || typeof v !== "object");
@@ -104,7 +97,6 @@ export function JsonView({ value, depth = 0 }: { value: unknown; depth?: number 
         </div>
       );
     }
-    // array of objects/mixed → stacked rows
     return (
       <div className="space-y-1.5">
         {value.map((v, i) => (
@@ -119,7 +111,6 @@ export function JsonView({ value, depth = 0 }: { value: unknown; depth?: number 
     );
   }
 
-  // objects
   if (isPlainObject(value)) {
     const entries = Object.entries(value);
     if (entries.length === 0) return <span style={{ color: "var(--muted-foreground-faint)" }}>{"{}"}</span>;
@@ -156,6 +147,5 @@ export function JsonView({ value, depth = 0 }: { value: unknown; depth?: number 
     );
   }
 
-  // primitive
   return <Primitive value={value} />;
 }

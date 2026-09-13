@@ -123,7 +123,6 @@ export function GridDashboardView({
       setDraftRows(null);
     }
     setSaveDatetimeDefault(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editMode]);
 
   const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
@@ -233,8 +232,6 @@ export function GridDashboardView({
   };
 
   const deletePanelDraft = (p: Panel) => {
-    // Where to put it back if the undo is taken — read now, while the panel
-    // is still in the draft.
     const index = (draftPanels ?? []).findIndex((x) => x.id === p.id);
     setDraftPanels((prev) => (prev ?? []).filter((x) => x.id !== p.id));
     toast(`Deleted panel "${p.spec.title}"`, {
@@ -266,7 +263,6 @@ export function GridDashboardView({
   const handleAddPanel = (spec: BlockSpec) => {
     const panel = { id: tempPanelId(), dashboardId: dash.id, spec, ...nextDraftPos() };
     if (addingToRow) {
-      // insertPanelInRow picks the position; nextDraftPos only supplied the size.
       const next = insertPanelInRow({ rows, panels }, addingToRow, panel);
       setDraftRows(next.rows);
       setDraftPanels(next.panels);
@@ -418,8 +414,6 @@ export function GridDashboardView({
   const layout = useMemo<Layout>(
     () => [
       ...visiblePanels.map((p) => ({ i: p.id, x: p.x, y: p.y, w: p.w, h: p.h, minW: 1, minH: 3 })),
-      // Full width, one unit tall, and fixed at both — a row is a divider,
-      // not something to size.
       ...rows.map((r) => ({
         i: rowLayoutId(r.id),
         x: 0,

@@ -58,9 +58,6 @@ export default function ConstraintsTab() {
                 </span>
                 {idx.primary && <span className="tag">primary</span>}
                 {idx.unique && !idx.primary && <span className="tag">unique</span>}
-                {/* Sorting or filtering on anything but columns[0] can't ride
-                    this index, which is the difference between a fast browse
-                    and a full-table sort. */}
                 {idx.columns.length > 1 && (
                   <span className="tag" title={`Only "${idx.columns[0]}" is usable for sorting or ranging`}>
                     composite

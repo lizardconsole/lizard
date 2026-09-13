@@ -1,14 +1,11 @@
 "use client";
 
-// One vocabulary for "what is this column", shared by the Columns tab's view
-// and edit modes so a column reads the same in both.
 import Link from "next/link";
 import type { ColumnInfo } from "@/lib/types";
 import { schemaHref } from "@/components/browse/use-schema-param";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldAlert, Wand2 } from "lucide-react";
 
-// Where a column points: real FK or virtual FK, possibly another connection.
 export interface ColumnRef {
   connection: string;
   schema: string | undefined;
@@ -19,18 +16,11 @@ export interface ColumnRef {
 interface ColumnHeaderProps {
   col: ColumnInfo;
   isPk: boolean;
-  // A real rename only — callers compare against humanize(col.name) first.
   label?: string;
-  // Edit-mode controls that belong on the name line (reorder).
   actions?: React.ReactNode;
 }
 
 export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
-  // A custom label leads (it's what a reader actually wants to know); the
-  // real column name — which can be a long raw SQL expression for a
-  // computed column — drops to a second, more space-tolerant row instead of
-  // competing with the label for the same line. No custom label means
-  // there's nothing to show below, so the name alone stays the title.
   const hasLabel = !!label && label !== col.name;
   return (
     <div>
@@ -71,7 +61,6 @@ interface ColumnFactsProps {
   col: ColumnInfo;
   isUnique?: boolean;
   reference?: ColumnRef | null;
-  // Off where space is tight — the edit card puts the comment in a tooltip.
   showComment?: boolean;
 }
 
@@ -120,8 +109,6 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         <div className="flex items-center gap-1 mt-1.5 min-w-0">
           <ArrowRight className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
           <Link
-            // Same section of the other table, as everywhere else that follows
-            // a relationship (fk-lists, the graph) — not its data grid.
             href={schemaHref({
               connection: reference.connection,
               schema: reference.schema,
@@ -145,7 +132,6 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
   );
 }
 
-// The view-mode half of what edit mode offers as controls.
 interface ColumnFlagsProps {
   col: ColumnInfo;
   widget?: Widget;
@@ -157,8 +143,6 @@ interface ColumnFlagsProps {
 }
 
 export function ColumnFlags({ col, widget, hidden, hiddenInGrid, showOnCard, readonly, redacted }: ColumnFlagsProps) {
-  // Almost every column resolves to auto/text — only a distinguishing widget
-  // earns a chip.
   const WidgetIcon = widget && widget !== "auto" && widget !== "text" ? widgetIcons[widget] : null;
   if (!WidgetIcon && !col.isGenerated && !hidden && !hiddenInGrid && !showOnCard && !readonly && !redacted) return null;
 
@@ -203,8 +187,6 @@ export function ColumnFlags({ col, widget, hidden, hiddenInGrid, showOnCard, rea
   );
 }
 
-// Secondary facts share one tone. Not `--muted-foreground-faint`: that's for
-// decoration (arrows, separators), and these are information.
 interface FactProps {
   children: React.ReactNode;
 }

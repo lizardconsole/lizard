@@ -65,14 +65,12 @@ const QUICK_LINKS: QuickLink[] = [
   },
 ];
 
-const TYPING_DEBOUNCE_MS = 250;
-
 const useHomeParams = createQuerySchema({ q: z.string().default(""), tags: z.array(z.string()).default([]) });
 
 export function HomeContent() {
   const { user } = useAuth();
   const aiEnabled = config.features.ai;
-  const [{ q: search, tags: tagFilter }, setParams] = useHomeParams(TYPING_DEBOUNCE_MS);
+  const [{ q: search, tags: tagFilter }, setParams] = useHomeParams({ debounce: 200 });
   const {
     data: visible = [],
     isLoading,
@@ -95,7 +93,6 @@ export function HomeContent() {
     <div className="container mx-auto">
       <div className="flex items-center gap-3 mb-1">
         <SidebarTrigger variant="secondary" className="shrink-0 md:hidden" />
-        {/* eslint-disable-next-line @next/next/no-img-element -- static asset, no next/image benefit */}
         <img src="/icon-64.png" alt="" width={30} height={30} />
         <h1 className="text-2xl font-semibold tracking-tight">
           {greeting()}

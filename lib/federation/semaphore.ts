@@ -1,9 +1,3 @@
-// A tiny counting semaphore for bounding fleet-wide concurrency of work that
-// isn't per-item (mapWithConcurrency in lib/concurrency.ts) but per *caller*
-// across unrelated requests — e.g. capping how many federated DuckDB queries
-// may be attaching/running at once process-wide, since each one opens
-// connections outside any per-connection pool's own cap (see
-// lib/federation/duckdb.ts).
 export class Semaphore {
   private available: number;
   private readonly queue: (() => void)[] = [];
@@ -12,9 +6,6 @@ export class Semaphore {
     this.available = max;
   }
 
-  // `signal` lets a queued (not yet granted) caller give up instead of
-  // riding to the front of the queue and burning a permit on work nobody
-  // wants anymore — see lib/federation/duckdb.ts's runFederated.
   async acquire(signal: AbortSignal): Promise<() => void> {
     if (signal.aborted) throw new Error("Aborted while waiting for a permit");
     if (this.available > 0) {
@@ -29,7 +20,7 @@ export class Semaphore {
       };
       const onAbort = () => {
         const i = this.queue.indexOf(grant);
-        if (i === -1) return; // already granted
+        if (i === -1) return;
         this.queue.splice(i, 1);
         reject(new Error("Aborted while waiting for a permit"));
       };

@@ -43,7 +43,6 @@ export async function PATCH(req: Request, { params }: Params) {
     const target = getUserById(id);
     if (!target) return fail(new Error("User not found"));
     const body = patchSchema.parse(await req.json());
-    // don't let an admin demote/disable the last remaining admin (or themselves into lockout)
     if ((body.role && body.role !== "admin") || body.disabled) {
       const admins = listUsers().filter((u) => u.role === "admin" && !u.disabled);
       if (target.role === "admin" && admins.length <= 1) {

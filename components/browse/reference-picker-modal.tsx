@@ -1,8 +1,5 @@
 "use client";
 
-// Full-browser reference picker: opens the referenced table (possibly in
-// another connection/schema — supports cross-database virtual FKs) as a
-// filterable, sortable, paginated grid. Clicking a row selects it.
 import { useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { request } from "@/lib/request";

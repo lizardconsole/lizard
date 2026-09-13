@@ -1,7 +1,3 @@
-// Pure helpers turning a schema's catalog data (tables + native FKs + virtual
-// FKs) into a graph shape a renderer can consume — used by both the
-// schema-wide relationship graph page and the per-table Info sheet's mini
-// neighborhood view, so both always agree on what's connected to what.
 import type { ColumnInfo, SchemaDetail } from "@/lib/types";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 
@@ -9,10 +5,6 @@ export interface GraphNode {
   id: string;
   table: string;
   schema: string;
-  // true for a virtual/native FK target outside this schema/connection —
-  // rendered but not navigable, and never fetched (would mean an unbounded
-  // fan-out of extra requests just to draw one edge). External nodes have no
-  // columns/primaryKey — their schema is never fetched.
   external: boolean;
   rowEstimate?: number;
   kind?: "table" | "view";
@@ -43,10 +35,6 @@ function externalNodeId(connection: string, schema: string, table: string): stri
   return `external:${connection}/${schema}/${table}`;
 }
 
-// Builds every table in `detail` as a node, and every real + virtual FK
-// touching those tables as an edge. FK targets outside this schema/connection
-// become "external" nodes rather than triggering extra fetches to resolve
-// their real row count/kind.
 export function buildSchemaGraph(connectionId: string, schema: string, detail: SchemaDetail): RelationshipGraph {
   const nodes = new Map<string, GraphNode>();
   const edges = new Map<string, GraphEdge>();
@@ -86,10 +74,6 @@ export function buildSchemaGraph(connectionId: string, schema: string, detail: S
       });
     }
 
-    // detail.virtualFks is every vfk touching this connection (not
-    // pre-scoped to this schema — fromSchema/fromTable may be glob
-    // patterns), so vfkMatchesSource decides which ones actually originate
-    // from this table.
     for (const v of detail.virtualFks) {
       if (!vfkMatchesSource(v, connectionId, schema, table.name)) continue;
       const toSchema = resolveToSchema(v, schema);
@@ -113,9 +97,6 @@ export function buildSchemaGraph(connectionId: string, schema: string, detail: S
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-// The focus table plus every table with a direct real-or-virtual FK edge
-// to/from it — same edge set as buildSchemaGraph, just filtered, so the
-// mini view and full graph never disagree about what's connected.
 export function buildNeighborGraph(
   connectionId: string,
   schema: string,
@@ -133,10 +114,6 @@ export function buildNeighborGraph(
   return { nodes: full.nodes.filter((n) => nodeIds.has(n.id)), edges };
 }
 
-// PK columns + every column this node's edges actually touch — the default
-// visible set in the ER diagram, independent of the table's total column
-// count (a 200-column table with 2 FK relationships in view still renders
-// as a compact card).
 export function relevantColumnNames(nodeId: string, edges: GraphEdge[], primaryKey: string[]): Set<string> {
   const set = new Set(primaryKey);
   for (const e of edges) {

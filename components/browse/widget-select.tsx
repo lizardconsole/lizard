@@ -1,9 +1,5 @@
 "use client";
 
-// Searchable widget-type picker, built on the same Combobox primitives as
-// ColumnsSelect — the widget list is short today but expected to grow into
-// the hundreds (custom/plugin widgets), each optionally with a small leading
-// icon, so this is a combobox from the start rather than a plain <select>.
 import type { ReactNode } from "react";
 import {
   Combobox,
@@ -14,10 +10,6 @@ import {
   ComboboxEmpty,
 } from "@/components/ui/combobox";
 
-// { value, label } is a shape Base UI's Combobox recognizes natively — it
-// shows `label` in the closed input/list and tracks `value` as the item's
-// identity, so an empty-string value (our "auto" option) still displays as
-// "auto" instead of the raw value.
 export interface WidgetOption {
   value: string;
   label: string;

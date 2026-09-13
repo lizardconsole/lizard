@@ -15,15 +15,6 @@ import {
 
 const NONE = "__none__" as const;
 
-// V is whatever key type identifies an item (string for text-shaped data,
-// boolean for a true/false toggle, ...) — base-ui's Select isn't limited to
-// string values, so callers don't need to stringify a value that's natively
-// something else (e.g. a boolean bound straight through to a query param).
-//
-// getValue/getLabel default to `item.value`/`item.label`, same convention as
-// the shadcn Combobox wrapper — omit them for `{ value, label }`-shaped
-// items and only pass them for other shapes (e.g. plain strings, or an
-// object keyed some other way).
 export function DataSelect<T, V>({
   items,
   value,
@@ -49,7 +40,6 @@ export function DataSelect<T, V>({
   getTriggerLabel?: (item: T) => React.ReactNode;
   placeholder?: string;
   label?: React.ReactNode;
-  // adds a leading option that clears the selection back to null
   clearable?: boolean;
   clearLabel?: React.ReactNode;
   size?: "sm" | "default";

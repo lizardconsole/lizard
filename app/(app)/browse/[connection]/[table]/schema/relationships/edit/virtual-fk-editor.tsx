@@ -1,9 +1,5 @@
 "use client";
 
-// Relationships section of the table customization page. Inline (no modal) —
-// the source side (schema/table) is governed by the page's scope, so this only
-// asks for the target and the join. Composite keys and constant filters are
-// always available.
 import { useState, useMemo, useRef, useEffect, useId } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
@@ -36,8 +32,6 @@ import {
   ComboboxEmpty,
   ComboboxCollection,
 } from "@/components/ui/combobox";
-// Combobox items for the constant-filter picker: `{ value, label }` is the
-// shape Base UI reads a searchable label off automatically.
 interface ConstantItem {
   value: string;
   label: string;
@@ -50,16 +44,10 @@ interface ConstantGroup {
 
 interface VirtualFkEditorProps {
   meta: TableMeta;
-  // Every table in this table's own schema — scanned for real FKs pointing
-  // back at this table, so the "incoming" list below has something to read.
   schemaTables: TableInfo[];
-  // Every virtual FK touching this connection, unfiltered by table — see
-  // ForeignKeyLists' own prop of the same name.
   allVirtualFks: ResolvedVirtualFk[];
-  // Source side, fixed by the page scope (a concrete schema or a glob pattern).
   fromSchema: string;
   fromTable: string;
-  // "$schema" when the page is scoped to a pattern, else the concrete schema.
   defaultToSchema: string;
   onSaved: () => void;
 }
@@ -75,8 +63,6 @@ export function VirtualFkEditor({
   defaultToSchema,
   onSaved,
 }: VirtualFkEditorProps) {
-  // simple: target locked to the current connection + schema (missing-FK case).
-  // advanced: pick a target in any connection/schema (cross-service).
   const id = useId();
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [toConnection, setToConnection] = useState(meta.connection);
@@ -90,34 +76,19 @@ export function VirtualFkEditor({
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const searchParams = useSearchParams();
-  // Which relationship is being edited, kept in the URL so the state survives a
-  // reload and is linkable. Absent means the form is creating a new one.
   const [{ vfk: editingId }, setVfkParam] = useVfkParams();
   const editing = meta.virtualFks.find((v) => v.id === editingId) ?? null;
-  // The last auto-filled pair, so re-picking the target table can refresh its
-  // own guess without clobbering anything the user typed (see pickTable).
   const lastGuess = useRef<VfkPair | null>(null);
 
   const { data: connectionOptions = [] } = useConnections();
   const { connection: toConn } = useConnection(toConnection || undefined);
-  // The target is user-picked, so it may be a different connection (and
-  // engine) than the source — its schema eligibility has to be looked up.
-  // When it has none, the schema select is hidden and the server resolves the
-  // connection's single schema for us.
   const toConnHasSchema = !!toConn && supportsSchemas(toConn.engine);
-  // Only fetched for a target that can actually have more than one schema
-  // (Postgres) — a MySQL/Mongo target's one schema is just its database
-  // name, no query needed at all.
   const { schemas: toConnSchemas, isLoading: toSchemasLoading } = useConnectionSchemas(
     toConnHasSchema ? toConnection : undefined,
   );
-  // $schema has no single concrete schema — introspect the source table's own
-  // schema in the target connection as a stand-in.
   const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
   const rawTargetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
-  // Splices in computed/virtual columns the same way meta.table (the source
-  // side) already does — otherwise a virtual-FK join could never target one.
   const targetTable = useMemo(
     () =>
       rawTargetTable && targetSchemaMeta && toConn
@@ -130,8 +101,6 @@ export function VirtualFkEditor({
   );
 
   const targetColumns = targetTable?.columns ?? [];
-  // O(1) name lookups for the join-pair pickers below instead of re-scanning
-  // the column list (which can run into the hundreds) on every render.
   const sourceColumnsByName = useMemo(() => new Map(meta.table.columns.map((c) => [c.name, c])), [meta.table.columns]);
   const targetColumnsByName = useMemo(() => new Map(targetColumns.map((c) => [c.name, c])), [targetColumns]);
 
@@ -143,13 +112,9 @@ export function VirtualFkEditor({
     setVfkParam({ vfk: id });
   }
 
-  // Load the relationship into the form when the URL names one. Keyed on the id
-  // alone: re-running on every render would fight whatever is being typed.
   useEffect(() => {
     if (!editing) return;
     const toName = editing.toConnectionName ?? meta.connection;
-    // Simple mode locks the target to this connection and the page's schema, so
-    // anything else has to open in advanced.
     setMode(editing.toConnection !== meta.connectionId || editing.toSchema !== defaultToSchema ? "advanced" : "simple");
     setToConnection(toName);
     setToSchema(editing.toSchema);
@@ -170,7 +135,6 @@ export function VirtualFkEditor({
   function switchMode(m: "simple" | "advanced") {
     setMode(m);
     if (m === "simple") {
-      // re-lock the target to the current connection + page-scoped schema
       setToConnection(meta.connection);
       setToSchema(defaultToSchema);
       setToTable("");
@@ -197,11 +161,6 @@ export function VirtualFkEditor({
     setError(null);
   }
 
-  // When a target table is picked, guess a sensible first pair — but only over
-  // pairs the user hasn't touched. Overwriting unconditionally discards a
-  // composite join (or a hand-picked column) the moment the target table is
-  // re-picked, which is exactly when someone is still setting the thing up.
-  // A previous guess is fair game to replace: it was never user input.
   function pickTable(t: string) {
     setToTable(t);
     const target = targetSchemaMeta?.tables.find((x) => x.name === t);
@@ -235,8 +194,6 @@ export function VirtualFkEditor({
         method: editingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // stable connection ids, not names — a rename must not orphan this
-          // relationship (see the VirtualFk type comment).
           fromConnection: meta.connectionId,
           fromSchema,
           fromTable,
@@ -274,8 +231,6 @@ export function VirtualFkEditor({
     }
   }
 
-  // Both ends arrive name-resolved from the server, so the list can label a
-  // relationship pointing at any connection in the fleet.
   const connectionNameById = new Map(
     allVirtualFks.flatMap((v) => [
       [v.fromConnection, v.fromConnectionName],
@@ -285,9 +240,6 @@ export function VirtualFkEditor({
   const resolveConnectionName = (id: string) => connectionNameById.get(id) ?? id;
 
   return (
-    // Form above, lists below at full width — the same ForeignKeyLists the view
-    // mode renders. Side by side, its internal grid collapsed to one narrow
-    // column and the two modes looked like different screens.
     <div className="space-y-6">
       <Card className="p-4 gap-3">
         <div>
@@ -326,10 +278,6 @@ export function VirtualFkEditor({
                         const name = picked?.name ?? "";
                         setToConnection(name);
                         setToTable("");
-                        // A connection without schemas has exactly one, named
-                        // after its database — pick it for the user, since
-                        // there's no schema select to do it (and no query needed
-                        // either).
                         const hasSchema = !!picked && supportsSchemas(picked.engine);
                         setToSchema(!picked || hasSchema ? "" : picked.database);
                       }}
@@ -439,9 +387,6 @@ export function VirtualFkEditor({
               <label className="label">Constant filters (optional)</label>
               <div className="space-y-2">
                 {constants.map((c, i) => {
-                  // Groups must reach the Root: Base UI filters the `items` it is
-                  // given and feeds the filtered result to Collection. Per-group
-                  // arrays render everything, so typing filters nothing.
                   const constantGroups = [
                     {
                       label: `Source: ${fromTable}`,
@@ -586,7 +531,6 @@ export function VirtualFkEditor({
             q.set("vfk", id);
             return `?${q.toString()}`;
           }}
-          // An edit rewrites a row in place — no skeleton, nothing is arriving.
           saving={saving && !editingId}
         />
       </div>

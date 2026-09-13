@@ -3,10 +3,6 @@ import type { BlockSpec, Dashboard, DashboardVariable } from "@/lib/types";
 import type { DatetimeRange } from "@/lib/date-presets";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 
-// A dashboard's portable definition — everything needed to recreate it
-// elsewhere, and nothing instance-specific (id, createdAt, per-user pin
-// state). Panels drop their id/dashboardId for the same reason: a fresh id
-// gets assigned on import via the normal "create panel" API call.
 export interface DashboardExport {
   version: 1;
   name: string;
@@ -29,10 +25,6 @@ export function toDashboardExport(dash: Dashboard): DashboardExport {
   };
 }
 
-// Loose, structural-only validation — just enough to drive the import flow
-// safely. The actual spec/variable shapes get the real (much stricter)
-// validation server-side, from the same zod schemas normal panel creation
-// and dashboard PATCH already go through — no point duplicating those here.
 const dashboardExportSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1),

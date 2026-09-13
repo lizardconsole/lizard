@@ -1,13 +1,12 @@
 export interface VfkPair {
-  from: string; // source column
-  to: string; // target column
+  from: string;
+  to: string;
 }
 
-// polymorphic discriminator: source.subject_type = 'App\Models\Course'.
 export interface VfkConstant {
   toColumn: string;
   side: "source" | "target";
-  value: string; // compared as text
+  value: string;
 }
 
 export interface VirtualFk {
@@ -15,7 +14,7 @@ export interface VirtualFk {
   fromConnection: string;
   fromSchema: string;
   fromTable: string;
-  toConnection: string; // connection id, same reasoning
+  toConnection: string;
   toSchema: string;
   toTable: string;
   pairs: VfkPair[];
@@ -53,7 +52,6 @@ export interface ColumnOverride {
 
   hiddenInGrid: boolean;
 
-  // non-hidden columns instead.
   showOnCard: boolean;
   readonly: boolean;
   redacted: boolean;

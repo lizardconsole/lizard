@@ -1,11 +1,5 @@
 "use client";
 
-// /api/query runs raw SQL either against one relational connection in its
-// own dialect ("single") or across several via an embedded DuckDB that
-// ATTACHes each one read-only ("federated" — see lib/federation/duckdb.ts).
-// Mongo has no native single-connection SQL dialect (registry.ts: dialect:
-// null), so selecting a Mongo connection always runs through the federated
-// DuckDB path under the hood, regardless of the mode toggle below.
 import { useEffect, useMemo, useState } from "react";
 import { Play, Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,8 +29,6 @@ import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 
-// Given directly (not via props/URL state) so a just-restored/just-loaded
-// query can run immediately without waiting a render for setState to land.
 interface RunOverrides {
   sql: string;
   selectedNames: string[];
@@ -86,9 +78,6 @@ export function SqlTab() {
     return suggestions.find((s) => blockViewKey(s.view) === pickedViewKey) ?? tableSuggestion;
   }, [result, suggestions, pickedViewKey]);
 
-  // Saving turns the current SQL + its result into a one-block page. The view
-  // is picked from the active selected visualization, ensuring the page opens
-  // matching exactly what is shown on screen.
   const savingSpec: BlockSpec | null =
     result && selectedNames.length > 0 && active
       ? {
@@ -185,7 +174,6 @@ export function SqlTab() {
               Run
               <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
             </AsyncButton>
-            {/* Saves the query as a dashboard — an editor+ write. */}
             {isEditor && (
               <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>
                 <Star className="size-3.5" />

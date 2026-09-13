@@ -1,7 +1,3 @@
-// Data/CRUD service. Identifier safety model: every schema/table/column name
-// must exist in the introspected catalog before it is quoted into SQL, and all
-// values are parameterized. Writes go through the connection's write role
-// inside a transaction and always target exactly one connection.
 import {
   supportsSchemas,
   type ConnectionConfig,
@@ -42,14 +38,8 @@ export function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
-// Back-compat alias — the rich condition type lives in lib/data/filters.
 export type Filter = FilterCondition;
 
-// Trailing options rather than a positional `signal`. These functions already
-// carry optional/defaulted parameters, and a required argument can't follow
-// those — so as a positional it had to be `signal?`, which a caller could drop
-// with no type error, silently leaving a per-keystroke scan running after the
-// client had gone.
 export interface QueryOptions {
   signal: AbortSignal;
 }
@@ -64,17 +54,10 @@ export interface ListParams {
   sortDir?: "asc" | "desc";
   filters?: FilterCondition[];
   combinator?: Combinator;
-  search?: string; // full-text search across text-like columns (only for small tables)
-  // What the client actually renders. The structurally-required columns are
-  // added server-side (see selectColumnsFor) — the client can't be trusted to
-  // remember the key, the sort, or a polymorphic FK's discriminator.
+  search?: string;
   columns?: string[];
 }
 
-// Builds the search WHERE clause for `params.search` — indexed columns only
-// (see lib/data/search-match.ts), so there's no row-count gate here anymore:
-// unlike a full-column ILIKE scan, an indexed lookup doesn't get slower as
-// the table grows.
 function searchClauseFor(
   conn: ConnectionConfig,
   table: TableInfo,
@@ -83,21 +66,10 @@ function searchClauseFor(
   dialect: Dialect,
 ): string {
   const target = matchTargetFor(table, term, primaryKeyColumnsFor(conn, table));
-  // No indexed column can possibly match this term (shape mismatch, or an
-  // enum whose members it isn't one of) — that means zero rows match, not
-  // "no filter": an empty clause here would fall out of the `[filterClause,
-  // searchClause].filter(Boolean)` join in listRows/exportRows and silently
-  // return the whole unfiltered table for what the user typed as a search.
   if (target.columns.length === 0) return "1 = 0";
   return buildMatchClause(target, term, values, dialect);
 }
 
-// Wraps a raw catalog TableInfo as a Table: splices in this connection's
-// column overrides (promoteColumns) and binds the connection's dialect, so
-// every column on the result renders itself via .ref()/.toSelect(). Mongo
-// has no dialect (getDriver(...).dialect is null there) — a Table for a
-// Mongo connection carries a null dialect and is never SQL-rendered; the
-// mongo data path reads its ColumnInfo fields directly instead.
 function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tableName: string): Table {
   const overrides = getColumnOverrides(conn.id, schema, tableName);
   return new Table(promoteColumns(raw, overrides), getDriver(conn.engine).dialect);
@@ -135,44 +107,20 @@ export function displayColumnFor(conn: ConnectionConfig, table: TableInfo): stri
   return guessDisplayColumn(table);
 }
 
-// The table's real primary key, or — when introspection found none — the
-// "pretend" primary key override (see TableOverride.primaryKey, set on the
-// customize page for tables missing a real PK/unique constraint). Search
-// treats either as a whole-value identifier: see matchTargetFor.
 export function primaryKeyColumnsFor(conn: ConnectionConfig, table: TableInfo): string[] {
   if (table.primaryKey.length > 0) return table.primaryKey;
   const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   return override?.primaryKey ?? [];
 }
 
-// date/timestamp udtNames, normalized identically across engines (see
-// dateColumns() in components/browse/view-types.ts, the client-side twin of
-// this heuristic).
 function isDateLikeUdt(udtName: string): boolean {
   return udtName === "date" || udtName.startsWith("timestamp");
 }
 
-// char/text-family udtNames across engines (varchar, char, text, mediumtext,
-// bpchar, citext, ...) — a column already this shape needs no CAST(... AS
-// CHAR)/::text to compare or return as a string. Casting it anyway turns a
-// plain index on the column into an unindexable expression: that's what hit
-// a MySQL statement-timeout on `SELECT DISTINCT CAST(name AS CHAR) ...
-// ORDER BY 1 LIMIT 20` against a large indexed varchar column in production
-// (see columnSuggestions).
 function isTextLikeUdt(udtName: string): boolean {
   return /char|text/i.test(udtName);
 }
 
-// The ORDER BY to use when a request specifies no explicit sort: the
-// customize-page "Grid settings" default sort column if one is set, else the
-// table's last (highest-ordinal) *indexed* date/timestamp column, descending
-// — an unsorted browse is far more often "show me the newest rows" than
-// "show me primary-key order" — else null (caller falls back to PK order).
-// The auto-pick requires an index: sorting by an unindexed column forces a
-// full-table sort on every unsorted browse, which is exactly the silent
-// slow-query risk this fallback shouldn't introduce on its own. (The
-// admin-configured override above isn't gated on this — that's a deliberate
-// per-table choice, not a blanket heuristic applied everywhere.)
 function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: string; dir: "asc" | "desc" } | null {
   const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.defaultSort && table.columns.some((c) => c.name === override.defaultSort)) {
@@ -183,20 +131,6 @@ function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: str
   return lastDateCol ? { column: lastDateCol.name, dir: "desc" } : null;
 }
 
-// The columns to actually SELECT for a grid-type fetch (listRows/
-// listGroupedRows) — `hidden`/`hiddenInGrid` columns are dropped so a
-// wide-content column (html/markdown/longtext — exactly what hiddenInGrid
-// exists for) doesn't get read off disk and shipped over the wire on every
-// browse just to be thrown away client-side. `getRow`/`exportRows` are
-// deliberately NOT pruned this way: the row editor always needs every
-// writable column (hidden or not — see the customize-page hidden-vs-
-// hiddenInGrid design notes), and an export is a "give me everything" ask
-// independent of grid display prefs.
-//
-// `requested` narrows it further to what the client is actually showing (its
-// per-user column toggles), which is the difference between reading 3 columns
-// and 30 on a wide table. Unknown names are ignored rather than trusted, and
-// `alwaysInclude` is unioned back in either way.
 function selectColumnsFor(
   conn: ConnectionConfig,
   table: Table,
@@ -210,8 +144,6 @@ function selectColumnsFor(
 
   return table.columns.filter((c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))));
 }
-
-// ---------- list ----------
 
 export async function listRows(params: ListParams, { signal }: QueryOptions): Promise<RowListResponse> {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
@@ -245,11 +177,6 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
-      // No explicit NULLS clause: a btree scanned backwards yields DESC/NULLS
-      // FIRST, which is already Postgres' default for DESC. Asking for NULLS
-      // LAST matches no scan direction, so the planner drops the index and
-      // sorts the whole table — 171ms vs a 30s timeout on journey_sdk_logs.
-      // ASC is unaffected either way; NULLS LAST is its default.
       orderSql = `ORDER BY ${table.column(params.sort).ref()} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
     } else if (fallbackSort) {
       orderSql = `ORDER BY ${table.column(fallbackSort.column).ref()} ${fallbackSort.dir === "desc" ? "DESC" : "ASC"}`;
@@ -285,8 +212,6 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     normalizeTagColumns(rows, tagCols);
 
-    // exact count only for tables known to be small — an unknown estimate is
-    // never counted, since count(*) is a full scan and unknown skews large.
     let total: number | null = null;
     if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
       const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues, { signal });
@@ -307,28 +232,19 @@ export interface GroupedListParams {
   schema: string | undefined;
   table: string;
   groupBy: string;
-  groupKind: "value" | "day"; // "day" truncates a date/timestamp column before grouping (calendar)
-  perGroup: number; // max rows returned per distinct group
-  maxGroups?: number; // max distinct groups fetched at all (default 50) — bounds total rows to maxGroups * perGroup
+  groupKind: "value" | "day";
+  perGroup: number;
+  maxGroups?: number;
   sort?: string;
   sortDir?: "asc" | "desc";
   filters?: FilterCondition[];
   combinator?: Combinator;
-  // Calendar's visible-month scope. Always AND'd in regardless of
-  // `combinator` — it bounds *which* month is being browsed, not a filter
-  // condition the user chose to OR against their others.
   dateRange?: { column: string; gte: string; lt: string };
   search?: string;
 }
 
-// The [start, next-day) bounds for a day-truncated group key, as plain
-// timestamp strings. The calendar fetches each day with `col >= lower AND col <
-// upper` against the *raw* date column (never a re-truncation of it), so the
-// predicate stays sargable and rides the required index on that column. Day
-// math is done on the date parts in UTC so the host timezone can't shift the
-// boundary; date_trunc (Postgres) and DATE() (MySQL) both begin with YYYY-MM-DD.
 function dayBounds(groupKey: unknown): { lower: string; upper: string } {
-  const datePart = String(groupKey).slice(0, 10); // YYYY-MM-DD
+  const datePart = String(groupKey).slice(0, 10);
   const [y, m, d] = datePart.split("-").map(Number);
   const next = new Date(Date.UTC(y, m - 1, d) + 86_400_000);
   const nextPart = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(
@@ -337,17 +253,6 @@ function dayBounds(groupKey: unknown): { lower: string; upper: string } {
   return { lower: `${datePart} 00:00:00`, upper: `${nextPart} 00:00:00` };
 }
 
-// Phase 8.4 fix — Kanban/Calendar used to render whatever page the Table view
-// had already fetched, bucketed client-side. With one global LIMIT, a group
-// (kanban column / calendar day) bigger than the page size crowded every other
-// group out of the response entirely. This runs a windowed query so every
-// distinct group gets its own top-N, plus an exact per-group count so the UI
-// can show "+N more" instead of silently dropping rows.
-//
-// A group-by column can still have unbounded cardinality (e.g. a high-cardinality
-// FK) — total rows fetched is capped at maxGroups * perGroup by first picking
-// which distinct groups to show, so a runaway group count can't blow up the
-// query the way a runaway group *size* used to.
 export async function listGroupedRows(params: GroupedListParams, { signal }: QueryOptions) {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
   if (conn.engine === "mongo") {
@@ -425,7 +330,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       for (const r of dayRows) groupCounts[String(r.__gk)] = Number(r.n);
       if (dayRows.length === 0) return { rows: [], groupCounts: {}, fkLabels: {} };
 
-      // Chips render only the display value, so fetch just pk + display + date.
       const selectCols = [
         ...new Set(
           [...effectiveKey(table), displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c),
@@ -437,8 +341,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       const fetchParams: unknown[] = [];
       const subqueries: string[] = [];
       for (const dr of dayRows) {
-        // Rebuild filter/search per subquery so placeholders keep numbering
-        // correctly across the UNION (Postgres $n is positional).
         const { clause: fc, values: fv } = buildFilterClause(
           table,
           params.filters ?? [],
@@ -461,11 +363,9 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       const res = await client.query(subqueries.join(" UNION ALL "), fetchParams, { signal });
       const rows = res.rows as Record<string, unknown>[];
       normalizeTagColumns(rows, tagCols);
-      // No FK-label resolution for calendar — chips render the display value only.
       return { rows, groupCounts, fkLabels: {} };
     }
 
-    // Step 1 — which distinct groups to show, bounded to maxGroups.
     const distinctSql = `SELECT DISTINCT ${groupExpr} AS __gk FROM ${fqtn} t ${whereSql} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
     const distinctRes = await client.query(distinctSql, allValues, { signal });
     const groupKeys = (distinctRes.rows as { __gk: unknown }[]).map((r) => r.__gk);
@@ -475,8 +375,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const nonNullKeys = groupKeys.filter((v) => v != null);
     const hasNullGroup = groupKeys.length > nonNullKeys.length;
 
-    // Restrict both the ranked fetch and the count query to just those
-    // groups — NULL can't be matched via `IN`, so it needs its own IS NULL arm.
     const inParts: string[] = [];
     if (nonNullKeys.length > 0) {
       const placeholders = nonNullKeys.map((_, i) => dialect.placeholder(allValues.length + i + 1)).join(", ");
@@ -487,8 +385,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const scopedWhereSql = whereSql ? `${whereSql} AND ${groupFilterClause}` : `WHERE ${groupFilterClause}`;
     const scopedValues = [...allValues, ...nonNullKeys];
 
-    // Kanban cards show a handful of fields via CardFields, so fetch the
-    // table's non-hidden grid columns. (Day grouping returned above.)
     const selectCols = selectColumnsFor(conn, table, [
       ...effectiveKey(table),
       displayColumnFor(conn, table),
@@ -510,8 +406,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     });
     normalizeTagColumns(rows, tagCols);
 
-    // exact row count per shown group, so the UI can flag truncated groups
-    // ("+N more") instead of silently dropping rows past `perGroup`.
     const countSql = `SELECT ${groupExpr} AS __group_key, count(*) AS n FROM ${fqtn} t ${scopedWhereSql} GROUP BY ${groupExpr}`;
     const countRes = await client.query(countSql, scopedValues, { signal });
     const groupCounts: Record<string, number> = {};
@@ -520,7 +414,6 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       groupCounts[key] = Number(row.n);
     }
 
-    // Kanban cards resolve FK labels (day grouping returned above).
     const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
     return { rows, groupCounts, fkLabels };
   } finally {
@@ -534,12 +427,7 @@ export interface ExportSpec {
   table: string;
   format: "csv" | "json";
   rowLimit: number;
-  // The client's requested column set (defaults to the grid's visible
-  // columns) — narrowed further, and unioned with whatever's structurally
-  // required, by selectColumnsFor, same as every other fetch in this file.
   columns: string[];
-  // Subset of `columns` to also emit a "<col> (label)" companion for, via
-  // the same fetchFkLabels machinery the grid resolves references with.
   labelColumns: string[];
   filters?: FilterCondition[];
   combinator?: Combinator;
@@ -548,12 +436,6 @@ export interface ExportSpec {
   search?: string;
 }
 
-// Streams a table export in bounded pages (EXPORT_CHUNK_SIZE rows at a time)
-// straight to `sink` — a direct HTTP response or a job's temp file — so peak
-// memory is one chunk, never the whole result set. Replaces the old
-// exportRows, which loaded everything into an array first; millions of
-// matching rows made that a real risk, and closing the tab on nothing
-// listening for it left the query running to completion regardless.
 export async function runExport(
   spec: ExportSpec,
   sink: NodeJS.WritableStream,
@@ -567,9 +449,6 @@ export async function runExport(
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
-  // A left/abandoned export is the worst case here: unlike a page of rows,
-  // this can run to EXPORT_ROW_LIMIT unbounded — closing the tab or
-  // clicking away should actually stop that scan, not just stop waiting on it.
 
   try {
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
@@ -605,9 +484,6 @@ export async function runExport(
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
       : dialect.quoteIdent(table.name);
 
-    // Same narrowing listRows applies for the grid — a requested column set,
-    // unioned with the key/FK-label-input columns label resolution needs
-    // regardless of what was checked, minus anything hidden/hiddenInGrid.
     const cols = selectColumnsFor(
       conn,
       table,
@@ -663,11 +539,6 @@ export async function runExport(
   }
 }
 
-// Phase 8.5 — M2M linked records. A junction table is just a regular table
-// with two FK columns, so add/remove go through the existing generic
-// createRow/deleteRow on that junction table; this is the one new piece:
-// resolving "which other-side rows does this row link to" through the join,
-// with a display label so the client doesn't need the other table's metadata.
 export async function listLinkedRows(
   connection: string,
   junctionSchema: string | undefined,
@@ -707,9 +578,6 @@ export async function listLinkedRows(
       ? `${dialect.quoteIdent(resolvedOtherSchema)}.${dialect.quoteIdent(otherTableName)}`
       : dialect.quoteIdent(otherTableName);
 
-    // Only the projected values are cast to text (the client renders them as
-    // labels). The join and the filter compare bare columns so both sides can
-    // use their indexes — an FK and the PK it references already share a type.
     const selectDisplay = otherTable.column(display).toText("o");
     const selectOtherPk = otherTable.column(otherPk).toText("o");
     const joinOnOther = otherTable.column(otherPk).ref("o");
@@ -738,32 +606,19 @@ export async function listLinkedRows(
   }
 }
 
-// Equality against a bound parameter, without wrapping the column in a cast.
-// `CAST(id AS CHAR) = ?` (MySQL) and `id::text = $1` (Postgres) are not
-// sargable — the planner can't use the column's index and the lookup degrades
-// to a full table scan, which is fatal on a large table. Bind the raw value
-// instead and let the engine coerce the *parameter* to the column's type.
 function equalsParam(columnExpr: string, placeholder: string): string {
   return `${columnExpr} = ${placeholder}`;
 }
 
 interface LabelJob {
-  displayColumn: string; // source column that receives the labels
+  displayColumn: string;
   targetConn: ConnectionConfig;
-  schema: string; // concrete target schema (after $schema resolution)
+  schema: string;
   table: string;
   pairs: { from: string; to: string }[];
   constants: { toColumn: string; side?: "source" | "target"; value: string }[];
 }
 
-// For each single-column real FK and each matching virtual FK (composite,
-// constant-filtered, possibly cross-connection / multi-tenant), resolve the
-// target display label for the rows present.
-//
-// Labels are keyed by the reference column's value *plus* any source-side
-// constant (discriminator) columns — see FkLabelSet. A polymorphic relation
-// (`subject_id` + `subject_type`) reuses ids across parent tables, so keying by
-// `subject_id` alone would hand a Course's title to a Batch row with the same id.
 function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
   const jobs: LabelJob[] = [];
 
@@ -778,19 +633,11 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
       constants: [],
     });
   }
-  // fromConnection/toConnection store connection ids, not names. Narrowed in
-  // SQL rather than in memory: this runs on every listRows request, and
-  // vfkMatchesSource only ever keeps rows whose fromConnection is this
-  // connection — a strict subset of what the indexed query returns — so
-  // reading (and JSON-parsing) the other connections' relationships first was
-  // work whose result was always discarded.
   const vfks = listVirtualFksForConnection(conn.id).filter((v) =>
     vfkMatchesSource(v, conn.id, table.schema, table.name),
   );
   for (const v of vfks) {
     if (v.pairs.length === 0) continue;
-    // getConnection accepts either an id or a name, so this needs no change
-    // even though v.toConnection is now an id, not a name.
     const target = getConnection(v.toConnection);
     if (!target) continue;
     jobs.push({
@@ -806,9 +653,6 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
   return jobs;
 }
 
-// The row columns label resolution reads. Derived from the same jobs the
-// labeller runs, so a SELECT narrowed by the client can't drop a discriminator
-// and silently mislabel a polymorphic reference.
 function labelInputColumns(conn: ConnectionConfig, table: TableInfo): string[] {
   return labelJobsFor(conn, table).flatMap((job) => [
     ...job.pairs.map((p) => p.from),
@@ -825,15 +669,10 @@ export async function fetchFkLabels(
   const out: FkLabels = {};
   if (rows.length === 0) return out;
 
-  // cookies() is already memoized per-request by Next.js, so resolving here
-  // instead of threading a `timezone` param through every caller costs
-  // nothing real and keeps this function's signature independent of it.
   const timezone = await requestTimezone();
 
   const jobs = labelJobsFor(conn, table);
 
-  // Every job writing to the same reference column must agree on the key shape,
-  // so the discriminator columns are unioned across jobs up front.
   const keyColumnsFor = new Map<string, string[]>();
   for (const job of jobs) {
     const discriminators = job.constants.filter((c) => c.side === "source").map((c) => c.toColumn);
@@ -849,19 +688,15 @@ export async function fetchFkLabels(
       try {
         const keyColumns = keyColumnsFor.get(job.displayColumn)!;
 
-        // Join keys for the target lookup, and the row keys each one labels.
         const seen = new Set<string>();
         const tuples: unknown[][] = [];
         const rowKeysByTuple = new Map<string, Set<string>>();
         for (const r of rows) {
-          // A source-side constant restricts which rows this relation covers.
           const matchesSourceConstants = job.constants
             .filter((c) => c.side === "source")
             .every((c) => String(getPath(r, c.toColumn) ?? "") === c.value);
           if (!matchesSourceConstants) continue;
 
-          // getPath, not r[p.from]: a virtual FK's source column can be a
-          // the value lives at r.user.id, not a flat r["user.id"].
           const vals = job.pairs.map((p) => getPath(r, p.from));
           if (vals.some((v) => v === null || v === undefined)) continue;
           const tupleKey = vals.map((v) => String(v)).join(SEP);
@@ -898,17 +733,11 @@ export async function fetchFkLabels(
 
         const display = displayColumnFor(job.targetConn, targetTable);
         if (!display) return;
-        // Nothing to resolve if the label would just echo the id.
         if (job.pairs.length === 1 && display === job.pairs[0].to) return;
 
         const keyCols = job.pairs.map((_, i) => `k${i}`);
         const targetConstants = job.constants.filter((c) => !c.side || c.side === "target");
 
-        // Mongo has no SQL dialect/pooled client — look the target rows up
-        // via the driver's find() instead of the SQL IN-list path below (see
-        // app/api/database/mongo/fk-lookup.ts). Key/label values still funnel
-        // through the same String(...)-join contract so a lookup resolves
-        // identically regardless of which side (or neither) is Mongo.
         let keyToLabel: Map<string, string>;
 
         if (job.targetConn.engine === "mongo") {
@@ -983,15 +812,11 @@ export async function fetchFkLabels(
         const existing = out[job.displayColumn];
         if (existing) Object.assign(existing.labels, labels);
         else out[job.displayColumn] = { keyColumns, labels };
-      } catch {
-        /* label resolution is best-effort */
-      }
+      } catch {}
     }),
   );
   return out;
 }
-
-// ---------- single row ----------
 
 function pkWhere(table: Table, pk: Record<string, unknown>, values: unknown[], dialect: Dialect): string {
   const key = effectiveKey(table);
@@ -1012,12 +837,6 @@ function pkWhere(table: Table, pk: Record<string, unknown>, values: unknown[], d
   return parts.join(" AND ");
 }
 
-// Like pkWhere, but for read-only single-row lookups: accepts any validated
-// column(s), not just the table's primary key. FK/virtual-FK targets can
-// reference any unique column, not necessarily the primary key — requiring
-// the full PK here would 404 valid reference lookups. Writes still go through
-// the strict pkWhere below; RowEditor re-derives the real PK from the loaded
-// row before editing/deleting, so this never weakens mutation safety.
 function lookupWhere(table: Table, key: Record<string, unknown>, values: unknown[], dialect: Dialect): string {
   const cols = Object.keys(key);
   if (cols.length === 0) throw new CrudError("No lookup key provided");
@@ -1062,7 +881,6 @@ export async function getRow(
   }
 }
 
-// Options for a reference picker: search the referenced table by its display column.
 export async function referenceOptions(
   connection: string,
   schema: string | undefined,
@@ -1072,37 +890,16 @@ export async function referenceOptions(
   { signal }: QueryOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
-  // MongoDB has no declared relationships, so there is no reference target to
-  // search here; the picker widget won't be offered for Mongo columns anyway.
   if (conn.engine === "mongo") return [] as { id: string; label: string }[];
   const refCol = table.column(refColumn);
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
-  // Same reasoning as listRows: this runs per keystroke of a reference
-  // search, and cancelling it client-side only stops the browser reading the
-  // reply — destroying the connection is what stops the scan.
   try {
     const params: unknown[] = [];
     let where = "";
     if (search) {
-      // caseInsensitiveLike already casts its expression to text/CHAR itself
-      // (PG: `expr::text ILIKE`; MySQL: `LOWER(CAST(expr AS CHAR))`) — passing
-      // an already-cast expression here would double it (`expr::text::text`).
-      // Bind the term once per placeholder. MySQL's `?` is positional, so
-      // reusing placeholder(1) for both predicates would leave the second one
-      // unbound (Postgres's `$1` can repeat, MySQL's cannot).
       const matches: string[] = [];
-      // The display column is only worth ILIKE-scanning when it's indexed —
-      // same guard the "is" autocomplete uses (indexedColumns in
-      // filter-builder.tsx) — otherwise this becomes an unindexed full-table
-      // scan on every keystroke of a reference search. The ref/pk column is
-      // always matched: it's the actual value being searched for and is
-      // indexed by definition (primary key / unique).
-      // Escaped like every other LIKE pattern in the app (see escapeLike): a
-      // term containing `%`/`_` is a value the user typed, not a wildcard they
-      // asked for, and a trailing backslash would otherwise start an escape
-      // sequence the engine rejects as a malformed pattern.
       const pattern = `%${escapeLike(search, dialect.likeEscapeChar)}%`;
       if (display !== refColumn && table.indexedColumns.includes(display)) {
         params.push(pattern);
@@ -1132,24 +929,8 @@ export async function referenceOptions(
   }
 }
 
-// Distinct existing values of a column, for the "autocomplete" widget —
-// suggests values already used elsewhere in the table instead of a fixed
-// enum. Unlike referenceOptions, the result isn't a constraint: the widget
-// still accepts free text, these are just hints to reduce
-// typos/near-duplicates (e.g. "New York" vs "new york").
 export interface ColumnSuggestionsOptions extends QueryOptions {
-  // "contains" (default) matches anywhere, case-insensitively — via
-  // ILIKE/LOWER(CAST(...)) (see caseInsensitiveLike per dialect), which no
-  // plain index can satisfy no matter the pattern shape. "prefix" is the
-  // filter panel's indexed "is" autocomplete: a bare, case-sensitive
-  // `LIKE 'search%'` against the raw column, sargable against a plain index
-  // (assuming a byte/C-locale-comparable collation) — the whole point of
-  // offering it is to avoid a full scan on a large indexed column.
   mode?: "contains" | "prefix";
-  // 20 fits the autocomplete-as-you-type callers; the customize page's
-  // "auto-fill options from data" button (which wants every distinct value
-  // it can reasonably get, not just the first page) passes a much higher
-  // cap explicitly. Clamped so a bad query param can't force an unbounded scan.
   limit?: number;
 }
 
@@ -1252,9 +1033,7 @@ function normalizeTagValue(raw: unknown): string[] {
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed.map((v) => String(v));
-    } catch {
-      /* not JSON — fall through to empty */
-    }
+    } catch {}
   }
   return [];
 }
@@ -1338,9 +1117,6 @@ export async function createRow(
 
 const IMPORT_ROW_LIMIT = 5000;
 
-// Phase 8.7 — CSV import. Each row inserts in its own SAVEPOINT so one bad
-// row (a failed constraint, a bad type) doesn't abort the whole batch —
-// import what's valid, report exactly which rows and why weren't.
 export async function bulkInsertRows(
   connection: string,
   schema: string | undefined,
@@ -1364,9 +1140,6 @@ export async function bulkInsertRows(
     : dialect.quoteIdent(tableName);
 
   const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
-  // tag columns get the same stringify-if-object treatment as json ones —
-  // a real json/jsonb column accepts the array natively; a plain text
-  // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   let inserted = 0;
@@ -1424,9 +1197,6 @@ export async function updateRow(
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    // expectedUpdatedAt has to travel here too — dropping it silently turned
-    // the concurrency check off for Mongo while the client still believed it
-    // ran, so a concurrent edit overwrote the other one with no 409.
     return m.mongoUpdateRow(conn, table, pk, data, expectedUpdatedAt, actor);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
@@ -1435,14 +1205,10 @@ export async function updateRow(
   const cols = writableColumns(table, data).filter((c) => !key.includes(c));
   if (cols.length === 0) throw new CrudError("No writable columns in payload");
   const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
-  // tag columns get the same stringify-if-object treatment as json ones —
-  // a real json/jsonb column accepts the array natively; a plain text
-  // column needs the JSON text, same as the "json" widget override case.
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values: unknown[] = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const sets = cols.map((c, i) => `${table.column(c)} = ${dialect.placeholder(i + 1)}`);
   let where = pkWhere(table, pk, values, dialect);
-  // optimistic concurrency when the table has a recognisable timestamp column
   const updatedAtCol = findUpdatedAtColumn(table.columns);
   if (expectedUpdatedAt && updatedAtCol) {
     values.push(expectedUpdatedAt);
@@ -1453,15 +1219,6 @@ export async function updateRow(
       where += ` AND CAST(${updatedAtRef} AS DATETIME(3)) = CAST(${dialect.placeholder(values.length)} AS DATETIME(3))`;
     }
   } else if (expectedUpdatedAt && !updatedAtCol) {
-    // The caller asked for an optimistic-concurrency check (it sent
-    // expectedUpdatedAt) but this table has no column matching the
-    // UPDATED_AT_RE naming heuristic (e.g. last_edited, revision_date) —
-    // the check silently doesn't run below, and without this line nothing
-    // distinguishes that from a check that ran and passed. Surfaced as a
-    // warning rather than failing the write outright: refusing every write
-    // on a table whose "last modified" column just doesn't match the
-    // heuristic would be a worse regression than the lost-update race this
-    // is meant to catch.
     logger.warn(
       { connection, schema: table.schema, table: tableName },
       "optimistic concurrency check requested but skipped — no updated_at-like column found",
@@ -1496,8 +1253,6 @@ export async function updateRow(
     if (dialect.supportsReturning) {
       return res.rows[0];
     } else {
-      // Same reasoning as createRow's read-back above: already durable, so
-      // this ignores the caller's signal rather than risk cancelling it.
       const { row } = await getRow(connection, schema, tableName, pk, { signal: NEVER_ABORTED });
       return row;
     }

@@ -4,7 +4,6 @@ import { NEVER_ABORTED } from "@/lib/timeout";
 
 describe("SingleFlight", () => {
   it("runs one execution for concurrent identical keys", async () => {
-    // The cold-dashboard case: every panel misses the cache in the same tick.
     const flight = new SingleFlight<number>();
     let runs = 0;
     const work = async () => {

@@ -95,7 +95,7 @@ export function TeamsTab() {
   const [
     { q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam },
     setParams,
-  ] = useTeamsParams(300);
+  ] = useTeamsParams({ debounce: 200 });
   const page = Math.max(1, pageParam || 1);
   const { connection: connectionFilterInfo } = useConnection(connectionFilter || undefined);
   const { user: memberFilterInfo } = useUser(memberFilter || undefined);
@@ -105,9 +105,6 @@ export function TeamsTab() {
     queryFn: () => request("/api/teams/tags"),
   });
 
-  // Admin gets every team; a team manager gets only what they manage — the
-  // route (GET /api/teams) does the scoping, this just renders whatever
-  // comes back.
   const { data, isLoading } = useQuery<{ rows: TeamRow[]; total: number }>({
     queryKey: [...TEAMS_QUERY_KEY, search, tagFilter, connectionFilter, memberFilter, page],
     queryFn: ({ signal }) =>

@@ -1,11 +1,3 @@
-// Teams replace connection_grants: access is granted once per (team,
-// connection), and a member's own role (reader/editor/manager) is a second,
-// independent gate on top of it — reader can never write regardless of the
-// grant, editor/manager can write only when the grant is also "write". This
-// exercises the store layer directly against a real SQLite file —
-// membership, manager role, grants, the union behavior of
-// readableConnectionIds/canRead/canWrite, and deleteTeam's cascade into
-// team_connections/team_members/dashboard_teams.
 import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -62,8 +54,6 @@ describe("teams", () => {
     const t = auth.createTeam({ name: "Growth", tags: ["revenue"] }, owner.id);
     expect(t.tags).toEqual(["revenue"]);
     auth.updateTeam(t.id, { tags: ["revenue", "on-call"] });
-    // Tags come back sorted, not in insertion order: they live in a join
-    // table (0027_tags) that has no inherent row order.
     expect(auth.getTeamById(t.id)?.tags).toEqual(["on-call", "revenue"]);
     expect(auth.listTeamTags()).toContain("on-call");
   });
@@ -76,8 +66,6 @@ describe("teams", () => {
 
     expect(auth.isTeamManager(t.id, managerA.id)).toBe(true);
     expect(auth.isTeamManager(t.id, managerB.id)).toBe(true);
-    // The admin who clicked "create" isn't a member at all — they weren't
-    // one of the explicitly picked managers.
     expect(auth.isTeamMember(t.id, admin.id)).toBe(false);
     expect(auth.countTeamManagers(t.id)).toBe(2);
   });
@@ -99,7 +87,7 @@ describe("teams", () => {
 
     expect(auth.isTeamMember(team.id, user.id)).toBe(false);
     auth.addTeamMember(team.id, user.id);
-    auth.addTeamMember(team.id, user.id); // idempotent
+    auth.addTeamMember(team.id, user.id);
     expect(auth.isTeamMember(team.id, user.id)).toBe(true);
     expect(auth.isTeamManager(team.id, user.id)).toBe(false);
     expect(auth.listTeamMembers(team.id).find((m) => m.id === user.id)?.teamRole).toBe("reader");
@@ -121,7 +109,7 @@ describe("teams", () => {
     const user = auth.createUser({ email: "promotee@corp.com", password: "pw12345678", role: "user" });
     auth.addTeamMember(team.id, user.id);
 
-    expect(auth.countTeamManagers(team.id)).toBe(1); // just the creator
+    expect(auth.countTeamManagers(team.id)).toBe(1);
     auth.setTeamMemberRole(team.id, user.id, "manager");
     expect(auth.isTeamManager(team.id, user.id)).toBe(true);
     expect(auth.countTeamManagers(team.id)).toBe(2);
@@ -135,7 +123,7 @@ describe("teams", () => {
     const plainMember = auth.createUser({ email: "onlymember@corp.com", password: "pw12345678", role: "user" });
     const managed = auth.createTeam({ name: "Managed" }, manager.id);
     const unmanaged = auth.createTeam({ name: "Unmanaged" }, plainMember.id);
-    auth.addTeamMember(unmanaged.id, manager.id); // plain member, not manager
+    auth.addTeamMember(unmanaged.id, manager.id);
 
     const managedByManager = auth.listManagedTeams(manager.id).map((t) => t.id);
     expect(managedByManager).toContain(managed.id);
@@ -167,8 +155,6 @@ describe("teams", () => {
     const connA = store.addConnection(connection("svc_a"));
     const connB = store.addConnection(connection("svc_b"));
     const user = auth.createUser({ email: "multi@corp.com", password: "pw12345678", role: "user" });
-    // editor in both, so the false/true split below is purely the
-    // connection grant's own ceiling, not confounded by role.
     auth.addTeamMember(teamA.id, user.id, "editor");
     auth.addTeamMember(teamB.id, user.id, "editor");
     auth.setTeamGrant(teamA.id, connA.id, "read");
@@ -178,8 +164,8 @@ describe("teams", () => {
     expect(readable).not.toBe("all");
     expect([...(readable as Set<string>)].sort()).toEqual([connA.id, connB.id].sort());
     expect(auth.canRead(user, connA.id)).toBe(true);
-    expect(auth.canWrite(user, connA.id)).toBe(false); // read-only grant via teamA
-    expect(auth.canWrite(user, connB.id)).toBe(true); // write grant via teamB
+    expect(auth.canWrite(user, connA.id)).toBe(false);
+    expect(auth.canWrite(user, connB.id)).toBe(true);
   });
 
   it("gives a user on no team an empty set, never 'all'", () => {
@@ -228,7 +214,6 @@ describe("teams", () => {
     expect(auth.canRead(user, conn.id)).toBe(false);
     expect(auth.listTeamMembers(team.id)).toEqual([]);
     expect(auth.listTeamGrants(team.id)).toEqual([]);
-    // The dashboard survives — it just reverts to owner-private, never widened.
     const after = store.getDashboard(dashboard.id);
     expect(after).not.toBeNull();
     expect(after!.teamIds).toEqual([]);
@@ -306,10 +291,6 @@ describe("ownership integrity", () => {
   });
 });
 
-// Regression: managing a team said nothing about *which* connection could be
-// granted through it. Since effective access is the union over a user's
-// teams and a manager is by definition a member, a non-admin manager could
-// POST a write grant for any connection in the fleet and instantly hold it.
 describe("grant delegation", () => {
   beforeAll(() => store.initMetadataDb());
 
@@ -337,7 +318,6 @@ describe("grant delegation", () => {
     auth.setTeamGrant(team.id, conn.id, "write");
 
     expect(() => session.assertGrantable(manager, conn.id, "write")).not.toThrow();
-    // Revoking only ever reduces access, so it is never gated.
     const stranger = auth.createUser({ email: "grant-revoker@corp.com", password: "pw12345678", role: "user" });
     expect(() => session.assertGrantable(stranger, conn.id, null)).not.toThrow();
   });

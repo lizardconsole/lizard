@@ -1,11 +1,5 @@
 "use client";
 
-// The busy/error/try-catch-finally shape around a form submit was
-// hand-rolled identically in EditTeamForm, CreateTeamForm, EditUserForm, and
-// CreateUserForm (teams-tab.tsx, users-tab.tsx) — this is that shape, once.
-// `run` takes a fresh closure per call (not a single fn passed to the hook)
-// so it can close over whatever the form's current field values are at
-// submit time.
 import { useState } from "react";
 
 export function useAsyncSubmit() {

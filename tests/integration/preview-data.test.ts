@@ -12,9 +12,6 @@ const { initMetadataDb, addConnection } = await import("@/lib/metadata/store");
 const { createPreviewDataTool } = await import("@/app/api/ai/tools/preview-data");
 const { getCatalog } = await import("@/lib/introspect/catalog");
 
-// A stand-in for the fields generateText's real tool loop would supply —
-// this test calls execute() directly instead of driving a full agent loop.
-// abortSignal must be real: preview-data.ts asserts it's present.
 const harness = { toolCallId: "test", messages: [], abortSignal: NEVER_ABORTED } as any;
 
 let preview: (input: Record<string, unknown>) => Promise<string>;

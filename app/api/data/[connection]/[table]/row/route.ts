@@ -4,7 +4,6 @@ import { requireConnectionAccess } from "@/lib/auth/session";
 
 type Params = { params: Promise<{ connection: string; table: string }> };
 
-// pk is passed as a JSON object in the `pk` query param (composite keys work).
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;

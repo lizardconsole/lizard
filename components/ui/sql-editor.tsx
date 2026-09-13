@@ -103,9 +103,7 @@ export function SqlEditor({
     if (trimmed === "") return;
     try {
       onChange(formatDialect(value, { dialect: SQL_FORMATTER_DIALECTS[dialect ?? "postgres"] }));
-    } catch {
-      // leave the editor untouched if it doesn't parse
-    }
+    } catch {}
   };
 
   return (
@@ -125,27 +123,10 @@ export function SqlEditor({
   );
 }
 
-export function SqlCode({
-  sql,
-  className,
-  singleLine,
-}: {
-  sql: string;
-  className?: string;
-  // Renders as one truncated, ellipsized line instead of the default
-  // wrapped multi-line view — for a collapsed preview. Implemented by
-  // swapping the whitespace class rather than layering `truncate` on top of
-  // the default `whitespace-pre-wrap`: tailwind-merge doesn't treat those as
-  // conflicting (both would stay in the class list), leaving which one wins
-  // up to Tailwind's generated stylesheet order rather than intent. Only
-  // ever emitting one of them sidesteps that ambiguity entirely.
-  singleLine?: boolean;
-}) {
+export function SqlCode({ sql, className, singleLine }: { sql: string; className?: string; singleLine?: boolean }) {
   return (
     <pre
       className={cn("code-highlight code", singleLine ? "truncate" : "whitespace-pre-wrap", className)}
-      // highlightSql escapes the input; the only HTML here is its own token
-      // <span>s.
       dangerouslySetInnerHTML={{ __html: highlightSql(sql) }}
     />
   );

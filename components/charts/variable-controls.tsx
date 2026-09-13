@@ -1,8 +1,5 @@
 "use client";
 
-// Shared pieces for dashboard variables, used by both the live toolbar on
-// the dashboard view (app/dashboards/[id]/page.tsx) and the definition
-// editor on the dashboard settings page (app/dashboards/[id]/settings).
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
@@ -37,13 +34,6 @@ import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/daterange-picker";
 import { cn } from "@/lib/utils";
 
-// Drop-in replacement for DataSelect (same getValue/getLabel/placeholder
-// prop shape) backed by Combobox instead of Select, so every variable-related
-// dropdown is searchable — worth it once a connection/column/option list
-// runs past a handful of entries. Operates on the item type T directly
-// (rather than flattening to a value string and re-`.find()`-ing it), using
-// base-ui's itemToStringValue/itemToStringLabel so the trigger shows the
-// label while value/equality are still keyed by getValue.
 export function SearchableSelect<T>({
   items,
   value,
@@ -128,9 +118,6 @@ export function optionsFromResult(
   }));
 }
 
-// Commits on blur/Enter rather than on every keystroke — same reasoning as
-// DateRangeField's Apply button, just via the more idiomatic gesture for a
-// text field (matches the dashboard-name-rename input elsewhere in the app).
 function TextVariableInput({
   value,
   onChange,
@@ -156,9 +143,6 @@ function TextVariableInput({
   );
 }
 
-// The live "pick a value" control shown in the dashboard toolbar — as
-// opposed to VariableFormCard, which defines what the variable IS, this
-// just lets a viewer change its current value.
 export function VariableValueControl({
   variable,
   onChange,
@@ -166,9 +150,6 @@ export function VariableValueControl({
 }: {
   variable: DashboardVariable;
   onChange: (patch: Partial<DashboardVariable>) => void;
-  // Reaches the actual bordered control (button/input/trigger) — for a
-  // caller visually grouping this with sibling controls (e.g. the dashboard
-  // header's button group) to override rounding/borders.
   className?: string;
 }) {
   if (variable.type === "text") {
@@ -214,9 +195,6 @@ export function VariableValueControl({
   return <QueryBackedSelect source={variable.source} variable={variable} onChange={onChange} className={className} />;
 }
 
-// Compact multi-select for the dashboard header: a summary on the trigger, a
-// checkbox per option inside. "All" is exclusive — picking it clears the rest,
-// since "everything" and "these three" can't both be the filter.
 function MultiValueSelect({
   options,
   selected,
@@ -412,14 +390,8 @@ function QueryBackedSelect({
   });
   const options = data ? optionsFromResult(data, source.valueField, source.labelField) : [];
 
-  // Auto-pick the first option once loaded if nothing's selected yet — same
-  // "don't make the user click twice" convenience as a plain select's first
-  // value.
   useEffect(() => {
-    // Multi-select starts empty on purpose: pre-picking one option would filter
-    // the dashboard by an arbitrary value nobody chose.
     if (!variable.multi && !value && options.length > 0) onChange({ value: options[0].value });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.map((o) => o.value).join(" ")]);
 
   if (variable.multi) {

@@ -4,10 +4,6 @@ import { getExportJob, getConnection } from "@/lib/metadata/store";
 
 type Params = { params: Promise<{ jobId: string }> };
 
-// Access is re-derived from the job's own fixed connection_id, never trusted
-// from anything the client supplies at poll time — the job already fixed its
-// scope at creation (see the export route), and a connection deleted or
-// access revoked since then should fail closed here too.
 export async function GET(_req: Request, { params }: Params) {
   try {
     const { jobId } = await params;

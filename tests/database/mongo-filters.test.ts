@@ -31,7 +31,7 @@ describe("isMongoId", () => {
   it("recognizes the 24-hex wire form only", () => {
     expect(isMongoId(HEX)).toBe(true);
     expect(isMongoId(HEX.toUpperCase())).toBe(true);
-    expect(isMongoId("507f1f77bcf86cd79943901")).toBe(false); // 23 chars
+    expect(isMongoId("507f1f77bcf86cd79943901")).toBe(false);
     expect(isMongoId("zzzf1f77bcf86cd799439011")).toBe(false);
     expect(isMongoId(123)).toBe(false);
     expect(isMongoId(null)).toBe(false);
@@ -45,9 +45,6 @@ describe("mongo value coercion", () => {
   });
 
   it("leaves a string-keyed _id alone even when it looks like an ObjectId", () => {
-    // The collection the sampler saw keys on a 24-char hex *string*. Converting
-    // it would build a filter matching an ObjectId the collection never stores,
-    // so every get/update/delete reported "Row not found".
     const table = collection([col("_id", "text")]);
     expect(coerceValue(table, "_id", HEX)).toBe(HEX);
   });

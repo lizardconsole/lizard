@@ -1,11 +1,5 @@
 "use client";
 
-// Input wrapper that casts its value to the DOM's own parsed type instead of
-// leaving every caller to read `e.target.value` (always a string, even for
-// `type="number"`) and re-parse it themselves. `type="number"` reports a
-// real `number` — read via the browser's own `valueAsNumber`, not a second
-// parse of the string — so a numeric value is correct at the source, with
-// no separate recast step downstream (e.g. before it reaches a query param).
 import * as React from "react";
 import { Input } from "@/components/ui/input";
 

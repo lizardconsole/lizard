@@ -69,7 +69,6 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
 
   useEffect(() => {
     run(panel.spec);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const queryDirty = sql !== spec.query.sql || JSON.stringify(conns) !== JSON.stringify(spec.query.connections);

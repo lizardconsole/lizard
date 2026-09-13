@@ -65,8 +65,6 @@ export function DateRangePicker({
     setOpen(false);
   };
 
-  // A preset names a single deliberate range — unlike manual calendar
-  // clicks, it commits immediately and closes rather than waiting for Apply.
   const applyPreset = (preset: DatePreset) => {
     onChange(resolvePreset(preset));
     setOpen(false);

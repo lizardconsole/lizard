@@ -1,9 +1,5 @@
 "use client";
 
-// Where overrides are written: this table's schema, or a glob like `org_*`.
-// Kept in the URL because each tab is its own route — React state would reset
-// on every tab change.
-
 import { z } from "zod";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { isPattern, matchesGlob } from "@/lib/introspect/virtual-fk";
@@ -14,7 +10,6 @@ import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta
 export const useScopeParams = createQuerySchema({ scope: z.string().default(""), pattern: z.string().default("") });
 
 export interface SaveScope {
-  // False on MySQL/Mongo, which have exactly one schema to match against.
   hasSchema: boolean;
   scope: "schema" | "pattern";
   pattern: string;
@@ -24,18 +19,14 @@ export interface SaveScope {
   setPattern: (next: string) => void;
 }
 
-// Tolerates a missing meta: hooks run before each page's early return.
 export function useSaveScope(
   meta: TableMeta | null | undefined,
   schemaMeta: SchemaDetail | null | undefined,
   connection: string,
 ): SaveScope {
-  // Scope and pattern move together — set separately, two debounced writes
-  // would race and one would revert the other.
   const [{ scope: urlScope, pattern: urlPattern }, setScopeParams] = useScopeParams();
   const { schemas: connSchemas } = useConnectionSchemas(connection);
 
-  // An existing pattern override means the user already manages by pattern.
   const patternTableOverride =
     meta && schemaMeta
       ? resolveTableOverride(
@@ -49,8 +40,6 @@ export function useSaveScope(
     patternTableOverride?.schema ?? meta?.virtualFks.find((v) => isPattern(v.fromSchema))?.fromSchema ?? null;
 
   const hasSchema = meta?.schema !== undefined;
-  // `scope=schema` is an explicit opt-out, so it has to outrank detection —
-  // otherwise a table with a saved pattern could never be switched back.
   const scope: "schema" | "pattern" = !hasSchema
     ? "schema"
     : urlScope === "schema"

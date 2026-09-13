@@ -19,8 +19,6 @@ export async function PATCH(req: Request, { params }: Params) {
     const user = await requireUser();
     const { id } = await params;
     await requirePanelDashboardAccess(user, id);
-    // Validated rather than cast: this writes straight into stored panel
-    // JSON, so an unchecked body could persist a spec no renderer understands.
     const body = z
       .object({
         spec: blockSpecSchema.optional(),
@@ -34,8 +32,6 @@ export async function PATCH(req: Request, { params }: Params) {
     updatePanel(id, body);
     return ok({ updated: true });
   } catch (e) {
-    // Same as the create route: a rejected spec is a bad request, and naming
-    // the field beats a bare 500.
     return fail(e);
   }
 }

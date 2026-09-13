@@ -22,8 +22,6 @@ export default function RelationshipsEditTab() {
         allVirtualFks={schemaMeta.virtualFks}
         fromSchema={saveSchema}
         fromTable={meta.table.name}
-        // In pattern scope the target resolves per row, so it can't be pinned
-        // to the schema that happens to be open.
         defaultToSchema={scope === "pattern" ? SAME_SCHEMA : meta.resolvedSchema}
         onSaved={invalidate}
       />

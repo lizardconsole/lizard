@@ -1,8 +1,5 @@
 "use client";
 
-// Combined search input + filter panel toolbar. Used in the table browser
-// and the reference picker modal. The parent owns `search` (committed value)
-// and `filterSet`; this component owns the draft `searchInput` state.
 import { useState } from "react";
 import { Search, X, Loader2, Filter } from "lucide-react";
 import type { ColumnMeta } from "./use-table-meta";
@@ -15,9 +12,6 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 interface Props {
   columns: ColumnMeta[];
   target: FilterTarget;
-  // Which columns the server will actually search (lib/data/search-match.ts
-  // restricts to indexed columns only — no row-count gate needed anymore,
-  // since an indexed lookup doesn't get slower as the table grows).
   indexedColumns: string[];
   filterSet: FilterSet;
   onFilterChange: (set: FilterSet) => void;
@@ -26,7 +20,6 @@ interface Props {
   search: string;
   onSearchChange: (committed: string) => void;
   isLoading?: boolean;
-  // Passed through to FilterPanel — a fresh filter defaults to this column.
   displayColumn?: string | null;
 }
 
@@ -58,7 +51,6 @@ export function TableSearchBar({
   return (
     <div>
       <div className="flex items-center gap-2">
-        {/* filter toggle button — left */}
         <Button
           variant="secondary"
           className="shrink-0"
@@ -75,10 +67,6 @@ export function TableSearchBar({
           <span style={{ color: "var(--muted-foreground-faint)", fontSize: 10 }}>{filterOpen ? "▲" : "▼"}</span>
         </Button>
 
-        {/* search input group: icon + input + clear + search button joined.
-            No manual opacity here — InputGroup/Input already dim themselves
-            on :disabled (has-disabled:opacity-50), stacking another 0.5 on
-            top made the placeholder nearly unreadable. */}
         <div className="flex flex-1">
           <InputGroup className="rounded-r-none">
             <InputGroupAddon align="inline-start">
@@ -115,7 +103,6 @@ export function TableSearchBar({
         </div>
       </div>
 
-      {/* filter panel — inline, full width, below the toolbar row */}
       {filterOpen && (
         <FilterPanel
           columns={columns}

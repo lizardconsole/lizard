@@ -1,8 +1,3 @@
-// KILL QUERY on a dedicated connection rather than a pooled one. See
-// postgres/cancel.ts for the reasoning — it applies harder here, because
-// connectionLimit is 5: five simultaneous cancels would queue for the five
-// connections held by the very queries they are cancelling, all time out, and
-// destroy the entire pool.
 import { createConnection } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
 import { DB_CANCEL_TIMEOUT_MS } from "@/config";
@@ -23,9 +18,6 @@ export async function cancelMysqlQuery(conn: ConnectionConfig, role: Role, threa
         connectTimeout: DB_CANCEL_TIMEOUT_MS,
       });
       try {
-        // KILL QUERY ends the running statement and leaves the session alive —
-        // KILL alone (without QUERY) would drop the connection we are trying to
-        // keep reusable.
         await killer.query("KILL QUERY ?", [threadId]);
       } finally {
         await killer.end().catch(() => {});

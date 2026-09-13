@@ -1,4 +1,3 @@
-// How a request's display timezone is carried and what it falls back to.
 import { env } from "./env";
 
 export const TIMEZONE_COOKIE = env.str("LIZARD_TIMEZONE_COOKIE", "lizard_tz");

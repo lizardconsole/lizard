@@ -7,8 +7,6 @@ export interface UseInViewOptions {
   disabled?: boolean;
 }
 
-// Latches on first intersection: a panel that has scrolled out of view keeps
-// its data rather than unmounting its query and refetching on the way back.
 export function useInView<T extends Element>({ rootMargin = "100px", disabled = false }: UseInViewOptions = {}): [
   RefObject<T | null>,
   boolean,

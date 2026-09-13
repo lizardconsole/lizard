@@ -15,10 +15,6 @@ interface ResultGridProps {
   maxRows?: number;
   maxHeight?: number | string;
   onRowClick?: (row: Record<string, unknown>) => void;
-  // Off for a caller that renders its own row-count/duration status line
-  // elsewhere (e.g. below a card whose overflow-hidden would otherwise clip
-  // this one) — on by default since most callers (dashboard panels, Explore)
-  // have no status line of their own and rely on this being it.
   showFooter?: boolean;
 }
 export const ResultGrid = memo(function ResultGrid({
@@ -56,9 +52,6 @@ export const ResultGrid = memo(function ResultGrid({
               >
                 {result.columns.map((c) => {
                   const v = row[c.name];
-                  // No column metadata for an ad hoc SQL result (unlike the
-                  // browse grid's TableMeta) — formatCell without a widget
-                  // still gets consistent null/boolean/array/date formatting.
                   const f = formatCell(v);
                   return (
                     <TableCell

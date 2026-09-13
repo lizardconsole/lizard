@@ -16,7 +16,6 @@ export const mysqlDialect: Dialect = {
   },
 
   cast(expr, type) {
-    // MySQL has no type namespace — a third `typeSchema` argument never applies here.
     const t = type.toLowerCase();
     let mysqlType = type;
     if (t.includes("int") || t === "bool") {
@@ -75,14 +74,12 @@ export const mysqlDialect: Dialect = {
     const errno = err.errno;
     const message = err.message || "";
 
-    // Duplicate entry
     if (code === "ER_DUP_ENTRY" || errno === 1062) {
       return {
         status: 409,
         message: `Duplicate value violates unique constraint: ${message}`,
       };
     }
-    // Foreign key constraint fails
     if (code === "ER_NO_REFERENCED_ROW_2" || errno === 1452 || code === "ER_NO_REFERENCED_ROW" || errno === 1216) {
       return {
         status: 409,
@@ -95,21 +92,18 @@ export const mysqlDialect: Dialect = {
         message: `Cannot delete or update parent row due to foreign key constraint: ${message}`,
       };
     }
-    // Column cannot be null
     if (code === "ER_BAD_NULL_ERROR" || errno === 1048) {
       return {
         status: 400,
         message: `Value is required and cannot be empty: ${message}`,
       };
     }
-    // Check constraint violated
     if (code === "ER_CHECK_CONSTRAINT_VIOLATED" || errno === 3819) {
       return {
         status: 400,
         message: `Value violates check constraint: ${message}`,
       };
     }
-    // Incorrect value format / data truncation
     if (
       code === "ER_TRUNCATED_WRONG_VALUE" ||
       errno === 1292 ||
@@ -123,7 +117,6 @@ export const mysqlDialect: Dialect = {
         message: `Invalid value format: ${message}`,
       };
     }
-    // Access denied / permission error
     if (
       code === "ER_DBACCESS_DENIED_ERROR" ||
       errno === 1044 ||

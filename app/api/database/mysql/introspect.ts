@@ -1,11 +1,3 @@
-// MySQL introspection → Lizard's normalized ConnectionCatalog. A MySQL
-// connection targets exactly one database (Phase 9 decision), so the catalog
-// reports a single synthetic schema named after that database — keeping the
-// connection → schema → table model uniform with Postgres.
-//
-// MySQL type names are normalized to Postgres-style udtNames (int4, int8,
-// varchar, timestamp, bool, …) so the existing widget/display heuristics in
-// lib/introspect/heuristics.ts work unchanged.
 import type {
   ConnectionCatalog,
   ConnectionConfig,
@@ -36,8 +28,6 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     [db],
   );
 
-  // information_schema column names come back UPPERCASE unless aliased, so every
-  // selected column is aliased to the exact lowercase key the code reads below.
   const [columnsRes] = await pool.query(
     `SELECT table_name AS table_name, column_name AS column_name,
             ordinal_position AS ordinal_position, is_nullable AS is_nullable,
@@ -52,7 +42,6 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     [db],
   );
 
-  // PK / FK / UNIQUE via table_constraints ⋈ key_column_usage.
   const [consRes] = await pool.query(
     `SELECT tc.constraint_type AS constraint_type, tc.constraint_name AS constraint_name,
             kcu.table_name AS table_name, kcu.column_name AS column_name,
@@ -70,8 +59,6 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     [db],
   );
 
-  // One row per (index, column); grouped into IndexInfo below, from which
-  // indexedColumns is then derived so the two can't disagree.
   const [indexRes] = await pool.query(
     `SELECT table_name AS table_name, index_name AS index_name, column_name AS column_name,
             seq_in_index AS seq_in_index, non_unique AS non_unique, index_type AS index_type
@@ -130,7 +117,6 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     table.columns.push(col);
   }
 
-  // Group constraint columns by (table, constraint).
   interface Acc {
     type: string;
     table: string;
@@ -194,13 +180,11 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
         unique: Number(r.non_unique) === 0,
         primary: indexName === "PRIMARY",
         method: ((r.index_type as string) ?? "").toLowerCase(),
-        // MySQL has no partial indexes.
         partial: false,
       };
       idxAcc.set(key, idx);
       table.indexes.push(idx);
     }
-    // Ordered by seq_in_index in the query, so push preserves index order.
     idx.columns.push(r.column_name as string);
   }
   for (const table of tableMap.values()) {
@@ -213,23 +197,13 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     connectionName: conn.name,
     engine: conn.engine,
     database: db,
-    // Always the one synthetic schema, even with zero tables — see the
-    // matching comment in app/api/database/mongo/introspect.ts.
     schemas: [{ name: db, tables }],
     fetchedAt: new Date().toISOString(),
   };
 }
 
-// Map a MySQL data_type to a Postgres-style udtName so the shared heuristics
-// (widgets, display-column guess, numeric detection) apply without a MySQL
-// branch. column_type carries the detail needed for tinyint(1)→bool and enums.
 function normalizeUdt(dataType: string, columnType: string, columnName: string): string {
   const t = dataType.toLowerCase();
-  // tinyint(1) is always boolean-shaped. A wider/unspecified-width tinyint
-  // named is_active, is_deleted, etc. is conventionally a boolean flag too,
-  // even though MySQL itself just reports it as a plain small integer — but
-  // only when BOTH the name and the type agree, so a genuine small-int
-  // column that happens to start with "is_" isn't misread as a toggle.
   if (t === "tinyint" && (/^tinyint\(1\)/i.test(columnType) || /^is_/i.test(columnName))) {
     return "bool";
   }
@@ -277,11 +251,10 @@ function normalizeUdt(dataType: string, columnType: string, columnName: string):
     case "longblob":
       return "bytea";
     default:
-      return t; // time, year, set, geometry, … keep raw; widget falls back to text
+      return t;
   }
 }
 
-// `enum('a','b','c')` → ["a","b","c"] so the select-widget heuristic lights up.
 function parseEnumValues(dataType: string, columnType: string): string[] | null {
   if (dataType.toLowerCase() !== "enum") return null;
   const inner = columnType.match(/^enum\((.*)\)$/i);

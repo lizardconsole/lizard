@@ -73,7 +73,6 @@ export default function DashboardPage() {
       setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
       varsInitializedFor.current = dash.id;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dash]);
 
   const { data: dashboardsPage } = useDashboards();
@@ -147,10 +146,6 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* Solo view has no draft/edit-mode session — edits persist immediately,
-          so this modal (and the add-panel one below) is only ever reached
-          from SoloDashboardView; the grid view owns its own draft-aware
-          instances of both, rendered inside GridDashboardView itself. */}
       {editing && (
         <EditPanelModal
           panel={editing}

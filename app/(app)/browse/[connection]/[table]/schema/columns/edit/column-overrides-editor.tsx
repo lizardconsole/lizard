@@ -35,7 +35,6 @@ interface OptionsEditorProps {
   options: ColumnOptionEntry[];
   editable: boolean;
   onChange: (options: ColumnOptionEntry[]) => void;
-  // Loads the column's actual distinct values instead of typing each by hand.
   onAutoFill?: () => Promise<string[]>;
 }
 
@@ -58,9 +57,6 @@ function OptionsEditor({ options, editable, onChange, onAutoFill }: OptionsEdito
         </Button>
       )}
       {options.length > 0 && (
-        // One shared grid, so values stay aligned across rows. The delete
-        // column only exists when the rows actually carry a delete button —
-        // a third track with no cell to fill it wraps every row halfway.
         <div
           className={`grid items-center gap-x-2 gap-y-1.5 ${
             editable ? "grid-cols-[max-content_1fr_auto]" : "grid-cols-[max-content_1fr]"
@@ -113,9 +109,6 @@ function OptionsEditor({ options, editable, onChange, onAutoFill }: OptionsEdito
   );
 }
 
-// A draft entry for a not-yet-saved virtual/nested column — the same shape
-// AddColumnDialog collects and columnsInit() below produces for a real one,
-// minus the parts (nativeOptions, order) only the parent can supply.
 interface NewColumnDraft {
   name: string;
   label: string;
@@ -127,17 +120,6 @@ interface NewColumnDraft {
   redacted: boolean;
 }
 
-// Adds a column that isn't a real one: a promoted Mongo nested sub-document
-// path (e.g. "account.id") or, for postgres/mysql, a computed SQL expression
-// (e.g. CONCAT_WS(' ', first_name, last_name)), tested against the real
-// table before it can be added — see validate-computed-column and
-// lib/data/column-sql.ts, which render this same `name` string as the
-// column's SELECT/WHERE/ORDER BY expression. Either way it's saved as a
-// plain ColumnOverride whose `column` is that definition string and whose
-// `label` is the friendly display name — see useTableMeta.tsx's
-// `buildTableMeta` for the promotion this triggers. Collects the same fields
-// as an existing column's card (below), all at once, rather than a bare
-// name+label followed by a second editing pass.
 function AddColumnDialog({
   engine,
   connection,
@@ -155,10 +137,6 @@ function AddColumnDialog({
 }) {
   const isMongo = engine === "mongo";
   const id = useId();
-  // readonly is fixed true, not a toggle — this column's value comes from
-  // its definition above, not direct edits, and the row editor would
-  // silently discard an edit to it anyway (writableColumns in crud.ts gates
-  // on isGenerated, not this override's readonly field).
   const empty: NewColumnDraft = {
     name: "",
     label: "",
@@ -309,14 +287,9 @@ function AddColumnDialog({
 interface ColumnOverridesEditorProps {
   meta: TableMeta;
   columnOverrides: ColumnOverride[];
-  // Resync trigger only. NOT the pattern text: that changes on every keystroke,
-  // and resyncing off it would wipe what the user just typed.
   scope: "schema" | "pattern";
-  // NOT meta.resolvedSchema: in pattern scope the schema being viewed differs
-  // from the pattern the overrides are stored under.
   saveSchema: string;
   onSaved: () => void;
-  // Leave edit mode — after a save, or on cancel, discarding the draft.
   onDone: () => void;
 }
 
@@ -341,11 +314,7 @@ export function ColumnOverridesEditor({
       showOnCard: findOv(cm.col.name)?.showOnCard ?? false,
       readonly: findOv(cm.col.name)?.readonly ?? false,
       redacted: findOv(cm.col.name)?.redacted ?? cm.redacted,
-      // fixed by the DB schema — value set can't be added to/removed here,
-      // only labeled (see customOptions/OptionsEditor's editable prop)
       nativeOptions: selectOptions(meta.table, cm.col),
-      // the full custom value set when nativeOptions is null, else just the
-      // (possibly empty) subset of native values that have a custom label
       customOptions: findOv(cm.col.name)?.options ?? [],
       virtual: findOv(cm.col.name)?.extra.virtual ?? false,
       order: i,
@@ -354,12 +323,7 @@ export function ColumnOverridesEditor({
   const [cols, setCols] = useState(columnsInit);
   const [optionsDialogFor, setOptionsDialogFor] = useState<string | null>(null);
   const [colFilter, setColFilter] = useFilterQuery();
-  // Virtual/nested columns (see AddColumnDialog) removed in this draft, kept
-  // until Save so Cancel still discards them like everything else here.
-  // Ordinary columns can't be deleted — see deleteColumnOverride's doc
-  // comment for why a promoted column's override row is different.
   const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
-  // What's saved, to diff the draft against in save().
   const initial = useRef(cols);
 
   useEffect(() => {
@@ -367,11 +331,8 @@ export function ColumnOverridesEditor({
     setCols(next);
     initial.current = next;
     setPendingDeletes([]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, meta, columnOverrides]);
 
-  // Pointer drags start after a few pixels so a click on the card's own inputs
-  // isn't swallowed; the keyboard sensor makes the handle work without a mouse.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -381,8 +342,6 @@ export function ColumnOverridesEditor({
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     setCols((s) => {
-      // Indices in the full list, not the filtered view: dropping A onto B means
-      // "A now comes before B" even when hidden columns sit between them.
       const from = s.findIndex((c) => c.name === active.id);
       const to = s.findIndex((c) => c.name === over.id);
       if (from < 0 || to < 0) return s;
@@ -391,8 +350,6 @@ export function ColumnOverridesEditor({
   }
 
   async function save() {
-    // Only what changed: posting every column meant one request each, and an
-    // override row minted for every untouched column.
     const changed = cols.filter((c) => {
       const before = initial.current.find((x) => x.name === c.name);
       return !before || JSON.stringify(before) !== JSON.stringify(c);
@@ -432,11 +389,6 @@ export function ColumnOverridesEditor({
 
   const dialogCol = cols.find((c) => c.name === optionsDialogFor) ?? null;
 
-  // Same predicate and fields as the view mode, so a query carried in from
-  // `?q=` matches the same columns here.
-  // Looked up by name, not by index: dragging reorders `cols` while
-  // `meta.columns` stays in saved order, so an index would read another
-  // column's type and comment.
   const visible = cols
     .map((c, i) => ({ c, i }))
     .filter(({ c }) => {
@@ -480,12 +432,6 @@ export function ColumnOverridesEditor({
               const nativeCol = nativeMeta?.col;
               const isUnique = meta.table.uniqueConstraints.some((uc) => uc.includes(c.name));
 
-              // A virtual/promoted column (see AddColumnDialog and
-              // ColumnOverrideExtra) gets a Delete button — unlike an
-              // ordinary column, its override row *is* the thing that makes
-              // it a column at all, so removing it has to delete the row,
-              // not just reset its fields (see deleteColumnOverride's doc
-              // comment).
               const deleteAction = c.virtual && (
                 <Button
                   type="button"
@@ -501,11 +447,6 @@ export function ColumnOverridesEditor({
                 </Button>
               );
 
-              // Promotion (useTableMeta.tsx's buildTableMeta) folds a
-              // *sampled* virtual column into meta.table.columns with a real
-              // ColumnInfo, so nativeCol exists — and the usual header/facts
-              // apply — for those too. Only a virtual column with no sampled
-              // data yet has nothing to build that from.
               function renderHeader(handle: React.ReactNode) {
                 return nativeCol ? (
                   <div title={nativeCol.comment ?? undefined}>
@@ -665,9 +606,6 @@ export function ColumnOverridesEditor({
         </CardList>
       </div>
 
-      {/* Both exits live together, at the end of the thing being edited. The
-          layout hides its own view/edit toggle while a draft tab is open, so
-          "leave without saving" has exactly one button and it says so. */}
       <div className="flex items-center gap-2">
         <Button
           onClick={async () => {
@@ -699,9 +637,6 @@ export function ColumnOverridesEditor({
       >
         {dialogCol && (
           <OptionsEditor
-            // Native: every native value, with any saved label overlaid —
-            // customOptions only ever holds the labeled subset in that case.
-            // Custom: the full value list as saved.
             options={
               dialogCol.nativeOptions
                 ? dialogCol.nativeOptions.map((v) => dialogCol.customOptions.find((o) => optionValue(o) === v) ?? v)

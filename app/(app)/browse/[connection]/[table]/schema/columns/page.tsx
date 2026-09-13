@@ -5,7 +5,7 @@ import { useSchemaTab } from "../use-schema-tab";
 
 export default function ColumnsTab() {
   const { meta } = useSchemaTab();
-  if (!meta) return null; // layout renders the loading / not-found state
+  if (!meta) return null;
 
   return (
     <ColumnCards

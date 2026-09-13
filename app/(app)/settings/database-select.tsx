@@ -58,13 +58,11 @@ export function DatabaseSelect({
       });
       setDbOptions(body);
     } catch {
-      // ignore
     } finally {
       setDiscovering(false);
     }
   };
 
-  // Run automatically on mount/initially if source ID is available
   useEffect(() => {
     if (connectionId) {
       scan();

@@ -6,7 +6,6 @@ import { configSchema } from "../route";
 
 type Params = { params: Promise<{ id: string }> };
 
-// A saved view may be deleted by its owner or an admin.
 export async function DELETE(_req: Request, { params }: Params) {
   try {
     const user = await requireUser();
@@ -25,15 +24,6 @@ export async function DELETE(_req: Request, { params }: Params) {
 
 const patchSchema = z.object({ config: configSchema.partial() });
 
-// Merges `config` into the view's existing one — used for hide/unhide (real
-// or built-in-override rows) and the settings row's maxInlineViews.
-//
-// Permission differs by what the row actually represents: a built-in-view
-// override or the per-table settings row (config.builtIn) is shared,
-// table-wide configuration — like table_overrides, writable by anyone with
-// write access to the connection, not just whoever happened to create the
-// row when it was first touched. A real user-created saved view keeps the
-// same "owner or admin" rule DELETE already uses.
 export async function PATCH(req: Request, { params }: Params) {
   try {
     const { id } = await params;

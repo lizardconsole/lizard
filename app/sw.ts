@@ -16,18 +16,12 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [
-    // Lizard is a live-data DB console — a cached /api/* response would
-    // render stale or outright wrong rows while "offline" and look exactly
-    // like real data. Every API call stays network-only; only the app
-    // shell (JS/CSS/fonts/images, via defaultCache below) is cached.
     {
       matcher: ({ url }) => url.pathname.startsWith("/api/"),
       handler: new NetworkOnly(),
     },
     ...defaultCache,
   ],
-  // Requires "/~offline" to already be precached — see additionalPrecacheEntries
-  // in next.config.ts.
   fallbacks: {
     entries: [
       {

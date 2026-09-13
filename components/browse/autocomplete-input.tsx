@@ -22,12 +22,6 @@ export interface AutocompleteTarget {
   column: string;
 }
 
-// Both endpoints take the same {column, q} shape and return string[]:
-// "suggest" is a plain distinct-values query (the "autocomplete" widget),
-// "tags" flattens/dedupes JSON-array "tag" widget columns into individual
-// values (see distinctColumnValues in app/api/data/crud.ts) — same generic
-// single-value typeahead UI, just pointed at whichever source matches the
-// column's widget.
 function useSuggestions(
   target: AutocompleteTarget,
   path: "suggest" | "tags",
@@ -37,9 +31,6 @@ function useSuggestions(
 ) {
   return useQuery<string[]>({
     queryKey: [path, target.connection, target.schema, target.table, target.column, q, mode],
-    // `signal` matters more here than elsewhere: this fires per keystroke, so
-    // without cancellation a slow response for "ab" can land after "abc" and
-    // repopulate the list with stale suggestions.
     queryFn: ({ signal }) =>
       request<string[]>(
         dataApiUrl({
@@ -58,10 +49,6 @@ function useSuggestions(
 export function AutocompleteInput({
   target,
   path = "suggest",
-  // "prefix" is the filter panel's indexed "is" fast path (see
-  // columnSuggestions in app/api/data/crud.ts) — a case-sensitive `LIKE
-  // 'value%'` that can use a plain index, instead of the default
-  // case-insensitive contains match no plain index can satisfy.
   mode,
   value,
   onChange,

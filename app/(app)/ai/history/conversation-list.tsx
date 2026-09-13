@@ -1,7 +1,5 @@
 "use client";
 
-// Dumb list — each row is a self-contained Conversation that handles its
-// own navigation and deletion; this just maps and renders.
 import { Conversation } from "./conversation";
 import type { ConversationSummary } from "../ai-conversations-store";
 

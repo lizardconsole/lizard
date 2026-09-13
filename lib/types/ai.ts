@@ -83,13 +83,10 @@ export type AiStreamEvent<TPlan> =
   | { type: "conversation"; messages: ModelMessage[] }
   | { type: "done" };
 
-/** /api/ai/query — plans a SQL query, then runs it. */
 export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
 
-/** /api/ai/chart — plans a chart spec, then runs its query for the preview. */
 export type AiChartEvent = AiStreamEvent<BlockSpec>;
 
-/** /api/ai/dashboard — plans a whole dashboard (no execution; see generate-dashboard-modal.tsx). */
 export type AiDashboardEvent = AiStreamEvent<AiDashboardPlan>;
 
 export interface DoctorTableFinding {
@@ -125,13 +122,11 @@ export interface DoctorScope {
   phases: DoctorPhase[];
 }
 
-/** When each phase last ran to completion, per user and connection. */
 export interface DoctorProgress {
   labels: string | null;
   relationships: string | null;
 }
 
-/** /api/ai/doctor — reads one connection's whole catalog and proposes metadata. */
 export type AiDoctorEvent =
   | { type: "scope"; scope: DoctorScope }
   | { type: "batch_start"; id: string; kind: DoctorPhase; tables: string[] }

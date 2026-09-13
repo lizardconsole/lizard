@@ -25,10 +25,6 @@ export function TagInput({
   column,
   value,
   onChange,
-  // "tags" flattens/dedupes a JSON-array "tag" widget column's own values
-  // (the row-editor cell). "suggest" is the plain distinct-values endpoint —
-  // used when this same multi-chip combobox doubles as the filter panel's
-  // "in" value picker for an ordinary (non-tag) column.
   path = "tags",
   placeholder = "add tag…",
 }: {
@@ -47,8 +43,6 @@ export function TagInput({
   const [open, setOpen] = useState(false);
   const { data: suggestions } = useQuery<string[]>({
     queryKey: [path, connection, schema, table, column, search],
-    // Fires per keystroke — see the note in autocomplete-input on why an
-    // uncancelled response can repopulate the list with stale suggestions.
     queryFn: ({ signal }) =>
       request<string[]>(dataApiUrl({ connection, table, path, schema, params: { column, q: search } }), { signal }),
     enabled: open,

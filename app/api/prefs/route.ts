@@ -3,11 +3,6 @@ import { ok, fail } from "@/lib/api";
 import { getUserPref, setUserPref } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
 
-// Generic per-user preference store for settings that aren't scoped to a
-// connection or a table/column — see app/api/conn-prefs/route.ts and
-// app/api/table-prefs/route.ts for those. GET returns one key's value (or
-// null); POST upserts it.
-
 const querySchema = z.object({ key: z.string().min(1) });
 
 export async function GET(req: Request) {

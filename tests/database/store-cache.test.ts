@@ -1,6 +1,3 @@
-// The store's caches are only safe because invalidation is precise — every
-// mutation goes through these functions, so a stale read is a real bug, not a
-// tolerable window. This exercises that against an actual SQLite file.
 import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,8 +5,6 @@ import { join } from "node:path";
 import type { ConnectionInput } from "@/lib/types";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
-// Storing a connection encrypts its password, and there is no keyless mode —
-// the server won't start without this, so tests shouldn't pretend otherwise.
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
@@ -66,7 +61,6 @@ describe("override caches", () => {
     const a = store.addConnection(connection("ov-a"));
     const b = store.addConnection(connection("ov-b"));
 
-    // Empty is a cached value too — it must not go stale when a row appears.
     expect(store.listTableOverridesForConnection(a.id)).toEqual([]);
     expect(store.listTableOverridesForConnection(b.id)).toEqual([]);
 
@@ -85,7 +79,6 @@ describe("override caches", () => {
     });
 
     expect(store.listTableOverridesForConnection(a.id).map((o) => o.label)).toEqual(["Users"]);
-    // Invalidating one connection must not drop another's entry.
     expect(store.listTableOverridesForConnection(b.id)).toEqual([]);
 
     store.setTableOverride({
@@ -138,11 +131,8 @@ describe("connection tag index", () => {
 
     const names = (conns: { name: string }[]) => conns.map((x) => x.name).sort();
     expect(names(store.listConnectionsByTags(["billing"]))).toEqual(["tag-a", "tag-b"]);
-    // A second tag narrows rather than widens — picking more should never
-    // return more.
     expect(names(store.listConnectionsByTags(["billing", "prod"]))).toEqual(["tag-a"]);
     expect(store.listConnectionsByTags(["nope"])).toEqual([]);
-    // No filter means no filtering, not "nothing matches".
     expect(names(store.listConnectionsByTags([]))).toEqual(expect.arrayContaining(["tag-a", "tag-b", "tag-c"]));
 
     expect(store.listConnectionTags()).toEqual(["billing", "prod"]);
@@ -158,7 +148,6 @@ describe("connection tag index", () => {
     expect(store.listConnectionsByTags(["old"])).toEqual([]);
     expect(store.listConnectionsByTags(["new"]).map((x) => x.name)).toEqual(["tag-edit"]);
 
-    // A tag with no connections left disappears from the suggestion list.
     store.deleteConnection(a.id);
     expect(store.listConnectionTags()).not.toContain("new");
   });

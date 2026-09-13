@@ -16,10 +16,6 @@ export interface DashboardListPage {
   total: number;
 }
 
-// panels/variables are dropped here, not earlier in listDashboards: the
-// panel *filtering* (below) still needs each panel's real spec (it reads
-// query.connections to decide readability) — only the response shape gets
-// trimmed, once filtering is done with it.
 function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
   return {
     id: d.id,
@@ -36,10 +32,6 @@ function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
   };
 }
 
-// Shared by /api/dashboards and the authenticated layout, which builds the
-// sidebar's pinned page during its server render. The panel filtering below is
-// a disclosure rule, not a display one — a second copy of it would be a leak
-// waiting to happen.
 export function listDashboardsFor(
   user: User,
   { q, tags, limit, offset, pinnedOnly = false }: DashboardListQuery,

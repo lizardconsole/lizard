@@ -20,11 +20,6 @@ export async function GET(_req: Request, { params }: Params) {
     const d = getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
     if (!canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
-    // Snapshot carries every panel's SQL and connection names, so it gets the
-    // same per-connection filter as a live dashboard read — and panelCount is
-    // taken after filtering, so the count can't hint at what was withheld.
-    // createdAt is stored UTC by SQLite, which has no session timezone — so
-    // it's rendered here, like the audit log's.
     const timezone = await requestTimezone();
     const versions = listDashboardVersions(id).map((v) => {
       const snapshot = filterReadableExport(user, v.snapshot);
@@ -42,9 +37,6 @@ export async function GET(_req: Request, { params }: Params) {
   }
 }
 
-// Called at the end of a successful Save (see the dashboard grid view's
-// save flow) — snapshots whatever is currently in the database, so there's
-// no body: the panel/layout writes it's capturing already landed first.
 export async function POST(_req: Request, { params }: Params) {
   try {
     const user = await requireUser();

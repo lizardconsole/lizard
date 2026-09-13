@@ -22,10 +22,6 @@ export interface SchemaScopePickerProps {
   className?: string;
 }
 
-// Combobox, not a chip-toggle list — a multi-tenant "org_*"-per-tenant
-// connection can have thousands of schemas, and only the popup renders the
-// full list (open on demand); a chip row would render all of them inline,
-// all the time.
 export function SchemaScopePicker({
   connectionName,
   value,

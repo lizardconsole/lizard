@@ -3,11 +3,6 @@ import { ok, fail } from "@/lib/api";
 import { getUserConnPref, setUserConnPref } from "@/lib/metadata/store";
 import { requireUser, requireAllReadable } from "@/lib/auth/session";
 
-// The connection-scoped sibling of app/api/prefs/route.ts — a generic
-// per-user, per-connection preference store for settings that aren't scoped
-// to a specific table/column (see app/api/table-prefs/route.ts for those).
-// GET returns one key's value (or null); POST upserts it.
-
 const querySchema = z.object({
   connectionId: z.string().min(1),
   key: z.string().min(1),

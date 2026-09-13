@@ -4,8 +4,6 @@ import { CATALOG_INTROSPECT_CONCURRENCY } from "@/config";
 
 describe("mapWithConcurrency", () => {
   it("never exceeds the configured concurrency across a large fleet", async () => {
-    // The guard that matters at microservice-per-database scale: a thousand
-    // connections must not open a thousand sockets in one tick.
     const items = Array.from({ length: 1_000 }, (_, i) => i);
     let inFlight = 0;
     let peak = 0;
@@ -22,8 +20,6 @@ describe("mapWithConcurrency", () => {
   });
 
   it("keeps results aligned with inputs despite out-of-order completion", async () => {
-    // Earlier entries finish last, so a naive push-as-you-finish scrambles
-    // these — and callers match connections to catalogs positionally.
     const out = await mapWithConcurrency([30, 5, 20, 1, 15], 4, async (ms) => {
       await new Promise((r) => setTimeout(r, ms));
       return `v${ms}`;

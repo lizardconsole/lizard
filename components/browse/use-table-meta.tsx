@@ -1,7 +1,5 @@
 "use client";
 
-// Client-side view of one table's metadata: catalog info merged with
-// overrides + virtual FKs. Heuristics are pure functions shared with the server.
 import { useMemo, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
@@ -39,21 +37,13 @@ export interface ColumnMeta {
   label: string;
   widget: Widget;
   hidden: boolean;
-  // Hides from the grid/kanban/gallery cards only — record view/edit still
-  // show it (see ColumnOverride.hiddenInGrid).
   hiddenInGrid: boolean;
-  // Explicit opt-in for kanban/gallery cards (see ColumnOverride.showOnCard).
   showOnCard: boolean;
   readonly: boolean;
   redacted: boolean;
   help: string | null;
   options: string[] | null;
-  // raw option value -> display label (e.g. "m" -> "Male"); null when unset.
   optionLabels: Record<string, string> | null;
-  // where a reference picker should search: real FK or virtual FK target.
-  // schema is undefined when the target connection doesn't have one (see
-  // TableMeta.schema) — it may point at a different connection than the
-  // table this column belongs to (virtual FKs can cross connections).
   ref: {
     connection: string;
     schema: string | undefined;
@@ -76,10 +66,10 @@ export interface TableMeta {
   isView: boolean;
 
   writable: boolean;
-  columns: ColumnMeta[]; // ordered, includes hidden (filter where needed)
+  columns: ColumnMeta[];
   displayColumn: string | null;
   tableOverride: TableOverride | null;
-  virtualFks: ResolvedVirtualFk[]; // outgoing from this table
+  virtualFks: ResolvedVirtualFk[];
   updatedAtColumn: string | null;
   hasRealKey: boolean;
 }
@@ -93,15 +83,9 @@ export function buildTableMeta(
   if (!rawTable) return null;
   const connection = conn.name;
 
-  // The resolved schema name always exists (Postgres: a real schema; MySQL:
-  // the database name introspection reports as a synthetic one) and is what
-  // overrides/virtual-FKs are actually stored/matched against, regardless of
-  // whether this engine's schema is worth exposing to the UI.
   const schema = schemaMeta.name;
   const tOverride = resolveTableOverride(schemaMeta.tableOverrides, conn.id, schema, tableName);
   const cOverrides = resolveColumnOverrides(schemaMeta.columnOverrides, conn.id, schema, tableName);
-  // fromConnection/toConnection on a VirtualFk store the connection id, not
-  // its (mutable) name — match against conn.id, not the name param.
   const vfks = schemaMeta.virtualFks.filter((v) => vfkMatchesSource(v, conn.id, schema, tableName));
 
   const hasSchema = supportsSchemas(conn.engine);
@@ -111,16 +95,12 @@ export function buildTableMeta(
   function toColumnMeta(col: ColumnInfo): ColumnMeta {
     const o = cOverrides.find((x) => x.column === col.name);
     const baseWidget = guessWidget(table, col);
-    // custom options (no native enum/check constraint) activate the select
-    // widget on their own, without also requiring `widget` to be set.
     let widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
     if (conn.engine === "mongo" && widget === "textarea") widget = "text";
     const realFk = table.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === col.name);
     const vfk = vfks.find((v) => vfkDisplayColumn(v) === col.name);
     const ref = realFk
       ? {
-          // real FKs never cross connections, so the target shares this
-          // table's engine.
           connection,
           schema: hasSchema ? realFk.referencedSchema : undefined,
           table: realFk.referencedTable,
@@ -128,8 +108,6 @@ export function buildTableMeta(
         }
       : vfk
         ? {
-            // Name and engine come resolved from the server — vfk.toConnection
-            // is an id, and its target may be any connection in the fleet.
             connection: vfk.toConnectionName,
             schema: supportsSchemas(vfk.toConnectionEngine) ? resolveToSchema(vfk, schema) : undefined,
             table: vfk.toTable,
@@ -156,7 +134,6 @@ export function buildTableMeta(
 
   const columns: ColumnMeta[] = table.columns.map(toColumnMeta);
 
-  // apply sortOrder overrides (stable for un-ordered)
   columns.sort((a, b) => {
     const ao = cOverrides.find((x) => x.column === a.col.name)?.sortOrder;
     const bo = cOverrides.find((x) => x.column === b.col.name)?.sortOrder;
@@ -165,11 +142,6 @@ export function buildTableMeta(
 
   const hasRealKey = table.primaryKey.length > 0 || table.uniqueConstraints.length > 0;
 
-  // "pretend" PK for a table with no real PK/unique constraint (see
-  // TableOverride.primaryKey) — every effectiveKey(meta.table) call site
-  // (row click, bulk delete, pk object construction) picks this up for
-  // free. Ignored when the table already has a real key, so it can't
-  // conflict with pkWhere's strict server-side check for that case.
   const effectiveTable =
     tOverride?.primaryKey?.length && !hasRealKey ? { ...table, primaryKey: tOverride.primaryKey } : table;
 
@@ -192,11 +164,6 @@ export function buildTableMeta(
   };
 }
 
-// Fetches the catalog and builds one table's TableMeta from route params —
-// the common case across browse/customize/record pages and reference
-// pickers. Components that already have `catalog` from a parent (e.g. to
-// build meta for several tables at once) should keep calling buildTableMeta
-// directly instead.
 export const schemaMetaKey = (connection: string | undefined, schema: string | undefined) =>
   ["schema-meta", connection, schema] as const;
 
@@ -209,29 +176,17 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
     error,
   } = useQuery<SchemaDetail>({
     queryKey: schemaMetaKey(connection, schema),
-    // The heaviest read in the app — a live introspection that can run to
-    // hundreds of KB — so navigating away mid-flight must actually cancel it.
     queryFn: ({ signal }) =>
       request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection!)}`, {
         params: { schema },
         signal,
       }),
     enabled: !!connection,
-    // The same hour-long horizon as useCatalog and useConnectionSchemas, and
-    // for the same reason — but it matters more here, because this one is a
-    // live introspection of the target database (tables, columns, FKs), not a
-    // local metadata read. At 60s it re-introspected on nearly every
-    // navigation back into a table. Real changes still show up immediately:
-    // every customization flow calls useSchemaTab().invalidate(), which
-    // invalidates this key for the whole connection.
     staleTime: SCHEMA_META_STALE_TIME_MS,
   });
   return { schemaMeta, isLoading, error };
 }
 
-// `schema` is only meaningful for Postgres — omit it for MySQL/Mongo (or
-// when the caller doesn't know it yet) and the server resolves it to the
-// connection's one schema, or Postgres's "public" default.
 export function useTableMeta(connection: string | undefined, schema: string | undefined, table: string | undefined) {
   const { connection: conn, isLoading: connLoading } = useConnection(connection);
   const { schemaMeta, isLoading, error } = useSchemaMeta(connection, schema);
@@ -286,9 +241,6 @@ export function formatCell(
     };
   }
   if (widget === "tag") {
-    // normalized to string[] server-side (see normalizeTagColumns in
-    // app/api/data/crud.ts) — every tag column value is an array by the time it
-    // reaches the client.
     const tags = value as string[];
     return {
       text: tags.join(", "),
@@ -323,7 +275,6 @@ export function formatCell(
     };
   }
   if (widget === "currency") {
-    // Generate text representation for searches/exports
     const amount = Number(value);
     let text = String(value);
     if (!isNaN(amount)) {
@@ -395,10 +346,6 @@ export function formatCell(
   if (widget === "select" && optionLabels?.[String(value)]) {
     return { text: optionLabels[String(value)], muted: false };
   }
-  // Covers both a real JS boolean and MySQL's tinyint(1) (normalized to the
-  // "toggle" widget), which comes back as a raw 0/1 number, not a real
-  // boolean — isBooleanField/BooleanValue are the one shared place that
-  // knows how to detect and render either case.
   if (isBooleanField(widget, value)) {
     const truthy = typeof value === "boolean" ? value : toBoolean(value);
     return { text: String(truthy), muted: !truthy, icon: <BooleanValue value={truthy} /> };
@@ -416,11 +363,9 @@ export function formatCell(
   }
   if (typeof value === "object") {
     const o = value as Record<string, unknown>;
-    // bytea → { type: "Buffer", data: number[] }
     if (o.type === "Buffer" && Array.isArray(o.data)) {
       return { text: `⬇ ${o.data.length} bytes`, muted: true };
     }
-    // interval → { hours, minutes, ... }
     const keys = Object.keys(o);
     if (keys.length > 0 && keys.every((k) => INTERVAL_KEYS.has(k))) {
       const parts = keys.filter((k) => Number(o[k])).map((k) => `${o[k]}${INTERVAL_SUFFIX[k]}`);
@@ -429,7 +374,6 @@ export function formatCell(
     return { text: JSON.stringify(value), muted: false };
   }
   const s = String(value);
-  // compact ISO timestamps
   const m = s.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}/);
   if (m) return { text: `${m[1]} ${m[2]}`, muted: false };
   return { text: s.length > 120 ? s.slice(0, 120) + "…" : s, muted: false };

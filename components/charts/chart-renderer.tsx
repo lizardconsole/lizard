@@ -1,10 +1,5 @@
 "use client";
 
-// Renders a ChartView + QueryResult with ECharts, themed to Lizard's UI.
-//
-// Charts only. Rendering a result as a plain table is a different BlockView
-// kind, dispatched by ./block-renderer.tsx — this component keeps a ResultGrid
-// fallback purely for the case where a chart option cannot be built.
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -13,37 +8,17 @@ import { ResultGrid } from "@/components/charts/result-grid";
 import { recordHref } from "@/components/browse/use-schema-param";
 import { useTheme, type ThemeName } from "@/components/theme";
 
-// Categorical chart types where a click unambiguously names one x/category
-// value — wired to cross-filter a same-named dashboard variable. Axis charts
-// with a continuous or multi-series x (line/area/scatter) are excluded: a
-// click there doesn't name a single filterable value as cleanly.
 const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);
 
-// Continuous-axis chart types where a drag-select unambiguously names a time
-// window — wired to set the dashboard's datetime variable (Grafana's
-// "drag the graph to zoom the time range"). Deliberately disjoint from
-// CROSS_FILTER_TYPES (bar/pie use click, these use drag) so the two gestures
-// never compete for the same pointer interaction on one chart.
 const TIME_BRUSH_TYPES = new Set<ChartView["chartType"]>(["line", "area", "area-stacked", "scatter"]);
 
-// Minimal shape of the echarts-for-react instance passed to onChartReady —
-// only what the PNG-export button and the time-brush setup need, so no
-// echarts type dependency here.
 export interface EchartsExportHandle {
   getDataURL(opts: { pixelRatio?: number; backgroundColor?: string }): string;
   dispatchAction?(action: Record<string, unknown>): void;
 }
 
-// ./echarts, not "echarts-for-react": that module registers only the series
-// and components used below. Measured on this build, that takes the chart
-// chunk from 1124KB/369KB gzipped to 698KB/232KB. Still lazy — charts are a
-// route-level feature, not something every page pays for.
 const ReactECharts = dynamic(() => import("./echarts"), { ssr: false });
 
-// Both palettes validated with the dataviz six-checks validator against their
-// surface (#11151f dark, #ffffff light). Fixed assignment order, never cycled.
-// Exported so other ECharts-based views (e.g. the relationship graph) reuse
-// these exact tokens instead of inventing their own colors.
 export const CHART_THEMES: Record<
   ThemeName,
   {
@@ -133,9 +108,6 @@ function buildPieOption(view: ChartView, result: QueryResult, t: ChartTheme, don
   };
 }
 
-// Splits a gauge's 0..max range into good/warn/bad color stops from
-// ChartThresholds — highIsBad decides which end of the range reads as bad.
-// With no thresholds configured, the whole range stays neutral (gridLine).
 function buildGaugeAxisColor(thresholds: ChartThresholds | null, max: number, t: ChartTheme): [number, string][] {
   const warn = thresholds?.warn ?? null;
   const crit = thresholds?.crit ?? null;
@@ -151,8 +123,6 @@ function buildGaugeAxisColor(thresholds: ChartThresholds | null, max: number, t:
   return boundaries.map((b, i) => [b, segColors[i] ?? segColors.at(-1)]);
 }
 
-// No configurable min/max on ChartSpec yet, so the ceiling is a heuristic:
-// 100 covers the common percentage case, otherwise 25% headroom over value.
 function buildGaugeOption(view: ChartView, result: QueryResult, t: ChartTheme) {
   const y = view.yFields[0] ?? result.columns[0]?.name;
   const v = Number(result.rows[0]?.[y ?? ""] ?? 0);
@@ -185,9 +155,6 @@ function buildGaugeOption(view: ChartView, result: QueryResult, t: ChartTheme) {
   };
 }
 
-// Heatmap needs three dimensions but ChartSpec only carries x/y/series — so it
-// borrows seriesField as the second (row) axis instead of a series splitter,
-// and yFields[0] as the cell's value metric.
 function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme) {
   const xField = view.xField ?? result.columns[0]?.name;
   const yField = view.seriesField ?? result.columns[1]?.name;
@@ -233,7 +200,6 @@ function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme)
   };
 }
 
-// pivot rows by seriesField: one series per distinct seriesField value
 function buildSeriesData(view: ChartView, result: QueryResult) {
   const xField = view.xField;
   const rows = [...result.rows];
@@ -274,21 +240,11 @@ export function ChartRenderer({
   onReady,
 }: {
   view: ChartView;
-  // Where a row/point click navigates, if anywhere.
   linkTo?: ChartLinkTarget | null;
   result: QueryResult;
   height?: number | string;
-  // Called when a bar/pie/donut data point is clicked and its category field
-  // matches a dashboard variable's name — the dashboard page owns the actual
-  // variable state, this just reports "field X was clicked with value Y".
   onCrossFilter?: (field: string, value: string) => void;
-  // Called when a drag-select on a temporal line/area/scatter chart settles —
-  // reports the selected [from, to] as the same "yyyy-MM-dd" strings the
-  // chart's own x-axis uses. The dashboard page decides whether there's a
-  // datetime variable to update; this component doesn't know either way.
   onTimeRangeSelect?: (from: string, to: string) => void;
-  // Called once the ECharts instance mounts, so the panel's export button can
-  // rasterize it to PNG on demand.
   onReady?: (instance: EchartsExportHandle) => void;
 }) {
   const themeName = useTheme();
@@ -321,9 +277,6 @@ export function ChartRenderer({
       legend: multi ? { top: 0, left: 0, textStyle: { color: t.textDim, fontSize: 11 }, icon: "circle" } : undefined,
       xAxis: horizontal ? valueAxis : categoryAxis,
       yAxis: horizontal ? categoryAxis : valueAxis,
-      // Lets the user drag directly across the plotted data to select a time
-      // window (see the takeGlobalCursor dispatch in handleChartReady below,
-      // which puts the chart in brush mode without needing a toolbox button).
       ...(enableTimeBrush
         ? {
             brush: {
@@ -362,7 +315,6 @@ export function ChartRenderer({
         })),
       };
     }
-    // line / area / area-stacked
     const stacked = view.chartType === "area-stacked";
     return {
       ...common,
@@ -382,22 +334,6 @@ export function ChartRenderer({
 
   const instRef = useRef<EchartsExportHandle | null>(null);
 
-  // A brush's drawn area is interaction state ECharts keeps *outside* the
-  // declarative option — BrushModel.optionUpdated explicitly preserves
-  // `areas` across every setOption call (see node_modules/echarts/lib/
-  // component/brush/BrushModel.js), and echarts-for-react calls setOption on
-  // every option-prop change. So without this, a completed brush selection
-  // stays drawn on the chart even after the range it produced has already
-  // been superseded — by the toolbar's own date picker, by another panel's
-  // brush, or by a plain refetch — with no click-driven `removeOnClick` to
-  // clear it since the user isn't dragging on *this* chart again.
-  //
-  // Both of these sit above the early returns below on purpose. Everything
-  // past this point can bail out — an empty result, a stat, a table — so a
-  // hook placed after them would be called on some renders and not others,
-  // and React counts hooks per render: switching a live panel from a table
-  // to a chart (the add-panel preview does exactly that as you pick a type)
-  // crashed with "rendered more hooks than during the previous render".
   useEffect(() => {
     if (enableTimeBrush) instRef.current?.dispatchAction?.({ type: "brush", areas: [] });
   }, [option, enableTimeBrush]);
@@ -405,9 +341,6 @@ export function ChartRenderer({
   const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(
     view.chartType,
   );
-  // Axis charts with no X field would "render" a frame with zero points
-  // (buildSeriesData yields no x values) — say why instead of showing an
-  // empty chart. Pie is exempt: it falls back to the first column.
   const emptyReason = isAxisChart && !view.xField ? "No X field selected" : result.rows.length === 0 ? "No data" : null;
   if (emptyReason) {
     return (
@@ -422,11 +355,6 @@ export function ChartRenderer({
 
   if (view.chartType === "stat") {
     const y = view.yFields[0] ?? result.columns[0]?.name;
-    // A manually-picked multi-row stat view has no ORDER BY contract, but if
-    // there IS more than one row, the caller almost always means "a series —
-    // show me the latest point plus a sparkline/delta of the rest", so the
-    // last row is the headline value (a single-row result is unaffected:
-    // first === last).
     const values = result.rows.map((r) => Number(r[y ?? ""]));
     const v = result.rows[result.rows.length - 1]?.[y ?? ""];
     const numV = Number(v);
@@ -444,9 +372,6 @@ export function ChartRenderer({
       else if (warn !== null && isBad(warn)) valueColor = "var(--warning)";
       else valueColor = "var(--success)";
     }
-    // Default assumption (no thresholds configured, or highIsBad left at its
-    // default): higher is good, e.g. revenue/users. Only flipped when
-    // thresholds explicitly mark high values as bad (error rate, latency).
     const highIsBad = view.thresholds?.highIsBad ?? false;
     const deltaGood = delta === null ? null : highIsBad ? delta <= 0 : delta >= 0;
 
@@ -500,10 +425,6 @@ export function ChartRenderer({
       </div>
     );
   }
-  // No option means the configured chart could not be built from this result
-  // (a missing field, an unusable shape). Falling back to the rows themselves
-  // beats an empty panel — a plain table BlockView takes this path too, via
-  // block-renderer, without ever reaching here.
   if (!option) {
     const onRowClick = linkTo
       ? (row: Record<string, unknown>) => {
@@ -518,8 +439,6 @@ export function ChartRenderer({
           );
         }
       : undefined;
-    // ~24px footer (row count / duration) renders below the scroll region —
-    // reserve it so the whole grid stays inside a fixed-height panel.
     return (
       <ResultGrid
         result={result}
@@ -543,9 +462,6 @@ export function ChartRenderer({
     };
   }
   if (enableTimeBrush) {
-    // coordRange is the brush box's span in the x-axis's own data coordinates
-    // — for a category axis that's fractional indices into xValues, not
-    // dates, so round/clamp back to real indices before reading the dates out.
     onEvents.brushEnd = (params: { areas?: { coordRange?: [number, number] }[] }) => {
       const range = params?.areas?.[0]?.coordRange;
       const xValues = seriesData.xValues;
@@ -558,10 +474,6 @@ export function ChartRenderer({
     };
   }
 
-  // Puts the chart in brush-select mode as soon as it mounts, so dragging
-  // across the plotted data works immediately — no toolbox button to find
-  // first (that's the "click, drag directly on the chart" gesture the
-  // dashboard's Apply-gated date-range picker can't offer on its own).
   const handleChartReady = (inst: EchartsExportHandle) => {
     instRef.current = inst;
     onReady?.(inst);

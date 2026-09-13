@@ -1,8 +1,3 @@
-// Lets you see exactly what the get_relations tool returns to the model —
-// calls the same pure function (../../get-relations.ts) the AI agent's tool
-// wrapper (../../get-relations.ts) does, so the output here is identical to
-// what actually lands in the model's context. Requires login like every
-// other route; this exposes real schema/relationship data.
 import { z } from "zod";
 import { ok, fail, createSearchParams } from "@/lib/api";
 import { requireAllReadable } from "@/lib/auth/session";
@@ -17,15 +12,8 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    // Repeatable, like the other previews' ?query=: ?connection=a&connection=b
-    // scopes getCatalog to both, but the lookup itself — like the real
-    // get_relations tool — only ever targets one connection, the first. A
-    // relation whose OTHER side is a connection outside this scope still
-    // shows up, just displayed by id instead of name (its config was never
-    // fetched).
     const { connection: connections, schema, table } = getQuery(req);
-    // Caller-supplied connections returning real schema detail — authorize
-    // before introspecting, not just "is anyone logged in".
+
     await requireAllReadable(connections);
     const catalog = await getCatalog({ scope: connections });
     return ok({ result: getRelations(catalog, [{ connection: connections[0], schema, table }]).split("\n") });

@@ -1,8 +1,5 @@
 "use client";
 
-// Chart-type picker used by spec-controls — searchable now that there are 13
-// types (a plain select got unwieldy), with a colorful icon per row so types
-// scan at a glance instead of by reading text.
 import {
   LineChart,
   AreaChart,
@@ -45,10 +42,6 @@ const CHART_TYPE_ICONS: Record<ChartType, LucideIcon> = {
   stat: Gauge,
 };
 
-// Decorative per-type accents so rows scan by shape+color, not just text —
-// not data-series encoding, so pairwise CVD separation isn't load-bearing
-// here. First six reuse the app's validated chart palette (chart-renderer.tsx
-// CHART_THEMES) so a type's icon matches its actual rendered chart color.
 const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
   line: { dark: "#3987e5", light: "#2a78d6" },
   area: { dark: "#199e70", light: "#1baf7a" },

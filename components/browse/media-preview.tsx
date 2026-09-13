@@ -1,14 +1,11 @@
 "use client";
 
-// Inline preview for image/video/audio widgets — the column stores a URL
-// (or data: URI), rendered with the matching native media element.
 export type MediaKind = "image" | "video" | "audio";
 
 export function MediaPreview({ kind, value, className }: { kind: MediaKind; value: string; className?: string }) {
   if (!value) return null;
   if (kind === "image") {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={value}
         alt=""

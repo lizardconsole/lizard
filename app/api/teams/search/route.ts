@@ -2,9 +2,6 @@ import { ok, fail } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
 import { searchTeams } from "@/lib/auth/store";
 
-// Backs the "Add a team…" picker in Settings > Users (assigning a user to
-// any team, not just ones the caller belongs to) — admin-only, same as the
-// page it lives on. Trimmed to {id, name}, matching /api/users/search.
 export async function GET(req: Request) {
   try {
     await requireAdmin();

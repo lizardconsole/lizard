@@ -1,6 +1,3 @@
-// Introspection service: builds a normalized catalog across all registered
-// connections and schemas from pg_catalog/information_schema. Cached per
-// connection with a TTL; refresh on demand.
 import type {
   Catalog,
   ConnectionCatalog,
@@ -27,10 +24,6 @@ import {
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
-// Columns dominate a catalog's memory footprint, so they're what the cache
-// is sized by — see CATALOG_CACHE_MAX_COLUMNS for why a column budget holds
-// up across fleet shapes where an entry count doesn't. The floor of 1 keeps
-// an empty catalog from being free (and so uncountable) in the LRU.
 function catalogSize(catalog: ConnectionCatalog): number {
   let columns = 0;
   for (const schema of catalog.schemas) {
@@ -49,8 +42,6 @@ const cache = new LRUCache<string, ConnectionCatalog, ConnectionConfig>({
   fetchMethod: (_key, _stale, { context }) => introspectWithTimeout(context),
 });
 
-// A hung introspection would otherwise hold the whole request open until
-// Next's own maxDuration killed it — see CATALOG_INTROSPECT_TIMEOUT_MS.
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   return withTimeout(
     introspect(conn),
@@ -84,9 +75,6 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
     if (catalog) return catalog;
     throw new Error("Introspection returned no catalog");
   } catch (e) {
-    // Not cached: an unreachable connection shouldn't pin an error entry in
-    // place of a previously good catalog, and shouldn't be remembered as
-    // broken for the whole TTL either.
     return {
       connectionId: conn.id,
       connectionName: conn.name,
@@ -124,8 +112,6 @@ async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]
 }
 
 async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
-  // Engine dispatch. MySQL/Mongo introspectors are lazy-imported so their
-  // drivers stay out of the module graph for Postgres-only deployments.
   if (conn.engine === "mysql") {
     const { introspectMysql } = await import("@/app/api/database/mysql/introspect");
     return introspectMysql(conn);
@@ -148,7 +134,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     };
   }
 
-  // tables + views with row estimates and comments
   const tablesRes = await pool.query(
     `SELECT n.nspname AS schema, c.relname AS name,
             CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END AS kind,
@@ -161,7 +146,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     [schemaNames],
   );
 
-  // columns (with enum values, comments, generated flag)
   const columnsRes = await pool.query(
     `SELECT c.table_schema, c.table_name, c.column_name, c.ordinal_position,
             c.is_nullable, c.column_default, c.data_type, c.udt_name, c.udt_schema,
@@ -186,7 +170,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     [schemaNames],
   );
 
-  // constraints: pk, fk, unique
   const consRes = await pool.query(
     `SELECT n.nspname AS schema, rel.relname AS table, con.conname, con.contype,
             (SELECT array_agg(a.attname::text ORDER BY u.ord)
@@ -206,9 +189,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     [schemaNames],
   );
 
-  // Key columns only (ord <= indnkeyatts drops INCLUDE payload), in index
-  // order. indexedColumns is derived from this below rather than queried
-  // separately, so the two can't disagree.
   const indexRes = await pool.query(
     `SELECT n.nspname AS schema, rel.relname AS table,
             ic.relname AS name,
@@ -230,7 +210,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     [schemaNames],
   );
 
-  // assemble
   const tableMap = new Map<string, TableInfo>();
   for (const t of tablesRes.rows) {
     tableMap.set(`${t.schema}.${t.name}`, {
@@ -265,7 +244,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       enumSchema: c.enum_values ? c.udt_schema : null,
       arrayElementEnumSchema: c.array_elem_enum_schema ?? null,
       maxLength: c.character_maximum_length,
-      // Postgres has no unsigned integer types.
       numeric:
         c.numeric_precision == null
           ? null
@@ -325,8 +303,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   };
 }
 
-// Recognize `CHECK (col IN ('a','b'))` (compiled by PG to `col = ANY (ARRAY[...])`)
-// so the UI can render a select widget.
 function parseCheck(name: string, definition: string, columns: string[]): CheckConstraintInfo {
   const result: CheckConstraintInfo = { name, expression: definition, inColumn: null, inValues: null };
   const m = definition.match(/\(?\(?(\w+)\)?(?:::\w+(?:\s+\w+)*)?\s*=\s*ANY\s*\(\s*(?:\()?ARRAY\[(.+?)\]/i);

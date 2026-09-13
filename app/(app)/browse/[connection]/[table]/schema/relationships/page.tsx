@@ -8,7 +8,6 @@ export default function RelationshipsTab() {
   const { meta, schemaMeta, connection, table } = useSchemaTab();
   if (!meta || !schemaMeta) return null;
 
-  // Both ends arrive name-resolved from the server.
   const nameById = new Map(
     schemaMeta.virtualFks.flatMap((v) => [
       [v.fromConnection, v.fromConnectionName],

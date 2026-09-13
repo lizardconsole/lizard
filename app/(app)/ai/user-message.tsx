@@ -1,9 +1,5 @@
 "use client";
 
-// The right-side "you asked" message. No longer a click-to-select control —
-// there's no single "active" turn anymore, every turn renders inline in the
-// transcript — so this is display-only; actions (expand/edit/rerun) live on
-// the AI message below it, since that's the side that owns the SQL.
 import type { Turn } from "./use-ai-conversation";
 
 export function UserMessage({ turn }: { turn: Turn }) {

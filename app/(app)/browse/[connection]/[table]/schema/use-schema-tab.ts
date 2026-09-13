@@ -1,7 +1,5 @@
 "use client";
 
-// Shared plumbing for the schema tabs — react-query dedupes the fetch, so each
-// tab resolving meta independently costs nothing.
 import { useParams, usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
@@ -23,8 +21,6 @@ export function useSchemaTab() {
     connectionOption: connection,
     schemaMeta,
     isLoading,
-    // Customization writes to the app's own metadata DB, so it stays available
-    // on read-only connections — those only forbid writing to the data.
     edit: pathname.endsWith("/edit"),
     invalidate() {
       if (!meta) return;

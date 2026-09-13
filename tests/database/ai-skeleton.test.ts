@@ -81,8 +81,6 @@ describe("AI schema skeleton tiers", () => {
   it("renders DBML when the scope fits the budget", () => {
     const { detail, text } = buildSkeleton(catalogOf([orders]));
     expect(detail).toBe("dbml");
-    // Types, keys, fk targets and enum values are all what lets the model skip
-    // a describe_table round-trip.
     expect(text).toContain('Table "orders"');
     expect(text).toContain("int8");
     expect(text).toContain("enum: paid | refunded");
@@ -106,8 +104,6 @@ describe("AI schema skeleton tiers", () => {
   });
 
   it("falls back to table names only when even column names are too large", () => {
-    // Room for the connection line plus the bare table line, but not for the
-    // column names that would follow it.
     const { detail, text, truncated } = buildSkeleton(catalogOf([orders]), undefined, 80);
     expect(detail).toBe("tables");
     expect(truncated).toBe(false);
@@ -116,10 +112,6 @@ describe("AI schema skeleton tiers", () => {
   });
 
   it("truncates rather than emitting a listing no context window could hold", () => {
-    // The microservice-per-database shape: far more tables than any tier can
-    // fit, where silently shipping the whole listing would blow the context
-    // window and silently cutting it would make the model treat unseen tables
-    // as nonexistent.
     const many = Array.from({ length: 20_000 }, (_, i) => table(`t${i}`, [column("id")]));
     const { detail, text, truncated } = buildSkeleton(catalogOf(many), undefined, 2_000);
     expect(detail).toBe("tables");
@@ -134,8 +126,6 @@ describe("AI schema skeleton tiers", () => {
   });
 
   it("names every table when the floor tier fits", () => {
-    // Wide enough that both column tiers overflow, few enough that the bare
-    // table listing still fits — so nothing is truncated.
     const many = Array.from({ length: 50 }, (_, i) =>
       table(
         `t${i}`,
@@ -156,9 +146,6 @@ describe("AI schema skeleton tiers", () => {
   });
 
   it("stops rendering once over budget instead of building the whole catalog", () => {
-    // A thousand microservice databases' worth of tables, far past a small
-    // budget. The guard is that the output stays bounded by the budget rather
-    // than by the catalog — no tier materialises the full text first.
     const many = Array.from({ length: 30_000 }, (_, i) =>
       table(`t${i}`, [column("id"), column("name"), column("created_at")]),
     );

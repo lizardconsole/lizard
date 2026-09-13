@@ -1,9 +1,5 @@
 import "server-only";
 
-// Typed environment-variable reads. Unset/empty/unparseable always falls back
-// to the default rather than NaN/0/false, so a typo in a deployment's env
-// can't silently switch a limit off.
-
 export function env(name: string): string | undefined {
   const v = process.env[name];
   if (v === undefined) return undefined;

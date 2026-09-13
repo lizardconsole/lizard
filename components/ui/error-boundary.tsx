@@ -1,9 +1,5 @@
 "use client";
 
-// A real React error boundary — still has to be a class component, there is
-// no hook-based equivalent. Use this to isolate a failure to one item in a
-// list (e.g. one dashboard panel) instead of letting it crash the whole
-// route; Next's file-based error.tsx is segment-level and can't do that.
 import { Component, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 

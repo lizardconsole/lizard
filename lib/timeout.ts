@@ -11,8 +11,6 @@ export class TimeoutError extends Error {
   }
 }
 
-// `opts` is optional here — unlike getClient/DbClient.query, a forgotten
-// signal just means one less way to cut this short; `ms` still kills it.
 export function withTimeout<T>(
   work: Promise<T>,
   ms: number,

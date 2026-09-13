@@ -23,12 +23,6 @@ const table = {
 const clause = (column: string, op: string, extra: Record<string, unknown>, dialect = mysqlDialect) =>
   buildFilterClause(table, [{ column, op, ...extra }] as never[], "and", dialect);
 
-// A cast result carries the *connection's* collation with implicit
-// coercibility, so MySQL refuses to compare it against an implicitly-collated
-// column of any other collation ("illegal mix of collations" — every
-// utf8mb4_unicode_ci column on a MySQL 8 server, whose connection default is
-// utf8mb4_0900_ai_ci). A bare parameter is merely coercible and adopts the
-// column's own collation, so text comparisons must never wrap the parameter.
 describe("text filters bind bare, never through a cast", () => {
   it("binds an equality parameter against a varchar column without casting it", () => {
     const { clause: sql, values } = clause("milestone_id", "eq", { value: "abc" });

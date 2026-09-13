@@ -24,8 +24,6 @@ import { Button as AsyncButton } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import type { TableOverride } from "@/lib/types";
 
-// POST replaces the whole override row, so patching one field has to carry
-// the rest of `current` through unchanged.
 function withOverridePatch(
   connectionId: string,
   schema: string,
@@ -52,9 +50,7 @@ function withOverridePatch(
 interface TableMenuProps {
   connectionId: string;
   connection: string;
-  // the real schema name, always defined — the key overrides are saved under
   schemaName: string;
-  // already resolved for URLs by the caller — undefined when the engine has none
   schema: string | undefined;
   table: string;
   isView: boolean;
@@ -62,9 +58,6 @@ interface TableMenuProps {
   onSaved: () => void;
 }
 
-// Everything reachable for one table. Navigation + export only: the row-level
-// mutations (import, new row) live on the table page because they're driven by
-// dialog state there, not by a link.
 export function TableMenu({
   connectionId,
   connection,
@@ -126,17 +119,12 @@ export function TableMenu({
   return (
     <>
       <DropdownMenuContent align="start" side="right" className="w-56">
-        {/* Base UI requires GroupLabel to sit inside a Group — and the label
-            names these navigation entries, so they share one. */}
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">
             {qualified}
             {isView && <span style={{ color: "var(--muted-foreground-faint)" }}> · view</span>}
           </DropdownMenuLabel>
 
-          {/* Schema sections listed flat (no "Schema ›" submenu, which cost a
-              hover — a tap, on touch — to reach six short entries), and no
-              "Open": clicking the table row this menu hangs off already does. */}
           {SCHEMA_TABS.map(({ seg, label, icon: Icon }) => (
             <DropdownMenuItem key={seg} render={<Link href={schemaHref({ ...target, tab: seg })} />}>
               <Icon className="size-3.5" /> {label}
@@ -213,9 +201,6 @@ export function TableMenu({
         <TagsInput value={tags} onChange={setTags} suggestions={knownTags} placeholder="e.g. pii, hot-path…" />
       </Dialog>
 
-      {/* No filter/sort context out here, unlike the table page's own Export
-          button (which serializes the active view) — currentQuery is empty,
-          so this is deliberately the whole table. */}
       {exporting && meta && (
         <ExportDialog
           source={{ kind: "table", meta, visibleColumns: undefined, currentQuery: {} }}

@@ -16,7 +16,6 @@ const PHASE_LABEL: Record<string, string> = {
   executing: "Running query…",
 };
 
-/** The first thing to show, before the server's own first event arrives. */
 export const INITIAL_TRACE: TraceStep[] = [{ label: PHASE_LABEL.exploring }];
 
 export function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
@@ -26,7 +25,6 @@ export function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
   return null;
 }
 
-/** Appends a step, collapsing an immediate repeat of the same label. */
 export function appendTraceStep(steps: TraceStep[] | undefined, label: string): TraceStep[] {
   const current = steps ?? [];
   if (current.at(-1)?.label === label) return current;

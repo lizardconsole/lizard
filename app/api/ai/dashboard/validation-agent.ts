@@ -78,12 +78,6 @@ function variableSourceSql(v: DashboardVariable): string | null {
   return null;
 }
 
-// A variable can be "used" without any panel referencing it directly — a
-// cascading select's own source SQL can filter by another variable (e.g.
-// "office" narrowed by "${region}"). Pruning on panel references alone would
-// drop "region" and leave "office" with a dangling, unresolvable token.
-// Panel-referenced variables seed the set; anything referenced from an
-// already-kept variable's own source SQL is pulled in transitively.
 function pruneUnusedVariables(variables: DashboardVariable[], panels: AiDashboardPanelPlan[]): DashboardVariable[] {
   const byName = new Map(variables.map((v) => [v.name, v]));
   const used = new Set(
@@ -162,8 +156,6 @@ async function heuristicCheckAll(
   return problems;
 }
 
-// The first column(s) of the first `limit` rows — good enough to stand in
-// for "values that actually exist," not meant to be a representative sample.
 async function fetchSampleValues(
   query: QueryItemQuery,
   variables: DashboardVariable[],
@@ -423,11 +415,6 @@ export async function* validateAndFixDashboard(
     };
   });
 
-  // Re-checked here rather than right after planning: the fix loop above can
-  // rewrite panel SQL, which can just as easily drop a variable's only
-  // remaining reference (leaving a zombie filter control) as it can — if
-  // pruned too early instead — leave a fix nowhere to reference the variable
-  // it was trying to reintroduce (a dangling ${name} token with no way back).
   const usedVariables = pruneUnusedVariables(fixedVariables, panels);
   const usedNames = new Set(usedVariables.map((v) => v.name));
 

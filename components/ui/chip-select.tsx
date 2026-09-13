@@ -1,13 +1,5 @@
 "use client";
 
-// Every hand-rolled "row of Chips as a radio/checkbox group" in the app
-// duplicated the same active-state/toggle logic, and none of them accounted
-// for the option list actually being large (tags across a fleet, every
-// connection, every column on a wide table) — they just `flex-wrap`ped
-// forever. One component, both selection shapes (typed via a discriminated
-// `multiple` prop rather than two components, since the toggle/active logic
-// is otherwise identical), and a filter box + bounded scroll region that
-// only appears once the list is big enough to need it.
 import { useState } from "react";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
@@ -16,13 +8,9 @@ import { cn } from "@/lib/utils";
 interface ChipSelectBaseProps<T> {
   items: T[];
   getKey: (item: T) => string;
-  // Defaults to the item itself — fine for `items: string[]`, required for
-  // anything else.
   getLabel?: (item: T) => React.ReactNode;
   getTitle?: (item: T, active: boolean) => string | undefined;
   className?: string;
-  // Past this many items, a filter box appears above the chips and the row
-  // becomes a bounded, scrollable strip instead of wrapping indefinitely.
   filterThreshold?: number;
   scrollOnMobile?: boolean;
 }
@@ -37,8 +25,6 @@ type ChipSelectProps<T> =
       multiple?: false;
       value: T | null;
       onChange: (next: T | null) => void;
-      // Clicking the active chip again clears the selection — off for a
-      // required single-choice control (e.g. sort direction).
       clearable?: boolean;
     });
 

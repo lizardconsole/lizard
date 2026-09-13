@@ -10,17 +10,12 @@ const getQuery = createSearchParams({
   pk: z.string().optional(),
 });
 
-// Per-record comments (Phase 8.9). Lizard-side only; the target DB is never
-// touched. Keyed by a canonical PK string so any caller referencing the same
-// row sees the same thread.
 export async function GET(req: Request) {
   try {
     const query = getQuery(req);
     if (!query.connectionId || !query.schema || !query.table || !query.pk) {
       return fail(new Error("connectionId, schema, table and pk are required"));
     }
-    // Comment text routinely quotes the row it's attached to, so a thread is
-    // only readable by someone who could read that row in the first place.
     await requireConnectionAccess(query.connectionId, "read");
     const pkKey = canonicalPkKey(JSON.parse(query.pk));
     return ok(listRecordComments(query.connectionId, query.schema, query.table, pkKey));
@@ -40,10 +35,6 @@ const postSchema = z.object({
 export async function POST(req: Request) {
   try {
     const b = postSchema.parse(await req.json());
-    // Read access, not write: commenting annotates Lizard's own metadata and
-    // never touches the target DB, so it tracks "can you see this record",
-    // not "can you edit it". Without any check, an unrelated user could
-    // inject content into a thread on a connection they can't even read.
     const user = await requireConnectionAccess(b.connectionId, "read");
     const created = addRecordComment({
       authorId: user.id,

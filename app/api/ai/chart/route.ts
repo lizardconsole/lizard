@@ -39,8 +39,6 @@ const bodySchema = z
     variables: z.array(variableSchema).optional(),
     autoDetectRelations: z.boolean().optional(),
     expandScope: z.boolean().optional(),
-    // Narrows `connections` to just these schema names — only meaningful (and
-    // only ever sent by the UI) for a single postgres connection.
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z
       .number()
@@ -92,7 +90,7 @@ async function* runChart(
         { actor: actorId, signal },
       );
       yield { type: "result", result };
-      return; // Success!
+      return;
     } catch (e) {
       logAiError(e);
       attempts++;
@@ -103,7 +101,6 @@ async function* runChart(
         return;
       }
 
-      // Show retry progress in the trace
       yield {
         type: "tool_call",
         id: `retry_${attempts}`,
@@ -111,7 +108,6 @@ async function* runChart(
         label: `Query failed: ${errorMsg}. Retrying (attempt ${attempts}/${AI_MAX_QUERY_RETRIES})…`,
       };
 
-      // Feed error back as the result of the submit_chart_plan tool call
       const baseMessages: ModelMessage[] = initialMessages ?? [{ role: "user" as const, content: body.prompt }];
       initialMessages = [
         ...baseMessages,

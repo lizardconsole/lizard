@@ -1,4 +1,3 @@
-// Selected via env only (no UI): LIZARD_AI_PROVIDER + LIZARD_AI_MODEL.
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -19,9 +18,6 @@ type ModelFactory = (modelId: string) => LanguageModel;
 type OpenAiApi = "responses" | "chat";
 const OPENAI_APIS: OpenAiApi[] = ["responses", "chat"];
 
-// Some OpenAI-compatible gateways (LiteLLM fronting Gemini, seen in practice)
-// serialize a tool-only turn's Responses-API output in a shape the AI SDK's
-// schema rejects. Chat Completions doesn't hit that on those gateways.
 function resolveOpenAiApi(): OpenAiApi {
   const raw = (process.env.LIZARD_AI_OPENAI_API || "responses").trim().toLowerCase();
   if ((OPENAI_APIS as string[]).includes(raw)) return raw as OpenAiApi;

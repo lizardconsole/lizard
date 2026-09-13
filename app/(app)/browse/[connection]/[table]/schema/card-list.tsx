@@ -16,17 +16,11 @@ export function CardGrid({ children }: CardGridProps) {
 }
 
 interface CardListProps {
-  // Total items, before filtering — decides whether a filter is worth showing.
   count: number;
-  // Plural, for the placeholder ("columns").
   noun: string;
   search: string;
   onSearch: (next: string) => void;
-  // Optional right-hand slot on the filter row (e.g. a help dialog).
   toolbar?: React.ReactNode;
-  // Shown in place of the grid when nothing survives the filter. The filter row
-  // itself stays put — it is the only way back from a query that matches
-  // nothing.
   empty?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -64,12 +58,9 @@ interface EmptyStateProps {
   icon: LucideIcon;
   title: string;
   description?: string;
-  // Rendered under the description — usually the action that fills the void.
   action?: React.ReactNode;
 }
 
-// A section with nothing in it still has to say what would go there, and how to
-// put it there. A bare line of grey text reads as a rendering bug.
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
     <div
@@ -97,15 +88,12 @@ export function NoMatch({ noun, query }: NoMatchProps) {
 }
 
 interface SortableCardsProps {
-  // Item ids in their rendered order — the card ids below must match.
   items: string[];
   sensors: SensorDescriptor<SensorOptions>[];
   onDragEnd: (event: DragEndEvent) => void;
   children: React.ReactNode;
 }
 
-// Drag-to-sort over the cards in a CardGrid. `rectSortingStrategy` is the one
-// that understands a wrapping grid rather than a single column.
 export function SortableCards({ items, sensors, onDragEnd, children }: SortableCardsProps) {
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -118,8 +106,6 @@ export function SortableCards({ items, sensors, onDragEnd, children }: SortableC
 
 interface SortableCardProps {
   id: string;
-  // Given the drag handle to place — a card full of inputs can't be draggable
-  // in its entirety, or selecting text in a field would start a drag.
   children: (handle: React.ReactNode) => React.ReactNode;
 }
 

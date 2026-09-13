@@ -1,19 +1,12 @@
-// Chart-type suggestion engine: inspect a query result's columns (types,
-// cardinality) and rank sensible chart forms (one-click "Visualize").
 import type { BlockView, ChartType, QueryResult } from "@/lib/types";
 
 export type ColumnRole = "temporal" | "numeric" | "categorical" | "other";
 
 export interface Suggestion {
-  // A ready-to-use BlockView, not loose chart fields: the fallback suggestion
-  // is a *table*, which is no longer a chart type, so a suggestion has to be
-  // able to express either kind.
   view: BlockView;
   reason: string;
 }
 
-// Every chart suggestion below shares these defaults; only the fields that
-// distinguish one form from another are passed in.
 function chartSuggestion(
   chartType: ChartType,
   xField: string | null,
@@ -26,28 +19,9 @@ function chartSuggestion(
 
 const TEMPORAL_TYPES = /date|time/i;
 const NUMERIC_TYPES = /int|numeric|double|real|float|decimal|bigint|hugeint|smallint/i;
-// An identifier, not a measure: "id" or "customer_id" labels a row — it's
-// never worth plotting/averaging on a chart even when its SQL type is a
-// real integer. Excluded from the numeric role entirely; still eligible to
-// fall through to categorical/other below like any other column.
 const ID_COLUMN = /(^|_)id$/i;
-// Digit-looking but not a quantity — a phone number, fax, zip/postal code,
-// or SSN is still conceptually text even when every value happens to parse
-// as a number. Deliberately name-based, NOT a declared-SQL-type exclusion:
-// a federated (DuckDB) query widens a UNION of a numeric column from one
-// service with a text column from another to "varchar" too, and that
-// column's *content* is still a genuine numeric measure — excluding by
-// declared type would misclassify every federated measure that gets
-// widened this way, which is worse than the false positives a name list
-// might miss.
 const NON_MEASURE_COLUMN = /(^|_)(phone|fax|zip|zipcode|postal|postcode|ssn)(_|$)/i;
 
-// True for a string shaped like a real calendar date — year-month or a full
-// date, optionally with a time suffix. Stricter than a bare Date.parse()
-// success (which also accepts a plain year, or other coincidentally
-// parseable numeric strings), while still accepting a monthly aggregation
-// grouped by date_trunc('month', ...) that comes back as "2024-01" rather
-// than "2024-01-01" — especially once federation widens it to varchar.
 function looksLikeDate(v: unknown): boolean {
   return typeof v === "string" && /^\d{4}-\d{2}(-\d{2})?/.test(v);
 }
@@ -70,8 +44,6 @@ export function classifyColumns(result: QueryResult): Record<string, ColumnRole>
       roles[col.name] = "other";
       continue;
     }
-    // values may arrive as strings (bigint/numeric serialization, or a
-    // federated/DuckDB column widened from mixed source types) — sniff them.
     if (
       !excludeFromNumeric &&
       values.every((v) => typeof v === "number" || (typeof v === "string" && v !== "" && !isNaN(Number(v))))
@@ -126,12 +98,6 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     }
   };
 
-  // A categorical column that's ~unique per row (a name/title) identifies a
-  // distinct entity per row — e.g. a course listing that happens to have a
-  // start-date column isn't a trend over time just because one column is a
-  // date; it's "compare these named things," so bar/pie should outrank
-  // line/area. A genuine time series has few distinct x values relative to
-  // row count instead (one row per day/month, no per-row identity column).
   const hasEntityColumn = categorical.some((c) => {
     const distinct = new Set(result.rows.map((r) => String(r[c]))).size;
     return distinct >= Math.max(2, result.rows.length * 0.8);
@@ -145,7 +111,6 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     pushComparison();
   }
 
-  // Suggest Kanban if grouping categories are present
   if (categorical.length >= 1) {
     out.push({
       view: {
@@ -158,7 +123,6 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     });
   }
 
-  // Suggest Gallery if an image column name keyword is matched
   const imageCol = names.find((n) => {
     const nl = n.toLowerCase();
     return (
@@ -178,13 +142,10 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     });
   }
 
-  // Details is a property sheet for one record — only makes sense when the
-  // result actually is a single row, unlike the other views above.
   if (result.rows.length === 1) {
     out.push({ view: { kind: "record" }, reason: "view details of a single record" });
   }
 
-  // Always last, always present: any result can be shown as its own rows.
   out.push({ view: { kind: "table", columns: null }, reason: "fallback" });
   return out;
 }

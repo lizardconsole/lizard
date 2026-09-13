@@ -31,11 +31,9 @@ describe("Virtual FK summary and formatting", () => {
 
 describe("guessRelationshipColumns with fuzzy matching", () => {
   it("autodetects matching columns when table is selected", () => {
-    // Case 1: Simple exact match fallback or close match
     const res1 = guessRelationshipColumns(["id", "user_id", "email"], ["id", "name", "email"], "users", "id");
     expect(res1).toEqual({ from: "user_id", to: "id" });
 
-    // Case 2: Fuzzy matching for abbreviations (e.g. cust_id to customers table)
     const res2 = guessRelationshipColumns(
       ["id", "client_id", "cust_id", "customer_name", "date"],
       ["id", "name", "email"],
@@ -44,7 +42,6 @@ describe("guessRelationshipColumns with fuzzy matching", () => {
     );
     expect(res2).toEqual({ from: "cust_id", to: "id" });
 
-    // Case 3: Fuzzy matching target column as well (e.g. target has customer_id as PK)
     const res3 = guessRelationshipColumns(
       ["id", "customer_id", "order_date"],
       ["customer_id", "name", "email"],
@@ -55,8 +52,6 @@ describe("guessRelationshipColumns with fuzzy matching", () => {
   });
 
   it("returns no source column when nothing looks like a reference", () => {
-    // Neither `uuid` nor `created_at` has anything to do with `users` — a
-    // wrong pre-filled guess is worse than an empty picker.
     expect(guessRelationshipColumns(["id", "uuid", "created_at", "title"], ["id", "name"], "users", "id")).toEqual({
       from: "",
       to: "id",
@@ -65,7 +60,6 @@ describe("guessRelationshipColumns with fuzzy matching", () => {
       from: "",
       to: "id",
     });
-    // An id-suffixed column whose stem names a different entity isn't a match.
     expect(guessRelationshipColumns(["id", "client_id"], ["id"], "orders", "id")).toEqual({ from: "", to: "id" });
   });
 

@@ -1,13 +1,5 @@
 "use client";
 
-// No UI of its own — mounted once in AppShell so a queued export job's
-// progress survives its originating ExportDialog closing, or the user
-// navigating away entirely. ExportDialog only registers the job (see
-// lib/exports/active-jobs' localStorage list) and closes; this is what
-// actually polls it to completion, surfaced via sonner's persistent
-// (duration: Infinity) loading toast — the app's existing "background task
-// with a cancel button" pattern (components/ui/sonner.tsx, already mounted
-// in app/layout.tsx) rather than a bespoke card.
 import { toast } from "sonner";
 import { request } from "@/lib/request";
 import { useTick } from "@/hooks/use-tick";
@@ -34,12 +26,6 @@ export function ExportProgress() {
             cancel: { label: "Cancel", onClick: () => cancel(j.jobId) },
           });
         } else if (body.status === "done") {
-          // Downloading here automatically (rather than offering an action)
-          // would race the Settings > Exports tab's own manual Download
-          // button for the same job — the server deletes the file the
-          // moment either side fetches it, so whichever fires first leaves
-          // the other with a silent "Export not ready". One explicit click
-          // is the only trigger, same as the settings tab.
           removeActiveExportJob(j.jobId);
           toast.success(`${j.label} is ready`, {
             id: j.jobId,
@@ -58,9 +44,7 @@ export function ExportProgress() {
           removeActiveExportJob(j.jobId);
           toast.dismiss(j.jobId);
         }
-      } catch {
-        // transient (offline, blip) — retried on the next tick
-      }
+      } catch {}
     });
   }, POLL_MS);
 

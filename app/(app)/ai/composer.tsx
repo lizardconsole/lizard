@@ -1,12 +1,5 @@
 "use client";
 
-// The fixed bottom composer — a centered floating pill (Direction A of the
-// Ask AI redesign canvas), not a full-width box. Enter asks as a follow-up
-// (keeping whatever conversation memory is live); Ctrl/Cmd+Enter starts a
-// fresh conversation first — the keyboard equivalent of the header's "New
-// conversation" button, for staying in the box instead of reaching for the
-// mouse. Shift+Enter is left alone so a multi-line question is still
-// possible.
 import { useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Loader2, Sparkles } from "lucide-react";
 import { InputGroupTextarea } from "@/components/ui/input-group";
@@ -19,12 +12,7 @@ export interface ComposerProps {
   onAsk: (question: string) => void;
   onStop: () => void;
   onNewConversation: () => void;
-  // Most-recent-first, for up-arrow recall (shell-history style).
   history: string[];
-  // The in-flight turn's trace, only while busy — a transient "thinking…"
-  // status that lives here instead of getting baked into that turn's AI
-  // message permanently. undefined/empty once done, so it disappears
-  // rather than lingering as a stale record on a finished message.
   trace?: TraceStep[];
   settingsSlot: ReactNode;
 }
@@ -40,8 +28,6 @@ export function Composer({
   settingsSlot,
 }: ComposerProps) {
   const [question, setQuestion] = useState("");
-  // null = editing a fresh draft, not cycling. draftRef holds that draft so
-  // arrowing back down past the most recent history entry restores it.
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const draftRef = useRef("");
 
@@ -67,9 +53,6 @@ export function Composer({
         style={{ borderColor: "var(--border)" }}
       >
         <Sparkles className="size-4 shrink-0" style={{ color: "var(--primary)" }} />
-        {/* min-h-0 overrides Textarea's own min-h-16 — field-sizing-content
-            (already on Textarea) does the actual auto-grow, this just lets it
-            start at one line instead of a fixed tall block. */}
         <InputGroupTextarea
           autoFocus
           rows={1}
@@ -82,8 +65,6 @@ export function Composer({
           }}
           onKeyDown={(e) => {
             const el = e.currentTarget;
-            // Only take over up/down at the start/end of the text — a
-            // multi-line draft still gets normal caret movement.
             if (e.key === "ArrowUp" && !e.shiftKey && el.selectionStart === 0 && el.selectionEnd === 0) {
               if (history.length === 0) return;
               e.preventDefault();

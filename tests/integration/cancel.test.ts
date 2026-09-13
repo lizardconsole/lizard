@@ -1,11 +1,3 @@
-// Cancellation against the docker-compose fleet (`npm run db:up`):
-// users_service on 54321 (postgres), support_service on 33061 (mysql).
-//
-// This exists because the failure it guards is invisible to tsc and to the unit
-// suite: cancel() used to drop the connection's socket, which (a) did not
-// reliably stop the server-side query and (b) burned a pooled connection every
-// time. Both are pool-accounting facts, so the assertions are about the pool's
-// own counters, not just about the query rejecting.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -59,8 +51,6 @@ beforeAll(() => {
 describe("postgres cancellation", () => {
   it("cancels server-side and hands the connection back reusable", async () => {
     const pool = getPool(pg, "read");
-    // Warm the pool so the counters below compare like with like — the first
-    // acquire creates a physical connection and would move totalCount on its own.
     const warm = await getPostgresClient(pg, "read", "UTC", noAbort);
     await warm.query("SELECT 1", [], noAbort);
     warm.release();
@@ -71,29 +61,17 @@ describe("postgres cancellation", () => {
     const ac = new AbortController();
     const client = await getPostgresClient(pg, "read", "UTC", noAbort);
     const startedAt = Date.now();
-    // Comfortably under POSTGRES_READ_STATEMENT_TIMEOUT_MS (30s), so a pass
-    // here means *we* cancelled it, not that the server's own cap rescued us.
     const pending = client.query("SELECT pg_sleep(20)", [], { signal: ac.signal });
-    // Let it actually reach the backend before pulling the rug.
     await new Promise((r) => setTimeout(r, 250));
     ac.abort();
 
-    // 57014 = query_canceled. This is the assertion that separates a real
-    // pg_cancel_backend from the old socket drop, which produced a connection-
-    // terminated error instead.
     await expect(pending).rejects.toMatchObject({ code: "57014" });
     expect(Date.now() - startedAt).toBeLessThan(10_000);
 
     client.release();
-    // release() defers until the in-flight cancel lands, so the counters settle
-    // a tick later.
     await vi.waitFor(() => expect(pool.idleCount).toBe(idleBefore));
-    // The point of the rewrite: the connection survived. Under the destroyed-
-    // socket cancel this dropped by one and the next request paid a full
-    // TCP + auth + timezone-stamp reconnect.
     expect(pool.totalCount).toBe(totalBefore);
 
-    // And it is genuinely usable, not just counted.
     const after = await getPostgresClient(pg, "read", "UTC", noAbort);
     const res = await after.query("SELECT 1 AS n", [], noAbort);
     expect(res.rows[0].n).toBe(1);
@@ -108,8 +86,6 @@ describe("postgres cancellation", () => {
       await expect(client.query("SELECT 1", [], { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(
         QueryCancelledError,
       );
-      // The old code fired the abort handler and then ran the statement anyway,
-      // on a connection it had just torn down.
       expect(pool.totalCount).toBe(totalBefore);
     } finally {
       client.release();
@@ -132,9 +108,6 @@ describe("postgres cancellation", () => {
     ac.abort();
     await expect(pending).rejects.toBeTruthy();
 
-    // Every call site releases in a finally; do it twice to prove the latch
-    // holds. A double release corrupts pool accounting silently rather than
-    // throwing, so idleCount is the only witness.
     client.release();
     client.release();
     await vi.waitFor(() => expect(pool.idleCount).toBe(idleBefore));
@@ -172,8 +145,6 @@ describe("mysql cancellation", () => {
   }, 40_000);
 });
 
-// mysql2's promise Pool wraps the core pool; the free-connection list is the
-// only counter it exposes, and only on the inner object.
 function idleCount(pool: ReturnType<typeof getMysqlPool>): number {
   return (pool as unknown as { pool: { _freeConnections: { length: number } } }).pool._freeConnections.length;
 }

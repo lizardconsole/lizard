@@ -113,7 +113,6 @@ export function Sidebar() {
     !conn || (!!params.connection && params.connection !== conn.name),
   );
 
-  // follow the URL when browsing; otherwise keep/remembered/first connection
   useEffect(() => {
     if (params.connection && params.connection !== selected) {
       setSelected(params.connection);
@@ -127,23 +126,16 @@ export function Sidebar() {
       setConn(match);
       if (!selected) setSelected(match.name);
     }
-    // lastConnection is a real dependency (its async pref load must be able
-    // to re-run this once it resolves, unlike selected/conn below, which
-    // this effect itself sets and must not re-trigger on).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.connection, candidates, lastConnection]);
 
   const { schemas: allSchemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(selected);
 
-  // restore loaded schemas per connection (default: first schema, or the one in the URL)
   useEffect(() => {
     if (!selected || allSchemas.length === 0) return;
     let stored: string[] = [];
     try {
       stored = JSON.parse(localStorage.getItem(loadedSchemasKey(selected)) ?? "[]");
-    } catch {
-      /* ignore */
-    }
+    } catch {}
     let next = stored.filter((s) => allSchemas.includes(s));
     if (params.schema && allSchemas.includes(params.schema) && !next.includes(params.schema)) {
       next = [...next, params.schema];
@@ -152,7 +144,6 @@ export function Sidebar() {
     setLoaded(next);
     setAddingSchema(false);
     setSchemaSearch("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, allSchemas.join(","), params.schema]);
 
   const activeSchemaRaw = activeSchemaByConn[selected] ?? null;
@@ -164,9 +155,7 @@ export function Sidebar() {
     if (removedSchema && activeSchema === removedSchema) setActiveSchema(null);
     try {
       localStorage.setItem(loadedSchemasKey(selected), JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
+    } catch {}
   };
 
   const remaining = allSchemas.filter((s) => !loaded.includes(s));
@@ -222,9 +211,6 @@ export function Sidebar() {
                   ⌘E
                 </span>
               </SidebarMenuButton>
-              {/* No pinned list here any more: saving from Explore now creates
-                  a page, and pinned pages already hang off the Dashboards nav
-                  item below. */}
             </SidebarMenuItem>
             {aiEnabled && (
               <SidebarMenuItem>
@@ -243,8 +229,6 @@ export function Sidebar() {
               </SidebarMenuItem>
             )}
             {NAV.map((item) => {
-              // Every settings tab still counts as "on Settings" for the nav
-              // highlight, not just the connections one this item links to.
               const active =
                 item.href === "/"
                   ? pathname === "/"
@@ -303,8 +287,6 @@ export function Sidebar() {
 
         <SidebarSeparator />
 
-        {/* database selector — hidden rather than squeezed when collapsed:
-            a combobox/chip-list UI has no sensible icon-only rendering. */}
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Database</SidebarGroupLabel>
           <ConnectionPicker
@@ -328,7 +310,6 @@ export function Sidebar() {
           )}
         </SidebarGroup>
 
-        {/* schema selector */}
         {conn && !schemasError && conn.engine === "postgres" && (
           <SidebarGroup className="group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between mb-1">
@@ -436,7 +417,6 @@ export function Sidebar() {
           </SidebarGroup>
         )}
 
-        {/* table filter */}
         {conn && !schemasError && loaded.length > 0 && (
           <div className="px-2 pb-1 group-data-[collapsible=icon]:hidden">
             <InputGroup className="h-8 shadow-none">
@@ -464,17 +444,7 @@ export function Sidebar() {
           </div>
         )}
 
-        {/* tables of loaded schemas — the one scrollable region; everything
-            above (nav, database, schema selector, filter) stays fixed */}
         <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin group-data-[collapsible=icon]:hidden">
-          {/* schemasLoading covers the schema-name fetch itself (see
-              useConnectionSchemas) — a connection just selected hasn't
-              resolved allSchemas yet, which used to be indistinguishable
-              from "genuinely has none" back when schemas arrived eagerly
-              with the rest of the catalog. Once that settles, an empty
-              schema list — or `loaded` lagging behind a connection switch —
-              is a real empty state, not a pending one, and that's what
-              TableListSkeleton below is for. */}
           {conn && !schemasError && schemasLoading && <TableListSkeleton />}
           {conn && !schemasError && !schemasLoading && allSchemas.length === 0 && (
             <p className="px-2.5 py-2 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -516,7 +486,6 @@ export function Sidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      {/* user footer */}
       <SidebarFooter className="border-t">
         <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-stretch">
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
@@ -555,9 +524,6 @@ export function Sidebar() {
                   size="sm"
                   className="shrink-0"
                   onClick={async () => {
-                    // Signing out locally must happen even if the server call
-                    // fails — otherwise a network blip leaves someone sitting
-                    // on an authenticated page believing they logged out.
                     await request.post("/api/auth/logout").catch(() => undefined);
                     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
                     qc.setQueryData(["me"], { user: null });

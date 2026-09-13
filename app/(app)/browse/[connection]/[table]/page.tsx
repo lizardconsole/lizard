@@ -119,7 +119,6 @@ export default function TablePage() {
   const setCalendarCursor = (next: CalendarCursor) => {
     setCalendarQuery({ "cal-y": next.y, "cal-m": next.m + 1 });
   };
-  // Phase 8.8 — Grafana-style auto-refresh, default off (ms; 0 = off).
   const [refreshMs, setRefreshMs] = useState(0);
   const [columnVisibility, setColumnVisibility, columnPrefsLoaded] = useColumnVisibility(
     meta?.connectionId,
@@ -142,27 +141,16 @@ export default function TablePage() {
   const confirmBulkDelete = useConfirm({ description: "This can't be undone." });
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  // Portal target so DataGrid's "Columns" button can render in the toolbar
-  // row (next to Refresh) instead of its own row above the grid — a callback
-  // ref (not useRef) since we need the DOM node to trigger a render once set.
   const [columnsButtonSlot, setColumnsButtonSlot] = useState<HTMLDivElement | null>(null);
 
-  // Needed above the early returns below since hooks can't be conditional —
-  // computed defensively (meta may still be undefined on first render).
   const groupCols = meta ? kanbanGroupColumns(meta) : [];
   const dateCols = meta ? dateColumns(meta) : [];
   const activeGroupBy = groupBy ?? groupCols[0]?.col.name;
   const activeDateField = dateField ?? dateCols[0]?.col.name;
-  // Phase 8.4 — alternate view types this table supports + group/date pickers.
   const views = meta ? availableViews(meta, savedViews ?? []) : [];
 
-  // Which saved view (if any) is currently applied — hoisted above the early
-  // returns (with everything below it) since the URL-restore effect further
-  // down needs to call applyView/setActiveViewId, and hooks can't follow a
-  // conditional return.
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
 
-  // saved-views (Phase 8.3): capture / restore the browsing state
   const viewConfig: SavedViewConfig = {
     filterSet,
     sort,
@@ -217,7 +205,6 @@ export default function TablePage() {
       }
     }
     appliedSavedPrefs.current = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
 
   const pageSize = 50;
@@ -372,8 +359,6 @@ export default function TablePage() {
     }
   };
 
-  // Phase 8.2 — bulk delete needs a real, writable key (primary key or first
-  // unique constraint) to target rows.
   const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
     if (!(await confirmBulkDelete(`Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}?`))) return;
@@ -435,8 +420,6 @@ export default function TablePage() {
           )}
         </div>
         <div className="flex gap-1">
-          {/* Info and Customize were the same page in two states — one button
-              now, opening the schema page in its read mode. */}
           <Button
             variant="secondary"
             nativeButton={false}
@@ -486,7 +469,6 @@ export default function TablePage() {
         </div>
       </div>
 
-      {/* search + filter toolbar */}
       <div className="mt-4 mb-3">
         <TableSearchBar
           columns={meta.columns.filter((c) => !c.hidden)}
@@ -633,8 +615,6 @@ export default function TablePage() {
       )}
       {viewType === "kanban" && activeGroupBy && (
         <div className="relative">
-          {/* Kanban is driven by the grouped fetch (use-grouped-rows.ts), not
-            the table's flat page — see KanbanView's groupCounts prop. */}
           <RefetchBar isFetching={groupedFetching} isLoading={groupedLoading} />
           <KanbanView
             meta={meta}
@@ -681,9 +661,6 @@ export default function TablePage() {
         );
       })()}
 
-      {/* Kanban/Calendar aren't paginated — they show every group's top-N in
-        one grouped fetch (use-grouped-rows.ts), so a page control tied to the
-        table's flat query wouldn't do anything there. */}
       {viewType !== "kanban" && viewType !== "calendar" && (
         <Pagination.Simple
           page={page}

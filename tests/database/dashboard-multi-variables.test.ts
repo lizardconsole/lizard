@@ -36,8 +36,6 @@ describe("multi-value select variables", () => {
   });
 
   it("renders an empty selection as NULL, which is valid and matches nothing", () => {
-    // `in ()` is a syntax error in Postgres and MySQL, so the panel would fail
-    // rather than show the empty result "nothing selected" implies.
     const sql = substituteVariables("select * from t where status in (${status})", [
       select({ multi: true, values: [] }),
     ]);
@@ -55,8 +53,6 @@ describe("multi-value select variables", () => {
     expect(params.getAll("var-status")).toEqual(["a", "b,c"]);
 
     const [restored] = applySearchParamsToVariables([select({ multi: true })], params);
-    // A comma inside a value survives — that's why these are repeated keys
-    // rather than one delimited string.
     expect(selectedValues(restored as SelectVariable)).toEqual(["a", "b,c"]);
   });
 
@@ -75,8 +71,6 @@ describe("multi-value select variables", () => {
   });
 
   it("treats All as no filter, not as every value", () => {
-    // The point of All: the clause disappears, rather than expanding into an
-    // IN list of every option the source happens to return.
     const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status}) ]]", [
       select({ multi: true, includeAll: true, values: [ALL_VALUE] }),
     ]);
@@ -92,8 +86,6 @@ describe("multi-value select variables", () => {
   });
 
   it("leaves a bracketed clause with no variables alone", () => {
-    // Nobody marked it conditional — deleting it would be silently rewriting
-    // SQL that happens to contain brackets.
     const sql = substituteVariables("select '[[literal]]' from t", []);
     expect(sql).toBe("select '[[literal]]' from t");
   });
@@ -102,22 +94,17 @@ describe("multi-value select variables", () => {
     const sql = substituteVariables("select '[[ x ]]' as s -- [[ y ]]\nfrom t [[ and z = ${status} ]]", [
       select({ multi: true, values: [] }),
     ]);
-    // The literal and the comment keep their brackets; only the real block goes.
     expect(sql).toContain("'[[ x ]]'");
     expect(sql).toContain("-- [[ y ]]");
     expect(sql).toBe("select '[[ x ]]' as s -- [[ y ]]\nfrom t ");
   });
 
   it("still substitutes variables inside string literals", () => {
-    // `like '%${q}%'` is the ordinary way to write a search predicate — block
-    // scanning ignores literals, substitution does not.
     const sql = substituteVariables("select * from t where name like '%${status}%'", [select({ value: "ada" })]);
     expect(sql).toBe("select * from t where name like '%ada%'");
   });
 
   it("leaves bracket syntax that is real SQL alone", () => {
-    // DuckDB list literals and Postgres subscripts must survive untouched —
-    // this is why the delimiter is doubled.
     const sql = substituteVariables("select [1, 2, 3] as l, tags[1], x::int[] from t", [select({ value: "" })]);
     expect(sql).toBe("select [1, 2, 3] as l, tags[1], x::int[] from t");
   });

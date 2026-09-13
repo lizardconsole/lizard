@@ -34,9 +34,7 @@ function loadHistory(): HistoryEntry[] {
 function saveHistory(entries: HistoryEntry[]) {
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
-  } catch {
-    /* ignore */
-  }
+  } catch {}
 }
 
 interface Pending<T> {
@@ -52,8 +50,6 @@ interface ExploreContextValue {
   drawerTab: "history" | "saved";
   setDrawerTab: (tab: "history" | "saved") => void;
   openDrawer: (tab: "history" | "saved") => void;
-  // Navigates to the right tab and queues the entry for that tab to pick up
-  // on mount — see useConsumeRestore below.
   restoreEntry: (entry: HistoryEntry) => void;
   pendingRestoreSearch: Pending<SearchHistoryEntry> | null;
   pendingRestoreSql: Pending<SqlHistoryEntry> | null;
@@ -69,8 +65,6 @@ export function useExplore(): ExploreContextValue {
   return ctx;
 }
 
-// Applies a pending History restore (if any) to local tab state exactly
-// once, then clears it — for SearchTab/SqlTab to call with their own setters.
 export function useConsumeRestore<T extends SearchHistoryEntry | SqlHistoryEntry>(
   pending: Pending<T> | null,
   consume: () => void,
@@ -80,10 +74,6 @@ export function useConsumeRestore<T extends SearchHistoryEntry | SqlHistoryEntry
     if (!pending) return;
     apply(pending.data);
     consume();
-    // nonce alone identifies a restore event — `apply`/`consume` are stable
-    // enough in practice (defined once per mount) not to need listing here,
-    // and re-running this on their identity changing would risk re-applying.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending?.nonce]);
 }
 
@@ -109,11 +99,6 @@ export function ExploreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // The persist happens beside setState, not inside the updater. A state
-  // updater has to be pure — React may run it during render, and twice under
-  // Strict Mode — so a localStorage write in there fires at arbitrary moments
-  // and more than once per change. Called from a submit handler, so reading
-  // `history` directly is safe.
   const recordHistory = (entry: SearchHistoryEntry | SqlHistoryEntry) => {
     const next = [
       { ...entry, ranAt: Date.now() } as HistoryEntry,

@@ -1,12 +1,5 @@
 "use client";
 
-// One dialog for every "give this dashboard a name and settle its shape"
-// moment — creating one from the library, saving a query in Explore, and
-// duplicating an existing page all ask the same questions (name, tags,
-// shared, sometimes layout), so they ask through the same UI instead of
-// three hand-maintained copies that drift. Lives here rather than under
-// app/explore, its other caller, because a dashboard is what's being made —
-// Explore just triggers it.
 import { useId, useState } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";

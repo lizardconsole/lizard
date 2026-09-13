@@ -14,9 +14,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 
-// Must match BlockRenderer's own hardcoded table maxRows={50} — there's no
-// prop path to read it back out, so this is the one place it has to be
-// kept in sync by hand.
 const TABLE_DISPLAY_ROWS = 50;
 
 function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): BlockSpec {
@@ -29,8 +26,6 @@ function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggesti
   };
 }
 
-// See turn-view.tsx's original ResultChart doc comment (git history) for the
-// full reasoning on suggestion/hint precedence — unchanged here.
 export function ResultCard({
   question,
   plan,
@@ -46,9 +41,6 @@ export function ResultCard({
   const [exporting, setExporting] = useState(false);
   const source = { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect };
 
-  // The AI's own field mapping for chartTypeHints[0], when it gave one —
-  // preferred over guessing x/y from the result shape. null for an older
-  // history entry predating these fields, a table hint, or no hint at all.
   const planSuggestion = useMemo<Suggestion | null>(() => {
     const chartType = plan.chartTypeHints[0];
     const yFields = plan.yFields ?? [];
@@ -78,8 +70,6 @@ export function ResultCard({
     .map((hint) => suggestions.find((s) => blockViewKey(s.view) === hint))
     .find((s) => s !== undefined);
   const [picked, setPicked] = useState<string | null>(null);
-  // Precedence: a manual pick > the AI's own mapping > a heuristic suggestion
-  // matching its hint > the top heuristic guess.
   const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? planSuggestion ?? hinted ?? suggestions[0];
 
   return (
@@ -115,12 +105,6 @@ export function ResultCard({
           />
         )}
       </Card>
-      {/* One status line for every view kind, always in the same place —
-          hideTableFooter above suppresses ResultGrid's own built-in one so
-          table doesn't show two. Rendered outside the Card, not inside it:
-          Card has overflow-hidden, and this was getting clipped by it when
-          it lived alongside BlockRenderer in CardContent. TABLE_DISPLAY_ROWS
-          mirrors BlockRenderer's own hardcoded table maxRows={50}. */}
       <div className="flex gap-3 mt-1.5 px-1 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
         <span>
           {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}

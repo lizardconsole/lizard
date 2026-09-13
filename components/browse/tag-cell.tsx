@@ -2,9 +2,6 @@ import { Badge } from "@/components/ui/badge";
 import { NullValue } from "@/components/browse/null-value";
 
 export interface TagCellProps {
-  // the server normalizes a "tag" widget column to string[] on every read
-  // (see normalizeTagColumns in app/api/data/crud.ts) — no need to defend
-  // against a raw JSON string or other shape here.
   value: string[];
   className?: string;
 }

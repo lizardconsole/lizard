@@ -1,8 +1,5 @@
 "use client";
 
-// "Generate with AI" — dedicated page instead of a modal so the plan preview
-// (panels/variables list, agent trace) has room to breathe and the URL is
-// directly linkable/bookmarkable, matching /dashboards/[id] itself.
 import { useState, useEffect } from "react";
 import { NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";

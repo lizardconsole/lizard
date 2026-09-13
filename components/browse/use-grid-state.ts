@@ -31,9 +31,6 @@ export function useGridState(key: string) {
   const [state, setState] = useState<GridState>(() => cache.get(key) ?? defaultGridState());
   const lastKey = useRef(key);
 
-  // the key can change without this component unmounting (e.g. picking a
-  // different table while staying on this route) — re-hydrate from that
-  // table's own cache slot instead of carrying over the previous one's state.
   useEffect(() => {
     if (lastKey.current === key) return;
     lastKey.current = key;

@@ -241,10 +241,6 @@ export default function ProfilePage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[13px] font-medium truncate">{team.name}</span>
-                      {/* Always shown, not just for manager: reader vs editor
-                          is the difference between "can view this team's
-                          connections" and "can also write to them" — worth
-                          seeing at a glance here too. */}
                       <Badge variant={team.myRole === "manager" ? "secondary" : "outline"}>
                         {team.myRole === "manager" ? "Manager" : team.myRole === "editor" ? "Editor" : "Reader"}
                       </Badge>

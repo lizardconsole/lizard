@@ -16,10 +16,6 @@ export interface BreadcrumbsProps {
   className?: string;
 }
 
-// Every page's trail roots at "Home" (/) — established by the existing
-// app/browse/** pages, none of which ever root at a section name like
-// "Browse". The last item renders as the current (unlinked) page regardless
-// of whether it has a link, matching that same convention.
 export function Breadcrumbs({ items, className }: BreadcrumbsProps) {
   return (
     <div className={cn("flex items-center gap-2 mb-4", className)}>

@@ -52,8 +52,6 @@ export interface TeamGrant {
 
 const SESSION_TTL_DAYS = 30;
 
-// ---------- password hashing ----------
-
 export function hashPassword(password: string): string {
   const salt = randomBytes(16);
   const dk = scryptSync(password, salt, 64);
@@ -68,8 +66,6 @@ export function verifyPassword(password: string, stored: string): boolean {
   const dk = scryptSync(password, salt, expected.length);
   return expected.length === dk.length && timingSafeEqual(expected, dk);
 }
-
-// ---------- users ----------
 
 function rowToUser(r: Record<string, unknown>): User {
   return {
@@ -115,11 +111,6 @@ export interface UsersPage {
   total: number;
 }
 
-// Filtered, paginated listing for Settings > Users — same LIKE-escaping as
-// searchUsers, plus optional role/team scoping so "editors on Pharmacy" is a
-// query, not a client-side scan of every user. DISTINCT because a bare
-// teamRole filter (no teamId) joins team_members without constraining which
-// team, so a user with that role on two teams would otherwise repeat.
 export function listUsersPage(opts: ListUsersPageOptions): UsersPage {
   const clauses: string[] = [];
   const params: string[] = [];
@@ -197,8 +188,6 @@ export function deleteUser(id: string): void {
   prepared("DELETE FROM users WHERE id = ?").run(id);
 }
 
-// ---------- sessions ----------
-
 export function createSession(userId: string): { token: string; expiresAt: string } {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
@@ -223,8 +212,6 @@ export function getSessionUser(token: string | undefined): User | null {
 export function deleteSession(token: string): void {
   prepared("DELETE FROM sessions WHERE token = ?").run(token);
 }
-
-// ---------- teams ----------
 
 function rowToTeam(r: Record<string, unknown>): Team {
   return {
@@ -333,8 +320,6 @@ export function deleteTeam(id: string): void {
   prepared("DELETE FROM teams WHERE id = ?").run(id);
 }
 
-// ---------- team membership ----------
-
 function rowToTeamMember(r: Record<string, unknown>): TeamMember {
   return { ...rowToUser(r), teamRole: r.team_role as TeamRole };
 }
@@ -411,8 +396,6 @@ export function isTeamEditor(teamId: string, userId: string): boolean {
   ).get(teamId, userId);
 }
 
-// Guards "don't let a team go manager-less" — demoting or removing the last
-// manager would leave a team only a global admin could ever staff again.
 export function countTeamManagers(teamId: string): number {
   return (
     prepared("SELECT count(*) AS n FROM team_members WHERE team_id = ? AND role = 'manager'").get(teamId) as {
@@ -425,9 +408,6 @@ export function setTeamMemberRole(teamId: string, userId: string, role: TeamRole
   prepared("UPDATE team_members SET role = ? WHERE team_id = ? AND user_id = ?").run(role, teamId, userId);
 }
 
-// Lean id+role pairs for the current user's own memberships — feeds
-// publicUser()'s isEditor-equivalent client-side computation, which needs
-// nothing heavier than this.
 export function listTeamRolesForUser(userId: string): { id: string; role: TeamRole }[] {
   const rows = prepared("SELECT team_id, role FROM team_members WHERE user_id = ?").all(userId) as {
     team_id: string;
@@ -435,8 +415,6 @@ export function listTeamRolesForUser(userId: string): { id: string; role: TeamRo
   }[];
   return rows.map((r) => ({ id: r.team_id, role: r.role }));
 }
-
-// ---------- team connection grants ----------
 
 export function listTeamGrants(teamId: string): TeamGrant[] {
   const rows = prepared(
@@ -450,7 +428,6 @@ export function listTeamGrants(teamId: string): TeamGrant[] {
   }));
 }
 
-// Grants for many teams in one query — same N+1 reason as listTeamMembersFor.
 export function listTeamGrantsFor(teamIds: string[]): Map<string, TeamGrant[]> {
   const byTeam = new Map<string, TeamGrant[]>();
   if (teamIds.length === 0) return byTeam;

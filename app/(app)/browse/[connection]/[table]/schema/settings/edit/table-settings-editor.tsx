@@ -1,6 +1,5 @@
 "use client";
 
-// Edit mode of the Settings tab: the table-level override.
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -20,11 +19,9 @@ import { SettingsList, type SettingId, type SettingRow } from "../setting-rows";
 interface TableSettingsEditorProps {
   meta: TableMeta;
   tableOverrides: TableOverride[];
-  // See ColumnOverridesEditor — resync trigger only, never the pattern text.
   scope: "schema" | "pattern";
   saveSchema: string;
   onSaved: () => void;
-  // Leave edit mode — after a save, or on cancel, discarding the draft.
   onDone: () => void;
 }
 
@@ -44,8 +41,6 @@ export function TableSettingsEditor({
   const [searchable, setSearchable] = useState(tableOv?.searchable ?? true);
   const [defaultSort, setDefaultSort] = useState(tableOv?.defaultSort ?? "");
   const [defaultSortDir, setDefaultSortDir] = useState<"asc" | "desc">(tableOv?.defaultSortDir ?? "desc");
-  // Not meta.table.primaryKey.length: a saved pretend-PK is overlaid onto that,
-  // so the picker would vanish the moment one was set.
   const hasRealKey = meta.hasRealKey;
   const [pkCols, setPkCols] = useState<string[]>(tableOv?.primaryKey ?? []);
   const [tags, setTags] = useState<string[]>(tableOv?.tags ?? []);
@@ -60,7 +55,6 @@ export function TableSettingsEditor({
     setDefaultSortDir(tableOv?.defaultSortDir ?? "desc");
     setPkCols(tableOv?.primaryKey ?? []);
     setTags(tableOv?.tags ?? []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
   async function save() {

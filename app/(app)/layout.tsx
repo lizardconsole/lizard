@@ -15,13 +15,9 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     redirect(`/login?redirect=${encodeURIComponent(pathname)}`);
   }
 
-  // Not prefetchQuery: every payload hydrateAppShell seeds is a synchronous
-  // read of the local metadata DB or of env, so there is nothing to await.
   const qc = new QueryClient();
   hydrateAppShell(qc, user);
 
-  // HydrationBoundary hydrates cache-miss queries during its own render, so
-  // the hooks below resolve from memory on their first render.
   return (
     <HydrationBoundary state={dehydrate(qc)}>
       <ClientConfigProvider value={readClientConfig()}>

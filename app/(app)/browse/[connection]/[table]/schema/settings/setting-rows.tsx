@@ -1,9 +1,5 @@
 "use client";
 
-// The shape of the Settings tab, owned in one place: which settings exist,
-// their order, their label and icon. The view and the editor each supply only
-// the right-hand side of each row — a value or a control — so a setting sits in
-// the same place whichever mode you're in.
 import { Card } from "@/components/ui/card";
 import { ArrowDownUp, KeyRound, PanelLeft, Search, Tag, Tags, type LucideIcon } from "lucide-react";
 
@@ -23,13 +19,9 @@ const ORDER: SettingId[] = ["label", "displayColumn", "sidebar", "search", "defa
 
 export interface SettingRow {
   content: React.ReactNode;
-  // Optional guidance under the label. The editor uses it to explain a control;
-  // the view usually needs nothing.
   hint?: string;
 }
 
-// Rows are keyed, not ordered by the caller — the shell walks ORDER itself, so
-// neither mode can put a setting somewhere the other doesn't.
 interface SettingsListProps {
   rows: Partial<Record<SettingId, SettingRow>>;
 }
@@ -66,7 +58,6 @@ export function SettingsList({ rows }: SettingsListProps) {
   );
 }
 
-// A read-only value, with `auto` when it was derived rather than configured.
 interface SettingValueProps {
   value: string;
   code?: boolean;

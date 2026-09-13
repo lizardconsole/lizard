@@ -1,8 +1,5 @@
 "use client";
 
-// /info and /customize merged into /schema (see schema/layout.tsx). Kept as a
-// redirect so old links and bookmarks — including any `?tab=` deep link the
-// sidebar menu used to produce — land on the matching section.
 import { useEffect } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useSchemaParam, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";

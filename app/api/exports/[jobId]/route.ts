@@ -4,9 +4,6 @@ import { getExportJob, getConnection, deleteExportJob } from "@/lib/metadata/sto
 
 type Params = { params: Promise<{ jobId: string }> };
 
-// Same auth resolution as status/download/cancel. Only removes a job that's
-// no longer in flight — an active one should be cancelled first (its own
-// endpoint), not yanked out from under the export still writing its file.
 export async function DELETE(_req: Request, { params }: Params) {
   try {
     const { jobId } = await params;

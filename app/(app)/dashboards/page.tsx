@@ -31,8 +31,6 @@ import { config } from "@/config/client";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard-save-dialog";
 
-const TYPING_DEBOUNCE_MS = 250;
-
 const useDashboardsParams = createQuerySchema({
   q: z.string().default(""),
   tags: z.array(z.string()).default([]),
@@ -44,7 +42,7 @@ export default function DashboardsPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const { user, isAdmin, isEditor } = useAuth();
-  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useDashboardsParams(TYPING_DEBOUNCE_MS);
+  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useDashboardsParams({ debounce: 200 });
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
@@ -68,8 +66,6 @@ export default function DashboardsPage() {
   const handleCreateDashboard = async (values: DashboardSaveDialogValues) => {
     const dashboard = await request.post<{ id: string }>("/api/dashboards", values);
     useDashboards.invalidate(qc);
-    // Straight into edit mode: rename, add panels, there's nothing else
-    // useful to do with a fresh dashboard than land in an empty list.
     router.push(`/dashboards/${dashboard.id}?edit=true`);
   };
 
@@ -168,8 +164,6 @@ export default function DashboardsPage() {
                       ))}
                   </div>
                   <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-                    {/* A one-panel dashboard is a saved result, not a grid —
-                      "1 panel" describes the storage, not the thing. */}
                     {d.panelCount === 1 ? "Saved result" : `${d.panelCount} panels`}
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                   </div>
@@ -196,9 +190,6 @@ export default function DashboardsPage() {
                 </div>
                 <div className="relative z-10 flex items-center gap-1 shrink-0">
                   <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                  {/* Deleting is owner-or-admin, not merely editor — the list
-                    shows other people's dashboards too, and the route's
-                    canAccessDashboard lets any editor through. */}
                   {canManage(user, isAdmin, d.ownerId) && (
                     <Button
                       variant="destructive"

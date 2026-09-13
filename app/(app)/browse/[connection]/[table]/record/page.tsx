@@ -139,13 +139,9 @@ function RelatedCard({
   );
 }
 
-// widgets whose values are long-form and read better full-width, wrapping
-// instead of being clipped to a single grid cell.
 const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "json"]);
-// numeric widgets — emphasized with tabular figures so columns of digits align.
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
 
-// Copies a field's raw value; appears on hover next to the field label.
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -164,9 +160,6 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-// A real json/jsonb column arrives already parsed into an object; a text
-// column with its widget overridden to "json" arrives as a raw string that
-// still needs parsing to render as structured JSON.
 function parseJsonFieldValue(value: unknown): unknown {
   if (typeof value === "string" && value.trim() !== "") {
     try {
@@ -178,12 +171,6 @@ function parseJsonFieldValue(value: unknown): unknown {
   return value;
 }
 
-// Expand trigger for a JSON field — same hover-revealed icon-button style as
-// CopyButton, placed right beside it in the label row (see FieldList) rather
-// than next to the value itself. Opens a dialog with the full value
-// (structured tree or raw text, toggleable, same as JsonCard used to offer).
-// Editing still goes through the record's "✎ Edit" form (RowEditor already
-// renders JSON columns as an editable textarea), so this is display-only.
 function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; value: unknown }) {
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(false);
@@ -234,12 +221,6 @@ function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; val
   );
 }
 
-// One field's value, rendered according to its widget/data type. `formatCell`
-// already produces rich `icon` nodes for many widgets (rating, currency, tag,
-// color, url…); this layer adds type-appropriate framing on top: badges for
-// booleans/selects, emphasized figures for numbers, a calendar affordance for
-// dates, and a wrapping block for long-form text. `emphasize` gives key
-// (primary-key / display) fields a larger, heavier value.
 function FieldValue({
   cm,
   value,
@@ -269,12 +250,8 @@ function FieldValue({
   }
 
   const f = formatCell(value, cm.widget, cm.optionLabels);
-  // `formatCell` clips plain strings to a preview length for grids — on the
-  // record page we want the whole value, so use the raw string as-is.
   const fullText = typeof value === "string" ? value : f.text;
 
-  // resolved foreign-key reference: human label + the raw key value. Hovering
-  // it previews a few fields of the row it points at.
   if (label && cm.ref) {
     return (
       <ReferenceHoverPreview target={cm.ref} value={value}>
@@ -292,10 +269,6 @@ function FieldValue({
     return <NullValue className="text-[13px]" />;
   }
 
-  // json/jsonb → the structured tree by default, same as the dialog's
-  // default view (raw JSON text is opt-in there, via its toggle). The
-  // expand-to-dialog trigger lives in the label row beside CopyButton (see
-  // FieldList/JsonExpandButton), not here.
   if (cm.widget === "json") {
     return (
       <div className="max-h-56 overflow-auto scrollbar-thin text-[12.5px]">
@@ -304,12 +277,10 @@ function FieldValue({
     );
   }
 
-  // boolean / toggle → a compact yes/no pill instead of a bare icon.
   if (isBooleanField(cm.widget, value)) {
     return <BooleanValue value={!f.muted} variant="pill" className="mt-0.5" />;
   }
 
-  // single-select / enum → a badge so the chosen option reads as a token.
   if (cm.widget === "select") {
     return (
       <Badge variant="secondary" className="mt-0.5 max-w-full truncate">
@@ -318,7 +289,6 @@ function FieldValue({
     );
   }
 
-  // date / datetime → calendar affordance + value.
   if ((cm.widget === "date" || cm.widget === "datetime") && !f.icon) {
     return (
       <div className={`flex items-center gap-1.5 tabular-nums ${size}`}>
@@ -328,12 +298,10 @@ function FieldValue({
     );
   }
 
-  // long-form text/tags/arrays → wrap in a block showing the full value.
   if (wide && !f.icon) {
     return <div className="text-[13px] whitespace-pre-wrap wrap-break-word rounded-md px-2.5 py-1.5">{fullText}</div>;
   }
   if (wide && f.icon) {
-    // markdown is a block; tags/arrays are chip collections that should wrap.
     return cm.widget === "markdown" ? (
       <div className="text-[13px]">{f.icon}</div>
     ) : (
@@ -341,7 +309,6 @@ function FieldValue({
     );
   }
 
-  // numeric → emphasized, aligned figures.
   if (NUMERIC_WIDGETS.has(cm.widget)) {
     return (
       <div
@@ -365,9 +332,6 @@ function FieldValue({
 
 function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<string, unknown>; fkLabels: FkLabels }) {
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
-  // key/identifying fields (display column + primary key) surface first with a
-  // heavier treatment; grid's default stretch keeps the two columns' bottom
-  // borders aligned per row, giving clean dividers.
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
   return (
@@ -379,10 +343,6 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
           (cm.widget === "image" || cm.widget === "video" || cm.widget === "audio") &&
           typeof v === "string" &&
           v !== "";
-        // wide fields claim a full row; a plain long string does too, so it
-        // isn't clipped mid-word in a half-width cell. json is always wide
-        // (via WIDE_WIDGETS) even though its preview text is short — matches
-        // the other "big value" widgets (markdown/textarea/tag/array).
         const f = formatCell(v, cm.widget, cm.optionLabels);
         const wide =
           !label &&
@@ -390,8 +350,6 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
           (WIDE_WIDGETS.has(cm.widget) || (!f.icon && v != null && typeof v !== "boolean" && f.text.length > 64));
         const isKey = keyNames.has(cm.col.name);
         const Icon = cm.ref ? Link2 : widgetIcons[cm.widget];
-        // An object (json/jsonb's parsed shape) needs stringifying — plain
-        // String(v) on an object gives "[object Object]", not useful to copy.
         const copyText =
           v == null ? "" : typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v) : String(v);
         return (
@@ -426,8 +384,6 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
   );
 }
 
-// dedicated full-width card per HTML column — renders the markup in a Shadow
-// DOM (isolates its styles from the app) with inline source editing.
 function HtmlCard({
   meta,
   row,
@@ -523,7 +479,6 @@ function HtmlCard({
   );
 }
 
-// parent record card (this row's FK → referenced row), incl. cross-database
 function BelongsToCard({
   title,
   target,
@@ -600,7 +555,6 @@ function BelongsToCard({
   );
 }
 
-// child rows card (other table's FK → this row), incl. cross-database
 function HasManyCard({
   source,
   fkColumn,
@@ -765,8 +719,6 @@ function RecordView() {
 
   const pk = useMemo(() => {
     try {
-      // pk may be a direct param or embedded in the `query` param (as `pk=...`)
-      // which is how recordHref encodes it via URLSearchParams({query}).
       const direct = search.get("pk");
       if (direct) return JSON.parse(direct) as Record<string, unknown>;
       const queryStr = search.get("query") ?? "";
@@ -822,9 +774,6 @@ function RecordView() {
     enabled: !!meta && Object.keys(pk).length > 0,
   });
 
-  // relations to render as cards. `schema` on each entry is already resolved
-  // to string|undefined here (undefined when that entry's connection has no
-  // real schema) — consumers (HasManyCard etc.) just use it, no engine checks.
   const relations = useMemo(() => {
     if (!meta || !schemaMeta)
       return {
@@ -846,9 +795,6 @@ function RecordView() {
           otherTable: string;
         }[],
       };
-    // Introspected FKs/virtual-FKs are matched against the always-resolved
-    // schema; what we hand to the cards is the display one (undefined when
-    // this engine has none) — same split as buildTableMeta.
     const concreteSchema = meta.resolvedSchema;
     const currentSchema = meta.schema;
 
@@ -871,7 +817,6 @@ function RecordView() {
       fkColumn: string;
       sourceConstants?: { toColumn: string; side?: "source" | "target"; value: string }[];
     }[] = [];
-    // reverse real FKs — scan tables in the same schema (loaded on demand)
     if (schemaMeta?.tables) {
       for (const t of schemaMeta.tables) {
         for (const fk of t.foreignKeys) {
@@ -887,8 +832,6 @@ function RecordView() {
               table: t.name,
               fkColumn: fk.columns[0],
             });
-            // Phase 8.5 — a junction table: `t` has this FK back to us plus
-            // another single-column FK to a different table → M2M.
             const otherFk = t.foreignKeys.find(
               (f) =>
                 f !== fk &&
@@ -910,17 +853,13 @@ function RecordView() {
         }
       }
     }
-    // reverse virtual FKs (any connection → this table). Both ends arrive
-    // name- and engine-resolved from the server.
     const thisConnectionId = meta.connectionId;
     for (const v of schemaMeta.virtualFks) {
       if (v.toConnection !== thisConnectionId || v.toTable !== params.table) continue;
-      // $schema resolves to the record's own schema; else must match literally
       const targetSchemaMatches = v.toSchema === SAME_SCHEMA || v.toSchema === concreteSchema;
       if (!targetSchemaMatches) continue;
       const fromSchema = v.toSchema === SAME_SCHEMA ? concreteSchema : v.fromSchema;
       const fkColumn = vfkDisplayColumn(v);
-      // can't enumerate a concrete back-link when the source side is a pattern
       if (!fkColumn || isPattern(fromSchema) || isPattern(v.fromTable)) continue;
       hasMany.push({
         connection: v.fromConnectionName,
@@ -951,7 +890,6 @@ function RecordView() {
   const pkText = Object.entries(pk)
     .map(([k, v]) => `${k}=${v}`)
     .join(", ");
-  // the value other tables' FKs point at (single-column key case)
   const recordKey = effectiveKey(meta.table);
   const pkValue = recordKey.length === 1 ? pk[recordKey[0]] : null;
 
@@ -1007,7 +945,6 @@ function RecordView() {
 
       {!row ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* main details card */}
           <Card className="sm:col-span-2 p-4">
             <div className="h-3.5 w-28 rounded animate-pulse mb-4" style={{ background: "var(--input)" }} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
@@ -1025,7 +962,6 @@ function RecordView() {
               ))}
             </div>
           </Card>
-          {/* relation card stubs */}
           {[68, 52].map((w, i) => (
             <Card key={i} className="p-4">
               <div

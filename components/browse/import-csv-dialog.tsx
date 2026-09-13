@@ -1,8 +1,5 @@
 "use client";
 
-// Phase 8.7 — CSV import: parse (papaparse), map CSV headers to table
-// columns, preview, then bulk-insert through /import. Partial success is
-// expected and reported — one bad row shouldn't block the rest.
 import { useState } from "react";
 import Papa from "papaparse";
 import { request } from "@/lib/request";
@@ -55,7 +52,6 @@ export function ImportCsvDialog({
         const [head, ...body] = data;
         setHeaders(head);
         setRows(body);
-        // auto-match by exact or case-insensitive column name
         const auto: Record<string, string> = {};
         for (const h of head) {
           const hit = columns.find((c) => c.col.name.toLowerCase() === h.trim().toLowerCase());

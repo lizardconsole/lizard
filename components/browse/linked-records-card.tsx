@@ -1,9 +1,5 @@
 "use client";
 
-// Phase 8.5 — M2M linked records. A junction table (two single-column FKs) is
-// rendered as a chip list on both parent records; add/remove just insert or
-// delete a junction row through the existing generic row create/delete
-// endpoints — no new write path needed.
 import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,10 +11,6 @@ import { Button } from "@/components/ui/button";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { X } from "lucide-react";
 
-// junctionSchema/otherSchema are undefined when this connection has no real
-// schema (see supportsSchemas) — junction and "other" are always the same
-// connection for an M2M relationship, so both share that one resolution,
-// already decided by the caller (record page's `relations` construction).
 interface Target {
   connection: string;
   junctionSchema: string | undefined;
@@ -50,7 +42,6 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
     String(selfValue),
   ];
 
-  // every call here targets the junction table on the junction's connection
   const junctionUrl = (path?: string, params?: Record<string, string | undefined>) =>
     dataApiUrl({
       connection: target.connection,
@@ -77,11 +68,6 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
 
   async function unlink(junctionRow: Record<string, unknown>) {
     if (!junctionMeta) return;
-    // Many junction tables (Laravel pivot migrations especially) have neither
-    // a primary key nor a unique constraint — just plain, non-unique indexes
-    // on each FK column individually. We can't trust an arbitrary non-unique
-    // index to identify one row, but the FK pair itself always can: that pair
-    // *is* what a link is, by definition, whether or not the DB enforces it.
     const junctionPkCols = effectiveKey(junctionMeta.table);
     const junctionKey = junctionPkCols.length > 0 ? junctionPkCols : [target.selfFkColumn, target.otherFkColumn];
     const pk: Record<string, unknown> = {};
@@ -119,10 +105,6 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
           {[target.otherSchema, target.otherTable].filter(Boolean).join(".")}
         </span>
         <span className="flex-1" />
-        {/* Linking/unlinking writes rows to the junction table, so it follows
-            the same per-user write permission as every other row control —
-            this card was reading junctionMeta for its key but never its
-            `writable`, so it showed link/unlink to read-only users. */}
         {junctionMeta?.writable && (
           <Button variant="secondary" size="sm" onClick={() => setLinking(true)}>
             ＋ Link

@@ -20,10 +20,6 @@ export interface FixQueryButtonProps {
   error: string;
   onFixed: (fixed: QuerySpec) => void;
   onError?: (message: string) => void;
-  // When the caller already shows its own AiSettings control (e.g. one
-  // shared with a "Generate"/"Run" action alongside this button), pass its
-  // value here instead of letting this button render a second, disconnected
-  // one for the same fix call.
   settings?: AiSettingsValue;
 }
 

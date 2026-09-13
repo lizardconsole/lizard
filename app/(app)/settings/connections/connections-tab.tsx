@@ -25,7 +25,7 @@ import { config } from "@/config/client";
 import { request } from "@/lib/request";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 
-const TYPING_DEBOUNCE_MS = 250;
+const TYPING_DEBOUNCE_MS = 200;
 
 import { useInView } from "@/hooks/use-in-view";
 
@@ -284,7 +284,9 @@ export function ConnectionsTab() {
     confirmLabel: "Remove connection",
   });
 
-  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useConnectionsParams(TYPING_DEBOUNCE_MS);
+  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useConnectionsParams({
+    debounce: TYPING_DEBOUNCE_MS,
+  });
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });

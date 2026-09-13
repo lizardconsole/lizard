@@ -32,8 +32,6 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
-// Every type a switcher could ever show — "table" is never hideable (it's
-// the baseline view, always shown), so it's excluded here on purpose.
 const TOGGLEABLE_VIEW_TYPES: Exclude<ViewType, "table">[] = ["gallery", "kanban", "calendar", "tree"];
 
 interface SaveViewVars {
@@ -57,8 +55,6 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
 
   const invalidate = () => useSavedViews.invalidate(qc, meta.connectionId, meta.resolvedSchema, meta.table.name);
 
-  // Upserts, not updates: an untouched built-in view (or the settings row)
-  // has no saved_views row at all yet — see use-saved-views.ts's doc comment.
   const upsertConfig = useMutation({
     mutationFn: async ({ existing, name, config }: SaveViewVars) => {
       if (existing) {
@@ -95,7 +91,6 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
   const [inlineCount, setInlineCount] = useState(String(maxInlineViews(allViews)));
   useEffect(() => {
     setInlineCount(String(maxInlineViews(allViews)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsRow?.config.maxInlineViews]);
 
   const applicableViews = new Set(candidateViews(meta));

@@ -1,5 +1,3 @@
-// Computed virtual columns (postgres) against the docker-compose demo fleet.
-// Requires: `docker compose up -d` (orders-db on 54322).
 import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,9 +41,6 @@ beforeAll(() => {
     table: "orders",
     column: EXPR,
     label: "Doubled id",
-    // Type inference for a virtual/computed column is widget-based (no
-    // DB-probe type capture) — "number" is what makes the filter below cast
-    // its bound value against a numeric type instead of the "text" default.
     widget: "number",
     hidden: false,
     hiddenInGrid: false,
@@ -127,10 +122,6 @@ describe("computed virtual column (listRows)", () => {
 });
 
 describe("computed virtual column (getRow)", () => {
-  // Regression: getRow used a bare `SELECT *`, which only expands to real
-  // physical columns — a virtual/computed column has none, so it silently
-  // came back missing on the record detail/edit page even though listRows
-  // (a different, explicit-column-list code path) already had it right.
   it("carries the computed value, not null, on a single-row fetch", async () => {
     const first = await listRows(
       {

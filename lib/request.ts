@@ -7,9 +7,6 @@ export interface RequestOptions extends RequestInit {
   params?: RequestParams;
 }
 
-// Exported standalone for the rare caller that needs the raw Response (e.g.
-// to read a header like X-Total-Count) rather than request()'s parsed-body-
-// or-throw shape.
 export function withParams(url: string, params: RequestParams | undefined): string {
   if (!params) return url;
   const qs = new URLSearchParams();

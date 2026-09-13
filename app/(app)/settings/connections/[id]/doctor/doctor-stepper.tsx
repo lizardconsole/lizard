@@ -2,6 +2,7 @@
 
 import { defineStepper } from "@stepperize/react";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const doctorStepper = defineStepper([
@@ -22,7 +23,8 @@ export interface DoctorStepperProps {
   failed?: DoctorStepId | null;
   progress: Partial<Record<DoctorStepId, { done: number; total: number }>>;
   meta?: Partial<Record<DoctorStepId, string>>;
-  action?: (id: DoctorStepId) => React.ReactNode;
+  clickable?: DoctorStepId[];
+  onStepClick?: (id: DoctorStepId) => void;
 }
 
 function Indicator({ state, index }: { state: StepState; index: number }) {
@@ -32,7 +34,16 @@ function Indicator({ state, index }: { state: StepState; index: number }) {
   return <span className="text-[11px]">{index + 1}</span>;
 }
 
-export function DoctorStepper({ step, completed, running = [], failed, progress, meta, action }: DoctorStepperProps) {
+export function DoctorStepper({
+  step,
+  completed,
+  running = [],
+  failed,
+  progress,
+  meta,
+  clickable = [],
+  onStepClick,
+}: DoctorStepperProps) {
   const lastIndex = doctorStepper.steps.length - 1;
   return (
     <doctorStepper.Stepper.Root step={step} completed={completed} orientation="horizontal" linear>
@@ -53,6 +64,7 @@ export function DoctorStepper({ step, completed, running = [], failed, progress,
                     ? "current"
                     : "upcoming";
             const emphasis = state === "running" || state === "current";
+            const isClickable = clickable.includes(s.id);
             const bar = progress[s.id];
             const pct = bar && bar.total > 0 ? Math.round((bar.done / bar.total) * 100) : 0;
             return (
@@ -61,42 +73,57 @@ export function DoctorStepper({ step, completed, running = [], failed, progress,
                 step={s.id}
                 className="flex flex-col flex-1 basis-48 min-w-48 pr-4"
               >
-                <div className="flex items-center gap-2">
-                  <doctorStepper.Stepper.Indicator
-                    className={cn(
-                      "grid place-items-center size-6 rounded-full shrink-0",
-                      state === "done" && "bg-primary text-primary-foreground",
-                      emphasis && "bg-primary/15 text-primary",
-                      state === "error" && "bg-destructive/15 text-destructive",
-                      state === "upcoming" && "border",
-                    )}
-                    style={
-                      state === "upcoming"
-                        ? { borderColor: "var(--border)", color: "var(--muted-foreground-faint)" }
-                        : undefined
-                    }
-                  >
-                    <Indicator state={state} index={index} />
-                  </doctorStepper.Stepper.Indicator>
-                  {index < lastIndex && (
-                    <span
-                      className="h-px flex-1 max-sm:hidden"
-                      style={{ background: isDone ? "var(--primary)" : "var(--border)" }}
-                    />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={!isClickable}
+                  onClick={() => onStepClick?.(s.id)}
+                  className={cn(
+                    "h-auto w-full flex-col items-start justify-start gap-0 px-0 py-0 text-left hover:bg-transparent disabled:opacity-100",
+                    isClickable && "cursor-pointer",
                   )}
-                </div>
-
-                <doctorStepper.Stepper.Title
-                  className={cn("text-[13.5px] leading-6 mt-1.5", state === "upcoming" && "opacity-60")}
-                  style={{ fontWeight: emphasis ? 600 : 500 }}
                 >
-                  {s.title}
-                  {bar && bar.total > 0 && state !== "upcoming" && (
-                    <span className="ml-1.5 font-normal text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                      {bar.done}/{bar.total}
-                    </span>
-                  )}
-                </doctorStepper.Stepper.Title>
+                  <div className="flex items-center gap-2 w-full">
+                    <doctorStepper.Stepper.Indicator
+                      className={cn(
+                        "grid place-items-center size-6 rounded-full shrink-0",
+                        state === "done" && "bg-primary text-primary-foreground",
+                        emphasis && "bg-primary/15 text-primary",
+                        state === "error" && "bg-destructive/15 text-destructive",
+                        state === "upcoming" && "border",
+                      )}
+                      style={
+                        state === "upcoming"
+                          ? { borderColor: "var(--border)", color: "var(--muted-foreground-faint)" }
+                          : undefined
+                      }
+                    >
+                      <Indicator state={state} index={index} />
+                    </doctorStepper.Stepper.Indicator>
+                    {index < lastIndex && (
+                      <span
+                        className="h-px flex-1 max-sm:hidden"
+                        style={{ background: isDone ? "var(--primary)" : "var(--border)" }}
+                      />
+                    )}
+                  </div>
+
+                  <doctorStepper.Stepper.Title
+                    render={(props) => <span {...props} />}
+                    className={cn("text-[13.5px] leading-6 mt-1.5", state === "upcoming" && "opacity-60")}
+                    style={{ fontWeight: emphasis ? 600 : 500 }}
+                  >
+                    {s.title}
+                    {bar && bar.total > 0 && state !== "upcoming" && (
+                      <span
+                        className="ml-1.5 font-normal text-[12px]"
+                        style={{ color: "var(--muted-foreground-faint)" }}
+                      >
+                        {bar.done}/{bar.total}
+                      </span>
+                    )}
+                  </doctorStepper.Stepper.Title>
+                </Button>
                 <doctorStepper.Stepper.Description
                   className={cn("text-[12.5px] leading-5", state === "upcoming" && "opacity-60")}
                   style={{ color: "var(--muted-foreground)" }}
@@ -113,7 +140,6 @@ export function DoctorStepper({ step, completed, running = [], failed, progress,
                     <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
                   </div>
                 )}
-                {action?.(s.id) && <div className="mt-2 flex flex-wrap gap-2">{action(s.id)}</div>}
               </doctorStepper.Stepper.Item>
             );
           }}

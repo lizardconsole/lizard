@@ -9,8 +9,6 @@ const getQuery = createSearchParams({
   table: z.string().optional(),
 });
 
-// Saved views (Phase 8.3): named filter/sort/columns/view-type per table.
-// Lizard-side only. A view is visible if shared or owned by the requester.
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
@@ -18,8 +16,6 @@ export async function GET(req: Request) {
     if (!query.connectionId || !query.schema || !query.table) {
       return fail(new Error("connectionId, schema and table are required"));
     }
-    // A view carries saved filter values and column lists for its table, so
-    // it's only readable by someone who can read that connection.
     await requireConnectionAccess(query.connectionId, "read");
     return ok(listSavedViews(user.id, query.connectionId, query.schema, query.table));
   } catch (e) {
@@ -27,9 +23,6 @@ export async function GET(req: Request) {
   }
 }
 
-// Exported for app/api/views/[id]/route.ts's PATCH — it only ever wants to
-// merge a subset of keys (hidden, maxInlineViews) into an existing row, so
-// it validates against `.partial()` of this same shape.
 export const configSchema = z.object({
   filterSet: z.unknown().optional(),
   sort: z.string().optional(),

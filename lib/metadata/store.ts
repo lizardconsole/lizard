@@ -51,14 +51,10 @@ function getDb(): DatabaseSync {
   return db;
 }
 
-// Shared SQLite handle so the auth layer writes to the same metadata file.
 export function getMetaDb(): DatabaseSync {
   return getDb();
 }
 
-// Where a queued export job's temp output lives — alongside the metadata
-// file itself (not hardcoded to "data/"), so a LIZARD_METADATA_PATH override
-// (tests, an alternate data volume) relocates both consistently.
 export function exportsDir(): string {
   const dir = join(dirname(DB_PATH), "exports");
   mkdirSync(dir, { recursive: true });
@@ -74,14 +70,10 @@ export function initMetadataDb(): void {
 const { prepared, clear: clearStatements } = createStatementCache(getDb);
 export { prepared };
 
-// Drops every compiled statement and cached result set. Normal writes
-// invalidate themselves; this is for tests and migrations.
 export function resetMetadataCaches(): void {
   clearStatements();
   invalidateAllMemos();
 }
-
-// ---------- tags ----------
 
 interface TagJoin {
   table: string;
@@ -175,8 +167,6 @@ export function pruneOrphanTags(): number {
   return Number(res.changes);
 }
 
-// ---------- connections ----------
-
 function safeDecrypt<T extends string | null | undefined>(value: T, fallback: T): T | string {
   try {
     return decrypt(value);
@@ -215,10 +205,6 @@ const allConnections = memo<ConnectionConfig[]>(() =>
     .map((r) => rowToConnection(r as Record<string, unknown>)),
 );
 
-// id → connection and name → connection in one map, so getConnection stays O(1)
-// as the registry grows. Ids are inserted last so an id always wins a collision
-// with someone else's name — the old `WHERE id = ? OR name = ?` left that to
-// row order.
 const connectionsByKey = memo<Map<string, ConnectionConfig>>(() => {
   const byKey = new Map<string, ConnectionConfig>();
   for (const c of allConnections()) byKey.set(c.name.toLowerCase(), c);
@@ -238,11 +224,7 @@ export interface ConnectionPickerRow {
   label: string;
   engine: DbEngine;
   database: string;
-  // Freeform grouping labels, so the home page can show and filter by them.
   tags: string[];
-  // The connection's own capability — no write credentials means the pools
-  // refuse a write role outright. Callers pair it with the actor's permission
-  // (auth/store's canWrite) to decide whether to offer write affordances.
   readOnly: boolean;
 }
 
@@ -260,8 +242,6 @@ function rowToPicker(r: Record<string, unknown>): ConnectionPickerRow {
 
 const PICKER_COLUMNS = `c.id, c.name, c.label, c.engine, c.database, c.read_only, ${tagsColumn(CONNECTION_TAGS, "c")}`;
 
-// Escapes SQLite LIKE wildcards in user input so a name/database containing
-// a literal % or _ doesn't act as one.
 function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, "\\$&");
 }
@@ -294,8 +274,6 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
   }
   if (opts.readable !== "all") {
     if (opts.readable.size === 0) return { rows: [], total: 0 };
-    // Bound as a single JSON array rather than N placeholders, so one grant
-    // more or less doesn't mint a new prepared statement.
     clauses.push("c.id IN (SELECT value FROM json_each(?))");
     params.push(JSON.stringify([...opts.readable]));
   }
@@ -311,17 +289,6 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
   return { rows, total };
 }
 
-// One connection by id or name, for the pages that browse a specific one
-// rather than list them. Takes either key for the same reason getConnection
-// does, and resolves an id first so an id always wins a collision with
-// someone else's name.
-//
-// This exists because a bounded list cannot answer "which connection is
-// called X": the browse page and useTableMeta used to .find() their
-// connection inside the full catalog, which worked only because that catalog
-// was unbounded. Reading a page of 20 and searching it would resolve the
-// first 20 connections and silently fail for every one after — a bug that
-// only appears once a deployment outgrows the page size.
 export function getConnectionOption(idOrName: string): ConnectionPickerRow | null {
   const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.id = ? AND c.disabled = 0`).get(
     idOrName,
@@ -347,20 +314,10 @@ export function getConnection(idOrName: string): ConnectionConfig | null {
   return connectionsByKey().get(idOrName) ?? null;
 }
 
-/** Every tag in use, sorted — the suggestion list for tag pickers. */
 export function listConnectionTags(): string[] {
   return listTagsInUse(CONNECTION_TAGS);
 }
 
-/**
- * Connections carrying *every* one of `tags`. Narrowing, not widening: picking
- * a second tag should shrink the list, which is what someone clicking through a
- * fleet expects. An empty `tags` matches everything.
- *
- * One EXISTS per tag — the SQL shape varies only with how many tags are
- * selected, so the statement cache stays small however large the vocabulary
- * grows.
- */
 export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
   if (tags.length === 0) return allConnections();
   const where = tags.map(() => tagFilterClause(CONNECTION_TAGS, "c")).join(" AND ");
@@ -407,11 +364,6 @@ function rawConnectionLabel(id: string): string | null {
 export function updateConnection(id: string, input: Partial<ConnectionInput>): ConnectionConfig | null {
   const existing = getConnection(id);
   if (!existing) return null;
-  // A partial update overrides only the keys actually provided. Dropping
-  // undefined keys before merging is essential: spreading `{ ...existing,
-  // ...input }` with an explicit `undefined` (e.g. writePassword left unchanged)
-  // would otherwise blow away the stored value — and node:sqlite cannot bind
-  // `undefined`, so the UPDATE would throw "cannot be bound to parameter".
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
   const merged = { ...existing, ...provided };
   const rawLabel: string | null = input.label !== undefined ? input.label || null : rawConnectionLabel(id);
@@ -425,8 +377,6 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
     merged.port,
     merged.database,
     merged.readUser,
-    // `merged` holds decrypted values (rowToConnection above), so re-encrypting
-    // here is also what upgrades a pre-encryption row the first time it's saved.
     encrypt(merged.readPassword),
     merged.writeUser,
     encrypt(merged.writePassword),
@@ -444,15 +394,10 @@ export function updateConnection(id: string, input: Partial<ConnectionInput>): C
 }
 
 export function deleteConnection(id: string): void {
-  // team_connections has no FK on connection_id (see migrations/0021_teams.ts)
-  // — without this, a deleted connection leaves an orphaned grant a team
-  // keeps "having" forever.
   prepared("DELETE FROM team_connections WHERE connection_id = ?").run(id);
   prepared("DELETE FROM connections WHERE id = ?").run(id);
   invalidateConnections();
 }
-
-// ---------- virtual FKs ----------
 
 function mapVirtualFkRow(r: Record<string, unknown>): VirtualFk {
   return {
@@ -475,22 +420,11 @@ export function listVirtualFks(): VirtualFk[] {
   return rows.map(mapVirtualFkRow);
 }
 
-// By primary key. The edit/delete routes used to reach for listVirtualFks()
-// and .find() the id out of it, which reads every relationship in the fleet
-// and JSON.parses each one's pairs/constants to keep one — synchronously, on
-// the event loop, on a path that already knows the exact key it wants.
 export function getVirtualFk(id: string): VirtualFk | null {
   const row = prepared("SELECT * FROM virtual_fks WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   return row ? mapVirtualFkRow(row) : null;
 }
 
-// Virtual FKs touching one connection, either as source or target — used by
-// the per-schema catalog endpoint so a page for connection A doesn't pull in
-// every other connection's relationships. `fromSchema`/`toSchema` may still
-// be glob patterns, so callers filter down to an exact schema/table
-// themselves (see vfkMatchesSource). from_connection/to_connection store the
-// connection's stable id (not its mutable name) — renaming a connection must
-// not orphan the relationships pointing at it.
 export function listVirtualFksForConnection(connectionId: string): VirtualFk[] {
   const rows = prepared("SELECT * FROM virtual_fks WHERE from_connection = ? OR to_connection = ?").all(
     connectionId,
@@ -520,8 +454,6 @@ export function addVirtualFk(fk: Omit<VirtualFk, "id">): VirtualFk {
   return { ...fk, id };
 }
 
-// Replaces every field but the id, so an edit can move a relationship to a
-// different target as freely as creating one could.
 export function updateVirtualFk(id: string, fk: Omit<VirtualFk, "id">): VirtualFk {
   const res = prepared(
     `UPDATE virtual_fks
@@ -542,8 +474,6 @@ export function updateVirtualFk(id: string, fk: Omit<VirtualFk, "id">): VirtualF
     fk.joinHint,
     id,
   );
-  // A stale id (deleted in another tab) would otherwise report a save that
-  // wrote nothing.
   if (res.changes === 0) throw new Error("That relationship no longer exists");
   return { ...fk, id };
 }
@@ -552,11 +482,6 @@ export function deleteVirtualFk(id: string): void {
   prepared("DELETE FROM virtual_fks WHERE id = ?").run(id);
 }
 
-// ---------- overrides ----------
-
-// JSON-encoded array/object columns (primary_key, options, option_labels)
-// are all NULL-or-valid-JSON — never partially written — so a parse failure
-// only means "nothing stored yet".
 function parseJsonColumn<T>(raw: unknown): T | null {
   if (typeof raw !== "string" || !raw) return null;
   try {
@@ -604,26 +529,11 @@ function mapTableOverrideRow(r: Record<string, unknown>): TableOverride {
   };
 }
 
-// Every override row, for the admin overrides API. Deliberately uncached: it's
-// a once-per-page-load read, and holding every connection's rows in memory
-// would only serve requests that want a single connection's anyway. The hot
-// path is the scoped accessor below.
 export function listTableOverrides(): TableOverride[] {
   const rows = prepared("SELECT * FROM table_overrides").all() as Record<string, unknown>[];
   return rows.map(mapTableOverrideRow);
 }
 
-// Scoped to one connection — `schema` on a row may be a glob pattern (e.g.
-// multi-tenant "org_*"), so callers still resolve the winning override for a
-// concrete schema themselves (see resolveTableOverride).
-//
-// Cached per connection id, which is the hottest read in the app:
-// resolveTableOverride is called from displayColumnFor, primaryKeyColumnsFor
-// and defaultSortFor — plus once per FK job inside fetchFkLabels — so a single
-// listRows request ran a dozen scans of the override table. At 400 rows that
-// measured ~2.4ms of *blocking* CPU per request (node:sqlite is synchronous, so
-// it stalls the event loop for every other request in flight); at 3000 rows,
-// ~17ms. Cached, it's ~7µs. Entry count is bounded by the connection registry.
 export const listTableOverridesForConnection = memo((connectionId: string): TableOverride[] => {
   const rows = prepared("SELECT * FROM table_overrides WHERE connection_id = ?").all(connectionId) as Record<
     string,
@@ -680,18 +590,11 @@ function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
   };
 }
 
-// Uncached, like listTableOverrides — admin API only.
 export function listColumnOverrides(): ColumnOverride[] {
   const rows = prepared("SELECT * FROM column_overrides").all() as Record<string, unknown>[];
   return rows.map(mapColumnOverrideRow);
 }
 
-// Scoped to one connection — `schema`/`table` on a row may be glob patterns,
-// so callers still resolve the winning override for a concrete schema/table
-// themselves (see resolveColumnOverrides). Cached per connection id for the
-// same reason as the table overrides above: getColumnOverrides runs twice per
-// listRows (selectColumnsFor and widgetOverrideColumns) and again on every
-// row-editor load.
 export const listColumnOverridesForConnection = memo((connectionId: string): ColumnOverride[] => {
   const rows = prepared("SELECT * FROM column_overrides WHERE connection_id = ?").all(connectionId) as Record<
     string,
@@ -740,9 +643,6 @@ export function deleteColumnOverride(connectionId: string, schema: string, table
   listColumnOverridesForConnection.invalidate(connectionId);
 }
 
-// ---------- per-user grid column visibility ----------
-
-// { [columnName]: hidden } for one user's view of one table.
 export function getUserColumnPrefs(
   userId: string,
   connectionId: string,
@@ -774,10 +674,6 @@ export function setUserColumnPref(
   ).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
 }
 
-// Batched form of setUserColumnPref — the "Columns" menu's All/None toggles
-// flip every column at once, and firing setUserColumnPref per column meant
-// one HTTP request per column (dozens on a wide table, for a single click).
-// Same BEGIN/COMMIT-around-a-loop shape as updatePanelLayout above.
 export function setUserColumnPrefs(
   userId: string,
   connectionId: string,
@@ -802,12 +698,6 @@ export function setUserColumnPrefs(
   }
 }
 
-// ---------- per-user, per-table generic preferences ----------
-
-// One JSON blob per (user, connection, schema, table) — e.g. { viewType,
-// groupBy, ... }. Prefer this over a new table+column for every future
-// preference; only reach for a dedicated table when a preference needs its
-// own indexing/query shape (like user_column_prefs, keyed per-column).
 export function getUserTablePrefs(
   userId: string,
   connectionId: string,
@@ -844,13 +734,6 @@ export function setUserTablePref(
   ).run(userId, connectionId, schema, table, JSON.stringify(current));
 }
 
-// ---------- generic user prefs ----------
-
-// A small per-user key/value store for page-level settings that aren't
-// scoped to one table/column (see user_table_prefs/user_column_prefs above
-// for those) — e.g. the Ask AI page's selected connection scope. Global
-// (not connection-scoped at all); see getUserConnPref/setUserConnPref below
-// for the connection-scoped sibling table.
 export function getUserPref(userId: string, key: string): unknown {
   const row = prepared("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get(userId, key) as
     { value: string } | undefined;
@@ -871,10 +754,6 @@ export function setUserPref(userId: string, key: string, value: unknown): void {
   ).run(userId, key, JSON.stringify(value));
 }
 
-// The connection-scoped sibling of getUserPref/setUserPref above — a
-// separate table (user_conn_prefs) rather than an optional connectionId here,
-// so connection_id there is always a real value with a real FK, never a
-// sentinel (see migrations/0025_user_conn_prefs.ts).
 export function getUserConnPref(userId: string, connectionId: string, key: string): unknown {
   const row = prepared("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get(
     userId,
@@ -898,10 +777,6 @@ export function setUserConnPref(userId: string, connectionId: string, key: strin
   ).run(userId, connectionId, key, JSON.stringify(value));
 }
 
-// ---------- record comments (Phase 8.9) ----------
-
-// Canonical, order-independent string for a PK object so the same row always
-// maps to the same key regardless of how the caller built the object.
 export function canonicalPkKey(pk: Record<string, unknown>): string {
   const keys = Object.keys(pk).sort();
   return JSON.stringify(keys.map((k) => [k, pk[k] == null ? null : String(pk[k])]));
@@ -944,7 +819,6 @@ export function addRecordComment(c: Omit<RecordComment, "id" | "createdAt">): Re
   return prepared("SELECT * FROM record_comments WHERE id=?").get(id) as unknown as RecordComment;
 }
 
-// Returns the comment's author_id so the route can enforce author-or-admin.
 export function getRecordCommentAuthor(id: string): string | null {
   const r = prepared("SELECT author_id FROM record_comments WHERE id=?").get(id) as { author_id?: string } | undefined;
   return r?.author_id ?? null;
@@ -953,8 +827,6 @@ export function getRecordCommentAuthor(id: string): string | null {
 export function deleteRecordComment(id: string): void {
   prepared("DELETE FROM record_comments WHERE id=?").run(id);
 }
-
-// ---------- saved views (Phase 8.3) ----------
 
 function rowToSavedView(r: Record<string, unknown>): SavedView {
   return {
@@ -970,7 +842,6 @@ function rowToSavedView(r: Record<string, unknown>): SavedView {
   };
 }
 
-// Views visible to a user: shared ones + their own private ones.
 export function listSavedViews(userId: string, connectionId: string, schema: string, table: string): SavedView[] {
   const rows = prepared(
     `SELECT * FROM saved_views
@@ -990,9 +861,6 @@ export function addSavedView(v: Omit<SavedView, "id" | "createdAt">): SavedView 
   return rowToSavedView(prepared("SELECT * FROM saved_views WHERE id=?").get(id) as Record<string, unknown>);
 }
 
-// Merges `patch` into the row's existing config rather than replacing it
-// outright — callers (toggling `hidden`, setting `maxInlineViews`) only ever
-// want to touch one key at a time without having to re-send the rest.
 export function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): SavedView | null {
   const row = prepared("SELECT config FROM saved_views WHERE id=?").get(id) as { config: string } | undefined;
   if (!row) return null;
@@ -1014,8 +882,6 @@ export function getSavedViewOwner(id: string): string | null {
 export function deleteSavedView(id: string): void {
   prepared("DELETE FROM saved_views WHERE id=?").run(id);
 }
-
-// ---------- dashboards & panels ----------
 
 function rowToPanel(r: Record<string, unknown>): Panel {
   return {
@@ -1045,9 +911,6 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[], teamIds: st
   };
 }
 
-// Panels for many dashboards in one query rather than one query per
-// dashboard — the list is bounded, but an N+1 over a page of 50 is still 50
-// round trips to render one screen.
 function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
   if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
@@ -1058,8 +921,6 @@ function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
   return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
-// Team shares for many dashboards in one query, same reason as
-// panelsByDashboard: avoids an N+1 over a page of results.
 function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
   if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
@@ -1128,8 +989,6 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   };
 }
 
-// Keyed lookup, not a scan of the whole table — this runs on every dashboard
-// page load and every panel mutation.
 export function getDashboard(id: string): Dashboard | null {
   const r = prepared(`SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d WHERE d.id = ?`).get(id) as
     Record<string, unknown> | undefined;
@@ -1137,13 +996,11 @@ export function getDashboard(id: string): Dashboard | null {
   return rowToDashboard(r, panelsByDashboard([id]).get(id) ?? [], dashboardTeamsByDashboard([id]).get(id) ?? []);
 }
 
-/** Owner id alone, for permission checks that don't need the whole dashboard. */
 export function getDashboardOwner(id: string): string | null {
   const r = prepared("SELECT owner_id FROM dashboards WHERE id = ?").get(id) as { owner_id?: string } | undefined;
   return r?.owner_id ?? null;
 }
 
-/** Distinct tags in use, for the library's filter facets. */
 export function listDashboardTags(): string[] {
   return listTagsInUse(DASHBOARD_TAGS);
 }
@@ -1183,8 +1040,6 @@ export interface UpdateDashboardFields {
   variables?: Dashboard["variables"];
   shared?: boolean;
   tags?: string[];
-  // Merged into the stored options, not replacing them: a caller toggling one
-  // setting shouldn't have to send back every other one to avoid wiping it.
   options?: Partial<DashboardOptions>;
   teamIds?: string[];
 }
@@ -1211,10 +1066,6 @@ export function updateDashboard(id: string, fields: UpdateDashboardFields): void
   }
 }
 
-// Neither dashboards.owner_id nor saved_views.owner_id has a cascade or
-// reassignment story — deleting a user who still owns rows there would leave
-// owner_id pointing at nobody. Counted here so the delete-user route can
-// block with a clear message instead of silently producing that.
 export function countOwnedResources(userId: string): { dashboards: number; savedViews: number } {
   const dashboards = (prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as { n: number })
     .n;
@@ -1265,7 +1116,6 @@ export function addPanel(
   return { id, dashboardId, spec, ...p };
 }
 
-/** Owning dashboard id for a panel, for permission checks that only have the panel id. */
 export function getPanelDashboardId(id: string): string | null {
   const r = prepared("SELECT dashboard_id FROM panels WHERE id = ?").get(id) as { dashboard_id?: string } | undefined;
   return r?.dashboard_id ?? null;
@@ -1292,11 +1142,6 @@ export function deletePanel(id: string): void {
   prepared("DELETE FROM panels WHERE id = ?").run(id);
 }
 
-// Bulk grid-layout persistence: one drag/resize in the dashboard grid moves
-// several panels at once (collision packing), so all positions land in one
-// transaction. node:sqlite's DatabaseSync has no `.transaction()` helper
-// (unlike better-sqlite3), so this follows the same raw BEGIN/COMMIT/ROLLBACK
-// pattern as migrations/runner.ts.
 export function updatePanelLayout(
   dashboardId: string,
   items: { id: string; x: number; y: number; w: number; h: number }[],
@@ -1313,13 +1158,6 @@ export function updatePanelLayout(
   }
 }
 
-// ---------- dashboard versions ----------
-
-// One snapshot per Save, capped per dashboard — same "hard cap on the
-// autoincrement id" backstop as pruneAudit's AUDIT_MAX_ROWS, just without
-// the age-based tiers: a version is small and dashboards don't get saved
-// often enough to need a scheduled prune job, so this piggybacks on the
-// insert like the audit log's own prune-on-write does.
 const DASHBOARD_VERSION_CAP = 100;
 
 export interface DashboardVersionRow {
@@ -1374,11 +1212,6 @@ export function getDashboardVersion(dashboardId: string, versionId: number): Das
   return r ? rowToDashboardVersion(r) : null;
 }
 
-// Replaces the dashboard's name/refresh/variables and every panel with the
-// snapshot's — one transaction, so a failure partway through can't leave the
-// dashboard with some panels from the old state and some from the restored
-// one. Panels get fresh ids (the snapshot's own panels never carried one —
-// see DashboardExport's doc comment), same as a JSON import.
 export function restoreDashboardVersion(dashboardId: string, versionId: number): boolean {
   const version = getDashboardVersion(dashboardId, versionId);
   if (!version) return false;
@@ -1419,10 +1252,6 @@ export interface ImportDashboardInput {
   panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
 }
 
-// A dashboard export (AI-generated, JSON-pasted, or a version snapshot) plus
-// every one of its panels, in one transaction — so a failure partway through
-// (a panel insert, say) can't leave a create-shell-then-PATCH-then-POST
-// sequence half-done with no way back to what did get created.
 export function importDashboard(input: ImportDashboardInput): Dashboard {
   const id = randomUUID();
   const db = getDb();
@@ -1457,20 +1286,11 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
   return getDashboard(id)!;
 }
 
-// ---------- audit ----------
-
-// `actor` holds the user's id — the stable identity, so filtering by a person
-// is an exact match against an index and stays correct if their email ever
-// changes. The UI resolves it back to an email for display (see audit-tab.tsx).
-// Entries with no authenticated user behind them are recorded as "system".
 const SYSTEM_ACTOR = "system";
 
 const AUDIT_INSERT =
   "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-// One row's bound parameters, held until its batch is written — distinct
-// from (and unrelated to) the AuditRow imported above, which is the shape a
-// SELECT against this table actually returns.
 type AuditInsertRow = [
   actor: string,
   action: string,
@@ -1481,9 +1301,6 @@ type AuditInsertRow = [
   error: string | null,
 ];
 
-// Audit writes are buffered and committed in groups — see lib/batcher.ts for
-// the measurements and the durability trade-off. This is the one place in the
-// store that batches: everything else here is an admin action, written once.
 const auditBatch = createBatcher<AuditInsertRow>({
   size: AUDIT_BATCH_SIZE,
   intervalMs: AUDIT_FLUSH_MS,
@@ -1501,13 +1318,10 @@ function writeAuditRows(rows: AuditInsertRow[]): void {
     db.exec("ROLLBACK");
     throw e;
   }
-  // Only after COMMIT — pruning may VACUUM, which SQLite refuses to run inside
-  // a transaction.
   maybePruneAudit(rows.length);
 }
 
 export function logAudit(entry: {
-  /** The acting user's id, or omitted for anything the system did itself. */
   actor?: string;
   action: string;
   sql?: string | null;
@@ -1527,18 +1341,14 @@ export function logAudit(entry: {
   ]);
 }
 
-/**
- * Writes any buffered audit entries immediately. Reads of the log call this so
- * a just-performed action is never missing from the page that follows it.
- */
 export function flushAudit(): void {
   auditBatch.flush();
 }
 
 export interface AuditFilters {
-  actor?: string; // exact — a user id (see the actor column), served by idx_audit_log_actor
-  action?: string; // exact
-  connection?: string; // one connection id out of the JSON array in `connections`
+  actor?: string;
+  action?: string;
+  connection?: string;
   errorsOnly?: boolean;
 
   from?: string;
@@ -1568,9 +1378,6 @@ function buildAuditWhere(filters: AuditFilters): AuditWhere {
     params.push(filters.action);
   }
   if (filters.connection) {
-    // `connections` is a JSON array of connection ids. Matching the quoted
-    // element rather than a bare substring keeps one id from matching another
-    // that merely contains it.
     where.push(`a.connections LIKE ? ESCAPE '\\'`);
     params.push(`%"${escapeSqliteLike(filters.connection)}"%`);
   }
@@ -1600,29 +1407,12 @@ function buildAuditWhere(filters: AuditFilters): AuditWhere {
     }
     where.push(parts.length > 0 ? `(${parts.join(" OR ")})` : "0 = 1");
   }
-  // Built by concatenation, but only from fixed fragments — every value is
-  // bound. That also keeps the statement cache finite: there are 16 possible
-  // filter combinations, so at most 16 compiled statements per query shape.
   return { clause: where.length > 0 ? `WHERE ${where.join(" AND ")}` : "", params };
 }
 
 export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): AuditRow[] {
-  // Read-your-writes: an action performed a moment ago may still be buffered,
-  // and an audit log that doesn't show what just happened is worse than a slow
-  // one.
   flushAudit();
   const { clause, params } = buildAuditWhere(filters);
-  // Both id columns are resolved to their labels here rather than by the
-  // client, which would otherwise need the whole user table and the whole
-  // connection registry in memory just to caption 50 rows.
-  //
-  //  - actor is a plain user id, so an ordinary LEFT JOIN does it.
-  //  - connections is a JSON array of connection ids, so json_each expands it
-  //    into rows to join against, and json_group_array folds the names back
-  //    into one array per entry.
-  //
-  // COALESCE keeps the raw id when the row it points at is gone: a deleted user
-  // or connection must not erase the record of who acted or what was touched.
   return prepared(
     `SELECT a.*,
             u.email AS actor_email,
@@ -1636,31 +1426,14 @@ export function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): 
   ).all(...params, limit, offset) as unknown as AuditRow[];
 }
 
-// SQLite's LIKE has no default escape character, so the queries above declare
-// one and this escapes it along with the two metacharacters. `_` matters more
-// than it looks here: connection names are lowercase identifiers and emails are
-// full of underscores, so treating it as a wildcard would quietly match the
-// wrong rows. Same rule as escapeLike in lib/data/filters.ts, kept local so the
-// metadata store doesn't take a dependency on the data-browser layer.
 function escapeSqliteLike(s: string): string {
   return s.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
-// ---------- audit retention ----------
-
-// Actions that are machine-driven reads rather than changes to anything. They
-// carry the short retention window; everything else — creates, updates,
-// deletes, imports, and any entry with an error — is the audit trail proper and
-// is kept far longer. See config/audit.ts.
 const AUDIT_READ_ACTIONS = ["query", "query_cached", "federated_query"];
 
 let writesSincePrune = 0;
 
-// Pruning has no scheduler behind it: it piggybacks on the writes it is meant
-// to bound, which means it works identically whether the app runs as a
-// long-lived server or is restarted constantly. instrumentation.ts also calls
-// pruneAudit() once at boot so a deployment that has been idle (or was updated
-// with a tighter policy) is tidied without waiting for traffic.
 function maybePruneAudit(writes: number): void {
   if (AUDIT_PRUNE_EVERY_N_WRITES <= 0) return;
   writesSincePrune += writes;
@@ -1668,25 +1441,14 @@ function maybePruneAudit(writes: number): void {
   writesSincePrune = 0;
   try {
     pruneAudit();
-  } catch {
-    // Retention is housekeeping — never fail the request that happened to be
-    // the one that tripped the counter.
-  }
+  } catch {}
 }
 
 function cutoff(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString().replace("T", " ").slice(0, 19);
 }
 
-/**
- * Applies the retention policy: the per-tier age windows, then the hard row
- * cap. Returns how many rows were removed. Safe to call at any time — it's
- * driven entirely by config, holds no state, and is idempotent once the log is
- * already inside the policy.
- */
 export function pruneAudit(): number {
-  // Buffered entries are part of the log for retention purposes; counting
-  // without them would misjudge both the row cap and the VACUUM threshold.
   flushAudit();
   const before = countAudit();
   if (before === 0) return 0;
@@ -1694,24 +1456,17 @@ export function pruneAudit(): number {
 
   let removed = 0;
   if (AUDIT_READ_RETENTION_DAYS > 0) {
-    // Reads only — and only those that succeeded. A failed query is kept on the
-    // long schedule below along with the writes.
     removed += prepared(`DELETE FROM audit_log WHERE created_at < ? AND error IS NULL AND action IN (${reads})`).run(
       cutoff(AUDIT_READ_RETENTION_DAYS),
       ...AUDIT_READ_ACTIONS,
     ).changes as number;
   }
   if (AUDIT_WRITE_RETENTION_DAYS > 0) {
-    // Everything else, including reads that errored.
     removed += prepared(
       `DELETE FROM audit_log WHERE created_at < ? AND (error IS NOT NULL OR action NOT IN (${reads}))`,
     ).run(cutoff(AUDIT_WRITE_RETENTION_DAYS), ...AUDIT_READ_ACTIONS).changes as number;
   }
 
-  // The cap is last, so it acts as the backstop when traffic inside the window
-  // alone would blow past it. `id` is AUTOINCREMENT and therefore monotonic
-  // with time, so "oldest" is just "lowest id" and this rides the primary key —
-  // no scan, and no dependence on created_at's format.
   if (AUDIT_MAX_ROWS > 0) {
     const remaining = before - removed;
     if (remaining > AUDIT_MAX_ROWS) {
@@ -1722,10 +1477,6 @@ export function pruneAudit(): number {
     }
   }
 
-  // Freed pages get reused by later inserts, so the file plateaus at the size
-  // of the window on its own — VACUUM is only worth its exclusive-lock rewrite
-  // when a prune released a large share of the table, i.e. the first run or
-  // just after the policy was tightened.
   if (removed > 0 && removed / before >= AUDIT_VACUUM_THRESHOLD) {
     getDb().exec("VACUUM");
   }
@@ -1737,11 +1488,6 @@ export function countAudit(filters: AuditFilters = {}): number {
   const { clause, params } = buildAuditWhere(filters);
   return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as { n: number }).n;
 }
-
-// ---------- export jobs ----------
-// Background CSV/JSON table exports — see app/api/data/crud.ts's runExport
-// for the actual streaming/write side. This is just the job record: create
-// on queue, update as it progresses, prune what's aged out.
 
 export type ExportJobStatus = "queued" | "running" | "done" | "error" | "cancelled";
 
@@ -1871,7 +1617,6 @@ export function getExportJob(id: string): ExportJobRow | null {
   return r ? rowToExportJob(r) : null;
 }
 
-// Newest first, capped — the Exports settings tab's "my job history" list.
 export function listExportJobsForUser(userId: string, limit = 50): ExportJobRow[] {
   const rows = prepared("SELECT * FROM export_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(
     userId,
@@ -1880,10 +1625,6 @@ export function listExportJobsForUser(userId: string, limit = 50): ExportJobRow[
   return rows.map(rowToExportJob);
 }
 
-// User-initiated removal from the Exports settings tab's history list — a
-// finished (done/error/cancelled) job the TTL sweep hasn't gotten to yet.
-// Deletes any leftover file too so a "Remove"d row doesn't just hide the
-// job while leaving its file to be reaped later on its own.
 export function deleteExportJob(id: string): void {
   const job = getExportJob(id);
   if (!job) return;
@@ -1891,25 +1632,11 @@ export function deleteExportJob(id: string): void {
   prepared("DELETE FROM export_jobs WHERE id = ?").run(id);
 }
 
-// Fire-and-forget async unlink, not unlinkSync: this runs inline inside
-// createExportJob (called synchronously from the export route before it
-// returns a response), and a blocking fs call there would stall every other
-// concurrent request on the process for as long as it takes — the same class
-// of blocking this whole feature exists to get away from. Nothing here
-// awaits the deletion; the row is already gone from the query's perspective
-// once pruneExportJobs' DELETE runs, so a slightly-delayed unlink is fine.
 function deleteExportJobFile(filePath: string | null): void {
   if (!filePath) return;
-  unlink(filePath).catch(() => {
-    // Already gone (downloaded-and-deleted, or never got past 'queued') —
-    // the row is what's being pruned, a missing file isn't an error here.
-  });
+  unlink(filePath).catch(() => {});
 }
 
-// TTL sweep, run opportunistically from createExportJob rather than a
-// scheduler — same reasoning as pruneAudit, just simpler (no age tiers, one
-// window for finished jobs and a longer one to reap a crash-orphaned
-// queued/running row and whatever partial file it left behind).
 export function pruneExportJobs(): number {
   const finished = prepared(
     `SELECT id, file_path FROM export_jobs WHERE status IN ('done','error','cancelled') AND created_at < ?`,

@@ -68,11 +68,6 @@ function SchemaGrid({
   search: string;
   includeSchemaInUrl: boolean;
 }) {
-  // Tables load only for this one, already-selected schema — see
-  // ConnectionPage below for why: a connection can have thousands of
-  // schemas, and firing one of these per schema (as this page used to,
-  // rendering every schema's grid at once) meant that many concurrent
-  // introspection requests on a single page load.
   const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schemaName);
   const q = search.trim().toLowerCase();
 
@@ -84,8 +79,6 @@ function SchemaGrid({
     );
   }
 
-  // Placeholder cards matching the real grid, so the page doesn't reflow when
-  // the tables land.
   if (isLoading || !schemaData) {
     return (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" aria-hidden>
@@ -130,15 +123,7 @@ export default function ConnectionPage() {
   const { connection } = useParams<{ connection: string }>();
   const { connection: conn, isLoading, error } = useConnection(connection);
   const [search, setSearch] = useState("");
-  // Which one schema's tables are actually loaded — a connection can have
-  // thousands of schemas (multi-tenant "org_*"-style Postgres DBs are
-  // common), so this page loads exactly one at a time instead of firing a
-  // table-introspection request per schema. Defaults to the first schema
-  // (preferring "public") once the schema list itself arrives.
   const [activeSchema, setActiveSchema] = useState<string | null>(null);
-  // Schema names for this one connection load lazily here (this page only
-  // ever needs its own connection's schemas, not the whole fleet's) — see
-  // /api/catalog/[connection]/schemas.
   const { schemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
 
   const sortedSchemas = useMemo(() => schemas.toSorted((a, b) => a.localeCompare(b)), [schemas]);
@@ -147,7 +132,6 @@ export default function ConnectionPage() {
     if (activeSchema && sortedSchemas.includes(activeSchema)) return;
     if (sortedSchemas.length === 0) return;
     setActiveSchema(sortedSchemas.find((s) => s === "public") ?? sortedSchemas[0]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedSchemas]);
 
   if (isLoading) return <PagePad>Loading…</PagePad>;

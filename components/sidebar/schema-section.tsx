@@ -50,11 +50,6 @@ interface TableRowProps {
   onSaved: () => void;
 }
 
-// TableMenu fetches (useTableMeta) as soon as it's mounted, so it's deferred
-// until this row's dropdown has actually been opened at least once — a
-// schema with many tables would otherwise fire one fetch per row on mount
-// for a menu most rows never open. Kept mounted once opened (rather than
-// tied to live open state) so Base UI's close animation still plays.
 function TableRow({
   connectionId,
   connectionName,
@@ -147,8 +142,6 @@ export function SchemaSection({
       </div>
     );
   }
-  // Only a genuinely pending fetch shows the skeleton. Once it settles, an
-  // empty schema is an empty state — not a loader that never resolves.
   if (isLoading) {
     return (
       <div className="mb-1">
@@ -161,8 +154,6 @@ export function SchemaSection({
 
   const allTables = schemaData.tables.map((t) => {
     const o = resolveTableOverride(schemaData.tableOverrides, connectionId, schemaName, t.name);
-    // `isView` is carried through so the table menu can label read-only
-    // sources honestly (views have no import/insert path).
     return {
       name: t.name,
       label: o?.label || t.name,
@@ -188,7 +179,6 @@ export function SchemaSection({
   const hiddenTables = allTables
     .filter((t) => t.hidden)
     .filter((t) => !tableQ || t.label.toLowerCase().includes(tableQ) || t.name.toLowerCase().includes(tableQ));
-  // everything filtered out by the search box — the toolbar already says so
   if (visibleTables.length === 0 && hiddenTables.length === 0) return null;
 
   const urlSchema = includeSchemaInUrl ? schemaName : undefined;

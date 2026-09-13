@@ -80,8 +80,6 @@ export function CardFields({ meta, row, excludeColumns }: { meta: TableMeta; row
   );
 }
 
-// ---------------- Gallery ----------------
-
 export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row[]; onOpen: (row: Row) => void }) {
   if (rows.length === 0) return null;
   return (
@@ -109,8 +107,6 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
   );
 }
 
-// ---------------- Calendar ----------------
-
 const MONTHS = [
   "January",
   "February",
@@ -136,7 +132,6 @@ export function currentCalendarCursor(): CalendarCursor {
   return { y: d.getFullYear(), m: d.getMonth() };
 }
 
-// Max event chips rendered per day cell; the rest are folded into "+N more".
 export const CALENDAR_DAY_DISPLAY_LIMIT = 4;
 
 function CalendarEventPreview({ meta, row, children }: { meta: TableMeta; row: Row; children: ReactNode }) {
@@ -208,7 +203,6 @@ export function CalendarView({
   const startDow = first.getDay();
   const daysInMonth = new Date(cursor.y, cursor.m + 1, 0).getDate();
 
-  // bucket rows by day-of-month for the visible month
   const byDay = new Map<number, Row[]>();
   for (const row of rows) {
     const raw = row[dateField];
@@ -318,8 +312,6 @@ export function CalendarView({
   );
 }
 
-// ---------------- Tree ----------------
-
 export function TreeView({
   meta,
   rows,
@@ -412,5 +404,4 @@ function TreeNode({
   );
 }
 
-// re-export for the switcher's group-picker
 export { kanbanGroupColumns };

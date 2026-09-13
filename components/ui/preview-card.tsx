@@ -1,8 +1,5 @@
 "use client";
 
-// Hover-triggered popover for a lightweight preview — used for the reference
-// column hover-preview in the data grid. Mirrors the combobox/dropdown-menu
-// wrapper conventions in this file's siblings.
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
 
 import { cn } from "@/lib/utils";

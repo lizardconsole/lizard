@@ -35,8 +35,6 @@ export const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: "user", label: "user" },
 ];
 
-// Colors match the role picker in team-members-modal.tsx, so the same tier
-// reads the same way in both places.
 const TEAM_ROLE_COLOR: Record<TeamRole, string> = {
   reader: "var(--muted-foreground)",
   editor: "var(--success)",
@@ -56,17 +54,9 @@ export interface UserRow {
   role: Role;
   disabled: boolean;
   createdAt: string;
-  // Team + role, not just team names: a plain "user" role has no access at
-  // all on its own — this is the summary that actually says what someone
-  // can do, so it carries more weight on the row than the global role does.
   teams: TeamMembershipSummary[];
 }
 
-// ---------- sub-components ----------
-
-// Admin is the only global role worth calling out — a bare "user" grants
-// nothing by itself (see the team summary below), so showing a badge for it
-// would just be noise repeating what "no admin badge" already says.
 function RoleBadge({ role }: { role: Role }) {
   if (role !== "admin") return null;
   return (
@@ -125,15 +115,6 @@ const TEAM_ROLE_OPTIONS: { value: TeamRole; label: React.ReactNode }[] = [
   },
 ];
 
-// Adding someone to a team from here used to only add plain membership (the
-// "reader" default) with no way to also pick their role — you'd add someone
-// to Pharmacy expecting them to be able to query it, and they couldn't,
-// because getting them to editor/manager needed a second trip to Teams >
-// Manage members. This puts the role picker right where the team is added.
-//
-// Searches /api/teams/search as you type rather than taking a preloaded
-// team list — same reasoning as UserCombobox: a deployment with hundreds of
-// teams shouldn't ship the whole registry to fill one picker.
 export function TeamMembershipsEditor({
   value,
   onChange,
@@ -201,8 +182,6 @@ export function TeamMembershipsEditor({
           setOpen(next);
           if (next) setSearch("");
         }}
-        // The server already matched on name — filtering again here would
-        // hide results it deliberately returned.
         filter={null}
         autoHighlight
         itemToStringLabel={(t) => t.name}
@@ -284,8 +263,6 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Not for isSelf — you manage your own name/password from
-              /profile, not by editing your own row in this admin list. */}
           {!isSelf && (
             <Button
               variant="secondary"
@@ -335,10 +312,6 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
   );
 }
 
-// ---------- tab ----------
-
-// Global role and team-role filters share option shape with the pickers
-// above — same colors, same values, one definition each.
 const ROLE_FILTER_OPTIONS = ROLE_OPTIONS;
 const TEAM_ROLE_FILTER_OPTIONS = TEAM_ROLE_OPTIONS;
 
@@ -359,13 +332,10 @@ export function UsersTab() {
   const { team: teamFilterInfo } = useTeam(teamFilter || undefined);
   const page = Math.max(1, pageParam || 1);
 
-  // A local draft so typing doesn't fire a URL update (and a request) on
-  // every keystroke — committed to the URL, debounced, once typing pauses.
   const [searchDraft, setSearchDraft] = useState(urlQ);
-  const debouncedSearch = useDebounced(searchDraft, 300);
+  const debouncedSearch = useDebounced(searchDraft, 200);
   useEffect(() => {
     if (debouncedSearch !== urlQ) setParams({ q: debouncedSearch, page: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
   const { data, isLoading: usersLoading } = useQuery<{ rows: UserRow[]; total: number }>({

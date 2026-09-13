@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// Shared by POST (create) and PUT (update) — an edit can change anything a
-// create could, so both validate identically.
 const pairSchema = z.object({
   from: z.string().min(1),
   to: z.string().min(1),

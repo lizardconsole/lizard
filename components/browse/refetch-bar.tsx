@@ -1,10 +1,5 @@
 "use client";
 
-// Thin top loading bar for an in-place refetch (as opposed to the initial
-// load, which renders its own skeleton/spinner). Shared by DataGrid and the
-// table page's non-grid views (kanban/gallery/calendar/tree) so a refetch is
-// visible no matter which view type is active — mount inside a `position:
-// relative` ancestor spanning the view area.
 import { useEffect, useRef } from "react";
 import LoadingBar, { type LoadingBarRef } from "react-top-loading-bar";
 

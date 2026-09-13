@@ -23,14 +23,16 @@ function encodeValue(field: z.core.$ZodType, value: unknown): string[] | null {
   return [String(value)];
 }
 
+export interface UseQuerySchemaOptions {
+  debounce?: number;
+}
+
 export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
   const keys = Object.keys(shape);
   const schema = z.object(shape);
   const defaults = Object.fromEntries(keys.map((key) => [key, defaultFor(shape[key])])) as z.infer<z.ZodObject<Shape>>;
 
-  return function useQuerySchema(
-    debounceMs = 0,
-  ): [
+  return function useQuerySchema({ debounce: debounceMs = 0 }: UseQuerySchemaOptions = {}): [
     z.infer<z.ZodObject<Shape>>,
     (patch: Partial<{ [K in keyof Shape]: z.output<Shape[K]> | null }>) => void,
     boolean,
@@ -50,7 +52,6 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
         for (const v of resolvedRaw[i]) params.append(key, v);
       });
       return safeParseObject(schema, rawParamsFrom(shape, params), defaults);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sig]);
 
     useEffect(() => {

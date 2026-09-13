@@ -35,9 +35,6 @@ export async function PATCH(req: Request, { params }: Params) {
         body.allowedSchemas === undefined ? undefined : body.allowedSchemas?.length ? body.allowedSchemas : null,
     });
     invalidateCatalog(id);
-    // Host/port/database/credentials may have just changed but the pool
-    // cache key hasn't (it's just id:role) — close the stale pool so the
-    // next query opens a fresh one with the new config.
     closePools(id);
     const status = await testConnection(updated!);
     return ok({ ...redact(updated!), status });

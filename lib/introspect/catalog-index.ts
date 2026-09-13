@@ -26,7 +26,7 @@ export function connectionIndex(conn: ConnectionCatalog): ConnectionIndex {
       tables.set(tableKey(schema.name, t.name), t);
       for (const fk of t.foreignKeys) {
         if (fk.referencedSchema !== schema.name) continue;
-        if (fk.referencedTable === t.name) continue; // self-reference
+        if (fk.referencedTable === t.name) continue;
         const key = tableKey(fk.referencedSchema, fk.referencedTable);
         const bucket = incomingFks.get(key);
         const entry = { fromTable: t.name, fk };
@@ -51,17 +51,7 @@ export function incomingFksFor(conn: ConnectionCatalog, schema: string, table: s
 
 export interface CatalogIndex {
   byName: Map<string, ConnectionCatalog>;
-  /** Virtual FKs store connection ids; display needs the name back. */
   nameById: Map<string, string>;
-  /**
-   * Connection id → every virtual FK touching it, from either end.
-   *
-   * Only the connection is indexed, not schema/table: those are globs
-   * (see lib/introspect/virtual-fk.ts), which no exact-match index can
-   * answer. Narrowing to one connection is still the difference between
-   * scanning the fleet's whole virtual-FK list per lookup and scanning the
-   * handful declared against the connection in hand.
-   */
   vfksByConnection: Map<string, VirtualFk[]>;
 }
 

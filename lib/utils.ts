@@ -25,18 +25,12 @@ export function quoteLiteral(str: string): string {
   return `'${str.replace(/'/g, "''")}'`;
 }
 
-// Drop every item whose key is in `exclude`. An empty/undefined `exclude` is
-// a no-op, so callers can pass an optional list straight through.
 export function omit<T, K>(items: T[], key: (item: T) => K, exclude: K[] | undefined): T[] {
   if (!exclude || exclude.length === 0) return items;
   const excluded = new Set(exclude);
   return items.filter((i) => !excluded.has(key(i)));
 }
 
-// The wire form of a MongoDB ObjectId: 24 hex characters. Lives here rather
-// than next to the driver because the shared search/matching code needs it too
-// (lib/data/search-match.ts), and that path must stay importable without
-// pulling the `mongodb` package into the module graph.
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 
 export function isMongoId(value: unknown): value is string {

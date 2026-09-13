@@ -1,5 +1,3 @@
-// Backs the user pickers (UserCombobox), which search instead of loading every
-// user — so the matching rules are what the UI actually offers.
 import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,17 +29,12 @@ describe("searchUsers", () => {
   });
 
   it("tolerates a user with no name", () => {
-    // COALESCE, not `name LIKE` — a NULL name would otherwise make the whole
-    // OR unknown and drop the row from every search.
     expect(emails(auth.searchUsers("svc"))).toEqual(["svc_bot@other.io"]);
   });
 
   it("treats LIKE metacharacters as literal", () => {
-    // Emails are full of underscores; an unescaped `_` matches any character
-    // and would quietly return the wrong people.
     expect(emails(auth.searchUsers("svc_bot"))).toEqual(["svc_bot@other.io"]);
     expect(auth.searchUsers("svcXbot")).toEqual([]);
-    // A bare wildcard must not list the entire directory.
     expect(auth.searchUsers("%")).toEqual([]);
   });
 

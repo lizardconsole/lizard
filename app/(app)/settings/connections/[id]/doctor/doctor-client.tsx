@@ -1,10 +1,16 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
+import { z } from "zod";
 import { Sparkles, Square, TriangleAlert } from "lucide-react";
-import type { DoctorProgress, DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
+import {
+  DOCTOR_PHASES,
+  type DoctorProgress,
+  type DoctorRelationshipFinding,
+  type DoctorTableFinding,
+} from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,12 +18,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { EngineIcon } from "@/components/engine-icon";
 import { useConnPref } from "@/hooks/use-pref";
 import { prefKey } from "@/lib/scope-pref-keys";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import type { ConnectionRow } from "../../../connection-form-state";
 import { useDoctorScan, type DoctorScan } from "./use-doctor-scan";
 import { useApplyFindings } from "./use-apply-findings";
 import { ApplyButton } from "./apply-button";
 import { RelationshipFindingRow, TableFindingRow, relationshipKey, tableKey } from "./finding-rows";
-import { DoctorStepper, type DoctorStepId, type DoctorStepperProps } from "./doctor-stepper";
+import { doctorStepper, DoctorStepper, type DoctorStepId, type DoctorStepperProps } from "./doctor-stepper";
+
+const STEP_IDS = doctorStepper.steps.map((s) => s.id) as [DoctorStepId, ...DoctorStepId[]];
+const useSelectedStepParam = createQuerySchema({ step: z.enum(STEP_IDS).nullable().default(null) });
 
 const DOCTOR_PROGRESS_KEY = prefKey("ai", "doctor", "progress");
 const BLANK_PROGRESS: DoctorProgress = { labels: null, relationships: null };
@@ -34,7 +44,7 @@ function phaseMeta(done: number, total: number, settled: boolean, iso: string | 
   return ranAgo(iso);
 }
 
-type StepperState = Omit<DoctorStepperProps, "action">;
+type StepperState = Omit<DoctorStepperProps, "clickable" | "onStepClick">;
 
 function stepperState(scan: DoctorScan, saved: DoctorProgress, applied: boolean): StepperState {
   const labels = { done: scan.labelsDone, total: scan.scope?.labelBatches ?? 0 };
@@ -73,9 +83,9 @@ function stepperState(scan: DoctorScan, saved: DoctorProgress, applied: boolean)
 }
 
 function currentStep(scan: DoctorScan, labelsDone: boolean, relationshipsDone: boolean): DoctorStepId {
-  if (!scan.scope && scan.busy) return "schema";
   if (scan.isRunning("labels")) return "labels";
   if (scan.isRunning("relationships")) return "relationships";
+  if (!scan.scope && scan.busy) return "schema";
   if (scan.error) return scan.scope ? "labels" : "schema";
   if (scan.tables.length + scan.relationships.length > 0) return "review";
   if (!labelsDone) return "labels";
@@ -90,10 +100,20 @@ interface SectionProps {
   onToggleAll: (checked: boolean) => void;
   apply: React.ReactNode;
   children: React.ReactNode;
+  emptyMessage?: string;
 }
 
-function Section({ title, count, selected, onToggleAll, apply, children }: SectionProps) {
-  if (count === 0) return null;
+function Section({ title, count, selected, onToggleAll, apply, children, emptyMessage }: SectionProps) {
+  if (count === 0) {
+    if (!emptyMessage) return null;
+    return (
+      <section className="border-t pt-6 pb-4 text-center" style={{ borderColor: "var(--border)" }}>
+        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          {emptyMessage}
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="border-t pt-3" style={{ borderColor: "var(--border)" }}>
       <div className="flex items-center justify-between gap-3 px-1 pb-1 flex-wrap">
@@ -127,6 +147,12 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   });
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [relabelAll, setRelabelAll] = useState(false);
+  const [{ step: selectedStep }, setSelectedStepParam] = useSelectedStepParam();
+  const [runAllPending, setRunAllPending] = useState(false);
+
+  useEffect(() => {
+    if (scan.busy) setSelectedStepParam({ step: null });
+  }, [scan.busy]);
 
   const [applied, apply] = useApplyFindings(connection.id);
 
@@ -173,14 +199,36 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   const allApplied = total > 0 && applied.size >= total;
   const steps = stepperState(scan, saved, allApplied);
   const everRan = Boolean(saved.labels || saved.relationships || scan.scope);
+  const shownStep = selectedStep ?? steps.step;
+  const showLabelsSection = shownStep === "labels" || shownStep === "review";
+  const showRelationshipsSection = shownStep === "relationships" || shownStep === "review";
+  const clickableSteps: DoctorStepId[] = DOCTOR_PHASES.filter((id) => !scan.busy || scan.isRunning(id));
+
+  function stop() {
+    scan.stop();
+    setRunAllPending(false);
+  }
+
+  function startRunAll() {
+    setRunAllPending(true);
+    scan.start({ phases: ["labels"], relabelAll });
+  }
+
+  function continueToRelationships() {
+    setRunAllPending(false);
+    scan.start({ phases: ["relationships"] });
+  }
+
+  const awaitingLabelApply = runAllPending && !scan.busy && !scan.error;
+  const readyToContinue = awaitingLabelApply && (scan.tables.length === 0 || selectedTables.length === 0);
 
   const stopButton = (
-    <Button variant="destructive" size="sm" onClick={scan.stop}>
+    <Button variant="destructive" size="sm" onClick={stop}>
       <Square /> Stop
     </Button>
   );
 
-  const phaseAction = (id: DoctorStepId) => {
+  function phaseAction(id: DoctorStepId) {
     if (id === "review") return null;
     if (id === "schema") return scan.busy && !scan.scope ? stopButton : null;
     if (scan.isRunning(id)) return stopButton;
@@ -195,7 +243,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
         <Sparkles /> {label}
       </Button>
     );
-  };
+  }
 
   return (
     <div className="space-y-6">
@@ -215,11 +263,11 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             Back
           </Button>
           {scan.busy ? (
-            <Button variant="destructive" onClick={scan.stop}>
+            <Button variant="destructive" onClick={stop}>
               <Square /> Stop
             </Button>
           ) : (
-            <Button onClick={() => scan.start({ relabelAll })}>
+            <Button onClick={startRunAll}>
               <Sparkles /> {everRan ? "Run all again" : "Run all"}
             </Button>
           )}
@@ -238,14 +286,39 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             )}
           </div>
         )}
-        <DoctorStepper {...steps} action={phaseAction} />
-        <label
-          className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer w-fit"
-          style={{ color: "var(--muted-foreground)" }}
-        >
-          <Checkbox checked={relabelAll} disabled={scan.busy} onCheckedChange={setRelabelAll} />
-          Re-label tables that already have a label
-        </label>
+        <DoctorStepper {...steps} clickable={clickableSteps} onStepClick={(id) => setSelectedStepParam({ step: id })} />
+        {(shownStep === "labels" || shownStep === "relationships") && (
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            {shownStep === "labels" ? (
+              <label
+                className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer w-fit"
+                style={{ color: "var(--muted-foreground)" }}
+              >
+                <Checkbox checked={relabelAll} disabled={scan.busy} onCheckedChange={setRelabelAll} />
+                Re-label tables that already have a label
+              </label>
+            ) : (
+              <span />
+            )}
+            {phaseAction(shownStep)}
+          </div>
+        )}
+
+        {awaitingLabelApply && (
+          <div
+            className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              {readyToContinue
+                ? "Labels applied — ready to find relationships using these names."
+                : "Apply or exclude these labels before continuing to relationships — they help name what's being joined."}
+            </p>
+            <Button size="sm" disabled={!readyToContinue} onClick={continueToRelationships}>
+              <Sparkles /> Continue to relationships
+            </Button>
+          </div>
+        )}
 
         {scan.error && (
           <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
@@ -267,67 +340,74 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
           </div>
         )}
 
-        <Section
-          title="Table labels and tags"
-          count={scan.tables.length}
-          selected={selectedTables.length}
-          onToggleAll={(checked) => toggleMany(scan.tables.map(tableKey), checked)}
-          apply={
-            <ApplyButton
-              size="sm"
-              disabled={selectedTables.length === 0}
-              label={`Apply ${selectedTables.length} labels`}
-              onApply={(signal) => apply({ tables: selectedTables, relationships: [] }, signal)}
-            />
-          }
-        >
-          {scan.tables.map((finding) => (
-            <TableFindingRow
-              key={tableKey(finding)}
-              finding={finding}
-              checked={!excluded.has(tableKey(finding))}
-              applied={applied.has(tableKey(finding))}
-              onToggle={toggle}
-              onApply={applyTable}
-            />
-          ))}
-        </Section>
+        {showLabelsSection && (
+          <Section
+            title="Table labels and tags"
+            count={scan.tables.length}
+            selected={selectedTables.length}
+            onToggleAll={(checked) => toggleMany(scan.tables.map(tableKey), checked)}
+            emptyMessage={
+              scan.scope && !scan.busy && !scan.error
+                ? scan.scope.labelTargets === 0
+                  ? "Every table already has a label."
+                  : steps.completed.includes("labels")
+                    ? "No label proposals came back for this run."
+                    : undefined
+                : undefined
+            }
+            apply={
+              <ApplyButton
+                size="sm"
+                disabled={selectedTables.length === 0}
+                label={`Apply ${selectedTables.length} labels`}
+                onApply={(signal) => apply({ tables: selectedTables, relationships: [] }, signal)}
+              />
+            }
+          >
+            {scan.tables.map((finding) => (
+              <TableFindingRow
+                key={tableKey(finding)}
+                finding={finding}
+                checked={!excluded.has(tableKey(finding))}
+                applied={applied.has(tableKey(finding))}
+                onToggle={toggle}
+                onApply={applyTable}
+              />
+            ))}
+          </Section>
+        )}
 
-        <Section
-          title="Virtual relationships"
-          count={scan.relationships.length}
-          selected={selectedRelationships.length}
-          onToggleAll={(checked) => toggleMany(scan.relationships.map(relationshipKey), checked)}
-          apply={
-            <ApplyButton
-              size="sm"
-              disabled={selectedRelationships.length === 0}
-              label={`Apply ${selectedRelationships.length} relationships`}
-              onApply={(signal) => apply({ tables: [], relationships: selectedRelationships }, signal)}
-            />
-          }
-        >
-          {scan.relationships.map((finding) => (
-            <RelationshipFindingRow
-              key={relationshipKey(finding)}
-              finding={finding}
-              checked={!excluded.has(relationshipKey(finding))}
-              applied={applied.has(relationshipKey(finding))}
-              onToggle={toggle}
-              onApply={applyRelationship}
-            />
-          ))}
-        </Section>
-
-        {scan.scope && !scan.busy && total === 0 && !scan.error && (
-          <div className="border-t pt-6 pb-4 text-center" style={{ borderColor: "var(--border)" }}>
-            <p className="text-[14px] mb-1">Nothing to propose</p>
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              {scan.scope.labelTargets === 0
-                ? "Every table already has a label, and no undeclared relationships stood out."
-                : "No undeclared relationships stood out."}
-            </p>
-          </div>
+        {showRelationshipsSection && (
+          <Section
+            title="Virtual relationships"
+            count={scan.relationships.length}
+            selected={selectedRelationships.length}
+            onToggleAll={(checked) => toggleMany(scan.relationships.map(relationshipKey), checked)}
+            emptyMessage={
+              scan.scope && !scan.busy && !scan.error && steps.completed.includes("relationships")
+                ? "No undeclared relationships stood out."
+                : undefined
+            }
+            apply={
+              <ApplyButton
+                size="sm"
+                disabled={selectedRelationships.length === 0}
+                label={`Apply ${selectedRelationships.length} relationships`}
+                onApply={(signal) => apply({ tables: [], relationships: selectedRelationships }, signal)}
+              />
+            }
+          >
+            {scan.relationships.map((finding) => (
+              <RelationshipFindingRow
+                key={relationshipKey(finding)}
+                finding={finding}
+                checked={!excluded.has(relationshipKey(finding))}
+                applied={applied.has(relationshipKey(finding))}
+                onToggle={toggle}
+                onApply={applyRelationship}
+              />
+            ))}
+          </Section>
         )}
       </Card>
     </div>

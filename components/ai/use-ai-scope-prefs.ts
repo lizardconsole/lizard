@@ -28,8 +28,6 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
     enabled: !!connectionId,
   });
 
-  // Guessing relations only makes sense for a single connection; schema is
-  // folded into the key since a different schema can warrant a different answer.
   const [autoDetectRelations, setAutoDetectRelations] = useConnPref<boolean>(
     connectionId ?? "",
     prefKey("auto.detect.relations", schemaScope.toSorted().join(",")),

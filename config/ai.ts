@@ -1,5 +1,3 @@
-// AI planning-agent limits — how far the on-demand schema-exploration tool
-// loop can go, and the sampling defaults for generation.
 import { env } from "./env";
 
 export const AI_MAX_EXPLORATION_STEPS = env.int("LIZARD_AI_MAX_EXPLORATION_STEPS", 8);

@@ -1,13 +1,9 @@
-// Retention deletes data permanently, so the tiering has to be exactly right:
-// a bug here either loses the compliance trail or fails to bound the file.
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-audit-")), "meta.sqlite");
-// Pinned so the assertions don't depend on whatever the deployment defaults
-// happen to be, and so pruning never fires implicitly from logAudit mid-test.
 process.env.LIZARD_AUDIT_READ_RETENTION_DAYS = "30";
 process.env.LIZARD_AUDIT_WRITE_RETENTION_DAYS = "365";
 process.env.LIZARD_AUDIT_MAX_ROWS = "0";
@@ -19,7 +15,6 @@ function daysAgo(n: number): string {
   return new Date(Date.now() - n * 86_400_000).toISOString().replace("T", " ").slice(0, 19);
 }
 
-// logAudit always stamps `now`, so ageing a row means writing created_at directly.
 function seed(action: string, ageDays: number, error: string | null = null): void {
   store
     .getMetaDb()
@@ -52,13 +47,10 @@ describe("audit retention", () => {
     seed("import", 60);
 
     expect(store.pruneAudit()).toBe(3);
-    // The compliance trail — who changed what — survives the read window.
     expect(actions()).toEqual(["create", "delete", "import", "update"]);
   });
 
   it("keeps a failed read past the read window", () => {
-    // A query that errored is the interesting case, so it follows the write
-    // schedule rather than the read one.
     seed("query", 60, "permission denied");
     seed("query", 60, null);
     expect(store.pruneAudit()).toBe(1);
@@ -83,7 +75,3 @@ describe("audit retention", () => {
     expect(store.pruneAudit()).toBe(0);
   });
 });
-
-// The row cap needs a different env, and config is read once at module load —
-// so it lives in its own file (audit-row-cap.test.ts), which vitest gives a
-// fresh module registry.

@@ -1,7 +1,5 @@
 "use client";
 
-// View mode of the Settings tab. Each row states the effective value and marks
-// whether it was configured or derived — otherwise the two look identical.
 import { SettingsList, SettingValue, type SettingId, type SettingRow } from "./setting-rows";
 import { useSchemaTab } from "../use-schema-tab";
 
@@ -41,7 +39,6 @@ export default function SettingsTab() {
     },
   };
 
-  // Only for a table with no real key — otherwise Constraints already shows it.
   if (!meta.hasRealKey) {
     rows.configuredKey = {
       content: (

@@ -38,9 +38,6 @@ export async function POST(req: Request, { params }: Params) {
     const target = getUserById(body.userId);
     if (!target) return fail(new Error("User not found"));
     addTeamMember(id, body.userId);
-    // logAudit's `connections` is strictly real DB connection ids (see
-    // audit-tab.tsx) — team/member identity for this entry goes in `sql`,
-    // the one free-text field, same as every other non-query action reusing this log.
     logAudit({ actor: user.id, action: "team_member_added", sql: `${target.email} → ${team.name}` });
     return ok(listTeamMembers(id));
   } catch (e) {
@@ -48,8 +45,6 @@ export async function POST(req: Request, { params }: Params) {
   }
 }
 
-// Promote/demote a member. Demoting the team's last manager is rejected —
-// otherwise the team is stuck waiting on a global admin to staff it again.
 export async function PATCH(req: Request, { params }: Params) {
   try {
     const { id } = await params;

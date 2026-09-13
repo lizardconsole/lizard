@@ -9,10 +9,6 @@ interface TagFilterBarProps {
   className?: string;
 }
 
-// The "Filter by tag" row used across dashboards/teams/connections lists —
-// label, a chip row (wraps on wide screens, scrolls horizontally on mobile —
-// no separate search box, the chips themselves are the affordance), and a
-// Clear button, all one row even on mobile.
 export function TagFilterBar({ tags, value, onChange, className }: TagFilterBarProps) {
   if (tags.length === 0) return null;
   return (

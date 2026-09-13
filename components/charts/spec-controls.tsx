@@ -64,10 +64,6 @@ const DEFAULT_RECORD_VIEW: RecordView = {
   imageField: null,
 };
 
-// Columns whose values make sensible kanban columns: low cardinality relative
-// to the row count. There are no indexes or declared enums to consult — this
-// is an arbitrary result set — so cardinality is measured from the rows that
-// actually came back, which is also all the grouping will ever see.
 const MAX_KANBAN_GROUPS = 12;
 
 export function groupableColumns(result: QueryResult): string[] {
@@ -103,8 +99,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
 
   const link = spec.linkTo;
   const linkConnection = link?.connection ?? "";
-  // Resolved on its own rather than searched in the page above: a saved link
-  // may point at a connection that sorts past it.
   const { connection: linkConn } = useConnection(linkConnection || undefined);
   const linkHasSchema = !!linkConn && supportsSchemas(linkConn.engine);
   const { schemas: linkSchemas } = useConnectionSchemas(linkHasSchema ? linkConnection : undefined);
@@ -133,9 +127,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
       <Section title="Panel">
         <div>
           <label className="label">View</label>
-          {/* A table isn't a chart type, so it isn't in the chart picker —
-              picking between the two kinds comes first, and the chart-specific
-              controls only exist once "Chart" is the kind. */}
           <div className="flex gap-1.5 flex-wrap">
             <Chip
               active={spec.view.kind === "table"}
@@ -149,8 +140,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             >
               Chart
             </Chip>
-            {/* Only offered when the result has a column worth grouping on —
-                otherwise picking it produces one column per row. */}
             {groupable.length > 0 && (
               <Chip
                 active={spec.view.kind === "kanban"}
@@ -183,11 +172,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               onChange={(chartType) =>
                 setChart({
                   chartType,
-                  // Pie/donut/heatmap/gauge/stat only ever render yFields[0]
-                  // (see chart-renderer.tsx) — carrying forward a multi-field
-                  // selection from a line/bar chart left the extra fields
-                  // still shown as "active" in the picker below with no
-                  // indication the renderer was silently ignoring them.
                   yFields: CHART_TYPES[chartType].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields,
                 })
               }
@@ -410,7 +394,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
         </Section>
       )}
 
-      {/* Row-click navigation applies to any view that shows rows. */}
       {spec.view.kind !== "chart" && (
         <Section title="Details link">
           <div>

@@ -1,12 +1,5 @@
 "use client";
 
-// Inline create/edit card for a single dashboard variable, rendered directly
-// in the settings page's Variables list (app/dashboards/[id]/settings) —
-// no dialog, since the page already has the room. A "select" variable's
-// option source (static list vs. live query) is a tab within the type, not
-// a third top-level type. The dashboard's time range is NOT one of these —
-// it's a built-in feature on every dashboard (see app/dashboards/[id]/page.tsx),
-// not something managed here.
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import type {
@@ -43,8 +36,6 @@ const VAR_TYPE_OPTIONS: { value: Exclude<DashboardVariable["type"], "daterange">
   { value: "autocomplete", label: "Autocomplete" },
 ];
 
-// name must stay identifier-shaped (matched by \$\{(\w+)\} in
-// substituteVariables), so a label like "Order status" becomes "order_status".
 function slugify(label: string): string {
   return label
     .trim()
@@ -72,8 +63,6 @@ function defaultQuerySource(): SelectSource {
   return { kind: "query", ...defaultQuerySourceFields() };
 }
 
-// Label/value pair editor for a static "select" source — unlike a query
-// source there's no live data to derive label vs. value from.
 function OptionsEditor({
   options,
   onChange,
@@ -104,11 +93,6 @@ function OptionsEditor({
   );
 }
 
-// Connection + SQL + preview + value/label column pickers — shared by a
-// select variable's query source and an autocomplete variable's own SQL,
-// which both fetch live via QuerySourceFields. descriptionField is only
-// wired up by the autocomplete branch — a select variable's badges/dropdown
-// have no use for it.
 function QuerySourceEditor({
   fields,
   onPatch,
@@ -261,10 +245,6 @@ export function VariableFormCard({
   const { data: connectionList = [] } = useConnections();
   const excludeConnectionIds = new Set(connectionList.filter((c) => c.engine === "mongo").map((c) => c.id));
   const [preview, setPreview] = useState<{ result?: QueryResult; error?: string } | null>(null);
-  // Whether the Name field has ever been edited directly — checking
-  // draft.name === "" instead breaks after the first character, since the
-  // very first auto-filled character makes name non-empty and looks
-  // "already customized" from then on.
   const [nameEdited, setNameEdited] = useState(!!initial);
 
   const setType = (type: Exclude<DashboardVariable["type"], "daterange">) => {
@@ -296,8 +276,6 @@ export function VariableFormCard({
     setPreview(null);
   };
 
-  // Patches the active QuerySourceFields, wherever they live: nested under
-  // .source for a select's query source, flat on the draft for autocomplete.
   const patchQueryFields = (patch: Partial<QuerySourceFields>) =>
     setDraft((d) => {
       if (d.type === "select" && d.source.kind === "query") return { ...d, source: { ...d.source, ...patch } };

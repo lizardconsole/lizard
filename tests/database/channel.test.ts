@@ -19,8 +19,6 @@ describe("Channel", () => {
   it("delivers values pushed while the reader is parked", async () => {
     const channel = new Channel<string>();
     const read = drain(channel);
-    // Each push lands on a separate tick, so the reader parks and is woken
-    // again between them — the case a stale wake callback would break.
     for (const v of ["a", "b", "c"]) {
       await Promise.resolve();
       channel.push(v);
