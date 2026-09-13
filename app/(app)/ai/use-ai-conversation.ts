@@ -126,7 +126,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     setBusy(true);
 
     try {
-      for await (const event of request.sse<AiQueryEvent>(
+      for await (const event of request.sse.post<AiQueryEvent>(
         "/api/ai/query",
         {
           question: q,

@@ -79,7 +79,7 @@ export default function GenerateDashboardPage() {
     setPlanInputs(null);
     setTrace(INITIAL_TRACE);
     try {
-      for await (const event of request.sse<AiDashboardEvent>(
+      for await (const event of request.sse.post<AiDashboardEvent>(
         "/api/ai/dashboard",
         {
           prompt,

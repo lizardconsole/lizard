@@ -7,7 +7,7 @@ export interface RequestOptions extends RequestInit {
   params?: RequestParams;
 }
 
-export function withParams(url: string, params: RequestParams | undefined): string {
+function withParams(url: string, params: RequestParams | undefined): string {
   if (!params) return url;
   const qs = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -62,18 +62,9 @@ export namespace request {
     });
   }
 
-  export async function* sse<T>(
-    url: string,
-    body?: unknown,
-    init?: Omit<RequestOptions, "method" | "body">,
-  ): AsyncGenerator<T> {
+  export async function* sse<T>(url: string, init?: RequestOptions): AsyncGenerator<T> {
     const { params, ...rest } = init ?? {};
-    const res = await fetch(withParams(url, params), {
-      ...rest,
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...init?.headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const res = await fetch(withParams(url, params), { method: "GET", ...rest });
     if (!res.ok || !res.body) {
       const failed = await res.json().catch(() => ({}));
       throw new Error(failed.error ?? "Request failed");
@@ -92,6 +83,17 @@ export namespace request {
         const line = frame.split("\n").find((l) => l.startsWith("data: "));
         if (line) yield JSON.parse(line.slice(6)) as T;
       }
+    }
+  }
+
+  export namespace sse {
+    export function post<T>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
+      return sse<T>(url, {
+        ...init,
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...init?.headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
     }
   }
 

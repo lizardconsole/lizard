@@ -147,7 +147,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     setTrace(INITIAL_TRACE);
     let spec: BlockSpec | null = null;
     try {
-      for await (const event of request.sse<AiChartEvent>(
+      for await (const event of request.sse.post<AiChartEvent>(
         "/api/ai/chart",
         {
           prompt,

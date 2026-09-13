@@ -48,7 +48,7 @@ export function FixQueryButton({
     setFixing(true);
     setTrace(INITIAL_TRACE);
     try {
-      for await (const event of request.sse<AiStreamEvent<QuerySpec>>(
+      for await (const event of request.sse.post<AiStreamEvent<QuerySpec>>(
         "/api/ai/dashboard/fix-panel",
         {
           title,

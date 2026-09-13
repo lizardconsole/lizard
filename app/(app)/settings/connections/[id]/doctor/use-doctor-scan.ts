@@ -122,7 +122,7 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         completed: s.completed.filter((p) => !phases.includes(p)),
       }));
       try {
-        const events = request.sse<AiDoctorEvent>(
+        const events = request.sse.post<AiDoctorEvent>(
           "/api/ai/doctor",
           { connectionId, phases, relabelAll },
           { signal: ac.signal },
