@@ -37,7 +37,9 @@ export function ConnectionActivityCard({ connectionId, createdAt }: { connection
                 <div className="min-w-0">
                   <span className="truncate">{actorLabel(row)}</span>{" "}
                   <span style={{ color: "var(--muted-foreground)" }}>{row.action}</span>
-                  {row.error && <TriangleAlert className="inline size-3 ml-1" style={{ color: "var(--destructive)" }} />}
+                  {row.error && (
+                    <TriangleAlert className="inline size-3 ml-1" style={{ color: "var(--destructive)" }} />
+                  )}
                 </div>
                 <span className="shrink-0 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
                   {formatDistanceToNow(new Date(row.created_at), { addSuffix: true })}

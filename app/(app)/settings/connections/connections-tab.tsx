@@ -135,13 +135,7 @@ export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatus
   );
 }
 
-function ConnectionCard({
-  connection: c,
-  tagFilter,
-  setParams,
-  onToggleDisabled,
-  isToggling,
-}: ConnectionCardProps) {
+function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled, isToggling }: ConnectionCardProps) {
   const [ref, inView] = useInView<HTMLDivElement>({ margin: "200px" });
 
   return (
