@@ -46,6 +46,7 @@ const labelsSchema = z.object({
       }),
     )
     .catch([]),
+  connectionNote: z.string().nullish().catch(null),
 });
 
 const relationshipsSchema = z.object({
@@ -87,6 +88,11 @@ interface ToolOutcome {
   toolCalls: readonly { toolName: string; input: unknown }[];
 }
 
+interface LabelRunResult {
+  event: AiDoctorEvent;
+  connectionNote: string | null;
+}
+
 function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema: T): z.output<T> {
   logAiUsage(
     { tool: name, steps: result.steps.length },
@@ -120,14 +126,15 @@ async function runLabels(
   findings: DoctorFindings,
   notes: Map<string, string>,
   knownTags: string[],
+  reviewConnection: boolean,
   opts: DiagnoseOptions,
-): Promise<AiDoctorEvent> {
+): Promise<LabelRunResult> {
   const result = await generateText({
     model: getAiModel(),
     abortSignal: opts.signal,
     temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
     system: LABEL_SYSTEM,
-    prompt: labelPrompt(conn, tablesToDbml(batch.tables, notes), knownTags),
+    prompt: labelPrompt(conn, tablesToDbml(batch.tables, notes), knownTags, reviewConnection),
     tools: {
       [LABELS_TOOL]: tool({
         description: "Report a label, tags and a note for every table.",
@@ -137,7 +144,10 @@ async function runLabels(
     stopWhen: [hasToolCall(LABELS_TOOL), stepCountIs(2)],
   });
   const raw = payload(result, LABELS_TOOL, labelsSchema);
-  return { type: "tables", id: batch.id, tables: findings.acceptTables(raw.tables) };
+  return {
+    event: { type: "tables", id: batch.id, tables: findings.acceptTables(raw.tables) },
+    connectionNote: reviewConnection ? (raw.connectionNote ?? null) : null,
+  };
 }
 
 async function runRelationships(
@@ -184,8 +194,9 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   if (!conn) throw new Error("Connection not found");
   if (conn.disabled) throw new Error(`"${conn.name}" is disabled — enable it before running the doctor.`);
 
-  const catalog = await getConnectionCatalog(conn);
-  if (catalog.error) throw new Error(`Couldn't read the schema for ${conn.name}: ${catalog.error}`);
+  const introspected = await getConnectionCatalog(conn);
+  if (introspected.error) throw new Error(`Couldn't read the schema for ${conn.name}: ${introspected.error}`);
+  const catalog: ConnectionCatalog = { ...introspected, description: conn.description, tags: conn.tags };
 
   const tables: TableInfo[] = allTables(catalog).filter((t) => t.columns.length > 0);
   const overrides = listTableOverridesForConnection(conn.id);
@@ -226,6 +237,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     inScope: () => true,
   });
   const knownTags = searchTags();
+  const firstLabelBatchId = labelBatches[0]?.id;
 
   const jobs: DoctorJob[] = [
     ...labelBatches.map((batch) => ({ kind: "labels" as const, batch })),
@@ -246,11 +258,21 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
       tables: batch.tables.map((t) => dbmlTableKey(t.schema, t.name)),
     });
     try {
-      channel.push(
-        kind === "labels"
-          ? await runLabels(catalog, batch, findings, tableNotes, knownTags, opts)
-          : await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, opts),
-      );
+      if (kind === "labels") {
+        const { event, connectionNote } = await runLabels(
+          catalog,
+          batch,
+          findings,
+          tableNotes,
+          knownTags,
+          batch.id === firstLabelBatchId,
+          opts,
+        );
+        channel.push(event);
+        if (connectionNote) channel.push({ type: "connection_note", note: connectionNote });
+      } else {
+        channel.push(await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, opts));
+      }
     } catch (e) {
       if (opts.signal.aborted) throw e;
       logAiError(e);

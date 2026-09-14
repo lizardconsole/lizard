@@ -16,6 +16,7 @@ const tableSchema = z.object({
   table: z.string().min(1),
   label: z.string().min(1).max(120),
   tags: z.array(z.string().min(1).max(40)).max(8).default([]),
+  note: z.string().max(240).default(""),
 });
 
 const relationshipSchema = z.object({
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
         hidden: existing?.hidden ?? false,
         displayColumn: existing?.displayColumn ?? null,
         label: t.label,
+        note: t.note || existing?.note || null,
         primaryKey: existing?.primaryKey ?? null,
         searchable: existing?.searchable ?? false,
         defaultSort: existing?.defaultSort ?? null,

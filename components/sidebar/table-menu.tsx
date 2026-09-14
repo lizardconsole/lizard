@@ -38,6 +38,7 @@ function withOverridePatch(
     hidden: current?.hidden ?? false,
     displayColumn: current?.displayColumn ?? null,
     label: current?.label ?? null,
+    note: current?.note ?? null,
     primaryKey: current?.primaryKey ?? null,
     searchable: current?.searchable ?? false,
     defaultSort: current?.defaultSort ?? null,

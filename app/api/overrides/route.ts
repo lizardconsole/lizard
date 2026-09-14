@@ -19,6 +19,7 @@ const tableOverrideSchema = z.object({
   hidden: z.boolean().default(false),
   displayColumn: z.string().nullable().default(null),
   label: z.string().nullable().default(null),
+  note: z.string().nullable().default(null),
   primaryKey: z.array(z.string()).nullable().default(null),
   searchable: z.boolean().default(false),
   defaultSort: z.string().nullable().default(null),

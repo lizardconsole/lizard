@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useState as useImmerState } from "@/hooks/immer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
@@ -164,10 +165,10 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
   const formId = useId();
   const isCreate = row === null;
   const editable = meta.columns;
-  const [values, setValues] = useState<Record<string, string | string[]>>({});
-  const [touched, setTouched] = useState<Set<string>>(new Set());
+  const [values, setValues] = useImmerState<Record<string, string | string[]>>({});
+  const [touched, setTouched] = useImmerState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [jsonErrors, setJsonErrors] = useState<Record<string, string>>({});
+  const [jsonErrors, setJsonErrors] = useImmerState<Record<string, string>>({});
   const [jsonText, setJsonText] = useState("");
 
   const touchedRef = useRef<Set<string>>(touched);
@@ -183,9 +184,9 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
       const clear = !!duplicateFrom && !row && effectiveKey(meta.table).includes(cm.col.name);
       init[cm.col.name] = source && !clear ? toInputValue(cm, source[cm.col.name]) : cm.widget === "tag" ? [] : "";
     }
-    setValues(init);
+    setValues(() => init);
     setJsonText(JSON.stringify(source ?? {}, null, 2));
-    setTouched(duplicateFrom && !row ? new Set(Object.keys(init)) : new Set());
+    setTouched(() => (duplicateFrom && !row ? new Set(Object.keys(init)) : new Set()));
     setError(null);
   }, [row, duplicateFrom, meta.table.name]);
 
@@ -255,7 +256,7 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
           data[name] = raw;
       }
     }
-    setJsonErrors(errs);
+    setJsonErrors(() => errs);
     return Object.keys(errs).length ? null : data;
   };
 
@@ -301,8 +302,12 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
   });
 
   const setVal = (name: string, v: string | string[]) => {
-    setValues((s) => ({ ...s, [name]: v }));
-    setTouched((s) => new Set(s).add(name));
+    setValues((s) => {
+      s[name] = v;
+    });
+    setTouched((s) => {
+      s.add(name);
+    });
   };
 
   const setJsonValidity = (name: string, raw: string) => {
@@ -316,12 +321,8 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
       }
     }
     setJsonErrors((s) => {
-      if (!invalid) {
-        if (!(name in s)) return s;
-        const { [name]: _removed, ...rest } = s;
-        return rest;
-      }
-      return { ...s, [name]: "Invalid JSON" };
+      if (invalid) s[name] = "Invalid JSON";
+      else delete s[name];
     });
   };
   const hasInvalidJson = editable.some((cm) => cm.widget === "json" && jsonErrors[cm.col.name] === "Invalid JSON");
@@ -339,7 +340,7 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
     return null;
   })();
 
-  const [mdPreviewActive, setMdPreviewActive] = useState<Record<string, boolean>>({});
+  const [mdPreviewActive, setMdPreviewActive] = useImmerState<Record<string, boolean>>({});
 
   return (
     <>
@@ -557,7 +558,11 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
                           type="button"
                           variant="secondary"
                           size="xs"
-                          onClick={() => setMdPreviewActive((s) => ({ ...s, [name]: !s[name] }))}
+                          onClick={() =>
+                            setMdPreviewActive((s) => {
+                              s[name] = !s[name];
+                            })
+                          }
                         >
                           {mdPreviewActive[name] ? "Edit" : "Preview"}
                         </Button>

@@ -30,6 +30,7 @@ export interface TableOverride {
   hidden: boolean;
   displayColumn: string | null;
   label: string | null;
+  note: string | null;
 
   primaryKey: string[] | null;
 

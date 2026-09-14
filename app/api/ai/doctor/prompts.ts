@@ -12,6 +12,8 @@ For every table in the DBML return:
 - tags: 0-4 lowercase domain/role words (billing, auth, audit, lookup, junction…). Reuse the given vocabulary over synonyms. Skip any you are unsure of.
 - note: one short sentence on what it holds.
 
+connectionNote is unrelated to any table — only set it when separately asked to also review the connection's description, and leave it null otherwise.
+
 Use only the DBML as evidence. One entry per table.`;
 
 export const RELATIONSHIP_SYSTEM = `Find joins the schema implies but never declared.
@@ -27,9 +29,17 @@ Propose a relationship when a column is evidently a reference (*_id/*_key/*_code
 
 Columns must exist verbatim; types must be compatible. Never join on id/created_at/status/type alone. Empty list when nothing is well-evidenced — precision over volume.`;
 
-export function labelPrompt(conn: ConnectionCatalog, dbml: string, knownTags: string[]): string {
+export function labelPrompt(
+  conn: ConnectionCatalog,
+  dbml: string,
+  knownTags: string[],
+  reviewConnection: boolean,
+): string {
   const vocabulary = knownTags.length ? `\n\nTag vocabulary: ${knownTags.join(", ")}` : "";
-  return `${header(conn)}\n\n${dbml}${vocabulary}`;
+  const review = reviewConnection
+    ? `\n\nConnection description: ${conn.description ? JSON.stringify(conn.description) : "(none set)"}\nIf that's missing, or looks like placeholder/junk text (e.g. "lorem", "test", "TBD", "asdf"), set connectionNote to one short sentence saying so and suggesting what a real description should cover for this connection. Otherwise leave connectionNote null.`
+    : "";
+  return `${header(conn)}\n\n${dbml}${vocabulary}${review}`;
 }
 
 export function relationshipPrompt(conn: ConnectionCatalog, dbml: string, sourceTables: string[]): string {

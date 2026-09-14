@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useState as useImmerState } from "@/hooks/immer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
@@ -247,21 +248,28 @@ export function TeamMembersEditor({
     enabled: open,
   });
 
-  const [draft, setDraft] = useState<TeamMemberDraft[]>([]);
+  const [roster, setRoster] = useImmerState<{
+    draft: TeamMemberDraft[];
+    seeded: TeamMemberDraft[] | null;
+    syncedFrom: TeamMemberDraft[] | null;
+  }>({ draft: [], seeded: null, syncedFrom: null });
+  const { draft, seeded } = roster;
   const [search, setSearch] = useState("");
 
-  const [seeded, setSeeded] = useState<TeamMemberDraft[] | null>(null);
-  const [syncedFrom, setSyncedFrom] = useState<TeamMemberDraft[] | null>(null);
-  if (open && members && members !== syncedFrom) {
-    setSyncedFrom(members);
-    setSeeded(members);
-    setDraft(members);
+  if (open && members && members !== roster.syncedFrom) {
+    setRoster((r) => {
+      r.syncedFrom = members;
+      r.seeded = members;
+      r.draft = members;
+    });
   }
 
   useEffect(() => {
     if (!open) {
-      setSyncedFrom(null);
-      setSeeded(null);
+      setRoster((r) => {
+        r.syncedFrom = null;
+        r.seeded = null;
+      });
       setSearch("");
     }
   }, [open]);
@@ -282,15 +290,29 @@ export function TeamMembersEditor({
   const memberIds = useMemo(() => new Set(draft.map((m) => m.id)), [draft]);
   const addMember = (u: UserOption) => {
     if (memberIds.has(u.id)) return;
-    setDraft((d) => [...d, { id: u.id, email: u.email, name: u.name, teamRole: "reader" }]);
+    setRoster((r) => {
+      r.draft.push({ id: u.id, email: u.email, name: u.name, teamRole: "reader" });
+    });
   };
-  const removeMember = useCallback((id: string) => setDraft((d) => d.filter((m) => m.id !== id)), []);
+  const removeMember = useCallback(
+    (id: string) =>
+      setRoster((r) => {
+        r.draft = r.draft.filter((m) => m.id !== id);
+      }),
+    [],
+  );
   const onInvited = useCallback((member: TeamMemberDraft) => {
-    setDraft((d) => [...d, member]);
-    setSeeded((s) => (s ? [...s, member] : s));
+    setRoster((r) => {
+      r.draft.push(member);
+      r.seeded?.push(member);
+    });
   }, []);
   const setRole = useCallback(
-    (id: string, teamRole: TeamMemberRole) => setDraft((d) => d.map((m) => (m.id === id ? { ...m, teamRole } : m))),
+    (id: string, teamRole: TeamMemberRole) =>
+      setRoster((r) => {
+        const m = r.draft.find((m) => m.id === id);
+        if (m) m.teamRole = teamRole;
+      }),
     [],
   );
 
@@ -321,7 +343,9 @@ export function TeamMembersEditor({
     }
 
     qc.invalidateQueries({ queryKey: invalidateQueryKey });
-    setSeeded(draft);
+    setRoster((r) => {
+      r.seeded = r.draft;
+    });
     onSaved?.();
   };
 

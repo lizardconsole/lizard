@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useState as useImmerState } from "@/hooks/immer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
@@ -60,18 +61,22 @@ export function ConnectionGrantsEditor({
     enabled: open,
   });
 
-  const [draft, setDraft] = useState<Grant[]>([]);
+  const [state, setState] = useImmerState<{ draft: Grant[]; seeded: Grant[] | null }>({ draft: [], seeded: null });
+  const { draft, seeded } = state;
   const [search, setSearch] = useState("");
 
-  const [seeded, setSeeded] = useState<Grant[] | null>(null);
   if (open && grants && seeded !== grants) {
-    setSeeded(grants);
-    setDraft(grants);
+    setState((s) => {
+      s.seeded = grants;
+      s.draft = grants;
+    });
   }
 
   useEffect(() => {
     if (!open) {
-      setSeeded(null);
+      setState((s) => {
+        s.seeded = null;
+      });
       setSearch("");
     }
   }, [open]);
@@ -87,11 +92,19 @@ export function ConnectionGrantsEditor({
   const grantedIds = useMemo(() => new Set(draft.map((g) => g.connectionId)), [draft]);
 
   const setAccess = (connectionId: string, access: Access) =>
-    setDraft((d) => d.map((g) => (g.connectionId === connectionId ? { ...g, access } : g)));
-  const removeGrant = (connectionId: string) => setDraft((d) => d.filter((g) => g.connectionId !== connectionId));
+    setState((s) => {
+      const g = s.draft.find((g) => g.connectionId === connectionId);
+      if (g) g.access = access;
+    });
+  const removeGrant = (connectionId: string) =>
+    setState((s) => {
+      s.draft = s.draft.filter((g) => g.connectionId !== connectionId);
+    });
   const addGrant = (c: ConnectionOption) => {
     if (grantedIds.has(c.id)) return;
-    setDraft((d) => [...d, { connectionId: c.id, connectionName: c.label, access: "read" }]);
+    setState((s) => {
+      s.draft.push({ connectionId: c.id, connectionName: c.label, access: "read" });
+    });
   };
 
   const save = async () => {
@@ -105,7 +118,9 @@ export function ConnectionGrantsEditor({
     ]);
     qc.invalidateQueries({ queryKey: [basePath] });
     qc.invalidateQueries({ queryKey: invalidateQueryKey });
-    setSeeded(draft);
+    setState((s) => {
+      s.seeded = s.draft;
+    });
     onSaved?.();
   };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useState as useImmerState } from "@/hooks/immer";
 import { Plus } from "lucide-react";
 import type {
   QuerySpec,
@@ -240,7 +241,9 @@ export function VariableFormCard({
   onCancel: () => void;
   onSave: (variable: DashboardVariable) => void | Promise<void>;
 }) {
-  const [draft, setDraft] = useState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
+  const [draft, setDraft] = useImmerState<DashboardVariable>(
+    initial ?? { name: "", label: "", type: "text", value: "" },
+  );
   const [saving, setSaving] = useState(false);
   const { data: connectionList = [] } = useConnections();
   const excludeConnectionIds = new Set(connectionList.filter((c) => c.engine === "mongo").map((c) => c.id));

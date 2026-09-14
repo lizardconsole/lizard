@@ -1,12 +1,21 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
-import { ArrowDownUp, KeyRound, PanelLeft, Search, Tag, Tags, type LucideIcon } from "lucide-react";
+import { AlignLeft, ArrowDownUp, KeyRound, PanelLeft, Search, Tag, Tags, type LucideIcon } from "lucide-react";
 
-export type SettingId = "label" | "displayColumn" | "sidebar" | "search" | "defaultSort" | "configuredKey" | "tags";
+export type SettingId =
+  | "label"
+  | "note"
+  | "displayColumn"
+  | "sidebar"
+  | "search"
+  | "defaultSort"
+  | "configuredKey"
+  | "tags";
 
 const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   label: { label: "Label", icon: Tag },
+  note: { label: "Note", icon: AlignLeft },
   displayColumn: { label: "Display column", icon: KeyRound },
   sidebar: { label: "Sidebar", icon: PanelLeft },
   search: { label: "Global search", icon: Search },
@@ -15,7 +24,16 @@ const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   tags: { label: "Tags", icon: Tags },
 };
 
-const ORDER: SettingId[] = ["label", "displayColumn", "sidebar", "search", "defaultSort", "configuredKey", "tags"];
+const ORDER: SettingId[] = [
+  "label",
+  "note",
+  "displayColumn",
+  "sidebar",
+  "search",
+  "defaultSort",
+  "configuredKey",
+  "tags",
+];
 
 export interface SettingRow {
   content: React.ReactNode;

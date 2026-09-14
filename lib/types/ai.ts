@@ -133,6 +133,7 @@ export type AiDoctorEvent =
   | { type: "batch_error"; id: string; kind: DoctorPhase; message: string }
   | { type: "tables"; id: string; tables: DoctorTableFinding[] }
   | { type: "relationships"; id: string; relationships: DoctorRelationshipFinding[] }
+  | { type: "connection_note"; note: string }
   | { type: "phase_done"; phase: DoctorPhase }
   | { type: "error"; message: string }
   | { type: "done" };

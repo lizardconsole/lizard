@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useState as useImmerState } from "@/hooks/immer";
 import type { BlockSpec, DashboardVariable, DbEngine, Panel, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -29,40 +30,57 @@ interface EditPanelModalProps {
   onSave: (spec: BlockSpec) => Promise<void> | void;
 }
 
-export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelModalProps) {
-  const [spec, setSpec] = useState<BlockSpec>(panel.spec);
-  const [sql, setSql] = useState(panel.spec.query.sql);
-  const [conns, setConns] = useState<string[]>(panel.spec.query.connections);
-  const [settings, setSettings] = useState<AiSettingsValue>();
-  const [result, setResult] = useState<QueryResult | null>(null);
-  const [queryError, setQueryError] = useState<string | null>(null);
+interface QueryDraft {
+  sql: string;
+  conns: string[];
+}
 
-  const connectionsByName = useConnectionsByName(conns);
+interface PreviewState {
+  result: QueryResult | null;
+  error: string | null;
+}
+
+export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelModalProps) {
+  const [spec, setSpec] = useImmerState<BlockSpec>(panel.spec);
+  const [draft, setDraft] = useImmerState<QueryDraft>({
+    sql: panel.spec.query.sql,
+    conns: panel.spec.query.connections,
+  });
+  const [settings, setSettings] = useState<AiSettingsValue>();
+  const [preview, setPreview] = useImmerState<PreviewState>({ result: null, error: null });
+
+  const connectionsByName = useConnectionsByName(draft.conns);
   const target: "single" | "federated" = requiresFederation(
-    conns.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e),
+    draft.conns.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e),
   )
     ? "federated"
     : "single";
   const dialect: SqlDialect =
-    target === "federated" ? "duckdb" : ((connectionsByName.get(conns[0])?.engine as SqlDialect) ?? "postgres");
+    target === "federated" ? "duckdb" : ((connectionsByName.get(draft.conns[0])?.engine as SqlDialect) ?? "postgres");
 
   const run = useAction(async (s: BlockSpec, signal) => {
-    setQueryError(null);
+    setPreview((p) => {
+      p.error = null;
+    });
     try {
-      setResult(
-        await request.post<QueryResult>(
-          "/api/query",
-          {
-            target: s.query.target,
-            connections: s.query.connections,
-            sql: substituteVariables(s.query.sql, variables),
-            dialect: s.query.dialect,
-          },
-          { signal },
-        ),
+      const result = await request.post<QueryResult>(
+        "/api/query",
+        {
+          target: s.query.target,
+          connections: s.query.connections,
+          sql: substituteVariables(s.query.sql, variables),
+          dialect: s.query.dialect,
+        },
+        { signal },
       );
+      setPreview((p) => {
+        p.result = result;
+      });
     } catch (e) {
-      if (!isAbortError(e)) setQueryError(e instanceof Error ? e.message : "query failed");
+      if (!isAbortError(e))
+        setPreview((p) => {
+          p.error = e instanceof Error ? e.message : "query failed";
+        });
     }
   });
   const busy = run.pending;
@@ -71,17 +89,22 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
     run(panel.spec);
   }, []);
 
-  const queryDirty = sql !== spec.query.sql || JSON.stringify(conns) !== JSON.stringify(spec.query.connections);
+  const queryDirty =
+    draft.sql !== spec.query.sql || JSON.stringify(draft.conns) !== JSON.stringify(spec.query.connections);
   const runEdited = () => {
-    const next = { ...spec, query: { ...spec.query, sql, connections: conns, target, dialect } };
-    setSpec(next);
+    const next = { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } };
+    setSpec(() => next);
     return run(next);
   };
 
   const onFixed = (fixed: BlockSpec["query"]) => {
-    setSpec((s) => ({ ...s, query: { ...s.query, ...fixed } }));
-    setSql(fixed.sql);
-    setConns(fixed.connections);
+    setSpec((s) => {
+      s.query = { ...s.query, ...fixed };
+    });
+    setDraft((d) => {
+      d.sql = fixed.sql;
+      d.conns = fixed.connections;
+    });
   };
 
   const save = async () => {
@@ -98,21 +121,25 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
             title={
               <Input
                 value={spec.title}
-                onChange={(e) => setSpec((s) => ({ ...s, title: e.target.value }))}
+                onChange={(e) =>
+                  setSpec((s) => {
+                    s.title = e.target.value;
+                  })
+                }
                 className="h-7 max-w-48 text-[13px] font-medium"
               />
             }
             connections={spec.query.connections}
             preview={
-              queryError ? (
+              preview.error ? (
                 <div
                   className="rounded-md border px-4 py-3 text-[13px]"
                   style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
                 >
-                  {queryError}
+                  {preview.error}
                 </div>
-              ) : result ? (
-                <BlockRenderer spec={spec} result={result} height="100%" />
+              ) : preview.result ? (
+                <BlockRenderer spec={spec} result={preview.result} height="100%" />
               ) : (
                 <Skeleton className="h-full w-full" />
               )
@@ -122,14 +149,26 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                 <SectionLabel>Data source</SectionLabel>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <ConnectionScopePicker
-                    value={conns}
-                    onChange={setConns}
+                    value={draft.conns}
+                    onChange={(conns) =>
+                      setDraft((d) => {
+                        d.conns = conns;
+                      })
+                    }
                     autoSelectFirst
                     className="max-w-md flex-1"
                   />
                   {config.features.ai && <AiSettings prefKey="ai-edit-panel-settings" onChange={setSettings} />}
                 </div>
-                <SqlEditor value={sql} onChange={setSql} minRows={5} />
+                <SqlEditor
+                  value={draft.sql}
+                  onChange={(sql) =>
+                    setDraft((d) => {
+                      d.sql = sql;
+                    })
+                  }
+                  minRows={5}
+                />
                 {queryDirty && (
                   <div className="flex justify-end">
                     <span className="text-[12px]" style={{ color: "var(--warning)" }}>
@@ -141,19 +180,23 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
             }
             actions={
               <>
-                {queryError && config.features.ai && (
+                {preview.error && config.features.ai && (
                   <FixQueryButton
                     title={spec.title}
-                    query={{ ...spec.query, sql, connections: conns, target, dialect }}
-                    error={queryError}
+                    query={{ ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect }}
+                    error={preview.error}
                     settings={settings}
                     onFixed={onFixed}
-                    onError={setQueryError}
+                    onError={(message) =>
+                      setPreview((p) => {
+                        p.error = message;
+                      })
+                    }
                   />
                 )}
                 <AsyncButton
                   variant="secondary"
-                  disabled={!sql.trim() || conns.length === 0}
+                  disabled={!draft.sql.trim() || draft.conns.length === 0}
                   onClick={runEdited}
                   onCancel={run.abort}
                   cancelLabel="Cancel query"
@@ -163,8 +206,8 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               </>
             }
             sidebar={
-              result ? (
-                <SpecControls spec={spec} result={result} onChange={setSpec} />
+              preview.result ? (
+                <SpecControls spec={spec} result={preview.result} onChange={(next) => setSpec(() => next)} />
               ) : (
                 <Skeleton className="h-24 w-full" />
               )

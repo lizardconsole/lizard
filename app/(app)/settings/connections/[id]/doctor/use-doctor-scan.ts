@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
+import type { Draft } from "immer";
+import { useState } from "@/hooks/immer";
 import {
   DOCTOR_PHASES,
   type AiDoctorEvent,
@@ -23,6 +25,7 @@ export interface DoctorScanState {
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
   error: string | null;
+  connectionNote: string | null;
 }
 
 export interface StartOptions {
@@ -44,6 +47,7 @@ const EMPTY: DoctorScanState = {
   relationships: [],
   warnings: [],
   error: null,
+  connectionNote: null,
 };
 
 function mergeBy<T>(existing: T[], incoming: T[], key: (item: T) => string): T[] {
@@ -51,41 +55,38 @@ function mergeBy<T>(existing: T[], incoming: T[], key: (item: T) => string): T[]
   return [...existing, ...incoming.filter((item) => !seen.has(key(item)))];
 }
 
-function reduce(state: DoctorScanState, event: AiDoctorEvent): DoctorScanState {
+function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
   switch (event.type) {
     case "scope":
-      return { ...state, scope: event.scope };
+      state.scope = event.scope;
+      return;
     case "tables":
-      return {
-        ...state,
-        labelsDone: state.labelsDone + 1,
-        tables: mergeBy(state.tables, event.tables, tableKey),
-      };
+      state.labelsDone += 1;
+      state.tables = mergeBy(state.tables, event.tables, tableKey);
+      return;
     case "relationships":
-      return {
-        ...state,
-        relationshipsDone: state.relationshipsDone + 1,
-        relationships: mergeBy(state.relationships, event.relationships, relationshipKey),
-      };
+      state.relationshipsDone += 1;
+      state.relationships = mergeBy(state.relationships, event.relationships, relationshipKey);
+      return;
+    case "connection_note":
+      state.connectionNote = event.note;
+      return;
     case "batch_error":
-      return {
-        ...state,
-        labelsDone: state.labelsDone + (event.kind === "labels" ? 1 : 0),
-        relationshipsDone: state.relationshipsDone + (event.kind === "relationships" ? 1 : 0),
-        warnings: [...state.warnings, event.message],
-      };
+      if (event.kind === "labels") state.labelsDone += 1;
+      if (event.kind === "relationships") state.relationshipsDone += 1;
+      state.warnings.push(event.message);
+      return;
     case "phase_done":
-      return {
-        ...state,
-        running: state.running.filter((p) => p !== event.phase),
-        completed: state.completed.includes(event.phase) ? state.completed : [...state.completed, event.phase],
-      };
+      state.running = state.running.filter((p) => p !== event.phase);
+      if (!state.completed.includes(event.phase)) state.completed.push(event.phase);
+      return;
     case "error":
-      return { ...state, error: event.message, running: [] };
+      state.error = event.message;
+      state.running = [];
+      return;
     case "done":
-      return { ...state, running: [] };
-    default:
-      return state;
+      state.running = [];
+      return;
   }
 }
 
@@ -100,7 +101,9 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
     runId.current += 1;
     controller.current?.abort();
     controller.current = null;
-    setState((s) => ({ ...s, running: [] }));
+    setState((s) => {
+      s.running = [];
+    });
   }, []);
 
   const start = useCallback(
@@ -111,16 +114,18 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
       const id = (runId.current += 1);
       const current = () => runId.current === id;
 
-      setState((s) => ({
-        ...s,
-        running: phases,
-        error: null,
-        warnings: [],
-        scope: null,
-        labelsDone: phases.includes("labels") ? 0 : s.labelsDone,
-        relationshipsDone: phases.includes("relationships") ? 0 : s.relationshipsDone,
-        completed: s.completed.filter((p) => !phases.includes(p)),
-      }));
+      setState((s) => {
+        s.running = phases;
+        s.error = null;
+        s.warnings = [];
+        s.scope = null;
+        if (phases.includes("labels")) {
+          s.labelsDone = 0;
+          s.connectionNote = null;
+        }
+        if (phases.includes("relationships")) s.relationshipsDone = 0;
+        s.completed = s.completed.filter((p) => !phases.includes(p));
+      });
       try {
         const events = request.sse.post<AiDoctorEvent>(
           "/api/ai/doctor",
@@ -134,11 +139,17 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         }
       } catch (e) {
         if (current() && !isAbortError(e)) {
-          setState((s) => ({ ...s, running: [], error: e instanceof Error ? e.message : String(e) }));
+          setState((s) => {
+            s.running = [];
+            s.error = e instanceof Error ? e.message : String(e);
+          });
         }
       } finally {
         if (controller.current === ac) controller.current = null;
-        if (current()) setState((s) => ({ ...s, running: [] }));
+        if (current())
+          setState((s) => {
+            s.running = [];
+          });
       }
     },
     [connectionId],
