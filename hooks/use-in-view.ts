@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 export interface UseInViewOptions {
-  rootMargin?: string;
+  margin?: string;
   disabled?: boolean;
 }
 
-export function useInView<T extends Element>({ rootMargin = "100px", disabled = false }: UseInViewOptions = {}): [
+export function useInView<T extends Element>({ margin = "100px", disabled = false }: UseInViewOptions = {}): [
   RefObject<T | null>,
   boolean,
 ] {
@@ -32,11 +32,11 @@ export function useInView<T extends Element>({ rootMargin = "100px", disabled = 
           observer.disconnect();
         }
       },
-      { rootMargin },
+      { rootMargin: margin },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [rootMargin, disabled]);
+  }, [margin, disabled]);
 
   return [ref, inView];
 }

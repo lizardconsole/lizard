@@ -3,14 +3,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
-import { Check, Lock, Search, Sparkles, TriangleAlert, Loader2 } from "lucide-react";
+import { Check, Lock, Search, TriangleAlert, Loader2 } from "lucide-react";
 import type { ConnectionRow } from "../connection-form-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useConfirm } from "@/hooks/alert";
 import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { invalidateConnections } from "@/components/connections/use-connections";
@@ -35,7 +34,7 @@ const useConnectionsParams = createQuerySchema({
   page: z.coerce.number().default(0),
 });
 
-interface ConnectionStatus {
+export interface ConnectionStatus {
   read: string | null;
   write: string | null;
 }
@@ -49,13 +48,13 @@ interface StatusBadgeProps {
   error: string | null;
 }
 
-interface ConnectionStatusBadgesProps {
+export interface ConnectionStatusBadgesProps {
   id: string;
   hasWrite: boolean;
   enabled?: boolean;
 }
 
-interface ConnectionStatusFailureProps {
+export interface ConnectionStatusFailureProps {
   id: string;
   enabled?: boolean;
 }
@@ -70,8 +69,6 @@ interface ConnectionCardProps {
   connection: ConnectionRow;
   tagFilter: string[];
   setParams: (patch: ConnectionParamPatch) => void;
-  isAdmin: boolean;
-  onRemove: (c: ConnectionRow) => void;
   onToggleDisabled: (id: string, disabled: boolean) => void;
   isToggling: boolean;
 }
@@ -81,7 +78,7 @@ interface ToggleDisabledVariables {
   disabled: boolean;
 }
 
-function useConnectionStatus(id: string, options: UseConnectionStatusOptions = {}) {
+export function useConnectionStatus(id: string, options: UseConnectionStatusOptions = {}) {
   const { enabled = true } = options;
   return useQuery<ConnectionStatus>({
     queryKey: ["connection-status", id],
@@ -110,7 +107,7 @@ function StatusBadge({ role, error }: StatusBadgeProps) {
   );
 }
 
-function ConnectionStatusBadges({ id, hasWrite, enabled = true }: ConnectionStatusBadgesProps) {
+export function ConnectionStatusBadges({ id, hasWrite, enabled = true }: ConnectionStatusBadgesProps) {
   const { data, isLoading } = useConnectionStatus(id, { enabled });
   if (!enabled || isLoading || !data) {
     return (
@@ -127,7 +124,7 @@ function ConnectionStatusBadges({ id, hasWrite, enabled = true }: ConnectionStat
   );
 }
 
-function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatusFailureProps) {
+export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatusFailureProps) {
   const { data } = useConnectionStatus(id, { enabled });
   const failure = data ? (data.read ?? data.write) : null;
   if (!failure) return null;
@@ -142,92 +139,85 @@ function ConnectionCard({
   connection: c,
   tagFilter,
   setParams,
-  isAdmin,
-  onRemove,
   onToggleDisabled,
   isToggling,
 }: ConnectionCardProps) {
-  const [ref, inView] = useInView<HTMLDivElement>({ rootMargin: "200px" });
+  const [ref, inView] = useInView<HTMLDivElement>({ margin: "200px" });
 
   return (
-    <Card ref={ref} className="px-5 py-4 gap-3">
-      <div className="flex items-start gap-3">
-        <Link
-          href={`/browse/${c.name}`}
-          className="shrink-0 grid place-items-center size-10 rounded-lg border focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          style={{ borderColor: "var(--border)", background: "var(--muted)" }}
-        >
-          <EngineIcon engine={c.engine} className="size-6" />
-        </Link>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <Link
-              href={`/browse/${c.name}`}
-              className="font-semibold text-[14px] shrink-0 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-xs"
-            >
-              {c.label}
-            </Link>
-            {c.label !== c.name && (
-              <span className="text-[12px] code shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-                {c.name}
-              </span>
-            )}
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="secondary" className="shrink-0">
-                {ENGINE_LABELS[c.engine]}
-              </Badge>
-              {c.disabled ? (
-                <Badge variant="destructive" className="shrink-0">
-                  disabled
-                </Badge>
-              ) : (
-                <ConnectionStatusBadges id={c.id} hasWrite={c.hasWrite} enabled={inView} />
-              )}
-              {!c.hasWrite && (
-                <Badge variant="secondary" className="shrink-0">
-                  read-only
-                </Badge>
-              )}
-              {c.ssl && (
-                <Badge variant="secondary" className="shrink-0">
-                  <Lock /> SSL
-                </Badge>
-              )}
-            </div>
-          </div>
-          <Link
-            href={`/browse/${c.name}`}
-            className="text-[12.5px] mt-1 code truncate block hover:underline"
-            style={{ color: "var(--muted-foreground)" }}
+    <Link href={`/settings/connections/${c.id}`} className="block h-full">
+      <Card
+        ref={ref}
+        className="group h-full px-5 py-4 gap-3 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary"
+      >
+        <div className="flex items-start gap-3">
+          <div
+            className="shrink-0 grid place-items-center size-10 rounded-lg border"
+            style={{ borderColor: "var(--border)", background: "var(--muted)" }}
           >
-            {c.host}:{c.port}/{c.database}
-          </Link>
-          {c.tags?.length > 0 && (
-            <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
-              {c.tags.map((tag) => (
-                <Badge
-                  key={tag}
-                  variant="secondary"
-                  className="shrink-0 cursor-pointer hover:opacity-80"
-                  style={tagChipStyle(tag)}
-                  onClick={() => {
-                    const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
-                    setParams({ tags: next, page: null });
-                  }}
-                >
-                  {tag}
+            <EngineIcon engine={c.engine} className="size-6" />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-semibold text-[14px] shrink-0">{c.label}</span>
+              {c.label !== c.name && (
+                <span className="text-[12px] code shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                  {c.name}
+                </span>
+              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="secondary" className="shrink-0">
+                  {ENGINE_LABELS[c.engine]}
                 </Badge>
-              ))}
+                {c.disabled ? (
+                  <Badge variant="destructive" className="shrink-0">
+                    disabled
+                  </Badge>
+                ) : (
+                  <ConnectionStatusBadges id={c.id} hasWrite={c.hasWrite} enabled={inView} />
+                )}
+                {!c.hasWrite && (
+                  <Badge variant="secondary" className="shrink-0">
+                    read-only
+                  </Badge>
+                )}
+                {c.ssl && (
+                  <Badge variant="secondary" className="shrink-0">
+                    <Lock /> SSL
+                  </Badge>
+                )}
+              </div>
             </div>
-          )}
-          {!c.disabled && <ConnectionStatusFailure id={c.id} enabled={inView} />}
+            <p className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
+              {c.host}:{c.port}/{c.database}
+            </p>
+            {c.tags?.length > 0 && (
+              <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
+                {c.tags.map((tag) => (
+                  <Badge
+                    key={tag}
+                    variant="secondary"
+                    className="shrink-0 cursor-pointer hover:opacity-80"
+                    style={tagChipStyle(tag)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
+                      setParams({ tags: next, page: null });
+                    }}
+                  >
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {!c.disabled && <ConnectionStatusFailure id={c.id} enabled={inView} />}
+          </div>
         </div>
-      </div>
-      <div className="flex items-center justify-between gap-3 flex-wrap pl-[52px]">
         <label
-          className="flex items-center gap-2 text-[13px] select-none cursor-pointer"
+          className="flex items-center gap-2 text-[13px] select-none cursor-pointer w-fit self-end"
           style={{ color: "var(--muted-foreground)" }}
+          onClick={(e) => e.preventDefault()}
         >
           <Switch
             size="sm"
@@ -237,52 +227,14 @@ function ConnectionCard({
           />
           {c.disabled ? "Disabled" : "Enabled"}
         </label>
-        {isAdmin && (
-          <div className="flex justify-end gap-2 w-full sm:w-auto flex-wrap">
-            {config.features.ai && (
-              <Button
-                variant="secondary"
-                size="sm"
-                nativeButton={false}
-                render={<Link href={`/settings/connections/${c.id}/doctor`} />}
-              >
-                <Sparkles /> AI doctor
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              nativeButton={false}
-              render={<Link href={`/settings/connections/${c.id}/edit`} />}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              nativeButton={false}
-              render={<Link href={`/settings/connections/create?from=${c.id}`} />}
-            >
-              Duplicate
-            </Button>
-            <Button variant="destructive" size="sm" onClick={() => onRemove(c)}>
-              Remove
-            </Button>
-          </div>
-        )}
-      </div>
-    </Card>
+      </Card>
+    </Link>
   );
 }
 
 export function ConnectionsTab() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
-  const confirmRemove = useConfirm({
-    description:
-      "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
-    confirmLabel: "Remove connection",
-  });
 
   const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useConnectionsParams({
     debounce: TYPING_DEBOUNCE_MS,
@@ -303,15 +255,6 @@ export function ConnectionsTab() {
 
   const allTags = useConnectionTags();
   const visible = connections;
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => request.del(`/api/settings/connections/${id}`),
-    onSuccess: () => {
-      useConnections.invalidate(qc);
-      invalidateConnections(qc);
-      useConnectionSchemas.invalidate(qc);
-    },
-  });
 
   const toggleDisabled = useMutation({
     mutationFn: ({ id, disabled }: ToggleDisabledVariables) =>
@@ -352,60 +295,52 @@ export function ConnectionsTab() {
 
       <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
-      {isLoading && (
-        <div className="space-y-3" aria-hidden>
-          {Array.from({ length: 3 }, (_, i) => (
-            <Card key={i} className="px-5 py-4 flex-row items-center gap-3">
-              <Skeleton className="size-10 shrink-0 rounded-lg" />
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
+      {isLoading ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+          {Array.from({ length: 6 }, (_, i) => (
+            <Card key={i} className="px-5 py-4 gap-3">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-10 shrink-0 rounded-lg" />
+                <div className="flex-1 min-w-0">
                   <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-5 w-24 rounded-4xl" />
-                  <Skeleton className="h-5 w-20 rounded-4xl" />
+                  <Skeleton className="h-3 w-40 mt-2" />
                 </div>
-                <Skeleton className="h-3 w-56 mt-2" />
               </div>
-              <Skeleton className="h-8 w-14 shrink-0" />
-              <Skeleton className="h-8 w-20 shrink-0" />
+              <Skeleton className="h-8 w-full" />
             </Card>
+          ))}
+        </div>
+      ) : connections?.length === 0 ? (
+        <Card className="px-6 py-10 text-center">
+          <p className="text-[14px] mb-1">No connections yet</p>
+          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            Add your first database to get a browsable console in seconds.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible?.map((c) => (
+            <ConnectionCard
+              key={c.id}
+              connection={c}
+              tagFilter={tagFilter}
+              setParams={setParams}
+              onToggleDisabled={(id, disabled) => toggleDisabled.mutate({ id, disabled })}
+              isToggling={toggleDisabled.isPending}
+            />
           ))}
         </div>
       )}
 
-      <div className="space-y-3">
-        {visible?.map((c) => (
-          <ConnectionCard
-            key={c.id}
-            connection={c}
-            tagFilter={tagFilter}
-            setParams={setParams}
-            isAdmin={isAdmin}
-            onRemove={async (conn) => {
-              if (!(await confirmRemove(`Remove "${conn.label}"?`))) return;
-              deleteMutation.mutate(conn.id);
-            }}
-            onToggleDisabled={(id, disabled) => toggleDisabled.mutate({ id, disabled })}
-            isToggling={toggleDisabled.isPending}
-          />
-        ))}
-        {!isLoading && total > config.DEFAULT_PAGE_SIZE && (
-          <div className="flex items-center justify-between gap-3 px-1 py-2">
-            <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–
-              {pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of {total} connections
-            </p>
-            <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
-          </div>
-        )}
-        {connections?.length === 0 && (
-          <Card className="px-6 py-10 text-center">
-            <p className="text-[14px] mb-1">No connections yet</p>
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              Add your first database to get a browsable console in seconds.
-            </p>
-          </Card>
-        )}
-      </div>
+      {!isLoading && total > config.DEFAULT_PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-3 px-1 py-2">
+          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–
+            {pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of {total} connections
+          </p>
+          <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
+        </div>
+      )}
     </div>
   );
 }

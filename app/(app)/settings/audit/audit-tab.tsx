@@ -3,6 +3,7 @@
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { z } from "zod";
+import Link from "next/link";
 import { createQuerySchema } from "@/hooks/use-query-schema";
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -38,17 +39,32 @@ function retentionSummary(): string {
   return `Keeps ${parts.join(" and ")}${cap}.`;
 }
 
-function actorLabel(row: AuditRow): string {
+export function actorLabel(row: AuditRow): string {
   return row.actor_email ?? row.actor;
 }
 
-function connectionLabels(raw: string | null): string {
-  if (!raw) return "";
+function connectionEntries(row: AuditRow): { id: string; name: string }[] {
+  if (!row.connections || !row.connection_names) return [];
   try {
-    return (JSON.parse(raw) as string[]).join(", ");
+    const ids = JSON.parse(row.connections) as string[];
+    const names = JSON.parse(row.connection_names) as string[];
+    return ids.map((id, i) => ({ id, name: names[i] ?? id }));
   } catch {
-    return raw;
+    return [];
   }
+}
+
+function ConnectionLinks({ row }: { row: AuditRow }) {
+  const entries = connectionEntries(row);
+  if (entries.length === 0) return null;
+  return entries.map((c, i) => (
+    <span key={c.id}>
+      {i > 0 && ", "}
+      <Link href={`/settings/connections/${c.id}`} className="hover:underline">
+        {c.name}
+      </Link>
+    </span>
+  ));
 }
 
 const ACTIONS = [
@@ -240,7 +256,9 @@ export function AuditTab() {
                   <TableCell>
                     <span className="tag">{r.action}</span>
                   </TableCell>
-                  <TableCell className="code">{connectionLabels(r.connection_names)}</TableCell>
+                  <TableCell className="code">
+                    <ConnectionLinks row={r} />
+                  </TableCell>
                   <TableCell className="code max-w-md truncate" title={r.sql ?? ""}>
                     {r.sql}
                   </TableCell>
