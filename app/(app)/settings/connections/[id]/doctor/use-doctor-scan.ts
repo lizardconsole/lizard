@@ -122,8 +122,12 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         if (phases.includes("labels")) {
           s.labelsDone = 0;
           s.connectionNote = null;
+          s.tables = [];
         }
-        if (phases.includes("relationships")) s.relationshipsDone = 0;
+        if (phases.includes("relationships")) {
+          s.relationshipsDone = 0;
+          s.relationships = [];
+        }
         s.completed = s.completed.filter((p) => !phases.includes(p));
       });
       try {

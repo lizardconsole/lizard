@@ -169,6 +169,7 @@ export class DoctorFindings {
         v.fromSchema === from.schema &&
         v.fromTable === from.name &&
         v.toConnection === this.options.connectionId &&
+        v.toSchema === to.schema &&
         v.toTable === to.name &&
         pairKey(v.pairs) === key,
     );

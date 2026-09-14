@@ -21,7 +21,7 @@ const tableOverrideSchema = z.object({
   label: z.string().nullable().default(null),
   note: z.string().nullable().default(null),
   primaryKey: z.array(z.string()).nullable().default(null),
-  searchable: z.boolean().default(false),
+  searchable: z.boolean().default(true),
   defaultSort: z.string().nullable().default(null),
   defaultSortDir: z.enum(["asc", "desc"]).nullable().default(null),
   tags: z.array(z.string()).default([]),

@@ -40,7 +40,7 @@ function withOverridePatch(
     label: current?.label ?? null,
     note: current?.note ?? null,
     primaryKey: current?.primaryKey ?? null,
-    searchable: current?.searchable ?? false,
+    searchable: current?.searchable ?? true,
     defaultSort: current?.defaultSort ?? null,
     defaultSortDir: current?.defaultSortDir ?? null,
     tags: current?.tags ?? [],

@@ -32,7 +32,7 @@ import {
 } from "@/lib/metadata/store";
 import { getAiModel } from "../provider";
 import { toolInputObject } from "../agent";
-import { LABEL_SYSTEM, RELATIONSHIP_SYSTEM, labelPrompt, relationshipPrompt } from "./prompts";
+import { LABEL_SYSTEM, RELATIONSHIP_SYSTEM, labelPrompt, relationshipPrompt, type ConnectionReview } from "./prompts";
 
 const labelsSchema = z.object({
   tables: z
@@ -126,7 +126,7 @@ async function runLabels(
   findings: DoctorFindings,
   notes: Map<string, string>,
   knownTags: string[],
-  reviewConnection: boolean,
+  review: ConnectionReview,
   opts: DiagnoseOptions,
 ): Promise<LabelRunResult> {
   const result = await generateText({
@@ -134,7 +134,11 @@ async function runLabels(
     abortSignal: opts.signal,
     temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
     system: LABEL_SYSTEM,
-    prompt: labelPrompt(conn, tablesToDbml(batch.tables, notes), knownTags, reviewConnection),
+    prompt: labelPrompt(conn, {
+      dbml: tablesToDbml(batch.tables, notes),
+      knownTags,
+      review,
+    }),
     tools: {
       [LABELS_TOOL]: tool({
         description: "Report a label, tags and a note for every table.",
@@ -145,8 +149,8 @@ async function runLabels(
   });
   const raw = payload(result, LABELS_TOOL, labelsSchema);
   return {
-    event: { type: "tables", id: batch.id, tables: findings.acceptTables(raw.tables) },
-    connectionNote: reviewConnection ? (raw.connectionNote ?? null) : null,
+    event: { type: "tables", id: batch.id, tables: review === "only" ? [] : findings.acceptTables(raw.tables) },
+    connectionNote: review === "skip" ? null : (raw.connectionNote ?? null),
   };
 }
 
@@ -205,6 +209,9 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
 
   const labelBatches = phases.includes("labels") ? batchTables(labelTargets, AI_DOCTOR_TABLE_BATCH) : [];
   const relationshipBatches = phases.includes("relationships") ? batchTables(tables, AI_DOCTOR_TABLE_BATCH) : [];
+  const reviewBatch =
+    phases.includes("labels") && labelBatches.length === 0 ? batchTables(tables, AI_DOCTOR_TABLE_BATCH)[0] : undefined;
+  const labelJobs = reviewBatch ? [reviewBatch] : labelBatches;
 
   yield {
     type: "scope",
@@ -212,16 +219,16 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
       schemas: catalog.schemas.map((s) => s.name),
       tables: tables.length,
       labelTargets: labelTargets.length,
-      labelBatches: labelBatches.length,
+      labelBatches: labelJobs.length,
       relationshipBatches: relationshipBatches.length,
       phases,
     },
   };
   for (const phase of phases) {
-    const empty = phase === "labels" ? labelBatches.length === 0 : relationshipBatches.length === 0;
+    const empty = phase === "labels" ? labelJobs.length === 0 : relationshipBatches.length === 0;
     if (empty) yield { type: "phase_done", phase };
   }
-  if (labelBatches.length === 0 && relationshipBatches.length === 0) return;
+  if (labelJobs.length === 0 && relationshipBatches.length === 0) return;
 
   const index = new TableIndex(tables);
   const virtualFks = listVirtualFksForConnection(conn.id);
@@ -237,14 +244,18 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     inScope: () => true,
   });
   const knownTags = searchTags();
-  const firstLabelBatchId = labelBatches[0]?.id;
+  const firstLabelBatchId = labelJobs[0]?.id;
+  const reviewFor = (batch: DoctorBatch): ConnectionReview => {
+    if (batch.id !== firstLabelBatchId) return "skip";
+    return reviewBatch ? "only" : "with-labels";
+  };
 
   const jobs: DoctorJob[] = [
-    ...labelBatches.map((batch) => ({ kind: "labels" as const, batch })),
+    ...labelJobs.map((batch) => ({ kind: "labels" as const, batch })),
     ...relationshipBatches.map((batch) => ({ kind: "relationships" as const, batch })),
   ];
   const remaining = new Map<DoctorPhase, number>([
-    ["labels", labelBatches.length],
+    ["labels", labelJobs.length],
     ["relationships", relationshipBatches.length],
   ]);
 
@@ -265,7 +276,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
           findings,
           tableNotes,
           knownTags,
-          batch.id === firstLabelBatchId,
+          reviewFor(batch),
           opts,
         );
         channel.push(event);

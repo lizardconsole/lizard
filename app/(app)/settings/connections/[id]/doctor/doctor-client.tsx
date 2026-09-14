@@ -202,7 +202,9 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   const shownStep = selectedStep ?? steps.step;
   const showLabelsSection = shownStep === "labels" || shownStep === "review";
   const showRelationshipsSection = shownStep === "relationships" || shownStep === "review";
-  const clickableSteps: DoctorStepId[] = DOCTOR_PHASES.filter((id) => !scan.busy || scan.isRunning(id));
+  const clickableSteps: DoctorStepId[] = scan.busy
+    ? DOCTOR_PHASES.filter((id) => scan.isRunning(id))
+    : [...DOCTOR_PHASES, "review"];
 
   function stop() {
     scan.stop();

@@ -55,6 +55,19 @@ export function getMetaDb(): DatabaseSync {
   return getDb();
 }
 
+export function transaction<T>(fn: () => T): T {
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
 export function exportsDir(): string {
   const dir = join(dirname(DB_PATH), "exports");
   mkdirSync(dir, { recursive: true });

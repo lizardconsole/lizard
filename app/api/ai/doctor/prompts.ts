@@ -1,7 +1,11 @@
 import type { ConnectionCatalog } from "@/lib/types";
 
+function describedAs(conn: ConnectionCatalog): string | null {
+  return conn.description?.trim() || null;
+}
+
 function header(conn: ConnectionCatalog): string {
-  const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);
+  const extras = [describedAs(conn), conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);
   return `${conn.connectionName} — ${conn.engine} "${conn.database}"${extras.length ? ` (${extras.join("; ")})` : ""}`;
 }
 
@@ -29,17 +33,26 @@ Propose a relationship when a column is evidently a reference (*_id/*_key/*_code
 
 Columns must exist verbatim; types must be compatible. Never join on id/created_at/status/type alone. Empty list when nothing is well-evidenced — precision over volume.`;
 
-export function labelPrompt(
-  conn: ConnectionCatalog,
-  dbml: string,
-  knownTags: string[],
-  reviewConnection: boolean,
-): string {
-  const vocabulary = knownTags.length ? `\n\nTag vocabulary: ${knownTags.join(", ")}` : "";
-  const review = reviewConnection
-    ? `\n\nConnection description: ${conn.description ? JSON.stringify(conn.description) : "(none set)"}\nIf that's missing, or looks like placeholder/junk text (e.g. "lorem", "test", "TBD", "asdf"), set connectionNote to one short sentence saying so and suggesting what a real description should cover for this connection. Otherwise leave connectionNote null.`
-    : "";
-  return `${header(conn)}\n\n${dbml}${vocabulary}${review}`;
+export type ConnectionReview = "skip" | "with-labels" | "only";
+
+export interface LabelPromptOptions {
+  dbml: string;
+  knownTags: string[];
+  review: ConnectionReview;
+}
+
+export function labelPrompt(conn: ConnectionCatalog, opts: LabelPromptOptions): string {
+  if (opts.review === "only") {
+    return `${header(conn)}\n\n${opts.dbml}\n\n${describeTask(conn)}\nEvery table above is already named — return an empty tables list and propose no labels.`;
+  }
+  const vocabulary = opts.knownTags.length ? `\n\nTag vocabulary: ${opts.knownTags.join(", ")}` : "";
+  const review = opts.review === "with-labels" ? `\n\n${describeTask(conn)}` : "";
+  return `${header(conn)}\n\n${opts.dbml}${vocabulary}${review}`;
+}
+
+function describeTask(conn: ConnectionCatalog): string {
+  const described = describedAs(conn);
+  return `Connection description: ${described ? JSON.stringify(described) : "(none set)"}\nIf that's missing, or looks like placeholder/junk text (e.g. "lorem", "test", "TBD", "asdf"), set connectionNote to one short sentence saying so and suggesting what a real description should cover for this connection. Otherwise leave connectionNote null.`;
 }
 
 export function relationshipPrompt(conn: ConnectionCatalog, dbml: string, sourceTables: string[]): string {
