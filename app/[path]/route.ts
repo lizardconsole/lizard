@@ -5,4 +5,5 @@ export const { dynamic, dynamicParams, revalidate, generateStaticParams, GET } =
   swSrc: "app/sw.ts",
   useNativeEsbuild: true,
   additionalPrecacheEntries: [{ url: "/~offline", revision: randomUUID() }],
+  esbuildOptions: { sourcemap: false },
 });

@@ -34,12 +34,13 @@ import {
   EXPORT_JOB_TTL_MINUTES,
   EXPORT_JOB_STALE_MINUTES,
 } from "@/config";
+import { metadataPath } from "@/lib/runtime-paths";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/day-bounds";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
-const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
+const DB_PATH = metadataPath();
 
 let db: DatabaseSync | null = null;
 
@@ -68,11 +69,6 @@ export function transaction<T>(fn: () => T): T {
   }
 }
 
-export function exportsDir(): string {
-  const dir = join(dirname(DB_PATH), "exports");
-  mkdirSync(dir, { recursive: true });
-  return dir;
-}
 
 export function initMetadataDb(): void {
   const db = getDb();
