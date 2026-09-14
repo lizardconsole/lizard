@@ -69,7 +69,6 @@ export function transaction<T>(fn: () => T): T {
   }
 }
 
-
 export function initMetadataDb(): void {
   const db = getDb();
   runMigrations(db, MIGRATIONS);
