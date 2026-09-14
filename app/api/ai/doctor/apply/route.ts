@@ -18,10 +18,7 @@ const tableSchema = z.object({
   schema: z.string().min(1),
   table: z.string().min(1),
   label: z.string().min(1).max(120),
-  tags: z
-    .array(z.string().min(1).max(40))
-    .max(Math.max(8, AI_DOCTOR_MAX_TAGS_PER_TABLE))
-    .default([]),
+  tags: z.array(z.string().min(1).max(40)).max(Math.max(8, AI_DOCTOR_MAX_TAGS_PER_TABLE)).default([]),
   note: z.string().max(240).default(""),
 });
 

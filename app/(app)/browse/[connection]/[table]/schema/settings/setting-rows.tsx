@@ -4,14 +4,7 @@ import { Card } from "@/components/ui/card";
 import { AlignLeft, ArrowDownUp, KeyRound, PanelLeft, Search, Tag, Tags, type LucideIcon } from "lucide-react";
 
 export type SettingId =
-  | "label"
-  | "note"
-  | "displayColumn"
-  | "sidebar"
-  | "search"
-  | "defaultSort"
-  | "configuredKey"
-  | "tags";
+  "label" | "note" | "displayColumn" | "sidebar" | "search" | "defaultSort" | "configuredKey" | "tags";
 
 const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   label: { label: "Label", icon: Tag },
