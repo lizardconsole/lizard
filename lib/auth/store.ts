@@ -50,6 +50,12 @@ export interface TeamGrant {
   access: Access;
 }
 
+export interface ConnectionTeamGrant {
+  teamId: string;
+  teamName: string;
+  access: Access;
+}
+
 const SESSION_TTL_DAYS = 30;
 
 export function hashPassword(password: string): string {
@@ -447,6 +453,14 @@ export function listTeamGrantsFor(teamIds: string[]): Map<string, TeamGrant[]> {
     else byTeam.set(r.team_id, [grant]);
   }
   return byTeam;
+}
+
+export function listTeamsForConnection(connectionId: string): ConnectionTeamGrant[] {
+  const rows = prepared(
+    `SELECT tc.team_id, tc.access, t.name AS team_name FROM team_connections tc
+     JOIN teams t ON t.id = tc.team_id WHERE tc.connection_id = ? ORDER BY t.name`,
+  ).all(connectionId) as { team_id: string; access: Access; team_name: string }[];
+  return rows.map((r) => ({ teamId: r.team_id, teamName: r.team_name, access: r.access }));
 }
 
 export function setTeamGrant(teamId: string, connectionId: string, access: Access | null): void {

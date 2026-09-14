@@ -1,7 +1,11 @@
 import type { ConnectionCatalog } from "@/lib/types";
 
+function describedAs(conn: ConnectionCatalog): string | null {
+  return conn.description?.trim() || null;
+}
+
 function header(conn: ConnectionCatalog): string {
-  const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);
+  const extras = [describedAs(conn), conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);
   return `${conn.connectionName} — ${conn.engine} "${conn.database}"${extras.length ? ` (${extras.join("; ")})` : ""}`;
 }
 
@@ -11,6 +15,8 @@ For every table in the DBML return:
 - label: human Title Case name, abbreviations expanded, no schema, max 60 chars.
 - tags: 0-4 lowercase domain/role words (billing, auth, audit, lookup, junction…). Reuse the given vocabulary over synonyms. Skip any you are unsure of.
 - note: one short sentence on what it holds.
+
+connectionNote is unrelated to any table — only set it when separately asked to also review the connection's description, and leave it null otherwise.
 
 Use only the DBML as evidence. One entry per table.`;
 
@@ -27,9 +33,26 @@ Propose a relationship when a column is evidently a reference (*_id/*_key/*_code
 
 Columns must exist verbatim; types must be compatible. Never join on id/created_at/status/type alone. Empty list when nothing is well-evidenced — precision over volume.`;
 
-export function labelPrompt(conn: ConnectionCatalog, dbml: string, knownTags: string[]): string {
-  const vocabulary = knownTags.length ? `\n\nTag vocabulary: ${knownTags.join(", ")}` : "";
-  return `${header(conn)}\n\n${dbml}${vocabulary}`;
+export type ConnectionReview = "skip" | "with-labels" | "only";
+
+export interface LabelPromptOptions {
+  dbml: string;
+  knownTags: string[];
+  review: ConnectionReview;
+}
+
+export function labelPrompt(conn: ConnectionCatalog, opts: LabelPromptOptions): string {
+  if (opts.review === "only") {
+    return `${header(conn)}\n\n${opts.dbml}\n\n${describeTask(conn)}\nEvery table above is already named — return an empty tables list and propose no labels.`;
+  }
+  const vocabulary = opts.knownTags.length ? `\n\nTag vocabulary: ${opts.knownTags.join(", ")}` : "";
+  const review = opts.review === "with-labels" ? `\n\n${describeTask(conn)}` : "";
+  return `${header(conn)}\n\n${opts.dbml}${vocabulary}${review}`;
+}
+
+function describeTask(conn: ConnectionCatalog): string {
+  const described = describedAs(conn);
+  return `Connection description: ${described ? JSON.stringify(described) : "(none set)"}\nIf that's missing, or looks like placeholder/junk text (e.g. "lorem", "test", "TBD", "asdf"), set connectionNote to one short sentence saying so and suggesting what a real description should cover for this connection. Otherwise leave connectionNote null.`;
 }
 
 export function relationshipPrompt(conn: ConnectionCatalog, dbml: string, sourceTables: string[]): string {

@@ -4,11 +4,11 @@ import { PassThrough } from "node:stream";
 import { Readable } from "node:stream";
 import { createWriteStream } from "node:fs";
 import { unlink } from "node:fs/promises";
-import { join } from "node:path";
 import { ok, fail } from "@/lib/api";
 import { runExport, estimateRowCount, type ExportSpec } from "@/app/api/data/crud";
 import { requireConnectionAccess } from "@/lib/auth/session";
-import { createExportJob, updateExportJob, exportsDir, getConnection } from "@/lib/metadata/store";
+import { createExportJob, updateExportJob, getConnection } from "@/lib/metadata/store";
+import { exportFilePath } from "@/lib/runtime-paths";
 import { registerExportJob, unregisterExportJob } from "@/lib/exports/job-registry";
 import { EXPORT_ROW_LIMIT } from "@/config";
 
@@ -86,7 +86,7 @@ export async function POST(req: Request, { params }: Params) {
       search: spec.search,
       userId: user.id,
     });
-    const filePath = join(exportsDir(), `${job.id}.${body.format}`);
+    const filePath = exportFilePath(job.id, body.format);
     updateExportJob(job.id, { status: "running", filePath });
 
     const controller = new AbortController();

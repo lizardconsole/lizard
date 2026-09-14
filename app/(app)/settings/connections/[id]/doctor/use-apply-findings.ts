@@ -45,6 +45,7 @@ export function useApplyFindings(connectionId: string): [Set<string>, ApplyFn] {
             table: t.table,
             label: t.label,
             tags: t.tags,
+            note: t.note,
           })),
           relationships: selection.relationships.map((r) => ({
             fromSchema: r.fromSchema,

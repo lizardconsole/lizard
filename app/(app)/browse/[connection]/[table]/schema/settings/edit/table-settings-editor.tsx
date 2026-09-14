@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { X } from "lucide-react";
+import { useState } from "@/hooks/immer";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { saveOverride } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Chip } from "@/components/ui/chip";
 import { ChipSelect } from "@/components/ui/chip-select";
 import { Switch } from "@/components/ui/switch";
@@ -25,6 +27,32 @@ interface TableSettingsEditorProps {
   onDone: () => void;
 }
 
+interface TableSettingsState {
+  label: string;
+  note: string;
+  displayColumn: string;
+  hidden: boolean;
+  searchable: boolean;
+  defaultSort: string;
+  defaultSortDir: "asc" | "desc";
+  pkCols: string[];
+  tags: string[];
+}
+
+function toState(ov: TableOverride | null): TableSettingsState {
+  return {
+    label: ov?.label ?? "",
+    note: ov?.note ?? "",
+    displayColumn: ov?.displayColumn ?? "",
+    hidden: ov?.hidden ?? false,
+    searchable: ov?.searchable ?? true,
+    defaultSort: ov?.defaultSort ?? "",
+    defaultSortDir: ov?.defaultSortDir ?? "desc",
+    pkCols: ov?.primaryKey ?? [],
+    tags: ov?.tags ?? [],
+  };
+}
+
 export function TableSettingsEditor({
   meta,
   tableOverrides,
@@ -34,27 +62,15 @@ export function TableSettingsEditor({
   onDone,
 }: TableSettingsEditorProps) {
   const tableOv = resolveTableOverride(tableOverrides, meta.connectionId, saveSchema, meta.table.name);
-
-  const [tableLabel, setTableLabel] = useState(tableOv?.label ?? "");
-  const [displayCol, setDisplayCol] = useState(tableOv?.displayColumn ?? "");
-  const [hidden, setHidden] = useState(tableOv?.hidden ?? false);
-  const [searchable, setSearchable] = useState(tableOv?.searchable ?? true);
-  const [defaultSort, setDefaultSort] = useState(tableOv?.defaultSort ?? "");
-  const [defaultSortDir, setDefaultSortDir] = useState<"asc" | "desc">(tableOv?.defaultSortDir ?? "desc");
   const hasRealKey = meta.hasRealKey;
-  const [pkCols, setPkCols] = useState<string[]>(tableOv?.primaryKey ?? []);
-  const [tags, setTags] = useState<string[]>(tableOv?.tags ?? []);
+
+  const [state, setState] = useState<TableSettingsState>(() => toState(tableOv));
   const knownTags = useTags();
 
   useEffect(() => {
-    setTableLabel(tableOv?.label ?? "");
-    setDisplayCol(tableOv?.displayColumn ?? "");
-    setHidden(tableOv?.hidden ?? false);
-    setSearchable(tableOv?.searchable ?? true);
-    setDefaultSort(tableOv?.defaultSort ?? "");
-    setDefaultSortDir(tableOv?.defaultSortDir ?? "desc");
-    setPkCols(tableOv?.primaryKey ?? []);
-    setTags(tableOv?.tags ?? []);
+    setState((s) => {
+      Object.assign(s, toState(tableOv));
+    });
   }, [scope]);
 
   async function save() {
@@ -63,29 +79,59 @@ export function TableSettingsEditor({
       connectionId: meta.connectionId,
       schema: saveSchema,
       table: meta.table.name,
-      hidden,
-      displayColumn: displayCol || null,
-      label: tableLabel || null,
-      primaryKey: !hasRealKey && pkCols.length ? pkCols : null,
-      searchable,
-      defaultSort: defaultSort || null,
-      defaultSortDir: defaultSort ? defaultSortDir : null,
-      tags,
+      hidden: state.hidden,
+      displayColumn: state.displayColumn || null,
+      label: state.label || null,
+      note: state.note || null,
+      primaryKey: !hasRealKey && state.pkCols.length ? state.pkCols : null,
+      searchable: state.searchable,
+      defaultSort: state.defaultSort || null,
+      defaultSortDir: state.defaultSort ? state.defaultSortDir : null,
+      tags: state.tags,
     });
     onSaved();
   }
 
   const rows: Partial<Record<SettingId, SettingRow>> = {
     label: {
-      content: <Input value={tableLabel} placeholder={meta.label} onChange={(e) => setTableLabel(e.target.value)} />,
+      content: (
+        <Input
+          value={state.label}
+          placeholder={meta.label}
+          onChange={(e) =>
+            setState((s) => {
+              s.label = e.target.value;
+            })
+          }
+        />
+      ),
+    },
+    note: {
+      hint: "A short note on what this table is for — shown to anyone customizing it",
+      content: (
+        <Textarea
+          value={state.note}
+          placeholder="e.g. one row per completed checkout, joins to orders"
+          onChange={(e) =>
+            setState((s) => {
+              s.note = e.target.value;
+            })
+          }
+          rows={2}
+        />
+      ),
     },
     displayColumn: {
       hint: "Used for FK labels",
       content: (
         <ColumnsSelect
           items={meta.table.columns}
-          value={meta.table.columns.find((c) => c.name === displayCol) ?? null}
-          onChange={(col) => setDisplayCol(col?.name ?? "")}
+          value={meta.table.columns.find((c) => c.name === state.displayColumn) ?? null}
+          onChange={(col) =>
+            setState((s) => {
+              s.displayColumn = col?.name ?? "";
+            })
+          }
           placeholder={`auto (${meta.displayColumn})`}
           className="w-full"
         />
@@ -94,8 +140,16 @@ export function TableSettingsEditor({
     sidebar: {
       content: (
         <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-          <Switch size="sm" checked={!hidden} onCheckedChange={(on) => setHidden(!on)} />
-          {hidden ? "hidden" : "visible"}
+          <Switch
+            size="sm"
+            checked={!state.hidden}
+            onCheckedChange={(on) =>
+              setState((s) => {
+                s.hidden = !on;
+              })
+            }
+          />
+          {state.hidden ? "hidden" : "visible"}
         </label>
       ),
     },
@@ -103,8 +157,16 @@ export function TableSettingsEditor({
       hint: "⌘K, on by default",
       content: (
         <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-          <Switch size="sm" checked={searchable} onCheckedChange={setSearchable} />
-          {searchable ? "included" : "excluded"}
+          <Switch
+            size="sm"
+            checked={state.searchable}
+            onCheckedChange={(searchable) =>
+              setState((s) => {
+                s.searchable = searchable;
+              })
+            }
+          />
+          {state.searchable ? "included" : "excluded"}
         </label>
       ),
     },
@@ -114,19 +176,45 @@ export function TableSettingsEditor({
         <div className="flex items-center gap-2 flex-wrap">
           <ColumnsSelect
             items={meta.table.columns}
-            value={meta.table.columns.find((c) => c.name === defaultSort) ?? null}
-            onChange={(col) => setDefaultSort(col?.name ?? "")}
+            value={meta.table.columns.find((c) => c.name === state.defaultSort) ?? null}
+            onChange={(col) =>
+              setState((s) => {
+                s.defaultSort = col?.name ?? "";
+              })
+            }
             placeholder="auto"
             className="flex-1 min-w-40"
           />
-          <Chip active={defaultSortDir === "asc"} onClick={() => setDefaultSortDir("asc")}>
+          <Chip
+            active={state.defaultSortDir === "asc"}
+            onClick={() =>
+              setState((s) => {
+                s.defaultSortDir = "asc";
+              })
+            }
+          >
             Asc
           </Chip>
-          <Chip active={defaultSortDir === "desc"} onClick={() => setDefaultSortDir("desc")}>
+          <Chip
+            active={state.defaultSortDir === "desc"}
+            onClick={() =>
+              setState((s) => {
+                s.defaultSortDir = "desc";
+              })
+            }
+          >
             Desc
           </Chip>
-          {defaultSort && (
-            <Button variant="ghost" size="sm" onClick={() => setDefaultSort("")}>
+          {state.defaultSort && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setState((s) => {
+                  s.defaultSort = "";
+                })
+              }
+            >
               <X className="size-3.5" /> Clear
             </Button>
           )}
@@ -134,7 +222,18 @@ export function TableSettingsEditor({
       ),
     },
     tags: {
-      content: <TagsInput value={tags} onChange={setTags} suggestions={knownTags} placeholder="e.g. pii, hot-path…" />,
+      content: (
+        <TagsInput
+          value={state.tags}
+          onChange={(tags) =>
+            setState((s) => {
+              s.tags = tags;
+            })
+          }
+          suggestions={knownTags}
+          placeholder="e.g. pii, hot-path…"
+        />
+      ),
     },
   };
 
@@ -147,8 +246,12 @@ export function TableSettingsEditor({
           items={meta.table.columns.map((c) => c.name)}
           getKey={(name) => name}
           getTitle={(name, active) => (active ? `Remove ${name} from the key` : `Add ${name} to the key`)}
-          value={pkCols}
-          onChange={setPkCols}
+          value={state.pkCols}
+          onChange={(pkCols) =>
+            setState((s) => {
+              s.pkCols = pkCols;
+            })
+          }
         />
       ),
     };
@@ -158,7 +261,7 @@ export function TableSettingsEditor({
     <>
       <SettingsList rows={rows} />
 
-      <div className="flex items-center gap-2 mt-3">
+      <div className="flex items-center justify-end gap-2 mt-3">
         <Button
           onClick={async () => {
             await save();

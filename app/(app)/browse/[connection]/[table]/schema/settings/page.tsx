@@ -10,6 +10,7 @@ export default function SettingsTab() {
   const ov = meta.tableOverride;
   const rows: Partial<Record<SettingId, SettingRow>> = {
     label: { content: <SettingValue value={ov?.label || meta.label} custom={!!ov?.label} /> },
+    note: { content: <SettingValue value={ov?.note || "none"} custom={!!ov?.note} /> },
     displayColumn: {
       content: (
         <SettingValue value={ov?.displayColumn || meta.displayColumn || "none"} code custom={!!ov?.displayColumn} />

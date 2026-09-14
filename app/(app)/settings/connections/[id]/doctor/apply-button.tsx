@@ -44,7 +44,7 @@ export function ApplyButton({
         controller.current?.abort();
         const ac = new AbortController();
         controller.current = ac;
-        return onApply(ac.signal).catch(() => {});
+        return onApply(ac.signal);
       }}
     >
       {label}

@@ -59,6 +59,7 @@ function override(over: Partial<TableOverride>): TableOverride {
     hidden: false,
     displayColumn: null,
     label: null,
+    note: null,
     primaryKey: null,
     searchable: false,
     defaultSort: null,

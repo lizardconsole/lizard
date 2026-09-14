@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
 import type { AiChartEvent, BlockSpec, DashboardVariable, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
@@ -114,9 +115,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
   const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
-  const [draft, setDraft] = useState<Draft>({ sql: "", sqlConns: [], title: "New panel" });
+  const [draft, setDraft] = useImmerState<Draft>({ sql: "", sqlConns: [], title: "New panel" });
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<BlockPreview | null>(null);
+  const [preview, setPreview] = useImmerState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const generateSignal = useSignal();
   const runSqlSignal = useSignal();
@@ -143,7 +144,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const generate = async () => {
     if (scope.length === 0) return;
     setBusy(true);
-    setPreview(null);
+    setPreview(() => null);
     setTrace(INITIAL_TRACE);
     let spec: BlockSpec | null = null;
     try {
@@ -163,16 +164,20 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
           setTrace((t) => appendTraceStep(t, label));
         } else if (event.type === "plan") {
           spec = event.plan;
-          setPreview({ spec: event.plan });
-          setDraft({ sql: event.plan.query.sql, sqlConns: event.plan.query.connections, title: event.plan.title });
+          setPreview(() => ({ spec: event.plan }));
+          setDraft((d) => {
+            d.sql = event.plan.query.sql;
+            d.sqlConns = event.plan.query.connections;
+            d.title = event.plan.title;
+          });
         } else if (event.type === "result") {
-          setPreview({ spec: spec ?? emptySpec(), result: event.result });
+          setPreview(() => ({ spec: spec ?? emptySpec(), result: event.result }));
         } else if (event.type === "error") {
-          setPreview({ spec: spec ?? emptySpec(), error: event.message });
+          setPreview(() => ({ spec: spec ?? emptySpec(), error: event.message }));
         }
       }
     } catch (e) {
-      setPreview({ spec: spec ?? emptySpec(), error: isAbortError(e) ? "Stopped." : String(e) });
+      setPreview(() => ({ spec: spec ?? emptySpec(), error: isAbortError(e) ? "Stopped." : String(e) }));
     } finally {
       setBusy(false);
     }
@@ -220,22 +225,31 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         },
         { signal: runSqlSignal() },
       );
-      setPreview({ spec, result: body });
+      setPreview(() => ({ spec, result: body }));
     } catch (e) {
-      if (!isAbortError(e)) setPreview({ spec, error: e instanceof Error ? e.message : String(e) });
+      if (!isAbortError(e)) setPreview(() => ({ spec, error: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
   };
 
   const onSqlFixed = (fixed: BlockSpec["query"]) => {
-    setDraft((d) => ({ ...d, sql: fixed.sql, sqlConns: fixed.connections }));
-    setPreview((p) => (p ? { ...p, spec: { ...p.spec, query: { ...p.spec.query, ...fixed } } } : p));
+    setDraft((d) => {
+      d.sql = fixed.sql;
+      d.sqlConns = fixed.connections;
+    });
+    setPreview((p) => {
+      if (p) p.spec.query = { ...p.spec.query, ...fixed };
+    });
   };
 
   function updateTitle(t: string) {
-    setDraft((d) => ({ ...d, title: t }));
-    setPreview((p) => (p ? { ...p, spec: { ...p.spec, title: t } } : p));
+    setDraft((d) => {
+      d.title = t;
+    });
+    setPreview((p) => {
+      if (p) p.spec.title = t;
+    });
   }
 
   const save = async () => {
@@ -312,7 +326,11 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <ConnectionScopePicker
                         value={draft.sqlConns}
-                        onChange={(sqlConns) => setDraft((d) => ({ ...d, sqlConns }))}
+                        onChange={(sqlConns) =>
+                          setDraft((d) => {
+                            d.sqlConns = sqlConns;
+                          })
+                        }
                         autoSelectFirst
                         className="max-w-md flex-1"
                       />
@@ -325,7 +343,11 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                           : "SELECT … FROM schema.table …"
                       }
                       value={draft.sql}
-                      onChange={(sql) => setDraft((d) => ({ ...d, sql }))}
+                      onChange={(sql) =>
+                        setDraft((d) => {
+                          d.sql = sql;
+                        })
+                      }
                       minRows={5}
                     />
                   </>
@@ -359,7 +381,11 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                         error={preview.error}
                         settings={settings}
                         onFixed={onSqlFixed}
-                        onError={(message) => setPreview((p) => (p ? { ...p, error: message } : p))}
+                        onError={(message) =>
+                          setPreview((p) => {
+                            if (p) p.error = message;
+                          })
+                        }
                       />
                     )}
                     <AsyncButton
@@ -374,7 +400,14 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 )
               }
               sidebar={
-                <OptionsSidebar preview={preview} onChange={(spec) => setPreview((p) => (p ? { ...p, spec } : p))} />
+                <OptionsSidebar
+                  preview={preview}
+                  onChange={(spec) =>
+                    setPreview((p) => {
+                      if (p) p.spec = spec;
+                    })
+                  }
+                />
               }
               save={
                 <AsyncButton className="w-full justify-center" disabled={!preview?.result} onClick={save}>

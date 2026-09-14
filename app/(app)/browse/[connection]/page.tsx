@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
+import { useAuth } from "@/components/auth-context";
 import { useConnection } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { SchemaPicker } from "@/components/connections/schema-picker";
@@ -18,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tableHref } from "@/components/browse/use-schema-param";
-import { MoreHorizontal, Search, X } from "lucide-react";
+import { MoreHorizontal, Search, Settings2, X } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
 function TableCard({ connection, schema, table }: { connection: string; schema?: string; table: TableInfo }) {
@@ -122,6 +123,7 @@ function SchemaGrid({
 export default function ConnectionPage() {
   const { connection } = useParams<{ connection: string }>();
   const { connection: conn, isLoading, error } = useConnection(connection);
+  const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
   const [activeSchema, setActiveSchema] = useState<string | null>(null);
   const { schemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
@@ -144,7 +146,21 @@ export default function ConnectionPage() {
     <div className="container">
       <Breadcrumbs className="mb-5" items={[{ label: "Home", link: "/" }, { label: conn.label }]} />
 
-      <h1 className="text-xl font-semibold mb-1">{conn.label}</h1>
+      <div className="flex items-center gap-1.5 mb-1">
+        <h1 className="text-xl font-semibold">{conn.label}</h1>
+        {isAdmin && (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Connection settings"
+            title="Connection settings"
+            nativeButton={false}
+            render={<Link href={`/settings/connections/${conn.id}`} />}
+          >
+            <Settings2 className="size-3.5" />
+          </Button>
+        )}
+      </div>
       <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
         {conn.database}
         {!schemasLoading && !schemasError && ` · ${schemas.length} schema${schemas.length !== 1 ? "s" : ""}`}

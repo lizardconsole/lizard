@@ -34,12 +34,13 @@ import {
   EXPORT_JOB_TTL_MINUTES,
   EXPORT_JOB_STALE_MINUTES,
 } from "@/config";
+import { metadataPath } from "@/lib/runtime-paths";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/day-bounds";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
-const DB_PATH = process.env.LIZARD_METADATA_PATH || join(process.cwd(), "data", "lizard.sqlite");
+const DB_PATH = metadataPath();
 
 let db: DatabaseSync | null = null;
 
@@ -55,10 +56,17 @@ export function getMetaDb(): DatabaseSync {
   return getDb();
 }
 
-export function exportsDir(): string {
-  const dir = join(dirname(DB_PATH), "exports");
-  mkdirSync(dir, { recursive: true });
-  return dir;
+export function transaction<T>(fn: () => T): T {
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
 }
 
 export function initMetadataDb(): void {
@@ -505,6 +513,7 @@ export function getTableOverride(connectionId: string, schema: string, table: st
     hidden: !!r.hidden,
     displayColumn: (r.display_column as string) || null,
     label: (r.label as string) || null,
+    note: (r.note as string) || null,
     primaryKey: parseJsonColumn<string[]>(r.primary_key),
     searchable: !!r.searchable,
     defaultSort: (r.default_sort as string) || null,
@@ -521,6 +530,7 @@ function mapTableOverrideRow(r: Record<string, unknown>): TableOverride {
     hidden: !!r.hidden,
     displayColumn: (r.display_column as string) || null,
     label: (r.label as string) || null,
+    note: (r.note as string) || null,
     primaryKey: parseJsonColumn<string[]>(r.primary_key),
     searchable: !!r.searchable,
     defaultSort: (r.default_sort as string) || null,
@@ -545,10 +555,11 @@ export const listTableOverridesForConnection = memo((connectionId: string): Tabl
 export function setTableOverride(o: TableOverride): void {
   const tagIds = resolveTagIds(o.tags ?? []);
   prepared(
-    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, primary_key, searchable, default_sort, default_sort_dir, tag_ids)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO table_overrides (connection_id, schema_name, table_name, hidden, display_column, label, note, primary_key, searchable, default_sort, default_sort_dir, tag_ids)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (connection_id, schema_name, table_name)
        DO UPDATE SET hidden=excluded.hidden, display_column=excluded.display_column, label=excluded.label,
+                     note=excluded.note,
                      primary_key=excluded.primary_key, searchable=excluded.searchable,
                      default_sort=excluded.default_sort, default_sort_dir=excluded.default_sort_dir,
                      tag_ids=excluded.tag_ids`,
@@ -559,6 +570,7 @@ export function setTableOverride(o: TableOverride): void {
     o.hidden ? 1 : 0,
     o.displayColumn,
     o.label,
+    o.note,
     o.primaryKey ? JSON.stringify(o.primaryKey) : null,
     o.searchable ? 1 : 0,
     o.defaultSort,

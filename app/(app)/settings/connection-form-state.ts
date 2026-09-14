@@ -34,6 +34,7 @@ export interface ConnectionRow {
   readOnly: boolean;
   tags: string[];
   description: string | null;
+  createdAt: string;
 }
 
 export interface FormState {

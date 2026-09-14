@@ -504,7 +504,7 @@ export function VirtualFkEditor({
           </p>
         )}
 
-        <div className="flex gap-2">
+        <div className="flex justify-end gap-2">
           <Button disabled={!canAdd || saving} onClick={submit}>
             {saving ? "Saving…" : editing ? "Save changes" : "Add relationship"}
           </Button>

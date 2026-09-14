@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { z } from "zod";
-import { Sparkles, Square, TriangleAlert } from "lucide-react";
+import { Info, Sparkles, Square, TriangleAlert } from "lucide-react";
 import {
   DOCTOR_PHASES,
   type DoctorProgress,
@@ -202,7 +202,9 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   const shownStep = selectedStep ?? steps.step;
   const showLabelsSection = shownStep === "labels" || shownStep === "review";
   const showRelationshipsSection = shownStep === "relationships" || shownStep === "review";
-  const clickableSteps: DoctorStepId[] = DOCTOR_PHASES.filter((id) => !scan.busy || scan.isRunning(id));
+  const clickableSteps: DoctorStepId[] = scan.busy
+    ? DOCTOR_PHASES.filter((id) => scan.isRunning(id))
+    : [...DOCTOR_PHASES, "review"];
 
   function stop() {
     scan.stop();
@@ -284,6 +286,24 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             {scan.scope.phases.includes("labels") && (
               <Badge variant="secondary">{scan.scope.labelTargets} unlabelled</Badge>
             )}
+          </div>
+        )}
+        {scan.connectionNote && (
+          <div
+            className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <p className="text-[13px] flex items-center gap-1.5" style={{ color: "var(--muted-foreground)" }}>
+              <Info className="size-3.5 shrink-0" /> {scan.connectionNote}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/${connection.id}/edit`} />}
+            >
+              Edit connection
+            </Button>
           </div>
         )}
         <DoctorStepper

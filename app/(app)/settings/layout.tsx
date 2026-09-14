@@ -7,6 +7,7 @@ import { useRequireAccess } from "@/hooks/use-require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Database, Download, ScrollText, User, Users } from "lucide-react";
+import { useConnection } from "./use-connection";
 
 const TABS = [
   { value: "connections", label: "Connections", icon: Database, adminOnly: false, managerOnly: false },
@@ -35,17 +36,23 @@ function humanize(segment: string): string {
   return segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function breadcrumbItems(segments: string[]): { label: string; link?: string }[] {
+function breadcrumbItems(
+  segments: string[],
+  idLabels: Record<number, string> = {},
+): { label: string; link?: string }[] {
   const items: { label: string; link?: string }[] = [
     { label: "Home", link: "/" },
     { label: "Settings", link: "/settings/connections" },
   ];
   let path = "";
-  for (const segment of segments) {
+  segments.forEach((segment, i) => {
     path += `/${segment}`;
-    if (isOpaqueId(segment)) continue;
+    if (isOpaqueId(segment)) {
+      if (idLabels[i]) items.push({ label: idLabels[i], link: `/settings${path}` });
+      return;
+    }
     items.push({ label: SEGMENT_LABELS[segment] ?? humanize(segment), link: `/settings${path}` });
-  }
+  });
   return items;
 }
 
@@ -62,9 +69,13 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
 
   useRequireAccess(routeAllowed, { loading, fallback: "/settings/connections" });
 
+  const connectionId = active === "connections" && segments[1] && isOpaqueId(segments[1]) ? segments[1] : undefined;
+  const { data: activeConnection } = useConnection(connectionId, { enabled: Boolean(connectionId) });
+  const idLabels = activeConnection ? { 1: activeConnection.label } : undefined;
+
   return (
     <div className="container mx-auto">
-      <Breadcrumbs className="mb-4" items={breadcrumbItems(segments)} />
+      <Breadcrumbs className="mb-4" items={breadcrumbItems(segments, idLabels)} />
       <Tabs value={active} className="max-w-full">
         <div className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-thin">
           <TabsList className="w-max min-w-max">
