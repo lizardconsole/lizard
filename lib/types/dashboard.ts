@@ -49,9 +49,9 @@ export interface QuerySpec {
 export interface ChartView {
   kind: "chart";
   chartType: ChartType;
-  xField: string | null;
+  xField?: string;
   yFields: string[];
-  seriesField: string | null;
+  seriesField?: string;
   thresholds: ChartThresholds | null;
 }
 

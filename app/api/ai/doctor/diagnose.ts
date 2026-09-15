@@ -46,7 +46,7 @@ const labelsSchema = z.object({
       }),
     )
     .catch([]),
-  connectionNote: z.string().nullish().catch(null),
+  connectionNote: z.string().optional(),
 });
 
 const relationshipsSchema = z.object({
@@ -58,8 +58,8 @@ const relationshipsSchema = z.object({
         toSchema: z.string(),
         toTable: z.string(),
         pairs: z.array(z.object({ from: z.string(), to: z.string() })).catch([]),
-        label: z.string().nullish().catch(null),
-        joinHint: z.string().nullish().catch(null),
+        label: z.string().optional(),
+        joinHint: z.string().optional(),
         note: z.string().catch(""),
       }),
     )

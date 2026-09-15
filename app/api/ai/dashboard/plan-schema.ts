@@ -2,16 +2,17 @@ import { z } from "zod";
 import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
-import { nullable } from "../nullable";
 import type { DatetimeRange } from "@/lib/date-presets";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
-const aiQuerySourceFieldsSchema = {
+const aiQuerySourceSchema = z.object({
   ...querySourceFieldsSchema,
-  valueField: nullable(z.string()),
-  labelField: nullable(z.string()),
-};
+  valueField: z.string().optional(),
+  labelField: z.string().optional(),
+});
+
+export type AiQuerySource = z.infer<typeof aiQuerySourceSchema>;
 
 const variableName = z
   .string()
@@ -32,17 +33,17 @@ export const dashboardVariablePlanSchema = z
     type: z.enum(["text", "select", "autocomplete"]),
     value: z.string(),
     multi: z.boolean().optional(),
-    source: nullable(z.object(aiQuerySourceFieldsSchema)),
-    staticOptions: nullable(z.array(z.object({ label: z.string(), value: z.string() })), []),
+    source: aiQuerySourceSchema.optional(),
+    staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
   })
   .refine(
     (v) => {
       if (v.type === "select") {
         const hasStatic = v.staticOptions.length > 0;
-        if ((v.source !== null) === hasStatic) return false;
+        if (Boolean(v.source) === hasStatic) return false;
         return true;
       }
-      if (v.type === "autocomplete") return v.source !== null;
+      if (v.type === "autocomplete") return Boolean(v.source);
       return true;
     },
     {

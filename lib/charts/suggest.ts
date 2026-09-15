@@ -9,9 +9,9 @@ export interface Suggestion {
 
 function chartSuggestion(
   chartType: ChartType,
-  xField: string | null,
+  xField: string | undefined,
   yFields: string[],
-  seriesField: string | null,
+  seriesField: string | undefined,
   reason: string,
 ): Suggestion {
   return { view: { kind: "chart", chartType, xField, yFields, seriesField, thresholds: null }, reason };
@@ -73,7 +73,7 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   const out: Suggestion[] = [];
 
   if (result.rows.length === 1 && numeric.length === 1) {
-    out.push(chartSuggestion("stat", null, [numeric[0]], null, "single value"));
+    out.push(chartSuggestion("stat", undefined, [numeric[0]], undefined, "single value"));
   }
 
   const pushTimeSeries = () => {
@@ -83,18 +83,18 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
         "line",
         temporal[0],
         numeric.slice(0, 4),
-        categorical[0] && numeric.length === 1 ? categorical[0] : null,
+        categorical[0] && numeric.length === 1 ? categorical[0] : undefined,
         "time + numeric → time series",
       ),
     );
-    out.push(chartSuggestion("area", temporal[0], numeric.slice(0, 2), null, "time series (filled)"));
+    out.push(chartSuggestion("area", temporal[0], numeric.slice(0, 2), undefined, "time series (filled)"));
   };
   const pushComparison = () => {
     if (categorical.length === 0 || numeric.length === 0) return;
-    out.push(chartSuggestion("bar", categorical[0], numeric.slice(0, 3), null, "categorical + numeric → comparison"));
+    out.push(chartSuggestion("bar", categorical[0], numeric.slice(0, 3), undefined, "categorical + numeric → comparison"));
     const distinct = new Set(result.rows.map((r) => String(r[categorical[0]]))).size;
     if (distinct <= 8 && numeric.length >= 1) {
-      out.push(chartSuggestion("pie", categorical[0], [numeric[0]], null, "few categories → share of whole"));
+      out.push(chartSuggestion("pie", categorical[0], [numeric[0]], undefined, "few categories → share of whole"));
     }
   };
 

@@ -28,9 +28,9 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("chart"),
     chartType: z.enum(CHART_TYPE_KEYS),
-    xField: z.string().nullable(),
+    xField: z.string().optional(),
     yFields: z.array(z.string()),
-    seriesField: z.string().nullable(),
+    seriesField: z.string().optional(),
     thresholds: thresholdsSchema.nullable(),
   }),
   z.object({

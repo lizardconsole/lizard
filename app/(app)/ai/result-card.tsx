@@ -51,7 +51,7 @@ export function ResultCard({
         chartType,
         xField: plan.xField,
         yFields,
-        seriesField: plan.seriesField ?? null,
+        seriesField: plan.seriesField,
         thresholds: null,
       },
       reason: "AI",
