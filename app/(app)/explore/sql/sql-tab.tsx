@@ -23,7 +23,7 @@ import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
 import type { BlockSpec, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
 import { requiresFederation } from "@/lib/types";
-import { dialectForEngines } from "@/lib/query-target";
+import { dialectForEngines, resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
@@ -216,9 +216,7 @@ export function SqlTab() {
                       target: federated ? "federated" : "single",
                       connections: selectedNames,
                       sql,
-                      dialect: federated
-                        ? "duckdb"
-                        : ((connectionsByName.get(selectedNames[0] ?? "")?.engine ?? "postgres") as SqlDialect),
+                      dialect: resolveQueryTarget(selectedNames, connectionsByName).dialect,
                     },
                     view: active.view,
                     linkTo: null,

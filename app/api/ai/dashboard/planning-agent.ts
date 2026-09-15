@@ -1,10 +1,5 @@
 import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
-import type {
-  AiAgentEvent,
-  AiDashboardPanelPlan,
-  DashboardVariable,
-  SelectSource,
-} from "@/lib/types";
+import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable, SelectSource } from "@/lib/types";
 import {
   dashboardPlanSchema,
   datedDashboardPlanSchema,
@@ -42,9 +37,7 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
     if (!v.source) throw new Error(`AI proposed autocomplete variable "${v.name}" with no source query.`);
     return { name: v.name, label: v.label, type: "autocomplete", ...v.source, value: v.value };
   }
-  const source: SelectSource = v.source
-    ? { kind: "query", ...v.source }
-    : { kind: "static", options: v.staticOptions };
+  const source: SelectSource = v.source ? { kind: "query", ...v.source } : { kind: "static", options: v.staticOptions };
   const value =
     source.kind === "static" && !source.options.some((o) => o.value === v.value)
       ? (source.options[0]?.value ?? v.value)

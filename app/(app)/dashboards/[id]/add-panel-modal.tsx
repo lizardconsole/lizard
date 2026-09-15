@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
-import type { AiChartEvent, BlockSpec, DashboardVariable, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
-import { requiresFederation } from "@/lib/types";
+import type { AiChartEvent, BlockSpec, DashboardVariable, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
+import { resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
@@ -124,10 +124,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
 
   const knownConnectionNames = [...new Set([...draft.sqlConns, ...scope])];
   const sqlConnectionsByName = useConnectionsByName(knownConnectionNames);
-  const targetFor = (conns: string[]): "single" | "federated" =>
-    requiresFederation(conns.map((n) => sqlConnectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e))
-      ? "federated"
-      : "single";
+  const targetFor = (conns: string[]): QueryTarget => resolveQueryTarget(conns, sqlConnectionsByName).target;
   const sqlTarget = targetFor(draft.sqlConns);
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
@@ -136,10 +133,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
   const [settings, setSettings] = useState<AiSettingsValue>();
 
-  const dialectFor = (conns: string[]): SqlDialect => {
-    if (targetFor(conns) === "federated") return "duckdb";
-    return (sqlConnectionsByName.get(conns[0] ?? "")?.engine as SqlDialect) ?? "postgres";
-  };
+  const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
 
   const generate = async () => {
     if (scope.length === 0) return;

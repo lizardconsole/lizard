@@ -30,8 +30,7 @@ export async function mongoFkLookup(
   const baseFilter: Record<string, unknown> = orClauses.length === 1 ? firstClause : { $or: orClauses };
   const constFilter: Record<string, unknown> = {};
   for (const c of targetConstants) constFilter[c.toColumn] = coerceForCol(c.toColumn, c.value);
-  const filter: Record<string, unknown> =
-    targetConstants.length > 0 ? { $and: [baseFilter, constFilter] } : baseFilter;
+  const filter: Record<string, unknown> = targetConstants.length > 0 ? { $and: [baseFilter, constFilter] } : baseFilter;
 
   const db = await getMongoDb(targetConn, "read");
   const coll = db.collection(table);

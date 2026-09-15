@@ -86,8 +86,8 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
       const encoded: QueryParams = {};
       for (const [key, value] of Object.entries(patch)) {
         const field = shape[key];
-      if (!field) continue;
-      const raw = encodeValue(field, value);
+        if (!field) continue;
+        const raw = encodeValue(field, value);
         pendingPatch[key] = raw;
         encoded[key] = raw;
       }

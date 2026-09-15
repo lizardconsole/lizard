@@ -102,9 +102,7 @@ function buildPieOption(view: ChartView, result: QueryResult, t: ChartTheme, don
         bottom: 24,
         itemStyle: { borderColor: t.surface, borderWidth: 2 },
         label: { color: t.textDim, fontSize: 11 },
-        data: result.rows
-          .slice(0, 8)
-          .map((r) => ({ name: String(x ? r[x] : ""), value: Number(y ? r[y] : NaN) })),
+        data: result.rows.slice(0, 8).map((r) => ({ name: String(x ? r[x] : ""), value: Number(y ? r[y] : NaN) })),
       },
     ],
   };
