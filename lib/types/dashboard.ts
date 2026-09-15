@@ -135,8 +135,8 @@ export interface QuerySourceFields {
   connections: string[];
   sql: string;
   dialect: SqlDialect;
-  valueField: string | null;
-  labelField: string | null;
+  valueField?: string;
+  labelField?: string;
 }
 
 export type SelectSource = { kind: "static"; options: VariableOption[] } | ({ kind: "query" } & QuerySourceFields);

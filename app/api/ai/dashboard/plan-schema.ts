@@ -6,13 +6,7 @@ import type { DatetimeRange } from "@/lib/date-presets";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
-const aiQuerySourceSchema = z.object({
-  ...querySourceFieldsSchema,
-  valueField: z.string().optional(),
-  labelField: z.string().optional(),
-});
-
-export type AiQuerySource = z.infer<typeof aiQuerySourceSchema>;
+const querySourceSchema = z.object(querySourceFieldsSchema);
 
 const variableName = z
   .string()
@@ -33,7 +27,7 @@ export const dashboardVariablePlanSchema = z
     type: z.enum(["text", "select", "autocomplete"]),
     value: z.string(),
     multi: z.boolean().optional(),
-    source: aiQuerySourceSchema.optional(),
+    source: querySourceSchema.optional(),
     staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
   })
   .refine(

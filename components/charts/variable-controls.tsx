@@ -94,8 +94,8 @@ const CONTENT_WIDTH =
 
 export function optionsFromResult(
   result: QueryResult,
-  valueField: string | null,
-  labelField: string | null,
+  valueField: string | undefined,
+  labelField: string | undefined,
   descriptionField?: string | null,
 ): VariableOption[] {
   const valueCol = valueField ?? result.columns[0]?.name;
