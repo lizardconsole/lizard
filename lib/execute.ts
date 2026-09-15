@@ -135,12 +135,16 @@ export async function runGuardedQuery(
 
   const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
   const started = Date.now();
-  const execute = (exec: AbortSignal) =>
-    req.target === "single"
-      ? withConnectionPermit(conns[0], exec, () =>
-          runSingle(conns[0], guarded.wrappedSql, guarded.cleanSql, exec, timezone),
-        )
-      : runFederated(conns, guarded.wrappedSql, guarded.cleanSql, exec, timezone, req.params);
+  const execute = (exec: AbortSignal) => {
+    if (req.target !== "single") {
+      return runFederated(conns, guarded.wrappedSql, guarded.cleanSql, exec, timezone, req.params);
+    }
+    const primary = conns[0];
+    if (!primary) throw new Error("No connection resolved for this query.");
+    return withConnectionPermit(primary, exec, () =>
+      runSingle(primary, guarded.wrappedSql, guarded.cleanSql, exec, timezone),
+    );
+  };
   try {
     const result = cacheKey ? await inFlight.run(cacheKey, signal, execute) : await execute(signal);
     logAudit({
@@ -226,7 +230,7 @@ interface PreparedBatchQuery {
 function splitIntoLanes<T>(items: T[], maxLanes: number): T[][] {
   const laneCount = Math.min(items.length, maxLanes);
   const lanes: T[][] = Array.from({ length: laneCount }, () => []);
-  items.forEach((item, i) => lanes[i % laneCount].push(item));
+  items.forEach((item, i) => lanes[i % laneCount]?.push(item));
   return lanes;
 }
 
@@ -294,14 +298,15 @@ export async function runGuardedQueryBatch(
     group.push(p);
     byDedupKey.set(key, group);
   }
-  const unique = [...byDedupKey.values()].map((group) => group[0]);
+  const unique = [...byDedupKey.values()].flatMap((group) => group.slice(0, 1));
 
   const federated = unique.filter((p) => p.spec.target === "federated");
   const single = unique.filter((p) => p.spec.target === "single");
 
   const singleByConnection = new Map<string, PreparedBatchQuery[]>();
   for (const p of single) {
-    const id = p.conns[0].id;
+    const id = p.conns[0]?.id;
+    if (!id) continue;
     const group = singleByConnection.get(id) ?? [];
     group.push(p);
     singleByConnection.set(id, group);
@@ -311,16 +316,20 @@ export async function runGuardedQueryBatch(
     splitIntoLanes(group, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION),
   );
   const groupWork = lanesByConnection.flatMap((lanes) =>
-    lanes.map((lane) =>
-      withConnectionPermit(lane[0].conns[0], signal, () => runGroupOnClient(lane[0].conns[0], lane, actor, signal)),
-    ),
+    lanes.flatMap((lane) => {
+      const conn = lane[0]?.conns[0];
+      if (!conn) return [];
+      return [withConnectionPermit(conn, signal, () => runGroupOnClient(conn, lane, actor, signal))];
+    }),
   );
   const federatedWork = federated.map((p) => runSingleFederated(p, actor, signal));
 
   const settled = await Promise.all([...groupWork, ...federatedWork]);
   const byRepresentativeId = new Map(settled.flat().map((r) => [r.id, r]));
   for (const group of byDedupKey.values()) {
-    const r = byRepresentativeId.get(group[0].spec.id);
+    const head = group[0];
+    if (!head) continue;
+    const r = byRepresentativeId.get(head.spec.id);
     if (!r) continue;
     for (const item of group) results.push({ id: item.spec.id, result: r.result, error: r.error });
   }

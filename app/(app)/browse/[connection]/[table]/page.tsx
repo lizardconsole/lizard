@@ -103,7 +103,6 @@ export default function TablePage() {
     setSearch,
   } = useGridState(gridKey);
   const [editing, setEditing] = useState<Record<string, unknown> | null | "new">();
-  const [duplicating, setDuplicating] = useState<Record<string, unknown> | null>(null);
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
@@ -344,21 +343,6 @@ export default function TablePage() {
       setEditing(row);
     }
   };
-  const duplicateRow = (row: Record<string, unknown>) => {
-    if (rowEditorMode === "page") {
-      router.push(
-        recordNewHref({
-          connection: params.connection,
-          schema: meta.schema,
-          table: params.table,
-          duplicateFromPk: pkOf(row),
-        }),
-      );
-    } else {
-      setDuplicating(row);
-    }
-  };
-
   const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
     if (!(await confirmBulkDelete(`Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}?`))) return;
@@ -601,7 +585,6 @@ export default function TablePage() {
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
           onEdit={rowKey.length > 0 && meta.writable ? editRow : undefined}
-          onDuplicate={rowKey.length > 0 && meta.writable ? duplicateRow : undefined}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}
@@ -689,20 +672,6 @@ export default function TablePage() {
                 })
           }
           onClose={() => setEditing(undefined)}
-        />
-      )}
-      {duplicating && (
-        <RowEditor
-          meta={meta}
-          row={null}
-          duplicateFrom={duplicating}
-          pageHref={recordNewHref({
-            connection: params.connection,
-            schema: meta.schema,
-            table: params.table,
-            duplicateFromPk: pkOf(duplicating),
-          })}
-          onClose={() => setDuplicating(null)}
         />
       )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}

@@ -26,3 +26,15 @@ export function tagChipStyle(tag: string): CSSProperties {
   const { bg, border } = tagColorFor([tag]);
   return { background: bg, borderColor: border, color: border };
 }
+
+const TAG_LINE_OPACITY = 40;
+const TAG_FILL_OPACITY = 18;
+
+export function tagRowStyle(tags: string[]): CSSProperties {
+  const { border } = tagColorFor(tags);
+  return {
+    "--tag-color": border,
+    "--tag-line": `color-mix(in oklch, ${border} ${TAG_LINE_OPACITY}%, transparent)`,
+    "--tag-fill": `color-mix(in oklch, ${border} ${TAG_FILL_OPACITY}%, transparent)`,
+  } as CSSProperties;
+}

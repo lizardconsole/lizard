@@ -7,7 +7,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { tableHref } from "@/components/browse/use-schema-param";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
-import { tagColorFor } from "@/lib/data/tag-colors";
+import { tagRowStyle } from "@/lib/data/tag-colors";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   SidebarGroupLabel,
@@ -64,27 +64,27 @@ function TableRow({
   const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
   const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name });
   const active = pathname === path || pathname.startsWith(path + "/");
-  const tagBorder = t.override?.tags?.length ? tagColorFor(t.override.tags).border : undefined;
+  const tagStyle = t.override?.tags?.length ? tagRowStyle(t.override.tags) : undefined;
 
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
-        className={`${hidden ? "line-through" : ""} ${tagBorder ? "border-l" : ""}`.trim() || undefined}
+        className={`${hidden ? "line-through" : ""} ${
+          tagStyle ? "border border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!" : ""
+        }`.trim()}
         style={{
           ...(hidden ? { color: "var(--muted-foreground-faint)" } : undefined),
-          ...(tagBorder ? { borderLeftColor: tagBorder } : undefined),
+          ...tagStyle,
         }}
         render={
           <Link
             href={href}
-            title={
-              hidden ? `${t.label !== t.name ? t.name + " · " : ""}hidden` : t.label !== t.name ? t.name : undefined
-            }
+            title={[t.label, t.label !== t.name ? t.name : null, hidden ? "hidden" : null].filter(Boolean).join(" · ")}
           />
         }
       >
-        {t.label}
+        <span className="truncate">{t.label}</span>
       </SidebarMenuButton>
       <DropdownMenu onOpenChange={(open) => open && setHasOpened(true)}>
         <DropdownMenuTrigger render={<SidebarMenuAction showOnHover />}>
