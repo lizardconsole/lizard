@@ -74,7 +74,7 @@ describe("postgres cancellation", () => {
 
     const after = await getPostgresClient(pg, "read", "UTC", noAbort);
     const res = await after.query("SELECT 1 AS n", [], noAbort);
-    expect(res.rows[0].n).toBe(1);
+    expect(res.rows[0]!.n).toBe(1);
     after.release();
   }, 40_000);
 
@@ -140,7 +140,7 @@ describe("mysql cancellation", () => {
 
     const after = await getMysqlClient(my, "read", "UTC", noAbort);
     const res = await after.query("SELECT 1 AS n", [], noAbort);
-    expect(Number(res.rows[0].n)).toBe(1);
+    expect(Number(res.rows[0]!.n)).toBe(1);
     after.release();
   }, 40_000);
 });

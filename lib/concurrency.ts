@@ -8,7 +8,7 @@ export async function mapWithConcurrency<T, R>(
   async function worker(): Promise<void> {
     while (next < items.length) {
       const i = next++;
-      results[i] = await fn(items[i]);
+      results[i] = await fn(items[i]!);
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));

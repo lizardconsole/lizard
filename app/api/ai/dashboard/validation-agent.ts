@@ -151,7 +151,8 @@ async function heuristicCheckAll(
     heuristicCheck(item.query, variables, actor, signal, item.requiredColumns),
   );
   items.forEach((item, i) => {
-    if (checked[i].status !== "ok") problems.set(item.id, checked[i]);
+    const result = checked[i];
+    if (result && result.status !== "ok") problems.set(item.id, result);
   });
   return problems;
 }
@@ -178,7 +179,7 @@ async function fetchSampleValues(
 
 function multiTestValues(samples: string[]): { values: string[]; value: string } {
   const values = samples.length ? samples : [randomId()];
-  return { values, value: values[0] };
+  return { values, value: values[0] ?? "" };
 }
 
 async function resolveRealisticVariables(
@@ -358,7 +359,12 @@ export async function* validateAndFixDashboard(
   const variableItems = idfy(
     variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })),
   );
-  const variableItemIds = new Map(variableEntries.map((e, idx) => [e.i, variableItems[idx].id]));
+  const variableItemIds = new Map(
+    variableEntries.flatMap((e, idx) => {
+      const item = variableItems[idx];
+      return item ? [[e.i, item.id] as const] : [];
+    }),
+  );
 
   const panelItems = idfy(
     rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
@@ -406,7 +412,8 @@ export async function* validateAndFixDashboard(
   });
 
   const panels: AiDashboardPanelPlan[] = rawPanels.map((p, i) => {
-    const r = byId.get(panelItemIds[i]);
+    const itemId = panelItemIds[i];
+    const r = itemId ? byId.get(itemId) : undefined;
     if (!r) return p;
     return {
       ...p,

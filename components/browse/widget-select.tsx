@@ -38,7 +38,7 @@ export function WidgetSelect({
       items={items}
       value={value}
       isItemEqualToValue={(a, b) => a.value === b.value}
-      onValueChange={(v) => onChange(v ?? items[0])}
+      onValueChange={(v) => v && onChange(v)}
       disabled={disabled}
     >
       <ComboboxInput placeholder={placeholder} className={className} disabled={disabled} />

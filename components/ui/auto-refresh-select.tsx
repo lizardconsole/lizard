@@ -27,7 +27,7 @@ export function AutoRefreshSelect({
   showIcon?: boolean;
 }) {
   const options = AUTO_REFRESH_OPTIONS as unknown as { value: number; label: string }[];
-  const selected = options.find((o) => o.value === value) ?? options[0];
+  const selected = options.find((o) => o.value === value) ?? options[0]!;
   return (
     <DataSelect
       items={options}

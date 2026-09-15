@@ -15,7 +15,7 @@ export async function GET(req: Request) {
     const { connection: connections, schema, table } = getQuery(req);
     await requireAllReadable(connections);
     const catalog = await getCatalog({ scope: connections });
-    return ok({ result: describeTable(catalog, [{ connection: connections[0], schema, table }]).split("\n") });
+    return ok({ result: describeTable(catalog, [{ connection: connections[0] ?? "", schema, table }]).split("\n") });
   } catch (e) {
     return fail(e);
   }

@@ -24,7 +24,7 @@ function getTagStyles(str: string) {
   ];
 
   const index = Math.abs(hash) % palettes.length;
-  return palettes[index];
+  return palettes[index]!;
 }
 
 export function TagCell({ value, className }: TagCellProps) {

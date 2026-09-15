@@ -133,7 +133,7 @@ export default function ConnectionPage() {
   useEffect(() => {
     if (activeSchema && sortedSchemas.includes(activeSchema)) return;
     if (sortedSchemas.length === 0) return;
-    setActiveSchema(sortedSchemas.find((s) => s === "public") ?? sortedSchemas[0]);
+    setActiveSchema(sortedSchemas.find((s) => s === "public") ?? sortedSchemas[0] ?? null);
   }, [sortedSchemas]);
 
   if (isLoading) return <PagePad>Loading…</PagePad>;

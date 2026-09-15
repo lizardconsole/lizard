@@ -219,8 +219,8 @@ function MultiValueSelect({
       : chosen.length === 0
         ? "none"
         : chosen.length === 1
-          ? chosen[0].label
-          : `${chosen[0].label} +${chosen.length - 1}`;
+          ? (chosen[0]?.label ?? "none")
+          : `${chosen[0]?.label ?? ""} +${chosen.length - 1}`;
 
   function toggle(value: string) {
     const withoutAll = selected.filter((v) => v !== ALL_VALUE);
@@ -391,7 +391,8 @@ function QueryBackedSelect({
   const options = data ? optionsFromResult(data, source.valueField, source.labelField) : [];
 
   useEffect(() => {
-    if (!variable.multi && !value && options.length > 0) onChange({ value: options[0].value });
+    const firstOption = options[0];
+    if (!variable.multi && !value && firstOption) onChange({ value: firstOption.value });
   }, [options.map((o) => o.value).join(" ")]);
 
   if (variable.multi) {

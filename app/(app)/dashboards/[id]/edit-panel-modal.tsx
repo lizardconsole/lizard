@@ -56,7 +56,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
     ? "federated"
     : "single";
   const dialect: SqlDialect =
-    target === "federated" ? "duckdb" : ((connectionsByName.get(draft.conns[0])?.engine as SqlDialect) ?? "postgres");
+    target === "federated" ? "duckdb" : ((connectionsByName.get(draft.conns[0] ?? "")?.engine as SqlDialect) ?? "postgres");
 
   const run = useAction(async (s: BlockSpec, signal) => {
     setPreview((p) => {

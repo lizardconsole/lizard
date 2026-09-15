@@ -18,7 +18,7 @@ export function dialectForEngines(target: QueryTarget, engines: DbEngine[]): Sql
     throw new DialectError("Single-target queries must name exactly one connection");
   }
   const [engine] = engines;
-  if (!hasSqlDialect(engine)) {
+  if (!engine || !hasSqlDialect(engine)) {
     throw new DialectError(`${engine} has no SQL dialect of its own — it must be queried with target="federated"`);
   }
   return engine;

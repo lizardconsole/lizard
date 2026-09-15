@@ -104,7 +104,7 @@ export function getLocalCurrency(): string {
       "pt-BR": "BRL",
       "ru-RU": "RUB",
     };
-    return localeToCurrency[locale] || localeToCurrency[locale.split("-")[0]] || "USD";
+    return localeToCurrency[locale] || localeToCurrency[locale.split("-")[0] ?? ""] || "USD";
   } catch {
     return "USD";
   }

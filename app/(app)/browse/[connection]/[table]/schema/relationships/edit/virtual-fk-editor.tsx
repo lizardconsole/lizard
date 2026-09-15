@@ -175,7 +175,7 @@ export function VirtualFkEditor({
 
     setPairs((s) => {
       const untouched =
-        s.length === 1 && ((!s[0].from && !s[0].to) || (s[0].from === prev?.from && s[0].to === prev?.to));
+        s.length === 1 && ((!s[0]!.from && !s[0]!.to) || (s[0]!.from === prev?.from && s[0]!.to === prev?.to));
       if (!untouched) return s;
       return [guess];
     });

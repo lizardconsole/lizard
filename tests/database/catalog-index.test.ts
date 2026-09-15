@@ -68,7 +68,7 @@ describe("connection index", () => {
   });
 
   it("agrees with the browse UI's incomingForeignKeys scan", () => {
-    const schemaTables = conn.schemas[0].tables;
+    const schemaTables = conn.schemas[0]!.tables;
     for (const t of schemaTables) {
       const scanned = incomingForeignKeys(t, schemaTables)
         .map((i) => `${i.fromTable}.${i.fk.columns.join(",")}`)

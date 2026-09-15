@@ -30,7 +30,7 @@ describe("duplicate variable names", () => {
   it("keeps only the first definition and says so", () => {
     const { plan, warnings } = parse([textVar("status", "Status"), textVar("status", "Status again")]);
     expect(plan.variables.map((v) => v.name)).toEqual(["status"]);
-    expect(plan.variables[0].label).toBe("Status");
+    expect(plan.variables[0]!.label).toBe("Status");
     expect(warnings.join(" ")).toMatch(/duplicate variable "status"/);
   });
 

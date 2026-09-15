@@ -218,7 +218,7 @@ export function SqlTab() {
                       sql,
                       dialect: federated
                         ? "duckdb"
-                        : ((connectionsByName.get(selectedNames[0])?.engine ?? "postgres") as SqlDialect),
+                        : ((connectionsByName.get(selectedNames[0] ?? "")?.engine ?? "postgres") as SqlDialect),
                     },
                     view: active.view,
                     linkTo: null,

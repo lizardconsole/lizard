@@ -92,10 +92,10 @@ async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
       .filter(({ keys }) => keys.length > 0)
       .map(({ idx, keys }) => ({
         name: idx.name ?? keys.join("_"),
-        columns: keys.map((k) => k.split(".")[0]),
+        columns: keys.map((k) => k.split(".")[0] ?? k),
         unique: idx.unique === true,
         primary: idx.name === "_id_",
-        method: typeof idx.key?.[keys[0]] === "string" ? String(idx.key[keys[0]]) : "btree",
+        method: typeof idx.key?.[keys[0] ?? ""] === "string" ? String(idx.key[keys[0] ?? ""]) : "btree",
         partial: idx.partialFilterExpression !== undefined,
       }));
   } catch {

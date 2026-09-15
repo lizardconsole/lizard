@@ -167,6 +167,7 @@ function buildDbmlResult(
       if (!targetTable) continue;
 
       const [pair] = vfk.pairs;
+      if (!pair) continue;
       applyVfkEdge(vfk, conn, table, pair.from, targetConn, targetTable, pair.to);
     }
 
@@ -185,6 +186,7 @@ function buildDbmlResult(
       if (!sourceTable) continue;
 
       const [pair] = vfk.pairs;
+      if (!pair) continue;
       applyVfkEdge(vfk, sourceConn, sourceTable, pair.from, conn, table, pair.to);
     }
   }

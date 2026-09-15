@@ -49,7 +49,7 @@ export function ImportCsvDialog({
           setError("File is empty");
           return;
         }
-        const [head, ...body] = data;
+        const [head = [], ...body] = data;
         setHeaders(head);
         setRows(body);
         const auto: Record<string, string> = {};

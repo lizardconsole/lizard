@@ -14,7 +14,7 @@ const DEFAULT_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 20;
 
 function safeSerialize(rows: Record<string, unknown>[]): string {
-  const fields = Object.keys(rows[0]);
+  const fields = Object.keys(rows[0] ?? {});
   const data = rows.map((row) => fields.map((f) => normalizeCellValue(row[f])));
   return Papa.unparse({ fields, data });
 }

@@ -23,7 +23,7 @@ export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, ter
       ],
     };
   });
-  return ors.length === 1 ? ors[0] : { $or: ors };
+  return ors.length === 1 && ors[0] ? ors[0] : { $or: ors };
 }
 
 export function buildMongoSearchFilter(conn: ConnectionConfig, table: TableInfo, term: string): MongoFilter | null {
@@ -65,7 +65,8 @@ export async function searchOneMongoCollection(
     for (const k of key) pk[k] = row[k];
     const matchedColumn =
       target.columns.find(({ col, mode }) => matchesTerm(String(row[col.name] ?? ""), term, mode))?.col.name ??
-      target.columns[0].col.name;
+      target.columns[0]?.col.name ??
+      "";
     return { matchedColumn, value: String(row[matchedColumn] ?? ""), pk };
   });
 }

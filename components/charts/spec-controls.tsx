@@ -144,7 +144,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               <Chip
                 active={spec.view.kind === "kanban"}
                 onClick={() =>
-                  spec.view.kind !== "kanban" && onChange({ ...spec, view: defaultKanbanView(groupable[0]) })
+                  spec.view.kind !== "kanban" &&
+                  groupable[0] &&
+                  onChange({ ...spec, view: defaultKanbanView(groupable[0]) })
                 }
               >
                 Kanban

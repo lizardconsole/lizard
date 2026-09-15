@@ -72,8 +72,12 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   const categorical = names.filter((n) => roles[n] === "categorical");
   const out: Suggestion[] = [];
 
-  if (result.rows.length === 1 && numeric.length === 1) {
-    out.push(chartSuggestion("stat", undefined, [numeric[0]], undefined, "single value"));
+  const [firstNumeric] = numeric;
+  const [firstCategorical] = categorical;
+  const [firstName] = names;
+
+  if (result.rows.length === 1 && numeric.length === 1 && firstNumeric) {
+    out.push(chartSuggestion("stat", undefined, [firstNumeric], undefined, "single value"));
   }
 
   const pushTimeSeries = () => {
@@ -90,11 +94,13 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     out.push(chartSuggestion("area", temporal[0], numeric.slice(0, 2), undefined, "time series (filled)"));
   };
   const pushComparison = () => {
-    if (categorical.length === 0 || numeric.length === 0) return;
-    out.push(chartSuggestion("bar", categorical[0], numeric.slice(0, 3), undefined, "categorical + numeric → comparison"));
-    const distinct = new Set(result.rows.map((r) => String(r[categorical[0]]))).size;
-    if (distinct <= 8 && numeric.length >= 1) {
-      out.push(chartSuggestion("pie", categorical[0], [numeric[0]], undefined, "few categories → share of whole"));
+    if (!firstCategorical || !firstNumeric) return;
+    out.push(
+      chartSuggestion("bar", firstCategorical, numeric.slice(0, 3), undefined, "categorical + numeric → comparison"),
+    );
+    const distinct = new Set(result.rows.map((r) => String(r[firstCategorical]))).size;
+    if (distinct <= 8) {
+      out.push(chartSuggestion("pie", firstCategorical, [firstNumeric], undefined, "few categories → share of whole"));
     }
   };
 
@@ -111,13 +117,13 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
     pushComparison();
   }
 
-  if (categorical.length >= 1) {
+  if (firstCategorical) {
     out.push({
       view: {
         kind: "kanban",
-        groupBy: categorical[0],
-        titleField: names.find((n) => n !== categorical[0]) ?? names[0],
-        keyField: names[0],
+        groupBy: firstCategorical,
+        titleField: names.find((n) => n !== firstCategorical) ?? firstName ?? null,
+        keyField: firstName ?? null,
       },
       reason: "categorical field exists for grouping",
     });
@@ -129,8 +135,8 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
       nl.includes("image") || nl.includes("avatar") || nl.includes("url") || nl.includes("photo") || nl.includes("pic")
     );
   });
-  if (imageCol && categorical.length >= 1) {
-    const titleCol = categorical[0];
+  if (imageCol && firstCategorical) {
+    const titleCol = firstCategorical;
     out.push({
       view: {
         kind: "gallery",

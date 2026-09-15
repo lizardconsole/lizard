@@ -138,7 +138,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
 
   const dialectFor = (conns: string[]): SqlDialect => {
     if (targetFor(conns) === "federated") return "duckdb";
-    return (sqlConnectionsByName.get(conns[0])?.engine as SqlDialect) ?? "postgres";
+    return (sqlConnectionsByName.get(conns[0] ?? "")?.engine as SqlDialect) ?? "postgres";
   };
 
   const generate = async () => {

@@ -140,7 +140,10 @@ export function Sidebar() {
     if (params.schema && allSchemas.includes(params.schema) && !next.includes(params.schema)) {
       next = [...next, params.schema];
     }
-    if (next.length === 0) next = [allSchemas.includes("public") ? "public" : allSchemas[0]];
+    if (next.length === 0) {
+      const fallback = allSchemas.includes("public") ? "public" : allSchemas[0];
+      next = fallback ? [fallback] : [];
+    }
     setLoaded(next);
     setAddingSchema(false);
     setSchemaSearch("");

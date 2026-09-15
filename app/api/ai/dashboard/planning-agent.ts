@@ -62,7 +62,10 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
 
 function toDashboardPanels(panels: DashboardPanelPlan[]): AiDashboardPanelPlan[] {
   const positions = packPanels(panels.map((p) => ({ w: p.w, h: p.h })));
-  return panels.map((p, i) => ({ spec: toBlockSpec(p), ...positions[i] }));
+  return panels.flatMap((p, i) => {
+    const pos = positions[i];
+    return pos ? [{ spec: toBlockSpec(p), ...pos }] : [];
+  });
 }
 
 function pinToForcedConnection(target: unknown, forced: ForcedConnection): void {

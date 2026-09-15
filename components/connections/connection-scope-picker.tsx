@@ -47,7 +47,7 @@ export function ConnectionScopePicker({
   useEffect(() => {
     if (!needsDefault || defaulted.current || found.length === 0) return;
     defaulted.current = true;
-    onChange([found[0].name]);
+    if (found[0]) onChange([found[0].name]);
   }, [needsDefault, found]);
 
   const names = found.map((c) => c.name);

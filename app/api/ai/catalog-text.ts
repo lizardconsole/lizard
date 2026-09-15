@@ -21,7 +21,7 @@ export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): v
   const broken = inScopeConnections.filter((c) => c.error);
   if (broken.length < inScopeConnections.length) return;
   const names = broken.map((c) => c.connectionName).join(", ");
-  throw new Error(`Couldn't read the schema for ${names}: ${broken[0].error}`);
+  throw new Error(`Couldn't read the schema for ${names}: ${broken[0]?.error ?? "unknown error"}`);
 }
 
 export function filterCatalogSchemas(catalog: Catalog, scope: string[], schemas?: string[]): Catalog {

@@ -47,7 +47,7 @@ export function SearchTab() {
   const candidates = pending?.name == null ? defaults : named ? [named] : undefined;
   useEffect(() => {
     if (!pending || !candidates?.length) return;
-    setConnectionOption(candidates.find((c) => c.name === pending.name) ?? candidates[0]);
+    setConnectionOption(candidates.find((c) => c.name === pending.name) ?? candidates[0] ?? null);
     setPending(null);
   }, [candidates, pending]);
 

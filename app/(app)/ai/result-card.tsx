@@ -70,7 +70,10 @@ export function ResultCard({
     .map((hint) => suggestions.find((s) => blockViewKey(s.view) === hint))
     .find((s) => s !== undefined);
   const [picked, setPicked] = useState<string | null>(null);
-  const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? planSuggestion ?? hinted ?? suggestions[0];
+  const active =
+    suggestions.find((s) => blockViewKey(s.view) === picked) ?? planSuggestion ?? hinted ?? suggestions[0];
+
+  if (!active) return null;
 
   return (
     <div className="mb-2">

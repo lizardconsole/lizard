@@ -830,7 +830,7 @@ function RecordView() {
               connection: params.connection,
               schema: currentSchema,
               table: t.name,
-              fkColumn: fk.columns[0],
+              fkColumn: fk.columns[0]!,
             });
             const otherFk = t.foreignKeys.find(
               (f) =>
@@ -843,8 +843,8 @@ function RecordView() {
                 connection: params.connection,
                 junctionSchema: currentSchema,
                 junctionTable: t.name,
-                selfFkColumn: fk.columns[0],
-                otherFkColumn: otherFk.columns[0],
+                selfFkColumn: fk.columns[0]!,
+                otherFkColumn: otherFk.columns[0]!,
                 otherSchema: currentSchema,
                 otherTable: otherFk.referencedTable,
               });
@@ -891,7 +891,7 @@ function RecordView() {
     .map(([k, v]) => `${k}=${v}`)
     .join(", ");
   const recordKey = effectiveKey(meta.table);
-  const pkValue = recordKey.length === 1 ? pk[recordKey[0]] : null;
+  const pkValue = recordKey.length === 1 ? pk[recordKey[0]!] : null;
 
   async function handleDelete() {
     if (!(await confirm("Delete this record?"))) return;

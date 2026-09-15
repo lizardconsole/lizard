@@ -203,7 +203,7 @@ export function ForeignKeyLists({
                               style={{ color: "var(--muted-foreground-faint)" }}
                             />
                             {entry.vfk.pairs.map((p) => p.from).join(", ")}
-                            {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0].to === pk) && (
+                            {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0]!.to === pk) && (
                               <> → {entry.vfk.pairs.map((p) => p.to).join(", ")}</>
                             )}
                           </span>

@@ -25,9 +25,10 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
     else byConnection.set(connection, [found.table]);
   }
 
-  const blocks = [...byConnection.entries()].map(([connection, found]) => {
-    const conn = findTable(catalog, connection, found[0].schema, found[0].name)!.conn;
-    return connectionToDbml(conn, found);
+  const blocks = [...byConnection.entries()].flatMap(([connection, found]) => {
+    const head = found[0];
+    const conn = head ? findTable(catalog, connection, head.schema, head.name)?.conn : undefined;
+    return conn ? [connectionToDbml(conn, found)] : [];
   });
   return [...blocks, ...missing].join("\n\n");
 }
