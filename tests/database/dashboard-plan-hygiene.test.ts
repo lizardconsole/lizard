@@ -12,7 +12,6 @@ function panel(title: string, extra: Record<string, unknown> = {}) {
     dialect: "postgres",
     xField: "status",
     yFields: ["n"],
-    seriesField: null,
     w: 6,
     h: 6,
     ...extra,
@@ -20,7 +19,7 @@ function panel(title: string, extra: Record<string, unknown> = {}) {
 }
 
 function textVar(name: string, label: string) {
-  return { name, label, type: "text", value: "", source: null, staticOptions: null };
+  return { name, label, type: "text", value: "" };
 }
 
 function parse(variables: unknown[]) {
@@ -31,7 +30,7 @@ describe("duplicate variable names", () => {
   it("keeps only the first definition and says so", () => {
     const { plan, warnings } = parse([textVar("status", "Status"), textVar("status", "Status again")]);
     expect(plan.variables.map((v) => v.name)).toEqual(["status"]);
-    expect(plan.variables[0].label).toBe("Status");
+    expect(plan.variables[0]!.label).toBe("Status");
     expect(warnings.join(" ")).toMatch(/duplicate variable "status"/);
   });
 

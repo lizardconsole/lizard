@@ -91,7 +91,8 @@ function toDbmlSchema(
     for (const fk of table.foreignKeys) {
       if (present.has(tableKey(fk.referencedSchema, fk.referencedTable))) continue;
       const target = `${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns.join(",")}`;
-      if (fk.columns.length === 1) outOfScopeFks.set(fk.columns[0], `fk → ${target}`);
+      const single = fk.columns.length === 1 ? fk.columns[0] : undefined;
+      if (single) outOfScopeFks.set(single, `fk → ${target}`);
       else unexpressible.push(`fk (${fk.columns.join(", ")}) → ${target}`);
     }
 
@@ -109,11 +110,13 @@ function toDbmlSchema(
     }));
 
     const constraints: Record<string, { pk?: boolean; unique?: boolean }> = {};
-    if (table.primaryKey.length === 1) {
-      constraints[table.primaryKey[0]] = { pk: true };
+    const singlePk = table.primaryKey.length === 1 ? table.primaryKey[0] : undefined;
+    if (singlePk) {
+      constraints[singlePk] = { pk: true };
     }
     for (const unique of table.uniqueConstraints) {
-      if (unique.length === 1) constraints[unique[0]] = { ...constraints[unique[0]], unique: true };
+      const col = unique.length === 1 ? unique[0] : undefined;
+      if (col) constraints[col] = { ...constraints[col], unique: true };
     }
     schema.tableConstraints[id] = constraints;
 
@@ -232,6 +235,7 @@ export function virtualFkColumnNotes(
     const to = resolveConnectionName(vfk.toConnection);
     if (!inScope(from) || !inScope(to)) continue;
     const [pair] = vfk.pairs;
+    if (!pair) continue;
     const extras = vfkExtras(vfk);
 
     if (vfk.fromConnection === connectionId) {
@@ -266,6 +270,7 @@ function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, inScope
     const to = resolveConnectionName(vfk.toConnection);
     if (!inScope(from) || !inScope(to) || from !== to) continue;
     const [pair] = vfk.pairs;
+    if (!pair) continue;
     lines.push(
       `Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`,
     );
@@ -299,8 +304,8 @@ export function virtualFksToDbml(
       `// join ${from}.${vfk.fromSchema}.${vfk.fromTable} to ${to}.${vfk.toSchema}.${vfk.toTable} on ${pairs}`,
     ];
     if (extras.length) lines.push(`// ${extras.join("; ")}`);
-    if (from === to && vfk.pairs.length === 1) {
-      const [pair] = vfk.pairs;
+    const [pair] = vfk.pairs;
+    if (from === to && pair && vfk.pairs.length === 1) {
       lines.push(
         `Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`,
       );

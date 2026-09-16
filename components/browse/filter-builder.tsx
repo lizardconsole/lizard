@@ -123,20 +123,23 @@ function ConditionRow({
   onChange: (c: FilterCondition) => void;
   onRemove: () => void;
 }) {
+  const [browsing, setBrowsing] = useState(false);
   const cm = columns.find((c) => c.col.name === cond.column) ?? columns[0];
-  const kind = kindOf(cm);
+  const kind = cm ? kindOf(cm) : "text";
   const ops = OPS_BY_KIND[kind];
   const noValue = NO_VALUE_OPS.includes(cond.op);
-  const isTimestamp = cm.col.udtName.startsWith("timestamp");
+  const isTimestamp = cm?.col.udtName.startsWith("timestamp") ?? false;
   const dateType = "date";
-  const [browsing, setBrowsing] = useState(false);
 
   const setCol = (name: string) => {
-    const next = columns.find((c) => c.col.name === name)!;
-    const nextKind = kindOf(next);
-    const nextOp = OPS_BY_KIND[nextKind].includes(cond.op) ? cond.op : OPS_BY_KIND[nextKind][0];
+    const next = columns.find((c) => c.col.name === name);
+    if (!next) return;
+    const nextOps = OPS_BY_KIND[kindOf(next)];
+    const nextOp = nextOps.includes(cond.op) ? cond.op : (nextOps[0] ?? cond.op);
     onChange({ column: name, op: nextOp, value: "", value2: "", values: [] });
   };
+
+  if (!cm) return null;
 
   const valueEditor = () => {
     if (noValue) return null;

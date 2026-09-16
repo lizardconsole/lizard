@@ -16,7 +16,7 @@ const PHASE_LABEL: Record<string, string> = {
   executing: "Running query…",
 };
 
-export const INITIAL_TRACE: TraceStep[] = [{ label: PHASE_LABEL.exploring }];
+export const INITIAL_TRACE: TraceStep[] = [{ label: PHASE_LABEL.exploring ?? "Exploring…" }];
 
 export function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
   if (event.type === "phase") return PHASE_LABEL[event.phase] ?? event.phase;

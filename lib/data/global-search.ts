@@ -112,7 +112,8 @@ async function searchOneTable(
     for (const k of key) pk[k] = row[k];
     const matchedColumn =
       target.columns.find(({ col, mode }) => matchesTerm(String(row[col.name] ?? ""), term, mode))?.col.name ??
-      target.columns[0].col.name;
+      target.columns[0]?.col.name ??
+      "";
     return {
       connection: conn.name,
       schema: schemaName,
@@ -141,6 +142,7 @@ async function runWithBudget<T>(
         return;
       }
       const task = tasks[i++];
+      if (!task) continue;
       const remaining = deadline - Date.now();
       try {
         results.push(...(await withTimeout(task(), remaining, "search timeout", { signal })));

@@ -44,9 +44,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const DEFAULT_CHART_VIEW: ChartView = {
   kind: "chart",
   chartType: "bar",
-  xField: null,
+  xField: undefined,
   yFields: [],
-  seriesField: null,
+  seriesField: undefined,
   thresholds: null,
 };
 
@@ -144,7 +144,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               <Chip
                 active={spec.view.kind === "kanban"}
                 onClick={() =>
-                  spec.view.kind !== "kanban" && onChange({ ...spec, view: defaultKanbanView(groupable[0]) })
+                  spec.view.kind !== "kanban" &&
+                  groupable[0] &&
+                  onChange({ ...spec, view: defaultKanbanView(groupable[0]) })
                 }
               >
                 Kanban
@@ -188,7 +190,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               <ColumnsSelect
                 items={result.columns}
                 value={(chart.xField ? columnsByName.get(chart.xField) : null) ?? null}
-                onChange={(col) => setChart({ xField: col?.name ?? null })}
+                onChange={(col) => setChart({ xField: col?.name })}
                 placeholder="—"
                 className="w-full"
               />
@@ -239,7 +241,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               <ColumnsSelect
                 items={result.columns.filter((c) => !chart.yFields.includes(c.name) && c.name !== chart.xField)}
                 value={(chart.seriesField ? columnsByName.get(chart.seriesField) : null) ?? null}
-                onChange={(col) => setChart({ seriesField: col?.name ?? null })}
+                onChange={(col) => setChart({ seriesField: col?.name })}
                 placeholder="—"
                 className="w-full"
               />

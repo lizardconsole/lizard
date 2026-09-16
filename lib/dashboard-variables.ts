@@ -105,7 +105,7 @@ function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
 function resolveBlock(body: string, variables: VariableIndex): string {
   const referenced = body
     .matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)
-    .map((m) => m[1])
+    .map((m) => m[1] ?? "")
     .toArray();
   if (referenced.length === 0) return `${BLOCK_OPEN}${body}${BLOCK_CLOSE}`;
 

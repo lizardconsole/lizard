@@ -51,7 +51,7 @@ export function ResultCard({
         chartType,
         xField: plan.xField,
         yFields,
-        seriesField: plan.seriesField ?? null,
+        seriesField: plan.seriesField,
         thresholds: null,
       },
       reason: "AI",
@@ -71,6 +71,8 @@ export function ResultCard({
     .find((s) => s !== undefined);
   const [picked, setPicked] = useState<string | null>(null);
   const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? planSuggestion ?? hinted ?? suggestions[0];
+
+  if (!active) return null;
 
   return (
     <div className="mb-2">

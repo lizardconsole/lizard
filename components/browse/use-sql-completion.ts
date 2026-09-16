@@ -30,7 +30,7 @@ function build(connections: string[], details: (SchemaDetail | undefined)[]): Sq
   const loaded = details.filter((d): d is SchemaDetail => !!d);
   if (loaded.length === 0) return {};
   if (connections.length === 1) {
-    const only = loaded[0];
+    const only = loaded[0]!;
     return { schema: { [only.name]: tableNamespace(only.tables) }, defaultSchema: only.name };
   }
   const namespace: SQLNamespace = {};

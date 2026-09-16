@@ -17,7 +17,8 @@ export function rawParamsFrom(
 ): Record<string, string | string[] | undefined> {
   const raw: Record<string, string | string[] | undefined> = {};
   for (const key of Object.keys(shape)) {
-    if (isZodArray(shape[key])) {
+    const field = shape[key];
+    if (field && isZodArray(field)) {
       const values = params.getAll(key);
       raw[key] = values.length > 0 ? values : undefined;
     } else {

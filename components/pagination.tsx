@@ -35,7 +35,7 @@ function pageRange(page: number, pageCount: number, siblingCount: number, bounda
   );
   const siblingsEnd = Math.min(
     Math.max(page + siblingCount, boundaryCount + siblingCount * 2 + 2),
-    endPages.length > 0 ? endPages[0] - 2 : pageCount - 1,
+    endPages[0] !== undefined ? endPages[0] - 2 : pageCount - 1,
   );
 
   return [

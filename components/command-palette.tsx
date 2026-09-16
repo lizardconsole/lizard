@@ -73,18 +73,19 @@ function parseQuery(raw: string): Parsed {
   const value = raw.trim();
   if (!value.includes("/")) return { kind: "global", text: value };
   const segs = value.split("/").map((s) => s.trim());
-  const scope = segs[0].toLowerCase();
+  const first = segs[0] ?? "";
+  const scope = first.toLowerCase();
   const cat = scope.length > 0 ? RESERVED.find((r) => r.startsWith(scope)) : undefined;
   if (cat) return { kind: "category", category: cat, text: segs.slice(1).join("/").trim() };
   if (segs.length >= 3) {
     return {
       kind: "connection",
-      connectionPrefix: segs[0],
+      connectionPrefix: first,
       schema: segs[1] || undefined,
       tableText: segs.slice(2).join("/"),
     };
   }
-  return { kind: "connection", connectionPrefix: segs[0], tableText: segs[1] ?? "" };
+  return { kind: "connection", connectionPrefix: first, tableText: segs[1] ?? "" };
 }
 
 function includesCI(haystack: string, needle: string): boolean {
@@ -308,7 +309,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
             </p>
           )}
           {sections.map((section) => {
-            const start = flat.findIndex((f) => f.key === section.items[0].key);
+            const start = flat.findIndex((f) => f.key === section.items[0]?.key);
             return (
               <div key={section.title} className="mb-2">
                 <div

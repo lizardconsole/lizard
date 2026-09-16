@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
-import type { BlockSpec, DashboardVariable, DbEngine, Panel, QueryResult, SqlDialect } from "@/lib/types";
-import { requiresFederation } from "@/lib/types";
+import type { BlockSpec, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import { resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { SectionLabel } from "@/components/charts/panel-editor-sections";
@@ -50,13 +50,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
   const [preview, setPreview] = useImmerState<PreviewState>({ result: null, error: null });
 
   const connectionsByName = useConnectionsByName(draft.conns);
-  const target: "single" | "federated" = requiresFederation(
-    draft.conns.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e),
-  )
-    ? "federated"
-    : "single";
-  const dialect: SqlDialect =
-    target === "federated" ? "duckdb" : ((connectionsByName.get(draft.conns[0])?.engine as SqlDialect) ?? "postgres");
+  const { target, dialect } = resolveQueryTarget(draft.conns, connectionsByName);
 
   const run = useAction(async (s: BlockSpec, signal) => {
     setPreview((p) => {

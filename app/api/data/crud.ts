@@ -215,7 +215,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     let total: number | null = null;
     if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
       const countRes = await client.query(`SELECT count(*) AS n FROM ${fqtn} ${whereSql}`, allValues, { signal });
-      total = Number(countRes.rows[0].n);
+      total = Number(countRes.rows[0]?.n ?? 0);
     } else if (!whereSql && isRowEstimateKnown(table.rowEstimate)) {
       total = table.rowEstimate;
     }
@@ -245,7 +245,7 @@ export interface GroupedListParams {
 
 function dayBounds(groupKey: unknown): { lower: string; upper: string } {
   const datePart = String(groupKey).slice(0, 10);
-  const [y, m, d] = datePart.split("-").map(Number);
+  const [y = 0, m = 1, d = 1] = datePart.split("-").map(Number);
   const next = new Date(Date.UTC(y, m - 1, d) + 86_400_000);
   const nextPart = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(
     next.getUTCDate(),
@@ -623,13 +623,15 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
   const jobs: LabelJob[] = [];
 
   for (const fk of table.foreignKeys) {
-    if (fk.columns.length !== 1) continue;
+    const from = fk.columns[0];
+    const to = fk.referencedColumns[0];
+    if (fk.columns.length !== 1 || !from || !to) continue;
     jobs.push({
-      displayColumn: fk.columns[0],
+      displayColumn: from,
       targetConn: conn,
       schema: fk.referencedSchema,
       table: fk.referencedTable,
-      pairs: [{ from: fk.columns[0], to: fk.referencedColumns[0] }],
+      pairs: [{ from, to }],
       constants: [],
     });
   }
@@ -641,7 +643,7 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
     const target = getConnection(v.toConnection);
     if (!target) continue;
     jobs.push({
-      displayColumn: v.pairs[0].from,
+      displayColumn: v.pairs[0]?.from ?? "",
       targetConn: target,
       schema: resolveToSchema(v, table.schema),
       table: v.toTable,
@@ -733,7 +735,7 @@ export async function fetchFkLabels(
 
         const display = displayColumnFor(job.targetConn, targetTable);
         if (!display) return;
-        if (job.pairs.length === 1 && display === job.pairs[0].to) return;
+        if (job.pairs.length === 1 && display === job.pairs[0]?.to) return;
 
         const keyCols = job.pairs.map((_, i) => `k${i}`);
         const targetConstants = job.constants.filter((c) => !c.side || c.side === "target");
@@ -766,7 +768,7 @@ export async function fetchFkLabels(
           });
           const keyExpr =
             job.pairs.length === 1
-              ? targetExpr(job.pairs[0].to)
+              ? targetExpr(job.pairs[0]?.to ?? "")
               : `(${job.pairs.map((p) => targetExpr(p.to)).join(", ")})`;
           const keyClause = `${keyExpr} IN (${rowExprs.join(", ")})`;
 
@@ -872,6 +874,7 @@ export async function getRow(
     const res = await client.query(`SELECT ${selectSql} FROM ${fqtn} WHERE ${where}`, values, { signal });
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
+    if (!row) return { row: undefined, fkLabels: {} };
     const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
     normalizeTagColumns([row], tagCols);
     const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
@@ -1094,7 +1097,7 @@ export async function createRow(
       const key = effectiveKey(table);
       if (key.length === 1) {
         const pkCol = key[0];
-        pkObj[pkCol] = data[pkCol] ?? res.insertId;
+        if (pkCol) pkObj[pkCol] = data[pkCol] ?? res.insertId;
       } else if (key.length > 1) {
         for (const pkCol of key) {
           pkObj[pkCol] = data[pkCol];
@@ -1148,12 +1151,13 @@ export async function bulkInsertRows(
     assertNotAborted(signal);
     await client.beginTransaction();
     for (let i = 0; i < rows.length; i++) {
-      const cols = writableColumns(table, rows[i]);
-      if (cols.length === 0) {
+      const current = rows[i];
+      const cols = current ? writableColumns(table, current) : [];
+      if (!current || cols.length === 0) {
         errors.push({ row: i, message: "No writable columns" });
         continue;
       }
-      const values = cols.map((c) => coerceValue(table, c, rows[i][c], stringifyCols));
+      const values = cols.map((c) => coerceValue(table, c, current[c], stringifyCols));
       const placeholders = cols.map((_, j) => dialect.placeholder(j + 1));
       await client.query("SAVEPOINT import_row", undefined, { signal });
       try {

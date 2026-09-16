@@ -30,7 +30,12 @@ export interface UseQuerySchemaOptions {
 export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
   const keys = Object.keys(shape);
   const schema = z.object(shape);
-  const defaults = Object.fromEntries(keys.map((key) => [key, defaultFor(shape[key])])) as z.infer<z.ZodObject<Shape>>;
+  const defaults = Object.fromEntries(
+    keys.flatMap((key) => {
+      const field = shape[key];
+      return field ? [[key, defaultFor(field)] as const] : [];
+    }),
+  ) as z.infer<z.ZodObject<Shape>>;
 
   return function useQuerySchema({ debounce: debounceMs = 0 }: UseQuerySchemaOptions = {}): [
     z.infer<z.ZodObject<Shape>>,
@@ -49,7 +54,7 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
     const { values, error } = useMemo((): TolerantParseResult<Shape> => {
       const params = new URLSearchParams();
       keys.forEach((key, i) => {
-        for (const v of resolvedRaw[i]) params.append(key, v);
+        for (const v of resolvedRaw[i] ?? []) params.append(key, v);
       });
       return safeParseObject(schema, rawParamsFrom(shape, params), defaults);
     }, [sig]);
@@ -80,7 +85,9 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
       const pendingPatch: PendingState = {};
       const encoded: QueryParams = {};
       for (const [key, value] of Object.entries(patch)) {
-        const raw = encodeValue(shape[key], value);
+        const field = shape[key];
+        if (!field) continue;
+        const raw = encodeValue(field, value);
         pendingPatch[key] = raw;
         encoded[key] = raw;
       }

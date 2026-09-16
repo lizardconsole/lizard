@@ -55,8 +55,6 @@ function defaultQuerySourceFields(): QuerySourceFields {
     connections: [],
     sql: "",
     dialect: "postgres" as QuerySpec["dialect"],
-    valueField: null,
-    labelField: null,
   };
 }
 
@@ -180,7 +178,7 @@ function QuerySourceEditor({
             <ColumnsSelect
               items={preview.result.columns}
               value={preview.result.columns.find((c) => c.name === fields.valueField) ?? null}
-              onChange={(c) => onPatch({ valueField: c?.name ?? null })}
+              onChange={(c) => onPatch({ valueField: c?.name })}
               placeholder={preview.result.columns[0]?.name ?? "— column —"}
               className="w-full"
             />
@@ -190,7 +188,7 @@ function QuerySourceEditor({
             <ColumnsSelect
               items={preview.result.columns}
               value={preview.result.columns.find((c) => c.name === fields.labelField) ?? null}
-              onChange={(c) => onPatch({ labelField: c?.name ?? null })}
+              onChange={(c) => onPatch({ labelField: c?.name })}
               placeholder="same as value column"
               className="w-full"
             />

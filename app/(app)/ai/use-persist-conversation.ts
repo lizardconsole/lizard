@@ -14,12 +14,13 @@ export function usePersistConversation(
 ) {
   useEffect(() => {
     const id = idRef.current;
-    if (!id || turns.length === 0) return;
+    const first = turns[0];
+    if (!id || !first) return;
     const existing = loadConversation(id);
     const now = Date.now();
     saveConversation({
       id,
-      title: turns[0].question.slice(0, TITLE_MAX_LEN),
+      title: first.question.slice(0, TITLE_MAX_LEN),
       scope,
       schemaScope,
       turns: turns.map((t): ConversationTurn => ({ id: t.id, question: t.question, plan: t.plan })),

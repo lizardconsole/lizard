@@ -13,8 +13,8 @@ export const querySourceFieldsSchema = {
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
-  valueField: z.string().nullable(),
-  labelField: z.string().nullable(),
+  valueField: z.string().optional(),
+  labelField: z.string().optional(),
 };
 
 const selectSourceSchema = z.discriminatedUnion("kind", [

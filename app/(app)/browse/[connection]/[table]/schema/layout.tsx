@@ -29,7 +29,7 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
 
   const parts = pathname.split("/").filter(Boolean);
   const seg = (edit ? parts.at(-2) : parts.at(-1)) as SchemaTab;
-  const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0];
+  const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0]!;
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
 
   useRequireAccess(!edit || isEditor, {

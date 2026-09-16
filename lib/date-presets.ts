@@ -50,7 +50,7 @@ export function isCalendarUnit(unit: DatetimeUnit): boolean {
 }
 
 function rangeLabel({ value, unit }: DatetimeRange): string {
-  if (isCalendarUnit(unit)) return CALENDAR_LABELS[unit];
+  if (isCalendarUnit(unit)) return CALENDAR_LABELS[unit] ?? unit;
   return `Last ${value} ${value === 1 ? unit.replace(/s$/, "") : unit}`;
 }
 
@@ -138,6 +138,6 @@ export function presetForRange(range?: DatetimeRange | null): DatePreset | null 
   if (isCalendarUnit(range.unit)) return preset(null, range.unit);
   const { value } = range;
   if (value === null || !Number.isFinite(value) || value <= 0) return null;
-  if (value * UNIT_MINUTES[range.unit] > MAX_MINUTES) return preset(MAX_RANGE.value, MAX_RANGE.unit);
+  if (value * (UNIT_MINUTES[range.unit] ?? 0) > MAX_MINUTES) return preset(MAX_RANGE.value, MAX_RANGE.unit);
   return preset(value, range.unit);
 }

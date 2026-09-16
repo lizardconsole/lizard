@@ -17,18 +17,20 @@ export async function mongoFkLookup(
 ): Promise<Map<string, string>> {
   const coerceForCol = (col: string, v: unknown) => coerceValue(targetTable, col, v);
 
-  const orClauses = tuples.map((tuple) => {
-    if (pairs.length === 1) return { [pairs[0].to]: coerceForCol(pairs[0].to, tuple[0]) };
+  const orClauses: Record<string, unknown>[] = tuples.map((tuple) => {
+    const single = pairs.length === 1 ? pairs[0] : undefined;
+    if (single) return { [single.to]: coerceForCol(single.to, tuple[0]) };
     const and: Record<string, unknown> = {};
     pairs.forEach((p, i) => (and[p.to] = coerceForCol(p.to, tuple[i])));
     return and;
   });
-  if (orClauses.length === 0) return new Map();
+  const [firstClause] = orClauses;
+  if (!firstClause) return new Map();
 
-  const baseFilter = orClauses.length === 1 ? orClauses[0] : { $or: orClauses };
+  const baseFilter: Record<string, unknown> = orClauses.length === 1 ? firstClause : { $or: orClauses };
   const constFilter: Record<string, unknown> = {};
   for (const c of targetConstants) constFilter[c.toColumn] = coerceForCol(c.toColumn, c.value);
-  const filter = targetConstants.length > 0 ? { $and: [baseFilter, constFilter] } : baseFilter;
+  const filter: Record<string, unknown> = targetConstants.length > 0 ? { $and: [baseFilter, constFilter] } : baseFilter;
 
   const db = await getMongoDb(targetConn, "read");
   const coll = db.collection(table);

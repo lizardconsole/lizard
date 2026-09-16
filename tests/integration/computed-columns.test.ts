@@ -87,7 +87,7 @@ describe("computed virtual column (listRows)", () => {
       },
       noAbort,
     );
-    const targetId = Number(first.rows[0].id);
+    const targetId = Number(first.rows[0]!.id);
     const filtered = await listRows(
       {
         connection: "orders_service",
@@ -100,7 +100,7 @@ describe("computed virtual column (listRows)", () => {
       noAbort,
     );
     expect(filtered.rows.length).toBe(1);
-    expect(Number(filtered.rows[0].id)).toBe(targetId);
+    expect(Number(filtered.rows[0]!.id)).toBe(targetId);
   });
 
   it("sorts by the computed value", async () => {
@@ -135,9 +135,9 @@ describe("computed virtual column (getRow)", () => {
       },
       noAbort,
     );
-    const targetId = Number(first.rows[0].id);
+    const targetId = Number(first.rows[0]!.id);
     const { row } = await getRow("orders_service", "public", "orders", { id: targetId }, noAbort);
-    expect(row[EXPR]).toBe(targetId * 2);
+    expect(row![EXPR]).toBe(targetId * 2);
   });
 });
 

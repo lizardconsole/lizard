@@ -17,7 +17,7 @@ export interface AiScopePrefs {
 }
 
 export function useAiScopePrefs(scope: string[]): AiScopePrefs {
-  const singleConnection = scope.length === 1 ? scope[0] : null;
+  const singleConnection = scope.length === 1 ? (scope[0] ?? null) : null;
   const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
   const connectionId = singleConnectionInfo?.id ?? null;
 

@@ -46,6 +46,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
 
   const openModal = () => {
     const best = suggestions[0];
+    if (!best) return;
     setSpec({
       title: "New chart",
       query: {

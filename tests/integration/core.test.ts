@@ -71,7 +71,7 @@ describe("introspection", () => {
     expect(email.nullable).toBe(false);
 
     const leads = users.schemas.find((s) => s.name === "crm")!.tables.find((t) => t.name === "leads")!;
-    expect(leads.foreignKeys[0].referencedTable).toBe("customers");
+    expect(leads.foreignKeys[0]!.referencedTable).toBe("customers");
     const source = leads.columns.find((c) => c.name === "source")!;
     expect(source.enumValues).toContain("referral");
     const statusCheck = leads.checkConstraints.find((c) => c.inColumn === "status");
@@ -162,7 +162,7 @@ describe("CRUD", () => {
       },
       noAbort,
     );
-    expect(Object.keys(all.rows[0])).toContain("unit_price_cents");
+    expect(Object.keys(all.rows[0]!)).toContain("unit_price_cents");
 
     const narrowed = await listRows(
       {
@@ -175,7 +175,7 @@ describe("CRUD", () => {
       },
       noAbort,
     );
-    const returned = Object.keys(narrowed.rows[0]);
+    const returned = Object.keys(narrowed.rows[0]!);
     expect(returned).toContain("qty");
     expect(returned).not.toContain("unit_price_cents");
     expect(returned).toContain("id");
@@ -195,7 +195,7 @@ describe("CRUD", () => {
       noAbort,
     );
     expect(Object.keys(res.fkLabels)).toContain("customer_id");
-    const labels = res.fkLabels.customer_id;
+    const labels = res.fkLabels.customer_id!;
     expect(Object.keys(labels).length).toBeGreaterThan(0);
   });
 
@@ -211,22 +211,22 @@ describe("CRUD", () => {
       },
       noAbort,
     );
-    expect(created.id).toBeDefined();
+    expect(created!.id).toBeDefined();
 
-    const { row } = await getRow("users_service", "public", "customers", { id: created.id }, noAbort);
-    expect(row.name).toBe("Test Person");
+    const { row } = await getRow("users_service", "public", "customers", { id: created!.id }, noAbort);
+    expect(row!.name).toBe("Test Person");
 
     const updated = await updateRow(
       "users_service",
       "public",
       "customers",
-      { id: created.id },
+      { id: created!.id },
       { country: "AU" },
       noAbort,
     );
-    expect(updated.country).toBe("AU");
+    expect(updated!.country).toBe("AU");
 
-    const del = await deleteRow("users_service", "public", "customers", { id: created.id }, noAbort);
+    const del = await deleteRow("users_service", "public", "customers", { id: created!.id }, noAbort);
     expect(del.deleted).toBe(1);
   });
 
@@ -285,7 +285,7 @@ describe("guarded query execution", () => {
       },
       noAbort,
     );
-    expect(after.rows[0].n).toBe(before.rows[0].n);
+    expect(after.rows[0]!.n).toBe(before.rows[0]!.n);
   });
 
   it("federates a cross-database join through DuckDB", async () => {
@@ -303,7 +303,7 @@ describe("guarded query execution", () => {
     );
     expect(res.rows.length).toBeGreaterThan(3);
     expect(res.connections).toEqual(["users_service", "orders_service"]);
-    expect(Number(res.rows[0].revenue_cents)).toBeGreaterThan(0);
+    expect(Number(res.rows[0]!.revenue_cents)).toBeGreaterThan(0);
   }, 60_000);
 
   it("rejects unknown connections", async () => {

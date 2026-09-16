@@ -31,9 +31,9 @@ export interface AiQueryPlan {
   dialect: SqlDialect;
   explanation: string;
   chartTypeHints: ChartTypeHint[];
-  xField?: string | null;
+  xField?: string;
   yFields?: string[];
-  seriesField?: string | null;
+  seriesField?: string;
 }
 
 export interface PlanQueryResult {

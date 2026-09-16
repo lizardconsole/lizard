@@ -97,8 +97,9 @@ export async function runFederated(
       }
     }
 
-    if (connections.length === 1) {
-      const conn = connections[0];
+    const only = connections.length === 1 ? connections[0] : undefined;
+    if (only) {
+      const conn = only;
       const schema = getDriver(conn.engine).defaultSchema(conn);
       await db.run(`USE ${quoteIdentifier(conn.name)}.${quoteIdentifier(schema)}`);
     }

@@ -102,7 +102,7 @@ function buildPieOption(view: ChartView, result: QueryResult, t: ChartTheme, don
         bottom: 24,
         itemStyle: { borderColor: t.surface, borderWidth: 2 },
         label: { color: t.textDim, fontSize: 11 },
-        data: result.rows.slice(0, 8).map((r) => ({ name: String(r[x]), value: Number(r[y]) })),
+        data: result.rows.slice(0, 8).map((r) => ({ name: String(x ? r[x] : ""), value: Number(y ? r[y] : NaN) })),
       },
     ],
   };
@@ -120,7 +120,8 @@ function buildGaugeAxisColor(thresholds: ChartThresholds | null, max: number, t:
   const points = [warn, crit].filter((n): n is number => n !== null).sort((a, b) => a - b);
   const segColors = points.length === 1 ? [colorsAsc[0], colorsAsc[2]] : colorsAsc;
   const boundaries = [...points.map((p) => Math.min(1, Math.max(0, p / max))), 1];
-  return boundaries.map((b, i) => [b, segColors[i] ?? segColors.at(-1)]);
+  const fallback = segColors.at(-1) ?? t.gridLine;
+  return boundaries.map((b, i) => [b, segColors[i] ?? fallback]);
 }
 
 function buildGaugeOption(view: ChartView, result: QueryResult, t: ChartTheme) {
@@ -211,19 +212,22 @@ function buildSeriesData(view: ChartView, result: QueryResult) {
 
   const series: { name: string; data: (number | null)[] }[] = [];
   if (view.seriesField && view.yFields.length === 1) {
-    const y = view.yFields[0];
-    const groups = [...new Set(rows.map((r) => String(r[view.seriesField!])))].slice(0, 6);
+    const y = view.yFields[0]!;
+    const seriesField = view.seriesField;
+    const groups = [...new Set(rows.map((r) => String(r[seriesField])))].slice(0, 6);
     for (const g of groups) {
       const byX = new Map(
         rows
-          .filter((r) => String(r[view.seriesField!]) === g)
-          .map((r) => [String(r[xField!]).slice(0, temporal ? 10 : 60), Number(r[y])]),
+          .filter((r) => String(r[seriesField]) === g)
+          .map((r) => [String(xField ? r[xField] : "").slice(0, temporal ? 10 : 60), Number(r[y])]),
       );
       series.push({ name: g, data: xValues.map((x) => byX.get(x) ?? null) });
     }
   } else {
     for (const y of view.yFields) {
-      const byX = new Map(rows.map((r) => [String(r[xField!]).slice(0, temporal ? 10 : 60), Number(r[y])]));
+      const byX = new Map(
+        rows.map((r) => [String(xField ? r[xField] : "").slice(0, temporal ? 10 : 60), Number(r[y])]),
+      );
       series.push({ name: y, data: xValues.map((x) => byX.get(x) ?? null) });
     }
   }
@@ -358,11 +362,11 @@ export function ChartRenderer({
     const values = result.rows.map((r) => Number(r[y ?? ""]));
     const v = result.rows[result.rows.length - 1]?.[y ?? ""];
     const numV = Number(v);
-    const first = values[0];
+    const first = values[0] ?? NaN;
     const last = values.at(-1) ?? NaN;
     const hasDelta = values.length > 1 && Number.isFinite(first) && Number.isFinite(last);
     const delta = hasDelta ? last - first : null;
-    const deltaPct = hasDelta && first !== 0 ? (delta! / Math.abs(first)) * 100 : null;
+    const deltaPct = hasDelta && delta !== null && first !== 0 ? (delta / Math.abs(first)) * 100 : null;
 
     let valueColor = "var(--foreground)";
     if (view.thresholds && (view.thresholds.warn !== null || view.thresholds.crit !== null)) {

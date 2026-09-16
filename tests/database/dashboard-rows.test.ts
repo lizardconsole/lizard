@@ -30,20 +30,20 @@ const twoRows = () => ({
 describe("row membership", () => {
   it("claims the panels between a row and the next one down", () => {
     const s = twoRows();
-    expect(panelsInRow(s.rows, s.panels, s.rows[0]).map((p) => p.id)).toEqual(["p1"]);
-    expect(panelsInRow(s.rows, s.panels, s.rows[1]).map((p) => p.id)).toEqual(["p2"]);
+    expect(panelsInRow(s.rows, s.panels, s.rows[0]!).map((p) => p.id)).toEqual(["p1"]);
+    expect(panelsInRow(s.rows, s.panels, s.rows[1]!).map((p) => p.id)).toEqual(["p2"]);
   });
 
   it("leaves panels above the first row ungrouped", () => {
     const rows = [row("a", 10)];
     const panels = [panel("above", 0), panel("below", 11)];
-    expect(panelsInRow(rows, panels, rows[0]).map((p) => p.id)).toEqual(["below"]);
+    expect(panelsInRow(rows, panels, rows[0]!).map((p) => p.id)).toEqual(["below"]);
   });
 
   it("ignores the stale positions of panels another row already folded away", () => {
     const rows = [row("a", 0, { collapsed: true, panelIds: ["p1"] }), row("b", 1)];
     const panels = [panel("p1", 1), panel("p2", 2)];
-    expect(panelsInRow(rows, panels, rows[1]).map((p) => p.id)).toEqual(["p2"]);
+    expect(panelsInRow(rows, panels, rows[1]!).map((p) => p.id)).toEqual(["p2"]);
   });
 });
 
@@ -52,7 +52,7 @@ describe("collapsing", () => {
     const next = collapseRow(twoRows(), "a");
     expect(next.rows[0]).toMatchObject({ collapsed: true, panelIds: ["p1"] });
     expect(hiddenPanelIds(next.rows)).toEqual(new Set(["p1"]));
-    expect(next.rows[1].y).toBe(1);
+    expect(next.rows[1]!.y).toBe(1);
     expect(next.panels.find((p) => p.id === "p2")!.y).toBe(2);
   });
 
@@ -64,8 +64,8 @@ describe("collapsing", () => {
   it("does nothing to a row with no panels under it", () => {
     const state = { rows: [row("a", 0), row("b", 1)], panels: [] as Panel[] };
     const next = collapseRow(state, "a");
-    expect(next.rows[0].panelIds).toEqual([]);
-    expect(next.rows[1].y).toBe(1);
+    expect(next.rows[0]!.panelIds).toEqual([]);
+    expect(next.rows[1]!.y).toBe(1);
   });
 });
 
@@ -80,7 +80,7 @@ describe("expanding", () => {
   it("brings the panels back under the header even after it moved", () => {
     const state = { rows: [row("a", 2)], panels: [panel("top", 0, 2), panel("p1", 3)] };
     const collapsed = collapseRow(state, "a");
-    const moved = { ...collapsed, rows: [{ ...collapsed.rows[0], y: 6 }] };
+    const moved = { ...collapsed, rows: [{ ...collapsed.rows[0]!, y: 6 }] };
     const after = expandRow(moved, "a");
     expect(after.panels.find((p) => p.id === "p1")!.y).toBe(7);
     expect(after.panels.find((p) => p.id === "top")!.y).toBe(0);

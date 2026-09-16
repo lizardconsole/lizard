@@ -236,7 +236,7 @@ function AddColumnDialog({
             />
             <WidgetSelect
               items={WIDGETS}
-              value={WIDGETS.find((w) => w.value === draft.widget) ?? WIDGETS[0]}
+              value={WIDGETS.find((w) => w.value === draft.widget) ?? WIDGETS[0]!}
               onChange={(w) => setDraft((d) => ({ ...d, widget: w.value }))}
               className="w-full"
             />
@@ -516,7 +516,7 @@ export function ColumnOverridesEditor({
                         />
                         <WidgetSelect
                           items={WIDGETS}
-                          value={WIDGETS.find((w) => w.value === c.widget) ?? WIDGETS[0]}
+                          value={WIDGETS.find((w) => w.value === c.widget) ?? WIDGETS[0]!}
                           onChange={(w) => setCols((s) => s.map((x, j) => (j === i ? { ...x, widget: w.value } : x)))}
                           className="w-full"
                         />

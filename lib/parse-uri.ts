@@ -100,7 +100,8 @@ function parseMongoUri(s: string): ParsedUri | null {
     })
     .join(",");
 
-  const firstHostPort = hostTokens[0].includes(":") ? hostTokens[0].slice(hostTokens[0].lastIndexOf(":") + 1) : "";
+  const firstToken = hostTokens[0] ?? "";
+  const firstHostPort = firstToken.includes(":") ? firstToken.slice(firstToken.lastIndexOf(":") + 1) : "";
   const firstPort = firstHostPort ? Number(firstHostPort) : undefined;
   if (firstPort !== undefined && !Number.isInteger(firstPort)) return null;
 

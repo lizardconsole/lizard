@@ -5,7 +5,9 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
 import { RowEditorForm } from "@/components/browse/row-editor";
-import { useSchemaParam, tableHref, recordHref } from "@/components/browse/use-schema-param";
+import { useSchemaParam, tableHref, recordHref, recordNewHref } from "@/components/browse/use-schema-param";
+import Link from "next/link";
+import { Copy } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,6 +70,26 @@ function EditRowView() {
               onClick={() => setEditorMode((m) => (m === "fields" ? "json" : "fields"))}
             >
               {editorMode === "json" ? "Switch to fields" : "Switch to JSON"}
+            </Button>
+          )}
+          {meta.writable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[12px]"
+              nativeButton={false}
+              render={
+                <Link
+                  href={recordNewHref({
+                    connection: params.connection,
+                    schema: meta.schema,
+                    table: params.table,
+                    duplicateFromPk: pk,
+                  })}
+                />
+              }
+            >
+              <Copy className="size-3.5" /> Duplicate
             </Button>
           )}
         </div>

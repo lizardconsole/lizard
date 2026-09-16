@@ -307,9 +307,9 @@ function parseCheck(name: string, definition: string, columns: string[]): CheckC
   const result: CheckConstraintInfo = { name, expression: definition, inColumn: null, inValues: null };
   const m = definition.match(/\(?\(?(\w+)\)?(?:::\w+(?:\s+\w+)*)?\s*=\s*ANY\s*\(\s*(?:\()?ARRAY\[(.+?)\]/i);
   if (m && columns.length === 1) {
-    const values = [...m[2].matchAll(/'((?:[^']|'')*)'/g)].map((v) => v[1].replace(/''/g, "'"));
+    const values = [...(m[2] ?? "").matchAll(/'((?:[^']|'')*)'/g)].map((v) => (v[1] ?? "").replace(/''/g, "'"));
     if (values.length > 0) {
-      result.inColumn = columns[0];
+      result.inColumn = columns[0] ?? null;
       result.inValues = values;
     }
   }

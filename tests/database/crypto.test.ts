@@ -46,7 +46,7 @@ describe("secret encryption", () => {
     const stored = String(encrypt("original"));
     const body = stored.slice("enc:v1:".length);
     const bytes = Buffer.from(body, "base64");
-    bytes[bytes.length - 1] ^= 0xff;
+    bytes[bytes.length - 1] = bytes[bytes.length - 1]! ^ 0xff;
     expect(() => decrypt("enc:v1:" + bytes.toString("base64"))).toThrow(/could not decrypt/i);
   });
 

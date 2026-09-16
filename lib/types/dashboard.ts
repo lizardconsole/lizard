@@ -49,9 +49,9 @@ export interface QuerySpec {
 export interface ChartView {
   kind: "chart";
   chartType: ChartType;
-  xField: string | null;
+  xField?: string;
   yFields: string[];
-  seriesField: string | null;
+  seriesField?: string;
   thresholds: ChartThresholds | null;
 }
 
@@ -135,8 +135,8 @@ export interface QuerySourceFields {
   connections: string[];
   sql: string;
   dialect: SqlDialect;
-  valueField: string | null;
-  labelField: string | null;
+  valueField?: string;
+  labelField?: string;
 }
 
 export type SelectSource = { kind: "static"; options: VariableOption[] } | ({ kind: "query" } & QuerySourceFields);

@@ -55,7 +55,8 @@ export function toolInputObject(input: unknown, label: string): Record<string, u
 
 export function resolveForcedConnection(catalog: Catalog, scope?: string[]): ForcedConnection | null {
   if (!scope || scope.length !== 1) return null;
-  const conn = catalogIndex(catalog).byName.get(scope[0]);
+  const [only] = scope;
+  const conn = only ? catalogIndex(catalog).byName.get(only) : undefined;
   if (!conn || conn.error) return null;
   const target = targetForEngines([conn.engine]);
   return { name: conn.connectionName, target, dialect: dialectForEngines(target, [conn.engine]) };

@@ -98,22 +98,25 @@ export function buildTableMeta(
     let widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
     if (conn.engine === "mongo" && widget === "textarea") widget = "text";
     const realFk = table.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === col.name);
+    const realFkColumn = realFk?.referencedColumns[0];
     const vfk = vfks.find((v) => vfkDisplayColumn(v) === col.name);
-    const ref = realFk
-      ? {
-          connection,
-          schema: hasSchema ? realFk.referencedSchema : undefined,
-          table: realFk.referencedTable,
-          column: realFk.referencedColumns[0],
-        }
-      : vfk
+    const vfkColumn = vfk ? vfkTargetColumn(vfk) : undefined;
+    const ref =
+      realFk && realFkColumn
         ? {
-            connection: vfk.toConnectionName,
-            schema: supportsSchemas(vfk.toConnectionEngine) ? resolveToSchema(vfk, schema) : undefined,
-            table: vfk.toTable,
-            column: vfkTargetColumn(vfk)!,
+            connection,
+            schema: hasSchema ? realFk.referencedSchema : undefined,
+            table: realFk.referencedTable,
+            column: realFkColumn,
           }
-        : null;
+        : vfk && vfkColumn
+          ? {
+              connection: vfk.toConnectionName,
+              schema: supportsSchemas(vfk.toConnectionEngine) ? resolveToSchema(vfk, schema) : undefined,
+              table: vfk.toTable,
+              column: vfkColumn,
+            }
+          : null;
     const { options, optionLabels } = resolveOptions(table, col, o?.options);
     return {
       col,
@@ -344,7 +347,7 @@ export function formatCell(
     };
   }
   if (widget === "select" && optionLabels?.[String(value)]) {
-    return { text: optionLabels[String(value)], muted: false };
+    return { text: optionLabels[String(value)] ?? String(value), muted: false };
   }
   if (isBooleanField(widget, value)) {
     const truthy = typeof value === "boolean" ? value : toBoolean(value);

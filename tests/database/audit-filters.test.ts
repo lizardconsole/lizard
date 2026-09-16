@@ -79,17 +79,17 @@ describe("audit filters", () => {
     store.logAudit({ action: "query", sql: "named", connections: [conn.id, "c-deleted"] });
 
     const [row] = store.listAudit(50).filter((r) => r.sql === "named");
-    expect(JSON.parse(row.connection_names as string)).toEqual(["billing-db", "c-deleted"]);
+    expect(JSON.parse(row!.connection_names as string)).toEqual(["billing-db", "c-deleted"]);
 
     store.deleteConnection(conn.id);
     const [after] = store.listAudit(50).filter((r) => r.sql === "named");
-    expect(JSON.parse(after.connection_names as string)).toEqual([conn.id, "c-deleted"]);
+    expect(JSON.parse(after!.connection_names as string)).toEqual([conn.id, "c-deleted"]);
   });
 
   it("returns an empty name list for an entry with no connections", () => {
     store.logAudit({ action: "query", sql: "no-conns" });
     const [row] = store.listAudit(50).filter((r) => r.sql === "no-conns");
-    expect(JSON.parse(row.connection_names as string)).toEqual([]);
+    expect(JSON.parse(row!.connection_names as string)).toEqual([]);
   });
 
   it("filters to errors only", () => {
@@ -103,7 +103,7 @@ describe("audit filters", () => {
 
   it("records the acting user on writes rather than defaulting to admin", () => {
     store.logAudit({ actor: "u-real", action: "create", sql: "z1" });
-    expect(store.listAudit(1, 0, { action: "create" })[0].actor).toBe("u-real");
+    expect(store.listAudit(1, 0, { action: "create" })[0]!.actor).toBe("u-real");
   });
 
   it("attributes an unauthenticated action to the system, not to a user", () => {

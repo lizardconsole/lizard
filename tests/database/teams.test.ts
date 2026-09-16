@@ -77,7 +77,7 @@ describe("teams", () => {
     expect(auth.countTeamManagers(t.id)).toBe(1);
     const members = auth.listTeamMembers(t.id);
     expect(members).toHaveLength(1);
-    expect(members[0].teamRole).toBe("manager");
+    expect(members[0]!.teamRole).toBe("manager");
   });
 
   it("manages membership, idempotently, defaulting new members to 'reader'", () => {

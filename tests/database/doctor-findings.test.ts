@@ -75,8 +75,8 @@ describe("DoctorFindings.acceptTables", () => {
       { schema: "public", table: "orders", label: "  Orders ", tags: ["Billing", "billing", "", "a", "b"], note: "x" },
     ]);
     expect(accepted).toHaveLength(1);
-    expect(accepted[0].label).toBe("Orders");
-    expect(accepted[0].tags).toEqual(["billing", "a", "b"]);
+    expect(accepted[0]!.label).toBe("Orders");
+    expect(accepted[0]!.tags).toEqual(["billing", "a", "b"]);
   });
 
   it("drops unknown tables, empty labels and duplicates", () => {
@@ -106,7 +106,7 @@ describe("DoctorFindings.acceptTables", () => {
       { schema: "public", table: "orders", label: "Orders", tags: ["billing", "revenue"], note: "" },
     ]);
     expect(accepted).toHaveLength(1);
-    expect(accepted[0].tags).toEqual(["billing", "revenue"]);
+    expect(accepted[0]!.tags).toEqual(["billing", "revenue"]);
   });
 });
 

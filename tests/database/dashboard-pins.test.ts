@@ -24,7 +24,7 @@ describe("pinned dashboard listing", () => {
 
     const page = listDashboardsFor(user, { limit: 6, pinnedOnly: true });
     expect(page.rows.map((d) => d.id)).toEqual([oldest.id]);
-    expect(page.rows[0].pinned).toBe(true);
+    expect(page.rows[0]!.pinned).toBe(true);
     expect(page.total).toBe(1);
   });
 

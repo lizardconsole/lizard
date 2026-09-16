@@ -88,13 +88,13 @@ function conditionToMongo(table: TableInfo, f: FilterCondition): MongoFilter | n
 export function buildMongoFilter(table: TableInfo, conditions: FilterCondition[], combinator: Combinator): MongoFilter {
   const parts = conditions.map((c) => conditionToMongo(table, c)).filter((p): p is MongoFilter => p !== null);
   if (parts.length === 0) return {};
-  if (parts.length === 1) return parts[0];
+  if (parts.length === 1 && parts[0]) return parts[0];
   return combinator === "or" ? { $or: parts } : { $and: parts };
 }
 
 export function andFilters(...parts: (MongoFilter | null)[]): MongoFilter {
   const present = parts.filter((p): p is MongoFilter => p != null && Object.keys(p).length > 0);
   if (present.length === 0) return {};
-  if (present.length === 1) return present[0];
+  if (present.length === 1 && present[0]) return present[0];
   return { $and: present };
 }

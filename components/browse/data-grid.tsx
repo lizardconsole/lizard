@@ -21,7 +21,7 @@ import {
   type RowSelectionState,
   type Updater,
 } from "@tanstack/react-table";
-import { Columns3, Copy, Eye, Pencil } from "lucide-react";
+import { Columns3, Eye, Pencil } from "lucide-react";
 import type { ColumnMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
 import { ReferenceHoverPreview } from "./reference-hover-preview";
@@ -58,7 +58,6 @@ interface Props {
   rowClickable?: boolean;
   viewHref?: (row: Row) => string;
   onEdit?: (row: Row) => void;
-  onDuplicate?: (row: Row) => void;
   maxHeight?: string;
   isLoading?: boolean;
   isFetching?: boolean;
@@ -101,7 +100,6 @@ function DataGridImpl({
   rowClickable,
   viewHref,
   onEdit,
-  onDuplicate,
   maxHeight = "calc(100vh - 240px)",
   isLoading = false,
   isFetching = false,
@@ -191,11 +189,11 @@ function DataGridImpl({
           },
         }),
       ),
-      ...(viewHref || onEdit || onDuplicate
+      ...(viewHref || onEdit
         ? [
             helper.display({
               id: "__actions",
-              size: viewHref && onEdit && onDuplicate ? 132 : 96,
+              size: viewHref && onEdit ? 96 : 64,
               header: () => null,
               cell: ({ row }) => (
                 <div className="flex items-center justify-end">
@@ -222,18 +220,6 @@ function DataGridImpl({
                         <Pencil />
                       </Button>
                     )}
-                    {onDuplicate && (
-                      <Button
-                        variant="secondary"
-                        title="Duplicate"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDuplicate(row.original);
-                        }}
-                      >
-                        <Copy />
-                      </Button>
-                    )}
                   </ButtonGroup>
                 </div>
               ),
@@ -241,7 +227,7 @@ function DataGridImpl({
           ]
         : []),
     ],
-    [columns, fkLabels, onSelectionChange, viewHref, onEdit, onDuplicate],
+    [columns, fkLabels, onSelectionChange, viewHref, onEdit],
   );
 
   const table = useTable({
@@ -448,7 +434,9 @@ function DataGridImpl({
                 : table.getRowModel().rows.map((row) => (
                     <TableRow
                       key={row.id}
-                      className={`group ${rowClickable ? "cursor-pointer" : "hover:bg-transparent"}`}
+                      className={`group odd:bg-muted/20 even:bg-card ${
+                        rowClickable ? "cursor-pointer" : "odd:hover:bg-muted/20 even:hover:bg-card"
+                      }`}
                       onClick={() => onRowClick?.(row.original)}
                     >
                       {row.getVisibleCells().map((cell) => {
@@ -459,7 +447,7 @@ function DataGridImpl({
                             key={cell.id}
                             className={
                               cell.column.id === "__actions"
-                                ? "sticky right-0 z-1 border-r border-transparent bg-card group-hover:border-border"
+                                ? "sticky right-0 z-1 border-r border-transparent bg-inherit group-hover:border-border"
                                 : "truncate"
                             }
                             style={{ width: w, minWidth: w, maxWidth: w }}

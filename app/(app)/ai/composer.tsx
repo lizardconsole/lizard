@@ -71,7 +71,7 @@ export function Composer({
               if (historyIndex === null) draftRef.current = question;
               const next = historyIndex === null ? 0 : Math.min(historyIndex + 1, history.length - 1);
               setHistoryIndex(next);
-              setQuestion(history[next]);
+              setQuestion(history[next] ?? "");
               return;
             }
             if (
@@ -83,7 +83,7 @@ export function Composer({
               e.preventDefault();
               const next = historyIndex - 1;
               setHistoryIndex(next < 0 ? null : next);
-              setQuestion(next < 0 ? draftRef.current : history[next]);
+              setQuestion(next < 0 ? draftRef.current : (history[next] ?? ""));
               return;
             }
             if (e.key !== "Enter" || e.shiftKey) return;

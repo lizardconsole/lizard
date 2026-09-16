@@ -12,7 +12,6 @@ import {
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
 import { chartPlanSchema, toBlockSpec } from "./chart-plan";
-import { nullable } from "./nullable";
 import { type ModelMessage } from "ai";
 
 const planSchema = z.object({
@@ -24,9 +23,9 @@ const planSchema = z.object({
   chartTypeHints: z
     .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
     .catch([]),
-  xField: nullable(z.string()),
+  xField: z.string().optional(),
   yFields: z.array(z.string()).catch([]),
-  seriesField: nullable(z.string()),
+  seriesField: z.string().optional(),
 });
 
 export interface PlanQueryOptions {
@@ -42,7 +41,9 @@ export interface PlanQueryOptions {
 export async function* planQuery(
   question: string,
   scope: string[],
-  {
+  opts: PlanQueryOptions,
+): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
+  const {
     autoDetectRelations = false,
     expandScope = false,
     signal,
@@ -50,8 +51,7 @@ export async function* planQuery(
     schemas,
     maxExplorationSteps,
     temperature,
-  }: PlanQueryOptions,
-): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
+  } = opts;
   return yield* runPlanningAgent({
     question,
     scope,

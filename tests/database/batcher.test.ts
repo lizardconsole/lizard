@@ -69,13 +69,13 @@ describe("createBatcher", () => {
     b.add(1);
     b.add(2);
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0][1]).toEqual([1, 2]);
+    expect(onError.mock.calls[0]![1]).toEqual([1, 2]);
     expect(b.pending).toBe(0);
 
     b.add(3);
     b.add(4);
     expect(flush).toHaveBeenCalledTimes(2);
-    expect(flush.mock.calls[1][0]).toEqual([3, 4]);
+    expect(flush.mock.calls[1]![0]).toEqual([3, 4]);
   });
 
   it("does not throw out of add() when the write fails and no handler is given", () => {

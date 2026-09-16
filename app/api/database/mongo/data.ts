@@ -406,12 +406,12 @@ function nestDottedKeys(payload: Record<string, unknown>): Record<string, unknow
     }
     const segs = k.split(".");
     let cur = out;
-    for (let i = 0; i < segs.length - 1; i++) {
-      const seg = segs[i];
+    for (const seg of segs.slice(0, -1)) {
       if (typeof cur[seg] !== "object" || cur[seg] === null || Array.isArray(cur[seg])) cur[seg] = {};
       cur = cur[seg] as Record<string, unknown>;
     }
-    cur[segs[segs.length - 1]] = v;
+    const leaf = segs.at(-1);
+    if (leaf) cur[leaf] = v;
   }
   return out;
 }

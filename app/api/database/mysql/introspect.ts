@@ -259,6 +259,6 @@ function parseEnumValues(dataType: string, columnType: string): string[] | null 
   if (dataType.toLowerCase() !== "enum") return null;
   const inner = columnType.match(/^enum\((.*)\)$/i);
   if (!inner) return null;
-  const values = [...inner[1].matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'"));
+  const values = [...(inner[1] ?? "").matchAll(/'((?:[^']|'')*)'/g)].map((m) => (m[1] ?? "").replace(/''/g, "'"));
   return values.length > 0 ? values : null;
 }

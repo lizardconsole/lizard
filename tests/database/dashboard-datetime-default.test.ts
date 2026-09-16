@@ -16,7 +16,6 @@ const PANEL = {
   dialect: "postgres",
   xField: "status",
   yFields: ["n"],
-  seriesField: null,
   w: 6,
   h: 6,
 };
