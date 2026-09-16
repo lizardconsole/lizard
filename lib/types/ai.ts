@@ -86,15 +86,26 @@ export interface DoctorTableFinding {
   note: string;
 }
 
+export interface RelationshipPair {
+  from: string;
+  to: string;
+}
+
+export interface RelationshipSample {
+  sampled: number;
+  matched: number;
+}
+
 export interface DoctorRelationshipFinding {
   fromSchema: string;
   fromTable: string;
   toSchema: string;
   toTable: string;
-  pairs: { from: string; to: string }[];
+  pairs: RelationshipPair[];
   label: string | null;
   joinHint: string | null;
   note: string;
+  sample: RelationshipSample | null;
 }
 
 export type DoctorPhase = "labels" | "relationships";
@@ -122,6 +133,7 @@ export type AiDoctorEvent =
   | { type: "batch_error"; id: string; kind: DoctorPhase; message: string }
   | { type: "tables"; id: string; tables: DoctorTableFinding[] }
   | { type: "relationships"; id: string; relationships: DoctorRelationshipFinding[] }
+  | { type: "rejected"; id: string; count: number; minMatchRatio: number }
   | { type: "connection_note"; note: string }
   | { type: "phase_done"; phase: DoctorPhase }
   | { type: "error"; message: string }

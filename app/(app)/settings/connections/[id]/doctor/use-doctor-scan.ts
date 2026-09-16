@@ -11,6 +11,7 @@ import {
   type DoctorScope,
   type DoctorTableFinding,
 } from "@/lib/types";
+import type { RelationshipSettingsValue } from "@/lib/ai/doctor-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { relationshipKey, tableKey } from "./finding-rows";
@@ -22,6 +23,7 @@ export interface DoctorScanState {
   relationshipsDone: number;
   completed: DoctorPhase[];
   lastFinished: DoctorPhase | null;
+  rejected: number;
   tables: DoctorTableFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
@@ -32,6 +34,7 @@ export interface DoctorScanState {
 export interface StartOptions {
   phases?: DoctorPhase[];
   relabelAll?: boolean;
+  relationships: RelationshipSettingsValue;
 }
 
 export interface UseDoctorScanOptions {
@@ -45,6 +48,7 @@ const EMPTY: DoctorScanState = {
   relationshipsDone: 0,
   completed: [],
   lastFinished: null,
+  rejected: 0,
   tables: [],
   relationships: [],
   warnings: [],
@@ -69,6 +73,9 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "relationships":
       state.relationshipsDone += 1;
       state.relationships = mergeBy(state.relationships, event.relationships, relationshipKey);
+      return;
+    case "rejected":
+      state.rejected += event.count;
       return;
     case "connection_note":
       state.connectionNote = event.note;
@@ -110,7 +117,7 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
   }, []);
 
   const start = useCallback(
-    async ({ phases = DOCTOR_PHASES, relabelAll = false }: StartOptions = {}) => {
+    async ({ phases = DOCTOR_PHASES, relabelAll = false, relationships }: StartOptions) => {
       controller.current?.abort();
       const ac = new AbortController();
       controller.current = ac;
@@ -131,13 +138,21 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         if (phases.includes("relationships")) {
           s.relationshipsDone = 0;
           s.relationships = [];
+          s.rejected = 0;
         }
         s.completed = s.completed.filter((p) => !phases.includes(p));
       });
       try {
         const events = request.sse.post<AiDoctorEvent>(
           "/api/ai/doctor",
-          { connectionId, phases, relabelAll },
+          {
+            connectionId,
+            phases,
+            relabelAll,
+            relationshipSteps: relationships.relationshipSteps,
+            sampleRows: relationships.sampleRows,
+            minMatchRatio: relationships.minMatchPercent / 100,
+          },
           { signal: ac.signal },
         );
         for await (const event of events) {

@@ -14,7 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { EngineIcon } from "@/components/engine-icon";
 import { useConnPref } from "@/hooks/use-pref";
 import { prefKey } from "@/lib/scope-pref-keys";
@@ -25,11 +24,19 @@ import { useApplyFindings } from "./use-apply-findings";
 import { ApplyButton } from "./apply-button";
 import { RelationshipFindingRow, TableFindingRow, relationshipKey, tableKey } from "./finding-rows";
 import { doctorStepper, DoctorStepper, type DoctorStepId, type DoctorStepperProps } from "./doctor-stepper";
+import { LabelSettings } from "./label-settings";
+import { RelationshipSettings } from "./relationship-settings";
+import {
+  normalizeRelationshipSettings,
+  RELATIONSHIP_DEFAULTS,
+  type RelationshipSettingsValue,
+} from "@/lib/ai/doctor-settings";
 
 const STEP_IDS = doctorStepper.steps.map((s) => s.id) as [DoctorStepId, ...DoctorStepId[]];
 const useSelectedStepParam = createQuerySchema({ step: z.enum(STEP_IDS).nullable().default(null) });
 
 const DOCTOR_PROGRESS_KEY = prefKey("ai", "doctor", "progress");
+const DOCTOR_RELATIONSHIP_SETTINGS_KEY = prefKey("ai", "doctor", "relationship-settings");
 const BLANK_PROGRESS: DoctorProgress = { labels: null, relationships: null };
 
 function ranAgo(iso: string | null): string | undefined {
@@ -147,6 +154,12 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   });
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [relabelAll, setRelabelAll] = useState(false);
+  const [relationshipSettings, setRelationshipSettings] = useConnPref<RelationshipSettingsValue>(
+    connection.id,
+    DOCTOR_RELATIONSHIP_SETTINGS_KEY,
+    RELATIONSHIP_DEFAULTS,
+  );
+  const relationships = normalizeRelationshipSettings(relationshipSettings);
   const [{ step: selectedStep }, setSelectedStepParam] = useSelectedStepParam();
   const [runAllPending, setRunAllPending] = useState(false);
 
@@ -213,12 +226,12 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
 
   function startRunAll() {
     setRunAllPending(true);
-    scan.start({ phases: ["labels"], relabelAll });
+    scan.start({ phases: ["labels"], relabelAll, relationships });
   }
 
   function continueToRelationships() {
     setRunAllPending(false);
-    scan.start({ phases: ["relationships"] });
+    scan.start({ phases: ["relationships"], relationships });
   }
 
   const awaitingLabelApply = runAllPending && !scan.busy && !scan.error;
@@ -240,7 +253,13 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
         variant="secondary"
         size="sm"
         disabled={scan.busy}
-        onClick={() => scan.start({ phases: [id], relabelAll: id === "labels" ? relabelAll : false })}
+        onClick={() =>
+          scan.start({
+            phases: [id],
+            relabelAll: id === "labels" && relabelAll,
+            relationships,
+          })
+        }
       >
         <Sparkles /> {label}
       </Button>
@@ -312,21 +331,22 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
           clickable={clickableSteps}
           onStepClick={(id) => setSelectedStepParam({ step: id })}
         />
-        {(shownStep === "labels" || shownStep === "relationships") && (
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            {shownStep === "labels" ? (
-              <label
-                className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer w-fit"
-                style={{ color: "var(--muted-foreground)" }}
-              >
-                <Checkbox checked={relabelAll} disabled={scan.busy} onCheckedChange={setRelabelAll} />
-                Re-label tables that already have a label
-              </label>
-            ) : (
-              <span />
-            )}
-            {phaseAction(shownStep)}
-          </div>
+        {shownStep === "labels" && (
+          <LabelSettings
+            relabelAll={relabelAll}
+            onRelabelAllChange={setRelabelAll}
+            disabled={scan.busy}
+            action={phaseAction("labels")}
+          />
+        )}
+        {shownStep === "relationships" && (
+          <RelationshipSettings
+            settings={relationships}
+            onChange={setRelationshipSettings}
+            verifiable={connection.engine !== "mongo"}
+            disabled={scan.busy}
+            action={phaseAction("relationships")}
+          />
         )}
 
         {awaitingLabelApply && (
