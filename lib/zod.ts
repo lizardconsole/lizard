@@ -46,6 +46,22 @@ export function createRequestSearchParams<Shape extends z.ZodRawShape>(
   };
 }
 
+export function createBody<Shape extends z.ZodRawShape>(
+  shape: Shape,
+): (req: Request) => Promise<z.infer<z.ZodObject<Shape>>>;
+export function createBody<Schema extends z.ZodTypeAny>(
+  schema: Schema,
+): (req: Request) => Promise<z.infer<Schema>>;
+export function createBody(
+  schemaOrShape: z.ZodTypeAny | z.ZodRawShape,
+): (req: Request) => Promise<unknown> {
+  const schema = schemaOrShape instanceof z.ZodType ? schemaOrShape : z.object(schemaOrShape);
+  return async function getBody(req: Request) {
+    const raw = await req.json();
+    return schema.parse(raw);
+  };
+}
+
 export function formatZodError(e: z.ZodError): string {
   return e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
 }

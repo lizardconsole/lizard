@@ -1,3 +1,17 @@
+export interface LabelSettingsValue {
+  relabelAll: boolean;
+  temperature: number;
+}
+
+export const LABEL_LIMITS = {
+  temperature: { min: 0, max: 1 },
+} as const;
+
+export const LABEL_DEFAULTS: LabelSettingsValue = {
+  relabelAll: false,
+  temperature: 0.2,
+};
+
 export interface RelationshipSettingsValue {
   relationshipSteps: number;
   sampleRows: number;
@@ -20,6 +34,20 @@ function inRange(value: unknown, { min, max }: { min: number; max: number }): nu
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   const rounded = Math.trunc(value);
   return rounded < min || rounded > max ? null : rounded;
+}
+
+export function normalizeLabelSettings(
+  stored: Partial<LabelSettingsValue> | null,
+): LabelSettingsValue {
+  return {
+    relabelAll: Boolean(stored?.relabelAll ?? LABEL_DEFAULTS.relabelAll),
+    temperature:
+      typeof stored?.temperature === "number" &&
+      stored.temperature >= LABEL_LIMITS.temperature.min &&
+      stored.temperature <= LABEL_LIMITS.temperature.max
+        ? stored.temperature
+        : LABEL_DEFAULTS.temperature,
+  };
 }
 
 export function normalizeRelationshipSettings(

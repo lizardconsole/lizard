@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { z } from "zod";
@@ -21,21 +21,27 @@ import { createQuerySchema } from "@/hooks/use-query-schema";
 import type { ConnectionRow } from "../../../connection-form-state";
 import { useDoctorScan, type DoctorScan } from "./use-doctor-scan";
 import { useApplyFindings } from "./use-apply-findings";
+import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { ApplyButton } from "./apply-button";
 import { RelationshipFindingRow, TableFindingRow, relationshipKey, tableKey } from "./finding-rows";
 import { doctorStepper, DoctorStepper, type DoctorStepId, type DoctorStepperProps } from "./doctor-stepper";
 import { LabelSettings } from "./label-settings";
 import { RelationshipSettings } from "./relationship-settings";
+import { SettingsPanel } from "./settings-panel";
 import {
+  normalizeLabelSettings,
+  LABEL_DEFAULTS,
+  type LabelSettingsValue,
   normalizeRelationshipSettings,
   RELATIONSHIP_DEFAULTS,
   type RelationshipSettingsValue,
 } from "@/lib/ai/doctor-settings";
 
 const STEP_IDS = doctorStepper.steps.map((s) => s.id) as [DoctorStepId, ...DoctorStepId[]];
-const useSelectedStepParam = createQuerySchema({ step: z.enum(STEP_IDS).nullable().default(null) });
+const useSelectedStepParam = createQuerySchema({ step: z.enum(STEP_IDS).default("schema") });
 
 const DOCTOR_PROGRESS_KEY = prefKey("ai", "doctor", "progress");
+const DOCTOR_LABEL_SETTINGS_KEY = prefKey("ai", "doctor", "label-settings");
 const DOCTOR_RELATIONSHIP_SETTINGS_KEY = prefKey("ai", "doctor", "relationship-settings");
 const BLANK_PROGRESS: DoctorProgress = { labels: null, relationships: null };
 
@@ -53,7 +59,7 @@ function phaseMeta(done: number, total: number, settled: boolean, iso: string | 
 
 type StepperState = Omit<DoctorStepperProps, "clickable" | "onStepClick">;
 
-function stepperState(scan: DoctorScan, saved: DoctorProgress, applied: boolean): StepperState {
+function stepperState(scan: DoctorScan, saved: DoctorProgress): StepperState {
   const labels = { done: scan.labelsDone, total: scan.scope?.labelBatches ?? 0 };
   const relationships = { done: scan.relationshipsDone, total: scan.scope?.relationshipBatches ?? 0 };
   const progress = { labels, relationships };
@@ -66,7 +72,6 @@ function stepperState(scan: DoctorScan, saved: DoctorProgress, applied: boolean)
   if (scan.scope || saved.labels || saved.relationships) completed.push("schema");
   if (labelsDone) completed.push("labels");
   if (relationshipsDone) completed.push("relationships");
-  if (applied) completed.push("review");
 
   const running: DoctorStepId[] = [];
   if (scan.busy) {
@@ -84,20 +89,19 @@ function stepperState(scan: DoctorScan, saved: DoctorProgress, applied: boolean)
     ),
   };
 
-  const step = currentStep(scan, labelsDone, relationshipsDone);
+  const step = currentStep(scan, labelsDone);
   const failed = scan.error ? step : null;
   return { step, completed, running, failed, progress, meta };
 }
 
-function currentStep(scan: DoctorScan, labelsDone: boolean, relationshipsDone: boolean): DoctorStepId {
+function currentStep(scan: DoctorScan, labelsDone: boolean): DoctorStepId {
   if (scan.isRunning("labels")) return "labels";
   if (scan.isRunning("relationships")) return "relationships";
   if (!scan.scope && scan.busy) return "schema";
   if (scan.error) return scan.scope ? "labels" : "schema";
   if (scan.lastFinished) return scan.lastFinished;
   if (!labelsDone) return "labels";
-  if (!relationshipsDone) return "relationships";
-  return "review";
+  return "relationships";
 }
 
 interface SectionProps {
@@ -146,27 +150,47 @@ function Section({ title, count, selected, onToggleAll, apply, children, emptyMe
 }
 
 export function DoctorClient({ connection }: { connection: ConnectionRow }) {
+  const { schemaMeta } = useSchemaMeta(connection.name, undefined);
+  const [{ step: selectedStep }, setSelectedStepParam] = useSelectedStepParam();
   const [saved, setSaved] = useConnPref<DoctorProgress>(connection.id, DOCTOR_PROGRESS_KEY, BLANK_PROGRESS);
   const savedRef = useRef(saved);
   savedRef.current = saved;
-  const scan = useDoctorScan(connection.id, {
-    onPhaseComplete: (phase) => setSaved({ ...savedRef.current, [phase]: new Date().toISOString() }),
-  });
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [relabelAll, setRelabelAll] = useState(false);
+
+  const [labelSettings, setLabelSettings] = useConnPref<LabelSettingsValue>(
+    connection.id,
+    DOCTOR_LABEL_SETTINGS_KEY,
+    LABEL_DEFAULTS,
+  );
+  const labels = normalizeLabelSettings(labelSettings);
   const [relationshipSettings, setRelationshipSettings] = useConnPref<RelationshipSettingsValue>(
     connection.id,
     DOCTOR_RELATIONSHIP_SETTINGS_KEY,
     RELATIONSHIP_DEFAULTS,
   );
   const relationships = normalizeRelationshipSettings(relationshipSettings);
-  const [{ step: selectedStep }, setSelectedStepParam] = useSelectedStepParam();
   const [runAllPending, setRunAllPending] = useState(false);
+  const runAllPendingRef = useRef(runAllPending);
+  runAllPendingRef.current = runAllPending;
 
-  useEffect(() => {
-    if (scan.busy) setSelectedStepParam({ step: null });
-  }, [scan.busy]);
+  const continueToRelationshipsRef = useRef<() => void>(() => {});
 
+  const scan = useDoctorScan(connection.id, {
+    onPhaseComplete: (phase, scanState) => {
+      setSaved({ ...savedRef.current, [phase]: new Date().toISOString() });
+      if (phase === "labels") {
+        if (runAllPendingRef.current && scanState.tables.length === 0) {
+          continueToRelationshipsRef.current();
+        } else {
+          setSelectedStepParam({ step: "labels" });
+        }
+      }
+      if (phase === "relationships") {
+        setSelectedStepParam({ step: "relationships" });
+      }
+    },
+  });
+
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [applied, apply] = useApplyFindings(connection.id);
 
   const selectedTables = useMemo(
@@ -177,6 +201,13 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
     () => scan.relationships.filter((r) => !excluded.has(relationshipKey(r)) && !applied.has(relationshipKey(r))),
     [scan.relationships, excluded, applied],
   );
+
+  const continueToRelationships = useCallback(() => {
+    setRunAllPending(false);
+    setSelectedStepParam({ step: "relationships" });
+    scan.start({ phases: ["relationships"], relationships });
+  }, [setSelectedStepParam, scan, relationships]);
+  continueToRelationshipsRef.current = continueToRelationships;
 
   const toggle = useCallback((key: string, checked: boolean) => {
     setExcluded((prev) => {
@@ -199,8 +230,14 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   }, []);
 
   const applyTable = useCallback(
-    (finding: DoctorTableFinding, signal: AbortSignal) => apply({ tables: [finding], relationships: [] }, signal),
-    [apply],
+    async (finding: DoctorTableFinding, signal: AbortSignal) => {
+      const res = await apply({ tables: [finding], relationships: [] }, signal);
+      if (runAllPendingRef.current && selectedTables.length <= 1) {
+        continueToRelationships();
+      }
+      return res;
+    },
+    [apply, selectedTables.length, continueToRelationships],
   );
   const applyRelationship = useCallback(
     (finding: DoctorRelationshipFinding, signal: AbortSignal) =>
@@ -208,16 +245,14 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
     [apply],
   );
 
-  const total = scan.tables.length + scan.relationships.length;
-  const allApplied = total > 0 && applied.size >= total;
-  const steps = stepperState(scan, saved, allApplied);
+  const steps = stepperState(scan, saved);
   const everRan = Boolean(saved.labels || saved.relationships || scan.scope);
-  const shownStep = selectedStep ?? steps.step;
-  const showLabelsSection = shownStep === "labels" || shownStep === "review";
-  const showRelationshipsSection = shownStep === "relationships" || shownStep === "review";
+  const shownStep = scan.busy ? steps.step : selectedStep;
+  const showLabelsSection = shownStep === "labels";
+  const showRelationshipsSection = shownStep === "relationships";
   const clickableSteps: DoctorStepId[] = scan.busy
     ? DOCTOR_PHASES.filter((id) => scan.isRunning(id))
-    : [...DOCTOR_PHASES, "review"];
+    : ["schema", ...DOCTOR_PHASES];
 
   function stop() {
     scan.stop();
@@ -226,12 +261,13 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
 
   function startRunAll() {
     setRunAllPending(true);
-    scan.start({ phases: ["labels"], relabelAll, relationships });
-  }
-
-  function continueToRelationships() {
-    setRunAllPending(false);
-    scan.start({ phases: ["relationships"], relationships });
+    setSelectedStepParam({ step: "labels" });
+    scan.start({
+      phases: ["labels"],
+      relabelAll: labels.relabelAll,
+      temperature: labels.temperature,
+      relationships,
+    });
   }
 
   const awaitingLabelApply = runAllPending && !scan.busy && !scan.error;
@@ -244,7 +280,6 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   );
 
   function phaseAction(id: DoctorStepId) {
-    if (id === "review") return null;
     if (id === "schema") return scan.busy && !scan.scope ? stopButton : null;
     if (scan.isRunning(id)) return stopButton;
     const label = steps.completed.includes(id) ? "Run again" : "Run";
@@ -253,13 +288,16 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
         variant="secondary"
         size="sm"
         disabled={scan.busy}
-        onClick={() =>
+        onClick={() => {
+          if (id === "labels") setRunAllPending(true);
+          setSelectedStepParam({ step: id });
           scan.start({
             phases: [id],
-            relabelAll: id === "labels" && relabelAll,
+            relabelAll: id === "labels" && labels.relabelAll,
+            temperature: id === "labels" ? labels.temperature : undefined,
             relationships,
-          })
-        }
+          });
+        }}
       >
         <Sparkles /> {label}
       </Button>
@@ -331,10 +369,135 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
           clickable={clickableSteps}
           onStepClick={(id) => setSelectedStepParam({ step: id })}
         />
+        {shownStep === "schema" && (
+          <div className="space-y-4">
+            <SettingsPanel
+              title="Schema Introspection"
+              description="Reads table definitions, columns, primary keys, and declared foreign keys from the database."
+              action={
+                <div className="flex items-center gap-2">
+                  {scan.tables.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedStepParam({ step: "labels" })}
+                    >
+                      View Proposed Labels ({scan.tables.length})
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={scan.busy}
+                    onClick={startRunAll}
+                  >
+                    <Sparkles /> {everRan ? "Introspect & Run All" : "Introspect & Run"}
+                  </Button>
+                </div>
+              }
+            >
+              {scan.scope ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="p-3 rounded-lg border border-border bg-card">
+                    <div className="text-[12px] text-muted-foreground font-medium">Total Tables</div>
+                    <div className="text-xl font-bold mt-1 tabular-nums">{scan.scope.tables}</div>
+                  </div>
+                  <div className="p-3 rounded-lg border border-border bg-card">
+                    <div className="text-[12px] text-muted-foreground font-medium">Schemas</div>
+                    <div className="text-xl font-bold mt-1 tabular-nums">
+                      {scan.scope.schemas.length}{" "}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        ({scan.scope.schemas.join(", ")})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg border border-border bg-card">
+                    <div className="text-[12px] text-muted-foreground font-medium">Unlabelled Tables</div>
+                    <div className="text-xl font-bold mt-1 tabular-nums">{scan.scope.labelTargets}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-[12.5px] text-muted-foreground leading-relaxed p-3 rounded-lg border border-border bg-muted/20">
+                  Click <span className="font-medium text-foreground">Introspect & Run</span> or{" "}
+                  <span className="font-medium text-foreground">Run all</span> to read the schema and propose human names,
+                  tags, and virtual relationships.
+                </div>
+              )}
+            </SettingsPanel>
+
+            {/* Introspected Schema Tables List */}
+            {schemaMeta?.tables && schemaMeta.tables.length > 0 && (
+              <section className="border-t pt-3" style={{ borderColor: "var(--border)" }}>
+                <div className="flex items-center justify-between gap-3 px-1 pb-2 flex-wrap">
+                  <h3 className="text-[13.5px] font-semibold">
+                    Introspected Tables ({schemaMeta.tables.length})
+                  </h3>
+                  {scan.tables.length > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedStepParam({ step: "labels" })}
+                      className="text-primary hover:text-primary gap-1.5 text-[12px]"
+                    >
+                      <Sparkles className="size-3.5" />
+                      {scan.tables.length} AI proposals ready → Go to Step 2 (Name tables)
+                    </Button>
+                  )}
+                </div>
+
+                <div className="max-h-120 overflow-y-auto scrollbar-thin divide-y divide-border/40 rounded-lg border border-border bg-card">
+                  {schemaMeta.tables.map((tbl) => {
+                    const override = schemaMeta.tableOverrides?.find((o) => o.table === tbl.name);
+                    const finding = scan.tables.find((f) => f.table === tbl.name && f.schema === tbl.schema);
+                    return (
+                      <div key={`${tbl.schema}.${tbl.name}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-muted/40">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-[13.5px]">
+                              {override?.label || finding?.label || tbl.name}
+                            </span>
+                            <span className="text-[12px] font-mono text-muted-foreground">
+                              {tbl.schema}.{tbl.name}
+                            </span>
+                            {tbl.kind === "view" && (
+                              <Badge variant="outline" className="text-[10px] py-0">
+                                view
+                              </Badge>
+                            )}
+                            {override?.label && (
+                              <Badge variant="secondary" className="text-[10px] py-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                                Labelled
+                              </Badge>
+                            )}
+                            {!override?.label && finding?.label && (
+                              <Badge variant="secondary" className="text-[10px] py-0 bg-primary/10 text-primary border-primary/20">
+                                AI Proposed: {finding.label}
+                              </Badge>
+                            )}
+                            {!override?.label && !finding?.label && (
+                              <Badge variant="secondary" className="text-[10px] py-0 text-muted-foreground">
+                                Unlabelled
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-[11.5px] text-muted-foreground mt-0.5 flex items-center gap-3">
+                            <span>{tbl.columns.length} columns</span>
+                            {tbl.rowEstimate > 0 && <span>~{tbl.rowEstimate.toLocaleString()} rows</span>}
+                            {tbl.primaryKey.length > 0 && <span>PK: {tbl.primaryKey.join(", ")}</span>}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
         {shownStep === "labels" && (
           <LabelSettings
-            relabelAll={relabelAll}
-            onRelabelAllChange={setRelabelAll}
+            settings={labels}
+            onChange={setLabelSettings}
             disabled={scan.busy}
             action={phaseAction("labels")}
           />
@@ -405,7 +568,13 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
                 size="sm"
                 disabled={selectedTables.length === 0}
                 label={`Apply ${selectedTables.length} labels`}
-                onApply={(signal) => apply({ tables: selectedTables, relationships: [] }, signal)}
+                onApply={async (signal) => {
+                  const res = await apply({ tables: selectedTables, relationships: [] }, signal);
+                  if (runAllPendingRef.current) {
+                    continueToRelationships();
+                  }
+                  return res;
+                }}
               />
             }
           >

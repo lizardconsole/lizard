@@ -9,7 +9,6 @@ export const doctorStepper = defineStepper([
   { id: "schema", title: "Read schema", description: "Introspect every table." },
   { id: "labels", title: "Name tables", description: "A human label and tags per table." },
   { id: "relationships", title: "Find relationships", description: "Joins the schema never declared." },
-  { id: "review", title: "Review and apply", description: "Nothing is written until you apply." },
 ]);
 
 export type DoctorStepId = (typeof doctorStepper.steps)[number]["id"];

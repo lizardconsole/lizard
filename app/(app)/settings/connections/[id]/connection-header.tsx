@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Copy, Lock, ScrollText, Sparkles } from "lucide-react";
+import { Pencil, Copy, Eraser, Lock, ScrollText, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
@@ -124,6 +124,14 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
           render={<Link href={`/settings/connections/create?from=${connection.id}`} />}
         >
           <Copy /> Duplicate
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          nativeButton={false}
+          render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}
+        >
+          <Eraser /> Cleanup
         </Button>
         <Button
           variant="secondary"

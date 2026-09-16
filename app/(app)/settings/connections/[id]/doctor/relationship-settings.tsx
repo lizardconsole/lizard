@@ -1,7 +1,7 @@
 "use client";
 
 import { RELATIONSHIP_LIMITS, type RelationshipSettingsValue } from "@/lib/ai/doctor-settings";
-import { NumberField } from "./number-field";
+import { SliderField } from "./slider-field";
 import { SettingsPanel } from "./settings-panel";
 
 export interface RelationshipSettingsProps {
@@ -27,28 +27,36 @@ export function RelationshipSettings({ settings, onChange, verifiable, disabled,
       }
       action={action}
     >
-      <div className="flex gap-x-6 gap-y-3 flex-wrap">
-        <NumberField
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
+        <SliderField
           label="Model steps"
           hint="Per batch. More steps let it reconsider, at more tokens."
           value={settings.relationshipSteps}
-          {...RELATIONSHIP_LIMITS.relationshipSteps}
+          min={RELATIONSHIP_LIMITS.relationshipSteps.min}
+          max={RELATIONSHIP_LIMITS.relationshipSteps.max}
+          step={1}
+          unit="steps"
           disabled={disabled}
           onChange={(relationshipSteps) => patch({ relationshipSteps })}
         />
-        <NumberField
+        <SliderField
           label="Rows sampled"
           hint="Read from the source table per candidate."
           value={settings.sampleRows}
-          {...RELATIONSHIP_LIMITS.sampleRows}
+          min={50}
+          max={2000}
+          step={50}
+          unit="rows"
           disabled={disabled || !verifiable}
           onChange={(sampleRows) => patch({ sampleRows })}
         />
-        <NumberField
+        <SliderField
           label="Minimum match"
           hint="Share of sampled rows that must resolve to keep it."
           value={settings.minMatchPercent}
-          {...RELATIONSHIP_LIMITS.minMatchPercent}
+          min={RELATIONSHIP_LIMITS.minMatchPercent.min}
+          max={RELATIONSHIP_LIMITS.minMatchPercent.max}
+          step={5}
           suffix="%"
           disabled={disabled || !verifiable}
           onChange={(minMatchPercent) => patch({ minMatchPercent })}

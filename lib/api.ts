@@ -5,7 +5,7 @@ import { CrudError, errorMessage } from "@/lib/errors";
 import { AuthError } from "@/lib/auth/session";
 import { formatZodError } from "@/lib/zod";
 
-export { createRequestSearchParams as createSearchParams } from "@/lib/zod";
+export { createRequestSearchParams as createSearchParams, createBody } from "@/lib/zod";
 
 export function ok(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);

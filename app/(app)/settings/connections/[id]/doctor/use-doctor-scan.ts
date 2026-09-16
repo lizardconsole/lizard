@@ -32,13 +32,14 @@ export interface DoctorScanState {
 }
 
 export interface StartOptions {
-  phases?: DoctorPhase[];
-  relabelAll?: boolean;
+  phases?: DoctorPhase[] | undefined;
+  relabelAll?: boolean | undefined;
+  temperature?: number | undefined;
   relationships: RelationshipSettingsValue;
 }
 
 export interface UseDoctorScanOptions {
-  onPhaseComplete?: (phase: DoctorPhase) => void;
+  onPhaseComplete?: (phase: DoctorPhase, state: DoctorScanState) => void;
 }
 
 const EMPTY: DoctorScanState = {
@@ -117,12 +118,27 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
   }, []);
 
   const start = useCallback(
-    async ({ phases = DOCTOR_PHASES, relabelAll = false, relationships }: StartOptions) => {
+    async ({ phases = DOCTOR_PHASES, relabelAll = false, temperature, relationships }: StartOptions) => {
       controller.current?.abort();
       const ac = new AbortController();
       controller.current = ac;
       const id = (runId.current += 1);
       const current = () => runId.current === id;
+
+      const latestState: DoctorScanState = {
+        running: [...phases],
+        error: null,
+        warnings: [],
+        scope: null,
+        lastFinished: null,
+        labelsDone: 0,
+        relationshipsDone: 0,
+        rejected: 0,
+        tables: [],
+        relationships: [],
+        connectionNote: null,
+        completed: state.completed.filter((p) => !phases.includes(p)),
+      };
 
       setState((s) => {
         s.running = phases;
@@ -149,6 +165,7 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
             connectionId,
             phases,
             relabelAll,
+            temperature,
             relationshipSteps: relationships.relationshipSteps,
             sampleRows: relationships.sampleRows,
             minMatchRatio: relationships.minMatchPercent / 100,
@@ -158,7 +175,8 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         for await (const event of events) {
           if (!current()) return;
           setState((s) => reduce(s, event));
-          if (event.type === "phase_done") onPhaseComplete.current?.(event.phase);
+          reduce(latestState as Draft<DoctorScanState>, event);
+          if (event.type === "phase_done") onPhaseComplete.current?.(event.phase, latestState);
         }
       } catch (e) {
         if (current() && !isAbortError(e)) {
