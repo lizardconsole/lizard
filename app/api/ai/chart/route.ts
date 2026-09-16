@@ -21,9 +21,9 @@ const variableSchema = z.object({
   name: z.string(),
   label: z.string(),
   type: z.string(),
-  value: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
+  value: z.string().default(""),
+  from: z.string().default(""),
+  to: z.string().default(""),
 });
 
 const bodySchema = z
@@ -36,7 +36,7 @@ const bodySchema = z
         AI_MAX_SCOPE_CONNECTIONS,
         `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
       ),
-    variables: z.array(variableSchema).optional(),
+    variables: z.array(variableSchema).default([]),
     autoDetectRelations: z.boolean().optional(),
     expandScope: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),

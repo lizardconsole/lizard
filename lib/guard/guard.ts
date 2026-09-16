@@ -12,10 +12,14 @@ export interface GuardedSql {
 }
 
 export interface GuardSqlOptions {
-  maxRows?: number;
+  maxRows: number | undefined;
 }
 
-export function guardSql(sql: string, _dialect: SqlDialect, { maxRows }: GuardSqlOptions = {}): GuardedSql {
+export function guardSql(
+  sql: string,
+  _dialect: SqlDialect,
+  { maxRows }: GuardSqlOptions = { maxRows: undefined },
+): GuardedSql {
   const cleanSql = sql
     .trim()
     .replace(/;+\s*$/g, "")

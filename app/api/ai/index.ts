@@ -1,41 +1,24 @@
-import { z } from "zod";
 import {
-  CHART_TYPE_HINTS,
   type AiAgentEvent,
   type AiPromptVariable,
-  type AiQueryPlan,
   type BlockSpec,
-  type ChartTypeHint,
   type PlanChartResult,
   type PlanQueryResult,
 } from "@/lib/types";
+import { aiQueryPlanSchema, type AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
 import { chartPlanSchema, toBlockSpec } from "./chart-plan";
 import { type ModelMessage } from "ai";
 
-const planSchema = z.object({
-  target: z.enum(["single", "federated"]),
-  connections: z.array(z.string()).min(1),
-  sql: z.string().min(1),
-  dialect: z.enum(["postgres", "mysql", "duckdb"]),
-  explanation: z.string(),
-  chartTypeHints: z
-    .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
-    .catch([]),
-  xField: z.string().optional(),
-  yFields: z.array(z.string()).catch([]),
-  seriesField: z.string().optional(),
-});
-
 export interface PlanQueryOptions {
-  autoDetectRelations?: boolean;
-  expandScope?: boolean;
+  autoDetectRelations: boolean | undefined;
+  expandScope: boolean | undefined;
   signal: AbortSignal;
-  initialMessages?: ModelMessage[];
-  schemas?: string[];
+  initialMessages: ModelMessage[] | undefined;
+  schemas: string[] | undefined;
   maxExplorationSteps: number;
-  temperature?: number;
+  temperature: number | undefined;
 }
 
 export async function* planQuery(
@@ -60,7 +43,7 @@ export async function* planQuery(
     buildExtraRules(forced) {
       return `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`;
     },
-    finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: planSchema },
+    finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: aiQueryPlanSchema },
     signal,
     initialMessages,
     schemas,
@@ -84,14 +67,14 @@ function formatVariableRules(variables?: AiPromptVariable[]): string {
 }
 
 export interface PlanChartOptions {
-  variables?: AiPromptVariable[];
-  autoDetectRelations?: boolean;
-  expandScope?: boolean;
+  variables: AiPromptVariable[] | undefined;
+  autoDetectRelations: boolean | undefined;
+  expandScope: boolean | undefined;
   signal: AbortSignal;
-  initialMessages?: ModelMessage[];
-  schemas?: string[];
+  initialMessages: ModelMessage[] | undefined;
+  schemas: string[] | undefined;
   maxExplorationSteps: number;
-  temperature?: number;
+  temperature: number | undefined;
 }
 
 export async function* planChart(

@@ -37,11 +37,11 @@ function ranAgo(iso: string | null): string | undefined {
   return `last completed ${formatDistanceToNow(new Date(iso), { addSuffix: true })}`;
 }
 
-function phaseMeta(done: number, total: number, settled: boolean, iso: string | null): string | undefined {
+function phaseMeta(done: number, total: number, settled: boolean, iso: string | null): string {
   if (!settled && total > 0 && done > 0 && done < total) {
     return `stopped after ${done} of ${total} batches — Run picks up what is left`;
   }
-  return ranAgo(iso);
+  return ranAgo(iso) ?? "";
 }
 
 type StepperState = Omit<DoctorStepperProps, "clickable" | "onStepClick">;
@@ -87,7 +87,7 @@ function currentStep(scan: DoctorScan, labelsDone: boolean, relationshipsDone: b
   if (scan.isRunning("relationships")) return "relationships";
   if (!scan.scope && scan.busy) return "schema";
   if (scan.error) return scan.scope ? "labels" : "schema";
-  if (scan.tables.length + scan.relationships.length > 0) return "review";
+  if (scan.lastFinished) return scan.lastFinished;
   if (!labelsDone) return "labels";
   if (!relationshipsDone) return "relationships";
   return "review";
@@ -100,7 +100,7 @@ interface SectionProps {
   onToggleAll: (checked: boolean) => void;
   apply: React.ReactNode;
   children: React.ReactNode;
-  emptyMessage?: string;
+  emptyMessage: string | undefined;
 }
 
 function Section({ title, count, selected, onToggleAll, apply, children, emptyMessage }: SectionProps) {

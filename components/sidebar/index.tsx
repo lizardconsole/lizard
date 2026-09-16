@@ -338,15 +338,13 @@ export function Sidebar() {
                     active={isActive}
                     title={isActive ? `Showing only ${s} — click to show all` : `Filter to ${s}`}
                     onClick={() => setActiveSchema(isActive ? null : s)}
-                    onRemove={
-                      loaded.length > 1
-                        ? () =>
-                            persist(
-                              loaded.filter((x) => x !== s),
-                              s,
-                            )
-                        : undefined
-                    }
+                    {...(loaded.length > 1 && {
+                      onRemove: () =>
+                        persist(
+                          loaded.filter((x) => x !== s),
+                          s,
+                        ),
+                    })}
                     removeLabel={`Remove ${s}`}
                   >
                     {s}

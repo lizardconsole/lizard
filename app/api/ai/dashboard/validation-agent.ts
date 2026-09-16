@@ -37,7 +37,7 @@ export interface QueryItem {
   id: string;
   title: string;
   query: QueryItemQuery;
-  requiredColumns?: string[];
+  requiredColumns: string[] | undefined;
 }
 
 function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
@@ -216,9 +216,9 @@ const FINAL_TOOL_NAME = "submit_fixes";
 
 export interface FixAgentOptions {
   scope: string[];
-  schemas?: string[];
-  temperature?: number;
-  maxSteps?: number;
+  schemas: string[] | undefined;
+  temperature: number | undefined;
+  maxSteps: number | undefined;
   signal: AbortSignal;
 }
 
@@ -311,6 +311,8 @@ export async function* runFixAgent(
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
       totalTokens: result.usage.totalTokens,
+      cacheReadTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+      cacheWriteTokens: result.usage.inputTokenDetails?.cacheWriteTokens,
     },
   );
 
@@ -343,7 +345,7 @@ export interface ValidateAndFixOptions {
   scope: string[];
   actor: string;
   signal: AbortSignal;
-  schemas?: string[];
+  schemas: string[] | undefined;
 }
 
 export async function* validateAndFixDashboard(
@@ -385,7 +387,13 @@ export async function* validateAndFixDashboard(
     if (broken.length === 0) break;
     const failing = broken.map(([id, v]) => ({ ...current.get(id)!, error: v.error }));
     try {
-      const fixes = yield* runFixAgent(failing, { scope, schemas, signal });
+      const fixes = yield* runFixAgent(failing, {
+        scope,
+        schemas,
+        temperature: undefined,
+        maxSteps: undefined,
+        signal,
+      });
       for (const [id, query] of fixes) {
         const existing = current.get(id);
         if (existing) current.set(id, { ...existing, query });

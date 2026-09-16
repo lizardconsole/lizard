@@ -48,7 +48,7 @@ interface PanelCardProps {
   onDuplicate: () => void;
   onCopyTo: (dashboardId: string, dashboardName: string) => void;
   onCrossFilter: (field: string, value: string) => void;
-  onTimeRangeSelect?: (from: string, to: string) => void;
+  onTimeRangeSelect?: ((from: string, to: string) => void) | undefined;
 }
 
 export function PanelCard({

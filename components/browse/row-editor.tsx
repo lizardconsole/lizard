@@ -265,7 +265,12 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
       const data = buildPayload();
       if (!data) throw new Error("Fix the highlighted fields");
       const url = (path?: string) =>
-        dataApiUrl({ connection: meta.connection, table: meta.table.name, path, schema: meta.schema });
+        dataApiUrl({
+          connection: meta.connection,
+          table: meta.table.name,
+          schema: meta.schema,
+          ...(path !== undefined && { path }),
+        });
       return isCreate
         ? await request.post(url(), data)
         : await request.patch(url("row"), {
@@ -770,7 +775,13 @@ export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen,
           {pageHref && <RowEditorModeToggle meta={meta} mode="dialog" href={pageHref} />}
         </div>
       )}
-      <RowEditorForm meta={meta} row={row} duplicateFrom={duplicateFrom} editorMode={editorMode} onDone={close} />
+      <RowEditorForm
+        meta={meta}
+        row={row}
+        editorMode={editorMode}
+        onDone={close}
+        {...(duplicateFrom !== undefined && { duplicateFrom })}
+      />
     </ResizableDialog>
   );
 }

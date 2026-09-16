@@ -35,7 +35,7 @@ export function resolveSidebarConnectionSeed(
 
 export function hydrateAppShell(qc: QueryClient, user: User): void {
   const readable = readableConnectionIds(user);
-  const { rows } = listConnectionOptions({ readable, limit: DEFAULT_PAGE_SIZE });
+  const { rows } = listConnectionOptions({ q: undefined, tags: [], readable, limit: DEFAULT_PAGE_SIZE });
   const savedConnectionName = getUserPref(user.id, SIDEBAR_CONNECTION_PREF_KEY) as string | null;
   const seedSavedConnection = resolveSidebarConnectionSeed(rows, readable, savedConnectionName);
 

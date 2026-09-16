@@ -22,7 +22,13 @@ import { tableHref } from "@/components/browse/use-schema-param";
 import { MoreHorizontal, Search, Settings2, X } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
-function TableCard({ connection, schema, table }: { connection: string; schema?: string; table: TableInfo }) {
+interface TableCardProps {
+  connection: string;
+  schema: string | undefined;
+  table: TableInfo;
+}
+
+function TableCard({ connection, schema, table }: TableCardProps) {
   const href = tableHref({ connection, schema, table: table.name });
   return (
     <div className="panel relative group flex text-[13px] font-medium overflow-hidden">

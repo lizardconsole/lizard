@@ -60,7 +60,7 @@ function refOptionsQuery(target: RefTarget, q: string, enabled: boolean) {
   return {
     queryKey: ["refs", target.connection, target.schema, target.table, target.column, q],
     queryFn: ({ signal }: { signal: AbortSignal }) => fetchRefOptions(target, q, signal),
-    enabled,
+    enabled: enabled ?? true,
   };
 }
 

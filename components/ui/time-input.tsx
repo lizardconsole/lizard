@@ -8,7 +8,7 @@ export interface TimeInputProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
-  emptyHint?: string;
+  emptyHint: string | undefined;
   className?: string;
 }
 

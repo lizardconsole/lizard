@@ -1,10 +1,12 @@
-export function dataApiUrl(args: {
+export interface DataApiUrlArgs {
   connection: string;
   table: string;
   path?: string;
-  schema?: string;
+  schema: string | undefined;
   params?: Record<string, string | string[] | undefined>;
-}): string {
+}
+
+export function dataApiUrl(args: DataApiUrlArgs): string {
   const qs = new URLSearchParams();
   if (args.schema) qs.set("schema", args.schema);
   for (const [key, value] of Object.entries(args.params ?? {})) {

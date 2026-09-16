@@ -9,8 +9,8 @@ interface DbmlField {
   name: string;
   type: { type_name: string };
   not_null: boolean;
-  dbdefault?: { type: "expression"; value: string };
-  note?: string;
+  dbdefault: { type: "expression"; value: string } | undefined;
+  note: string | undefined;
 }
 
 interface DbmlIndex {
@@ -316,7 +316,7 @@ export function virtualFksToDbml(
 }
 
 export interface CatalogDbmlOptions {
-  scope?: string[];
+  scope: string[] | undefined;
   resolveConnectionName: (id: string) => string;
 }
 

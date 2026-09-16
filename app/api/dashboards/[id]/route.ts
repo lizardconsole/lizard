@@ -6,6 +6,7 @@ import {
   requireUser,
   filterReadablePanels,
   canAccessDashboard,
+  assertDashboardHasReadablePanel,
   assertDashboardEditAccess,
   assertOwnTeams,
 } from "@/lib/auth/session";
@@ -19,6 +20,7 @@ export async function GET(_req: Request, { params }: Params) {
     const d = getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
     if (!canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
+    assertDashboardHasReadablePanel(user, d);
     return ok({ ...filterReadablePanels(user, d), pinned: listPinnedDashboardIds(user.id).has(id) });
   } catch (e) {
     return fail(e);

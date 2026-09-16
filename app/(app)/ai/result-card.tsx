@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Star, Download } from "lucide-react";
-import type { AiQueryPlan, BlockSpec, QueryResult } from "@/lib/types";
+import type { BlockSpec, QueryResult } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
 import { BlockRenderer } from "@/components/charts/block-renderer";

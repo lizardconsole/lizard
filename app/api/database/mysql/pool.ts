@@ -49,7 +49,7 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
       database: conn.database,
       user,
       password,
-      ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
+      ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
       connectionLimit: 5,
       connectTimeout: 8_000,
       enableKeepAlive: true,
@@ -139,7 +139,10 @@ export async function getMysqlClient(
           return {
             rows: isHeader ? [] : (results as any[]),
             rowCount: isHeader ? (results as any).affectedRows : (results as any[]).length,
-            fields: (fields || []).map((f) => ({ name: f.name, columnType: f.columnType })),
+            fields: (fields || []).map((f) => ({
+              name: f.name,
+              ...(f.columnType !== undefined && { columnType: f.columnType }),
+            })),
             insertId: isHeader ? (results as any).insertId : undefined,
           };
         } finally {

@@ -144,7 +144,7 @@ export function ConnectionPicker({ excludeIds, ...props }: ConnectionPickerProps
         placeholder={props.placeholder ?? "Any connection…"}
         clearable={props.clearable ?? true}
         clearLabel={props.clearLabel ?? props.placeholder ?? "Any connection…"}
-        className={props.className}
+        className={props.className ?? ""}
         disabled={items.length === 0}
       />
     );

@@ -121,6 +121,9 @@ export function ReferencePickerModal({
         <div className="flex-1 min-h-0 overflow-hidden">
           {meta ? (
             <DataGrid
+              onEdit={undefined}
+              viewHref={undefined}
+              onSelectionChange={undefined}
               columns={visibleCols}
               rows={data?.rows ?? []}
               fkLabels={data?.fkLabels ?? {}}
@@ -147,6 +150,7 @@ export function ReferencePickerModal({
           page={page}
           hasMore={!!data?.hasMore}
           onChange={(p) => setPage(p)}
+          total={data?.total}
           suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
           className="mt-3"
         >

@@ -24,7 +24,7 @@ export interface ManualTabFieldsProps {
   setUseSeparateReadWrite: Dispatch<SetStateAction<boolean>>;
   passwordPlaceholder: string;
   knownTags: string[];
-  connectionId?: string;
+  connectionId: string | undefined;
 }
 
 export function ManualTabFields({

@@ -1,5 +1,5 @@
 import type { ModelMessage } from "ai";
-import type { QueryResult, QueryTarget, SqlDialect } from "./query";
+import type { QueryResult } from "./query";
 import type { DatetimeRange } from "@/lib/date-presets";
 import {
   CHART_TYPES,
@@ -9,6 +9,7 @@ import {
   type DashboardVariable,
 } from "./dashboard";
 import type { PanelPosition } from "@/lib/dashboard-layout";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 
 export const CHART_TYPE_HINTS = [
   ...(Object.keys(CHART_TYPES) as ChartType[]).filter((t): t is AiHintableChartType => CHART_TYPES[t].aiHint),
@@ -22,18 +23,6 @@ export interface AiPromptVariable {
   value?: string;
   from?: string;
   to?: string;
-}
-
-export interface AiQueryPlan {
-  target: QueryTarget;
-  connections: string[];
-  sql: string;
-  dialect: SqlDialect;
-  explanation: string;
-  chartTypeHints: ChartTypeHint[];
-  xField?: string;
-  yFields?: string[];
-  seriesField?: string;
 }
 
 export interface PlanQueryResult {
@@ -50,7 +39,7 @@ export interface PlanChartResult {
 
 export interface AiDashboardPanelPlan extends PanelPosition {
   spec: BlockSpec;
-  validationWarning?: string;
+  validationWarning: string | undefined;
 }
 
 export interface AiDashboardPlan {
@@ -59,8 +48,8 @@ export interface AiDashboardPlan {
   variables: DashboardVariable[];
   wantsDateRange: boolean;
   datetimeDefault: DatetimeRange | null;
-  planWarnings?: string[];
-  variableWarnings?: { name: string; error: string }[];
+  planWarnings: string[];
+  variableWarnings: { name: string; error: string }[];
 }
 
 export interface PlanDashboardResult {

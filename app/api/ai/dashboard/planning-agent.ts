@@ -42,22 +42,25 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
     source.kind === "static" && !source.options.some((o) => o.value === v.value)
       ? (source.options[0]?.value ?? v.value)
       : v.value;
-  return {
+  const variable: DashboardVariable = {
     name: v.name,
     label: v.label,
     type: "select",
     source,
     value,
-    multi: v.multi,
-    values: v.multi ? [value] : undefined,
   };
+  if (v.multi) {
+    variable.multi = true;
+    variable.values = [value];
+  }
+  return variable;
 }
 
 function toDashboardPanels(panels: DashboardPanelPlan[]): AiDashboardPanelPlan[] {
   const positions = packPanels(panels.map((p) => ({ w: p.w, h: p.h })));
   return panels.flatMap((p, i) => {
     const pos = positions[i];
-    return pos ? [{ spec: toBlockSpec(p), ...pos }] : [];
+    return pos ? [{ spec: toBlockSpec(p), ...pos, validationWarning: undefined }] : [];
   });
 }
 
@@ -70,14 +73,14 @@ function pinToForcedConnection(target: unknown, forced: ForcedConnection): void 
 }
 
 export interface PlanningAgentOptions {
-  autoDetectRelations?: boolean;
-  expandScope?: boolean;
+  autoDetectRelations: boolean | undefined;
+  expandScope: boolean | undefined;
   wantsDateRange: boolean;
-  maxExplorationSteps?: number;
-  temperature?: number;
+  maxExplorationSteps: number | undefined;
+  temperature: number | undefined;
   signal: AbortSignal;
-  initialMessages?: ModelMessage[];
-  schemas?: string[];
+  initialMessages: ModelMessage[] | undefined;
+  schemas: string[] | undefined;
 }
 
 export interface PlanningAgentResult {

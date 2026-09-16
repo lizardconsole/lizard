@@ -67,7 +67,7 @@ export async function POST(req: Request) {
 
     const conn = addConnection({
       name: body.name,
-      label: body.label,
+      label: body.label ?? null,
       engine: body.engine,
       host: body.host,
       port: body.port,
@@ -79,8 +79,8 @@ export async function POST(req: Request) {
       ssl: body.ssl,
       allowedSchemas: body.allowedSchemas?.length ? body.allowedSchemas : null,
       options: body.options ?? null,
-      readOnly: body.readOnly,
-      tags: body.tags,
+      readOnly: body.readOnly ?? false,
+      tags: body.tags ?? [],
       description: body.description ?? null,
     });
     invalidateCatalog();

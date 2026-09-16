@@ -22,7 +22,7 @@ export interface DashboardSaveDialogValues {
   tags: string[];
   shared: boolean;
   teamIds: string[];
-  layout?: Layout;
+  layout: Layout | undefined;
   showDatetime?: boolean;
 }
 

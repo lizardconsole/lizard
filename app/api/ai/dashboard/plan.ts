@@ -4,14 +4,14 @@ import { runDashboardPlanningAgent } from "./planning-agent";
 import { validateAndFixDashboard } from "./validation-agent";
 
 export interface PlanDashboardOptions {
-  autoDetectRelations?: boolean;
-  expandScope?: boolean;
+  autoDetectRelations: boolean | undefined;
+  expandScope: boolean | undefined;
   wantsDateRange: boolean;
-  maxExplorationSteps?: number;
-  temperature?: number;
+  maxExplorationSteps: number | undefined;
+  temperature: number | undefined;
   signal: AbortSignal;
-  initialMessages?: ModelMessage[];
-  schemas?: string[];
+  initialMessages: ModelMessage[] | undefined;
+  schemas: string[] | undefined;
   actor: string;
 }
 
@@ -77,8 +77,8 @@ export async function* planDashboard(
     variables,
     wantsDateRange,
     datetimeDefault,
-    planWarnings: planWarnings.length ? planWarnings : undefined,
-    variableWarnings: variableWarnings.length ? variableWarnings : undefined,
+    planWarnings,
+    variableWarnings,
   };
   yield { type: "plan", plan };
   return { plan, responseMessages, finalToolCallId };

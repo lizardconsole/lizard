@@ -35,7 +35,7 @@ interface OptionsEditorProps {
   options: ColumnOptionEntry[];
   editable: boolean;
   onChange: (options: ColumnOptionEntry[]) => void;
-  onAutoFill?: () => Promise<string[]>;
+  onAutoFill?: (() => Promise<string[]>) | undefined;
 }
 
 function OptionsEditor({ options, editable, onChange, onAutoFill }: OptionsEditorProps) {
@@ -120,21 +120,16 @@ interface NewColumnDraft {
   redacted: boolean;
 }
 
-function AddColumnDialog({
-  engine,
-  connection,
-  schema,
-  table,
-  existingNames,
-  onAdd,
-}: {
+interface AddColumnDialogProps {
   engine: DbEngine;
   connection: string;
-  schema?: string;
+  schema: string | undefined;
   table: string;
   existingNames: string[];
   onAdd: (draft: NewColumnDraft) => void;
-}) {
+}
+
+function AddColumnDialog({ engine, connection, schema, table, existingNames, onAdd }: AddColumnDialogProps) {
   const isMongo = engine === "mongo";
   const id = useId();
   const empty: NewColumnDraft = {

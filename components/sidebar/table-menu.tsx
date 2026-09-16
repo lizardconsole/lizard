@@ -23,6 +23,7 @@ import { useTags } from "@/components/use-tags";
 import { Button as AsyncButton } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import type { TableOverride } from "@/lib/types";
+import { copyText } from "@/lib/clipboard";
 
 function withOverridePatch(
   connectionId: string,
@@ -143,7 +144,7 @@ export function TableMenu({
             <Download className="size-3.5" /> Export…
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(qualified)}>
+        <DropdownMenuItem onClick={() => copyText(qualified)}>
           <Copy className="size-3.5" /> Copy qualified name
         </DropdownMenuItem>
 
@@ -204,7 +205,7 @@ export function TableMenu({
 
       {exporting && meta && (
         <ExportDialog
-          source={{ kind: "table", meta, visibleColumns: undefined, currentQuery: {} }}
+          source={{ kind: "table", meta, visibleColumns: undefined, currentQuery: { sort: undefined } }}
           onClose={() => setExporting(false)}
         />
       )}

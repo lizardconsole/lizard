@@ -157,8 +157,7 @@ export function SqlTab() {
             }
             minRows={3}
             dialect={editorDialect}
-            schema={completion.schema}
-            defaultSchema={completion.defaultSchema}
+            {...completion}
           />
           <div className="flex items-center gap-2">
             <AsyncButton

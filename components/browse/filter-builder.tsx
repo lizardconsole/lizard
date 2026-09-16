@@ -440,7 +440,7 @@ export function FilterPanel({
   value: FilterSet;
   onChange: (set: FilterSet) => void;
   onClose?: () => void;
-  displayColumn?: string | null;
+  displayColumn: string | null | undefined;
 }) {
   const defaultColumn = () => columns.find((c) => c.col.name === displayColumn) ?? columns[0];
 

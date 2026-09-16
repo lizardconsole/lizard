@@ -6,7 +6,7 @@ export interface CreateFromExportOverrides {
   tags?: string[];
   shared?: boolean;
   teamIds?: string[];
-  layout?: "solo" | "grid";
+  layout: "solo" | "grid" | undefined;
   showDatetime?: boolean;
 }
 

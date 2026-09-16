@@ -24,9 +24,9 @@ export async function POST(req: Request) {
     const dashboard = addDashboard({
       name: body.name,
       ownerId: user.id,
-      shared: body.shared,
-      tags: body.tags,
-      teamIds: body.teamIds,
+      shared: body.shared ?? true,
+      tags: body.tags ?? [],
+      teamIds: body.teamIds ?? [],
       options: { layout: body.layout ?? "solo" },
     });
     addPanel(dashboard.id, body.spec, {

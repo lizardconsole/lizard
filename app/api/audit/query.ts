@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createSearchParams } from "@/lib/api";
 import { AuthError } from "@/lib/auth/session";
 import { auditScopeFor, type User } from "@/lib/auth/store";
-import { listAudit, countAudit } from "@/lib/metadata/store";
+import { listAudit, countAudit, type AuditFilters } from "@/lib/metadata/store";
 import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 import type { AuditRow } from "@/lib/types";
 
@@ -34,18 +34,20 @@ export async function getAuditPage(user: User, query: AuditQuery): Promise<Audit
   if (scope && scope.actorIds.length === 0 && scope.connectionIds.length === 0) {
     throw new AuthError("Admins and team managers only", 403);
   }
-  const filters = {
-    actor: query.actor,
-    action: query.action,
-    connection: query.connection,
-    errorsOnly: query.errorsOnly,
-    from: query.from,
-    to: query.to,
-    scope: scope ?? undefined,
-  };
+  const filters: AuditFilters = { errorsOnly: query.errorsOnly };
+  if (query.actor) filters.actor = query.actor;
+  if (query.action) filters.action = query.action;
+  if (query.connection) filters.connection = query.connection;
+  if (query.from) filters.from = query.from;
+  if (query.to) filters.to = query.to;
+  if (scope) filters.scope = scope;
+
   const filtered = !!(query.actor || query.action || query.connection || query.errorsOnly || query.from || query.to);
   const rows = listAudit(query.pageSize + 1, query.page * query.pageSize, filters);
-  const total = filtered ? countAudit(filters) : undefined;
   const timezone = await requestTimezone();
-  return { rows: rows.map((r) => ({ ...r, created_at: formatUtcInZone(r.created_at, timezone) })), total };
+  const page: AuditPageResult = {
+    rows: rows.map((r) => ({ ...r, created_at: formatUtcInZone(r.created_at, timezone) })),
+  };
+  if (filtered) page.total = countAudit(filters);
+  return page;
 }

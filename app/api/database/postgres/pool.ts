@@ -211,7 +211,7 @@ interface ProbeConfig {
   user: string;
   password: string;
   ssl: boolean;
-  options?: string | null;
+  options: string | null | undefined;
 }
 
 export async function probeCredentials(cfg: ProbeConfig, signal?: AbortSignal): Promise<string | null> {
@@ -301,10 +301,10 @@ async function probeMysql(cfg: ProbeConfig, signal?: AbortSignal): Promise<strin
       .createConnection({
         host: cfg.host,
         port: cfg.port,
-        database: cfg.database || undefined,
+        ...(cfg.database && { database: cfg.database }),
         user: cfg.user,
         password: cfg.password,
-        ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+        ...(cfg.ssl && { ssl: { rejectUnauthorized: false } }),
         connectTimeout: 1_500,
       })
       .then(async (c) => {
@@ -372,10 +372,10 @@ export async function discoverDatabases(cfg: DiscoverDatabasesConfig): Promise<s
       conn = await mysql.createConnection({
         host: cfg.host,
         port: cfg.port,
-        database: cfg.database || undefined,
+        ...(cfg.database && { database: cfg.database }),
         user: cfg.user,
         password: cfg.password || "",
-        ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+        ...(cfg.ssl && { ssl: { rejectUnauthorized: false } }),
         connectTimeout: 7_000,
       });
       const [rows] = await conn.query(

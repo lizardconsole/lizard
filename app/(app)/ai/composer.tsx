@@ -13,7 +13,7 @@ export interface ComposerProps {
   onStop: () => void;
   onNewConversation: () => void;
   history: string[];
-  trace?: TraceStep[];
+  trace: TraceStep[];
   settingsSlot: ReactNode;
 }
 
@@ -42,7 +42,7 @@ export function Composer({
 
   return (
     <div className="shrink-0 flex flex-col items-center gap-1.5 px-3 pb-3 pt-1.5">
-      {busy && trace && trace.length > 0 && (
+      {busy && trace.length > 0 && (
         <div className="w-full max-w-3xl px-1">
           <AgentTrace steps={trace} running={busy} />
         </div>

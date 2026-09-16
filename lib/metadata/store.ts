@@ -1,8 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
+import type { DashboardPatch } from "@/lib/schemas/dashboard";
+import type { ConnectionPatch } from "@/lib/connections-shared";
 import type {
   ConnectionConfig,
   ConnectionInput,
@@ -255,8 +257,8 @@ function likeEscape(s: string): string {
 }
 
 export interface ConnectionOptionQuery {
-  q?: string;
-  tags?: string[];
+  q: string | undefined;
+  tags: string[];
 
   readable: "all" | Set<string>;
   limit: number;
@@ -369,7 +371,7 @@ function rawConnectionLabel(id: string): string | null {
   return r?.label ?? null;
 }
 
-export function updateConnection(id: string, input: Partial<ConnectionInput>): ConnectionConfig | null {
+export function updateConnection(id: string, input: ConnectionPatch): ConnectionConfig | null {
   const existing = getConnection(id);
   if (!existing) return null;
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
@@ -961,6 +963,24 @@ export interface DashboardPage {
   total: number;
 }
 
+const HAS_READABLE_PANEL = `(
+  d.owner_id = ?
+  OR NOT EXISTS (SELECT 1 FROM panels p WHERE p.dashboard_id = d.id)
+  OR EXISTS (
+    SELECT 1 FROM panels p
+     WHERE p.dashboard_id = d.id
+       AND NOT EXISTS (
+         SELECT 1 FROM json_each(p.chart_spec, '$.query.connections') jc
+          WHERE NOT EXISTS (
+            SELECT 1 FROM connections c
+              JOIN team_connections tc ON tc.connection_id = c.id
+              JOIN team_members tm ON tm.team_id = tc.team_id
+             WHERE (c.name = jc.value OR c.id = jc.value) AND tm.user_id = ?
+          )
+       )
+  )
+)`;
+
 export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   const { userId, isAdmin = false, q, tags = [], pinnedOnly = false, limit = 50, offset = 0 } = opts;
   const where: string[] = [];
@@ -975,6 +995,8 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
         SELECT dt.dashboard_id FROM dashboard_teams dt JOIN team_members tm ON tm.team_id = dt.team_id WHERE tm.user_id = ?
       ))`,
     );
+    params.push(userId, userId);
+    where.push(HAS_READABLE_PANEL);
     params.push(userId, userId);
   }
   if (q?.trim()) {
@@ -1024,19 +1046,21 @@ export interface AddDashboardInput {
   shared?: boolean;
   tags?: string[];
   teamIds?: string[];
+  variables?: Dashboard["variables"];
   options?: DashboardOptions;
 }
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
   prepared(
-    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).run(
     id,
     input.name,
     input.refreshSeconds ?? null,
     input.ownerId,
     input.shared === false ? 0 : 1,
+    JSON.stringify(input.variables ?? []),
     JSON.stringify(input.options ?? {}),
   );
   setTags(DASHBOARD_TAGS, id, input.tags ?? []);
@@ -1046,15 +1070,7 @@ export function addDashboard(input: AddDashboardInput): Dashboard {
   return getDashboard(id)!;
 }
 
-export interface UpdateDashboardFields {
-  name?: string;
-  refreshSeconds?: number | null;
-  variables?: Dashboard["variables"];
-  shared?: boolean;
-  tags?: string[];
-  options?: Partial<DashboardOptions>;
-  teamIds?: string[];
-}
+export type UpdateDashboardFields = DashboardPatch;
 
 export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
   const existing = getDashboard(id);
@@ -1133,10 +1149,15 @@ export function getPanelDashboardId(id: string): string | null {
   return r?.dashboard_id ?? null;
 }
 
-export function updatePanel(
-  id: string,
-  fields: { spec?: BlockSpec; x?: number; y?: number; w?: number; h?: number },
-): void {
+export interface UpdatePanelFields {
+  spec: BlockSpec | undefined;
+  x: number | undefined;
+  y: number | undefined;
+  w: number | undefined;
+  h: number | undefined;
+}
+
+export function updatePanel(id: string, fields: UpdatePanelFields): void {
   const r = prepared("SELECT * FROM panels WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!r) return;
   const cur = rowToPanel(r);
@@ -1255,11 +1276,11 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
 export interface ImportDashboardInput {
   name: string;
   ownerId: string;
-  refreshSeconds?: number | null;
-  shared?: boolean;
-  tags?: string[];
-  teamIds?: string[];
-  options?: DashboardOptions;
+  refreshSeconds: number | null | undefined;
+  shared: boolean | undefined;
+  tags: string[] | undefined;
+  teamIds: string[] | undefined;
+  options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
   panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
 }
@@ -1333,7 +1354,7 @@ function writeAuditRows(rows: AuditInsertRow[]): void {
   maybePruneAudit(rows.length);
 }
 
-export function logAudit(entry: {
+export interface AuditEntry {
   actor?: string;
   action: string;
   sql?: string | null;
@@ -1341,7 +1362,9 @@ export function logAudit(entry: {
   rowCount?: number | null;
   durationMs?: number | null;
   error?: string | null;
-}): void {
+}
+
+export function logAudit(entry: AuditEntry): void {
   auditBatch.add([
     entry.actor || SYSTEM_ACTOR,
     entry.action,

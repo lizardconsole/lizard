@@ -67,7 +67,7 @@ export async function POST(req: Request) {
       }
     }
     if (getUserByEmail(body.email)) return fail(new Error("A user with that email already exists"));
-    const user = createUser(body);
+    const user = createUser({ email: body.email, password: body.password, name: body.name ?? null, role: body.role });
     for (const t of body.teams ?? []) {
       if (!getTeamById(t.id)) continue;
       addTeamMember(t.id, user.id);

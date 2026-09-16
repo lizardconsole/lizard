@@ -21,6 +21,7 @@ export interface DoctorScanState {
   labelsDone: number;
   relationshipsDone: number;
   completed: DoctorPhase[];
+  lastFinished: DoctorPhase | null;
   tables: DoctorTableFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
@@ -43,6 +44,7 @@ const EMPTY: DoctorScanState = {
   labelsDone: 0,
   relationshipsDone: 0,
   completed: [],
+  lastFinished: null,
   tables: [],
   relationships: [],
   warnings: [],
@@ -79,6 +81,7 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "phase_done":
       state.running = state.running.filter((p) => p !== event.phase);
       if (!state.completed.includes(event.phase)) state.completed.push(event.phase);
+      state.lastFinished = event.phase;
       return;
     case "error":
       state.error = event.message;
@@ -119,6 +122,7 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         s.error = null;
         s.warnings = [];
         s.scope = null;
+        s.lastFinished = null;
         if (phases.includes("labels")) {
           s.labelsDone = 0;
           s.connectionNote = null;

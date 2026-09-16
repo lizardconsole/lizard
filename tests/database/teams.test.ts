@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectionInput } from "@/lib/types";
+import type { BlockSpec, ConnectionInput } from "@/lib/types";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-teams-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -29,6 +29,21 @@ function connection(name: string): ConnectionInput {
   };
 }
 
+function panelSpec(...connections: string[]): BlockSpec {
+  return {
+    title: connections.join(" + "),
+    query: {
+      target: connections.length > 1 ? "federated" : "single",
+      connections,
+      sql: "SELECT 1",
+      dialect: "postgres",
+    },
+    view: { kind: "table", columns: null },
+    linkTo: null,
+    cacheSeconds: null,
+  };
+}
+
 describe("teams", () => {
   beforeAll(() => store.initMetadataDb());
 
@@ -37,7 +52,7 @@ describe("teams", () => {
     const t = auth.createTeam({ name: "Platform" }, owner.id);
     expect(auth.getTeamById(t.id)?.name).toBe("Platform");
 
-    auth.updateTeam(t.id, { name: "Platform Eng" });
+    auth.updateTeam(t.id, { name: "Platform Eng", tags: undefined });
     expect(auth.getTeamById(t.id)?.name).toBe("Platform Eng");
 
     auth.deleteTeam(t.id);
@@ -45,7 +60,7 @@ describe("teams", () => {
   });
 
   it("treats updating or deleting an unknown team as a no-op", () => {
-    expect(auth.updateTeam("nope", { name: "x" })).toBeNull();
+    expect(auth.updateTeam("nope", { name: "x", tags: undefined })).toBeNull();
     expect(() => auth.deleteTeam("nope")).not.toThrow();
   });
 
@@ -53,7 +68,7 @@ describe("teams", () => {
     const owner = auth.createUser({ email: "owner2@corp.com", password: "pw12345678", role: "user" });
     const t = auth.createTeam({ name: "Growth", tags: ["revenue"] }, owner.id);
     expect(t.tags).toEqual(["revenue"]);
-    auth.updateTeam(t.id, { tags: ["revenue", "on-call"] });
+    auth.updateTeam(t.id, { name: undefined, tags: ["revenue", "on-call"] });
     expect(auth.getTeamById(t.id)?.tags).toEqual(["on-call", "revenue"]);
     expect(auth.listTeamTags()).toContain("on-call");
   });
@@ -269,6 +284,65 @@ describe("dashboards: team visibility", () => {
     }
     const outsiderPage = store.listDashboards({ userId: outsider.id });
     expect(outsiderPage.rows.map((d) => d.id)).not.toContain(dash.id);
+  });
+
+  it("hides a shared dashboard whose every panel queries a connection the viewer cannot read", () => {
+    const owner = auth.createUser({ email: "panel-owner@corp.com", password: "pw12345678", role: "user" });
+    const insider = auth.createUser({ email: "panel-insider@corp.com", password: "pw12345678", role: "user" });
+    const outsider = auth.createUser({ email: "panel-outsider@corp.com", password: "pw12345678", role: "user" });
+    const granted = auth.createTeam({ name: "PanelGranted" }, owner.id);
+    const ungranted = auth.createTeam({ name: "PanelUngranted" }, owner.id);
+    auth.addTeamMember(granted.id, insider.id);
+    auth.addTeamMember(ungranted.id, outsider.id);
+
+    const conn = store.addConnection(connection("billing_db"));
+    auth.setTeamGrant(granted.id, conn.id, "read");
+
+    const dash = store.addDashboard({ name: "Billing", ownerId: owner.id, shared: true });
+    store.addPanel(dash.id, panelSpec("billing_db"));
+
+    expect(store.listDashboards({ userId: insider.id }).rows.map((d) => d.id)).toContain(dash.id);
+    expect(store.listDashboards({ userId: outsider.id }).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect(store.listDashboards({ userId: owner.id }).rows.map((d) => d.id)).toContain(dash.id);
+    expect(store.listDashboards({ userId: outsider.id, isAdmin: true }).rows.map((d) => d.id)).toContain(dash.id);
+  });
+
+  it("keeps a panel-less dashboard visible — there is nothing to be denied yet", () => {
+    const owner = auth.createUser({ email: "empty-owner@corp.com", password: "pw12345678", role: "user" });
+    const viewer = auth.createUser({ email: "empty-viewer@corp.com", password: "pw12345678", role: "user" });
+    const dash = store.addDashboard({ name: "Blank slate", ownerId: owner.id, shared: true });
+    expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).toContain(dash.id);
+  });
+
+  it("shows a dashboard when at least one of its panels is readable", () => {
+    const owner = auth.createUser({ email: "mixed-owner@corp.com", password: "pw12345678", role: "user" });
+    const viewer = auth.createUser({ email: "mixed-viewer@corp.com", password: "pw12345678", role: "user" });
+    const team = auth.createTeam({ name: "MixedTeam" }, owner.id);
+    auth.addTeamMember(team.id, viewer.id);
+    const readable = store.addConnection(connection("mixed_readable"));
+    store.addConnection(connection("mixed_secret"));
+    auth.setTeamGrant(team.id, readable.id, "read");
+
+    const dash = store.addDashboard({ name: "Mixed", ownerId: owner.id, shared: true });
+    store.addPanel(dash.id, panelSpec("mixed_secret"));
+    store.addPanel(dash.id, panelSpec("mixed_readable"));
+
+    expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).toContain(dash.id);
+  });
+
+  it("hides a multi-connection panel unless every connection is readable", () => {
+    const owner = auth.createUser({ email: "fed-owner@corp.com", password: "pw12345678", role: "user" });
+    const viewer = auth.createUser({ email: "fed-viewer@corp.com", password: "pw12345678", role: "user" });
+    const team = auth.createTeam({ name: "FedTeam" }, owner.id);
+    auth.addTeamMember(team.id, viewer.id);
+    const half = store.addConnection(connection("fed_half"));
+    store.addConnection(connection("fed_other"));
+    auth.setTeamGrant(team.id, half.id, "read");
+
+    const dash = store.addDashboard({ name: "Federated", ownerId: owner.id, shared: true });
+    store.addPanel(dash.id, panelSpec("fed_half", "fed_other"));
+
+    expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).not.toContain(dash.id);
   });
 
   it("a dashboard with no team share and shared=false is invisible to a non-owner", () => {

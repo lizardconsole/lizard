@@ -415,7 +415,7 @@ export function VirtualFkEditor({
                             setConst(i, { toColumn: "", side: "target" });
                             return;
                           }
-                          const [side, col] = item.value.split("::");
+                          const [side = "target", col = ""] = item.value.split("::");
                           setConst(i, { toColumn: col, side: side as "source" | "target" });
                         }}
                         disabled={!targetTable}

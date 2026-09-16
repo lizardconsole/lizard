@@ -15,7 +15,7 @@ export interface BlockRendererProps {
   result: QueryResult;
   height?: number | string;
   onCrossFilter?: (field: string, value: string) => void;
-  onTimeRangeSelect?: (from: string, to: string) => void;
+  onTimeRangeSelect?: ((from: string, to: string) => void) | undefined;
   onReady?: (instance: EchartsExportHandle) => void;
   hideTableFooter?: boolean;
 }
@@ -45,7 +45,13 @@ export const BlockRenderer = memo(function BlockRenderer({
   hideTableFooter,
 }: BlockRendererProps) {
   const chartHeight = height;
-  const onRowClick = useRowLink(spec.linkTo);
+  const rowLink = useRowLink(spec.linkTo);
+  const rowClick = rowLink ? { onRowClick: rowLink } : {};
+  const chartHandlers = {
+    ...(onCrossFilter && { onCrossFilter }),
+    ...(onTimeRangeSelect && { onTimeRangeSelect }),
+    ...(onReady && { onReady }),
+  };
 
   switch (spec.view.kind) {
     case "table": {
@@ -55,8 +61,8 @@ export const BlockRenderer = memo(function BlockRenderer({
         <ResultGrid
           result={shown}
           maxRows={50}
-          maxHeight={typeof height === "number" ? height - GRID_FOOTER_PX : undefined}
-          onRowClick={onRowClick}
+          {...(typeof height === "number" && { maxHeight: height - GRID_FOOTER_PX })}
+          {...rowClick}
           showFooter={!hideTableFooter}
         />
       );
@@ -69,7 +75,7 @@ export const BlockRenderer = memo(function BlockRenderer({
           groupBy={spec.view.groupBy}
           titleField={spec.view.titleField}
           keyField={spec.view.keyField}
-          onRowClick={onRowClick}
+          {...rowClick}
         />
       );
     case "gallery":
@@ -80,7 +86,7 @@ export const BlockRenderer = memo(function BlockRenderer({
           titleField={spec.view.titleField}
           imageField={spec.view.imageField}
           fields={spec.view.fields}
-          onRowClick={onRowClick}
+          {...rowClick}
         />
       );
     case "record":
@@ -95,15 +101,7 @@ export const BlockRenderer = memo(function BlockRenderer({
       );
     case "chart":
       return (
-        <ChartRenderer
-          view={spec.view}
-          linkTo={spec.linkTo}
-          result={result}
-          height={chartHeight}
-          onCrossFilter={onCrossFilter}
-          onTimeRangeSelect={onTimeRangeSelect}
-          onReady={onReady}
-        />
+        <ChartRenderer view={spec.view} linkTo={spec.linkTo} result={result} height={chartHeight} {...chartHandlers} />
       );
   }
 });

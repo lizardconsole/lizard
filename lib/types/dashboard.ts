@@ -1,5 +1,6 @@
 import type { QueryTarget, SqlDialect } from "./query";
 import type { DatetimeRange } from "@/lib/date-presets";
+import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 
 export const CHART_TYPES = {
   line: { label: "Line", needsXField: true, singleValueField: false, aiHint: true },
@@ -27,7 +28,7 @@ export type AiHintableChartType = {
 
 export interface ChartLinkTarget {
   connection: string;
-  schema?: string | null;
+  schema: string | null | undefined;
   table: string;
   keyField: string;
   keyColumn: string;
@@ -49,9 +50,9 @@ export interface QuerySpec {
 export interface ChartView {
   kind: "chart";
   chartType: ChartType;
-  xField?: string;
+  xField: string | undefined;
   yFields: string[];
-  seriesField?: string;
+  seriesField: string | undefined;
   thresholds: ChartThresholds | null;
 }
 
@@ -76,9 +77,9 @@ export interface GalleryView {
 
 export interface RecordView {
   kind: "record";
-  titleField?: string | null;
-  subtitleField?: string | null;
-  imageField?: string | null;
+  titleField: string | null | undefined;
+  subtitleField: string | null | undefined;
+  imageField: string | null | undefined;
 }
 
 export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView;
@@ -130,15 +131,6 @@ export interface VariableOption {
   description?: string;
 }
 
-export interface QuerySourceFields {
-  target: QueryTarget;
-  connections: string[];
-  sql: string;
-  dialect: SqlDialect;
-  valueField?: string;
-  labelField?: string;
-}
-
 export type SelectSource = { kind: "static"; options: VariableOption[] } | ({ kind: "query" } & QuerySourceFields);
 
 interface VariableBase {
@@ -171,6 +163,7 @@ export interface DashboardOptions {
   showDatetime?: boolean;
 
   datetimeDefault?: DatetimeRange | null;
+
   layout?: "grid" | "solo";
   rows?: DashboardRow[];
 }

@@ -75,7 +75,7 @@ export function KanbanView({
   rows: Row[];
   fkLabels: FkLabels;
   groupBy: string;
-  groupCounts?: Record<string, number>;
+  groupCounts: Record<string, number> | undefined;
   onOpen: (row: Row) => void;
   onChanged: () => void;
 }) {

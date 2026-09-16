@@ -119,7 +119,7 @@ export namespace Pagination {
     page: number;
     hasMore: boolean;
     onChange: (page: number) => void;
-    total?: number | null;
+    total: number | null | undefined;
     pageSize?: number;
     suffix?: React.ReactNode;
     className?: string;

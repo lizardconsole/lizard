@@ -16,7 +16,7 @@ import { request } from "@/lib/request";
 interface DatabaseSelectProps {
   value: string;
   onChange: (databaseName: string) => void;
-  connectionId?: string;
+  connectionId: string | undefined;
   engine: string;
   host: string;
   port: string;

@@ -101,7 +101,7 @@ export function optionsFromResult(
   const valueCol = valueField ?? result.columns[0]?.name;
   const labelCol = labelField ?? valueCol;
   if (!valueCol) return [];
-  const byValue = new Map<string, { label: string; description?: string }>();
+  const byValue = new Map<string, { label: string; description: string | undefined }>();
   for (const row of result.rows) {
     const value = String(row[valueCol]);
     if (!byValue.has(value)) {
@@ -111,22 +111,18 @@ export function optionsFromResult(
       });
     }
   }
-  return [...byValue].map(([value, { label, description }]) => ({
-    label,
-    value,
-    description: description || undefined,
-  }));
+  return [...byValue].map(([value, { label, description }]) =>
+    description ? { label, value, description } : { label, value },
+  );
 }
 
-function TextVariableInput({
-  value,
-  onChange,
-  className,
-}: {
+interface TextVariableInputProps {
   value: string;
   onChange: (value: string) => void;
-  className?: string;
-}) {
+  className: string;
+}
+
+function TextVariableInput({ value, onChange, className }: TextVariableInputProps) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
@@ -143,15 +139,13 @@ function TextVariableInput({
   );
 }
 
-export function VariableValueControl({
-  variable,
-  onChange,
-  className,
-}: {
+export interface VariableValueControlProps {
   variable: DashboardVariable;
   onChange: (patch: Partial<DashboardVariable>) => void;
   className?: string;
-}) {
+}
+
+export function VariableValueControl({ variable, onChange, className = "" }: VariableValueControlProps) {
   if (variable.type === "text") {
     return <TextVariableInput value={variable.value} onChange={(value) => onChange({ value })} className={className} />;
   }
@@ -195,21 +189,16 @@ export function VariableValueControl({
   return <QueryBackedSelect source={variable.source} variable={variable} onChange={onChange} className={className} />;
 }
 
-function MultiValueSelect({
-  options,
-  selected,
-  includeAll,
-  onChange,
-  loading,
-  className,
-}: {
+interface MultiValueSelectProps {
   options: VariableOption[];
   selected: string[];
-  includeAll?: boolean;
+  includeAll: boolean | undefined;
   onChange: (next: string[]) => void;
   loading?: boolean;
-  className?: string;
-}) {
+  className: string;
+}
+
+function MultiValueSelect({ options, selected, includeAll, onChange, loading, className }: MultiValueSelectProps) {
   const isAll = selected.includes(ALL_VALUE);
   const chosen = options.filter((o) => selected.includes(o.value));
   const summary = loading
@@ -284,15 +273,13 @@ function fetchAutocompleteOptions(
     .then((result) => optionsFromResult(result, variable.valueField, variable.labelField, variable.descriptionField));
 }
 
-function AutocompleteVariableSelect({
-  variable,
-  onChange,
-  className,
-}: {
+interface AutocompleteVariableSelectProps {
   variable: Extract<DashboardVariable, { type: "autocomplete" }>;
   onChange: (patch: Partial<DashboardVariable>) => void;
-  className?: string;
-}) {
+  className: string;
+}
+
+function AutocompleteVariableSelect({ variable, onChange, className }: AutocompleteVariableSelectProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
@@ -363,17 +350,14 @@ function AutocompleteVariableSelect({
   );
 }
 
-function QueryBackedSelect({
-  source,
-  variable,
-  onChange,
-  className,
-}: {
+interface QueryBackedSelectProps {
   source: Extract<DashboardVariable, { type: "select" }>["source"] & { kind: "query" };
   variable: Extract<DashboardVariable, { type: "select" }>;
   onChange: (patch: Partial<DashboardVariable>) => void;
-  className?: string;
-}) {
+  className: string;
+}
+
+function QueryBackedSelect({ source, variable, onChange, className }: QueryBackedSelectProps) {
   const value = variable.value;
   const { data, isLoading, error } = useQuery<QueryResult>({
     queryKey: ["dashboard-var-options", source.sql, source.connections, source.dialect, source.target],

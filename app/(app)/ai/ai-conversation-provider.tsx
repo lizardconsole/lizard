@@ -123,7 +123,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             onStop={stop}
             onNewConversation={startNew}
             history={questionHistory}
-            trace={turns.at(-1)?.trace}
+            trace={turns.at(-1)?.trace ?? []}
             settingsSlot={<AiSettings prefKey={settingKey("settings")} onChange={setSettings} />}
           />
         </div>

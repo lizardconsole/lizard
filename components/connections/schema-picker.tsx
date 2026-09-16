@@ -26,14 +26,14 @@ export function SchemaPicker({
   value,
   onChange,
   placeholder = "— select schema —",
-  className,
-  disabled,
+  ...rest
 }: SchemaPickerProps) {
   const { schemas, isLoading } = useConnectionSchemas(connectionName);
 
   if (schemas.length <= config.SCHEMA_PICKER_SELECT_THRESHOLD) {
     return (
       <DataSelect
+        {...rest}
         items={schemas}
         value={value}
         onChange={onChange}
@@ -41,15 +41,13 @@ export function SchemaPicker({
         getLabel={(s) => s}
         placeholder={placeholder}
         loading={isLoading}
-        className={className}
-        disabled={disabled}
       />
     );
   }
 
   return (
-    <Combobox items={schemas} value={value} onValueChange={onChange} disabled={disabled}>
-      <ComboboxInput placeholder={placeholder} className={className} disabled={disabled} />
+    <Combobox items={schemas} value={value} onValueChange={onChange} disabled={rest.disabled}>
+      <ComboboxInput placeholder={placeholder} {...rest} />
       <ComboboxContent>
         <ComboboxEmpty>No schemas found</ComboboxEmpty>
         <ComboboxList>

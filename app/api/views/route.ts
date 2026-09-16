@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ok, fail, createSearchParams } from "@/lib/api";
 import { listSavedViews, addSavedView } from "@/lib/metadata/store";
 import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
+import { savedViewConfigSchema } from "@/lib/schemas/saved-view";
 
 const getQuery = createSearchParams({
   connectionId: z.string().optional(),
@@ -23,27 +24,13 @@ export async function GET(req: Request) {
   }
 }
 
-export const configSchema = z.object({
-  filterSet: z.unknown().optional(),
-  sort: z.string().optional(),
-  sortDir: z.enum(["asc", "desc"]).optional(),
-  search: z.string().optional(),
-  columnVisibility: z.record(z.string(), z.boolean()).optional(),
-  viewType: z.enum(["table", "kanban", "gallery", "calendar", "tree"]).optional(),
-  groupBy: z.string().nullable().optional(),
-  refreshMs: z.number().optional(),
-  builtIn: z.boolean().optional(),
-  hidden: z.boolean().optional(),
-  maxInlineViews: z.number().int().min(1).optional(),
-});
-
 const postSchema = z.object({
   connectionId: z.string().min(1),
   schema: z.string().min(1),
   table: z.string().min(1),
   name: z.string().min(1).max(120),
   shared: z.boolean().default(true),
-  config: configSchema,
+  config: savedViewConfigSchema,
 });
 
 export async function POST(req: Request) {

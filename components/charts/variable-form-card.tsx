@@ -3,14 +3,8 @@
 import { useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Plus } from "lucide-react";
-import type {
-  QuerySpec,
-  DashboardVariable,
-  QueryResult,
-  QuerySourceFields,
-  SelectSource,
-  VariableOption,
-} from "@/lib/types";
+import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
+import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +86,20 @@ function OptionsEditor({
   );
 }
 
+interface QuerySourceEditorProps {
+  fields: QuerySourceFields;
+  onPatch: (patch: Partial<QuerySourceFields>) => void;
+  excludeConnectionIds: ReadonlySet<string>;
+  preview: { result?: QueryResult; error?: string } | null;
+  previewBusy: boolean;
+  onRunPreview: () => void;
+  onCancelPreview: () => void;
+  value: string;
+  onSelectValue: (value: string) => void;
+  descriptionField?: string | null;
+  onDescriptionFieldChange?: (name: string | null) => void;
+}
+
 function QuerySourceEditor({
   fields,
   onPatch,
@@ -104,19 +112,7 @@ function QuerySourceEditor({
   onSelectValue,
   descriptionField,
   onDescriptionFieldChange,
-}: {
-  fields: QuerySourceFields;
-  onPatch: (patch: Partial<QuerySourceFields>) => void;
-  excludeConnectionIds: ReadonlySet<string>;
-  preview: { result?: QueryResult; error?: string } | null;
-  previewBusy: boolean;
-  onRunPreview: () => void;
-  onCancelPreview: () => void;
-  value: string;
-  onSelectValue: (value: string) => void;
-  descriptionField?: string | null;
-  onDescriptionFieldChange?: (name: string | null) => void;
-}) {
+}: QuerySourceEditorProps) {
   const { connection: selectedConnection } = useConnection(fields.connections[0]);
   const previewOptions = preview?.result
     ? optionsFromResult(preview.result, fields.valueField, fields.labelField, descriptionField)
@@ -506,7 +502,7 @@ export function VariableFormCard({
               onCancelPreview={runPreview.abort}
               value={draft.value}
               onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
-              descriptionField={draft.descriptionField}
+              descriptionField={draft.descriptionField ?? null}
               onDescriptionFieldChange={(name) =>
                 setDraft((d) => (d.type === "autocomplete" ? { ...d, descriptionField: name } : d))
               }

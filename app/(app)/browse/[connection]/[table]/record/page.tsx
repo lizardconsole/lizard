@@ -60,6 +60,7 @@ import {
 import { ExportDialog } from "@/components/export-dialog";
 import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
+import { useCopy } from "@/hooks/use-copy";
 
 function RelatedCard({
   title,
@@ -143,19 +144,15 @@ const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "j
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, copy] = useCopy({ resetMs: 1200 });
   return (
     <button
       type="button"
       title="Copy value"
       className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
-      onClick={() => {
-        navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
-      }}
+      onClick={() => copy(text)}
     >
-      {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+      {copyState === copy.state.Copied ? <Check className="size-3" /> : <Copy className="size-3" />}
     </button>
   );
 }
@@ -645,6 +642,9 @@ function HasManyCard({
         ) : (
           <>
             <DataGrid
+              onEdit={undefined}
+              viewHref={undefined}
+              onSelectionChange={undefined}
               columns={cols}
               rows={data.rows}
               fkLabels={data.fkLabels}

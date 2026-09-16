@@ -106,7 +106,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   ]);
 
   const docs = await coll
-    .find(where, { projection, maxTimeMS: READ_MAX_TIME_MS, signal })
+    .find(where, { ...(projection && { projection }), maxTimeMS: READ_MAX_TIME_MS, signal })
     .sort(sortSpec(table, params.sort, params.sortDir))
     .skip(skip)
     .limit(pageSize + 1)
@@ -431,7 +431,7 @@ export async function mongoCreateRow(
   try {
     const res = await coll.insertOne(doc, { maxTimeMS: WRITE_MAX_TIME_MS });
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "create",
       sql: `insertOne ${table.schema}.${table.name}`,
       connections: [conn.id],
@@ -478,7 +478,7 @@ export async function mongoBulkInsert(
     if (!err.writeErrors) throw friendlyError(e);
   }
   logAudit({
-    actor,
+    ...(actor !== undefined && { actor }),
     action: "import",
     sql: `insertMany ${table.schema}.${table.name} (${inserted} rows)`,
     connections: [conn.id],
@@ -514,7 +514,7 @@ export async function mongoUpdateRow(
       throw new CrudError("Row not found", 404);
     }
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "update",
       sql: `updateOne ${table.schema}.${table.name}`,
       connections: [conn.id],
@@ -544,7 +544,7 @@ export async function mongoDeleteRow(
     const res = await coll.deleteOne(filter, { maxTimeMS: WRITE_MAX_TIME_MS });
     if (res.deletedCount === 0) throw new CrudError("Row not found", 404);
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "delete",
       sql: `deleteOne ${table.schema}.${table.name}`,
       connections: [conn.id],

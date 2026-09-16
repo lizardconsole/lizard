@@ -68,12 +68,12 @@ interface RunPlanningAgentOptions<TPlan> {
   buildExtraRules: (forced: ForcedConnection | null) => string;
   finalTool: FinalTool<TPlan>;
   signal: AbortSignal;
-  initialMessages?: ModelMessage[];
-  autoDetectRelations?: boolean;
-  expandScope?: boolean;
-  schemas?: string[];
+  initialMessages: ModelMessage[] | undefined;
+  autoDetectRelations: boolean;
+  expandScope: boolean;
+  schemas: string[] | undefined;
   maxExplorationSteps: number;
-  temperature?: number;
+  temperature: number | undefined;
 }
 
 export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
@@ -94,8 +94,8 @@ export async function* runPlanningAgent<
   const {
     question,
     scope: rawScope,
-    autoDetectRelations,
-    expandScope,
+    autoDetectRelations = false,
+    expandScope = false,
     buildExtraRules,
     finalTool,
     signal,

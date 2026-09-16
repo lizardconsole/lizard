@@ -15,6 +15,24 @@ import {
 
 const NONE = "__none__" as const;
 
+export interface DataSelectProps<T, V> {
+  items: T[];
+  value: T | null;
+  onChange: (item: T | null) => void;
+  getValue?: (item: T) => V;
+  getLabel?: (item: T) => React.ReactNode;
+  getTriggerLabel?: (item: T) => React.ReactNode;
+  placeholder?: string;
+  label?: React.ReactNode;
+  clearable?: boolean;
+  clearLabel?: React.ReactNode;
+  size?: "sm" | "default";
+  color?: string;
+  className?: string;
+  disabled?: boolean;
+  loading?: boolean;
+}
+
 export function DataSelect<T, V>({
   items,
   value,
@@ -31,23 +49,7 @@ export function DataSelect<T, V>({
   className,
   disabled,
   loading = false,
-}: {
-  items: T[];
-  value: T | null;
-  onChange: (item: T | null) => void;
-  getValue?: (item: T) => V;
-  getLabel?: (item: T) => React.ReactNode;
-  getTriggerLabel?: (item: T) => React.ReactNode;
-  placeholder?: string;
-  label?: React.ReactNode;
-  clearable?: boolean;
-  clearLabel?: React.ReactNode;
-  size?: "sm" | "default";
-  color?: string;
-  className?: string;
-  disabled?: boolean;
-  loading?: boolean;
-}) {
+}: DataSelectProps<T, V>) {
   const selectedValue = value ? getValue(value) : null;
   const hasSelectedItem = selectedValue !== null && items.some((item) => getValue(item) === selectedValue);
   const selected = hasSelectedItem ? selectedValue : clearable ? NONE : null;

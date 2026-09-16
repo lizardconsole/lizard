@@ -16,7 +16,7 @@ export interface ColumnRef {
 interface ColumnHeaderProps {
   col: ColumnInfo;
   isPk: boolean;
-  label?: string;
+  label: string | undefined;
   actions?: React.ReactNode;
 }
 

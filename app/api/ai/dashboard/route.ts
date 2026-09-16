@@ -52,6 +52,7 @@ async function* runDashboardGenerate(
     maxExplorationSteps: body.maxExplorationSteps,
     temperature: body.temperature,
     signal,
+    initialMessages: undefined,
     schemas: body.schemas,
     actor: actorId,
   });

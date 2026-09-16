@@ -14,7 +14,7 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
       request<Record<string, unknown>>("/api/table-prefs", {
         params: { connectionId: connectionId!, schema: schema!, table },
       }),
-    enabled,
+    enabled: enabled ?? true,
     staleTime: Infinity,
   });
 

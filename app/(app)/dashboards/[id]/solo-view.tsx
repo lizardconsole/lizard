@@ -175,7 +175,7 @@ export function SoloDashboardView({
               refreshSeconds={dash.refreshSeconds}
               variables={[...variables, datetime]}
               onCrossFilter={onCrossFilter}
-              onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
+              {...(hasDatetime && { onTimeRangeSelect })}
             />
           </ErrorBoundary>
         ) : (

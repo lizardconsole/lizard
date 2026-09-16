@@ -20,7 +20,7 @@ interface BatchResultItem {
 
 interface PendingItem {
   spec: QuerySpec;
-  signal?: AbortSignal;
+  signal: AbortSignal | undefined;
   resolve: (r: QueryResult) => void;
   reject: (e: unknown) => void;
 }

@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { Loader2, Copy, Check, Play } from "lucide-react";
 import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
-import type { AiQueryPlan } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { Button } from "@/components/ui/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
+import { useCopy } from "@/hooks/use-copy";
 
 export interface SqlPreviewProps {
   plan: AiQueryPlan;
@@ -25,13 +26,7 @@ function formatSql(sql: string, dialect: AiQueryPlan["dialect"]): string {
 
 export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
   const [sql, setSql] = useState(() => formatSql(plan.sql, plan.dialect));
-  const [copied, setCopied] = useState(false);
-
-  const copySql = () => {
-    navigator.clipboard?.writeText(sql);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
+  const [copyState, copy] = useCopy();
 
   return (
     <div>
@@ -56,9 +51,9 @@ export function SqlPreview({ plan, running, onRun, onStop }: SqlPreviewProps) {
             Stop
           </Button>
         )}
-        <Button variant="ghost" size="sm" onClick={copySql}>
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? "Copied" : "Copy"}
+        <Button variant="ghost" size="sm" onClick={() => copy(sql)}>
+          {copyState === copy.state.Copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          {copyState === copy.state.Copied ? "Copied" : "Copy"}
         </Button>
       </div>
     </div>

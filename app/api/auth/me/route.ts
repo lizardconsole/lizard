@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { currentUser, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { publicUser } from "@/lib/auth/public-user";
-import { updateUser, verifyPassword, listTeamRolesForUser } from "@/lib/auth/store";
+import { updateUser, verifyPassword, listTeamRolesForUser, type UpdateUserFields } from "@/lib/auth/store";
 import { getMetaDb } from "@/lib/metadata/store";
 import { clearSessionCookie } from "@/lib/auth/cookie";
 import { fail, ok } from "@/lib/api";
@@ -21,7 +21,7 @@ export async function PATCH(req: Request) {
   try {
     const user = await requireUser();
     const body = await req.json();
-    const fields: { name?: string | null; password?: string } = {};
+    const fields: UpdateUserFields = { name: undefined, role: undefined, disabled: undefined, password: undefined };
 
     if ("name" in body) {
       fields.name = body.name?.trim() || null;

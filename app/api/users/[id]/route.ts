@@ -49,7 +49,12 @@ export async function PATCH(req: Request, { params }: Params) {
         return fail(new Error("Cannot demote or disable the last admin"));
       }
     }
-    const updated = updateUser(id, body);
+    const updated = updateUser(id, {
+      name: body.name,
+      role: body.role,
+      disabled: body.disabled,
+      password: body.password,
+    });
     if (body.role && body.role !== target.role) {
       logAudit({ actor: admin.id, action: "user_role_changed", sql: `${target.email}: ${target.role} → ${body.role}` });
     }

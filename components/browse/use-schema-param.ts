@@ -9,7 +9,7 @@ export function useSchemaParam(): string | undefined {
 
 export interface TableTarget {
   connection: string;
-  schema?: string;
+  schema: string | undefined;
   table: string;
 }
 
