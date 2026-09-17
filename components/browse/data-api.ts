@@ -1,9 +1,11 @@
+import type { RawQueryParams } from "@/lib/query-string";
+
 export interface DataApiUrlArgs {
   connection: string;
   table: string;
   path?: string;
   schema: string | undefined;
-  params?: Record<string, string | string[] | undefined>;
+  params?: RawQueryParams;
 }
 
 export function dataApiUrl(args: DataApiUrlArgs): string {

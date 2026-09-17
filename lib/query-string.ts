@@ -1,5 +1,7 @@
 export type QueryParams = Record<string, string | string[] | null | undefined>;
 
+export type RawQueryParams = Record<string, string | string[] | undefined>;
+
 export type QueryParamType = typeof Boolean | typeof Number | typeof String | typeof Array;
 
 export function stringify(params: QueryParams, base?: string | URLSearchParams): string {

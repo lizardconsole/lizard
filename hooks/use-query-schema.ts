@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 import { toast } from "sonner";
 import { produceWithPatches, type Draft } from "@/hooks/immer";
-import { rawParamsFrom, safeParseObject, type TolerantParseResult } from "@/lib/zod";
+import { rawParamsFrom, safeParseObject, type Infer, type TolerantParseResult } from "@/lib/zod";
 import { stringify, type QueryParams } from "@/lib/query-string";
 import { rawEquals } from "@/lib/query-param-encoders";
 import { signature } from "@/lib/utils";
@@ -31,7 +31,7 @@ export interface UseQuerySchemaOptions {
 
 export type QueryPatch<Shape extends z.ZodRawShape> = Partial<{ [K in keyof Shape]: z.output<Shape[K]> | null }>;
 
-export type QueryRecipe<Shape extends z.ZodRawShape> = (draft: Draft<z.infer<z.ZodObject<Shape>>>) => void;
+export type QueryRecipe<Shape extends z.ZodRawShape> = (draft: Draft<Infer<Shape>>) => void;
 
 export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
   const keys = Object.keys(shape);
@@ -41,10 +41,10 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
       const field = shape[key];
       return field ? [[key, defaultFor(field)] as const] : [];
     }),
-  ) as z.infer<z.ZodObject<Shape>>;
+  ) as z.output<typeof schema>;
 
   return function useQuerySchema({ debounce: debounceMs = 0 }: UseQuerySchemaOptions = {}): [
-    z.infer<z.ZodObject<Shape>>,
+    Infer<Shape>,
     (update: QueryPatch<Shape> | QueryRecipe<Shape>) => void,
     boolean,
   ] {

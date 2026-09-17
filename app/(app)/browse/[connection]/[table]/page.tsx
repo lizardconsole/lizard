@@ -61,6 +61,7 @@ import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/use-query-schema";
 import { json } from "@/lib/zod";
+import type { RawQueryParams } from "@/lib/query-string";
 import { request } from "@/lib/request";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
@@ -248,7 +249,7 @@ export default function TablePage() {
       visibleColumns?.join(NUL),
     ],
     queryFn: async ({ signal }) => {
-      const qs: Record<string, string | string[] | undefined> = {
+      const qs: RawQueryParams = {
         page: String(page),
         pageSize: String(pageSize),
         ...(sort ? { sort, sortDir } : {}),
@@ -308,6 +309,21 @@ export default function TablePage() {
     if (keys.length === 0) return edit;
     return (data?.rows ?? EMPTY_ROWS).find((r) => keys.every((k) => r[k] === edit[k])) ?? edit;
   }, [edit, data, meta]);
+
+  useEffect(() => {
+    if (!edit || !meta || rowEditorMode !== "page") return;
+    const href =
+      edit === "new"
+        ? recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table })
+        : recordEditHref({
+            connection: params.connection,
+            schema: meta.schema,
+            table: params.table,
+            params: { pk: JSON.stringify(edit) },
+          });
+    setRowEditQuery({ edit: null, mode: null });
+    router.replace(href);
+  }, [edit, meta, rowEditorMode]);
 
   if (catalogLoading) return <PagePad>Loading catalog…</PagePad>;
   if (catalogError) return <PagePad style={{ color: "var(--destructive)" }}>Failed to load catalog.</PagePad>;
