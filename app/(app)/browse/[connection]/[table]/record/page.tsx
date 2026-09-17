@@ -1,6 +1,8 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import { z } from "zod";
+import { createQuerySchema } from "@/hooks/use-query-schema";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,10 +64,13 @@ import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/use-copy";
 
+const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default(null) });
+
 function RelatedCard({
   title,
   subtitle,
   menu,
+  expandKey,
   children,
 }: {
   title: string;
@@ -77,9 +82,11 @@ function RelatedCard({
     href?: string;
     danger?: boolean;
   }[];
+  expandKey: string;
   children: React.ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [{ expand }, setExpand] = useExpandQuery();
+  const expanded = expand === expandKey;
   return (
     <Card className="p-4 min-w-0">
       <div className="flex items-center gap-2 mb-3">
@@ -90,7 +97,7 @@ function RelatedCard({
           </span>
         )}
         <span className="flex-1" />
-        <Button variant="ghost" size="icon-sm" title="Enlarge" onClick={() => setExpanded(true)}>
+        <Button variant="ghost" size="icon-sm" title="Enlarge" onClick={() => setExpand({ expand: expandKey })}>
           <Maximize2 className="size-3.5" />
         </Button>
         {menu && menu.length > 0 && (
@@ -115,7 +122,7 @@ function RelatedCard({
         )}
       </div>
       {children}
-      <Dialog open={expanded} onOpenChange={setExpanded}>
+      <Dialog open={expanded} onOpenChange={(o) => setExpand({ expand: o ? expandKey : null })}>
         <DialogContent
           resizable
           width="min(90vw, 1100px)"
@@ -423,6 +430,7 @@ function HtmlCard({
     <RelatedCard
       title={cm?.label ?? humanize(column)}
       subtitle="html"
+      expandKey={`html:${column}`}
       menu={[
         ...(value ? [{ label: raw ? "Show rendered" : "Show HTML source", onClick: () => setRaw((r) => !r) }] : []),
         ...(meta.writable
@@ -522,6 +530,7 @@ function BelongsToCard({
     <RelatedCard
       title={title}
       subtitle={[target.connection, target.schema, target.table].filter(Boolean).join(".")}
+      expandKey={`ref:${target.table}.${target.column}`}
       menu={[
         ...(data && targetMeta && targetMeta.writable
           ? [{ label: "Edit record", icon: <Pencil className="size-3.5" />, onClick: () => setEditing(true) }]
@@ -618,6 +627,7 @@ function HasManyCard({
       <RelatedCard
         title={meta.label}
         subtitle={`${[source.connection, source.schema, source.table].filter(Boolean).join(".")} · via ${fkColumn}`}
+        expandKey={`rev:${source.table}.${fkColumn}`}
         menu={[
           ...(config.features.export
             ? [{ label: "Export", icon: <Download className="size-3.5" />, onClick: () => setExporting(true) }]
@@ -985,6 +995,7 @@ function RecordView() {
           <div className="sm:col-span-2">
             <RelatedCard
               title="Details"
+              expandKey="details"
               subtitle={[params.connection, schema, params.table].filter(Boolean).join(".")}
               menu={
                 meta.writable

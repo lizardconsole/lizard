@@ -1,5 +1,19 @@
 import { z } from "zod";
 
+export function json<Schema extends z.ZodType>(schema: Schema) {
+  return z.codec(z.string(), schema, {
+    decode: (raw, ctx) => {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        ctx.issues.push({ code: "invalid_format", format: "json", input: raw });
+        return z.NEVER;
+      }
+    },
+    encode: (value) => JSON.stringify(value),
+  });
+}
+
 export function isZodArray(field: z.core.$ZodType): boolean {
   let current: unknown = field;
   while (current) {
@@ -49,12 +63,8 @@ export function createRequestSearchParams<Shape extends z.ZodRawShape>(
 export function createBody<Shape extends z.ZodRawShape>(
   shape: Shape,
 ): (req: Request) => Promise<z.infer<z.ZodObject<Shape>>>;
-export function createBody<Schema extends z.ZodTypeAny>(
-  schema: Schema,
-): (req: Request) => Promise<z.infer<Schema>>;
-export function createBody(
-  schemaOrShape: z.ZodTypeAny | z.ZodRawShape,
-): (req: Request) => Promise<unknown> {
+export function createBody<Schema extends z.ZodTypeAny>(schema: Schema): (req: Request) => Promise<z.infer<Schema>>;
+export function createBody(schemaOrShape: z.ZodTypeAny | z.ZodRawShape): (req: Request) => Promise<unknown> {
   const schema = schemaOrShape instanceof z.ZodType ? schemaOrShape : z.object(schemaOrShape);
   return async function getBody(req: Request) {
     const raw = await req.json();

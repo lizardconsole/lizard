@@ -20,6 +20,7 @@ import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } 
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
+import { splitDateAndTime } from "@/lib/day-bounds";
 import { CurrencyCell } from "./currency-cell";
 import { PercentCell } from "./percent-cell";
 import { MarkdownCell } from "./markdown-cell";
@@ -377,6 +378,10 @@ export function formatCell(
     return { text: JSON.stringify(value), muted: false };
   }
   const s = String(value);
+  if (widget === "datetime" || widget === "date") {
+    const [date, time] = splitDateAndTime(s);
+    if (date) return { text: time ? `${date} ${time}` : date, muted: false };
+  }
   const m = s.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}/);
   if (m) return { text: `${m[1]} ${m[2]}`, muted: false };
   return { text: s.length > 120 ? s.slice(0, 120) + "…" : s, muted: false };

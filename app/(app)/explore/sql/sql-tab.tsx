@@ -126,7 +126,7 @@ export function SqlTab() {
     }
   });
 
-  useKey("Enter", () => runAction(undefined), { meta: true });
+  useKey("Enter", () => runAction(undefined), { meta: true, capture: true });
 
   return (
     <div className="space-y-3">
@@ -204,7 +204,7 @@ export function SqlTab() {
                 </Button>
               )}
             </div>
-            <div className="h-[65vh] min-h-[340px] flex flex-col min-h-0">
+            <div className="h-[65vh] min-h-[340px] flex flex-col">
               {active.view.kind === "table" ? (
                 <ResultGrid result={result} maxHeight="65vh" />
               ) : (

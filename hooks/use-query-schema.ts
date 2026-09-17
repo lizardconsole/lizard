@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 import { toast } from "sonner";
+import { produceWithPatches, type Draft } from "@/hooks/immer";
 import { rawParamsFrom, safeParseObject, type TolerantParseResult } from "@/lib/zod";
 import { stringify, type QueryParams } from "@/lib/query-string";
 import { rawEquals } from "@/lib/query-param-encoders";
@@ -20,12 +21,17 @@ function encodeValue(field: z.core.$ZodType, value: unknown): string[] | null {
   if (value === null || value === undefined) return null;
   if (JSON.stringify(value) === JSON.stringify(defaultFor(field))) return null;
   if (Array.isArray(value)) return value.length > 0 ? value.map(String) : null;
+  if (typeof value === "object") return [JSON.stringify(value)];
   return [String(value)];
 }
 
 export interface UseQuerySchemaOptions {
   debounce?: number;
 }
+
+export type QueryPatch<Shape extends z.ZodRawShape> = Partial<{ [K in keyof Shape]: z.output<Shape[K]> | null }>;
+
+export type QueryRecipe<Shape extends z.ZodRawShape> = (draft: Draft<z.infer<z.ZodObject<Shape>>>) => void;
 
 export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
   const keys = Object.keys(shape);
@@ -39,7 +45,7 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
 
   return function useQuerySchema({ debounce: debounceMs = 0 }: UseQuerySchemaOptions = {}): [
     z.infer<z.ZodObject<Shape>>,
-    (patch: Partial<{ [K in keyof Shape]: z.output<Shape[K]> | null }>) => void,
+    (update: QueryPatch<Shape> | QueryRecipe<Shape>) => void,
     boolean,
   ] {
     const router = useRouter();
@@ -81,7 +87,20 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
       };
     }, []);
 
-    function set(patch: Partial<{ [K in keyof Shape]: z.output<Shape[K]> | null }>) {
+    function patchFrom(recipe: QueryRecipe<Shape>): QueryPatch<Shape> {
+      const [next, patches] = produceWithPatches(values, recipe);
+      const result: Record<string, unknown> = {};
+      for (const p of patches) {
+        const touched = p.path.length === 0 ? keys : [String(p.path[0])];
+        for (const key of touched) {
+          if (key in shape) result[key] = (next as Record<string, unknown>)[key];
+        }
+      }
+      return result as QueryPatch<Shape>;
+    }
+
+    function set(update: QueryPatch<Shape> | QueryRecipe<Shape>) {
+      const patch = typeof update === "function" ? patchFrom(update) : update;
       const pendingPatch: PendingState = {};
       const encoded: QueryParams = {};
       for (const [key, value] of Object.entries(patch)) {

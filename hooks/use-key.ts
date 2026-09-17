@@ -19,6 +19,7 @@ export function useKey(key: string, handler: () => void, options: UseKeyOptions 
       if (e.key !== key) return;
       if (meta !== (e.metaKey || e.ctrlKey)) return;
       e.preventDefault();
+      if (capture) e.stopPropagation();
       handlerRef.current();
     }
     window.addEventListener("keydown", onKeyDown, capture);

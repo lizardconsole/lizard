@@ -60,6 +60,7 @@ import { config } from "@/config/client";
 import { useInterval } from "@/hooks/use-interval";
 import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/use-query-schema";
+import { json } from "@/lib/zod";
 import { request } from "@/lib/request";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
@@ -67,6 +68,13 @@ const EMPTY_FK_LABELS: FkLabels = {};
 const useCalendarQuery = createQuerySchema({
   "cal-y": z.coerce.number().default(0),
   "cal-m": z.coerce.number().default(0),
+});
+const useRowEditQuery = createQuerySchema({
+  edit: z
+    .union([z.literal("new"), json(z.record(z.string(), z.unknown()))])
+    .nullable()
+    .default(null),
+  mode: z.enum(["dialog", "page"]).nullable().default(null),
 });
 
 export default function TablePage() {
@@ -84,7 +92,9 @@ export default function TablePage() {
   } = useTableMeta(params.connection, schema, params.table);
   const { connection } = useConnection(params.connection);
 
-  const rowEditorMode = useRowEditorMode(meta ?? null);
+  const [{ edit, mode: modeParam }, setRowEditQuery] = useRowEditQuery();
+  const preferredRowEditorMode = useRowEditorMode(meta ?? null);
+  const rowEditorMode = modeParam ?? preferredRowEditorMode;
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
@@ -103,7 +113,6 @@ export default function TablePage() {
     setFilterOpen,
     setSearch,
   } = useGridState(gridKey);
-  const [editing, setEditing] = useState<Record<string, unknown> | null | "new">();
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
@@ -293,6 +302,13 @@ export default function TablePage() {
 
   useInterval(() => refetch(), refreshMs > 0 ? refreshMs : null);
 
+  const editingRow = useMemo(() => {
+    if (!edit || edit === "new") return null;
+    const keys = meta?.table ? effectiveKey(meta.table) : [];
+    if (keys.length === 0) return edit;
+    return (data?.rows ?? EMPTY_ROWS).find((r) => keys.every((k) => r[k] === edit[k])) ?? edit;
+  }, [edit, data, meta]);
+
   if (catalogLoading) return <PagePad>Loading catalog…</PagePad>;
   if (catalogError) return <PagePad style={{ color: "var(--destructive)" }}>Failed to load catalog.</PagePad>;
   if (!meta)
@@ -341,7 +357,7 @@ export default function TablePage() {
         }),
       );
     } else {
-      setEditing(row);
+      setRowEditQuery({ edit: pkOf(row), mode: "dialog" });
     }
   };
   const canBulkDelete = meta.writable && rowKey.length > 0;
@@ -445,7 +461,7 @@ export default function TablePage() {
                   ? router.push(
                       recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table }),
                     )
-                  : setEditing("new")
+                  : setRowEditQuery({ edit: "new", mode: "dialog" })
               }
             >
               <Plus className="size-3.5" /> New row
@@ -657,22 +673,22 @@ export default function TablePage() {
         />
       )}
 
-      {editing !== undefined && (
+      {edit !== null && (
         <RowEditor
           meta={meta}
-          row={editing === "new" ? null : (editing as Record<string, unknown>)}
-          refetchOnOpen={editing !== "new"}
+          row={edit === "new" ? null : editingRow}
+          refetchOnOpen={edit !== "new"}
           pageHref={
-            editing === "new"
+            edit === "new"
               ? recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table })
               : recordEditHref({
                   connection: params.connection,
                   schema: meta.schema,
                   table: params.table,
-                  params: { pk: JSON.stringify(pkOf(editing as Record<string, unknown>)) },
+                  params: { pk: JSON.stringify(edit) },
                 })
           }
-          onClose={() => setEditing(undefined)}
+          onClose={() => setRowEditQuery({ edit: null, mode: null })}
         />
       )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}

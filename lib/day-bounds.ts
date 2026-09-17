@@ -1,8 +1,14 @@
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+import { addDays, format, isValid, parse, parseISO } from "date-fns";
 
-export function splitDateAndTime(value: string): [string, string] {
+const DATE_ONLY = "yyyy-MM-dd";
+
+export interface SplitDateOptions {
+  seconds?: boolean;
+}
+
+export function splitDateAndTime(value: string, options: SplitDateOptions = {}): [string, string] {
   const [date = "", time = ""] = value.trim().split(/[T ]/);
-  return [date, time.slice(0, 5)];
+  return [date, time.slice(0, options.seconds ? 8 : 5)];
 }
 
 export function joinDateAndTime(date: string, time: string): string {
@@ -11,19 +17,17 @@ export function joinDateAndTime(date: string, time: string): string {
 }
 
 export function isDateOnly(value: unknown): boolean {
-  return typeof value === "string" && DATE_ONLY.test(value.trim());
+  return typeof value === "string" && isValid(parse(value.trim(), DATE_ONLY, new Date()));
 }
 
 export function nextDay(date: string): string {
-  const d = new Date(`${date.trim()}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return format(addDays(parseISO(date.trim()), 1), DATE_ONLY);
 }
 
 export function dayStart(date: string): string {
-  return `${date.trim()} 00:00:00`;
+  return format(parseISO(date.trim()), `${DATE_ONLY} 00:00:00`);
 }
 
 export function dayEnd(date: string): string {
-  return `${date.trim()} 23:59:59`;
+  return format(parseISO(date.trim()), `${DATE_ONLY} 23:59:59`);
 }
