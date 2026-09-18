@@ -42,7 +42,7 @@ interface ForeignKeyListsProps {
   allVirtualFks: ResolvedVirtualFk[];
   connectionId: string;
   resolveConnectionName: (id: string) => string;
-  connection?: string;
+  connection: string | undefined;
   deletingId?: string | null;
   onDeleteVirtualFk?: (id: string) => void;
   saving?: boolean;
@@ -420,7 +420,7 @@ function Arrow() {
 }
 
 interface TableRefProps {
-  connection?: string;
+  connection: string | undefined;
   schema: string;
   table: string;
   showSchema: boolean;

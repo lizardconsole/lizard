@@ -20,7 +20,7 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
           table,
         },
       }),
-    enabled,
+    enabled: enabled ?? true,
     staleTime: Infinity,
   });
 

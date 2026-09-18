@@ -42,7 +42,7 @@ function useSuggestions(
         }),
         { signal },
       ),
-    enabled,
+    enabled: enabled ?? true,
   });
 }
 

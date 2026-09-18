@@ -16,17 +16,22 @@ export interface GenerateTextParams<TOOLS extends ToolSet> {
   system?: Instructions;
   messages: ModelMessage[];
   tools: TOOLS;
-  temperature?: number;
+  temperature: number | undefined;
   stopWhen: StopCondition<TOOLS> | StopCondition<TOOLS>[];
   prepareStep?: PrepareStepFunction<TOOLS>;
 }
 
-export function generateText<TOOLS extends ToolSet>(
-  params: GenerateTextParams<TOOLS>,
-): [result: Promise<Awaited<ReturnType<typeof aiGenerateText<TOOLS>>>>, progress: AsyncIterable<StepResult<TOOLS>>] {
+export function generateText<TOOLS extends ToolSet>({
+  temperature,
+  ...params
+}: GenerateTextParams<TOOLS>): [
+  result: Promise<Awaited<ReturnType<typeof aiGenerateText<TOOLS>>>>,
+  progress: AsyncIterable<StepResult<TOOLS>>,
+] {
   const channel = new Channel<StepResult<TOOLS>>();
   const result = aiGenerateText<TOOLS>({
     ...params,
+    ...(temperature !== undefined && { temperature }),
     onStepFinish: (step) => channel.push(step),
   }).finally(() => channel.end());
   result.catch(() => {});

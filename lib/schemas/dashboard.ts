@@ -17,6 +17,10 @@ export const querySourceFieldsSchema = {
   labelField: z.string().optional(),
 };
 
+export const querySourceSchema = z.object(querySourceFieldsSchema);
+
+export type QuerySourceFields = z.infer<typeof querySourceSchema>;
+
 const selectSourceSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("static"),
@@ -41,10 +45,10 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     type: z.literal("select"),
     source: selectSourceSchema,
     value: z.string(),
-    multi: z.boolean().optional(),
-    includeAll: z.boolean().optional(),
-    allowEmpty: z.boolean().optional(),
-    values: z.array(z.string()).optional(),
+    multi: z.boolean().default(false),
+    includeAll: z.boolean().default(false),
+    allowEmpty: z.boolean().default(false),
+    values: z.array(z.string()).default([]),
   }),
   z.object({
     name: variableName,
@@ -60,9 +64,9 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     type: z.literal("autocomplete"),
     ...querySourceFieldsSchema,
     value: z.string(),
-    allowEmpty: z.boolean().optional(),
-    limit: z.number().int().min(1).max(200).optional(),
-    descriptionField: z.string().nullable().optional(),
+    allowEmpty: z.boolean().default(false),
+    limit: z.number().int().min(1).max(200).default(50),
+    descriptionField: z.string().nullable().default(null),
   }),
 ]);
 
@@ -90,3 +94,5 @@ export const dashboardPatchSchema = z.object({
   teamIds: z.array(z.string()).optional(),
   options: dashboardOptionsSchema.optional(),
 });
+
+export type DashboardPatch = z.infer<typeof dashboardPatchSchema>;

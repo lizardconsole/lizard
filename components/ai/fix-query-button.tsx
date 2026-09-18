@@ -20,7 +20,7 @@ export interface FixQueryButtonProps {
   error: string;
   onFixed: (fixed: QuerySpec) => void;
   onError?: (message: string) => void;
-  settings?: AiSettingsValue;
+  settings: AiSettingsValue | undefined;
 }
 
 const DEFAULT_FIX_SETTINGS: AiSettingsValue = {

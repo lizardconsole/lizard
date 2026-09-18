@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       options: {
         layout: body.layout ?? (body.panels.length === 1 ? "solo" : "grid"),
         showDatetime: body.showDatetime ?? false,
-        datetimeDefault: body.datetimeDefault,
+        ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
       },
       variables: body.variables,
       panels: body.panels,

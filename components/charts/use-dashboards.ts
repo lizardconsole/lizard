@@ -34,7 +34,7 @@ export function useDashboards(options?: UseDashboardsOptions) {
         },
         signal,
       }),
-    enabled,
+    enabled: enabled ?? true,
   });
 }
 

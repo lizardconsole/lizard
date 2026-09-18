@@ -1,10 +1,14 @@
-export function dataApiUrl(args: {
+import type { RawQueryParams } from "@/lib/query-string";
+
+export interface DataApiUrlArgs {
   connection: string;
   table: string;
   path?: string;
-  schema?: string;
-  params?: Record<string, string | string[] | undefined>;
-}): string {
+  schema: string | undefined;
+  params?: RawQueryParams;
+}
+
+export function dataApiUrl(args: DataApiUrlArgs): string {
   const qs = new URLSearchParams();
   if (args.schema) qs.set("schema", args.schema);
   for (const [key, value] of Object.entries(args.params ?? {})) {

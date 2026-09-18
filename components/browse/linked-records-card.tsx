@@ -46,9 +46,9 @@ export function LinkedRecordsCard({ title, target, selfValue }: { title: string;
     dataApiUrl({
       connection: target.connection,
       table: target.junctionTable,
-      path,
       schema: target.junctionSchema,
-      params,
+      ...(path !== undefined && { path }),
+      ...(params !== undefined && { params }),
     });
 
   const { data } = useQuery<LinkedRows>({

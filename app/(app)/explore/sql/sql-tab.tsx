@@ -126,7 +126,7 @@ export function SqlTab() {
     }
   });
 
-  useKey("Enter", () => runAction(undefined), { meta: true });
+  useKey("Enter", () => runAction(undefined), { meta: true, capture: true });
 
   return (
     <div className="space-y-3">
@@ -157,8 +157,7 @@ export function SqlTab() {
             }
             minRows={3}
             dialect={editorDialect}
-            schema={completion.schema}
-            defaultSchema={completion.defaultSchema}
+            {...completion}
           />
           <div className="flex items-center gap-2">
             <AsyncButton
@@ -205,7 +204,7 @@ export function SqlTab() {
                 </Button>
               )}
             </div>
-            <div className="h-[65vh] min-h-[340px] flex flex-col min-h-0">
+            <div className="h-[65vh] min-h-[340px] flex flex-col">
               {active.view.kind === "table" ? (
                 <ResultGrid result={result} maxHeight="65vh" />
               ) : (

@@ -37,28 +37,26 @@ function EditorWithFormat({ button, children }: { button: ReactNode; children: R
   );
 }
 
-function CodeEditor({
-  value,
-  onChange,
-  language,
-  placeholder,
-  minRows = 4,
-  className,
-  dialect,
-  schema,
-  defaultSchema,
-}: {
+interface CodeEditorProps extends CodeEditorOptions {
   value: string;
   onChange: (code: string) => void;
   language: CodeLanguage;
   placeholder?: string;
   minRows?: number;
   className?: string;
-} & CodeEditorOptions) {
-  const extensions = useMemo(
-    () => codeEditorExtensions(language, { dialect, schema, defaultSchema }),
-    [language, dialect, schema, defaultSchema],
-  );
+}
+
+function CodeEditor({
+  value,
+  onChange,
+  language,
+  placeholder = "",
+  minRows = 4,
+  className,
+  ...options
+}: CodeEditorProps) {
+  const { dialect, schema, defaultSchema } = options;
+  const extensions = useMemo(() => codeEditorExtensions(language, options), [language, dialect, schema, defaultSchema]);
 
   return (
     <div
@@ -81,44 +79,21 @@ function CodeEditor({
   );
 }
 
-export function SqlEditor({
-  value,
-  onChange,
-  placeholder,
-  minRows = 4,
-  className,
-  dialect,
-  schema,
-  defaultSchema,
-}: {
-  value: string;
-  onChange: (sql: string) => void;
-  placeholder?: string;
-  minRows?: number;
-  className?: string;
-} & CodeEditorOptions) {
+export type SqlEditorProps = Omit<CodeEditorProps, "language" | "onChange"> & { onChange: (sql: string) => void };
+
+export function SqlEditor({ value, onChange, ...rest }: SqlEditorProps) {
   const trimmed = value.trim();
 
   const format = () => {
     if (trimmed === "") return;
     try {
-      onChange(formatDialect(value, { dialect: SQL_FORMATTER_DIALECTS[dialect ?? "postgres"] }));
+      onChange(formatDialect(value, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] }));
     } catch {}
   };
 
   return (
     <EditorWithFormat button={<FormatButton title="Format SQL" disabled={trimmed === ""} onClick={format} />}>
-      <CodeEditor
-        value={value}
-        onChange={onChange}
-        language="sql"
-        placeholder={placeholder}
-        minRows={minRows}
-        className={className}
-        dialect={dialect}
-        schema={schema}
-        defaultSchema={defaultSchema}
-      />
+      <CodeEditor value={value} onChange={onChange} language="sql" {...rest} />
     </EditorWithFormat>
   );
 }
@@ -132,19 +107,11 @@ export function SqlCode({ sql, className, singleLine }: { sql: string; className
   );
 }
 
-export function JsonEditor({
-  value,
-  onChange,
-  placeholder,
-  minRows = 4,
-  className,
-}: {
-  value: string;
+export type JsonEditorProps = Omit<CodeEditorProps, "language" | "onChange" | keyof CodeEditorOptions> & {
   onChange: (json: string) => void;
-  placeholder?: string;
-  minRows?: number;
-  className?: string;
-}) {
+};
+
+export function JsonEditor({ value, onChange, ...rest }: JsonEditorProps) {
   const trimmed = value.trim();
   let valid = true;
   if (trimmed !== "") {
@@ -164,14 +131,7 @@ export function JsonEditor({
     <EditorWithFormat
       button={<FormatButton title="Format JSON" disabled={!valid || trimmed === ""} onClick={format} />}
     >
-      <CodeEditor
-        value={value}
-        onChange={onChange}
-        language="json"
-        placeholder={placeholder}
-        minRows={minRows}
-        className={className}
-      />
+      <CodeEditor value={value} onChange={onChange} language="json" {...rest} />
     </EditorWithFormat>
   );
 }

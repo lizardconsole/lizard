@@ -25,6 +25,10 @@ export const connectionBaseSchema = z.object({
   description: z.string().nullish(),
 });
 
+export const connectionPatchSchema = connectionBaseSchema.partial();
+
+export type ConnectionPatch = z.infer<typeof connectionPatchSchema>;
+
 export const connectionSchema = connectionBaseSchema.transform((c) => ({
   ...c,
   port: c.port ?? DEFAULT_PORTS[c.engine],

@@ -11,7 +11,7 @@ export interface ConnectionPageFormProps {
   mode: ConnectionFormMode;
   title: string;
   description: string;
-  initial?: ConnectionRow;
+  initial: ConnectionRow | undefined;
   onSaved: (connection: ConnectionRow) => void;
 }
 

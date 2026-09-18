@@ -29,7 +29,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const { id } = await params;
     if (!getTeamById(id)) return fail(new Error("Team not found"));
     const body = patchSchema.parse(await req.json());
-    const updated = updateTeam(id, body);
+    const updated = updateTeam(id, { name: body.name, tags: body.tags });
     return ok(updated);
   } catch (e) {
     return fail(e);

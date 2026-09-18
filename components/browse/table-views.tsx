@@ -50,7 +50,13 @@ function imageField(row: Row, meta: TableMeta): { column: string; url: string } 
   return null;
 }
 
-export function CardFields({ meta, row, excludeColumns }: { meta: TableMeta; row: Row; excludeColumns?: string[] }) {
+export interface CardFieldsProps {
+  meta: TableMeta;
+  row: Row;
+  excludeColumns?: string[];
+}
+
+export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) {
   const eligible = omit(meta.columns, (c) => c.col.name, excludeColumns);
   const chosen = eligible.filter((c) => c.showOnCard && !c.hidden);
   const cols =
@@ -98,7 +104,7 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
             )}
             <div className="p-3">
               <div className="font-medium truncate">{displayValue(meta, row)}</div>
-              <CardFields meta={meta} row={row} excludeColumns={img ? [img.column] : undefined} />
+              <CardFields meta={meta} row={row} excludeColumns={img ? [img.column] : []} />
             </div>
           </Card>
         );
@@ -193,7 +199,7 @@ export function CalendarView({
   meta: TableMeta;
   rows: Row[];
   dateField: string;
-  groupCounts?: Record<string, number>;
+  groupCounts: Record<string, number> | undefined;
   cursor: CalendarCursor;
   onCursorChange: (c: CalendarCursor) => void;
   onOpen: (row: Row) => void;

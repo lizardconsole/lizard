@@ -1,4 +1,21 @@
 import { z } from "zod";
+import type { RawQueryParams } from "./query-string";
+
+export function json<Schema extends z.ZodType>(schema: Schema) {
+  return z.codec(z.string(), schema, {
+    decode: (raw, ctx) => {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        ctx.issues.push({ code: "invalid_format", format: "json", input: raw });
+        return z.NEVER;
+      }
+    },
+    encode: (value) => JSON.stringify(value),
+  });
+}
+
+export type Infer<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>;
 
 export function isZodArray(field: z.core.$ZodType): boolean {
   let current: unknown = field;
@@ -11,11 +28,8 @@ export function isZodArray(field: z.core.$ZodType): boolean {
   return false;
 }
 
-export function rawParamsFrom(
-  shape: z.ZodRawShape,
-  params: URLSearchParams,
-): Record<string, string | string[] | undefined> {
-  const raw: Record<string, string | string[] | undefined> = {};
+export function rawParamsFrom(shape: z.ZodRawShape, params: URLSearchParams): RawQueryParams {
+  const raw: RawQueryParams = {};
   for (const key of Object.keys(shape)) {
     const field = shape[key];
     if (field && isZodArray(field)) {
@@ -30,19 +44,27 @@ export function rawParamsFrom(
 
 export function createSearchParams<Shape extends z.ZodRawShape>(
   shape: Shape,
-): (params: URLSearchParams) => z.infer<z.ZodObject<Shape>> {
+): (params: URLSearchParams) => Infer<Shape> {
   const schema = z.object(shape);
   return function getParams(params: URLSearchParams) {
     return schema.parse(rawParamsFrom(shape, params));
   };
 }
 
-export function createRequestSearchParams<Shape extends z.ZodRawShape>(
-  shape: Shape,
-): (req: Request) => z.infer<z.ZodObject<Shape>> {
+export function createRequestSearchParams<Shape extends z.ZodRawShape>(shape: Shape): (req: Request) => Infer<Shape> {
   const parse = createSearchParams(shape);
   return function getParams(req: Request) {
     return parse(new URL(req.url).searchParams);
+  };
+}
+
+export function createBody<Shape extends z.ZodRawShape>(shape: Shape): (req: Request) => Promise<Infer<Shape>>;
+export function createBody<Schema extends z.ZodTypeAny>(schema: Schema): (req: Request) => Promise<z.infer<Schema>>;
+export function createBody(schemaOrShape: z.ZodTypeAny | z.ZodRawShape): (req: Request) => Promise<unknown> {
+  const schema = schemaOrShape instanceof z.ZodType ? schemaOrShape : z.object(schemaOrShape);
+  return async function getBody(req: Request) {
+    const raw = await req.json();
+    return schema.parse(raw);
   };
 }
 
@@ -51,14 +73,14 @@ export function formatZodError(e: z.ZodError): string {
 }
 
 export interface TolerantParseResult<Shape extends z.ZodRawShape> {
-  values: z.infer<z.ZodObject<Shape>>;
+  values: Infer<Shape>;
   error: string | null;
 }
 
 export function safeParseObject<Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
-  raw: Record<string, string | string[] | undefined>,
-  fallback: z.infer<z.ZodObject<Shape>>,
+  raw: RawQueryParams,
+  fallback: Infer<Shape>,
 ): TolerantParseResult<Shape> {
   const result = schema.safeParse(raw);
   if (result.success) return { values: result.data, error: null };

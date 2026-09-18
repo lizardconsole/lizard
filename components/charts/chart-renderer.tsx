@@ -447,8 +447,8 @@ export function ChartRenderer({
       <ResultGrid
         result={result}
         maxRows={50}
-        maxHeight={typeof height === "number" ? height - 24 : undefined}
-        onRowClick={onRowClick}
+        {...(typeof height === "number" && { maxHeight: height - 24 })}
+        {...(onRowClick && { onRowClick })}
       />
     );
   }

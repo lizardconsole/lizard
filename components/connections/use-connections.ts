@@ -35,8 +35,8 @@ export function useConnections({
   return { ...result, data: result.data ?? NO_DATA };
 }
 
-async function fetchConnectionByName(name: string, signal?: AbortSignal): Promise<ConnectionOption | null> {
-  const res = await fetch(`/api/connections/${encodeURIComponent(name)}`, { signal });
+async function fetchConnectionByName(name: string, signal: AbortSignal | undefined): Promise<ConnectionOption | null> {
+  const res = await fetch(`/api/connections/${encodeURIComponent(name)}`, { signal: signal ?? null });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Failed to load connection");
   return res.json();

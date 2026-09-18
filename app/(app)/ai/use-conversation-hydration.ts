@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { ModelMessage } from "ai";
-import type { AiQueryPlan } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { loadConversation, loadConversationMessages } from "./ai-conversations-store";
 import type { Turn } from "./use-ai-conversation";
 
@@ -58,7 +58,16 @@ export function useConversationHydration({
 
     setRestoredScope({ scope: record.scope, schemaScope: record.schemaScope });
     nextIdRef.current = Math.max(...record.turns.map((t) => t.id));
-    const hydrated: Turn[] = record.turns.map((t) => ({ id: t.id, question: t.question, plan: t.plan }));
+    const hydrated: Turn[] = record.turns.map((t) => ({
+      id: t.id,
+      question: t.question,
+      plan: t.plan,
+      result: undefined,
+      error: undefined,
+      running: false,
+      queryRunning: false,
+      trace: [],
+    }));
     setTurns(hydrated);
     const last = hydrated.at(-1);
     if (last?.plan) runQuery(last.id, last.plan, last.plan.sql);

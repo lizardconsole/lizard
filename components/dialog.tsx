@@ -86,7 +86,7 @@ function DialogFooter({ showCloseButton, ...props }: React.ComponentProps<typeof
   return mode === "drawer" ? (
     <DrawerFooter {...props} />
   ) : (
-    <UiDialogFooter showCloseButton={showCloseButton} {...props} />
+    <UiDialogFooter showCloseButton={showCloseButton ?? false} {...props} />
   );
 }
 
@@ -196,27 +196,13 @@ export function Dialog({
   description,
   footer,
   closable = true,
-  size,
-  resizable,
-  width,
-  height,
-  minWidth,
-  minHeight,
   className,
   children,
+  ...box
 }: DialogProps) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={closable}
-        size={size}
-        resizable={resizable}
-        width={width}
-        height={height}
-        minWidth={minWidth}
-        minHeight={minHeight}
-        className={className}
-      >
+      <DialogContent showCloseButton={closable} className={className} {...box}>
         {(title || description) && (
           <DialogHeader>
             {title && <DialogTitle>{title}</DialogTitle>}
@@ -234,19 +220,21 @@ export interface DialogContentProps
   extends DialogBoxOptions, Omit<React.ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
 
 export function DialogContent({
-  size,
-  resizable,
-  width,
-  height,
-  minWidth,
-  minHeight,
   className,
   style,
   showCloseButton = true,
   fullScreen = false,
   children,
-  ...props
+  ...rest
 }: DialogContentProps) {
+  const { size, resizable, width, height, minWidth, minHeight, ...props } = rest;
+  const boxOptions: DialogBoxOptions = {};
+  if (size !== undefined) boxOptions.size = size;
+  if (resizable !== undefined) boxOptions.resizable = resizable;
+  if (width !== undefined) boxOptions.width = width;
+  if (height !== undefined) boxOptions.height = height;
+  if (minWidth !== undefined) boxOptions.minWidth = minWidth;
+  if (minHeight !== undefined) boxOptions.minHeight = minHeight;
   const mode = useDialogMode();
   const visualViewportHeight = useVisualViewportHeight();
 
@@ -258,7 +246,7 @@ export function DialogContent({
         </BaseDialogContent>
       );
     }
-    const box = resolveDialogBox({ size, resizable, width, height, minWidth, minHeight });
+    const box = resolveDialogBox(boxOptions);
     return (
       <BaseDialogContent
         className={cn(box.className, className)}

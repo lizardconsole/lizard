@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail, createSearchParams } from "@/lib/api";
-import { listRows, listGroupedRows, createRow } from "@/app/api/data/crud";
+import { listRows, listGroupedRows, createRow, type ListParams, type GroupedListParams } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
@@ -34,31 +34,29 @@ export async function GET(req: Request, { params }: Params) {
     const query = getQuery(req);
     const filters: FilterCondition[] = query.filters ? JSON.parse(query.filters) : [];
     const combinator: Combinator = query.combinator;
-    const dateRange =
-      query.dateRangeColumn && query.dateRangeGte && query.dateRangeLt
-        ? { column: query.dateRangeColumn, gte: query.dateRangeGte, lt: query.dateRangeLt }
-        : undefined;
+
+    const sorting: Pick<ListParams, "sort" | "sortDir" | "search"> = {};
+    if (query.sort !== undefined) sorting.sort = query.sort;
+    if (query.sortDir !== undefined) sorting.sortDir = query.sortDir;
+    if (query.search !== undefined) sorting.search = query.search;
 
     if (query.groupBy) {
-      const result = await listGroupedRows(
-        {
-          connection,
-          schema: query.schema,
-          table,
-          groupBy: query.groupBy,
-          groupKind: query.groupKind === "day" ? "day" : "value",
-          perGroup: query.perGroup,
-          maxGroups: query.maxGroups,
-          sort: query.sort,
-          sortDir: query.sortDir,
-          filters,
-          combinator,
-          dateRange,
-          search: query.search,
-        },
-        { signal: req.signal },
-      );
-      return ok(result);
+      const grouped: GroupedListParams = {
+        connection,
+        schema: query.schema,
+        table,
+        groupBy: query.groupBy,
+        groupKind: query.groupKind === "day" ? "day" : "value",
+        perGroup: query.perGroup,
+        maxGroups: query.maxGroups,
+        filters,
+        combinator,
+        ...sorting,
+      };
+      if (query.dateRangeColumn && query.dateRangeGte && query.dateRangeLt) {
+        grouped.dateRange = { column: query.dateRangeColumn, gte: query.dateRangeGte, lt: query.dateRangeLt };
+      }
+      return ok(await listGroupedRows(grouped, { signal: req.signal }));
     }
 
     const result = await listRows(
@@ -68,12 +66,10 @@ export async function GET(req: Request, { params }: Params) {
         table,
         page: query.page,
         pageSize: query.pageSize,
-        sort: query.sort,
-        sortDir: query.sortDir,
         filters,
         combinator,
-        search: query.search,
         columns: query.columns,
+        ...sorting,
       },
       { signal: req.signal },
     );

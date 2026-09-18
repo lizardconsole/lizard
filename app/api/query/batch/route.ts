@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { runGuardedQueryBatch } from "@/lib/execute";
+import { runGuardedQueryBatch, type BatchQuerySpec } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
 import { QUERY_BATCH_MAX } from "@/config";
 
@@ -22,7 +22,12 @@ export async function POST(req: Request) {
     const body = bodySchema.parse(await req.json());
     const connections = [...new Set(body.queries.flatMap((q) => q.connections))];
     const user = await requireAllReadable(connections);
-    const results = await runGuardedQueryBatch(body.queries, { actor: user.id, signal: req.signal });
+    const queries = body.queries.map(({ cacheSeconds, ...q }) => {
+      const spec: BatchQuerySpec = { ...q };
+      if (cacheSeconds !== undefined) spec.cacheSeconds = cacheSeconds;
+      return spec;
+    });
+    const results = await runGuardedQueryBatch(queries, { actor: user.id, signal: req.signal });
     return ok({ results });
   } catch (e) {
     return fail(e);

@@ -149,7 +149,10 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   }
 
   if (result.rows.length === 1) {
-    out.push({ view: { kind: "record" }, reason: "view details of a single record" });
+    out.push({
+      view: { kind: "record", titleField: undefined, subtitleField: undefined, imageField: undefined },
+      reason: "view details of a single record",
+    });
   }
 
   out.push({ view: { kind: "table", columns: null }, reason: "fallback" });

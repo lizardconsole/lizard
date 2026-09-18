@@ -120,6 +120,7 @@ export class DoctorFindings {
         label: clean(finding.label, MAX_LABEL_LENGTH) || null,
         joinHint: clean(finding.joinHint, MAX_NOTE_LENGTH) || null,
         note: clean(finding.note, MAX_NOTE_LENGTH),
+        sample: null,
       });
     }
     return accepted;

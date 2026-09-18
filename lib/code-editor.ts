@@ -2,7 +2,7 @@ import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { json, jsonParseLinter } from "@codemirror/lang-json";
-import { sql, MySQL, PostgreSQL, type SQLNamespace } from "@codemirror/lang-sql";
+import { sql, MySQL, PostgreSQL, type SQLConfig, type SQLNamespace } from "@codemirror/lang-sql";
 import { linter, lintGutter } from "@codemirror/lint";
 import { highlightTree, tagHighlighter, tags as t } from "@lezer/highlight";
 import type { SqlDialect } from "@/lib/types";
@@ -142,13 +142,15 @@ export function codeEditorExtensions(language: CodeLanguage, options: CodeEditor
   if (language === "json") {
     return [...shared, json(), linter(jsonParseLinter()), lintGutter()];
   }
-  return [
-    ...shared,
-    sql({
-      dialect: options.dialect === "mysql" ? MySQL : PostgreSQL,
-      schema: options.schema,
-      defaultSchema: options.defaultSchema,
-      upperCaseKeywords: true,
-    }),
-  ];
+  const sqlConfig: SQLConfig = {
+    dialect: options.dialect === "mysql" ? MySQL : PostgreSQL,
+    upperCaseKeywords: true,
+  };
+  if (options.schema !== undefined) {
+    sqlConfig.schema = options.schema;
+  }
+  if (options.defaultSchema !== undefined) {
+    sqlConfig.defaultSchema = options.defaultSchema;
+  }
+  return [...shared, sql(sqlConfig)];
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ModelMessage } from "ai";
-import type { AiQueryPlan } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { randomId } from "@/lib/id";
 
 export interface ConversationTurn {

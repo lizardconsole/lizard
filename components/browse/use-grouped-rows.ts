@@ -25,7 +25,7 @@ const CALENDAR_PER_GROUP = CALENDAR_DAY_DISPLAY_LIMIT;
 const KANBAN_MAX_GROUPS = 20;
 const CALENDAR_MAX_GROUPS = 40;
 
-export function useGroupedRows(args: {
+export interface GroupedRowsArgs {
   connection: string;
   schema: string | undefined;
   table: string;
@@ -33,13 +33,15 @@ export function useGroupedRows(args: {
   groupBy: string | undefined;
   dateField: string | undefined;
   calendarCursor: CalendarCursor;
-  sort?: string;
-  sortDir?: "asc" | "desc";
+  sort: string | undefined;
+  sortDir: "asc" | "desc" | undefined;
   filters: FilterCondition[];
   combinator: Combinator;
   search: string;
   enabled: boolean;
-}) {
+}
+
+export function useGroupedRows(args: GroupedRowsArgs) {
   const isKanban = args.viewType === "kanban";
   const isCalendar = args.viewType === "calendar";
   const groupField = isKanban ? args.groupBy : isCalendar ? args.dateField : undefined;

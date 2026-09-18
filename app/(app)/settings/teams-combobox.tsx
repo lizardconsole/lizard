@@ -23,8 +23,8 @@ export interface TeamOption {
   name: string;
 }
 
-async function fetchTeamById(id: string, signal?: AbortSignal): Promise<TeamOption | null> {
-  const res = await fetch(`/api/teams/${encodeURIComponent(id)}`, { signal });
+async function fetchTeamById(id: string, signal: AbortSignal | undefined): Promise<TeamOption | null> {
+  const res = await fetch(`/api/teams/${encodeURIComponent(id)}`, { signal: signal ?? null });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Failed to load team");
   return res.json();

@@ -29,7 +29,7 @@ export function useConnections(options?: UseConnectionsOptions) {
         params: { q, tags, limit, offset },
         signal,
       }),
-    enabled,
+    enabled: enabled ?? true,
   });
 }
 

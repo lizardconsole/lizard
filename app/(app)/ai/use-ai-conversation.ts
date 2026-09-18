@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import type { ModelMessage } from "ai";
-import type { AiQueryEvent, AiQueryPlan, QueryResult } from "@/lib/types";
+import type { AiQueryEvent, QueryResult } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { isAbortError } from "@/lib/errors";
@@ -15,17 +16,17 @@ import { usePersistConversation } from "./use-persist-conversation";
 export interface Turn {
   id: number;
   question: string;
-  plan?: AiQueryPlan;
-  result?: QueryResult;
-  error?: string;
-  running?: boolean;
-  queryRunning?: boolean;
-  trace?: TraceStep[];
+  plan: AiQueryPlan | undefined;
+  result: QueryResult | undefined;
+  error: string | undefined;
+  running: boolean;
+  queryRunning: boolean;
+  trace: TraceStep[];
 }
 
 export interface AskOptions extends Partial<AiSettingsValue> {
   connections: string[];
-  schemas?: string[];
+  schemas: string[] | undefined;
 }
 
 interface UseAiConversationOptions {
@@ -122,7 +123,19 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     }
     touchConversation(idRef.current);
     const id = ++nextId.current;
-    setTurns((ts) => [...ts, { id, question: q, running: true, trace: INITIAL_TRACE }]);
+    setTurns((ts) => [
+      ...ts,
+      {
+        id,
+        question: q,
+        running: true,
+        queryRunning: false,
+        plan: undefined,
+        result: undefined,
+        error: undefined,
+        trace: INITIAL_TRACE,
+      },
+    ]);
     setBusy(true);
 
     try {

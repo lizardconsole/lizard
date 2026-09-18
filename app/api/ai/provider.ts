@@ -24,27 +24,27 @@ function resolveOpenAiApi(): OpenAiApi {
   throw new AiConfigError(`Unknown LIZARD_AI_OPENAI_API "${raw}". Use one of: ${OPENAI_APIS.join(", ")}.`);
 }
 
+function providerSettings(apiKeyEnv: string, baseUrlEnv?: string): { apiKey?: string; baseURL?: string } {
+  const apiKey = process.env[apiKeyEnv];
+  const baseURL = baseUrlEnv ? process.env[baseUrlEnv] || undefined : undefined;
+  return { ...(apiKey ? { apiKey } : {}), ...(baseURL ? { baseURL } : {}) };
+}
+
 const FACTORIES: Record<AiProvider, () => ModelFactory> = {
   anthropic: () => {
-    const provider = createAnthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-      baseURL: process.env.ANTHROPIC_BASE_URL || undefined,
-    });
+    const provider = createAnthropic(providerSettings("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"));
     return (modelId) => provider(modelId);
   },
   openai: () => {
-    const provider = createOpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-      baseURL: process.env.OPENAI_BASE_URL || undefined,
-    });
+    const provider = createOpenAI(providerSettings("OPENAI_API_KEY", "OPENAI_BASE_URL"));
     return (modelId) => (resolveOpenAiApi() === "chat" ? provider.chat(modelId) : provider(modelId));
   },
   google: () => {
-    const provider = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
+    const provider = createGoogleGenerativeAI(providerSettings("GOOGLE_GENERATIVE_AI_API_KEY"));
     return (modelId) => provider(modelId);
   },
   deepseek: () => {
-    const provider = createDeepSeek({ apiKey: process.env.DEEPSEEK_API_KEY });
+    const provider = createDeepSeek(providerSettings("DEEPSEEK_API_KEY"));
     return (modelId) => provider(modelId);
   },
 };

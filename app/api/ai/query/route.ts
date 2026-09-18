@@ -8,7 +8,8 @@ import {
   AI_MAX_EXPLORATION_STEPS_CEILING,
   AI_TEMPERATURE_DEFAULT,
 } from "@/config";
-import type { AiQueryEvent, AiQueryPlan, PlanQueryResult } from "@/lib/types";
+import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
 import { logAiError } from "@/lib/logger";

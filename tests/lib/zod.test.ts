@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { createSearchParams, safeParseObject } from "@/lib/zod";
+import { createSearchParams, createBody, safeParseObject } from "@/lib/zod";
 
 describe("createSearchParams", () => {
   it("reads a plain scalar field, defaulting a missing one", () => {
@@ -31,6 +31,55 @@ describe("createSearchParams", () => {
   it("does not treat a single repeated value as a scalar", () => {
     const getQuery = createSearchParams({ tags: z.array(z.string()).optional() });
     expect(getQuery(new URL("http://x/?tags=only-one").searchParams)).toEqual({ tags: ["only-one"] });
+  });
+
+  it("handles z.coerce.boolean with true/false defaults", () => {
+    const getQuery = createSearchParams({
+      enabled: z.coerce.boolean().default(true),
+      verbose: z.coerce.boolean().default(false),
+    });
+    expect(getQuery(new URL("http://x/").searchParams)).toEqual({ enabled: true, verbose: false });
+    expect(getQuery(new URL("http://x/?enabled=true&verbose=true").searchParams)).toEqual({
+      enabled: true,
+      verbose: true,
+    });
+  });
+});
+
+describe("createBody", () => {
+  it("parses request json matching schema", async () => {
+    const getBody = createBody(z.object({ name: z.string(), count: z.number() }));
+    const req = new Request("http://localhost/api", {
+      method: "POST",
+      body: JSON.stringify({ name: "test", count: 42 }),
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const body = await getBody(req);
+    expect(body).toEqual({ name: "test", count: 42 });
+  });
+
+  it("supports raw shape objects", async () => {
+    const getBody = createBody({ title: z.string(), active: z.boolean().default(true) });
+    const req = new Request("http://localhost/api", {
+      method: "POST",
+      body: JSON.stringify({ title: "My Task" }),
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const body = await getBody(req);
+    expect(body).toEqual({ title: "My Task", active: true });
+  });
+
+  it("throws ZodError on invalid body", async () => {
+    const getBody = createBody(z.object({ email: z.email() }));
+    const req = new Request("http://localhost/api", {
+      method: "POST",
+      body: JSON.stringify({ email: "invalid-email" }),
+      headers: { "Content-Type": "application/json" },
+    });
+
+    await expect(getBody(req)).rejects.toThrow();
   });
 });
 

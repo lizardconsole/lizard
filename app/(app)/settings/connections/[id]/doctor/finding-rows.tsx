@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 import { ApplyButton } from "./apply-button";
+import { MatchBadge } from "./match-badge";
 
 export function tableKey(t: DoctorTableFinding): string {
   return `${t.schema}.${t.table}`;
@@ -100,6 +101,7 @@ export const RelationshipFindingRow = memo(function RelationshipFindingRow({
                 {finding.label}
               </Badge>
             )}
+            <MatchBadge sample={finding.sample} />
           </div>
           {finding.note && (
             <p className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>

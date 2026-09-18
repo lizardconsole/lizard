@@ -1,15 +1,17 @@
 import { z } from "zod";
-import { CHART_TYPES, type ChartType } from "@/lib/types";
+import { CHART_TYPES, type BlockView, type ChartLinkTarget, type ChartType } from "@/lib/types";
 
 const CHART_TYPE_KEYS = Object.keys(CHART_TYPES) as [ChartType, ...ChartType[]];
 
-const linkTargetSchema = z.object({
-  connection: z.string(),
-  schema: z.string().nullable().optional(),
-  table: z.string(),
-  keyField: z.string(),
-  keyColumn: z.string(),
-});
+const linkTargetSchema = z
+  .object({
+    connection: z.string(),
+    schema: z.string().nullable().optional(),
+    table: z.string(),
+    keyField: z.string(),
+    keyColumn: z.string(),
+  })
+  .transform((v): ChartLinkTarget => ({ ...v, schema: v.schema }));
 
 const thresholdsSchema = z.object({
   warn: z.number().nullable(),
@@ -24,7 +26,7 @@ export const querySpecSchema = z.object({
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
 });
 
-export const blockViewSchema = z.discriminatedUnion("kind", [
+const rawBlockViewSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("chart"),
     chartType: z.enum(CHART_TYPE_KEYS),
@@ -56,6 +58,14 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     imageField: z.string().nullable().optional(),
   }),
 ]);
+
+export const blockViewSchema = rawBlockViewSchema.transform((v): BlockView => {
+  if (v.kind === "chart") return { ...v, xField: v.xField, seriesField: v.seriesField };
+  if (v.kind === "record") {
+    return { ...v, titleField: v.titleField, subtitleField: v.subtitleField, imageField: v.imageField };
+  }
+  return v;
+});
 
 export const blockSpecSchema = z.object({
   title: z.string(),

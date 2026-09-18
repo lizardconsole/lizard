@@ -47,6 +47,7 @@ import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { referencesVariable } from "@/lib/dashboard-variables";
 import { TIME_PRESETS, presetForRange, sameRange } from "@/lib/date-presets";
+import { copyText } from "@/lib/clipboard";
 import { DataSelect } from "@/components/ui/data-select";
 
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
@@ -91,7 +92,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
           className="text-[11px] code hover:text-foreground"
           style={{ color: "var(--muted-foreground-faint)" }}
           title="Copy token"
-          onClick={() => navigator.clipboard?.writeText(token)}
+          onClick={() => copyText(token)}
         >
           {token}
         </button>
@@ -446,7 +447,7 @@ export default function DashboardSettingsPage() {
                   shared,
                   teamIds,
                   refreshSeconds,
-                  options: layoutEditable ? { layout } : undefined,
+                  ...(layoutEditable && { options: { layout } }),
                 })
               }
             >
@@ -520,7 +521,7 @@ export default function DashboardSettingsPage() {
               <Button variant="secondary" onClick={exportJson}>
                 <Download className="size-3.5" /> Download
               </Button>
-              <Button variant="secondary" onClick={() => navigator.clipboard?.writeText(json)}>
+              <Button variant="secondary" onClick={() => copyText(json)}>
                 <Copy className="size-3.5" /> Copy
               </Button>
               <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>

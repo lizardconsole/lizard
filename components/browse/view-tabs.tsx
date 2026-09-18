@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { Plus, ChevronDown, Settings } from "lucide-react";
-import type { SavedView, SavedViewConfig } from "@/lib/types";
+import type { SavedView } from "@/lib/types";
+import type { SavedViewConfig } from "@/lib/schemas/saved-view";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DropdownMenu,

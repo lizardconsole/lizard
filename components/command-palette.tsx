@@ -29,9 +29,9 @@ interface Item {
   key: string;
   href: string;
   label: string;
-  sub?: string;
+  sub: string | undefined;
   icon: ReactNode;
-  badge?: string;
+  badge: string | undefined;
 }
 interface Section {
   title: string;
@@ -67,7 +67,7 @@ const MAX_PER_SECTION = 8;
 type Parsed =
   | { kind: "global"; text: string }
   | { kind: "category"; category: Reserved; text: string }
-  | { kind: "connection"; connectionPrefix: string; schema?: string; tableText: string };
+  | { kind: "connection"; connectionPrefix: string; schema: string | undefined; tableText: string };
 
 function parseQuery(raw: string): Parsed {
   const value = raw.trim();
@@ -85,7 +85,7 @@ function parseQuery(raw: string): Parsed {
       tableText: segs.slice(2).join("/"),
     };
   }
-  return { kind: "connection", connectionPrefix: first, tableText: segs[1] ?? "" };
+  return { kind: "connection", connectionPrefix: first, schema: undefined, tableText: segs[1] ?? "" };
 }
 
 function includesCI(haystack: string, needle: string): boolean {
@@ -174,6 +174,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
         label: c.label,
         sub: c.engine,
         icon: <Database className="size-3.5" />,
+        badge: undefined,
       }));
 
   const dashboardItems = (match: (name: string) => boolean, cap = MAX_PER_SECTION): Item[] =>
@@ -186,6 +187,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
         label: d.name,
         sub: "Dashboard",
         icon: <LayoutDashboard className="size-3.5" />,
+        badge: undefined,
       }));
 
   const pageItems = (text: string): Item[] =>
@@ -194,7 +196,9 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
         key: `p-${p.href}`,
         href: p.href,
         label: p.label,
+        sub: undefined,
         icon: p.icon,
+        badge: undefined,
       }),
     );
 

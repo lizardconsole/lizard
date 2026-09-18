@@ -11,6 +11,7 @@ import {
   type DoctorScope,
   type DoctorTableFinding,
 } from "@/lib/types";
+import type { RelationshipSettingsValue } from "@/lib/ai/doctor-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { relationshipKey, tableKey } from "./finding-rows";
@@ -21,6 +22,8 @@ export interface DoctorScanState {
   labelsDone: number;
   relationshipsDone: number;
   completed: DoctorPhase[];
+  lastFinished: DoctorPhase | null;
+  rejected: number;
   tables: DoctorTableFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
@@ -29,12 +32,14 @@ export interface DoctorScanState {
 }
 
 export interface StartOptions {
-  phases?: DoctorPhase[];
-  relabelAll?: boolean;
+  phases?: DoctorPhase[] | undefined;
+  relabelAll?: boolean | undefined;
+  temperature?: number | undefined;
+  relationships: RelationshipSettingsValue;
 }
 
 export interface UseDoctorScanOptions {
-  onPhaseComplete?: (phase: DoctorPhase) => void;
+  onPhaseComplete?: (phase: DoctorPhase, state: DoctorScanState) => void;
 }
 
 const EMPTY: DoctorScanState = {
@@ -43,6 +48,8 @@ const EMPTY: DoctorScanState = {
   labelsDone: 0,
   relationshipsDone: 0,
   completed: [],
+  lastFinished: null,
+  rejected: 0,
   tables: [],
   relationships: [],
   warnings: [],
@@ -68,6 +75,9 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
       state.relationshipsDone += 1;
       state.relationships = mergeBy(state.relationships, event.relationships, relationshipKey);
       return;
+    case "rejected":
+      state.rejected += event.count;
+      return;
     case "connection_note":
       state.connectionNote = event.note;
       return;
@@ -79,6 +89,7 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "phase_done":
       state.running = state.running.filter((p) => p !== event.phase);
       if (!state.completed.includes(event.phase)) state.completed.push(event.phase);
+      state.lastFinished = event.phase;
       return;
     case "error":
       state.error = event.message;
@@ -107,18 +118,34 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
   }, []);
 
   const start = useCallback(
-    async ({ phases = DOCTOR_PHASES, relabelAll = false }: StartOptions = {}) => {
+    async ({ phases = DOCTOR_PHASES, relabelAll = false, temperature, relationships }: StartOptions) => {
       controller.current?.abort();
       const ac = new AbortController();
       controller.current = ac;
       const id = (runId.current += 1);
       const current = () => runId.current === id;
 
+      const latestState: DoctorScanState = {
+        running: [...phases],
+        error: null,
+        warnings: [],
+        scope: null,
+        lastFinished: null,
+        labelsDone: 0,
+        relationshipsDone: 0,
+        rejected: 0,
+        tables: [],
+        relationships: [],
+        connectionNote: null,
+        completed: state.completed.filter((p) => !phases.includes(p)),
+      };
+
       setState((s) => {
         s.running = phases;
         s.error = null;
         s.warnings = [];
         s.scope = null;
+        s.lastFinished = null;
         if (phases.includes("labels")) {
           s.labelsDone = 0;
           s.connectionNote = null;
@@ -127,19 +154,29 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         if (phases.includes("relationships")) {
           s.relationshipsDone = 0;
           s.relationships = [];
+          s.rejected = 0;
         }
         s.completed = s.completed.filter((p) => !phases.includes(p));
       });
       try {
         const events = request.sse.post<AiDoctorEvent>(
           "/api/ai/doctor",
-          { connectionId, phases, relabelAll },
+          {
+            connectionId,
+            phases,
+            relabelAll,
+            temperature,
+            relationshipSteps: relationships.relationshipSteps,
+            sampleRows: relationships.sampleRows,
+            minMatchRatio: relationships.minMatchPercent / 100,
+          },
           { signal: ac.signal },
         );
         for await (const event of events) {
           if (!current()) return;
           setState((s) => reduce(s, event));
-          if (event.type === "phase_done") onPhaseComplete.current?.(event.phase);
+          reduce(latestState as Draft<DoctorScanState>, event);
+          if (event.type === "phase_done") onPhaseComplete.current?.(event.phase, latestState);
         }
       } catch (e) {
         if (current() && !isAbortError(e)) {

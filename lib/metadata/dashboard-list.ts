@@ -34,7 +34,7 @@ function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
 
 export function listDashboardsFor(
   user: User,
-  { q, tags, limit, offset, pinnedOnly = false }: DashboardListQuery,
+  { q = "", tags = [], limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
 ): DashboardListPage {
   const pinned = listPinnedDashboardIds(user.id);
   const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, tags, pinnedOnly, limit, offset });

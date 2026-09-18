@@ -119,6 +119,13 @@ export function filterReadablePanels(user: User, dashboard: Dashboard): Dashboar
   return { ...dashboard, panels: dashboard.panels.filter(canReadPanel(user)) };
 }
 
+export function assertDashboardHasReadablePanel(user: User, dashboard: Dashboard): void {
+  if (user.role === "admin" || dashboard.ownerId === user.id || dashboard.panels.length === 0) return;
+  if (!dashboard.panels.some(canReadPanel(user))) {
+    throw new AuthError("You do not have access to this dashboard", 403);
+  }
+}
+
 export function filterReadableExport<T extends { panels: { spec: { query: { connections: string[] } } }[] }>(
   user: User,
   snapshot: T,

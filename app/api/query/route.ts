@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { runGuardedQuery } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
+import type { QueryRequest } from "@/lib/types";
 
 const querySchema = z.object({
   target: z.enum(["single", "federated"]),
@@ -13,9 +14,11 @@ const querySchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const body = querySchema.parse(await req.json());
+    const { cacheSeconds, ...body } = querySchema.parse(await req.json());
     const user = await requireAllReadable(body.connections);
-    const result = await runGuardedQuery(body, { actor: user.id, signal: req.signal });
+    const request: QueryRequest = { ...body };
+    if (cacheSeconds !== undefined) request.cacheSeconds = cacheSeconds;
+    const result = await runGuardedQuery(request, { actor: user.id, signal: req.signal });
     return ok(result);
   } catch (e) {
     return fail(e);

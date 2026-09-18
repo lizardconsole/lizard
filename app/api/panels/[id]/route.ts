@@ -29,7 +29,7 @@ export async function PATCH(req: Request, { params }: Params) {
       })
       .parse(await req.json());
     if (body.spec) await requireAllReadable(body.spec.query.connections);
-    updatePanel(id, body);
+    updatePanel(id, { spec: body.spec, x: body.x, y: body.y, w: body.w, h: body.h });
     return ok({ updated: true });
   } catch (e) {
     return fail(e);

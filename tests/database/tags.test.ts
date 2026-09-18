@@ -80,7 +80,7 @@ describe("normalized tags", () => {
       tags: ["eu"],
     });
     expect(store.listConnectionsByTags(["eu", "pci"]).map((c) => c.name)).toEqual(["both"]);
-    const page = store.listConnectionOptions({ tags: ["eu"], readable: "all", limit: 50 });
+    const page = store.listConnectionOptions({ q: undefined, tags: ["eu"], readable: "all", limit: 50 });
     expect(page.rows.map((r) => r.name).sort()).toEqual(["both", "oneonly"]);
     expect(page.rows.find((r) => r.name === "both")?.tags).toEqual(["eu", "pci"]);
   });

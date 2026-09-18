@@ -49,7 +49,7 @@ export namespace request {
       ...init,
       method: "POST",
       headers: { "Content-Type": "application/json", ...init?.headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? null : JSON.stringify(body),
     });
   }
 
@@ -58,7 +58,7 @@ export namespace request {
       ...init,
       method: "PATCH",
       headers: { "Content-Type": "application/json", ...init?.headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? null : JSON.stringify(body),
     });
   }
 
@@ -92,7 +92,7 @@ export namespace request {
         ...init,
         method: "POST",
         headers: { "Content-Type": "application/json", ...init?.headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? null : JSON.stringify(body),
       });
     }
   }

@@ -17,9 +17,9 @@ import {
 const tableSchema = z.object({
   schema: z.string().min(1),
   table: z.string().min(1),
-  label: z.string().min(1).max(120),
-  tags: z.array(z.string().min(1).max(40)).max(Math.max(8, AI_DOCTOR_MAX_TAGS_PER_TABLE)).default([]),
-  note: z.string().max(240).default(""),
+  label: z.string().min(1).max(300),
+  tags: z.array(z.string().min(1).max(100)).max(Math.max(16, AI_DOCTOR_MAX_TAGS_PER_TABLE)).default([]),
+  note: z.string().max(4000).nullish().default(""),
 });
 
 const relationshipSchema = z.object({
@@ -110,8 +110,10 @@ export async function POST(req: Request) {
       return added;
     });
 
-    if (body.tables.length > 0) invalidateSearchTargets();
-    if (relationships > 0) invalidateCatalog(body.connectionId);
+    if (body.tables.length > 0 || relationships > 0) {
+      invalidateCatalog(body.connectionId);
+      invalidateSearchTargets();
+    }
 
     logAudit({
       actor: user.id,

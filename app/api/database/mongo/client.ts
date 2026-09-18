@@ -28,10 +28,10 @@ interface MongoCredentials {
   user: string;
   password: string;
   ssl: boolean;
-  options?: string | null;
+  options: string | null | undefined;
 }
-export function buildMongoUri(c: MongoCredentials): string {
-  return forMongo(c);
+export function buildMongoUri({ options, ...c }: MongoCredentials): string {
+  return forMongo(options === undefined ? c : { ...c, options });
 }
 
 function credsFor(conn: ConnectionConfig, role: Role): MongoCredentials {
@@ -81,7 +81,7 @@ export interface MongoProbeConfig {
   user: string;
   password: string;
   ssl: boolean;
-  options?: string | null;
+  options: string | null | undefined;
 }
 
 export interface DiscoverMongoDatabasesConfig {
@@ -89,9 +89,9 @@ export interface DiscoverMongoDatabasesConfig {
   port: number;
   database: string;
   user: string;
-  password?: string;
+  password: string | undefined;
   ssl: boolean;
-  options?: string | null;
+  options: string | null | undefined;
 }
 
 export async function probeMongo(cfg: MongoProbeConfig, signal?: AbortSignal): Promise<string | null> {

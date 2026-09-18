@@ -9,7 +9,6 @@ export const doctorStepper = defineStepper([
   { id: "schema", title: "Read schema", description: "Introspect every table." },
   { id: "labels", title: "Name tables", description: "A human label and tags per table." },
   { id: "relationships", title: "Find relationships", description: "Joins the schema never declared." },
-  { id: "review", title: "Review and apply", description: "Nothing is written until you apply." },
 ]);
 
 export type DoctorStepId = (typeof doctorStepper.steps)[number]["id"];
@@ -126,12 +125,14 @@ export function DoctorStepper({
                     )}
                   />
                 </Button>
-                <doctorStepper.Stepper.Description
-                  className={cn("text-[12.5px] leading-5", state === "upcoming" && "opacity-60")}
-                  style={{ color: "var(--muted-foreground)" }}
-                >
-                  {s.description}
-                </doctorStepper.Stepper.Description>
+                {step === s.id && (
+                  <doctorStepper.Stepper.Description
+                    className="text-[12.5px] leading-5"
+                    style={{ color: "var(--muted-foreground)" }}
+                  >
+                    {s.description}
+                  </doctorStepper.Stepper.Description>
+                )}
                 {meta?.[s.id] && (
                   <p className="text-[12px] mt-0.5 leading-4" style={{ color: "var(--muted-foreground-faint)" }}>
                     {meta[s.id]}

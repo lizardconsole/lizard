@@ -17,7 +17,7 @@ export class Column implements ColumnInfo {
   nullable: boolean;
   default: string | null;
   isGenerated: boolean;
-  virtual?: boolean;
+  virtual: boolean;
   ordinal: number;
   comment: string | null;
   enumValues: string[] | null;
@@ -35,7 +35,7 @@ export class Column implements ColumnInfo {
     this.nullable = info.nullable;
     this.default = info.default;
     this.isGenerated = info.isGenerated;
-    this.virtual = info.virtual;
+    this.virtual = info.virtual ?? false;
     this.ordinal = info.ordinal;
     this.comment = info.comment;
     this.enumValues = info.enumValues;

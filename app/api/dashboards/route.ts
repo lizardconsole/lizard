@@ -2,12 +2,12 @@ import { z } from "zod";
 import { ok, fail, createSearchParams } from "@/lib/api";
 import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
-import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
+import { listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard-list";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
 
 const getQuery = createSearchParams({
-  q: z.string().optional(),
+  q: z.string().default(""),
   tags: z.array(z.string().min(1)).max(TAG_FILTER_MAX).optional(),
   pinned: z
     .enum(["0", "1"])
@@ -22,13 +22,14 @@ export async function GET(req: Request) {
     const user = await requireUser();
     const query = getQuery(req);
 
-    const { rows, total } = listDashboardsFor(user, {
+    const listQuery: DashboardListQuery = {
       q: query.q,
-      tags: query.tags,
+      tags: query.tags ?? [],
       limit: query.limit,
       offset: query.offset,
       pinnedOnly: query.pinned,
-    });
+    };
+    const { rows, total } = listDashboardsFor(user, listQuery);
     return ok(rows, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
@@ -55,13 +56,13 @@ export async function POST(req: Request) {
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,
-      shared: body.shared,
-      tags: body.tags,
-      teamIds: body.teamIds,
+      shared: body.shared ?? true,
+      tags: body.tags ?? [],
+      teamIds: body.teamIds ?? [],
       options: {
         layout: body.layout ?? "grid",
         showDatetime: body.showDatetime ?? false,
-        datetimeDefault: body.datetimeDefault,
+        ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
       },
     });
     return ok(dashboard, { status: 201 });

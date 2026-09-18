@@ -67,6 +67,9 @@ export function useApplyFindings(connectionId: string): [Set<string>, ApplyFn] {
       });
       useConnections.invalidate(qc);
       useConnectionSchemas.invalidate(qc);
+      qc.invalidateQueries({ queryKey: ["schema-meta"] });
+      qc.invalidateQueries({ queryKey: ["table-meta"] });
+      qc.invalidateQueries({ queryKey: ["connection-catalog"] });
       toast.success(summarize(result));
       return result;
     },

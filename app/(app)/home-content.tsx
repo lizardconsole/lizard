@@ -198,7 +198,7 @@ function ConnectionCard({
   onTagClick,
 }: {
   connection: ConnectionOption;
-  onTagClick?: (tag: string) => void;
+  onTagClick?: ((tag: string) => void) | undefined;
 }) {
   const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (

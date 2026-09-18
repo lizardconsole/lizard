@@ -122,7 +122,7 @@ export async function runGuardedQuery(
     const cached = getCached(cacheKey);
     if (cached) {
       logAudit({
-        actor,
+        ...(actor !== undefined && { actor }),
         action: "query_cached",
         sql: req.sql,
         connections: connectionIds,
@@ -148,7 +148,7 @@ export async function runGuardedQuery(
   try {
     const result = cacheKey ? await inFlight.run(cacheKey, signal, execute) : await execute(signal);
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: req.target === "single" ? "query" : "federated_query",
       sql: guarded.cleanSql,
       connections: connectionIds,
@@ -159,7 +159,7 @@ export async function runGuardedQuery(
     return result;
   } catch (e) {
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: req.target === "single" ? "query" : "federated_query",
       sql: guarded.cleanSql,
       connections: connectionIds,
@@ -216,8 +216,8 @@ export interface BatchQuerySpec {
 
 export interface BatchResultItem {
   id: string;
-  result?: QueryResult;
-  error?: string;
+  result: QueryResult | undefined;
+  error: string | undefined;
 }
 
 interface PreparedBatchQuery {
@@ -268,7 +268,7 @@ export async function runGuardedQueryBatch(
       const cached = cacheKey ? getCached(cacheKey) : null;
       if (cached) {
         logAudit({
-          actor,
+          ...(actor !== undefined && { actor }),
           action: "query_cached",
           sql: spec.sql,
           connections: connectionIds,
@@ -276,13 +276,13 @@ export async function runGuardedQueryBatch(
           durationMs: 0,
         });
         cachedCount++;
-        results.push({ id: spec.id, result: cached });
+        results.push({ id: spec.id, result: cached, error: undefined });
         continue;
       }
       const guarded = guardSql(spec.sql, dialect);
       prepared.push({ spec, conns, cacheKey, guarded });
     } catch (e) {
-      results.push({ id: spec.id, error: errorMessage(e) });
+      results.push({ id: spec.id, result: undefined, error: errorMessage(e) });
     }
   }
 
@@ -335,7 +335,7 @@ export async function runGuardedQueryBatch(
   }
 
   logBatch({
-    actor,
+    ...(actor !== undefined && { actor }),
     total: queries.length,
     cached: cachedCount,
     deduped: prepared.length - unique.length,
@@ -360,25 +360,25 @@ async function runSingleFederated(
     const result = await runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, signal, timezone);
     if (p.cacheKey && p.spec.cacheSeconds) setCached(p.cacheKey, result, p.spec.cacheSeconds);
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "federated_query",
       sql: p.guarded.cleanSql,
       connections: connectionIds,
       rowCount: result.rowCount,
       durationMs: result.durationMs,
     });
-    return [{ id: p.spec.id, result }];
+    return [{ id: p.spec.id, result, error: undefined }];
   } catch (e) {
     const message = errorMessage(e);
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "federated_query",
       sql: p.guarded.cleanSql,
       connections: connectionIds,
       durationMs: Date.now() - started,
       error: message,
     });
-    return [{ id: p.spec.id, error: message }];
+    return [{ id: p.spec.id, result: undefined, error: message }];
   }
 }
 
@@ -388,7 +388,7 @@ async function runGroupOnClient(
   actor: string | undefined,
   signal: AbortSignal,
 ): Promise<BatchResultItem[]> {
-  if (signal.aborted) return items.map((i) => ({ id: i.spec.id, error: "Query cancelled" }));
+  if (signal.aborted) return items.map((i) => ({ id: i.spec.id, result: undefined, error: "Query cancelled" }));
   const timezone = await requestTimezone();
   const dialect = getDialect(conn.engine);
   const out: BatchResultItem[] = [];
@@ -417,26 +417,26 @@ async function runGroupOnClient(
         };
         if (item.cacheKey && item.spec.cacheSeconds) setCached(item.cacheKey, result, item.spec.cacheSeconds);
         logAudit({
-          actor,
+          ...(actor !== undefined && { actor }),
           action: "query",
           sql: item.guarded.cleanSql,
           connections: [conn.id],
           rowCount: result.rowCount,
           durationMs: result.durationMs,
         });
-        out.push({ id: item.spec.id, result });
+        out.push({ id: item.spec.id, result, error: undefined });
       } catch (e) {
         await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`, undefined, { signal }).catch(() => {});
         const message = errorMessage(e);
         logAudit({
-          actor,
+          ...(actor !== undefined && { actor }),
           action: "query",
           sql: item.guarded.cleanSql,
           connections: [conn.id],
           durationMs: Date.now() - started,
           error: message,
         });
-        out.push({ id: item.spec.id, error: message });
+        out.push({ id: item.spec.id, result: undefined, error: message });
       }
     }
     await client.commit();
@@ -445,7 +445,7 @@ async function runGroupOnClient(
     const message = errorMessage(e);
     const done = new Set(out.map((o) => o.id));
     for (const item of items) {
-      if (!done.has(item.spec.id)) out.push({ id: item.spec.id, error: message });
+      if (!done.has(item.spec.id)) out.push({ id: item.spec.id, result: undefined, error: message });
     }
   }
   return out;

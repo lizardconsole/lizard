@@ -14,7 +14,7 @@ export async function cancelMysqlQuery(conn: ConnectionConfig, role: Role, threa
         database: conn.database,
         user,
         password,
-        ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
+        ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
         connectTimeout: DB_CANCEL_TIMEOUT_MS,
       });
       try {

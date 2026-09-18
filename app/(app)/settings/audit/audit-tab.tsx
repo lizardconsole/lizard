@@ -24,7 +24,7 @@ import type { AuditRow } from "@/lib/types";
 interface AuditPage {
   rows: AuditRow[];
   hasMore: boolean;
-  total?: number;
+  total: number | undefined;
 }
 
 function retentionSummary(): string {

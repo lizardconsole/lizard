@@ -7,6 +7,7 @@ import { unlink } from "node:fs/promises";
 import { ok, fail } from "@/lib/api";
 import { runExport, estimateRowCount, type ExportSpec } from "@/app/api/data/crud";
 import { requireConnectionAccess } from "@/lib/auth/session";
+import type { FilterCondition } from "@/lib/data/filters";
 import { createExportJob, updateExportJob, getConnection } from "@/lib/metadata/store";
 import { exportFilePath } from "@/lib/runtime-paths";
 import { registerExportJob, unregisterExportJob } from "@/lib/exports/job-registry";
@@ -44,12 +45,12 @@ export async function POST(req: Request, { params }: Params) {
       rowLimit: body.rowLimit,
       columns: body.columns,
       labelColumns: body.labelColumns,
-      filters: body.filters as ExportSpec["filters"],
-      combinator: body.combinator,
-      sort: body.sort,
-      sortDir: body.sortDir,
-      search: body.search,
     };
+    if (body.filters) spec.filters = body.filters as unknown as FilterCondition[];
+    if (body.combinator) spec.combinator = body.combinator;
+    if (body.sort !== undefined) spec.sort = body.sort;
+    if (body.sortDir !== undefined) spec.sortDir = body.sortDir;
+    if (body.search !== undefined) spec.search = body.search;
 
     const filename = `${schema ? `${schema}.` : ""}${table}.${body.format}`;
     const contentType = body.format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8";
@@ -71,21 +72,8 @@ export async function POST(req: Request, { params }: Params) {
 
     const conn = getConnection(connection);
     if (!conn) throw new Error(`Unknown connection: ${connection}`);
-    const job = createExportJob({
-      connectionId: conn.id,
-      schema,
-      table,
-      format: body.format,
-      rowLimit: spec.rowLimit,
-      columns: spec.columns,
-      labelColumns: spec.labelColumns,
-      filters: spec.filters,
-      combinator: spec.combinator,
-      sort: spec.sort,
-      sortDir: spec.sortDir,
-      search: spec.search,
-      userId: user.id,
-    });
+    const { connection: _connection, ...jobFields } = spec;
+    const job = createExportJob({ ...jobFields, connectionId: conn.id, userId: user.id });
     const filePath = exportFilePath(job.id, body.format);
     updateExportJob(job.id, { status: "running", filePath });
 

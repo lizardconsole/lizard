@@ -14,15 +14,20 @@ export interface DashboardExport {
 }
 
 export function toDashboardExport(dash: Dashboard): DashboardExport {
-  return {
+  const exp: DashboardExport = {
     version: 1,
     name: dash.name,
     refreshSeconds: dash.refreshSeconds,
-    showDatetime: dash.options.showDatetime,
-    datetimeDefault: dash.options.datetimeDefault,
     variables: dash.variables,
     panels: dash.panels.map((p) => ({ spec: p.spec, x: p.x, y: p.y, w: p.w, h: p.h })),
   };
+  if (dash.options.showDatetime !== undefined) {
+    exp.showDatetime = dash.options.showDatetime;
+  }
+  if (dash.options.datetimeDefault !== undefined) {
+    exp.datetimeDefault = dash.options.datetimeDefault;
+  }
+  return exp;
 }
 
 const dashboardExportSchema = z.object({

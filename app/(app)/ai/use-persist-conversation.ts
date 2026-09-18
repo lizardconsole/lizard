@@ -23,7 +23,11 @@ export function usePersistConversation(
       title: first.question.slice(0, TITLE_MAX_LEN),
       scope,
       schemaScope,
-      turns: turns.map((t): ConversationTurn => ({ id: t.id, question: t.question, plan: t.plan })),
+      turns: turns.map((t): ConversationTurn => {
+        const turn: ConversationTurn = { id: t.id, question: t.question };
+        if (t.plan) turn.plan = t.plan;
+        return turn;
+      }),
       createdAt: existing?.createdAt ?? now,
       updatedAt: existing?.updatedAt ?? now,
     });

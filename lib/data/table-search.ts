@@ -21,7 +21,7 @@ export interface TableSearchResult {
 
 interface Params {
   q: string;
-  schema?: string;
+  schema: string | undefined;
   limit?: number;
 }
 

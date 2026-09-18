@@ -1,12 +1,16 @@
 import { request } from "@/lib/request";
 import { dataApiUrl } from "./data-api";
 
-export async function validateComputedColumn(params: {
+export interface ValidateComputedColumnParams {
   connection: string;
   table: string;
-  schema?: string;
+  schema: string | undefined;
   expression: string;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}
+
+export async function validateComputedColumn(
+  params: ValidateComputedColumnParams,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   return request.post<{ ok: true } | { ok: false; error: string }>(
     dataApiUrl({
       connection: params.connection,

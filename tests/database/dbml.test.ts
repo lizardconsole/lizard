@@ -213,7 +213,7 @@ describe("catalogToDbml", () => {
   };
 
   it("names each connection in a comment and skips the ones that failed", () => {
-    const dbml = catalogToDbml(catalog, { resolveConnectionName: (id) => id });
+    const dbml = catalogToDbml(catalog, { scope: undefined, resolveConnectionName: (id) => id });
     expect(dbml).toContain('// connection "shop"');
     expect(dbml).not.toContain("broken");
   });
@@ -269,6 +269,7 @@ describe("catalogToDbml with virtual FKs", () => {
 
   it("emits a real bare Ref for a same-connection virtual FK, with the virtual marker on the field note instead", () => {
     const dbml = catalogToDbml(catalogWith([sameConnVfk]), {
+      scope: undefined,
       resolveConnectionName: (id) => (id === "c1" ? "shop" : "billing"),
     });
     expect(dbml).toMatch(/^Ref: "public"\."invoices"\."order_ref" > "public"\."orders"\."id"$/m);
@@ -280,6 +281,7 @@ describe("catalogToDbml with virtual FKs", () => {
   it("notes both sides of a cross-connection virtual FK without faking a Ref", () => {
     const cross: VirtualFk = { ...sameConnVfk, toConnection: "c2" };
     const dbml = catalogToDbml(catalogWith([cross]), {
+      scope: undefined,
       resolveConnectionName: (id) => (id === "c1" ? "shop" : "billing"),
     });
     expect(dbml).not.toContain("Ref:");
@@ -296,6 +298,7 @@ describe("catalogToDbml with virtual FKs", () => {
       ],
     };
     const dbml = catalogToDbml(catalogWith([composite]), {
+      scope: undefined,
       resolveConnectionName: (id) => (id === "c1" ? "shop" : "billing"),
     });
     expect(dbml).toContain("// VIRTUAL RELATIONSHIP");

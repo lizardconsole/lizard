@@ -50,7 +50,7 @@ function EditRowView() {
       />
       <h1 className={cn("text-lg font-semibold", meta && pk ? "mb-2" : "mb-4")}>Edit {meta?.label ?? params.table}</h1>
       {meta && pk && (
-        <div className="mb-4 flex items-center gap-1.5">
+        <div className="mb-4 flex items-center justify-end gap-1.5">
           <RowEditorModeToggle
             meta={meta}
             mode="page"

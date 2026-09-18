@@ -1,3 +1,5 @@
+import type { SavedViewConfig } from "@/lib/schemas/saved-view";
+
 export interface RecordComment {
   id: string;
   authorId: string;
@@ -20,19 +22,4 @@ export interface SavedView {
   name: string;
   config: SavedViewConfig;
   createdAt: string;
-}
-
-export interface SavedViewConfig {
-  filterSet?: unknown;
-  sort?: string;
-  sortDir?: "asc" | "desc";
-  search?: string;
-  columnVisibility?: Record<string, boolean>;
-  viewType?: "table" | "kanban" | "gallery" | "calendar" | "tree";
-  groupBy?: string | null;
-  refreshMs?: number;
-
-  builtIn?: boolean;
-  hidden?: boolean;
-  maxInlineViews?: number;
 }

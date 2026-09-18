@@ -105,9 +105,9 @@ export function searchUsers(q: string, limit = 20): User[] {
 
 export interface ListUsersPageOptions {
   q?: string;
-  role?: Role;
-  teamId?: string;
-  teamRole?: TeamRole;
+  role: Role | undefined;
+  teamId: string | undefined;
+  teamRole: TeamRole | undefined;
   limit: number;
   offset: number;
 }
@@ -161,7 +161,14 @@ export function getUserByEmail(email: string): (User & { passwordHash: string })
   return r ? { ...rowToUser(r), passwordHash: r.password_hash as string } : null;
 }
 
-export function createUser(input: { email: string; password: string; name?: string | null; role: Role }): User {
+export interface CreateUserInput {
+  email: string;
+  password: string;
+  name?: string | null;
+  role: Role;
+}
+
+export function createUser(input: CreateUserInput): User {
   const id = randomUUID();
   prepared("INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, ?)").run(
     id,
@@ -173,10 +180,14 @@ export function createUser(input: { email: string; password: string; name?: stri
   return getUserById(id)!;
 }
 
-export function updateUser(
-  id: string,
-  fields: { name?: string | null; role?: Role; disabled?: boolean; password?: string },
-): User | null {
+export interface UpdateUserFields {
+  name: string | null | undefined;
+  role: Role | undefined;
+  disabled: boolean | undefined;
+  password: string | undefined;
+}
+
+export function updateUser(id: string, fields: UpdateUserFields): User | null {
   const u = getUserById(id);
   if (!u) return null;
   if (fields.name !== undefined) prepared("UPDATE users SET name = ? WHERE id = ?").run(fields.name, id);
@@ -246,10 +257,10 @@ export function searchTeams(q: string, limit = 20): Team[] {
 
 export interface ListTeamsPageOptions {
   q?: string;
-  managerUserId?: string;
-  memberUserId?: string;
+  managerUserId: string | undefined;
+  memberUserId: string | undefined;
   tags?: string[];
-  connectionId?: string;
+  connectionId: string | undefined;
   limit: number;
   offset: number;
 }
@@ -303,7 +314,12 @@ export function listTeamTags(): string[] {
   return listTagsInUse(TEAM_TAGS);
 }
 
-export function createTeam(input: { name: string; tags?: string[] }, creatorId: string, managerIds?: string[]): Team {
+export interface CreateTeamInput {
+  name: string;
+  tags?: string[];
+}
+
+export function createTeam(input: CreateTeamInput, creatorId: string, managerIds?: string[]): Team {
   const id = randomUUID();
   prepared("INSERT INTO teams (id, name) VALUES (?, ?)").run(id, input.name);
   setTags(TEAM_TAGS, id, input.tags ?? []);
@@ -312,7 +328,12 @@ export function createTeam(input: { name: string; tags?: string[] }, creatorId: 
   return getTeamById(id)!;
 }
 
-export function updateTeam(id: string, fields: { name?: string; tags?: string[] }): Team | null {
+export interface UpdateTeamFields {
+  name: string | undefined;
+  tags: string[] | undefined;
+}
+
+export function updateTeam(id: string, fields: UpdateTeamFields): Team | null {
   if (fields.name !== undefined) prepared("UPDATE teams SET name = ? WHERE id = ?").run(fields.name, id);
   if (fields.tags !== undefined) setTags(TEAM_TAGS, id, fields.tags);
   return getTeamById(id);

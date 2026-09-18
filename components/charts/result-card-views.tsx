@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { Copy, ExternalLink, CheckCircle2, XCircle, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import type { QueryResult } from "@/lib/types";
+import { copyText } from "@/lib/clipboard";
 import { NullValue } from "@/components/browse/null-value";
 import { formatCell } from "@/components/browse/use-table-meta";
 
@@ -168,9 +169,9 @@ export function GalleryResultView({
 }
 
 export interface RecordResultViewProps extends ResultViewProps {
-  titleField?: string | null;
-  subtitleField?: string | null;
-  imageField?: string | null;
+  titleField: string | null | undefined;
+  subtitleField: string | null | undefined;
+  imageField: string | null | undefined;
 }
 
 export function RecordResultView({ result, height, titleField, subtitleField, imageField }: RecordResultViewProps) {
@@ -184,9 +185,9 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
     );
   }
 
-  const handleCopy = (val: string, label: string) => {
-    navigator.clipboard.writeText(val);
-    toast.success(`Copied ${label} to clipboard`);
+  const handleCopy = async (val: string, label: string) => {
+    if (await copyText(val)) toast.success(`Copied ${label} to clipboard`);
+    else toast.error(`Could not copy ${label}`);
   };
 
   const cols = result.columns.map((c) => c.name);

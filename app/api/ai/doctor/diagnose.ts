@@ -13,9 +13,11 @@ import {
   AI_DOCTOR_CONCURRENCY,
   AI_DOCTOR_MAX_TAGS_PER_TABLE,
   AI_DOCTOR_NAME_INDEX_CHAR_BUDGET,
+  AI_DOCTOR_PROBE_TIMEOUT_MS,
   AI_DOCTOR_TABLE_BATCH,
   AI_TEMPERATURE_DEFAULT,
 } from "@/config";
+import { requestTimezone } from "@/lib/timezone";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage } from "@/lib/errors";
@@ -23,6 +25,7 @@ import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { dbmlTableKey, tablesToDbml, virtualFkColumnNotes } from "@/lib/introspect/dbml";
 import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
+import { RelationshipVerifier } from "@/lib/ai/relationship-verifier";
 import { logAiError, logAiUsage } from "@/lib/logger";
 import {
   getConnection,
@@ -80,6 +83,9 @@ export interface DiagnoseOptions {
   relabelAll?: boolean;
   signal: AbortSignal;
   temperature?: number;
+  relationshipSteps: number;
+  sampleRows: number;
+  minMatchRatio: number;
 }
 
 interface ToolOutcome {
@@ -161,6 +167,8 @@ async function runRelationships(
   index: TableIndex,
   tableNotes: Map<string, string>,
   columnNotes: Map<string, string>,
+  verifier: RelationshipVerifier,
+  channel: Channel<AiDoctorEvent>,
   opts: DiagnoseOptions,
 ): Promise<AiDoctorEvent> {
   const scope = index.relationshipScope(batch.tables, {
@@ -181,16 +189,20 @@ async function runRelationships(
         inputSchema: relationshipsSchema,
       }),
     },
-    stopWhen: [hasToolCall(RELATIONSHIPS_TOOL), stepCountIs(2)],
+    stopWhen: [hasToolCall(RELATIONSHIPS_TOOL), stepCountIs(opts.relationshipSteps)],
   });
   const raw = payload(result, RELATIONSHIPS_TOOL, relationshipsSchema);
-  return {
-    type: "relationships",
-    id: batch.id,
-    relationships: findings.acceptRelationships(
-      raw.relationships.map((r) => ({ ...r, label: r.label ?? null, joinHint: r.joinHint ?? null })),
-    ),
-  };
+  const candidates = findings.acceptRelationships(
+    raw.relationships.map((r) => ({ ...r, label: r.label ?? null, joinHint: r.joinHint ?? null })),
+  );
+
+  const { verified, rejected, warnings } = await verifier.verify(candidates);
+  for (const message of warnings) channel.push({ type: "batch_error", id: batch.id, kind: "relationships", message });
+  if (rejected.length > 0) {
+    channel.push({ type: "rejected", id: batch.id, count: rejected.length, minMatchRatio: opts.minMatchRatio });
+  }
+
+  return { type: "relationships", id: batch.id, relationships: verified };
 }
 
 export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator<AiDoctorEvent> {
@@ -244,6 +256,14 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     inScope: () => true,
   });
   const knownTags = searchTags();
+  const verifier = new RelationshipVerifier(conn, {
+    sampleRows: opts.sampleRows,
+    minMatchRatio: opts.minMatchRatio,
+    concurrency: AI_DOCTOR_CONCURRENCY,
+    timeoutMs: AI_DOCTOR_PROBE_TIMEOUT_MS,
+    timezone: await requestTimezone(),
+    signal: opts.signal,
+  });
   const firstLabelBatchId = labelJobs[0]?.id;
   const reviewFor = (batch: DoctorBatch): ConnectionReview => {
     if (batch.id !== firstLabelBatchId) return "skip";
@@ -282,7 +302,9 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
         channel.push(event);
         if (connectionNote) channel.push({ type: "connection_note", note: connectionNote });
       } else {
-        channel.push(await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, opts));
+        channel.push(
+          await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, verifier, channel, opts),
+        );
       }
     } catch (e) {
       if (opts.signal.aborted) throw e;

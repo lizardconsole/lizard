@@ -1,8 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { DashboardPatch } from "@/lib/schemas/dashboard";
+import type { ConnectionPatch } from "@/lib/connections-shared";
 import type {
   ConnectionConfig,
   ConnectionInput,
@@ -255,8 +258,8 @@ function likeEscape(s: string): string {
 }
 
 export interface ConnectionOptionQuery {
-  q?: string;
-  tags?: string[];
+  q: string | undefined;
+  tags: string[];
 
   readable: "all" | Set<string>;
   limit: number;
@@ -369,7 +372,7 @@ function rawConnectionLabel(id: string): string | null {
   return r?.label ?? null;
 }
 
-export function updateConnection(id: string, input: Partial<ConnectionInput>): ConnectionConfig | null {
+export function updateConnection(id: string, input: ConnectionPatch): ConnectionConfig | null {
   const existing = getConnection(id);
   if (!existing) return null;
   const provided = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
@@ -568,13 +571,13 @@ export function setTableOverride(o: TableOverride): void {
     o.schema,
     o.table,
     o.hidden ? 1 : 0,
-    o.displayColumn,
-    o.label,
-    o.note,
+    o.displayColumn ?? null,
+    o.label ?? null,
+    o.note ?? null,
     o.primaryKey ? JSON.stringify(o.primaryKey) : null,
     o.searchable ? 1 : 0,
-    o.defaultSort,
-    o.defaultSortDir,
+    o.defaultSort ?? null,
+    o.defaultSortDir ?? null,
     tagIds.length ? JSON.stringify(tagIds) : null,
   );
   listTableOverridesForConnection.invalidate(o.connectionId);
@@ -633,17 +636,17 @@ export function setColumnOverride(o: ColumnOverride): void {
     o.schema,
     o.table,
     o.column,
-    o.label,
-    o.widget,
+    o.label ?? null,
+    o.widget ?? null,
     o.hidden ? 1 : 0,
     o.hiddenInGrid ? 1 : 0,
     o.showOnCard ? 1 : 0,
     o.readonly ? 1 : 0,
     o.redacted ? 1 : 0,
-    o.sortOrder,
-    o.help,
+    o.sortOrder ?? null,
+    o.help ?? null,
     o.options ? JSON.stringify(o.options) : null,
-    JSON.stringify(o.extra),
+    o.extra ? JSON.stringify(o.extra) : null,
   );
   listColumnOverridesForConnection.invalidate(o.connectionId);
 }
@@ -961,6 +964,24 @@ export interface DashboardPage {
   total: number;
 }
 
+const HAS_READABLE_PANEL = `(
+  d.owner_id = ?
+  OR NOT EXISTS (SELECT 1 FROM panels p WHERE p.dashboard_id = d.id)
+  OR EXISTS (
+    SELECT 1 FROM panels p
+     WHERE p.dashboard_id = d.id
+       AND NOT EXISTS (
+         SELECT 1 FROM json_each(p.chart_spec, '$.query.connections') jc
+          WHERE NOT EXISTS (
+            SELECT 1 FROM connections c
+              JOIN team_connections tc ON tc.connection_id = c.id
+              JOIN team_members tm ON tm.team_id = tc.team_id
+             WHERE (c.name = jc.value OR c.id = jc.value) AND tm.user_id = ?
+          )
+       )
+  )
+)`;
+
 export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   const { userId, isAdmin = false, q, tags = [], pinnedOnly = false, limit = 50, offset = 0 } = opts;
   const where: string[] = [];
@@ -975,6 +996,8 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
         SELECT dt.dashboard_id FROM dashboard_teams dt JOIN team_members tm ON tm.team_id = dt.team_id WHERE tm.user_id = ?
       ))`,
     );
+    params.push(userId, userId);
+    where.push(HAS_READABLE_PANEL);
     params.push(userId, userId);
   }
   if (q?.trim()) {
@@ -1024,19 +1047,21 @@ export interface AddDashboardInput {
   shared?: boolean;
   tags?: string[];
   teamIds?: string[];
+  variables?: Dashboard["variables"];
   options?: DashboardOptions;
 }
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = randomUUID();
   prepared(
-    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).run(
     id,
     input.name,
     input.refreshSeconds ?? null,
     input.ownerId,
     input.shared === false ? 0 : 1,
+    JSON.stringify(input.variables ?? []),
     JSON.stringify(input.options ?? {}),
   );
   setTags(DASHBOARD_TAGS, id, input.tags ?? []);
@@ -1046,15 +1071,7 @@ export function addDashboard(input: AddDashboardInput): Dashboard {
   return getDashboard(id)!;
 }
 
-export interface UpdateDashboardFields {
-  name?: string;
-  refreshSeconds?: number | null;
-  variables?: Dashboard["variables"];
-  shared?: boolean;
-  tags?: string[];
-  options?: Partial<DashboardOptions>;
-  teamIds?: string[];
-}
+export type UpdateDashboardFields = DashboardPatch;
 
 export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
   const existing = getDashboard(id);
@@ -1133,10 +1150,15 @@ export function getPanelDashboardId(id: string): string | null {
   return r?.dashboard_id ?? null;
 }
 
-export function updatePanel(
-  id: string,
-  fields: { spec?: BlockSpec; x?: number; y?: number; w?: number; h?: number },
-): void {
+export interface UpdatePanelFields {
+  spec: BlockSpec | undefined;
+  x: number | undefined;
+  y: number | undefined;
+  w: number | undefined;
+  h: number | undefined;
+}
+
+export function updatePanel(id: string, fields: UpdatePanelFields): void {
   const r = prepared("SELECT * FROM panels WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!r) return;
   const cur = rowToPanel(r);
@@ -1255,11 +1277,11 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
 export interface ImportDashboardInput {
   name: string;
   ownerId: string;
-  refreshSeconds?: number | null;
-  shared?: boolean;
-  tags?: string[];
-  teamIds?: string[];
-  options?: DashboardOptions;
+  refreshSeconds: number | null | undefined;
+  shared: boolean | undefined;
+  tags: string[] | undefined;
+  teamIds: string[] | undefined;
+  options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
   panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
 }
@@ -1333,7 +1355,7 @@ function writeAuditRows(rows: AuditInsertRow[]): void {
   maybePruneAudit(rows.length);
 }
 
-export function logAudit(entry: {
+export interface AuditEntry {
   actor?: string;
   action: string;
   sql?: string | null;
@@ -1341,7 +1363,9 @@ export function logAudit(entry: {
   rowCount?: number | null;
   durationMs?: number | null;
   error?: string | null;
-}): void {
+}
+
+export function logAudit(entry: AuditEntry): void {
   auditBatch.add([
     entry.actor || SYSTEM_ACTOR,
     entry.action,
@@ -1667,4 +1691,418 @@ export function pruneExportJobs(): number {
 
 function cutoffMinutes(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString().replace("T", " ").slice(0, 19);
+}
+
+export interface CleanupStats {
+  userPrefsCount: number;
+  userConnPrefsCount: number;
+  userTablePrefsCount: number;
+  userColumnPrefsCount: number;
+  dashboardPinsCount: number;
+  savedViewsCount: number;
+  commentsCount: number;
+  orphanTagsCount: number;
+  hasLabel: boolean;
+  hasDescription: boolean;
+  connectionTagsCount: number;
+  tableTagsCount: number;
+  tableOverridesCount: number;
+  columnOverridesCount: number;
+  virtualFksCount: number;
+  teamGrantsCount: number;
+}
+
+export const cleanupExecutionSchema = z.object({
+  scope: z.enum(["global", "connection"]),
+  connectionId: z.string().optional(),
+  connectionIds: z.array(z.string()).optional(),
+  target: z.enum(["currentUser", "allUsers"]).default("currentUser"),
+  userId: z.string().optional(),
+  userPrefs: z.boolean().optional(),
+  dashboardPins: z.boolean().optional(),
+  savedViews: z.boolean().optional(),
+  comments: z.boolean().optional(),
+  orphanTags: z.boolean().optional(),
+  labels: z.boolean().optional(),
+  tags: z.boolean().optional(),
+  preferences: z.boolean().optional(),
+  overrides: z.boolean().optional(),
+  virtualFks: z.boolean().optional(),
+  teamGrants: z.boolean().optional(),
+});
+
+export type CleanupExecutionOptions = z.input<typeof cleanupExecutionSchema>;
+
+export interface CleanupResult {
+  cleaned: {
+    labels?: number;
+    tags?: number;
+    preferences?: number;
+    overrides?: number;
+    virtualFks?: number;
+    savedViews?: number;
+    comments?: number;
+    dashboardPins?: number;
+    teamGrants?: number;
+    orphanTags?: number;
+    userPrefs?: number;
+  };
+  totalCount: number;
+}
+
+export function getConnectionCleanupStats(connectionIds?: string | string[], userId?: string): CleanupStats {
+  const ids = Array.isArray(connectionIds) ? connectionIds : connectionIds ? [connectionIds] : [];
+  const userWhere = userId ? "WHERE user_id = ?" : "";
+  const userParams = userId ? [userId] : [];
+
+  const userPrefsCount = (
+    prepared(`SELECT COUNT(*) AS n FROM user_prefs ${userWhere}`).get(...userParams) as { n: number }
+  ).n;
+  const dashboardPinsCount = (
+    prepared(`SELECT COUNT(*) AS n FROM dashboard_pins ${userWhere}`).get(...userParams) as { n: number }
+  ).n;
+  const orphanTagsCount = (
+    prepared(
+      `SELECT COUNT(*) AS n FROM tags WHERE id NOT IN (SELECT tag_id FROM connection_tags) AND id NOT IN (SELECT tag_id FROM dashboard_tags) AND id NOT IN (SELECT tag_id FROM team_tags)`,
+    ).get() as { n: number }
+  ).n;
+
+  let hasLabel = false;
+  let hasDescription = false;
+  let connectionTagsCount = 0;
+  let tableTagsCount = 0;
+  let tableOverridesCount = 0;
+  let columnOverridesCount = 0;
+  let userConnPrefsCount = 0;
+  let userTablePrefsCount = 0;
+  let userColumnPrefsCount = 0;
+  let virtualFksCount = 0;
+  let savedViewsCount = 0;
+  let commentsCount = 0;
+  let teamGrantsCount = 0;
+
+  if (ids.length > 0) {
+    const conns = ids.map((id) => getConnection(id)).filter(Boolean) as ConnectionConfig[];
+    for (const conn of conns) {
+      if (conn.label && conn.label !== conn.name) hasLabel = true;
+      if (conn.description) hasDescription = true;
+
+      const ct = (
+        prepared("SELECT COUNT(*) AS n FROM connection_tags WHERE connection_id = ?").get(conn.id) as { n: number }
+      ).n;
+      connectionTagsCount += ct;
+
+      const tt = (
+        prepared(
+          "SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ? AND tag_ids IS NOT NULL AND tag_ids != '[]'",
+        ).get(conn.id) as { n: number }
+      ).n;
+      tableTagsCount += tt;
+
+      const tO = (
+        prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ?").get(conn.id) as { n: number }
+      ).n;
+      tableOverridesCount += tO;
+
+      const cO = (
+        prepared("SELECT COUNT(*) AS n FROM column_overrides WHERE connection_id = ?").get(conn.id) as { n: number }
+      ).n;
+      columnOverridesCount += cO;
+
+      const ucp = (
+        prepared(
+          `SELECT COUNT(*) AS n FROM user_conn_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`,
+        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+      ).n;
+      userConnPrefsCount += ucp;
+
+      const utp = (
+        prepared(
+          `SELECT COUNT(*) AS n FROM user_table_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`,
+        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+      ).n;
+      userTablePrefsCount += utp;
+
+      const ucolp = (
+        prepared(
+          `SELECT COUNT(*) AS n FROM user_column_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`,
+        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+      ).n;
+      userColumnPrefsCount += ucolp;
+
+      const vf = (
+        prepared(
+          "SELECT COUNT(*) AS n FROM virtual_fks WHERE from_connection = ? OR to_connection = ? OR from_connection = ? OR to_connection = ?",
+        ).get(conn.id, conn.id, conn.name, conn.name) as { n: number }
+      ).n;
+      virtualFksCount += vf;
+
+      const sv = (
+        prepared(
+          `SELECT COUNT(*) AS n FROM saved_views WHERE connection_id = ? ${userId ? "AND owner_id = ?" : ""}`,
+        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+      ).n;
+      savedViewsCount += sv;
+
+      const rc = (
+        prepared(
+          `SELECT COUNT(*) AS n FROM record_comments WHERE connection_id = ? ${userId ? "AND author_id = ?" : ""}`,
+        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+      ).n;
+      commentsCount += rc;
+
+      const tg = (
+        prepared("SELECT COUNT(*) AS n FROM team_connections WHERE connection_id = ?").get(conn.id) as { n: number }
+      ).n;
+      teamGrantsCount += tg;
+    }
+  } else {
+    userConnPrefsCount = (
+      prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs ${userWhere}`).get(...userParams) as { n: number }
+    ).n;
+    userTablePrefsCount = (
+      prepared(`SELECT COUNT(*) AS n FROM user_table_prefs ${userWhere}`).get(...userParams) as { n: number }
+    ).n;
+    userColumnPrefsCount = (
+      prepared(`SELECT COUNT(*) AS n FROM user_column_prefs ${userWhere}`).get(...userParams) as { n: number }
+    ).n;
+    savedViewsCount = (
+      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(...userParams) as {
+        n: number;
+      }
+    ).n;
+    commentsCount = (
+      prepared(`SELECT COUNT(*) AS n FROM record_comments ${userWhere ? "WHERE author_id = ?" : ""}`).get(
+        ...userParams,
+      ) as { n: number }
+    ).n;
+  }
+
+  return {
+    userPrefsCount,
+    userConnPrefsCount,
+    userTablePrefsCount,
+    userColumnPrefsCount,
+    dashboardPinsCount,
+    savedViewsCount,
+    commentsCount,
+    orphanTagsCount,
+    hasLabel,
+    hasDescription,
+    connectionTagsCount,
+    tableTagsCount,
+    tableOverridesCount,
+    columnOverridesCount,
+    virtualFksCount,
+    teamGrantsCount,
+  };
+}
+
+export function cleanMetadata(opts: CleanupExecutionOptions): CleanupResult {
+  const validated = cleanupExecutionSchema.parse(opts);
+  const {
+    scope,
+    connectionId,
+    connectionIds,
+    target = "currentUser",
+    userId,
+    userPrefs,
+    dashboardPins,
+    savedViews,
+    comments,
+    orphanTags,
+    labels,
+    tags,
+    preferences,
+    overrides,
+    virtualFks,
+    teamGrants,
+  } = validated;
+
+  const targetIds = connectionIds?.length ? connectionIds : connectionId ? [connectionId] : [];
+
+  return transaction(() => {
+    const cleaned: CleanupResult["cleaned"] = {};
+    let totalCount = 0;
+
+    if (scope === "connection" && targetIds.length > 0) {
+      const conns = targetIds.map((id) => getConnection(id)).filter(Boolean) as ConnectionConfig[];
+      if (conns.length === 0) throw new Error("No valid connections found");
+
+      for (const conn of conns) {
+        if (labels) {
+          let count = 0;
+          if (conn.label || conn.description) {
+            prepared("UPDATE connections SET label = NULL, description = NULL WHERE id = ?").run(conn.id);
+            count += (conn.label ? 1 : 0) + (conn.description ? 1 : 0);
+          }
+          const t = prepared(
+            "UPDATE table_overrides SET label = NULL, note = NULL WHERE connection_id = ? AND (label IS NOT NULL OR note IS NOT NULL)",
+          ).run(conn.id);
+          count += (t.changes as number) || 0;
+          const c = prepared(
+            "UPDATE column_overrides SET label = NULL, help = NULL WHERE connection_id = ? AND (label IS NOT NULL OR help IS NOT NULL)",
+          ).run(conn.id);
+          count += (c.changes as number) || 0;
+          cleaned.labels = (cleaned.labels || 0) + count;
+          totalCount += count;
+        }
+
+        if (tags) {
+          let count = 0;
+          const ct = prepared("DELETE FROM connection_tags WHERE connection_id = ?").run(conn.id);
+          count += (ct.changes as number) || 0;
+          const tt = prepared(
+            "UPDATE table_overrides SET tag_ids = NULL WHERE connection_id = ? AND tag_ids IS NOT NULL",
+          ).run(conn.id);
+          count += (tt.changes as number) || 0;
+          cleaned.tags = (cleaned.tags || 0) + count;
+          totalCount += count;
+        }
+
+        if (preferences) {
+          let count = 0;
+          if (target === "currentUser" && userId) {
+            const cp = prepared("DELETE FROM user_conn_prefs WHERE connection_id = ? AND user_id = ?").run(
+              conn.id,
+              userId,
+            );
+            const tp = prepared("DELETE FROM user_table_prefs WHERE connection_id = ? AND user_id = ?").run(
+              conn.id,
+              userId,
+            );
+            const colP = prepared("DELETE FROM user_column_prefs WHERE connection_id = ? AND user_id = ?").run(
+              conn.id,
+              userId,
+            );
+            count += ((cp.changes as number) || 0) + ((tp.changes as number) || 0) + ((colP.changes as number) || 0);
+          } else {
+            const cp = prepared("DELETE FROM user_conn_prefs WHERE connection_id = ?").run(conn.id);
+            const tp = prepared("DELETE FROM user_table_prefs WHERE connection_id = ?").run(conn.id);
+            const colP = prepared("DELETE FROM user_column_prefs WHERE connection_id = ?").run(conn.id);
+            count += ((cp.changes as number) || 0) + ((tp.changes as number) || 0) + ((colP.changes as number) || 0);
+          }
+          cleaned.preferences = (cleaned.preferences || 0) + count;
+          totalCount += count;
+        }
+
+        if (overrides) {
+          const to = prepared("DELETE FROM table_overrides WHERE connection_id = ?").run(conn.id);
+          const co = prepared("DELETE FROM column_overrides WHERE connection_id = ?").run(conn.id);
+          const count = ((to.changes as number) || 0) + ((co.changes as number) || 0);
+          cleaned.overrides = (cleaned.overrides || 0) + count;
+          totalCount += count;
+        }
+
+        if (virtualFks) {
+          const vf = prepared(
+            "DELETE FROM virtual_fks WHERE from_connection = ? OR to_connection = ? OR from_connection = ? OR to_connection = ?",
+          ).run(conn.id, conn.id, conn.name, conn.name);
+          const count = (vf.changes as number) || 0;
+          cleaned.virtualFks = (cleaned.virtualFks || 0) + count;
+          totalCount += count;
+        }
+
+        if (savedViews) {
+          const sv =
+            target === "currentUser" && userId
+              ? prepared("DELETE FROM saved_views WHERE connection_id = ? AND owner_id = ?").run(conn.id, userId)
+              : prepared("DELETE FROM saved_views WHERE connection_id = ?").run(conn.id);
+          const count = (sv.changes as number) || 0;
+          cleaned.savedViews = (cleaned.savedViews || 0) + count;
+          totalCount += count;
+        }
+
+        if (comments) {
+          const rc =
+            target === "currentUser" && userId
+              ? prepared("DELETE FROM record_comments WHERE connection_id = ? AND author_id = ?").run(conn.id, userId)
+              : prepared("DELETE FROM record_comments WHERE connection_id = ?").run(conn.id);
+          const count = (rc.changes as number) || 0;
+          cleaned.comments = (cleaned.comments || 0) + count;
+          totalCount += count;
+        }
+
+        if (teamGrants) {
+          const tg = prepared("DELETE FROM team_connections WHERE connection_id = ?").run(conn.id);
+          const count = (tg.changes as number) || 0;
+          cleaned.teamGrants = (cleaned.teamGrants || 0) + count;
+          totalCount += count;
+        }
+      }
+
+      if (tags) {
+        pruneOrphanTags();
+      }
+    } else {
+      // Global scope
+      if (userPrefs) {
+        let count = 0;
+        if (target === "currentUser" && userId) {
+          const up = prepared("DELETE FROM user_prefs WHERE user_id = ?").run(userId);
+          const ucp = prepared("DELETE FROM user_conn_prefs WHERE user_id = ?").run(userId);
+          const utp = prepared("DELETE FROM user_table_prefs WHERE user_id = ?").run(userId);
+          const ucolp = prepared("DELETE FROM user_column_prefs WHERE user_id = ?").run(userId);
+          count +=
+            ((up.changes as number) || 0) +
+            ((ucp.changes as number) || 0) +
+            ((utp.changes as number) || 0) +
+            ((ucolp.changes as number) || 0);
+        } else {
+          const up = prepared("DELETE FROM user_prefs").run();
+          const ucp = prepared("DELETE FROM user_conn_prefs").run();
+          const utp = prepared("DELETE FROM user_table_prefs").run();
+          const ucolp = prepared("DELETE FROM user_column_prefs").run();
+          count +=
+            ((up.changes as number) || 0) +
+            ((ucp.changes as number) || 0) +
+            ((utp.changes as number) || 0) +
+            ((ucolp.changes as number) || 0);
+        }
+        cleaned.userPrefs = count;
+        totalCount += count;
+      }
+
+      if (dashboardPins) {
+        const dp =
+          target === "currentUser" && userId
+            ? prepared("DELETE FROM dashboard_pins WHERE user_id = ?").run(userId)
+            : prepared("DELETE FROM dashboard_pins").run();
+        const count = (dp.changes as number) || 0;
+        cleaned.dashboardPins = count;
+        totalCount += count;
+      }
+
+      if (savedViews) {
+        const sv =
+          target === "currentUser" && userId
+            ? prepared("DELETE FROM saved_views WHERE owner_id = ?").run(userId)
+            : prepared("DELETE FROM saved_views").run();
+        const count = (sv.changes as number) || 0;
+        cleaned.savedViews = count;
+        totalCount += count;
+      }
+
+      if (comments) {
+        const rc =
+          target === "currentUser" && userId
+            ? prepared("DELETE FROM record_comments WHERE author_id = ?").run(userId)
+            : prepared("DELETE FROM record_comments").run();
+        const count = (rc.changes as number) || 0;
+        cleaned.comments = count;
+        totalCount += count;
+      }
+
+      if (orphanTags) {
+        const count = pruneOrphanTags();
+        cleaned.orphanTags = count;
+        totalCount += count;
+      }
+    }
+
+    invalidateConnections();
+    invalidateAllMemos();
+
+    return { cleaned, totalCount };
+  });
 }

@@ -6,7 +6,7 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/use-require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Database, Download, ScrollText, User, Users } from "lucide-react";
+import { Database, Download, Eraser, ScrollText, User, Users } from "lucide-react";
 import { useConnection } from "./use-connection";
 
 const TABS = [
@@ -15,6 +15,7 @@ const TABS = [
   { value: "teams", label: "Teams", icon: Users, adminOnly: false, managerOnly: false },
   { value: "exports", label: "Exports", icon: Download, adminOnly: false, managerOnly: false },
   { value: "audit", label: "Audit log", icon: ScrollText, adminOnly: false, managerOnly: true },
+  { value: "cleanup", label: "Cleanup", icon: Eraser, adminOnly: true, managerOnly: false },
 ] as const;
 
 const SEGMENT_LABELS: Record<string, string> = {
@@ -23,6 +24,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   teams: "Teams",
   exports: "Exports",
   audit: "Audit log",
+  cleanup: "Cleanup",
   create: "New",
   edit: "Edit",
   doctor: "AI doctor",

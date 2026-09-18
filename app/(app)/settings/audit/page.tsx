@@ -4,9 +4,10 @@ import { getUserById, listManagedTeams, canRead, canWrite } from "@/lib/auth/sto
 import { getConnectionOption } from "@/lib/metadata/store";
 import { toConnectionOption } from "@/lib/metadata/connection-option";
 import { connectionByNameKey } from "@/lib/query-keys";
+import type { RawQueryParams } from "@/lib/query-string";
 import { AuditTab } from "./audit-tab";
 
-type Params = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type Params = { searchParams: Promise<RawQueryParams> };
 
 export default async function Page({ searchParams }: Params) {
   const qc = new QueryClient();

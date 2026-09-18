@@ -11,7 +11,7 @@ const pretty = envFlag("LIZARD_LOG_PRETTY", process.env.NODE_ENV !== "production
 
 export const logger = pino({
   level: process.env.LIZARD_LOG_LEVEL ?? "info",
-  base: undefined,
+  base: null,
   ...(pretty
     ? {
         transport: {
@@ -129,8 +129,8 @@ export interface AiUsage {
   inputTokens: number | undefined;
   outputTokens: number | undefined;
   totalTokens: number | undefined;
-  cacheReadTokens?: number | undefined;
-  cacheWriteTokens?: number | undefined;
+  cacheReadTokens: number | undefined;
+  cacheWriteTokens: number | undefined;
 }
 
 export function logAiUsage(ctx: AiUsageContext, usage: AiUsage): void {

@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { SavedView, SavedViewConfig } from "@/lib/types";
+import type { SavedView } from "@/lib/types";
+import type { SavedViewConfig } from "@/lib/schemas/saved-view";
 import { request } from "@/lib/request";
 import { useAuth, canManage } from "@/components/auth-context";
 import type { TableMeta } from "@/components/browse/use-table-meta";
@@ -35,7 +36,7 @@ import {
 const TOGGLEABLE_VIEW_TYPES: Exclude<ViewType, "table">[] = ["gallery", "kanban", "calendar", "tree"];
 
 interface SaveViewVars {
-  existing?: SavedView;
+  existing: SavedView | undefined;
   name: string;
   config: SavedViewConfig;
 }

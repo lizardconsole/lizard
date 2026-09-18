@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   try {
     const user = await requireAdmin();
     const body = createSchema.parse(await req.json());
-    const team = createTeam(body, user.id, body.managerIds);
+    const team = createTeam({ name: body.name, tags: body.tags ?? [] }, user.id, body.managerIds);
     logAudit({ actor: user.id, action: "team_created" });
     return ok(team, { status: 201 });
   } catch (e) {

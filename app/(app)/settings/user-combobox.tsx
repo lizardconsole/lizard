@@ -24,8 +24,8 @@ export interface UserOption {
   name: string | null;
 }
 
-async function fetchUserById(id: string, signal?: AbortSignal): Promise<UserOption | null> {
-  const res = await fetch(`/api/users/${encodeURIComponent(id)}`, { signal });
+async function fetchUserById(id: string, signal: AbortSignal | undefined): Promise<UserOption | null> {
+  const res = await fetch(`/api/users/${encodeURIComponent(id)}`, { signal: signal ?? null });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Failed to load user");
   return res.json();

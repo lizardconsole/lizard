@@ -933,8 +933,8 @@ export async function referenceOptions(
 }
 
 export interface ColumnSuggestionsOptions extends QueryOptions {
-  mode?: "contains" | "prefix";
-  limit?: number;
+  mode: "contains" | "prefix";
+  limit: number | undefined;
 }
 
 export async function columnSuggestions(
@@ -1084,7 +1084,7 @@ export async function createRow(
     const res = await client.query(sql, values, { signal });
     await client.commit();
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "create",
       sql: `INSERT INTO ${table.schema}.${tableName}`,
       connections: [conn.id],
@@ -1175,7 +1175,7 @@ export async function bulkInsertRows(
     }
     await client.commit();
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "import",
       sql: `INSERT INTO ${table.schema}.${tableName} (bulk, ${inserted} rows)`,
       connections: [conn.id],
@@ -1248,7 +1248,7 @@ export async function updateRow(
       );
     }
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "update",
       sql: `UPDATE ${table.schema}.${tableName}`,
       connections: [conn.id],
@@ -1297,7 +1297,7 @@ export async function deleteRow(
     await client.commit();
     if (res.rowCount === 0) throw new CrudError("Row not found", 404);
     logAudit({
-      actor,
+      ...(actor !== undefined && { actor }),
       action: "delete",
       sql: `DELETE FROM ${table.schema}.${tableName}`,
       connections: [conn.id],

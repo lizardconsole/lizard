@@ -225,7 +225,7 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
 function SelfLoopEdge({ sourceX, sourceY, targetX, targetY, style, markerEnd }: EdgeProps) {
   const dx = 50;
   const path = `M ${sourceX},${sourceY} C ${sourceX + dx},${sourceY - 30} ${targetX + dx},${targetY + 30} ${targetX},${targetY}`;
-  return <BaseEdge path={path} style={style} markerEnd={markerEnd} />;
+  return <BaseEdge path={path} {...(style && { style })} {...(markerEnd && { markerEnd })} />;
 }
 
 const NODE_TYPES = { table: TableNode };
@@ -306,8 +306,8 @@ export function RelationshipDiagram({
           id: e.id,
           source: e.source,
           target: e.target,
-          sourceHandle: sourceExternal ? "out-external" : fromCol ? `out-${fromCol}` : undefined,
-          targetHandle: targetExternal ? "in-external" : toCol ? `in-${toCol}` : undefined,
+          sourceHandle: sourceExternal ? "out-external" : fromCol ? `out-${fromCol}` : null,
+          targetHandle: targetExternal ? "in-external" : toCol ? `in-${toCol}` : null,
           type: e.selfRef ? "selfLoop" : undefined,
           markerEnd: { type: MarkerType.ArrowClosed, color: dashed ? "var(--primary)" : "var(--muted-foreground)" },
           style: {

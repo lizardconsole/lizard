@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/request";
+import { useTimeout } from "@/hooks/use-timeout";
 
 interface MyTeam {
   id: string;
@@ -48,6 +49,8 @@ function SettingsRow({
   );
 }
 
+const SUCCESS_FLASH_MS = 3000;
+
 export default function ProfilePage() {
   const { user, refresh } = useAuth();
   const qc = useQueryClient();
@@ -60,11 +63,13 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState(false);
 
+  useTimeout(() => setNameSuccess(false), { delay: SUCCESS_FLASH_MS, enabled: nameSuccess });
+  useTimeout(() => setPasswordSuccess(false), { delay: SUCCESS_FLASH_MS, enabled: passwordSuccess });
+
   const nameMutation = useMutation({
     mutationFn: () => request.patch("/api/auth/me", { name }),
     onSuccess: () => {
       setNameSuccess(true);
-      setTimeout(() => setNameSuccess(false), 3000);
       refresh();
       qc.invalidateQueries({ queryKey: ["me"] });
     },
@@ -80,7 +85,6 @@ export default function ProfilePage() {
       setNewPassword("");
       setConfirmPassword("");
       setPasswordSuccess(true);
-      setTimeout(() => setPasswordSuccess(false), 3000);
     },
   });
 

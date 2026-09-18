@@ -18,7 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 type Format = "csv" | "json";
 
 interface ExportQuery {
-  sort?: string;
+  sort: string | undefined;
   sortDir?: "asc" | "desc";
   filters?: FilterCondition[];
   combinator?: Combinator;

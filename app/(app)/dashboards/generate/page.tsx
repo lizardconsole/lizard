@@ -119,7 +119,7 @@ export default function GenerateDashboardPage() {
       name: plan.name,
       refreshSeconds: null,
       showDatetime: plan.wantsDateRange,
-      datetimeDefault: plan.datetimeDefault ?? undefined,
+      datetimeDefault: plan.datetimeDefault ?? null,
       variables: plan.variables,
       panels: plan.panels.map(({ spec, x, y, w, h }) => ({ spec, x, y, w, h })),
     };

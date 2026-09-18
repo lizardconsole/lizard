@@ -28,7 +28,6 @@ export function isArrayColumn(col: ColumnInfo): boolean {
 export function arrayElementUdt(col: ColumnInfo): string {
   return col.udtName.startsWith("_") ? col.udtName.slice(1) : col.udtName;
 }
-const READONLY_NAME_PATTERNS = /^(created_at|updated_at|inserted_at|modified_at)$/i;
 const REDACTED_NAME_PATTERNS = /password|passwd|pwd|secret|token|api_key|apikey|access_key|private_key|credential/i;
 const DISPLAY_NAME_CANDIDATES = ["name", "title", "label", "email", "username", "slug"];
 
@@ -114,9 +113,7 @@ export function guessDisplayColumn(table: TableInfo): string | null {
 }
 
 export function guessReadonly(_table: TableInfo, col: ColumnInfo): boolean {
-  if (col.isGenerated) return true;
-  if (READONLY_NAME_PATTERNS.test(col.name)) return true;
-  return false;
+  return col.isGenerated;
 }
 
 export function guessRedacted(col: ColumnInfo): boolean {
