@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { buildSkeleton } from "@/app/api/ai/skeleton";
+import { buildSkeleton, skeletonCovers } from "@/app/api/ai/skeleton";
+import { createDescribeTableTool, type OverviewCovers, type TableRef } from "@/app/api/ai/tools/describe-table";
 import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/types";
+
+function runDescribe(catalog: Catalog, covers: OverviewCovers | undefined, tables: TableRef[]) {
+  const describeTool = createDescribeTableTool(catalog, covers) as unknown as {
+    execute: (input: { tables: TableRef[] }, options: Record<string, unknown>) => Promise<unknown>;
+  };
+  return describeTool.execute({ tables }, {});
+}
 
 function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
   return {
@@ -152,5 +160,39 @@ describe("AI schema skeleton tiers", () => {
     const { detail, text } = buildSkeleton(catalogOf(many), undefined, 2_000);
     expect(detail).toBe("tables");
     expect(text.length).toBeLessThan(2_500);
+  });
+});
+
+describe("describe_table deduping against the skeleton", () => {
+  const ref = { connection: "shop", schema: "public", table: "orders" };
+
+  it("claims coverage only when the skeleton carries complete DBML", () => {
+    const catalog = catalogOf([orders]);
+    expect(skeletonCovers(buildSkeleton(catalog), catalog)?.(ref)).toBe(true);
+
+    const lean = buildSkeleton(catalog, undefined, 200);
+    expect(lean.detail).not.toBe("dbml");
+    expect(skeletonCovers(lean, catalog)).toBeUndefined();
+  });
+
+  it("does not claim coverage for a table the skeleton never rendered", () => {
+    const catalog = catalogOf([orders]);
+    const covers = skeletonCovers(buildSkeleton(catalog), catalog);
+    expect(covers?.({ ...ref, table: "ghost" })).toBe(false);
+  });
+
+  it("returns a pointer instead of DBML the skeleton already carries", async () => {
+    const catalog = catalogOf([orders]);
+    const covers = skeletonCovers(buildSkeleton(catalog), catalog);
+    const out = String(await runDescribe(catalog, covers, [ref]));
+    expect(out).toContain("already shown in full");
+    expect(out).not.toContain('Table "orders"');
+  });
+
+  it("still returns full DBML when the skeleton does not carry it", async () => {
+    const catalog = catalogOf([orders]);
+    const out = String(await runDescribe(catalog, undefined, [ref]));
+    expect(out).toContain('Table "orders"');
+    expect(out).not.toContain("already shown in full");
   });
 });

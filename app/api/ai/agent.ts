@@ -5,12 +5,11 @@ import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
 import { logAiUsage, logAiCall } from "@/lib/logger";
-import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
-import { buildSkeleton } from "./skeleton";
+import { buildSkeleton, skeletonCovers } from "./skeleton";
 import { assertScopeIntrospectable, filterCatalogSchemas } from "./catalog-text";
-import { systemPrompt } from "./prompts/system";
+import { CACHE_CONTROL, systemMessages } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
 
@@ -76,8 +75,6 @@ interface RunPlanningAgentOptions<TPlan> {
   temperature: number | undefined;
 }
 
-export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
-
 export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
   return messages.map((m, i) => {
     const { anthropic: _dropped, ...rest } = m.providerOptions ?? {};
@@ -115,7 +112,7 @@ export async function* runPlanningAgent<
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
 
   const tools = {
-    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers(skeleton, catalog)),
     [finalTool.name]: tool({
       description: finalTool.description,
       inputSchema: finalTool.schema,
@@ -127,24 +124,14 @@ export async function* runPlanningAgent<
   const [resultPromise, progress] = generateText({
     model: getAiModel(),
     abortSignal: signal,
-    system: [
-      {
-        role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, finalTool.name, maxExplorationSteps),
-        providerOptions: {
-          anthropic: { cacheControl: CACHE_CONTROL },
-        },
-      },
-      ...(initialMessages
-        ? [
-            {
-              role: "system" as const,
-              content:
-                "messages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise.",
-            },
-          ]
-        : []),
-    ],
+    system: systemMessages({
+      skeleton,
+      extraRules: extraSystemRules,
+      finalToolName: finalTool.name,
+      maxExplorationSteps,
+      today,
+      followUp: !!initialMessages,
+    }),
     messages,
     tools,
     temperature,

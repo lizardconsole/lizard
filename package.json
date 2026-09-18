@@ -9,7 +9,7 @@
     "start": "next start -p 3111",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run tests/database tests/guard",
+    "test": "vitest run tests/database tests/guard tests/lib",
     "test:integration": "vitest run tests/integration",
     "test:watch": "vitest",
     "db:up": "docker compose up -d --wait",

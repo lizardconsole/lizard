@@ -1,3 +1,5 @@
+import type { SystemModelMessage } from "ai";
+import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import type { Skeleton, SkeletonDetail } from "../skeleton";
 
@@ -21,12 +23,14 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
 const TRUNCATED_GUIDANCE =
   "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column (full catalog) first, then describe_table.";
 
-export function systemPrompt(
-  skeleton: Skeleton,
-  extraSystemRules: string,
-  finalToolName: string,
-  maxExplorationSteps: number,
-): string {
+export interface SystemPromptArgs {
+  skeleton: Skeleton;
+  extraRules: string;
+  finalToolName: string;
+  maxExplorationSteps: number;
+}
+
+export function systemPrompt({ skeleton, extraRules, finalToolName, maxExplorationSteps }: SystemPromptArgs): string {
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
@@ -41,5 +45,30 @@ ${guidance} Batch tool calls per turn; skip tables not needed. Budget: ${maxExpl
 
 RULES (strict):
 - SELECT only. One statement. No comments. No semicolons.
-${extraSystemRules}`;
+- Never invent a literal filter value. Before filtering a text or enum column on a specific value, confirm how that value is actually stored (preview_data, or search_table_or_column) instead of assuming its spelling, casing or encoding.
+${extraRules}`;
+}
+
+export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
+
+export interface SystemMessagesArgs extends SystemPromptArgs {
+  today: string;
+  followUp: boolean;
+}
+
+export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
+  const messages: SystemModelMessage[] = [
+    {
+      role: "system",
+      content: systemPrompt(args),
+      providerOptions: { anthropic: { cacheControl: CACHE_CONTROL } },
+    },
+  ];
+  if (args.followUp) {
+    messages.push({
+      role: "system",
+      content: `Today: ${args.today}\n\nmessages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise. Carrying context over does NOT mean skipping exploration: earlier turns show SQL only, never the rows it returned, so call the tools to confirm any column, enum or literal value you have not verified in this conversation.`,
+    });
+  }
+  return messages;
 }

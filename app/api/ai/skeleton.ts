@@ -2,7 +2,8 @@ import type { Catalog } from "@/lib/types";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
 import { catalogToDbml, estimateDbmlChars } from "@/lib/introspect/dbml";
 import { AI_SKELETON_CHAR_BUDGET } from "@/config";
-import { connectionNameResolver, formatColumn, inScope, tableHeader } from "./catalog-text";
+import { connectionNameResolver, findTable, formatColumn, inScope, tableHeader } from "./catalog-text";
+import type { OverviewCovers } from "./tools/describe-table";
 
 export type SkeletonDetail = "dbml" | "columns" | "names" | "tables";
 
@@ -14,6 +15,11 @@ export interface Skeleton {
 
 const TIERS: SkeletonDetail[] = ["dbml", "columns", "names", "tables"];
 const TRUNCATION_MARKER = "… (listing truncated — more tables exist than are shown)";
+
+export function skeletonCovers(skeleton: Skeleton, catalog: Catalog): OverviewCovers | undefined {
+  if (skeleton.detail !== "dbml" || skeleton.truncated) return undefined;
+  return (ref) => !!findTable(catalog, ref.connection, ref.schema, ref.table);
+}
 
 export function buildSkeleton(catalog: Catalog, scope?: string[], budget = AI_SKELETON_CHAR_BUDGET): Skeleton {
   for (const detail of TIERS) {
