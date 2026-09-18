@@ -1867,9 +1867,9 @@ export function getConnectionCleanupStats(connectionIds?: string | string[], use
       prepared(`SELECT COUNT(*) AS n FROM user_column_prefs ${userWhere}`).get(...userParams) as { n: number }
     ).n;
     savedViewsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(
-        ...userParams,
-      ) as { n: number }
+      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(...userParams) as {
+        n: number;
+      }
     ).n;
     commentsCount = (
       prepared(`SELECT COUNT(*) AS n FROM record_comments ${userWhere ? "WHERE author_id = ?" : ""}`).get(
@@ -2016,10 +2016,7 @@ export function cleanMetadata(opts: CleanupExecutionOptions): CleanupResult {
         if (comments) {
           const rc =
             target === "currentUser" && userId
-              ? prepared("DELETE FROM record_comments WHERE connection_id = ? AND author_id = ?").run(
-                  conn.id,
-                  userId,
-                )
+              ? prepared("DELETE FROM record_comments WHERE connection_id = ? AND author_id = ?").run(conn.id, userId)
               : prepared("DELETE FROM record_comments WHERE connection_id = ?").run(conn.id);
           const count = (rc.changes as number) || 0;
           cleaned.comments = (cleaned.comments || 0) + count;
@@ -2109,4 +2106,3 @@ export function cleanMetadata(opts: CleanupExecutionOptions): CleanupResult {
     return { cleaned, totalCount };
   });
 }
-

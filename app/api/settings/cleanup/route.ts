@@ -53,11 +53,7 @@ export async function POST(req: Request) {
     const user = await requireAdmin();
     const body = await getBody(req);
 
-    const targetIds = body.connectionIds?.length
-      ? body.connectionIds
-      : body.connectionId
-        ? [body.connectionId]
-        : [];
+    const targetIds = body.connectionIds?.length ? body.connectionIds : body.connectionId ? [body.connectionId] : [];
 
     if (body.scope === "connection" && targetIds.length === 0) {
       return fail(new Error("At least one connection is required when scope is connection"));

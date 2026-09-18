@@ -19,11 +19,7 @@ export function SettingsPanel({ title, description, action, children }: Settings
 
       {children}
 
-      {action && (
-        <div className="flex justify-end items-center pt-2 border-t border-border/60">
-          {action}
-        </div>
-      )}
+      {action && <div className="flex justify-end items-center pt-2 border-t border-border/60">{action}</div>}
     </section>
   );
 }

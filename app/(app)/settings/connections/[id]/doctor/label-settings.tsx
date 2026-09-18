@@ -31,14 +31,12 @@ export function LabelSettings({ settings, onChange, disabled, action }: LabelSet
           } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
         >
           <div className="space-y-1 min-w-0">
-            <label
-              htmlFor="relabel-all-switch"
-              className="text-[13px] font-medium leading-none cursor-pointer block"
-            >
+            <label htmlFor="relabel-all-switch" className="text-[13px] font-medium leading-none cursor-pointer block">
               Re-label all tables
             </label>
             <p className="text-[12px] text-muted-foreground leading-relaxed">
-              When enabled, proposes new labels and tags for all tables, including those that already have custom labels.
+              When enabled, proposes new labels and tags for all tables, including those that already have custom
+              labels.
             </p>
           </div>
           <div className="pt-0.5 shrink-0">

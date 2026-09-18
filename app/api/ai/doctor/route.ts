@@ -25,7 +25,11 @@ const bodySchema = z.object({
     .min(RELATIONSHIP_LIMITS.sampleRows.min)
     .max(RELATIONSHIP_LIMITS.sampleRows.max)
     .catch(RELATIONSHIP_DEFAULTS.sampleRows),
-  minMatchRatio: z.number().min(0).max(1).catch(RELATIONSHIP_DEFAULTS.minMatchPercent / 100),
+  minMatchRatio: z
+    .number()
+    .min(0)
+    .max(1)
+    .catch(RELATIONSHIP_DEFAULTS.minMatchPercent / 100),
 });
 
 export const maxDuration = 300;

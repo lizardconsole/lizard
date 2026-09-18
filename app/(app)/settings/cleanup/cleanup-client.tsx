@@ -25,10 +25,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
-import {
-  useConnectionsByName,
-  invalidateConnections,
-} from "@/components/connections/use-connections";
+import { useConnectionsByName, invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/use-query-schema";
@@ -122,7 +119,8 @@ export function CleanupClient() {
   }, [params.connection, connLookup]);
 
   // Fetch stats for live item counters
-  const isConnectionScope = params.scope === "connection" || (params.connection.length > 0 && params.scope !== "global");
+  const isConnectionScope =
+    params.scope === "connection" || (params.connection.length > 0 && params.scope !== "global");
   const activeScope = isConnectionScope ? "connection" : "global";
 
   const { data: stats, refetch: refetchStats } = useQuery<CleanupStats>({
@@ -206,13 +204,9 @@ export function CleanupClient() {
         params.teamGrants,
       ].filter(Boolean).length;
     }
-    return [
-      params.userPrefs,
-      params.dashboardPins,
-      params.savedViews,
-      params.comments,
-      params.orphanTags,
-    ].filter(Boolean).length;
+    return [params.userPrefs, params.dashboardPins, params.savedViews, params.comments, params.orphanTags].filter(
+      Boolean,
+    ).length;
   }, [activeScope, params]);
 
   const handleRunClean = async () => {
@@ -244,11 +238,7 @@ export function CleanupClient() {
     const confirmed = await confirmClean(scopeTitle, {
       description: descriptionText,
       confirmLabel:
-        activeScope === "connection"
-          ? connCount === 1
-            ? "Reset connection"
-            : "Reset connections"
-          : "Run cleanup",
+        activeScope === "connection" ? (connCount === 1 ? "Reset connection" : "Reset connections") : "Run cleanup",
     });
 
     if (!confirmed) return;
@@ -289,7 +279,8 @@ export function CleanupClient() {
             <Eraser className="size-5 text-primary" /> Cleanup & Reset
           </h2>
           <p className="text-[13px] text-muted-foreground mt-0.5">
-            Reset metadata, custom labels, and user preferences back to default. Underlying databases are never modified.
+            Reset metadata, custom labels, and user preferences back to default. Underlying databases are never
+            modified.
           </p>
         </div>
       </div>
@@ -299,7 +290,8 @@ export function CleanupClient() {
         <div>
           <label className="text-[13px] font-medium block mb-1">Select Cleanup Scope</label>
           <p className="text-[12px] text-muted-foreground mb-3">
-            Choose whether to clean personal/workspace preferences or target one or more connections to reset them as brand newly added.
+            Choose whether to clean personal/workspace preferences or target one or more connections to reset them as
+            brand newly added.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -314,7 +306,9 @@ export function CleanupClient() {
             >
               <div
                 className={`p-2 rounded-md border shrink-0 ${
-                  activeScope === "global" ? "bg-primary text-primary-foreground border-primary" : "bg-muted text-muted-foreground border-border"
+                  activeScope === "global"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-muted text-muted-foreground border-border"
                 }`}
               >
                 <Sliders className="size-4" />
@@ -322,7 +316,8 @@ export function CleanupClient() {
               <div>
                 <div className="font-medium text-[13.5px]">User Preferences & Workspace</div>
                 <div className="text-[12px] text-muted-foreground mt-0.5">
-                  Clean personal preferences, query view settings, pinned dashboards, and orphan tags without touching connections.
+                  Clean personal preferences, query view settings, pinned dashboards, and orphan tags without touching
+                  connections.
                 </div>
               </div>
             </button>
@@ -338,7 +333,9 @@ export function CleanupClient() {
             >
               <div
                 className={`p-2 rounded-md border shrink-0 ${
-                  activeScope === "connection" ? "bg-primary text-primary-foreground border-primary" : "bg-muted text-muted-foreground border-border"
+                  activeScope === "connection"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-muted text-muted-foreground border-border"
                 }`}
               >
                 <Database className="size-4" />
@@ -346,7 +343,8 @@ export function CleanupClient() {
               <div>
                 <div className="font-medium text-[13.5px]">Connection Scope</div>
                 <div className="text-[12px] text-muted-foreground mt-0.5">
-                  Select one or more connections to reset custom labels, table/column overrides, tags, virtual FKs, and preferences.
+                  Select one or more connections to reset custom labels, table/column overrides, tags, virtual FKs, and
+                  preferences.
                 </div>
               </div>
             </button>
@@ -400,7 +398,12 @@ export function CleanupClient() {
                       {conn.tags && conn.tags.length > 0 && (
                         <div className="flex items-center gap-1 shrink-0">
                           {conn.tags.slice(0, 2).map((t) => (
-                            <Badge key={t} variant="secondary" style={tagChipStyle(t)} className="text-[10px] py-0 px-1.5">
+                            <Badge
+                              key={t}
+                              variant="secondary"
+                              style={tagChipStyle(t)}
+                              className="text-[10px] py-0 px-1.5"
+                            >
                               {t}
                             </Badge>
                           ))}
@@ -432,7 +435,9 @@ export function CleanupClient() {
               type="button"
               onClick={() => setParams({ target: "currentUser" })}
               className={`text-[12px] px-2.5 py-1 rounded font-medium transition-all ${
-                params.target === "currentUser" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                params.target === "currentUser"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               My Account Only
@@ -441,7 +446,9 @@ export function CleanupClient() {
               type="button"
               onClick={() => setParams({ target: "allUsers" })}
               className={`text-[12px] px-2.5 py-1 rounded font-medium transition-all ${
-                params.target === "allUsers" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                params.target === "allUsers"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               All Users
@@ -614,9 +621,17 @@ export function CleanupClient() {
               description="Reset personal console preferences, query history, saved table column visibilities, and custom grid sort states."
               countBadge={
                 stats &&
-                stats.userPrefsCount + stats.userConnPrefsCount + stats.userTablePrefsCount + stats.userColumnPrefsCount > 0 ? (
+                stats.userPrefsCount +
+                  stats.userConnPrefsCount +
+                  stats.userTablePrefsCount +
+                  stats.userColumnPrefsCount >
+                  0 ? (
                   <Badge variant="secondary" className="text-[11px] py-0">
-                    {stats.userPrefsCount + stats.userConnPrefsCount + stats.userTablePrefsCount + stats.userColumnPrefsCount} entries
+                    {stats.userPrefsCount +
+                      stats.userConnPrefsCount +
+                      stats.userTablePrefsCount +
+                      stats.userColumnPrefsCount}{" "}
+                    entries
                   </Badge>
                 ) : undefined
               }
@@ -696,8 +711,8 @@ export function CleanupClient() {
         <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
         <div className="text-[12.5px] leading-relaxed">
           <span className="font-semibold">Safe and non-destructive to your databases: </span>
-          Lizard's cleanup only modifies Lizard-specific metadata (saved in the local SQLite catalog). No rows, columns, or
-          schemas in your connected PostgreSQL or other external databases will ever be deleted or altered.
+          Lizard's cleanup only modifies Lizard-specific metadata (saved in the local SQLite catalog). No rows, columns,
+          or schemas in your connected PostgreSQL or other external databases will ever be deleted or altered.
         </div>
       </div>
 
@@ -713,9 +728,7 @@ export function CleanupClient() {
               <span className="hidden sm:inline">
                 for{" "}
                 <span className="font-medium text-foreground">
-                  {params.connection.length === 1
-                    ? params.connection[0]
-                    : `${params.connection.length} connections`}
+                  {params.connection.length === 1 ? params.connection[0] : `${params.connection.length} connections`}
                 </span>
               </span>
             )}

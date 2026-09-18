@@ -377,20 +377,11 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
               action={
                 <div className="flex items-center gap-2">
                   {scan.tables.length > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedStepParam({ step: "labels" })}
-                    >
+                    <Button variant="outline" size="sm" onClick={() => setSelectedStepParam({ step: "labels" })}>
                       View Proposed Labels ({scan.tables.length})
                     </Button>
                   )}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={scan.busy}
-                    onClick={startRunAll}
-                  >
+                  <Button variant="secondary" size="sm" disabled={scan.busy} onClick={startRunAll}>
                     <Sparkles /> {everRan ? "Introspect & Run All" : "Introspect & Run"}
                   </Button>
                 </div>
@@ -419,8 +410,8 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
               ) : (
                 <div className="text-[12.5px] text-muted-foreground leading-relaxed p-3 rounded-lg border border-border bg-muted/20">
                   Click <span className="font-medium text-foreground">Introspect & Run</span> or{" "}
-                  <span className="font-medium text-foreground">Run all</span> to read the schema and propose human names,
-                  tags, and virtual relationships.
+                  <span className="font-medium text-foreground">Run all</span> to read the schema and propose human
+                  names, tags, and virtual relationships.
                 </div>
               )}
             </SettingsPanel>
@@ -429,9 +420,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             {schemaMeta?.tables && schemaMeta.tables.length > 0 && (
               <section className="border-t pt-3" style={{ borderColor: "var(--border)" }}>
                 <div className="flex items-center justify-between gap-3 px-1 pb-2 flex-wrap">
-                  <h3 className="text-[13.5px] font-semibold">
-                    Introspected Tables ({schemaMeta.tables.length})
-                  </h3>
+                  <h3 className="text-[13.5px] font-semibold">Introspected Tables ({schemaMeta.tables.length})</h3>
                   {scan.tables.length > 0 && (
                     <Button
                       variant="ghost"
@@ -450,7 +439,10 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
                     const override = schemaMeta.tableOverrides?.find((o) => o.table === tbl.name);
                     const finding = scan.tables.find((f) => f.table === tbl.name && f.schema === tbl.schema);
                     return (
-                      <div key={`${tbl.schema}.${tbl.name}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-muted/40">
+                      <div
+                        key={`${tbl.schema}.${tbl.name}`}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-muted/40"
+                      >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-medium text-[13.5px]">
@@ -465,12 +457,18 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
                               </Badge>
                             )}
                             {override?.label && (
-                              <Badge variant="secondary" className="text-[10px] py-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] py-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                              >
                                 Labelled
                               </Badge>
                             )}
                             {!override?.label && finding?.label && (
-                              <Badge variant="secondary" className="text-[10px] py-0 bg-primary/10 text-primary border-primary/20">
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] py-0 bg-primary/10 text-primary border-primary/20"
+                              >
                                 AI Proposed: {finding.label}
                               </Badge>
                             )}

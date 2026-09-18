@@ -36,9 +36,7 @@ function inRange(value: unknown, { min, max }: { min: number; max: number }): nu
   return rounded < min || rounded > max ? null : rounded;
 }
 
-export function normalizeLabelSettings(
-  stored: Partial<LabelSettingsValue> | null,
-): LabelSettingsValue {
+export function normalizeLabelSettings(stored: Partial<LabelSettingsValue> | null): LabelSettingsValue {
   return {
     relabelAll: Boolean(stored?.relabelAll ?? LABEL_DEFAULTS.relabelAll),
     temperature:
@@ -55,7 +53,8 @@ export function normalizeRelationshipSettings(
 ): RelationshipSettingsValue {
   return {
     relationshipSteps:
-      inRange(stored?.relationshipSteps, RELATIONSHIP_LIMITS.relationshipSteps) ?? RELATIONSHIP_DEFAULTS.relationshipSteps,
+      inRange(stored?.relationshipSteps, RELATIONSHIP_LIMITS.relationshipSteps) ??
+      RELATIONSHIP_DEFAULTS.relationshipSteps,
     sampleRows: inRange(stored?.sampleRows, RELATIONSHIP_LIMITS.sampleRows) ?? RELATIONSHIP_DEFAULTS.sampleRows,
     minMatchPercent:
       inRange(stored?.minMatchPercent, RELATIONSHIP_LIMITS.minMatchPercent) ?? RELATIONSHIP_DEFAULTS.minMatchPercent,
