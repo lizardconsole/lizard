@@ -31,7 +31,8 @@ export function omit<T, K>(items: T[], key: (item: T) => K, exclude: K[] | undef
   return items.filter((i) => !excluded.has(key(i)));
 }
 
-export function capped<T>(items: T[], length: number): T[] {
+export function capped<T>(items: T[], length: number, fromEnd = false): T[] {
+  if (fromEnd) return length <= 0 ? [] : items.slice(-length);
   return items.slice(0, length);
 }
 

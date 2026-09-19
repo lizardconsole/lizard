@@ -1,7 +1,6 @@
 "use client";
 
-import * as React from "react";
-import { type CSSProperties } from "react";
+import { createContext, useContext, type CSSProperties, type ReactNode, type ComponentProps } from "react";
 import {
   Dialog as UiDialogRoot,
   DialogContent as BaseDialogContent,
@@ -32,10 +31,10 @@ import { cn } from "@/lib/utils";
 
 type DialogMode = "dialog" | "drawer";
 
-const DialogModeContext = React.createContext<DialogMode>("dialog");
+const DialogModeContext = createContext<DialogMode>("dialog");
 
 function useDialogMode(): DialogMode {
-  return React.useContext(DialogModeContext);
+  return useContext(DialogModeContext);
 }
 
 interface DialogRootProps {
@@ -43,7 +42,7 @@ interface DialogRootProps {
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   modal?: boolean | "trap-focus";
-  children?: React.ReactNode;
+  children?: ReactNode;
 }
 
 function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: DialogRootProps) {
@@ -72,17 +71,17 @@ function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: Dialog
   );
 }
 
-function DialogTrigger(props: Omit<React.ComponentProps<typeof UiDialogTrigger>, "handle">) {
+function DialogTrigger(props: Omit<ComponentProps<typeof UiDialogTrigger>, "handle">) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerTrigger {...props} /> : <UiDialogTrigger {...props} />;
 }
 
-function DialogHeader(props: React.ComponentProps<typeof UiDialogHeader>) {
+function DialogHeader(props: ComponentProps<typeof UiDialogHeader>) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerHeader {...props} /> : <UiDialogHeader {...props} />;
 }
 
-function DialogFooter({ showCloseButton, ...props }: React.ComponentProps<typeof UiDialogFooter>) {
+function DialogFooter({ showCloseButton, ...props }: ComponentProps<typeof UiDialogFooter>) {
   const mode = useDialogMode();
   return mode === "drawer" ? (
     <DrawerFooter {...props} />
@@ -91,12 +90,12 @@ function DialogFooter({ showCloseButton, ...props }: React.ComponentProps<typeof
   );
 }
 
-function DialogTitle(props: React.ComponentProps<typeof UiDialogTitle>) {
+function DialogTitle(props: ComponentProps<typeof UiDialogTitle>) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerTitle {...props} /> : <UiDialogTitle {...props} />;
 }
 
-function DialogDescription(props: React.ComponentProps<typeof UiDialogDescription>) {
+function DialogDescription(props: ComponentProps<typeof UiDialogDescription>) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerDescription {...props} /> : <UiDialogDescription {...props} />;
 }
@@ -133,7 +132,7 @@ function toCssValue(v: number | string): string {
 
 function resolveDialogBox({ size = "sm", resizable = false, width, height, minWidth, minHeight }: DialogBoxOptions): {
   className: string;
-  style: React.CSSProperties;
+  style: CSSProperties;
 } {
   const hasCustomBox = resizable || width !== undefined || height !== undefined;
   if (!hasCustomBox) {
@@ -163,12 +162,12 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
 export interface DialogProps extends DialogBoxOptions {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title?: React.ReactNode;
-  description?: React.ReactNode;
-  footer?: React.ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  footer?: ReactNode;
   closable?: boolean;
   className?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 export function Dialog({
@@ -199,7 +198,7 @@ export function Dialog({
 }
 
 export interface DialogContentProps
-  extends DialogBoxOptions, Omit<React.ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
+  extends DialogBoxOptions, Omit<ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
 
 export function DialogContent({
   className,
@@ -251,7 +250,7 @@ export function DialogContent({
           ? ({
               "--drawer-height": fullScreenHeight,
               "--drawer-content-max-height": fullScreenHeight,
-            } as React.CSSProperties)
+            } as CSSProperties)
           : undefined
       }
     >

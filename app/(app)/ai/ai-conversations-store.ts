@@ -4,6 +4,7 @@ import type { ModelMessage } from "ai";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import type { TraceStep } from "@/components/ai/agent-trace";
 import { randomId } from "@/lib/id";
+import { capped } from "@/lib/utils";
 
 export interface ConversationTurn {
   id: number;
@@ -29,6 +30,7 @@ export interface ConversationRecord extends ConversationSummary {
 const INDEX_KEY = "ai.conversations";
 const INDEX_LIMIT = 200;
 const MESSAGES_LIMIT = 30;
+const MESSAGES_PER_CONVERSATION_LIMIT = 50;
 
 function recordKey(id: string): string {
   return `ai.conversations.${id}`;
@@ -94,7 +96,7 @@ export function touchConversation(id: string): void {
 }
 
 export function saveConversationMessages(id: string, messages: ModelMessage[]): void {
-  writeJson(messagesKey(id), messages);
+  writeJson(messagesKey(id), capped(messages, MESSAGES_PER_CONVERSATION_LIMIT, true));
 
   const withMessages = listConversations()
     .filter((c) => c.id !== id && localStorage.getItem(messagesKey(c.id)) !== null)
