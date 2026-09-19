@@ -27,17 +27,14 @@ function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggesti
   };
 }
 
-export function ResultCard({
-  question,
-  plan,
-  result,
-  onSave,
-}: {
+export interface ResultCardProps {
   question: string;
   plan: AiQueryPlan;
   result: QueryResult;
   onSave: (view: BlockSpec["view"]) => void;
-}) {
+}
+
+export function ResultCard({ question, plan, result, onSave }: ResultCardProps) {
   const { isEditor } = useAuth();
   const [exporting, setExporting] = useState(false);
   const source = { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect };

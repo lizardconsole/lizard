@@ -25,9 +25,11 @@ export function sqlRules(
     const tableRef =
       forced.dialect === "mysql"
         ? "table only, no schema/db prefix"
-        : forced.dialect === "duckdb"
-          ? "connection.schema.table (no native dialect — via federated engine)"
-          : null;
+        : forced.dialect === "postgres"
+          ? "schema.table (e.g. public.tablename — always qualify with the schema name)"
+          : forced.dialect === "duckdb"
+            ? "connection.schema.table (no native dialect — via federated engine)"
+            : "schema.table";
     return `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}
 ${sharedRules(autoDetectRelations, includeExplanation)}`;
   }

@@ -28,9 +28,17 @@ function FormatButton({ title, disabled, onClick }: { title: string; disabled: b
   );
 }
 
-function EditorWithFormat({ button, children }: { button: ReactNode; children: ReactNode }) {
+function EditorWithFormat({
+  button,
+  className,
+  children,
+}: {
+  button: ReactNode;
+  className?: string | undefined;
+  children: ReactNode;
+}) {
   return (
-    <div className="relative">
+    <div className={cn("relative", className)}>
       {children}
       {button}
     </div>
@@ -41,9 +49,10 @@ interface CodeEditorProps extends CodeEditorOptions {
   value: string;
   onChange: (code: string) => void;
   language: CodeLanguage;
-  placeholder?: string;
-  minRows?: number;
-  className?: string;
+  placeholder?: string | undefined;
+  minRows?: number | undefined;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
 }
 
 function CodeEditor({
@@ -53,6 +62,7 @@ function CodeEditor({
   placeholder = "",
   minRows = 4,
   className,
+  style,
   ...options
 }: CodeEditorProps) {
   const { dialect, schema, defaultSchema } = options;
@@ -64,7 +74,7 @@ function CodeEditor({
         "w-full resize-y overflow-y-auto scrollbar-thin rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
         className,
       )}
-      style={{ minHeight: minRows * 20 + 20, maxHeight: "50vh" }}
+      style={{ minHeight: minRows * 20 + 20, maxHeight: "50vh", ...style }}
     >
       <CodeMirror
         value={value}
@@ -79,9 +89,13 @@ function CodeEditor({
   );
 }
 
-export type SqlEditorProps = Omit<CodeEditorProps, "language" | "onChange"> & { onChange: (sql: string) => void };
+export type SqlEditorProps = Omit<CodeEditorProps, "language" | "onChange"> & {
+  onChange: (sql: string) => void;
+  containerClassName?: string | undefined;
+  style?: React.CSSProperties | undefined;
+};
 
-export function SqlEditor({ value, onChange, ...rest }: SqlEditorProps) {
+export function SqlEditor({ value, onChange, containerClassName, style, ...rest }: SqlEditorProps) {
   const trimmed = value.trim();
 
   const format = () => {
@@ -92,8 +106,11 @@ export function SqlEditor({ value, onChange, ...rest }: SqlEditorProps) {
   };
 
   return (
-    <EditorWithFormat button={<FormatButton title="Format SQL" disabled={trimmed === ""} onClick={format} />}>
-      <CodeEditor value={value} onChange={onChange} language="sql" {...rest} />
+    <EditorWithFormat
+      className={containerClassName}
+      button={<FormatButton title="Format SQL" disabled={trimmed === ""} onClick={format} />}
+    >
+      <CodeEditor value={value} onChange={onChange} language="sql" style={style} {...rest} />
     </EditorWithFormat>
   );
 }

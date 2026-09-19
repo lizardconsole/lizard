@@ -25,12 +25,12 @@ const TRUNCATED_GUIDANCE =
 
 export interface SystemPromptArgs {
   skeleton: Skeleton;
-  extraRules: string;
+  rules: string;
   finalToolName: string;
   maxExplorationSteps: number;
 }
 
-export function systemPrompt({ skeleton, extraRules, finalToolName, maxExplorationSteps }: SystemPromptArgs): string {
+export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSteps }: SystemPromptArgs): string {
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
@@ -46,7 +46,8 @@ ${guidance} Batch tool calls per turn; skip tables not needed. Budget: ${maxExpl
 RULES (strict):
 - SELECT only. One statement. No comments. No semicolons.
 - Never invent a literal filter value. Before filtering a text or enum column on a specific value, confirm how that value is actually stored (preview_data, or search_table_or_column) instead of assuming its spelling, casing or encoding.
-${extraRules}`;
+- Never query or reference tables that do not exist in the provided Schema. Only use tables explicitly present in the schema skeleton or verified via exploration tools. If a requested entity/table is not in the active connection scope, never invent table names.
+${rules}`;
 }
 
 export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;

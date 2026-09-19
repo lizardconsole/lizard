@@ -13,7 +13,8 @@ import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "../provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { buildSkeleton, skeletonCovers } from "../skeleton";
-import { assertScopeIntrospectable, filterCatalogSchemas } from "../catalog-text";
+import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
+import { catalogToDbml } from "@/lib/introspect/dbml";
 import { systemMessages } from "../prompts/system";
 import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "../prompts/query";
 import { toBlockSpec } from "../chart-plan";
@@ -123,6 +124,35 @@ export async function* runDashboardPlanningAgent(
     }),
   };
 
+  const initialDbml = catalogToDbml(catalog, {
+    scope: rawScope,
+    resolveConnectionName: connectionNameResolver(catalog),
+  });
+  if (initialDbml) {
+    yield { type: "dbml", dbml: initialDbml };
+  }
+
+  const tableCount = catalog.connections
+    .filter((c) => rawScope.includes(c.connectionName) || rawScope.includes(c.connectionId))
+    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+
+  yield {
+    type: "tool_result",
+    id: "initial_schema_context",
+    name: "initial_schema_feed",
+    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
+    output: {
+      prompt,
+      scope: rawScope,
+      schemas: schemas ?? "all",
+      skeletonDetail: skeleton.detail,
+      skeletonText: skeleton.text,
+      systemRules: extraSystemRules,
+      today,
+    },
+    dbml: initialDbml || undefined,
+  };
+
   yield { type: "phase", phase: "exploring" };
 
   const [resultPromise, progress] = generateText({
@@ -130,7 +160,7 @@ export async function* runDashboardPlanningAgent(
     abortSignal: signal,
     system: systemMessages({
       skeleton,
-      extraRules: extraSystemRules,
+      rules: extraSystemRules,
       finalToolName: FINAL_TOOL_NAME,
       maxExplorationSteps,
       today,
@@ -152,15 +182,20 @@ export async function* runDashboardPlanningAgent(
         id: call.toolCallId,
         name: call.toolName,
         label: explorationToolLabel(call.toolName, call.input),
+        input: call.input,
       };
     }
     for (const res of s.toolResults) {
       if (res.toolName === FINAL_TOOL_NAME) continue;
+      const isDbmlOutput =
+        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
+        output: res.output,
+        dbml: isDbmlOutput ? String(res.output) : undefined,
       };
     }
   }

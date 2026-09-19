@@ -93,3 +93,6 @@ export function safeParseObject<Shape extends z.ZodRawShape>(
   const retry = schema.safeParse(repaired);
   return { values: retry.success ? retry.data : fallback, error };
 }
+
+export { createLocalStorage, createLocalStorageSchema } from "@/hooks/use-local-storage";
+export { createQuerySchema, createQueryParamSchema } from "@/hooks/use-query-schema";

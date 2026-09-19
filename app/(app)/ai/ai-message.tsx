@@ -5,23 +5,25 @@ import { Code2, Loader2, Play, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { SqlCode } from "@/components/ui/sql-editor";
 import { SqlPreview } from "./sql-preview";
 import type { Turn } from "./use-ai-conversation";
 
 export interface AiMessageProps {
   turn: Turn;
-  onRun: (sql: string) => Promise<void>;
+  onRun: (sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
+  onUpdatePlan?: (updatedPlan: AiQueryPlan) => void;
   onStop: () => void;
 }
 
-export function AiMessage({ turn, onRun, onStop }: AiMessageProps) {
+export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   if (!turn.plan && !turn.error) return null;
 
-  const handleRun = async (sql: string) => {
-    await onRun(sql);
+  const handleRun = async (sql: string, planOverrides?: Partial<AiQueryPlan>) => {
+    await onRun(sql, planOverrides);
     setDialogOpen(false);
   };
 
@@ -85,15 +87,23 @@ export function AiMessage({ turn, onRun, onStop }: AiMessageProps) {
       </div>
       {turn.plan && (
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="w-full max-w-2xl sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Query</DialogTitle>
+          <DialogContent
+            resizable
+            width="min(94vw, 56rem)"
+            height="min(85vh, 42rem)"
+            minWidth={440}
+            minHeight={300}
+            className="flex flex-col p-0 gap-0 overflow-hidden bg-background"
+          >
+            <DialogHeader className="px-4 py-3 border-b border-border/70 bg-card/60 shrink-0">
+              <DialogTitle className="text-sm font-semibold">Edit Query</DialogTitle>
             </DialogHeader>
             <SqlPreview
               key={dialogOpen ? "open" : "closed"}
               plan={turn.plan}
               running={turn.running}
               onRun={handleRun}
+              onUpdatePlan={onUpdatePlan}
               onStop={onStop}
             />
           </DialogContent>

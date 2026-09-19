@@ -8,7 +8,8 @@ import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
 import { buildSkeleton, skeletonCovers } from "./skeleton";
-import { assertScopeIntrospectable, filterCatalogSchemas } from "./catalog-text";
+import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "./catalog-text";
+import { catalogToDbml } from "@/lib/introspect/dbml";
 import { CACHE_CONTROL, systemMessages } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
@@ -119,6 +120,35 @@ export async function* runPlanningAgent<
     }),
   };
 
+  const initialDbml = catalogToDbml(catalog, {
+    scope: rawScope,
+    resolveConnectionName: connectionNameResolver(catalog),
+  });
+  if (initialDbml) {
+    yield { type: "dbml", dbml: initialDbml };
+  }
+
+  const tableCount = catalog.connections
+    .filter((c) => rawScope.includes(c.connectionName) || rawScope.includes(c.connectionId))
+    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+
+  yield {
+    type: "tool_result",
+    id: "initial_schema_context",
+    name: "initial_schema_feed",
+    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
+    output: {
+      question,
+      scope: rawScope,
+      schemas: schemas ?? "all",
+      skeletonDetail: skeleton.detail,
+      skeletonText: skeleton.text,
+      systemRules: extraSystemRules,
+      today,
+    },
+    dbml: initialDbml || undefined,
+  };
+
   yield { type: "phase", phase: "exploring" };
 
   const [resultPromise, progress] = generateText({
@@ -126,7 +156,7 @@ export async function* runPlanningAgent<
     abortSignal: signal,
     system: systemMessages({
       skeleton,
-      extraRules: extraSystemRules,
+      rules: extraSystemRules,
       finalToolName: finalTool.name,
       maxExplorationSteps,
       today,
@@ -148,15 +178,20 @@ export async function* runPlanningAgent<
         id: call.toolCallId,
         name: call.toolName,
         label: explorationToolLabel(call.toolName, call.input),
+        input: call.input,
       };
     }
     for (const res of s.toolResults) {
       if (res.toolName === finalTool.name) continue;
+      const isDbmlOutput =
+        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
+        output: res.output,
+        dbml: isDbmlOutput ? String(res.output) : undefined,
       };
     }
   }
@@ -218,6 +253,20 @@ export async function* runPlanningAgent<
   if (!expandScope && plan.connections.some((c) => !rawScope.includes(c))) {
     throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
   }
+
+  yield {
+    type: "tool_result",
+    id: finalCall.toolCallId,
+    name: "final_query_plan",
+    summary: `Generated ${plan.dialect} query (${plan.target})`,
+    output: {
+      sql: plan.sql,
+      explanation: "explanation" in plan ? (plan as { explanation?: string }).explanation : undefined,
+      dialect: plan.dialect,
+      target: plan.target,
+      connections: plan.connections,
+    },
+  };
 
   yield { type: "plan", plan };
   return {

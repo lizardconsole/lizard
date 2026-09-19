@@ -40,6 +40,7 @@ export function FixQueryButton({
 }: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
+  const [dbml, setDbml] = useState<string>("");
   const [ownSettings, setOwnSettings] = useState<AiSettingsValue>(DEFAULT_FIX_SETTINGS);
   const settings = externalSettings ?? ownSettings;
   const signal = useSignal();
@@ -47,6 +48,7 @@ export function FixQueryButton({
   async function run() {
     setFixing(true);
     setTrace(INITIAL_TRACE);
+    setDbml("");
     try {
       for await (const event of request.sse.post<AiStreamEvent<QuerySpec>>(
         "/api/ai/dashboard/fix-panel",
@@ -60,9 +62,24 @@ export function FixQueryButton({
         },
         { signal: signal() },
       )) {
+        if (event.type === "dbml") {
+          setDbml((d) => (d ? `${d}\n\n${event.dbml}` : event.dbml));
+          continue;
+        }
         const label = traceLabelFor(event);
         if (label) {
-          setTrace((t) => appendTraceStep(t, label));
+          const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+          if (stepDbml) setDbml((d) => (d ? `${d}\n\n${stepDbml}` : stepDbml));
+          setTrace((t) =>
+            appendTraceStep(t, {
+              label,
+              type: event.type,
+              name: "name" in event ? event.name : undefined,
+              input: "input" in event ? event.input : undefined,
+              output: "output" in event ? event.output : undefined,
+              dbml: stepDbml,
+            }),
+          );
         } else if (event.type === "plan") {
           onFixed(event.plan);
         } else if (event.type === "error") {
@@ -89,7 +106,7 @@ export function FixQueryButton({
           onChange={setOwnSettings}
         />
       )}
-      <AgentTrace steps={trace} running={fixing} className="order-first flex-1 min-w-0 text-left" />
+      <AgentTrace steps={trace} dbml={dbml} running={fixing} className="order-first flex-1 min-w-0 text-left" />
     </div>
   );
 }

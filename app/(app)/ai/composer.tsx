@@ -3,7 +3,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Loader2, Sparkles } from "lucide-react";
 import { InputGroupTextarea } from "@/components/ui/input-group";
-import { AgentTrace, type TraceStep } from "@/components/ai/agent-trace";
 import { cn } from "@/lib/utils";
 
 export interface ComposerProps {
@@ -13,8 +12,8 @@ export interface ComposerProps {
   onStop: () => void;
   onNewConversation: () => void;
   history: string[];
-  trace: TraceStep[];
-  settingsSlot: ReactNode;
+  traces?: ReactNode | undefined;
+  settings: ReactNode;
 }
 
 export function Composer({
@@ -24,8 +23,8 @@ export function Composer({
   onStop,
   onNewConversation,
   history,
-  trace,
-  settingsSlot,
+  traces,
+  settings,
 }: ComposerProps) {
   const [question, setQuestion] = useState("");
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
@@ -42,12 +41,10 @@ export function Composer({
 
   return (
     <div className="shrink-0 flex flex-col items-center gap-1.5 px-3 pb-3 pt-1.5">
-      {busy && trace.length > 0 && (
-        <div className="w-full max-w-3xl px-1">
-          <AgentTrace steps={trace} running={busy} />
-        </div>
-      )}
-      <div className="w-full max-w-3xl flex justify-end">{settingsSlot}</div>
+      <div className="w-full max-w-3xl px-1 flex items-center justify-between gap-2 min-h-7">
+        <div className="flex items-center min-w-0 flex-1">{traces}</div>
+        <div className="ml-auto flex items-center shrink-0">{settings}</div>
+      </div>
       <div
         className="flex w-full max-w-3xl items-center gap-2 rounded-[50px] border bg-card py-1.5 pr-1.5 pl-4 shadow-lg"
         style={{ borderColor: "var(--border)" }}

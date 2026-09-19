@@ -2,12 +2,15 @@
 
 import type { ModelMessage } from "ai";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
+import type { TraceStep } from "@/components/ai/agent-trace";
 import { randomId } from "@/lib/id";
 
 export interface ConversationTurn {
   id: number;
   question: string;
-  plan?: AiQueryPlan;
+  plan?: AiQueryPlan | undefined;
+  trace?: TraceStep[] | undefined;
+  dbml?: string | undefined;
 }
 
 export interface ConversationSummary {

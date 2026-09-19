@@ -8,7 +8,7 @@ import { useAiConversationContext } from "../ai-conversation-provider";
 import type { Turn } from "../use-ai-conversation";
 
 export default function Page() {
-  const { turns, rerun, stop } = useAiConversationContext();
+  const { turns, rerun, updateTurnPlan, stop } = useAiConversationContext();
   const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);
 
   const savingSpec: BlockSpec | null =
@@ -29,7 +29,13 @@ export default function Page() {
 
   return (
     <>
-      <ChatLog turns={turns} onSave={(turn, view) => setSavingTurn({ turn, view })} rerun={rerun} onStop={stop} />
+      <ChatLog
+        turns={turns}
+        onSave={(turn, view) => setSavingTurn({ turn, view })}
+        rerun={rerun}
+        updateTurnPlan={updateTurnPlan}
+        onStop={stop}
+      />
       <SaveDashboardDialog
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}

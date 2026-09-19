@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { BlockSpec } from "@/lib/types";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { Button } from "@/components/ui/button";
 import { UserMessage } from "./user-message";
 import { AiMessage } from "./ai-message";
@@ -13,11 +14,12 @@ import type { Turn } from "./use-ai-conversation";
 export interface ChatLogProps {
   turns: Turn[];
   onSave: (turn: Turn, view: BlockSpec["view"]) => void;
-  rerun: (id: number, sql: string) => Promise<void>;
+  rerun: (id: number, sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
+  updateTurnPlan?: (id: number, plan: AiQueryPlan) => void;
   onStop: () => void;
 }
 
-export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
+export function ChatLog({ turns, onSave, rerun, updateTurnPlan, onStop }: ChatLogProps) {
   const [openId, setOpenId] = useState<number | null>(null);
   const prevLen = useRef(0);
   const scrollRef = useScrollToLatest<HTMLDivElement>(turns.at(-1)?.id);
@@ -32,9 +34,9 @@ export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
 
   if (turns.length === 0) return null;
 
-  const runTurn = async (turn: Turn, sql: string) => {
+  const runTurn = async (turn: Turn, sql: string, planOverrides?: Partial<AiQueryPlan>) => {
     setOpenId(turn.id);
-    await rerun(turn.id, sql);
+    await rerun(turn.id, sql, planOverrides);
   };
 
   return (
@@ -45,7 +47,12 @@ export function ChatLog({ turns, onSave, rerun, onStop }: ChatLogProps) {
           return (
             <div key={turn.id} className="flex flex-col gap-1.5">
               <UserMessage turn={turn} />
-              <AiMessage turn={turn} onRun={(sql) => runTurn(turn, sql)} onStop={onStop} />
+              <AiMessage
+                turn={turn}
+                onRun={(sql, planOverrides) => runTurn(turn, sql, planOverrides)}
+                onUpdatePlan={(plan) => updateTurnPlan?.(turn.id, plan)}
+                onStop={onStop}
+              />
               {resultOpen && turn.queryRunning && (
                 <div
                   className="flex items-center gap-2 py-2 pl-1 text-[13px]"

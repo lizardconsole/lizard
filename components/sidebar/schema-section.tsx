@@ -70,7 +70,7 @@ function TableRow({
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
-        className={`${hidden ? "line-through" : ""} ${
+        className={`rounded-l-none ${hidden ? "line-through" : ""} ${
           tagStyle ? "border border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!" : ""
         }`.trim()}
         style={{

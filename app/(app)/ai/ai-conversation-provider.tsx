@@ -13,15 +13,18 @@ import { SchemaScopePicker } from "@/components/connections/schema-scope-picker"
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
+import { ActiveTurnTrace } from "./active-turn-trace";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
 import { useAiConversation, type Turn } from "./use-ai-conversation";
+import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { useRestoreScope } from "./use-restore-scope";
 
 interface AiConversationContextValue {
   turns: Turn[];
   ask: (question: string) => void;
-  rerun: (id: number, sql: string) => Promise<void>;
+  rerun: (id: number, sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
+  updateTurnPlan: (id: number, plan: AiQueryPlan) => void;
   stop: () => void;
 }
 
@@ -47,7 +50,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
   const [settings, setSettings] = useState<AiSettingsValue>();
 
-  const { turns, busy, ask, rerun, startNew, stop, restoredScope } = useAiConversation({
+  const { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope } = useAiConversation({
     conversationId,
     scope,
     schemaScope,
@@ -79,6 +82,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
         turns,
         ask: (question) => ask(question, askOptions),
         rerun,
+        updateTurnPlan,
         stop,
       }}
     >
@@ -123,8 +127,8 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             onStop={stop}
             onNewConversation={startNew}
             history={questionHistory}
-            trace={turns.at(-1)?.trace ?? []}
-            settingsSlot={<AiSettings prefKey={settingKey("settings")} onChange={setSettings} />}
+            traces={<ActiveTurnTrace turn={turns.at(-1)} busy={busy} />}
+            settings={<AiSettings prefKey={settingKey("settings")} onChange={setSettings} />}
           />
         </div>
 

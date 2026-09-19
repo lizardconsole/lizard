@@ -60,8 +60,9 @@ export interface PlanDashboardResult {
 
 export type AiAgentEvent<TPlan> =
   | { type: "phase"; phase: "exploring" | "planning" | "validating" }
-  | { type: "tool_call"; id: string; name: string; label: string }
-  | { type: "tool_result"; id: string; name: string; summary: string }
+  | { type: "tool_call"; id: string; name: string; label: string; input?: unknown }
+  | { type: "tool_result"; id: string; name: string; summary: string; output?: unknown; dbml?: string | undefined }
+  | { type: "dbml"; dbml: string }
   | { type: "plan"; plan: TPlan }
   | { type: "error"; message: string };
 
