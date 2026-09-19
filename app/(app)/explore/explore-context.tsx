@@ -2,40 +2,38 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { z } from "zod";
+import { createLocalStorage } from "@/hooks/localstorage";
+import { useKey } from "@/hooks/use-key";
+import { capped } from "@/lib/utils";
 
 export const ALL_CONNECTIONS = "__all__";
 
-export type SqlMode = "single" | "federated";
+const searchHistoryEntrySchema = z.object({
+  type: z.literal("search"),
+  text: z.string(),
+  connFilter: z.string(),
+});
+const sqlHistoryEntrySchema = z.object({
+  type: z.literal("sql"),
+  text: z.string(),
+  mode: z.enum(["single", "federated"]),
+  connections: z.array(z.string()),
+});
+const historyEntrySchema = z.union([
+  searchHistoryEntrySchema.extend({ ranAt: z.number() }),
+  sqlHistoryEntrySchema.extend({ ranAt: z.number() }),
+]);
 
-export interface SearchHistoryEntry {
-  type: "search";
-  text: string;
-  connFilter: string;
-}
-export interface SqlHistoryEntry {
-  type: "sql";
-  text: string;
-  mode: SqlMode;
-  connections: string[];
-}
-export type HistoryEntry = (SearchHistoryEntry | SqlHistoryEntry) & { ranAt: number };
+export type SqlMode = z.infer<typeof sqlHistoryEntrySchema>["mode"];
+export type SearchHistoryEntry = z.infer<typeof searchHistoryEntrySchema>;
+export type SqlHistoryEntry = z.infer<typeof sqlHistoryEntrySchema>;
+export type HistoryEntry = z.infer<typeof historyEntrySchema>;
 
-const HISTORY_KEY = "lizard.explore.history";
+const HISTORY_KEY = "explore.history";
 const HISTORY_LIMIT = 100;
 
-function loadHistory(): HistoryEntry[] {
-  try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
-  } catch {
-    return [];
-  }
-}
-
-function saveHistory(entries: HistoryEntry[]) {
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
-  } catch {}
-}
+const useHistoryStore = createLocalStorage(HISTORY_KEY, z.array(historyEntrySchema).max(HISTORY_LIMIT).default([]));
 
 interface Pending<T> {
   data: T;
@@ -79,8 +77,7 @@ export function useConsumeRestore<T extends SearchHistoryEntry | SqlHistoryEntry
 
 export function ExploreProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  useEffect(() => setHistory(loadHistory()), []);
+  const [history, setHistory] = useHistoryStore();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"history" | "saved">("history");
@@ -88,24 +85,18 @@ export function ExploreProvider({ children }: { children: ReactNode }) {
     setDrawerTab(t);
     setDrawerOpen(true);
   };
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "h") {
-        e.preventDefault();
-        setDrawerOpen((o) => !o);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useKey("h", () => setDrawerOpen((o) => !o), { meta: true });
 
   const recordHistory = (entry: SearchHistoryEntry | SqlHistoryEntry) => {
-    const next = [
-      { ...entry, ranAt: Date.now() } as HistoryEntry,
-      ...history.filter((e) => !(e.type === entry.type && e.text === entry.text)),
-    ].slice(0, HISTORY_LIMIT);
-    setHistory(next);
-    saveHistory(next);
+    setHistory((prev) =>
+      capped(
+        [
+          { ...entry, ranAt: Date.now() } as HistoryEntry,
+          ...prev.filter((e) => !(e.type === entry.type && e.text === entry.text)),
+        ],
+        HISTORY_LIMIT,
+      ),
+    );
   };
 
   const [pendingRestoreSearch, setPendingRestoreSearch] = useState<Pending<SearchHistoryEntry> | null>(null);

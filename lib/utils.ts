@@ -31,10 +31,18 @@ export function omit<T, K>(items: T[], key: (item: T) => K, exclude: K[] | undef
   return items.filter((i) => !excluded.has(key(i)));
 }
 
+export function capped<T>(items: T[], length: number): T[] {
+  return items.slice(0, length);
+}
+
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 
 export function isMongoId(value: unknown): value is string {
   return typeof value === "string" && OBJECT_ID_RE.test(value);
+}
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function getPath(obj: Record<string, unknown> | null | undefined, path: string): unknown {

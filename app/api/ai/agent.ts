@@ -131,8 +131,8 @@ export async function* runPlanningAgent<
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
   const today = todayInZone(await requestTimezone());
 
-  // Extract conversational context from previous turns so relevant tables in subgraph aren't lost on follow-up questions
   const historyTexts = (initialMessages ?? [])
+    .filter((m) => m.role === "user")
     .map((m) => (typeof m.content === "string" ? m.content : ""))
     .filter(Boolean);
   const combinedQuestionContext = [...historyTexts, question].join(" ");

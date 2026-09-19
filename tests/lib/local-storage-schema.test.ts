@@ -1,86 +1,58 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 import { z } from "zod";
-import { createLocalStorage, createLocalStorageSchema } from "@/hooks/use-local-storage";
+import { createLocalStorage } from "@/hooks/localstorage";
 
 describe("createLocalStorage", () => {
-  const storageMap = new Map<string, string>();
-
   beforeEach(() => {
-    storageMap.clear();
-    const mockStorage: Storage = {
-      getItem: vi.fn((key: string) => storageMap.get(key) ?? null),
-      setItem: vi.fn((key: string, val: string) => {
-        storageMap.set(key, val);
-      }),
-      removeItem: vi.fn((key: string) => {
-        storageMap.delete(key);
-      }),
-      clear: vi.fn(() => storageMap.clear()),
-      key: vi.fn((i: number) => Array.from(storageMap.keys())[i] ?? null),
-      get length() {
-        return storageMap.size;
-      },
-    };
-
-    // Polyfill window and window.localStorage for test environment
-    if (typeof window === "undefined") {
-      (globalThis as unknown as { window: unknown }).window = {
-        localStorage: mockStorage,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      };
-    } else {
-      Object.defineProperty(window, "localStorage", {
-        value: mockStorage,
-        configurable: true,
-        writable: true,
-      });
-    }
+    window.localStorage.clear();
   });
 
-  it("extracts schema defaults for raw object shapes", () => {
-    const store = createLocalStorage("test-settings", {
-      theme: z.enum(["light", "dark"]).default("dark"),
-      count: z.number().default(42),
-      tags: z.array(z.string()).default(["init"]),
-    });
+  it("computes schema defaults for object schemas", () => {
+    const useSettings = createLocalStorage(
+      "test-settings",
+      z.object({
+        theme: z.enum(["light", "dark"]).default("dark"),
+        count: z.number().default(42),
+        tags: z.array(z.string()).default(["init"]),
+      }),
+    );
 
-    expect(store.getDefault()).toEqual({
-      theme: "dark",
-      count: 42,
-      tags: ["init"],
-    });
-    expect(store.getSnapshot()).toEqual({
-      theme: "dark",
-      count: 42,
-      tags: ["init"],
-    });
+    const { result } = renderHook(() => useSettings());
+    expect(result.current[0]).toEqual({ theme: "dark", count: 42, tags: ["init"] });
   });
 
-  it("handles primitive zod schemas", () => {
-    const store = createLocalStorage("counter", z.number().default(100));
+  it("handles primitive zod schemas and persists updates", () => {
+    const useCounter = createLocalStorage("counter", z.number().default(100));
+    const { result } = renderHook(() => useCounter());
 
-    expect(store.getDefault()).toBe(100);
-    expect(store.getSnapshot()).toBe(100);
+    expect(result.current[0]).toBe(100);
 
-    store.setSnapshot((prev) => prev + 5);
-    expect(store.getSnapshot()).toBe(105);
+    act(() => {
+      result.current[1]((prev) => prev + 5);
+    });
+
+    expect(result.current[0]).toBe(105);
     expect(window.localStorage.getItem("counter")).toBe("105");
   });
 
   it("supports partial updates for object schemas", () => {
-    const store = createLocalStorage("user-prefs", {
-      name: z.string().default("Anonymous"),
-      fontSize: z.number().default(14),
-      compact: z.boolean().default(false),
+    const usePrefs = createLocalStorage(
+      "user-prefs",
+      z.object({
+        name: z.string().default("Anonymous"),
+        fontSize: z.number().default(14),
+        compact: z.boolean().default(false),
+      }),
+    );
+    const { result } = renderHook(() => usePrefs());
+
+    act(() => {
+      result.current[1]({ fontSize: 18 });
     });
 
-    store.setSnapshot({ fontSize: 18 });
-    expect(store.getSnapshot()).toEqual({
-      name: "Anonymous",
-      fontSize: 18,
-      compact: false,
-    });
+    expect(result.current[0]).toEqual({ name: "Anonymous", fontSize: 18, compact: false });
     expect(JSON.parse(window.localStorage.getItem("user-prefs")!)).toEqual({
       name: "Anonymous",
       fontSize: 18,
@@ -89,73 +61,78 @@ describe("createLocalStorage", () => {
   });
 
   it("supports Immer recipe mutations for nested drafts", () => {
-    const store = createLocalStorage("todo-list", {
-      todos: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })).default([]),
-      filter: z.enum(["all", "active", "completed"]).default("all"),
+    const useTodos = createLocalStorage(
+      "todo-list",
+      z.object({
+        todos: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })).default([]),
+        filter: z.enum(["all", "active", "completed"]).default("all"),
+      }),
+    );
+    const { result } = renderHook(() => useTodos());
+
+    act(() => {
+      result.current[1]((draft) => {
+        draft.todos.push({ id: "1", text: "Buy milk", done: false });
+        draft.filter = "active";
+      });
     });
 
-    store.setSnapshot((draft) => {
-      draft.todos.push({ id: "1", text: "Buy milk", done: false });
-      draft.filter = "active";
-    });
-
-    expect(store.getSnapshot()).toEqual({
+    expect(result.current[0]).toEqual({
       todos: [{ id: "1", text: "Buy milk", done: false }],
       filter: "active",
     });
   });
 
   it("salvages valid fields when stored JSON has corrupted or invalid keys", () => {
-    const store = createLocalStorage("corrupted-test", {
-      validStr: z.string().default("fallback-str"),
-      validNum: z.number().default(99),
-    });
-
-    // Write a JSON object with one invalid field
     window.localStorage.setItem("corrupted-test", JSON.stringify({ validStr: "good", validNum: "not-a-number" }));
 
-    // Should keep validStr: "good" and repair validNum with default 99
-    expect(store.getSnapshot()).toEqual({
-      validStr: "good",
-      validNum: 99,
-    });
+    const useData = createLocalStorage(
+      "corrupted-test",
+      z.object({
+        validStr: z.string().default("fallback-str"),
+        validNum: z.number().default(99),
+      }),
+    );
+    const { result } = renderHook(() => useData());
+
+    expect(result.current[0]).toEqual({ validStr: "good", validNum: 99 });
   });
 
   it("falls back to default on invalid JSON syntax", () => {
-    const store = createLocalStorage("bad-json", {
-      count: z.number().default(10),
-    });
-
     window.localStorage.setItem("bad-json", "{broken: json");
-    expect(store.getSnapshot()).toEqual({ count: 10 });
+
+    const useData = createLocalStorage("bad-json", z.object({ count: z.number().default(10) }));
+    const { result } = renderHook(() => useData());
+
+    expect(result.current[0]).toEqual({ count: 10 });
   });
 
-  it("supports dynamic key overrides per call", () => {
-    const store = createLocalStorage({
-      status: z.string().default("pending"),
+  it("resets to default and removes the stored key", () => {
+    const useMsg = createLocalStorage("clean-test", z.object({ msg: z.string().default("hello") }));
+    const { result } = renderHook(() => useMsg());
+
+    act(() => {
+      result.current[1]({ msg: "world" });
+    });
+    expect(result.current[0]).toEqual({ msg: "world" });
+
+    act(() => {
+      result.current[1].remove();
     });
 
-    store.setSnapshot({ status: "active" }, "item-1");
-    store.setSnapshot({ status: "done" }, "item-2");
-
-    expect(store.getSnapshot("item-1")).toEqual({ status: "active" });
-    expect(store.getSnapshot("item-2")).toEqual({ status: "done" });
-  });
-
-  it("clears and removes stored keys cleanly", () => {
-    const store = createLocalStorage("clean-test", {
-      msg: z.string().default("hello"),
-    });
-
-    store.setSnapshot({ msg: "world" });
-    expect(store.getSnapshot()).toEqual({ msg: "world" });
-
-    store.clear();
     expect(window.localStorage.getItem("clean-test")).toBeNull();
-    expect(store.getSnapshot()).toEqual({ msg: "hello" });
+    expect(result.current[0]).toEqual({ msg: "hello" });
   });
 
-  it("is aliased by createLocalStorageSchema", () => {
-    expect(createLocalStorageSchema).toBe(createLocalStorage);
+  it("syncs across components sharing the same key", () => {
+    const useShared = createLocalStorage("shared-key", z.object({ count: z.number().default(0) }));
+    const a = renderHook(() => useShared());
+    const b = renderHook(() => useShared());
+
+    act(() => {
+      a.result.current[1]({ count: 1 });
+    });
+
+    expect(b.result.current[0]).toEqual({ count: 1 });
   });
 });
