@@ -63,7 +63,7 @@ function subscribeKey(key: string, listener: () => void): () => void {
   };
 }
 
-function isZodSchema(value: unknown): value is z.ZodTypeAny {
+function isZodSchema(value: unknown): value is z.ZodType {
   return (
     value instanceof z.ZodType || (typeof value === "object" && value !== null && ("_def" in value || "_zod" in value))
   );
@@ -71,7 +71,7 @@ function isZodSchema(value: unknown): value is z.ZodTypeAny {
 
 function computeDefault<T>(
   schema: z.ZodType<T>,
-  schemaOrShape: z.ZodTypeAny | z.ZodRawShape,
+  schemaOrShape: z.ZodType | z.ZodRawShape,
   customDefault?: T | undefined,
 ): T {
   if (customDefault !== undefined) return customDefault;
@@ -191,7 +191,7 @@ export function createLocalStorage<Shape extends z.ZodRawShape>(
 ): UseLocalStorageStore<Infer<Shape>>;
 
 // Overload 2: key + Schema
-export function createLocalStorage<Schema extends z.ZodTypeAny>(
+export function createLocalStorage<Schema extends z.ZodType>(
   key: string,
   schema: Schema,
   options?: CreateLocalStorageOptions<z.infer<Schema>>,
@@ -204,22 +204,22 @@ export function createLocalStorage<Shape extends z.ZodRawShape>(
 ): UseLocalStorageStore<Infer<Shape>>;
 
 // Overload 4: Schema only
-export function createLocalStorage<Schema extends z.ZodTypeAny>(
+export function createLocalStorage<Schema extends z.ZodType>(
   schema: Schema,
   options?: CreateLocalStorageOptions<z.infer<Schema>>,
 ): UseLocalStorageStore<z.infer<Schema>>;
 
 // Implementation
 export function createLocalStorage<T>(
-  arg1: string | z.ZodTypeAny | z.ZodRawShape,
-  arg2?: z.ZodTypeAny | z.ZodRawShape | CreateLocalStorageOptions<T>,
+  arg1: string | z.ZodType | z.ZodRawShape,
+  arg2?: z.ZodType | z.ZodRawShape | CreateLocalStorageOptions<T>,
   arg3?: CreateLocalStorageOptions<T>,
 ): UseLocalStorageStore<T> {
   const hasKey = typeof arg1 === "string";
   const defaultKey: string | undefined = hasKey ? arg1 : (arg2 as CreateLocalStorageOptions<T> | undefined)?.key;
-  const schemaOrShape: z.ZodTypeAny | z.ZodRawShape = hasKey
-    ? (arg2 as z.ZodTypeAny | z.ZodRawShape)
-    : (arg1 as z.ZodTypeAny | z.ZodRawShape);
+  const schemaOrShape: z.ZodType | z.ZodRawShape = hasKey
+    ? (arg2 as z.ZodType | z.ZodRawShape)
+    : (arg1 as z.ZodType | z.ZodRawShape);
   const options: CreateLocalStorageOptions<T> | undefined = hasKey
     ? arg3
     : (arg2 as CreateLocalStorageOptions<T> | undefined);

@@ -59,8 +59,8 @@ export function createRequestSearchParams<Shape extends z.ZodRawShape>(shape: Sh
 }
 
 export function createBody<Shape extends z.ZodRawShape>(shape: Shape): (req: Request) => Promise<Infer<Shape>>;
-export function createBody<Schema extends z.ZodTypeAny>(schema: Schema): (req: Request) => Promise<z.infer<Schema>>;
-export function createBody(schemaOrShape: z.ZodTypeAny | z.ZodRawShape): (req: Request) => Promise<unknown> {
+export function createBody<Schema extends z.ZodType>(schema: Schema): (req: Request) => Promise<z.infer<Schema>>;
+export function createBody(schemaOrShape: z.ZodType | z.ZodRawShape): (req: Request) => Promise<unknown> {
   const schema = schemaOrShape instanceof z.ZodType ? schemaOrShape : z.object(schemaOrShape);
   return async function getBody(req: Request) {
     const raw = await req.json();
