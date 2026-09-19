@@ -17,6 +17,9 @@ import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
+import { capped } from "@/lib/utils";
+
+const MESSAGES_PER_CONVERSATION_LIMIT = 50;
 
 const bodySchema = z
   .object({
@@ -92,11 +95,15 @@ async function* runQuery(
       const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
       yield {
         type: "conversation",
-        messages: [
-          ...priorConversation,
-          { role: "user" as const, content: body.question },
-          { role: "assistant" as const, content: summarizePlan(plan) },
-        ],
+        messages: capped(
+          [
+            ...priorConversation,
+            { role: "user" as const, content: body.question },
+            { role: "assistant" as const, content: summarizePlan(plan) },
+          ],
+          MESSAGES_PER_CONVERSATION_LIMIT,
+          true,
+        ),
       };
       yield { type: "result", result };
       return;

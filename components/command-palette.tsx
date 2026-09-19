@@ -21,8 +21,8 @@ import { tableHref } from "@/components/browse/use-schema-param";
 import type { TableSearchResult } from "@/lib/data/table-search";
 import { cn } from "@/lib/utils";
 import { request } from "@/lib/request";
-import { useDebounced } from "@/hooks/use-debounced";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useDebounced } from "@/hooks/timer";
+import { useIsMobile } from "@/hooks/mobile";
 import { config } from "@/config/client";
 
 interface Item {

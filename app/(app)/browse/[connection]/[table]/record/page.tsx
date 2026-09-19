@@ -2,7 +2,7 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { z } from "zod";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,7 +62,7 @@ import {
 import { ExportDialog } from "@/components/export-dialog";
 import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@/hooks/copy";
 
 const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default(null) });
 

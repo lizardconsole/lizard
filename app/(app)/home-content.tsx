@@ -17,7 +17,7 @@ import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { useConnectionTags } from "./settings/use-connection-tags";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

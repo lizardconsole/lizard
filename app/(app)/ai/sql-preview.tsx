@@ -10,7 +10,7 @@ import { useConnections } from "@/components/connections/use-connections";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { Button } from "@/components/ui/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@/hooks/copy";
 import { cn } from "@/lib/utils";
 
 export interface SqlPreviewProps {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
+import { useRequireAccess } from "@/hooks/require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Database, Download, Eraser, ScrollText, User, Users } from "lucide-react";

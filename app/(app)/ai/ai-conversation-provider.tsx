@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
-import { usePref } from "@/hooks/use-pref";
+import { usePref } from "@/hooks/pref";
 import { useConnections } from "@/components/connections/use-connections";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";

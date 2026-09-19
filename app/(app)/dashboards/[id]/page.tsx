@@ -8,7 +8,7 @@ import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import {
   applySearchParamsToVariables,
   withVariablesInSearchParams,

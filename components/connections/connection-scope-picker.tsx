@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useDebounced } from "@/hooks/timer";
 import {
   Combobox,
   ComboboxChip,

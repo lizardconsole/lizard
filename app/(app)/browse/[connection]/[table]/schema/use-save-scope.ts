@@ -4,7 +4,7 @@ import { z } from "zod";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { isPattern, matchesGlob } from "@/lib/introspect/virtual-fk";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
 
 export const useScopeParams = createQuerySchema({ scope: z.string().default(""), pattern: z.string().default("") });

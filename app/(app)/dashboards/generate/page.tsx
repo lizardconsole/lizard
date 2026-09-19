@@ -23,10 +23,10 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { isAbortError } from "@/lib/errors";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
-import { useSignal } from "@/hooks/use-signal";
-import { useKey } from "@/hooks/use-key";
-import { usePref } from "@/hooks/use-pref";
+import { useRequireAccess } from "@/hooks/require-access";
+import { useSignal } from "@/hooks/signal";
+import { useKey } from "@/hooks/key";
+import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 

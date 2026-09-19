@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Filter, X } from "lucide-react";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 
 export const FILTER_THRESHOLD = 8;
 

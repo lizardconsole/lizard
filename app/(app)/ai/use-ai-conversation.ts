@@ -8,7 +8,7 @@ import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
-import { useSignal } from "@/hooks/use-signal";
+import { useSignal } from "@/hooks/signal";
 import { newConversationId, saveConversationMessages, touchConversation } from "./ai-conversations-store";
 import { useConversationHydration } from "./use-conversation-hydration";
 import { usePersistConversation } from "./use-persist-conversation";

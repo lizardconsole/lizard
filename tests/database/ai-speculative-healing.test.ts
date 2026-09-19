@@ -1,5 +1,25 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import type { ModelMessage } from "ai";
+import { z } from "zod";
 import { aiQueryPlanSchema } from "@/lib/schemas/ai-plan";
+
+vi.mock("@/lib/execute", () => ({
+  runGuardedQuery: vi.fn().mockRejectedValue(new Error("syntax error near FROM")),
+}));
+
+vi.mock("@/app/api/ai/provider", () => ({
+  getAiModel: vi.fn().mockReturnValue({}),
+}));
+
+let capturedMessages: ModelMessage[] | undefined;
+
+vi.mock("@/app/api/ai/generate-text", () => ({
+  generateText: vi.fn((params: { messages: ModelMessage[] }) => {
+    capturedMessages = params.messages;
+    async function* empty() {}
+    return [Promise.resolve({ toolCalls: [], responseMessages: [] }), empty()];
+  }),
+}));
 
 describe("AI Speculative Healing & Structured Plan", () => {
   it("parses query plans with tablesUsed, filtersApplied, and assumptions", () => {
@@ -37,5 +57,44 @@ describe("AI Speculative Healing & Structured Plan", () => {
     expect(parsed.tablesUsed).toEqual([]);
     expect(parsed.filtersApplied).toEqual([]);
     expect(parsed.assumptions).toEqual([]);
+  });
+});
+
+describe("healPlan auto-healing repair prompt", () => {
+  it("includes the original question messages, not just the exploration trace", async () => {
+    const { healPlan } = await import("@/app/api/ai/agent");
+
+    const planSchema = z.object({
+      target: z.literal("single"),
+      dialect: z.literal("postgres"),
+      connections: z.array(z.string()),
+      sql: z.string(),
+    });
+
+    const originalMessages: ModelMessage[] = [
+      { role: "user", content: "how many orders were placed last month?" },
+    ];
+
+    const gen = healPlan({
+      plan: { target: "single", dialect: "postgres", connections: ["db"], sql: "SELECT 1" },
+      responseMessages: [{ role: "assistant", content: "exploring tables" }],
+      finalToolCallId: "call_1",
+      messages: originalMessages,
+      finalTool: { name: "submit_plan", description: "submit the plan", schema: planSchema },
+      tools: {},
+      skeleton: { text: "", detail: "tables", truncated: false },
+      rules: "",
+      today: "2026-01-01",
+      signal: new AbortController().signal,
+      forcedConnection: null,
+      dynamicConnectionsEmpty: true,
+    });
+
+    let step = await gen.next();
+    while (!step.done) step = await gen.next();
+
+    expect(capturedMessages).toBeDefined();
+    expect(capturedMessages).toEqual(expect.arrayContaining(originalMessages));
+    expect(capturedMessages?.[0]).toEqual(originalMessages[0]);
   });
 });

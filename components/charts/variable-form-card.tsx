@@ -22,7 +22,7 @@ import { SearchableSelect, optionsFromResult } from "@/components/charts/variabl
 import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
-import { useAction } from "@/hooks/use-action";
+import { useAction } from "@/hooks/action";
 import { cn } from "@/lib/utils";
 
 const VAR_TYPE_OPTIONS: { value: Exclude<DashboardVariable["type"], "daterange">; label: string }[] = [

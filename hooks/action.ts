@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useSignal } from "@/hooks/use-signal";
+import { useSignal } from "@/hooks/signal";
 
 export function useAction<TVars = void, TData = unknown>(fn: (data: TVars, signal: AbortSignal) => Promise<TData>) {
   const signal = useSignal();

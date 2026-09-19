@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { createLocalStorage } from "@/hooks/localstorage";
-import { useKey } from "@/hooks/use-key";
+import { useKey } from "@/hooks/key";
 import { capped } from "@/lib/utils";
 
 export const ALL_CONNECTIONS = "__all__";

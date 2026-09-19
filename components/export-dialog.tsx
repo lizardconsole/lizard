@@ -7,7 +7,7 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import type { QueryResult } from "@/lib/types";
 import { resultToCsv, resultToJson, downloadBlob } from "@/lib/csv";
-import { useSignal } from "@/hooks/use-signal";
+import { useSignal } from "@/hooks/signal";
 import { addActiveExportJob } from "@/lib/exports/active-jobs";
 import { Button } from "@/components/ui/button";
 import { DialogRoot as Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/dialog";

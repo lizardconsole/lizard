@@ -4,7 +4,7 @@ import { request } from "@/lib/request";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useDebounced } from "@/hooks/timer";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Combobox,

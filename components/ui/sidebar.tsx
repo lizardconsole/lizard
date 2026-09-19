@@ -6,7 +6,7 @@ import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { z } from "zod";
 
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/hooks/mobile";
 import { createLocalStorage } from "@/hooks/localstorage";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";

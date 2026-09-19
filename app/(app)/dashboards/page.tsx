@@ -13,8 +13,8 @@ import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { createQuerySchema } from "@/hooks/use-query-schema";
-import { useAction } from "@/hooks/use-action";
+import { createQuerySchema } from "@/hooks/query-schema";
+import { useAction } from "@/hooks/action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
 import {

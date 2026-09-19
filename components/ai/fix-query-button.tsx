@@ -6,7 +6,7 @@ import { request } from "@/lib/request";
 import { Button as AsyncButton } from "@/components/button";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsControl, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { useSignal } from "@/hooks/use-signal";
+import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { config } from "@/config/client";
 

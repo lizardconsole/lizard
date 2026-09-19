@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
+import { useRequireAccess } from "@/hooks/require-access";
 import { tableHref, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
 import { useSaveScope, useScopeParams } from "./use-save-scope";
 import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";

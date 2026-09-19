@@ -16,7 +16,7 @@ import { invalidateConnections } from "@/components/connections/use-connections"
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConnections } from "../use-connections";
 import { useConnectionTags } from "../use-connection-tags";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Pagination } from "@/components/pagination";
@@ -26,7 +26,7 @@ import { tagChipStyle } from "@/lib/data/tag-colors";
 
 const TYPING_DEBOUNCE_MS = 200;
 
-import { useInView } from "@/hooks/use-in-view";
+import { useInView } from "@/hooks/in-view";
 
 const useConnectionsParams = createQuerySchema({
   q: z.string().default(""),
@@ -139,90 +139,88 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
   const [ref, inView] = useInView<HTMLDivElement>({ margin: "200px" });
 
   return (
-    <Link href={`/settings/connections/${c.id}`} className="block h-full">
-      <Card
-        ref={ref}
-        className="group h-full px-5 py-4 gap-3 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary"
-      >
-        <div className="flex items-start gap-3">
-          <div
-            className="shrink-0 grid place-items-center size-10 rounded-lg border"
-            style={{ borderColor: "var(--border)", background: "var(--muted)" }}
-          >
-            <EngineIcon engine={c.engine} className="size-6" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-semibold text-[14px] shrink-0">{c.label}</span>
-              {c.label !== c.name && (
-                <span className="text-[12px] code shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-                  {c.name}
-                </span>
-              )}
-              <div className="flex items-center gap-2 flex-wrap">
-                <Badge variant="secondary" className="shrink-0">
-                  {ENGINE_LABELS[c.engine]}
-                </Badge>
-                {c.disabled ? (
-                  <Badge variant="destructive" className="shrink-0">
-                    disabled
-                  </Badge>
-                ) : (
-                  <ConnectionStatusBadges id={c.id} hasWrite={c.hasWrite} enabled={inView} />
-                )}
-                {!c.hasWrite && (
-                  <Badge variant="secondary" className="shrink-0">
-                    read-only
-                  </Badge>
-                )}
-                {c.ssl && (
-                  <Badge variant="secondary" className="shrink-0">
-                    <Lock /> SSL
-                  </Badge>
-                )}
-              </div>
-            </div>
-            <p className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
-              {c.host}:{c.port}/{c.database}
-            </p>
-            {c.tags?.length > 0 && (
-              <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
-                {c.tags.map((tag) => (
-                  <Badge
-                    key={tag}
-                    variant="secondary"
-                    className="shrink-0 cursor-pointer hover:opacity-80"
-                    style={tagChipStyle(tag)}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
-                      setParams({ tags: next, page: null });
-                    }}
-                  >
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
-            )}
-            {!c.disabled && <ConnectionStatusFailure id={c.id} enabled={inView} />}
-          </div>
-        </div>
-        <label
-          className="flex items-center gap-2 text-[13px] select-none cursor-pointer w-fit self-end"
-          style={{ color: "var(--muted-foreground)" }}
-          onClick={(e) => e.preventDefault()}
+    <Card
+      ref={ref}
+      className="group relative h-full px-5 py-4 gap-3 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary"
+    >
+      <Link href={`/settings/connections/${c.id}`} aria-label={c.label} className="absolute inset-0" />
+      <div className="relative flex items-start gap-3">
+        <div
+          className="shrink-0 grid place-items-center size-10 rounded-lg border"
+          style={{ borderColor: "var(--border)", background: "var(--muted)" }}
         >
-          <Switch
-            size="sm"
-            checked={!c.disabled}
-            disabled={isToggling}
-            onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)}
-          />
-          {c.disabled ? "Disabled" : "Enabled"}
-        </label>
-      </Card>
-    </Link>
+          <EngineIcon engine={c.engine} className="size-6" />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-semibold text-[14px] shrink-0">{c.label}</span>
+            {c.label !== c.name && (
+              <span className="text-[12px] code shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                {c.name}
+              </span>
+            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge variant="secondary" className="shrink-0">
+                {ENGINE_LABELS[c.engine]}
+              </Badge>
+              {c.disabled ? (
+                <Badge variant="destructive" className="shrink-0">
+                  disabled
+                </Badge>
+              ) : (
+                <ConnectionStatusBadges id={c.id} hasWrite={c.hasWrite} enabled={inView} />
+              )}
+              {!c.hasWrite && (
+                <Badge variant="secondary" className="shrink-0">
+                  read-only
+                </Badge>
+              )}
+              {c.ssl && (
+                <Badge variant="secondary" className="shrink-0">
+                  <Lock /> SSL
+                </Badge>
+              )}
+            </div>
+          </div>
+          <p className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
+            {c.host}:{c.port}/{c.database}
+          </p>
+          {c.tags?.length > 0 && (
+            <div className="flex items-center gap-1 flex-wrap mt-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin">
+              {c.tags.map((tag) => (
+                <Badge
+                  key={tag}
+                  variant="secondary"
+                  className="shrink-0 cursor-pointer hover:opacity-80"
+                  style={tagChipStyle(tag)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
+                    setParams({ tags: next, page: null });
+                  }}
+                >
+                  {tag}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {!c.disabled && <ConnectionStatusFailure id={c.id} enabled={inView} />}
+        </div>
+      </div>
+      <label
+        className="relative mt-auto flex items-center gap-2 text-[13px] select-none cursor-pointer w-fit self-end"
+        style={{ color: "var(--muted-foreground)" }}
+      >
+        <Switch
+          size="sm"
+          checked={!c.disabled}
+          disabled={isToggling}
+          onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)}
+        />
+        {c.disabled ? "Disabled" : "Enabled"}
+      </label>
+    </Card>
   );
 }
 

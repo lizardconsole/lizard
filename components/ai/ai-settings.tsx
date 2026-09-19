@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { usePref } from "@/hooks/use-pref";
+import { usePref } from "@/hooks/pref";
 import { config } from "@/config/client";
 
 export interface AiSettingsValue {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { copyText } from "@/lib/clipboard";
-import { useTimeout } from "@/hooks/use-timeout";
+import { useTimeout } from "@/hooks/timer";
 
 export enum CopyState {
   Idle,

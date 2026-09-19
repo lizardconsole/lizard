@@ -95,4 +95,4 @@ export function safeParseObject<Shape extends z.ZodRawShape>(
 }
 
 export { createLocalStorage } from "@/hooks/localstorage";
-export { createQuerySchema, createQueryParamSchema } from "@/hooks/use-query-schema";
+export { createQuerySchema, createQueryParamSchema } from "@/hooks/query-schema";

@@ -16,7 +16,7 @@ import { Button as AsyncButton } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
-import { useAction } from "@/hooks/use-action";
+import { useAction } from "@/hooks/action";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { FixQueryButton } from "@/components/ai/fix-query-button";

@@ -46,8 +46,7 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function getPath(obj: Record<string, unknown> | null | undefined, path: string): unknown {
-  if (obj == null) return undefined;
+export function getPath(obj: Record<string, unknown>, path: string): unknown {
   if (!path.includes(".")) return obj[path];
   let cur: unknown = obj;
   for (const seg of path.split(".")) {

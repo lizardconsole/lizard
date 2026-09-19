@@ -17,7 +17,7 @@ import {
 import type { DashboardSummary, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { config } from "@/config/client";
 import { stableJitterMs } from "@/lib/jitter";
-import { useInView } from "@/hooks/use-in-view";
+import { useInView } from "@/hooks/in-view";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { Button } from "@/components/ui/button";

@@ -4,7 +4,7 @@ import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { ObjectId, Decimal128, Long, type Document } from "mongodb";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { MONGO_COLLECTION_INTROSPECT_CONCURRENCY } from "@/config";
+import { MONGO_COLLECTION_INTROSPECT_CONCURRENCY, MONGO_MAX_DISTINCT_CHILD_KEYS } from "@/config";
 
 const SAMPLE_SIZE = 100;
 
@@ -122,12 +122,24 @@ function isPlainDocument(value: unknown): value is Document {
 
 const MAX_NESTED_DEPTH = 4;
 
-function inferColumns(docs: Document[]): ColumnInfo[] {
+export function inferColumns(docs: Document[]): ColumnInfo[] {
   const fields = new Map<string, FieldAcc>();
+  const childKeysByParent = new Map<string, Set<string>>();
   let ordinalCounter = 0;
 
   function walk(doc: Document, prefix: string, depth: number): void {
+    let childKeys = prefix ? childKeysByParent.get(prefix) : undefined;
+    if (prefix && !childKeys) {
+      childKeys = new Set();
+      childKeysByParent.set(prefix, childKeys);
+    }
+
     for (const [key, value] of Object.entries(doc)) {
+      if (childKeys && !childKeys.has(key)) {
+        if (childKeys.size >= MONGO_MAX_DISTINCT_CHILD_KEYS) continue;
+        childKeys.add(key);
+      }
+
       const path = prefix ? `${prefix}.${key}` : key;
       let acc = fields.get(path);
       if (!acc) {

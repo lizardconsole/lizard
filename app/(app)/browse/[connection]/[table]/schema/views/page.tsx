@@ -3,7 +3,7 @@
 import { ViewSettingsEditor } from "./view-settings-editor";
 import { useSchemaTab } from "../use-schema-tab";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
+import { useRequireAccess } from "@/hooks/require-access";
 import { tableHref } from "@/components/browse/use-schema-param";
 
 export default function ViewsTab() {

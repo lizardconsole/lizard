@@ -23,8 +23,8 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from "@/components/ui/drawer";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { useVisualViewportHeight } from "@/hooks/use-visual-viewport-height";
+import { useIsMobile } from "@/hooks/mobile";
+import { useVisualViewportHeight } from "@/hooks/visual-viewport-height";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";

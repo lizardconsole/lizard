@@ -116,7 +116,17 @@ function EditRowView() {
       ) : (
         <Card>
           <CardContent>
-            <RowEditorForm meta={meta} row={row} editorMode={editorMode} onDone={done} />
+            <RowEditorForm
+              meta={meta}
+              row={row}
+              editorMode={editorMode}
+              onDone={done}
+              cancel={
+                <Button variant="secondary" nativeButton={false} render={<Link href={backHref} />}>
+                  Cancel
+                </Button>
+              }
+            />
           </CardContent>
         </Card>
       )}

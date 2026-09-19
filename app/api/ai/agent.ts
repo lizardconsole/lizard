@@ -1,4 +1,4 @@
-import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
+import { tool, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
@@ -7,7 +7,7 @@ import { catalogIndex } from "@/lib/introspect/catalog-index";
 import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
-import { buildSkeleton, skeletonCovers } from "./skeleton";
+import { buildSkeleton, skeletonCovers, type Skeleton } from "./skeleton";
 import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "./catalog-text";
 import { catalogToDbml } from "@/lib/introspect/dbml";
 import { CACHE_CONTROL, systemMessages } from "./prompts/system";
@@ -18,7 +18,7 @@ import { runGuardedQuery } from "@/lib/execute";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
 
-interface FinalTool<TPlan> {
+export interface FinalTool<TPlan> {
   name: string;
   description: string;
   schema: z.ZodType<TPlan>;
@@ -106,6 +106,144 @@ async function speculativelyValidate(
     const errStr = e instanceof Error ? e.message : String(e);
     return { ok: false, error: errStr };
   }
+}
+
+export interface HealPlanOptions<TPlan> {
+  plan: TPlan;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
+  messages: ModelMessage[];
+  finalTool: FinalTool<TPlan>;
+  tools: ToolSet;
+  skeleton: Skeleton;
+  rules: string;
+  today: string;
+  signal: AbortSignal;
+  forcedConnection: ForcedConnection | null;
+  dynamicConnectionsEmpty: boolean;
+}
+
+export async function* healPlan<
+  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
+>(
+  opts: HealPlanOptions<TPlan>,
+): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+  let plan = opts.plan;
+  let responseMessages = opts.responseMessages;
+  let finalToolCallId = opts.finalToolCallId;
+  const {
+    messages,
+    finalTool,
+    tools,
+    skeleton,
+    rules: extraSystemRules,
+    today,
+    signal,
+    forcedConnection,
+    dynamicConnectionsEmpty,
+  } = opts;
+
+  const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
+  for (let retry = 0; retry < maxRetries; retry++) {
+    const validation = await speculativelyValidate(plan, signal);
+    if (validation.ok) {
+      yield {
+        type: "tool_result",
+        id: `validation_pass_${retry}`,
+        name: "speculative_validation",
+        summary: "Query passed database validation check",
+        output: { valid: true },
+      };
+      break;
+    }
+
+    yield {
+      type: "tool_result",
+      id: `healing_${retry}`,
+      name: "auto_healing",
+      summary: `Database error detected: ${validation.error} — self-correcting...`,
+      output: { error: validation.error, failedSql: plan.sql },
+    };
+
+    const repairMessages: ModelMessage[] = [
+      ...messages,
+      ...responseMessages,
+      {
+        role: "tool" as const,
+        content: [
+          {
+            type: "tool-result" as const,
+            toolCallId: finalToolCallId,
+            toolName: finalTool.name,
+            output: {
+              type: "json",
+              value: { success: false, error: validation.error },
+            },
+          },
+        ],
+      },
+      {
+        role: "user" as const,
+        content: `The generated SQL encountered a database execution error:\n"${validation.error}"\n\nPlease fix the SQL statement so it executes correctly without this error. Re-call ${finalTool.name} with the corrected plan.`,
+      },
+    ];
+
+    const [healPromise, healProgress] = generateText({
+      model: getAiModel(),
+      abortSignal: signal,
+      system: systemMessages({
+        skeleton,
+        rules: extraSystemRules,
+        finalToolName: finalTool.name,
+        maxExplorationSteps: 3,
+        today,
+        followUp: true,
+      }),
+      messages: repairMessages,
+      tools,
+      temperature: 0,
+      stopWhen: [hasToolCall(finalTool.name), stepCountIs(3)],
+    });
+
+    for await (const s of healProgress) {
+      for (const call of s.toolCalls) {
+        if (call.toolName === finalTool.name) continue;
+        yield {
+          type: "tool_call",
+          id: call.toolCallId,
+          name: call.toolName,
+          label: explorationToolLabel(call.toolName, call.input),
+          input: call.input,
+        };
+      }
+      for (const res of s.toolResults) {
+        if (res.toolName === finalTool.name) continue;
+        yield {
+          type: "tool_result",
+          id: res.toolCallId,
+          name: res.toolName,
+          summary: explorationToolSummary(res.toolName, res.output),
+          output: res.output,
+        };
+      }
+    }
+
+    const healResult = await healPromise;
+    const healCall = healResult.toolCalls.find((c) => c.toolName === finalTool.name);
+    if (!healCall) break;
+
+    const rawHealInput = toolInputObject(healCall.input, `${finalTool.name} payload`);
+    if (forcedConnection && dynamicConnectionsEmpty) {
+      rawHealInput.target = forcedConnection.target;
+      rawHealInput.dialect = forcedConnection.dialect;
+      rawHealInput.connections = [forcedConnection.name];
+    }
+    plan = finalTool.schema.parse(rawHealInput);
+    responseMessages = healResult.responseMessages;
+    finalToolCallId = healCall.toolCallId;
+  }
+
+  return { plan, responseMessages, finalToolCallId };
 }
 
 export async function* runPlanningAgent<
@@ -255,110 +393,22 @@ export async function* runPlanningAgent<
     rawInput.dialect = forcedConnection.dialect;
     rawInput.connections = [forcedConnection.name];
   }
-  let plan = finalTool.schema.parse(rawInput);
-  let responseMessages = result.responseMessages;
-  let finalToolCallId = finalCall.toolCallId;
+  const initialPlan = finalTool.schema.parse(rawInput);
 
-  const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
-  for (let retry = 0; retry < maxRetries; retry++) {
-    const validation = await speculativelyValidate(plan, signal);
-    if (validation.ok) {
-      yield {
-        type: "tool_result",
-        id: `validation_pass_${retry}`,
-        name: "speculative_validation",
-        summary: "Query passed database validation check",
-        output: { valid: true },
-      };
-      break;
-    }
-
-    yield {
-      type: "tool_result",
-      id: `healing_${retry}`,
-      name: "auto_healing",
-      summary: `Database error detected: ${validation.error} — self-correcting...`,
-      output: { error: validation.error, failedSql: plan.sql },
-    };
-
-    const repairMessages: ModelMessage[] = [
-      ...responseMessages,
-      {
-        role: "tool" as const,
-        content: [
-          {
-            type: "tool-result" as const,
-            toolCallId: finalToolCallId,
-            toolName: finalTool.name,
-            output: {
-              type: "json",
-              value: { success: false, error: validation.error },
-            },
-          },
-        ],
-      },
-      {
-        role: "user" as const,
-        content: `The generated SQL encountered a database execution error:\n"${validation.error}"\n\nPlease fix the SQL statement so it executes correctly without this error. Re-call ${finalTool.name} with the corrected plan.`,
-      },
-    ];
-
-    const [healPromise, healProgress] = generateText({
-      model: getAiModel(),
-      abortSignal: signal,
-      system: systemMessages({
-        skeleton,
-        rules: extraSystemRules,
-        finalToolName: finalTool.name,
-        maxExplorationSteps: 3,
-        today,
-        followUp: true,
-      }),
-      messages: repairMessages,
-      tools,
-      temperature: 0,
-      stopWhen: [hasToolCall(finalTool.name), stepCountIs(3)],
-    });
-
-    for await (const s of healProgress) {
-      for (const call of s.toolCalls) {
-        if (call.toolName === finalTool.name) continue;
-        yield {
-          type: "tool_call",
-          id: call.toolCallId,
-          name: call.toolName,
-          label: explorationToolLabel(call.toolName, call.input),
-          input: call.input,
-        };
-      }
-      for (const res of s.toolResults) {
-        if (res.toolName === finalTool.name) continue;
-        yield {
-          type: "tool_result",
-          id: res.toolCallId,
-          name: res.toolName,
-          summary: explorationToolSummary(res.toolName, res.output),
-          output: res.output,
-        };
-      }
-    }
-
-    const healResult = await healPromise;
-    const healCall = healResult.toolCalls.find((c) => c.toolName === finalTool.name);
-    if (healCall) {
-      const rawHealInput = toolInputObject(healCall.input, `${finalTool.name} payload`);
-      if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
-        rawHealInput.target = forcedConnection.target;
-        rawHealInput.dialect = forcedConnection.dialect;
-        rawHealInput.connections = [forcedConnection.name];
-      }
-      plan = finalTool.schema.parse(rawHealInput);
-      responseMessages = healResult.responseMessages;
-      finalToolCallId = healCall.toolCallId;
-    } else {
-      break;
-    }
-  }
+  const { plan, responseMessages, finalToolCallId } = yield* healPlan({
+    plan: initialPlan,
+    responseMessages: result.responseMessages,
+    finalToolCallId: finalCall.toolCallId,
+    messages,
+    finalTool,
+    tools,
+    skeleton,
+    rules: extraSystemRules,
+    today,
+    signal,
+    forcedConnection,
+    dynamicConnectionsEmpty: onDemandCatalog.dynamicConnections.size === 0,
+  });
 
   if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
     if (

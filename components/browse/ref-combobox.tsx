@@ -4,7 +4,7 @@ import { request } from "@/lib/request";
 import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Loader2, Maximize2 } from "lucide-react";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useDebounced } from "@/hooks/timer";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { InputGroupButton } from "@/components/ui/input-group";

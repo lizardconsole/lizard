@@ -1,7 +1,7 @@
 "use client";
 
 import { useTablePrefs } from "./use-table-prefs";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/hooks/mobile";
 import type { TableMeta } from "./use-table-meta";
 import { resolveRowEditorMode, ROW_EDITOR_MODE_PREF_KEY, type RowEditorMode } from "./row-editor-mode";
 
