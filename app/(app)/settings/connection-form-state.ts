@@ -3,9 +3,9 @@
 import { useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { createQuerySchema } from "@/hooks/use-query-schema";
-import { useAction } from "@/hooks/use-action";
-import { useSignal } from "@/hooks/use-signal";
+import { createQuerySchema } from "@/hooks/query-schema";
+import { useAction } from "@/hooks/action";
+import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";

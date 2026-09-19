@@ -8,7 +8,7 @@ import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
-import { useSignal } from "@/hooks/use-signal";
+import { useSignal } from "@/hooks/signal";
 import { newConversationId, saveConversationMessages, touchConversation } from "./ai-conversations-store";
 import { useConversationHydration } from "./use-conversation-hydration";
 import { usePersistConversation } from "./use-persist-conversation";
@@ -22,6 +22,7 @@ export interface Turn {
   running: boolean;
   queryRunning: boolean;
   trace: TraceStep[];
+  dbml?: string | undefined;
 }
 
 export interface AskOptions extends Partial<AiSettingsValue> {
@@ -49,18 +50,19 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     setTurns((ts) => ts.map((t) => (t.id === id ? updater(t) : t)));
 
   const runQuery = async (id: number, plan: AiQueryPlan, sql: string) => {
-    updateTurn(id, (t) => ({ ...t, running: true, queryRunning: true }));
+    const updatedPlan: AiQueryPlan = { ...plan, sql };
+    updateTurn(id, (t) => ({ ...t, running: true, queryRunning: true, plan: updatedPlan }));
     try {
       const result = await request.post<QueryResult>(
         "/api/query",
-        { target: plan.target, connections: plan.connections, sql, dialect: plan.dialect },
+        { target: updatedPlan.target, connections: updatedPlan.connections, sql, dialect: updatedPlan.dialect },
         { signal: signal() },
       );
       updateTurn(id, (t) => ({
         ...t,
         running: false,
         queryRunning: false,
-        plan: { ...plan, sql },
+        plan: updatedPlan,
         result,
         error: undefined,
       }));
@@ -69,6 +71,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
         ...t,
         running: false,
         queryRunning: false,
+        plan: updatedPlan,
         error: isAbortError(e) ? "Stopped." : String(e),
       }));
     }
@@ -88,9 +91,34 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
   usePersistConversation(idRef, turns, scope, schemaScope);
 
   const applyEvent = (id: number, event: AiQueryEvent) => {
+    if (event.type === "dbml") {
+      updateTurn(id, (t) => ({
+        ...t,
+        dbml: t.dbml ? `${t.dbml}\n\n${event.dbml}` : event.dbml,
+      }));
+      return;
+    }
+
     const label = traceLabelFor(event);
     if (label) {
-      updateTurn(id, (t) => ({ ...t, trace: appendTraceStep(t.trace, label) }));
+      const dbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+      const input = "input" in event ? event.input : undefined;
+      const output = "output" in event ? event.output : undefined;
+      const name = "name" in event ? event.name : undefined;
+      const type = event.type;
+
+      updateTurn(id, (t) => ({
+        ...t,
+        dbml: dbml ? (t.dbml ? `${t.dbml}\n\n${dbml}` : dbml) : t.dbml,
+        trace: appendTraceStep(t.trace, {
+          label,
+          type,
+          name,
+          input,
+          output,
+          dbml,
+        }),
+      }));
       return;
     }
     switch (event.type) {
@@ -163,10 +191,15 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     }
   };
 
-  const rerun = async (id: number, sql: string) => {
+  const updateTurnPlan = (id: number, plan: AiQueryPlan) => {
+    updateTurn(id, (t) => ({ ...t, plan }));
+  };
+
+  const rerun = async (id: number, sql: string, planOverrides?: Partial<AiQueryPlan>) => {
     const turn = turns.find((t) => t.id === id);
     if (!turn?.plan) return;
-    await runQuery(id, turn.plan, sql);
+    const plan: AiQueryPlan = planOverrides ? { ...turn.plan, ...planOverrides, sql } : { ...turn.plan, sql };
+    await runQuery(id, plan, sql);
   };
 
   const startNew = () => {
@@ -178,5 +211,5 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     conversationRef.current = undefined;
   };
 
-  return { turns, busy, ask, rerun, startNew, stop, restoredScope };
+  return { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope };
 }

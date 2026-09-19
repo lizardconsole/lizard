@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import {
   Copy,
   Download,
@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
+import { useRequireAccess } from "@/hooks/require-access";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";

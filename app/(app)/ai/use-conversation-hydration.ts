@@ -67,6 +67,7 @@ export function useConversationHydration({
       running: false,
       queryRunning: false,
       trace: [],
+      dbml: undefined,
     }));
     setTurns(hydrated);
     const last = hydrated.at(-1);

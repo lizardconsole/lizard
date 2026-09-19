@@ -13,7 +13,7 @@ import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConnectionLookup } from "@/components/connections/use-connections";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
+import { useRequireAccess } from "@/hooks/require-access";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { DashboardSaveDialog, type DashboardSaveDialogValues } from "../dashboard-save-dialog";
 

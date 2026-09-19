@@ -28,7 +28,7 @@ import { ConnectionScopePicker } from "@/components/connections/connection-scope
 import { useConnectionsByName, invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConfirm } from "@/hooks/alert";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import { request } from "@/lib/request";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { tagChipStyle } from "@/lib/data/tag-colors";

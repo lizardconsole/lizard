@@ -33,7 +33,9 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
   return [...blocks, ...missing].join("\n\n");
 }
 
-export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog) {
+export type OverviewCovers = (ref: TableRef) => boolean;
+
+export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, covers?: OverviewCovers) {
   return tool({
     description:
       "Full DBML definition (columns, types, pk/unique/not-null, indexes, refs) for one or more tables — pass every table you need in one call rather than one at a time.",
@@ -41,10 +43,20 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog) {
       tables: z.array(z.object({ connection: z.string(), schema: z.string(), table: z.string() })).min(1),
     }),
     execute: async ({ tables }) => {
-      if ("describeTable" in catalog) {
-        return catalog.describeTable(tables);
+      const pointers: string[] = [];
+      const needed: TableRef[] = [];
+      for (const ref of tables) {
+        if (covers?.(ref)) {
+          pointers.push(
+            `// ${ref.connection}.${ref.schema}.${ref.table} — definition already shown in full in the schema above; it lists columns and types only, so use preview_data for actual stored values`,
+          );
+        } else {
+          needed.push(ref);
+        }
       }
-      return describeTable(catalog, tables);
+      if (needed.length === 0) return pointers.join("\n");
+      const body = "describeTable" in catalog ? await catalog.describeTable(needed) : describeTable(catalog, needed);
+      return pointers.length ? `${body}\n\n${pointers.join("\n")}` : body;
     },
   });
 }

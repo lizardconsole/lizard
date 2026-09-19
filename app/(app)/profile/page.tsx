@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/request";
-import { useTimeout } from "@/hooks/use-timeout";
+import { useTimeout } from "@/hooks/timer";
 
 interface MyTeam {
   id: string;

@@ -17,7 +17,7 @@ import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { UserCombobox, useUser } from "./user-combobox";
 import { request } from "@/lib/request";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 import { config } from "@/config/client";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;

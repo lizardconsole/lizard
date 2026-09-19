@@ -23,10 +23,10 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { isAbortError } from "@/lib/errors";
 import { useAuth } from "@/components/auth-context";
-import { useRequireAccess } from "@/hooks/use-require-access";
-import { useSignal } from "@/hooks/use-signal";
-import { useKey } from "@/hooks/use-key";
-import { usePref } from "@/hooks/use-pref";
+import { useRequireAccess } from "@/hooks/require-access";
+import { useSignal } from "@/hooks/signal";
+import { useKey } from "@/hooks/key";
+import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 
@@ -54,6 +54,7 @@ export default function GenerateDashboardPage() {
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [busy, setBusy] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
+  const [dbml, setDbml] = useState<string>("");
   const [plan, setPlan] = useState<AiDashboardPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const generateSignal = useSignal();
@@ -78,6 +79,7 @@ export default function GenerateDashboardPage() {
     setPlan(null);
     setPlanInputs(null);
     setTrace(INITIAL_TRACE);
+    setDbml("");
     try {
       for await (const event of request.sse.post<AiDashboardEvent>(
         "/api/ai/dashboard",
@@ -89,9 +91,25 @@ export default function GenerateDashboardPage() {
         },
         { signal: generateSignal() },
       )) {
+        if (event.type === "dbml") {
+          setDbml((d) => (d ? `${d}\n\n${event.dbml}` : event.dbml));
+          continue;
+        }
         const label = traceLabelFor(event);
-        if (label) setTrace((t) => appendTraceStep(t, label));
-        else if (event.type === "plan") {
+        if (label) {
+          const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+          if (stepDbml) setDbml((d) => (d ? `${d}\n\n${stepDbml}` : stepDbml));
+          setTrace((t) =>
+            appendTraceStep(t, {
+              label,
+              type: event.type,
+              name: "name" in event ? event.name : undefined,
+              input: "input" in event ? event.input : undefined,
+              output: "output" in event ? event.output : undefined,
+              dbml: stepDbml,
+            }),
+          );
+        } else if (event.type === "plan") {
           setPlan(event.plan);
           setPlanInputs(planKey);
         } else if (event.type === "error") setError(event.message);
@@ -195,7 +213,7 @@ export default function GenerateDashboardPage() {
               <Sparkles className="size-3.5" /> Generate
             </Button>
           )}
-          <AgentTrace steps={trace} running={busy} />
+          <AgentTrace steps={trace} dbml={dbml} running={busy} />
           {error && (
             <div
               className="rounded-md border px-3 py-2.5 text-[13px]"

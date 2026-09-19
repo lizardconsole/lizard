@@ -7,6 +7,9 @@ export const aiQueryPlanSchema = z.object({
   sql: z.string().min(1),
   dialect: z.enum(["postgres", "mysql", "duckdb"]),
   explanation: z.string(),
+  tablesUsed: z.array(z.string()).catch([]).default([]),
+  filtersApplied: z.array(z.string()).catch([]).default([]),
+  assumptions: z.array(z.string()).catch([]).default([]),
   chartTypeHints: z
     .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
     .catch([]),

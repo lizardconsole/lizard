@@ -1,8 +1,10 @@
 import type { Catalog } from "@/lib/types";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
-import { catalogToDbml, estimateDbmlChars } from "@/lib/introspect/dbml";
+import { catalogToDbml, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
 import { AI_SKELETON_CHAR_BUDGET } from "@/config";
 import { connectionNameResolver, formatColumn, inScope, tableHeader } from "./catalog-text";
+import type { OverviewCovers } from "./tools/describe-table";
+import { findRelevantTableSubgraph } from "@/lib/introspect/relevance";
 
 export type SkeletonDetail = "dbml" | "columns" | "names" | "tables";
 
@@ -10,16 +12,120 @@ export interface Skeleton {
   text: string;
   detail: SkeletonDetail;
   truncated: boolean;
+  coveredTables?: Set<string> | undefined;
 }
 
-const TIERS: SkeletonDetail[] = ["dbml", "columns", "names", "tables"];
+export interface BuildSkeletonArgs {
+  catalog: Catalog;
+  scope?: string[] | undefined;
+  budget?: number | undefined;
+  question?: string | undefined;
+}
+
+export interface SkeletonCoversArgs {
+  skeleton: Skeleton;
+  catalog?: Catalog | undefined;
+}
+
+export const TIERS: SkeletonDetail[] = ["dbml", "columns", "names", "tables"];
 const TRUNCATION_MARKER = "… (listing truncated — more tables exist than are shown)";
 
-export function buildSkeleton(catalog: Catalog, scope?: string[], budget = AI_SKELETON_CHAR_BUDGET): Skeleton {
+export function skeletonCovers(args: SkeletonCoversArgs): OverviewCovers | undefined {
+  const { skeleton } = args;
+  if (skeleton.detail !== "dbml" || skeleton.truncated || !skeleton.coveredTables) return undefined;
+  const covered = skeleton.coveredTables;
+  return function covers(ref) {
+    return (
+      covered.has(`${ref.connection}.${ref.schema}.${ref.table}`) ||
+      covered.has(`${ref.schema}.${ref.table}`) ||
+      covered.has(ref.table)
+    );
+  };
+}
+
+export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
+  const { catalog, scope, budget = AI_SKELETON_CHAR_BUDGET, question } = args;
+
+  if (question?.trim()) {
+    const pruned = buildPrunedDbml(catalog, scope, question, budget);
+    if (pruned) return pruned;
+  }
+
+  return buildTieredSkeleton(catalog, scope, budget);
+}
+
+function collectTableKeys(tables: { connectionName: string; schema: string; name: string }[]): Set<string> {
+  const keys = new Set<string>();
+  for (const t of tables) {
+    keys.add(`${t.connectionName}.${t.schema}.${t.name}`);
+    keys.add(`${t.schema}.${t.name}`);
+    keys.add(t.name);
+  }
+  return keys;
+}
+
+function buildPrunedDbml(
+  catalog: Catalog,
+  scope: string[] | undefined,
+  question: string,
+  budget: number,
+): Skeleton | null {
+  const subgraph = findRelevantTableSubgraph(catalog, question, scope);
+  if (!subgraph.isPruned || subgraph.subgraphTables.length === 0) return null;
+
+  const isSingleConn = scope?.length === 1;
+  const otherTableNames = subgraph.otherTables.map((t) =>
+    isSingleConn && scope[0] === t.conn.connectionName
+      ? `${t.table.schema}.${t.table.name}`
+      : `${t.conn.connectionName}.${t.table.schema}.${t.table.name}`,
+  );
+
+  const text = subgraphToDbml(catalog, {
+    scope,
+    resolveConnectionName: connectionNameResolver(catalog),
+    subgraphTableKeys: subgraph.subgraphTableKeys,
+    otherTableNames,
+  });
+
+  if (text.length > budget) return null;
+
+  const coveredTables = collectTableKeys(
+    subgraph.subgraphTables.map((t) => ({
+      connectionName: t.conn.connectionName,
+      schema: t.table.schema,
+      name: t.table.name,
+    })),
+  );
+
+  return { text, detail: "dbml", truncated: false, coveredTables };
+}
+
+function collectScopeTables(catalog: Catalog, scope?: string[]) {
+  const tables: { connectionName: string; schema: string; name: string }[] = [];
+  for (const conn of catalog.connections) {
+    if (!inScope(conn.connectionName, scope) || conn.error) continue;
+    for (const schema of conn.schemas) {
+      for (const table of schema.tables) {
+        tables.push({ connectionName: conn.connectionName, schema: schema.name, name: table.name });
+      }
+    }
+  }
+  return tables;
+}
+
+function buildTieredSkeleton(catalog: Catalog, scope: string[] | undefined, budget: number): Skeleton {
   for (const detail of TIERS) {
     const text = render(catalog, detail, scope, budget);
-    if (text !== null) return { text, detail, truncated: false };
+    if (text === null) continue;
+
+    if (detail !== "dbml") {
+      return { text, detail, truncated: false };
+    }
+
+    const coveredTables = collectTableKeys(collectScopeTables(catalog, scope));
+    return { text, detail: "dbml", truncated: false, coveredTables };
   }
+
   const text = render(catalog, "tables", scope, budget, true) as string;
   return { text, detail: "tables", truncated: true };
 }

@@ -338,3 +338,51 @@ export function catalogToDbml(catalog: Catalog, { scope, resolveConnectionName }
   if (virtual) blocks.push(virtual);
   return blocks.join("\n\n");
 }
+
+export interface SubgraphDbmlOptions extends CatalogDbmlOptions {
+  subgraphTableKeys?: Set<string>;
+  otherTableNames?: string[];
+}
+
+export function subgraphToDbml(
+  catalog: Catalog,
+  { scope, resolveConnectionName, subgraphTableKeys, otherTableNames }: SubgraphDbmlOptions,
+): string {
+  const inScope = (name: string) => !scope || scope.length === 0 || scope.includes(name);
+  const options = { resolveConnectionName, inScope };
+  const resolvable = catalog.virtualFks.filter((v) => v.pairs.length === 1);
+  const unexpressible = catalog.virtualFks.filter((v) => v.pairs.length !== 1);
+
+  const blocks: string[] = [];
+  for (const conn of catalog.connections) {
+    if (!inScope(conn.connectionName) || conn.error) continue;
+
+    const allTables = conn.schemas.flatMap((s) => s.tables);
+    const filteredTables = subgraphTableKeys
+      ? allTables.filter(
+          (t) =>
+            subgraphTableKeys.has(`${conn.connectionName}.${t.schema}.${t.name}`) ||
+            subgraphTableKeys.has(`${t.schema}.${t.name}`),
+        )
+      : allTables;
+
+    if (filteredTables.length > 0) {
+      blocks.push(
+        connectionToDbml(conn, filteredTables, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)),
+      );
+    }
+  }
+
+  const refs = virtualFkRefs(resolvable, options);
+  if (refs) blocks.push(refs);
+  const virtual = virtualFksToDbml(unexpressible, options);
+  if (virtual) blocks.push(virtual);
+
+  if (otherTableNames && otherTableNames.length > 0) {
+    blocks.push(
+      `// Other available tables in scope: ${otherTableNames.join(", ")} (use search_tables or describe_table if needed)`,
+    );
+  }
+
+  return blocks.join("\n\n");
+}

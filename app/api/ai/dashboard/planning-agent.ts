@@ -12,18 +12,13 @@ import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
 import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "../provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
-import { buildSkeleton } from "../skeleton";
-import { assertScopeIntrospectable, filterCatalogSchemas } from "../catalog-text";
-import { systemPrompt } from "../prompts/system";
+import { buildSkeleton, skeletonCovers } from "../skeleton";
+import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
+import { catalogToDbml } from "@/lib/introspect/dbml";
+import { systemMessages } from "../prompts/system";
 import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "../prompts/query";
 import { toBlockSpec } from "../chart-plan";
-import {
-  CACHE_CONTROL,
-  withCacheBreakpoint,
-  resolveForcedConnection,
-  toolInputObject,
-  type ForcedConnection,
-} from "../agent";
+import { withCacheBreakpoint, resolveForcedConnection, toolInputObject, type ForcedConnection } from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import type { DatetimeRange } from "@/lib/date-presets";
 import { getCatalog } from "@/lib/introspect/catalog";
@@ -113,7 +108,7 @@ export async function* runDashboardPlanningAgent(
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
-  const skeleton = buildSkeleton(catalog, rawScope);
+  const skeleton = buildSkeleton({ catalog, scope: rawScope });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
   const extraSystemRules = `${sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
@@ -122,11 +117,40 @@ export async function* runDashboardPlanningAgent(
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${prompt}` }];
 
   const tools = {
-    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit the finished dashboard plan.",
       inputSchema: wantsDateRange ? datedDashboardPlanSchema : dashboardPlanSchema,
     }),
+  };
+
+  const initialDbml = catalogToDbml(catalog, {
+    scope: rawScope,
+    resolveConnectionName: connectionNameResolver(catalog),
+  });
+  if (initialDbml) {
+    yield { type: "dbml", dbml: initialDbml };
+  }
+
+  const tableCount = catalog.connections
+    .filter((c) => rawScope.includes(c.connectionName) || rawScope.includes(c.connectionId))
+    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+
+  yield {
+    type: "tool_result",
+    id: "initial_schema_context",
+    name: "initial_schema_feed",
+    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
+    output: {
+      prompt,
+      scope: rawScope,
+      schemas: schemas ?? "all",
+      skeletonDetail: skeleton.detail,
+      skeletonText: skeleton.text,
+      systemRules: extraSystemRules,
+      today,
+    },
+    dbml: initialDbml || undefined,
   };
 
   yield { type: "phase", phase: "exploring" };
@@ -134,24 +158,14 @@ export async function* runDashboardPlanningAgent(
   const [resultPromise, progress] = generateText({
     model: getAiModel(),
     abortSignal: signal,
-    system: [
-      {
-        role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, FINAL_TOOL_NAME, maxExplorationSteps),
-        providerOptions: {
-          anthropic: { cacheControl: CACHE_CONTROL },
-        },
-      },
-      ...(initialMessages
-        ? [
-            {
-              role: "system" as const,
-              content:
-                "messages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise.",
-            },
-          ]
-        : []),
-    ],
+    system: systemMessages({
+      skeleton,
+      rules: extraSystemRules,
+      finalToolName: FINAL_TOOL_NAME,
+      maxExplorationSteps,
+      today,
+      followUp: !!initialMessages,
+    }),
     messages,
     tools,
     temperature,
@@ -168,15 +182,20 @@ export async function* runDashboardPlanningAgent(
         id: call.toolCallId,
         name: call.toolName,
         label: explorationToolLabel(call.toolName, call.input),
+        input: call.input,
       };
     }
     for (const res of s.toolResults) {
       if (res.toolName === FINAL_TOOL_NAME) continue;
+      const isDbmlOutput =
+        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
+        output: res.output,
+        dbml: isDbmlOutput ? String(res.output) : undefined,
       };
     }
   }

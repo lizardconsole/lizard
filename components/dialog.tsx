@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import { createContext, useContext, type CSSProperties, type ReactNode, type ComponentProps } from "react";
 import {
   Dialog as UiDialogRoot,
   DialogContent as BaseDialogContent,
@@ -23,18 +23,18 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from "@/components/ui/drawer";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { useVisualViewportHeight } from "@/hooks/use-visual-viewport-height";
+import { useIsMobile } from "@/hooks/mobile";
+import { useVisualViewportHeight } from "@/hooks/visual-viewport-height";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type DialogMode = "dialog" | "drawer";
 
-const DialogModeContext = React.createContext<DialogMode>("dialog");
+const DialogModeContext = createContext<DialogMode>("dialog");
 
 function useDialogMode(): DialogMode {
-  return React.useContext(DialogModeContext);
+  return useContext(DialogModeContext);
 }
 
 interface DialogRootProps {
@@ -42,7 +42,7 @@ interface DialogRootProps {
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   modal?: boolean | "trap-focus";
-  children?: React.ReactNode;
+  children?: ReactNode;
 }
 
 function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: DialogRootProps) {
@@ -71,17 +71,17 @@ function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: Dialog
   );
 }
 
-function DialogTrigger(props: Omit<React.ComponentProps<typeof UiDialogTrigger>, "handle">) {
+function DialogTrigger(props: Omit<ComponentProps<typeof UiDialogTrigger>, "handle">) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerTrigger {...props} /> : <UiDialogTrigger {...props} />;
 }
 
-function DialogHeader(props: React.ComponentProps<typeof UiDialogHeader>) {
+function DialogHeader(props: ComponentProps<typeof UiDialogHeader>) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerHeader {...props} /> : <UiDialogHeader {...props} />;
 }
 
-function DialogFooter({ showCloseButton, ...props }: React.ComponentProps<typeof UiDialogFooter>) {
+function DialogFooter({ showCloseButton, ...props }: ComponentProps<typeof UiDialogFooter>) {
   const mode = useDialogMode();
   return mode === "drawer" ? (
     <DrawerFooter {...props} />
@@ -90,12 +90,12 @@ function DialogFooter({ showCloseButton, ...props }: React.ComponentProps<typeof
   );
 }
 
-function DialogTitle(props: React.ComponentProps<typeof UiDialogTitle>) {
+function DialogTitle(props: ComponentProps<typeof UiDialogTitle>) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerTitle {...props} /> : <UiDialogTitle {...props} />;
 }
 
-function DialogDescription(props: React.ComponentProps<typeof UiDialogDescription>) {
+function DialogDescription(props: ComponentProps<typeof UiDialogDescription>) {
   const mode = useDialogMode();
   return mode === "drawer" ? <DrawerDescription {...props} /> : <UiDialogDescription {...props} />;
 }
@@ -126,20 +126,13 @@ const DEFAULT_RESIZABLE_BOX = {
   minHeight: 220,
 };
 
-const BOX_VARS = {
-  width: "--dialog-w",
-  height: "--dialog-h",
-  minWidth: "--dialog-min-w",
-  minHeight: "--dialog-min-h",
-} as const;
-
 function toCssValue(v: number | string): string {
   return typeof v === "number" ? `${v}px` : v;
 }
 
 function resolveDialogBox({ size = "sm", resizable = false, width, height, minWidth, minHeight }: DialogBoxOptions): {
   className: string;
-  style: React.CSSProperties;
+  style: CSSProperties;
 } {
   const hasCustomBox = resizable || width !== undefined || height !== undefined;
   if (!hasCustomBox) {
@@ -156,37 +149,25 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
         minHeight: minHeight ?? DEFAULT_RESIZABLE_BOX.minHeight,
       }
     : { width, height, minWidth, minHeight };
-  const style: Record<string, string> = {};
-  const classes: string[] = ["max-w-[95vw] sm:max-w-[95vw] max-h-[95vh] overflow-y-auto scrollbar-thin"];
-  if (box.width !== undefined) {
-    style[BOX_VARS.width] = toCssValue(box.width);
-    classes.push(`w-[var(${BOX_VARS.width})]`);
-  }
-  if (box.height !== undefined) {
-    style[BOX_VARS.height] = toCssValue(box.height);
-    classes.push(`h-[var(${BOX_VARS.height})]`);
-  }
-  if (box.minWidth !== undefined) {
-    style[BOX_VARS.minWidth] = toCssValue(box.minWidth);
-    classes.push(`min-w-[var(${BOX_VARS.minWidth})]`);
-  }
-  if (box.minHeight !== undefined) {
-    style[BOX_VARS.minHeight] = toCssValue(box.minHeight);
-    classes.push(`min-h-[var(${BOX_VARS.minHeight})]`);
-  }
+  const style: CSSProperties = { maxWidth: "95vw", maxHeight: "95vh" };
+  if (box.width !== undefined) style.width = toCssValue(box.width);
+  if (box.height !== undefined) style.height = toCssValue(box.height);
+  if (box.minWidth !== undefined) style.minWidth = toCssValue(box.minWidth);
+  if (box.minHeight !== undefined) style.minHeight = toCssValue(box.minHeight);
+  const classes: string[] = ["overflow-y-auto scrollbar-thin"];
   if (resizable) classes.push("top-[5vh] translate-y-0 resize overflow-auto");
-  return { className: cn(...classes), style: style as React.CSSProperties };
+  return { className: cn(...classes), style };
 }
 
 export interface DialogProps extends DialogBoxOptions {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title?: React.ReactNode;
-  description?: React.ReactNode;
-  footer?: React.ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  footer?: ReactNode;
   closable?: boolean;
   className?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 export function Dialog({
@@ -217,7 +198,7 @@ export function Dialog({
 }
 
 export interface DialogContentProps
-  extends DialogBoxOptions, Omit<React.ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
+  extends DialogBoxOptions, Omit<ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
 
 export function DialogContent({
   className,
@@ -269,7 +250,7 @@ export function DialogContent({
           ? ({
               "--drawer-height": fullScreenHeight,
               "--drawer-content-max-height": fullScreenHeight,
-            } as React.CSSProperties)
+            } as CSSProperties)
           : undefined
       }
     >

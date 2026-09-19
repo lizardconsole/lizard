@@ -3,8 +3,7 @@
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { DataSelect } from "@/components/ui/data-select";
 import { config } from "@/config/client";
-import { useDebounced } from "@/hooks/use-debounced";
-import { useDebounceFn } from "@/hooks/use-debounce-fn";
+import { useDebounced, useDebounceFn } from "@/hooks/timer";
 import { useEffect, useMemo, useState } from "react";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "../ui/combobox";
 import { Loader2 } from "lucide-react";

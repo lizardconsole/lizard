@@ -1,23 +1,24 @@
-import { tool, hasToolCall, stepCountIs, type ModelMessage } from "ai";
+import { tool, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
 import { logAiUsage, logAiCall } from "@/lib/logger";
-import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
-import { buildSkeleton } from "./skeleton";
-import { assertScopeIntrospectable, filterCatalogSchemas } from "./catalog-text";
-import { systemPrompt } from "./prompts/system";
+import { buildSkeleton, skeletonCovers, type Skeleton } from "./skeleton";
+import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "./catalog-text";
+import { catalogToDbml } from "@/lib/introspect/dbml";
+import { CACHE_CONTROL, systemMessages } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
+import { runGuardedQuery } from "@/lib/execute";
 
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
+import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
 
-interface FinalTool<TPlan> {
+export interface FinalTool<TPlan> {
   name: string;
   description: string;
   schema: z.ZodType<TPlan>;
@@ -76,14 +77,173 @@ interface RunPlanningAgentOptions<TPlan> {
   temperature: number | undefined;
 }
 
-export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
-
 export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
   return messages.map((m, i) => {
     const { anthropic: _dropped, ...rest } = m.providerOptions ?? {};
     const providerOptions = i === messages.length - 1 ? { ...rest, anthropic: { cacheControl: CACHE_CONTROL } } : rest;
     return { ...m, providerOptions } as ModelMessage;
   });
+}
+
+async function speculativelyValidate(
+  plan: { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
+  signal: AbortSignal,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const rawSql = plan.sql.trim().replace(/;+$/, "");
+    await runGuardedQuery(
+      {
+        target: plan.target,
+        connections: plan.connections,
+        sql: rawSql,
+        dialect: plan.dialect,
+      },
+      { signal },
+    );
+    return { ok: true };
+  } catch (e) {
+    if (signal.aborted) return { ok: true };
+    const errStr = e instanceof Error ? e.message : String(e);
+    return { ok: false, error: errStr };
+  }
+}
+
+export interface HealPlanOptions<TPlan> {
+  plan: TPlan;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
+  messages: ModelMessage[];
+  finalTool: FinalTool<TPlan>;
+  tools: ToolSet;
+  skeleton: Skeleton;
+  rules: string;
+  today: string;
+  signal: AbortSignal;
+  forcedConnection: ForcedConnection | null;
+  dynamicConnectionsEmpty: boolean;
+}
+
+export async function* healPlan<
+  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
+>(
+  opts: HealPlanOptions<TPlan>,
+): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+  let plan = opts.plan;
+  let responseMessages = opts.responseMessages;
+  let finalToolCallId = opts.finalToolCallId;
+  const {
+    messages,
+    finalTool,
+    tools,
+    skeleton,
+    rules: extraSystemRules,
+    today,
+    signal,
+    forcedConnection,
+    dynamicConnectionsEmpty,
+  } = opts;
+
+  const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
+  for (let retry = 0; retry < maxRetries; retry++) {
+    const validation = await speculativelyValidate(plan, signal);
+    if (validation.ok) {
+      yield {
+        type: "tool_result",
+        id: `validation_pass_${retry}`,
+        name: "speculative_validation",
+        summary: "Query passed database validation check",
+        output: { valid: true },
+      };
+      break;
+    }
+
+    yield {
+      type: "tool_result",
+      id: `healing_${retry}`,
+      name: "auto_healing",
+      summary: `Database error detected: ${validation.error} — self-correcting...`,
+      output: { error: validation.error, failedSql: plan.sql },
+    };
+
+    const repairMessages: ModelMessage[] = [
+      ...messages,
+      ...responseMessages,
+      {
+        role: "tool" as const,
+        content: [
+          {
+            type: "tool-result" as const,
+            toolCallId: finalToolCallId,
+            toolName: finalTool.name,
+            output: {
+              type: "json",
+              value: { success: false, error: validation.error },
+            },
+          },
+        ],
+      },
+      {
+        role: "user" as const,
+        content: `The generated SQL encountered a database execution error:\n"${validation.error}"\n\nPlease fix the SQL statement so it executes correctly without this error. Re-call ${finalTool.name} with the corrected plan.`,
+      },
+    ];
+
+    const [healPromise, healProgress] = generateText({
+      model: getAiModel(),
+      abortSignal: signal,
+      system: systemMessages({
+        skeleton,
+        rules: extraSystemRules,
+        finalToolName: finalTool.name,
+        maxExplorationSteps: 3,
+        today,
+        followUp: true,
+      }),
+      messages: repairMessages,
+      tools,
+      temperature: 0,
+      stopWhen: [hasToolCall(finalTool.name), stepCountIs(3)],
+    });
+
+    for await (const s of healProgress) {
+      for (const call of s.toolCalls) {
+        if (call.toolName === finalTool.name) continue;
+        yield {
+          type: "tool_call",
+          id: call.toolCallId,
+          name: call.toolName,
+          label: explorationToolLabel(call.toolName, call.input),
+          input: call.input,
+        };
+      }
+      for (const res of s.toolResults) {
+        if (res.toolName === finalTool.name) continue;
+        yield {
+          type: "tool_result",
+          id: res.toolCallId,
+          name: res.toolName,
+          summary: explorationToolSummary(res.toolName, res.output),
+          output: res.output,
+        };
+      }
+    }
+
+    const healResult = await healPromise;
+    const healCall = healResult.toolCalls.find((c) => c.toolName === finalTool.name);
+    if (!healCall) break;
+
+    const rawHealInput = toolInputObject(healCall.input, `${finalTool.name} payload`);
+    if (forcedConnection && dynamicConnectionsEmpty) {
+      rawHealInput.target = forcedConnection.target;
+      rawHealInput.dialect = forcedConnection.dialect;
+      rawHealInput.connections = [forcedConnection.name];
+    }
+    plan = finalTool.schema.parse(rawHealInput);
+    responseMessages = healResult.responseMessages;
+    finalToolCallId = healCall.toolCallId;
+  }
+
+  return { plan, responseMessages, finalToolCallId };
 }
 
 export async function* runPlanningAgent<
@@ -107,19 +267,58 @@ export async function* runPlanningAgent<
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
-  const skeleton = buildSkeleton(catalog, rawScope);
+  const today = todayInZone(await requestTimezone());
+
+  const historyTexts = (initialMessages ?? [])
+    .filter((m) => m.role === "user")
+    .map((m) => (typeof m.content === "string" ? m.content : ""))
+    .filter(Boolean);
+  const combinedQuestionContext = [...historyTexts, question].join(" ");
+
+  const skeleton = buildSkeleton({ catalog, scope: rawScope, question: combinedQuestionContext });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const extraSystemRules = buildExtraRules(expandScope ? null : forcedConnection);
-  const today = todayInZone(await requestTimezone());
 
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
 
   const tools = {
-    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [finalTool.name]: tool({
       description: finalTool.description,
       inputSchema: finalTool.schema,
     }),
+  };
+
+  const initialDbml =
+    skeleton.detail === "dbml"
+      ? skeleton.text
+      : catalogToDbml(catalog, {
+          scope: rawScope,
+          resolveConnectionName: connectionNameResolver(catalog),
+        });
+  if (initialDbml) {
+    yield { type: "dbml", dbml: initialDbml };
+  }
+
+  const tableCount = catalog.connections
+    .filter((c) => rawScope.includes(c.connectionName) || rawScope.includes(c.connectionId))
+    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+
+  yield {
+    type: "tool_result",
+    id: "initial_schema_context",
+    name: "initial_schema_feed",
+    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
+    output: {
+      question,
+      scope: rawScope,
+      schemas: schemas ?? "all",
+      skeletonDetail: skeleton.detail,
+      skeletonText: skeleton.text,
+      systemRules: extraSystemRules,
+      today,
+    },
+    dbml: initialDbml || undefined,
   };
 
   yield { type: "phase", phase: "exploring" };
@@ -127,24 +326,14 @@ export async function* runPlanningAgent<
   const [resultPromise, progress] = generateText({
     model: getAiModel(),
     abortSignal: signal,
-    system: [
-      {
-        role: "system",
-        content: systemPrompt(skeleton, extraSystemRules, finalTool.name, maxExplorationSteps),
-        providerOptions: {
-          anthropic: { cacheControl: CACHE_CONTROL },
-        },
-      },
-      ...(initialMessages
-        ? [
-            {
-              role: "system" as const,
-              content:
-                "messages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise.",
-            },
-          ]
-        : []),
-    ],
+    system: systemMessages({
+      skeleton,
+      rules: extraSystemRules,
+      finalToolName: finalTool.name,
+      maxExplorationSteps,
+      today,
+      followUp: !!initialMessages,
+    }),
     messages,
     tools,
     temperature,
@@ -161,15 +350,20 @@ export async function* runPlanningAgent<
         id: call.toolCallId,
         name: call.toolName,
         label: explorationToolLabel(call.toolName, call.input),
+        input: call.input,
       };
     }
     for (const res of s.toolResults) {
       if (res.toolName === finalTool.name) continue;
+      const isDbmlOutput =
+        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
+        output: res.output,
+        dbml: isDbmlOutput ? String(res.output) : undefined,
       };
     }
   }
@@ -199,7 +393,23 @@ export async function* runPlanningAgent<
     rawInput.dialect = forcedConnection.dialect;
     rawInput.connections = [forcedConnection.name];
   }
-  const plan = finalTool.schema.parse(rawInput);
+  const initialPlan = finalTool.schema.parse(rawInput);
+
+  const { plan, responseMessages, finalToolCallId } = yield* healPlan({
+    plan: initialPlan,
+    responseMessages: result.responseMessages,
+    finalToolCallId: finalCall.toolCallId,
+    messages,
+    finalTool,
+    tools,
+    skeleton,
+    rules: extraSystemRules,
+    today,
+    signal,
+    forcedConnection,
+    dynamicConnectionsEmpty: onDemandCatalog.dynamicConnections.size === 0,
+  });
+
   if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
     if (
       forcedConnection.target === "single" &&
@@ -232,10 +442,27 @@ export async function* runPlanningAgent<
     throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
   }
 
+  yield {
+    type: "tool_result",
+    id: finalToolCallId,
+    name: "final_query_plan",
+    summary: `Generated ${plan.dialect} query (${plan.target})`,
+    output: {
+      sql: plan.sql,
+      explanation: "explanation" in plan ? (plan as { explanation?: string }).explanation : undefined,
+      tablesUsed: "tablesUsed" in plan ? (plan as { tablesUsed?: string[] }).tablesUsed : undefined,
+      filtersApplied: "filtersApplied" in plan ? (plan as { filtersApplied?: string[] }).filtersApplied : undefined,
+      assumptions: "assumptions" in plan ? (plan as { assumptions?: string[] }).assumptions : undefined,
+      dialect: plan.dialect,
+      target: plan.target,
+      connections: plan.connections,
+    },
+  };
+
   yield { type: "plan", plan };
   return {
     plan,
-    responseMessages: result.responseMessages,
-    finalToolCallId: finalCall.toolCallId,
+    responseMessages,
+    finalToolCallId,
   };
 }

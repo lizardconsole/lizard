@@ -1,6 +1,6 @@
 "use client";
 
-import { useConnPref } from "@/hooks/use-pref";
+import { useConnPref } from "@/hooks/pref";
 import { useConnection, useConnections, type ConnectionOption } from "@/components/connections/use-connections";
 import { prefKey } from "@/lib/scope-pref-keys";
 

@@ -19,8 +19,8 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { UserCombobox, type UserOption } from "./user-combobox";
 import { request } from "@/lib/request";
-import { useDebounced } from "@/hooks/use-debounced";
-import { useAsyncSubmit } from "@/hooks/use-async-submit";
+import { useDebounced } from "@/hooks/timer";
+import { useAsyncSubmit } from "@/hooks/async-submit";
 
 export type TeamMemberRole = "reader" | "editor" | "manager";
 

@@ -1,3 +1,5 @@
+import type { SystemModelMessage } from "ai";
+import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import type { Skeleton, SkeletonDetail } from "../skeleton";
 
@@ -21,12 +23,14 @@ const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
 const TRUNCATED_GUIDANCE =
   "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column (full catalog) first, then describe_table.";
 
-export function systemPrompt(
-  skeleton: Skeleton,
-  extraSystemRules: string,
-  finalToolName: string,
-  maxExplorationSteps: number,
-): string {
+export interface SystemPromptArgs {
+  skeleton: Skeleton;
+  rules: string;
+  finalToolName: string;
+  maxExplorationSteps: number;
+}
+
+export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSteps }: SystemPromptArgs): string {
   const guidance = skeleton.truncated
     ? TRUNCATED_GUIDANCE
     : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
@@ -41,5 +45,35 @@ ${guidance} Batch tool calls per turn; skip tables not needed. Budget: ${maxExpl
 
 RULES (strict):
 - SELECT only. One statement. No comments. No semicolons.
-${extraSystemRules}`;
+- Never invent a literal filter value. Before filtering a text or enum column on a specific value, confirm how that value is actually stored (preview_data, or search_table_or_column) instead of assuming its spelling, casing or encoding.
+- Never query or reference tables that do not exist in the provided Schema. Only use tables explicitly present in the schema skeleton or verified via exploration tools. If a requested entity/table is not in the active connection scope, never invent table names.
+${rules}`;
+}
+
+export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
+
+export interface SystemMessagesArgs extends SystemPromptArgs {
+  today: string;
+  followUp: boolean;
+}
+
+export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
+  const messages: SystemModelMessage[] = [
+    {
+      role: "system",
+      content: systemPrompt(args),
+      providerOptions: { anthropic: { cacheControl: CACHE_CONTROL } },
+    },
+  ];
+  if (args.followUp) {
+    messages.push({
+      role: "system",
+      content: `Today: ${args.today}\n\nConversation context:
+- Previous messages contain prior user requests and previously generated SQL.
+- If the latest user message is a refinement or follow-up (e.g. adding filters, groupings, joins, or extra columns), build upon the prior query logic and relevant tables.
+- If the latest user message asks a new or unrelated question, answer the new request directly using the relevant tables without carrying over unrelated prior filters.
+- You must call the ${args.finalToolName} tool to submit the finished plan for the latest user turn. Exploration tools can be used whenever column definitions or stored literal values need to be confirmed.`,
+    });
+  }
+  return messages;
 }

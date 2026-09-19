@@ -13,7 +13,7 @@ import {
   withSelection,
 } from "@/lib/dashboard-variables";
 import { config } from "@/config/client";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useDebounced } from "@/hooks/timer";
 import {
   DropdownMenu,
   DropdownMenuTrigger,

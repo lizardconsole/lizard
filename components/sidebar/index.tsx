@@ -47,7 +47,7 @@ import {
   type ConnectionOption,
 } from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
-import { usePref } from "@/hooks/use-pref";
+import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY } from "./pref-keys";
 import { supportsSchemas } from "@/lib/types";

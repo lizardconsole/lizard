@@ -8,9 +8,12 @@ function joinRule(autoDetectRelations: boolean): string {
 function sharedRules(autoDetectRelations: boolean, includeExplanation = true): string {
   return [
     joinRule(autoDetectRelations),
-    "- Enum values: exact match, as listed.",
+    "- Enum values: exact match, as listed in enum notes.",
     "- Top-N questions: explicit LIMIT. Keep result sets small, aggregate where sensible.",
     includeExplanation && "- explanation: 1-2 plain sentences — what the query does, which services touched.",
+    "- tablesUsed: list of table names touched in the query (e.g. ['orders', 'customers']).",
+    "- filtersApplied: list of filter conditions applied (e.g. [\"status = 'completed'\", 'date >= 2026-01-01']).",
+    "- assumptions: any business assumptions made (e.g. ['excl soft-deleted records', 'currency assumed in USD']).",
   ]
     .filter(Boolean)
     .join("\n");
@@ -25,9 +28,11 @@ export function sqlRules(
     const tableRef =
       forced.dialect === "mysql"
         ? "table only, no schema/db prefix"
-        : forced.dialect === "duckdb"
-          ? "connection.schema.table (no native dialect — via federated engine)"
-          : null;
+        : forced.dialect === "postgres"
+          ? "schema.table (e.g. public.tablename — always qualify with the schema name)"
+          : forced.dialect === "duckdb"
+            ? "connection.schema.table (no native dialect — via federated engine)"
+            : "schema.table";
     return `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}
 ${sharedRules(autoDetectRelations, includeExplanation)}`;
   }

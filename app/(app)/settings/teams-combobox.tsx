@@ -15,7 +15,7 @@ import {
   ComboboxEmpty,
 } from "@/components/ui/combobox";
 import { request } from "@/lib/request";
-import { useDebounced } from "@/hooks/use-debounced";
+import { useDebounced } from "@/hooks/timer";
 import { cn } from "@/lib/utils";
 
 export interface TeamOption {

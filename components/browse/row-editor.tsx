@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
@@ -11,11 +11,12 @@ import { useFreshRow } from "./use-fresh-row";
 import { toInputValue } from "./row-editor-value";
 import { RowEditorField } from "./row-editor-field";
 import { RowEditorModeToggle } from "./row-editor-mode-toggle";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { Dialog as ResizableDialog } from "@/components/dialog";
 import { Loader2 } from "lucide-react";
+import { useConfirm } from "@/hooks/alert";
 
 interface Props {
   meta: TableMeta;
@@ -32,10 +33,19 @@ export interface RowEditorFormProps {
   duplicateFrom?: Record<string, unknown> | null;
   editorMode?: "fields" | "json";
   onDone: () => void;
+  cancel?: ReactNode;
 }
 
-export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields", onDone }: RowEditorFormProps) {
+export function RowEditorForm({
+  meta,
+  row,
+  duplicateFrom,
+  editorMode = "fields",
+  onDone,
+  cancel: cancelSlot,
+}: RowEditorFormProps) {
   const qc = useQueryClient();
+  const confirmDelete = useConfirm({ confirmLabel: "Delete row" });
   const formId = useId();
   const isCreate = row === null;
   const editable = meta.columns;
@@ -189,7 +199,7 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
     });
   };
 
-  const setJsonValidity = (name: string, raw: string) => {
+  function setJsonValidity(name: string, raw: string) {
     const trimmed = raw.trim();
     let invalid = false;
     if (trimmed !== "") {
@@ -203,7 +213,7 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
       if (invalid) s[name] = "Invalid JSON";
       else delete s[name];
     });
-  };
+  }
   const hasInvalidJson = editable.some((cm) => cm.widget === "json" && jsonErrors[cm.col.name] === "Invalid JSON");
 
   const jsonModeError = ((): string | null => {
@@ -266,17 +276,20 @@ export function RowEditorForm({ meta, row, duplicateFrom, editorMode = "fields",
       )}
 
       <div className="mt-6 flex items-center justify-end gap-2">
+        {cancelSlot}
         <Button
           disabled={save.isPending || (editorMode === "json" ? !!jsonModeError : hasInvalidJson)}
           onClick={() => save.mutate()}
         >
-          {save.isPending ? "Saving…" : isCreate ? "Create row" : "Save changes"}
+          {save.isPending ? "Saving…" : isCreate ? "Create row" : "Save"}
         </Button>
         {!isCreate && (
           <Button
             variant="destructive"
             disabled={del.isPending}
-            onClick={() => confirm("Delete this row?") && del.mutate()}
+            onClick={async () => {
+              if (await confirmDelete("Delete this row?")) del.mutate();
+            }}
           >
             Delete
           </Button>

@@ -4,7 +4,7 @@ import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { z } from "zod";
 import Link from "next/link";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { createQuerySchema } from "@/hooks/query-schema";
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";

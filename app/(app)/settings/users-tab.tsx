@@ -23,8 +23,8 @@ import { TeamPicker, useTeam, type TeamOption } from "./teams-combobox";
 import { UserAvatar } from "./user-combobox";
 import { request } from "@/lib/request";
 import { useConfirm } from "@/hooks/alert";
-import { useDebounced } from "@/hooks/use-debounced";
-import { createQuerySchema } from "@/hooks/use-query-schema";
+import { useDebounced } from "@/hooks/timer";
+import { createQuerySchema } from "@/hooks/query-schema";
 import { config } from "@/config/client";
 
 export type Role = "admin" | "user";
@@ -261,53 +261,49 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
           </div>
           <TeamSummary role={user.role} teams={user.teams} />
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {!isSelf && (
-            <Button
-              variant="secondary"
-              size="icon-sm"
-              title="Edit"
-              nativeButton={false}
-              render={<Link href={`/settings/users/${user.id}/edit`} />}
-            >
-              <Pencil className="size-3.5" />
-            </Button>
-          )}
-
-          {!isSelf && (
-            <Button
-              variant="secondary"
-              size="sm"
-              title={user.disabled ? "Enable user" : "Disable user"}
-              disabled={patch.isPending}
-              onClick={() => patch.mutate({ disabled: !user.disabled })}
-            >
-              {user.disabled ? "Enable" : "Disable"}
-            </Button>
-          )}
-
-          {!isSelf && (
-            <Button
-              variant="secondary"
-              size="sm"
-              style={{ color: "var(--destructive)" }}
-              onClick={async () => {
-                if (!(await confirmDelete(`Delete "${user.name || user.email}"?`))) return;
-                del.mutate();
-              }}
-            >
-              Delete
-            </Button>
-          )}
-        </div>
       </div>
 
-      {patch.isError && (
-        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-          {patch.error?.message}
-        </p>
-      )}
+      {patch.isError && <p style={{ color: "var(--destructive)" }}>{patch.error?.message}</p>}
+
+      <div className="flex items-center gap-1.5 self-end mt-auto">
+        {!isSelf && (
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            title="Edit"
+            nativeButton={false}
+            render={<Link href={`/settings/users/${user.id}/edit`} />}
+          >
+            <Pencil className="size-3.5" />
+          </Button>
+        )}
+
+        {!isSelf && (
+          <Button
+            variant="secondary"
+            size="sm"
+            title={user.disabled ? "Enable user" : "Disable user"}
+            disabled={patch.isPending}
+            onClick={() => patch.mutate({ disabled: !user.disabled })}
+          >
+            {user.disabled ? "Enable" : "Disable"}
+          </Button>
+        )}
+
+        {!isSelf && (
+          <Button
+            variant="secondary"
+            size="sm"
+            style={{ color: "var(--destructive)" }}
+            onClick={async () => {
+              if (!(await confirmDelete(`Delete "${user.name || user.email}"?`))) return;
+              del.mutate();
+            }}
+          >
+            Delete
+          </Button>
+        )}
+      </div>
     </Card>
   );
 }

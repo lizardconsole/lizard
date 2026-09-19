@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import { request } from "@/lib/request";
-import { useTick } from "@/hooks/use-tick";
+import { useTick } from "@/hooks/timer";
 import { getActiveExportJobs, removeActiveExportJob } from "@/lib/exports/active-jobs";
 import { downloadExportedFile } from "@/lib/exports/download";
 

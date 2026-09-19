@@ -20,8 +20,8 @@ import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { FixQueryButton } from "@/components/ai/fix-query-button";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
-import { useSignal } from "@/hooks/use-signal";
-import { usePref } from "@/hooks/use-pref";
+import { useSignal } from "@/hooks/signal";
+import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
 import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
@@ -119,6 +119,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useImmerState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
+  const [dbml, setDbml] = useState<string>("");
   const generateSignal = useSignal();
   const runSqlSignal = useSignal();
 
@@ -140,6 +141,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     setBusy(true);
     setPreview(() => null);
     setTrace(INITIAL_TRACE);
+    setDbml("");
     let spec: BlockSpec | null = null;
     try {
       for await (const event of request.sse.post<AiChartEvent>(
@@ -153,9 +155,24 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         },
         { signal: generateSignal() },
       )) {
+        if (event.type === "dbml") {
+          setDbml((d) => (d ? `${d}\n\n${event.dbml}` : event.dbml));
+          continue;
+        }
         const label = traceLabelFor(event);
         if (label) {
-          setTrace((t) => appendTraceStep(t, label));
+          const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+          if (stepDbml) setDbml((d) => (d ? `${d}\n\n${stepDbml}` : stepDbml));
+          setTrace((t) =>
+            appendTraceStep(t, {
+              label,
+              type: event.type,
+              name: "name" in event ? event.name : undefined,
+              input: "input" in event ? event.input : undefined,
+              output: "output" in event ? event.output : undefined,
+              dbml: stepDbml,
+            }),
+          );
         } else if (event.type === "plan") {
           spec = event.plan;
           setPreview(() => ({ spec: event.plan }));
@@ -350,7 +367,12 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
               actions={
                 tab === "ai" ? (
                   <>
-                    <AgentTrace steps={trace} running={busy} className="order-first flex-1 min-w-0 text-left" />
+                    <AgentTrace
+                      steps={trace}
+                      dbml={dbml}
+                      running={busy}
+                      className="order-first flex-1 min-w-0 text-left"
+                    />
                     {busy ? (
                       <Button variant="secondary" onClick={generateSignal.abort}>
                         Stop
