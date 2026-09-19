@@ -259,7 +259,6 @@ export async function* runPlanningAgent<
   let responseMessages = result.responseMessages;
   let finalToolCallId = finalCall.toolCallId;
 
-  // Speculative validation and auto-healing loop
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry < maxRetries; retry++) {
     const validation = await speculativelyValidate(plan, signal);
@@ -274,7 +273,6 @@ export async function* runPlanningAgent<
       break;
     }
 
-    // Database error detected! Trigger auto-healing
     yield {
       type: "tool_result",
       id: `healing_${retry}`,
@@ -285,6 +283,20 @@ export async function* runPlanningAgent<
 
     const repairMessages: ModelMessage[] = [
       ...responseMessages,
+      {
+        role: "tool" as const,
+        content: [
+          {
+            type: "tool-result" as const,
+            toolCallId: finalToolCallId,
+            toolName: finalTool.name,
+            output: {
+              type: "json",
+              value: { success: false, error: validation.error },
+            },
+          },
+        ],
+      },
       {
         role: "user" as const,
         content: `The generated SQL encountered a database execution error:\n"${validation.error}"\n\nPlease fix the SQL statement so it executes correctly without this error. Re-call ${finalTool.name} with the corrected plan.`,

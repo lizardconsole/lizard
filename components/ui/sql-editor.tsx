@@ -53,6 +53,7 @@ interface CodeEditorProps extends CodeEditorOptions {
   minRows?: number | undefined;
   className?: string | undefined;
   style?: React.CSSProperties | undefined;
+  autoFocus?: boolean | undefined;
 }
 
 function CodeEditor({
@@ -63,6 +64,7 @@ function CodeEditor({
   minRows = 4,
   className,
   style,
+  autoFocus = false,
   ...options
 }: CodeEditorProps) {
   const { dialect, schema, defaultSchema } = options;
@@ -83,6 +85,7 @@ function CodeEditor({
         extensions={extensions}
         theme="none"
         height="100%"
+        autoFocus={autoFocus}
         basicSetup={{ highlightActiveLine: false, highlightActiveLineGutter: false }}
       />
     </div>

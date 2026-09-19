@@ -114,10 +114,10 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent
             resizable
-            width="min(94vw, 56rem)"
+            width="min(94vw, 68rem)"
             height="min(85vh, 42rem)"
-            minWidth={440}
             minHeight={300}
+            initialFocus={false}
             className="flex flex-col p-0 gap-0 overflow-hidden bg-background"
           >
             <DialogHeader className="px-4 py-3 border-b border-border/70 bg-card/60 shrink-0">
