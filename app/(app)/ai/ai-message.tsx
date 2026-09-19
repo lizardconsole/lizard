@@ -39,7 +39,32 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
         className="max-w-[85%] rounded-4xl border bg-card px-3 py-2 text-[12.5px] rounded-tl"
         style={{ borderColor: "var(--border)" }}
       >
-        {turn.plan && <p style={{ color: "var(--muted-foreground)" }}>{turn.plan.explanation}</p>}
+        {turn.plan && (
+          <div className="flex flex-col gap-1.5">
+            <p style={{ color: "var(--muted-foreground)" }}>{turn.plan.explanation}</p>
+            {((turn.plan.tablesUsed && turn.plan.tablesUsed.length > 0) ||
+              (turn.plan.filtersApplied && turn.plan.filtersApplied.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {turn.plan.tablesUsed?.map((table) => (
+                  <span
+                    key={table}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-muted/60 text-muted-foreground border border-border/50"
+                  >
+                    {table}
+                  </span>
+                ))}
+                {turn.plan.filtersApplied?.map((filter, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-primary/10 text-primary dark:text-primary/90 border border-primary/20"
+                  >
+                    {filter}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {turn.error && (
           <p className="mt-1" style={{ color: "var(--destructive)" }}>
             {turn.error.includes("Forbidden") || turn.error.includes("Only SELECT") ? "Blocked by SQL Guard: " : ""}

@@ -108,7 +108,7 @@ export async function* runDashboardPlanningAgent(
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
-  const skeleton = buildSkeleton(catalog, rawScope);
+  const skeleton = buildSkeleton({ catalog, scope: rawScope });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
   const extraSystemRules = `${sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
@@ -117,7 +117,7 @@ export async function* runDashboardPlanningAgent(
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${prompt}` }];
 
   const tools = {
-    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers(skeleton, catalog)),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit the finished dashboard plan.",
       inputSchema: wantsDateRange ? datedDashboardPlanSchema : dashboardPlanSchema,

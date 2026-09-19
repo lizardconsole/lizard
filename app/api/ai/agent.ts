@@ -13,9 +13,10 @@ import { catalogToDbml } from "@/lib/introspect/dbml";
 import { CACHE_CONTROL, systemMessages } from "./prompts/system";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
+import { runGuardedQuery } from "@/lib/execute";
 
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { AI_MAX_SCOPE_CONNECTIONS } from "@/config";
+import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
 
 interface FinalTool<TPlan> {
   name: string;
@@ -84,6 +85,29 @@ export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
   });
 }
 
+async function speculativelyValidate(
+  plan: { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
+  signal: AbortSignal,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const rawSql = plan.sql.trim().replace(/;+$/, "");
+    await runGuardedQuery(
+      {
+        target: plan.target,
+        connections: plan.connections,
+        sql: rawSql,
+        dialect: plan.dialect,
+      },
+      { signal },
+    );
+    return { ok: true };
+  } catch (e) {
+    if (signal.aborted) return { ok: true };
+    const errStr = e instanceof Error ? e.message : String(e);
+    return { ok: false, error: errStr };
+  }
+}
+
 export async function* runPlanningAgent<
   TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
 >(
@@ -105,25 +129,35 @@ export async function* runPlanningAgent<
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
-  const skeleton = buildSkeleton(catalog, rawScope);
+  const today = todayInZone(await requestTimezone());
+
+  // Extract conversational context from previous turns so relevant tables in subgraph aren't lost on follow-up questions
+  const historyTexts = (initialMessages ?? [])
+    .map((m) => (typeof m.content === "string" ? m.content : ""))
+    .filter(Boolean);
+  const combinedQuestionContext = [...historyTexts, question].join(" ");
+
+  const skeleton = buildSkeleton({ catalog, scope: rawScope, question: combinedQuestionContext });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const extraSystemRules = buildExtraRules(expandScope ? null : forcedConnection);
-  const today = todayInZone(await requestTimezone());
 
   const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
 
   const tools = {
-    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers(skeleton, catalog)),
+    ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [finalTool.name]: tool({
       description: finalTool.description,
       inputSchema: finalTool.schema,
     }),
   };
 
-  const initialDbml = catalogToDbml(catalog, {
-    scope: rawScope,
-    resolveConnectionName: connectionNameResolver(catalog),
-  });
+  const initialDbml =
+    skeleton.detail === "dbml"
+      ? skeleton.text
+      : catalogToDbml(catalog, {
+          scope: rawScope,
+          resolveConnectionName: connectionNameResolver(catalog),
+        });
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
@@ -221,7 +255,99 @@ export async function* runPlanningAgent<
     rawInput.dialect = forcedConnection.dialect;
     rawInput.connections = [forcedConnection.name];
   }
-  const plan = finalTool.schema.parse(rawInput);
+  let plan = finalTool.schema.parse(rawInput);
+  let responseMessages = result.responseMessages;
+  let finalToolCallId = finalCall.toolCallId;
+
+  // Speculative validation and auto-healing loop
+  const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
+  for (let retry = 0; retry < maxRetries; retry++) {
+    const validation = await speculativelyValidate(plan, signal);
+    if (validation.ok) {
+      yield {
+        type: "tool_result",
+        id: `validation_pass_${retry}`,
+        name: "speculative_validation",
+        summary: "Query passed database validation check",
+        output: { valid: true },
+      };
+      break;
+    }
+
+    // Database error detected! Trigger auto-healing
+    yield {
+      type: "tool_result",
+      id: `healing_${retry}`,
+      name: "auto_healing",
+      summary: `Database error detected: ${validation.error} — self-correcting...`,
+      output: { error: validation.error, failedSql: plan.sql },
+    };
+
+    const repairMessages: ModelMessage[] = [
+      ...responseMessages,
+      {
+        role: "user" as const,
+        content: `The generated SQL encountered a database execution error:\n"${validation.error}"\n\nPlease fix the SQL statement so it executes correctly without this error. Re-call ${finalTool.name} with the corrected plan.`,
+      },
+    ];
+
+    const [healPromise, healProgress] = generateText({
+      model: getAiModel(),
+      abortSignal: signal,
+      system: systemMessages({
+        skeleton,
+        rules: extraSystemRules,
+        finalToolName: finalTool.name,
+        maxExplorationSteps: 3,
+        today,
+        followUp: true,
+      }),
+      messages: repairMessages,
+      tools,
+      temperature: 0,
+      stopWhen: [hasToolCall(finalTool.name), stepCountIs(3)],
+    });
+
+    for await (const s of healProgress) {
+      for (const call of s.toolCalls) {
+        if (call.toolName === finalTool.name) continue;
+        yield {
+          type: "tool_call",
+          id: call.toolCallId,
+          name: call.toolName,
+          label: explorationToolLabel(call.toolName, call.input),
+          input: call.input,
+        };
+      }
+      for (const res of s.toolResults) {
+        if (res.toolName === finalTool.name) continue;
+        yield {
+          type: "tool_result",
+          id: res.toolCallId,
+          name: res.toolName,
+          summary: explorationToolSummary(res.toolName, res.output),
+          output: res.output,
+        };
+      }
+    }
+
+    const healResult = await healPromise;
+    const healCall = healResult.toolCalls.find((c) => c.toolName === finalTool.name);
+    if (healCall) {
+      const rawHealInput = toolInputObject(healCall.input, `${finalTool.name} payload`);
+      if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
+        rawHealInput.target = forcedConnection.target;
+        rawHealInput.dialect = forcedConnection.dialect;
+        rawHealInput.connections = [forcedConnection.name];
+      }
+      plan = finalTool.schema.parse(rawHealInput);
+      responseMessages = healResult.responseMessages;
+      finalToolCallId = healCall.toolCallId;
+    } else {
+      break;
+    }
+  }
+
   if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
     if (
       forcedConnection.target === "single" &&
@@ -256,12 +382,15 @@ export async function* runPlanningAgent<
 
   yield {
     type: "tool_result",
-    id: finalCall.toolCallId,
+    id: finalToolCallId,
     name: "final_query_plan",
     summary: `Generated ${plan.dialect} query (${plan.target})`,
     output: {
       sql: plan.sql,
       explanation: "explanation" in plan ? (plan as { explanation?: string }).explanation : undefined,
+      tablesUsed: "tablesUsed" in plan ? (plan as { tablesUsed?: string[] }).tablesUsed : undefined,
+      filtersApplied: "filtersApplied" in plan ? (plan as { filtersApplied?: string[] }).filtersApplied : undefined,
+      assumptions: "assumptions" in plan ? (plan as { assumptions?: string[] }).assumptions : undefined,
       dialect: plan.dialect,
       target: plan.target,
       connections: plan.connections,
@@ -271,7 +400,7 @@ export async function* runPlanningAgent<
   yield { type: "plan", plan };
   return {
     plan,
-    responseMessages: result.responseMessages,
-    finalToolCallId: finalCall.toolCallId,
+    responseMessages,
+    finalToolCallId,
   };
 }

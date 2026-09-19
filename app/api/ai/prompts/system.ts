@@ -68,7 +68,11 @@ export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
   if (args.followUp) {
     messages.push({
       role: "system",
-      content: `Today: ${args.today}\n\nmessages may include earlier turns from this conversation. Treat the latest user message as a follow-up to them — same tables/scope/filters as before unless it says otherwise. Carrying context over does NOT mean skipping exploration: earlier turns show SQL only, never the rows it returned, so call the tools to confirm any column, enum or literal value you have not verified in this conversation.`,
+      content: `Today: ${args.today}\n\nConversation context:
+- Previous messages contain prior user requests and previously generated SQL.
+- If the latest user message is a refinement or follow-up (e.g. adding filters, groupings, joins, or extra columns), build upon the prior query logic and relevant tables.
+- If the latest user message asks a new or unrelated question, answer the new request directly using the relevant tables without carrying over unrelated prior filters.
+- You must call the ${args.finalToolName} tool to submit the finished plan for the latest user turn. Exploration tools can be used whenever column definitions or stored literal values need to be confirmed.`,
     });
   }
   return messages;

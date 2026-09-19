@@ -16,6 +16,7 @@ import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
+import { requestTimezone, todayInZone } from "@/lib/timezone";
 
 const bodySchema = z
   .object({
@@ -51,7 +52,7 @@ function summarizePlan(plan: AiQueryPlan): string {
     plan.target === "federated"
       ? `federated: ${plan.connections.join(", ")}`
       : `${plan.connections[0]} (${plan.dialect})`;
-  return `${plan.explanation}\n\nSQL (${scope}):\n${plan.sql}`;
+  return `${plan.explanation}\n\nSQL (${scope}):\n\`\`\`sql\n${plan.sql}\n\`\`\``;
 }
 
 async function* runQuery(
@@ -60,9 +61,11 @@ async function* runQuery(
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
   const priorConversation: ModelMessage[] = (body.conversation as ModelMessage[] | undefined) ?? [];
+  const cappedPrior = priorConversation.slice(-8);
+  const today = todayInZone(await requestTimezone());
 
   let initialMessages: ModelMessage[] | undefined = body.conversation
-    ? [...priorConversation, { role: "user" as const, content: body.question }]
+    ? [...cappedPrior, { role: "user" as const, content: `Today: ${today}\n\n${body.question}` }]
     : undefined;
   let attempts = 0;
 
