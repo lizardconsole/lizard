@@ -199,12 +199,15 @@ export function createLocalStorage<Schema extends z.ZodType>(
       setState(defaultValue);
     }, []);
 
-    const setter = useMemo(function buildSetter() {
-      const s = set as LocalStorageSetter<T>;
-      s.reset = reset;
-      s.remove = remove;
-      return s;
-    }, [set, reset, remove]);
+    const setter = useMemo(
+      function buildSetter() {
+        const s = set as LocalStorageSetter<T>;
+        s.reset = reset;
+        s.remove = remove;
+        return s;
+      },
+      [set, reset, remove],
+    );
 
     return [state, setter] as const;
   };

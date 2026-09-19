@@ -71,9 +71,7 @@ describe("healPlan auto-healing repair prompt", () => {
       sql: z.string(),
     });
 
-    const originalMessages: ModelMessage[] = [
-      { role: "user", content: "how many orders were placed last month?" },
-    ];
+    const originalMessages: ModelMessage[] = [{ role: "user", content: "how many orders were placed last month?" }];
 
     const gen = healPlan({
       plan: { target: "single", dialect: "postgres", connections: ["db"], sql: "SELECT 1" },

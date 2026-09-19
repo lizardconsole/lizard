@@ -66,7 +66,9 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
             {turn.error}
           </p>
         )}
-        {turn.plan && <EditQueryDialog turn={turn} plan={turn.plan} onRun={onRun} onUpdatePlan={onUpdatePlan} onStop={onStop} />}
+        {turn.plan && (
+          <EditQueryDialog turn={turn} plan={turn.plan} onRun={onRun} onUpdatePlan={onUpdatePlan} onStop={onStop} />
+        )}
       </div>
     </div>
   );
