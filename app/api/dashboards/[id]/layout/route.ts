@@ -7,7 +7,7 @@ const bodySchema = z.object({
   panels: z
     .array(
       z.object({
-        id: z.string(),
+        id: z.uuid(),
         x: z.number().int().min(0),
         y: z.number().int().min(0),
         w: z.number().int().min(1).max(12),
