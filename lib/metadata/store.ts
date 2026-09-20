@@ -1138,12 +1138,7 @@ export function setDashboardPinned(userId: string, dashboardId: string, pinned: 
   }
 }
 
-export function addPanel(
-  id: string,
-  dashboardId: string,
-  spec: BlockSpec,
-  pos?: PanelPosition,
-): Panel {
+export function addPanel(id: string, dashboardId: string, spec: BlockSpec, pos?: PanelPosition): Panel {
   const p = pos ?? { x: 0, y: 0, w: 6, h: 8 };
   prepared("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     id,

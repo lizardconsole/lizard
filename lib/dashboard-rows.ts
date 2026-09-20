@@ -99,4 +99,3 @@ export function appendRow(state: GridState, title: string): GridState {
   );
   return { ...state, rows: [...state.rows, newRow(title, bottom)] };
 }
-
