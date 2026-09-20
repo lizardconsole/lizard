@@ -23,6 +23,7 @@ import { SoloDashboardView } from "./solo-view";
 import { GridDashboardView } from "./grid-view";
 import { EditPanelModal } from "./edit-panel-modal";
 import { AddPanelModal } from "./add-panel-modal";
+import { v7 } from "@/lib/uuid";
 
 const useEditParams = createQuerySchema({ edit: z.coerce.boolean(), panel: z.string().default("") });
 
@@ -163,7 +164,7 @@ export default function DashboardPage() {
           variables={editorVariables}
           onClose={() => setAddingPanel(false)}
           onAdd={async (spec) => {
-            await request.post(`/api/dashboards/${dash.id}/panels`, { spec });
+            await request.post(`/api/dashboards/${dash.id}/panels`, { id: v7(), spec });
             qc.invalidateQueries({ queryKey: ["dashboard", id] });
           }}
         />

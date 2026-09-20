@@ -21,7 +21,6 @@ import {
   hiddenPanelIds,
   insertPanelInRow,
   removeRow,
-  remapRowPanelIds,
   rowLayoutId,
 } from "@/lib/dashboard-rows";
 import { PanelCard } from "./panel-card";
@@ -47,10 +46,6 @@ import { referencesVariable, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-vari
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
 import { v7 } from "@/lib/uuid";
-
-function tempPanelId() {
-  return `draft-${v7()}`;
-}
 
 const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};
 
@@ -262,7 +257,7 @@ export function GridDashboardView({
   };
 
   const handleAddPanel = (spec: BlockSpec) => {
-    const panel = { id: tempPanelId(), dashboardId: dash.id, spec, ...nextDraftPos() };
+    const panel = { id: v7(), dashboardId: dash.id, spec, ...nextDraftPos() };
     if (addingToRow) {
       const next = insertPanelInRow({ rows, panels }, addingToRow, panel);
       setDraftRows(next.rows);
@@ -282,7 +277,7 @@ export function GridDashboardView({
     setDraftPanels((prev) => [
       ...(prev ?? []),
       {
-        id: tempPanelId(),
+        id: v7(),
         dashboardId: dash.id,
         spec: { ...p.spec, title: `${p.spec.title} (copy)` },
         ...nextDraftPos(),
@@ -293,7 +288,7 @@ export function GridDashboardView({
 
   const copyPanelTo = async (p: Panel, targetId: string, targetName: string) => {
     try {
-      await request.post(`/api/dashboards/${targetId}/panels`, { spec: p.spec });
+      await request.post(`/api/dashboards/${targetId}/panels`, { id: v7(), spec: p.spec });
     } catch (e) {
       toast(e instanceof Error ? e.message : `Couldn't copy to ${targetName}`);
       return;
@@ -308,33 +303,25 @@ export function GridDashboardView({
     try {
       const byId = new Map(dash.panels.map((p) => [p.id, p]));
       const draftIds = new Set(draftPanels.map((p) => p.id));
-      const creates = draftPanels.filter((p) => p.id.startsWith("draft-"));
+      const creates = draftPanels.filter((p) => !byId.has(p.id));
       const specUpdates = draftPanels.filter((p) => {
-        if (p.id.startsWith("draft-")) return false;
         const orig = byId.get(p.id);
         return orig && JSON.stringify(orig.spec) !== JSON.stringify(p.spec);
       });
       const layoutChanged = draftPanels.filter((p) => {
-        if (p.id.startsWith("draft-")) return false;
         const orig = byId.get(p.id);
         return orig && (orig.x !== p.x || orig.y !== p.y || orig.w !== p.w || orig.h !== p.h);
       });
       const deletes = dash.panels.filter((p) => !draftIds.has(p.id));
 
-      const createdIds = new Map<string, string>();
-
-      for (const p of creates) {
-        const body = await request.post<{ id: string }>(`/api/dashboards/${dash.id}/panels`, {
-          spec: p.spec,
-          pos: { x: p.x, y: p.y, w: p.w, h: p.h },
-        });
-        const createdId = p.id;
-        createdIds.set(createdId, body.id);
-        setDraftPanels((prev) => (prev ?? []).map((x) => (x.id === createdId ? { ...x, id: body.id } : x)));
-        setDraftRows((prev) => (prev ? remapRowPanelIds(prev, createdIds) : prev));
-      }
-
       await Promise.all([
+        ...creates.map((p) =>
+          request.post(`/api/dashboards/${dash.id}/panels`, {
+            id: p.id,
+            spec: p.spec,
+            pos: { x: p.x, y: p.y, w: p.w, h: p.h },
+          }),
+        ),
         ...specUpdates.map((p) => request.patch(`/api/panels/${p.id}`, { spec: p.spec })),
         ...deletes.map((p) => request.del(`/api/panels/${p.id}`)),
       ]);
@@ -345,7 +332,7 @@ export function GridDashboardView({
         });
       }
 
-      const rowsToSave = remapRowPanelIds(draftRows ?? savedRows, createdIds);
+      const rowsToSave = draftRows ?? savedRows;
       const optionsToSave: { rows?: DashboardRow[]; datetimeDefault?: DatetimeRange } = {};
       if (JSON.stringify(rowsToSave) !== JSON.stringify(savedRows)) optionsToSave.rows = rowsToSave;
       if (saveDatetimeDefault && datetimeDefaultCandidate) optionsToSave.datetimeDefault = datetimeDefaultCandidate;

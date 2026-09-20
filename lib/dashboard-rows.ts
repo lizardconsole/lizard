@@ -100,7 +100,3 @@ export function appendRow(state: GridState, title: string): GridState {
   return { ...state, rows: [...state.rows, newRow(title, bottom)] };
 }
 
-export function remapRowPanelIds(rows: DashboardRow[], idMap: Map<string, string>): DashboardRow[] {
-  if (idMap.size === 0) return rows;
-  return rows.map((r) => ({ ...r, panelIds: r.panelIds.map((id) => idMap.get(id) ?? id) }));
-}

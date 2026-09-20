@@ -102,7 +102,10 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
   };
 
   const save = async () => {
-    await onSave(spec);
+    const next = queryDirty
+      ? { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } }
+      : spec;
+    await onSave(next);
     onClose();
   };
 
@@ -166,7 +169,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                 {queryDirty && (
                   <div className="flex justify-end">
                     <span className="text-[12px]" style={{ color: "var(--warning)" }}>
-                      Query changed — run preview before saving
+                      Query changed — run preview to see updated results
                     </span>
                   </div>
                 )}
@@ -207,7 +210,11 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               )
             }
             save={
-              <AsyncButton className="w-full justify-center" disabled={busy || queryDirty} onClick={save}>
+              <AsyncButton
+                className="w-full justify-center"
+                disabled={busy || !draft.sql.trim() || draft.conns.length === 0}
+                onClick={save}
+              >
                 Save changes
               </AsyncButton>
             }

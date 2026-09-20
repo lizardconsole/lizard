@@ -107,14 +107,25 @@ export interface BlockSpec {
   cacheSeconds: number | null;
 }
 
-export interface Panel {
-  id: string;
-  dashboardId: string;
-  spec: BlockSpec;
+export interface PanelPosition {
   x: number;
   y: number;
   w: number;
   h: number;
+}
+
+export interface Panel extends PanelPosition {
+  id: string;
+  dashboardId: string;
+  spec: BlockSpec;
+}
+
+export interface PanelLayoutItem extends PanelPosition {
+  id: string;
+}
+
+export interface PanelWithSpec extends PanelPosition {
+  spec: BlockSpec;
 }
 
 export interface DashboardRow {

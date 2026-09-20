@@ -30,7 +30,7 @@ const tableOverrideSchema = z.object({
 
 const columnOverrideSchema = z.object({
   kind: z.literal("column"),
-  id: z.string(),
+  id: z.uuid(),
   connectionId: z.string(),
   schema: z.string(),
   table: z.string(),
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
 }
 
 const deleteQuery = createSearchParams({
-  ids: z.array(z.string()).default([]),
+  ids: z.array(z.uuid()).default([]),
 });
 
 export async function DELETE(req: Request) {

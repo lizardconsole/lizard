@@ -19,6 +19,9 @@ import type {
   SavedView,
   Dashboard,
   Panel,
+  PanelPosition,
+  PanelLayoutItem,
+  PanelWithSpec,
   BlockSpec,
   DashboardOptions,
   AuditRow,
@@ -1136,11 +1139,11 @@ export function setDashboardPinned(userId: string, dashboardId: string, pinned: 
 }
 
 export function addPanel(
+  id: string,
   dashboardId: string,
   spec: BlockSpec,
-  pos?: { x: number; y: number; w: number; h: number },
+  pos?: PanelPosition,
 ): Panel {
-  const id = v7();
   const p = pos ?? { x: 0, y: 0, w: 6, h: 8 };
   prepared("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     id,
@@ -1185,10 +1188,7 @@ export function deletePanel(id: string): void {
   prepared("DELETE FROM panels WHERE id = ?").run(id);
 }
 
-export function updatePanelLayout(
-  dashboardId: string,
-  items: { id: string; x: number; y: number; w: number; h: number }[],
-): void {
+export function updatePanelLayout(dashboardId: string, items: PanelLayoutItem[]): void {
   const db = getDb();
   db.exec("BEGIN");
   try {
@@ -1292,7 +1292,7 @@ export interface ImportDashboardInput {
   teamIds: string[] | undefined;
   options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
-  panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
+  panels: PanelWithSpec[];
 }
 
 export function importDashboard(input: ImportDashboardInput): Dashboard {

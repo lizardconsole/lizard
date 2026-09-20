@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/store";
+import { v7 } from "@/lib/uuid";
 import {
   AuthError,
   requireAnyTeamEditor,
@@ -40,7 +41,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       options: { ...source.options, layout: body.layout ?? source.options.layout ?? "grid" },
     });
     for (const panel of source.panels) {
-      addPanel(copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
+      addPanel(v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
     }
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {

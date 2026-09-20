@@ -49,6 +49,7 @@ import { referencesVariable } from "@/lib/dashboard-variables";
 import { TIME_PRESETS, presetForRange, sameRange } from "@/lib/date-presets";
 import { copyText } from "@/lib/clipboard";
 import { DataSelect } from "@/components/ui/data-select";
+import { v7 } from "@/lib/uuid";
 
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
   text: "Text",
@@ -305,7 +306,11 @@ export default function DashboardSettingsPage() {
       await Promise.all(dash.panels.map((p) => request.del(`/api/panels/${p.id}`)));
       const results = await Promise.allSettled(
         pendingImport.panels.map((p) =>
-          request.post(`/api/dashboards/${id}/panels`, { spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
+          request.post(`/api/dashboards/${id}/panels`, {
+            id: v7(),
+            spec: p.spec,
+            pos: { x: p.x, y: p.y, w: p.w, h: p.h },
+          }),
         ),
       );
       const failed = results.filter((r) => r.status === "rejected").length;

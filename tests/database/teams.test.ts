@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BlockSpec, ConnectionInput } from "@/lib/types";
+import { v7 } from "@/lib/uuid";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-teams-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -299,7 +300,7 @@ describe("dashboards: team visibility", () => {
     auth.setTeamGrant(granted.id, conn.id, "read");
 
     const dash = store.addDashboard({ name: "Billing", ownerId: owner.id, shared: true });
-    store.addPanel(dash.id, panelSpec("billing_db"));
+    store.addPanel(v7(), dash.id, panelSpec("billing_db"));
 
     expect(store.listDashboards({ userId: insider.id }).rows.map((d) => d.id)).toContain(dash.id);
     expect(store.listDashboards({ userId: outsider.id }).rows.map((d) => d.id)).not.toContain(dash.id);
@@ -324,8 +325,8 @@ describe("dashboards: team visibility", () => {
     auth.setTeamGrant(team.id, readable.id, "read");
 
     const dash = store.addDashboard({ name: "Mixed", ownerId: owner.id, shared: true });
-    store.addPanel(dash.id, panelSpec("mixed_secret"));
-    store.addPanel(dash.id, panelSpec("mixed_readable"));
+    store.addPanel(v7(), dash.id, panelSpec("mixed_secret"));
+    store.addPanel(v7(), dash.id, panelSpec("mixed_readable"));
 
     expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).toContain(dash.id);
   });
@@ -340,7 +341,7 @@ describe("dashboards: team visibility", () => {
     auth.setTeamGrant(team.id, half.id, "read");
 
     const dash = store.addDashboard({ name: "Federated", ownerId: owner.id, shared: true });
-    store.addPanel(dash.id, panelSpec("fed_half", "fed_other"));
+    store.addPanel(v7(), dash.id, panelSpec("fed_half", "fed_other"));
 
     expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).not.toContain(dash.id);
   });
