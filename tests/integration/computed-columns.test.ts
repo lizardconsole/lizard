@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { v7 } from "@/lib/uuid";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-computed-col-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -36,6 +37,7 @@ beforeAll(() => {
   });
   connectionId = orders.id;
   setColumnOverride({
+    id: v7(),
     connectionId,
     schema: "public",
     table: "orders",

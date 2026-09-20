@@ -116,6 +116,8 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
       function write() {
         const search = typeof window !== "undefined" ? window.location.search : searchParams.toString();
         const qs = stringify(encoded, search);
+        const currentQs = search.startsWith("?") ? search.slice(1) : search;
+        if (qs === currentQs) return;
         startTransition(() => {
           router.replace(qs ? `?${qs}` : window.location.pathname, { scroll: false });
         });

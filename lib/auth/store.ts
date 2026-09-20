@@ -1,5 +1,6 @@
-import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
+import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { prepared, tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
+import { v7 } from "@/lib/uuid";
 
 export type Role = "admin" | "user";
 export type Access = "read" | "write";
@@ -169,7 +170,7 @@ export interface CreateUserInput {
 }
 
 export function createUser(input: CreateUserInput): User {
-  const id = randomUUID();
+  const id = v7();
   prepared("INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, ?)").run(
     id,
     input.email.toLowerCase(),
@@ -320,7 +321,7 @@ export interface CreateTeamInput {
 }
 
 export function createTeam(input: CreateTeamInput, creatorId: string, managerIds?: string[]): Team {
-  const id = randomUUID();
+  const id = v7();
   prepared("INSERT INTO teams (id, name) VALUES (?, ?)").run(id, input.name);
   setTags(TEAM_TAGS, id, input.tags ?? []);
   const managers = managerIds && managerIds.length > 0 ? managerIds : [creatorId];

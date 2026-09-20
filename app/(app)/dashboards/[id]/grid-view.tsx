@@ -46,9 +46,10 @@ import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { referencesVariable, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
+import { v7 } from "@/lib/uuid";
 
 function tempPanelId() {
-  return `draft-${crypto.randomUUID()}`;
+  return `draft-${v7()}`;
 }
 
 const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};

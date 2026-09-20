@@ -43,6 +43,7 @@ export interface TableOverride {
 }
 
 export interface ColumnOverride {
+  id: string;
   connectionId: string;
   schema: string;
   table: string;

@@ -6,8 +6,5 @@ import type { Migration } from "./runner";
 // Both are JSON-encoded (array / object), NULL when unset.
 export const migration: Migration = {
   id: "0005_pk_and_enum_overrides",
-  up: () => [
-    `ALTER TABLE table_overrides ADD COLUMN primary_key TEXT`,
-    `ALTER TABLE column_overrides ADD COLUMN options TEXT`,
-  ],
+  up: () => [`ALTER TABLE table_overrides ADD COLUMN primary_key TEXT`],
 };
