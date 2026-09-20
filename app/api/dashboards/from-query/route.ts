@@ -4,6 +4,7 @@ import { addDashboard, addPanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireAnyTeamEditor, requireAllReadable, assertOwnTeams } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
+import { v7 } from "@/lib/uuid";
 
 const bodySchema = z.object({
   name: z.string().min(1),
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
       teamIds: body.teamIds ?? [],
       options: { layout: body.layout ?? "solo" },
     });
-    addPanel(dashboard.id, body.spec, {
+    addPanel(v7(), dashboard.id, body.spec, {
       x: 0,
       y: 0,
       w: SAVED_RESULT_PANEL_WIDTH,

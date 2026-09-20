@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import { useDashboards } from "./use-dashboards";
+import { v7 } from "@/lib/uuid";
 
 export function VisualizeButton({ result, source }: { result: QueryResult; source: QueryRequest }) {
   const [open, setOpen] = useState(false);
@@ -76,7 +77,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
         id = d.id;
         name = d.name;
       }
-      await request.post(`/api/dashboards/${id}/panels`, { spec });
+      await request.post(`/api/dashboards/${id}/panels`, { id: v7(), spec });
       useDashboards.invalidate(qc);
       setSavedTo({ id, name });
     } finally {

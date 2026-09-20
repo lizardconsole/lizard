@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { dirname } from "node:path";
-import { randomUUID } from "node:crypto";
+import { v7 } from "@/lib/uuid";
 import { z } from "zod";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
 import type { ConnectionPatch } from "@/lib/connections-shared";
@@ -19,6 +19,9 @@ import type {
   SavedView,
   Dashboard,
   Panel,
+  PanelPosition,
+  PanelLayoutItem,
+  PanelWithSpec,
   BlockSpec,
   DashboardOptions,
   AuditRow,
@@ -339,7 +342,7 @@ export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
 }
 
 export function addConnection(input: ConnectionInput): ConnectionConfig {
-  const id = randomUUID();
+  const id = v7();
   prepared(
     `INSERT INTO connections (id, name, label, engine, host, port, database, read_user, read_password, write_user, write_password, ssl, allowed_schemas, options, disabled, read_only, description)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -445,7 +448,7 @@ export function listVirtualFksForConnection(connectionId: string): VirtualFk[] {
 }
 
 export function addVirtualFk(fk: Omit<VirtualFk, "id">): VirtualFk {
-  const id = randomUUID();
+  const id = v7();
   prepared(
     `INSERT INTO virtual_fks (id, from_connection, from_schema, from_table, to_connection, to_schema, to_table, pairs, constants, label, join_hint)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -587,6 +590,7 @@ const DEFAULT_COLUMN_OVERRIDE_EXTRA: ColumnOverrideExtra = { virtual: false };
 
 function mapColumnOverrideRow(r: Record<string, unknown>): ColumnOverride {
   return {
+    id: r.id as string,
     connectionId: r.connection_id as string,
     schema: r.schema_name as string,
     table: r.table_name as string,
@@ -622,16 +626,23 @@ export function getColumnOverrides(connectionId: string, schema: string, table: 
   return listColumnOverridesForConnection(connectionId).filter((o) => o.schema === schema && o.table === table);
 }
 
+export function getColumnOverrideById(id: string): ColumnOverride | undefined {
+  const row = prepared("SELECT * FROM column_overrides WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  return row ? mapColumnOverrideRow(row) : undefined;
+}
+
 export function setColumnOverride(o: ColumnOverride): void {
   prepared(
-    `INSERT INTO column_overrides (connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, extra)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (connection_id, schema_name, table_name, column_name)
-       DO UPDATE SET label=excluded.label, widget=excluded.widget, hidden=excluded.hidden, hidden_in_grid=excluded.hidden_in_grid,
-                     show_on_card=excluded.show_on_card,
+    `INSERT INTO column_overrides (id, connection_id, schema_name, table_name, column_name, label, widget, hidden, hidden_in_grid, show_on_card, readonly, redacted, sort_order, help, options, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id)
+       DO UPDATE SET connection_id=excluded.connection_id, schema_name=excluded.schema_name, table_name=excluded.table_name,
+                     column_name=excluded.column_name, label=excluded.label, widget=excluded.widget, hidden=excluded.hidden,
+                     hidden_in_grid=excluded.hidden_in_grid, show_on_card=excluded.show_on_card,
                      readonly=excluded.readonly, redacted=excluded.redacted, sort_order=excluded.sort_order, help=excluded.help,
                      options=excluded.options, extra=excluded.extra`,
   ).run(
+    o.id,
     o.connectionId,
     o.schema,
     o.table,
@@ -651,11 +662,12 @@ export function setColumnOverride(o: ColumnOverride): void {
   listColumnOverridesForConnection.invalidate(o.connectionId);
 }
 
-export function deleteColumnOverride(connectionId: string, schema: string, table: string, column: string): void {
-  prepared(
-    "DELETE FROM column_overrides WHERE connection_id = ? AND schema_name = ? AND table_name = ? AND column_name = ?",
-  ).run(connectionId, schema, table, column);
-  listColumnOverridesForConnection.invalidate(connectionId);
+export function deleteColumnOverride(ids: string[]): void {
+  if (ids.length === 0) return;
+  const connectionIds = new Set(ids.flatMap((id) => getColumnOverrideById(id)?.connectionId ?? []));
+  const placeholders = ids.map(() => "?").join(", ");
+  prepared(`DELETE FROM column_overrides WHERE id IN (${placeholders})`).run(...ids);
+  for (const connectionId of connectionIds) listColumnOverridesForConnection.invalidate(connectionId);
 }
 
 export function getUserColumnPrefs(
@@ -826,7 +838,7 @@ export function listRecordComments(
 }
 
 export function addRecordComment(c: Omit<RecordComment, "id" | "createdAt">): RecordComment {
-  const id = randomUUID();
+  const id = v7();
   prepared(
     `INSERT INTO record_comments (id, author_id, author_name, connection_id, schema_name, table_name, pk_key, body)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -868,7 +880,7 @@ export function listSavedViews(userId: string, connectionId: string, schema: str
 }
 
 export function addSavedView(v: Omit<SavedView, "id" | "createdAt">): SavedView {
-  const id = randomUUID();
+  const id = v7();
   prepared(
     `INSERT INTO saved_views (id, owner_id, shared, connection_id, schema_name, table_name, name, config)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1052,7 +1064,7 @@ export interface AddDashboardInput {
 }
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
-  const id = randomUUID();
+  const id = v7();
   prepared(
     "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).run(
@@ -1126,12 +1138,7 @@ export function setDashboardPinned(userId: string, dashboardId: string, pinned: 
   }
 }
 
-export function addPanel(
-  dashboardId: string,
-  spec: BlockSpec,
-  pos?: { x: number; y: number; w: number; h: number },
-): Panel {
-  const id = randomUUID();
+export function addPanel(id: string, dashboardId: string, spec: BlockSpec, pos?: PanelPosition): Panel {
   const p = pos ?? { x: 0, y: 0, w: 6, h: 8 };
   prepared("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     id,
@@ -1176,10 +1183,7 @@ export function deletePanel(id: string): void {
   prepared("DELETE FROM panels WHERE id = ?").run(id);
 }
 
-export function updatePanelLayout(
-  dashboardId: string,
-  items: { id: string; x: number; y: number; w: number; h: number }[],
-): void {
+export function updatePanelLayout(dashboardId: string, items: PanelLayoutItem[]): void {
   const db = getDb();
   db.exec("BEGIN");
   try {
@@ -1264,7 +1268,7 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
       "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
     for (const p of snapshot.panels) {
-      insertPanel.run(randomUUID(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
+      insertPanel.run(v7(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
     }
     db.exec("COMMIT");
   } catch (err) {
@@ -1283,11 +1287,11 @@ export interface ImportDashboardInput {
   teamIds: string[] | undefined;
   options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
-  panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
+  panels: PanelWithSpec[];
 }
 
 export function importDashboard(input: ImportDashboardInput): Dashboard {
-  const id = randomUUID();
+  const id = v7();
   const db = getDb();
   db.exec("BEGIN");
   try {
@@ -1310,7 +1314,7 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
       "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
     for (const p of input.panels) {
-      insertPanel.run(randomUUID(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
+      insertPanel.run(v7(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
     }
     db.exec("COMMIT");
   } catch (err) {
@@ -1592,7 +1596,7 @@ export interface NewExportJob {
 }
 
 export function createExportJob(job: NewExportJob): ExportJobRow {
-  const id = randomUUID();
+  const id = v7();
   prepared(
     `INSERT INTO export_jobs
       (id, connection_id, schema, table_name, format, row_limit, columns, label_columns,

@@ -6,6 +6,7 @@ import {
   setTableOverride,
   setColumnOverride,
   deleteColumnOverride,
+  getColumnOverrideById,
 } from "@/lib/metadata/store";
 import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
@@ -29,6 +30,7 @@ const tableOverrideSchema = z.object({
 
 const columnOverrideSchema = z.object({
   kind: z.literal("column"),
+  id: z.uuid(),
   connectionId: z.string(),
   schema: z.string(),
   table: z.string(),
@@ -82,20 +84,17 @@ export async function POST(req: Request) {
 }
 
 const deleteQuery = createSearchParams({
-  connectionId: z.string().optional(),
-  schema: z.string().optional(),
-  table: z.string().optional(),
-  column: z.string().optional(),
+  ids: z.array(z.uuid()).default([]),
 });
 
 export async function DELETE(req: Request) {
   try {
-    const query = deleteQuery(req);
-    if (!query.connectionId || !query.schema || !query.table || !query.column) {
-      return fail(new Error("connectionId, schema, table, and column are all required"));
-    }
-    await requireConnectionAccess(query.connectionId, "write");
-    deleteColumnOverride(query.connectionId, query.schema, query.table, query.column);
+    const { ids } = deleteQuery(req);
+    if (ids.length === 0) return fail(new Error("ids is required"));
+    const rows = ids.flatMap((id) => getColumnOverrideById(id) ?? []);
+    const connectionIds = new Set(rows.map((r) => r.connectionId));
+    for (const connectionId of connectionIds) await requireConnectionAccess(connectionId, "write");
+    deleteColumnOverride(ids);
     return ok({ deleted: true });
   } catch (e) {
     return fail(e);

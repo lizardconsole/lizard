@@ -6,7 +6,6 @@ import type { Migration } from "./runner";
 export const migration: Migration = {
   id: "0007_grid_settings",
   up: () => [
-    `ALTER TABLE column_overrides ADD COLUMN hidden_in_grid INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE table_overrides ADD COLUMN default_sort TEXT`,
     `ALTER TABLE table_overrides ADD COLUMN default_sort_dir TEXT`,
   ],

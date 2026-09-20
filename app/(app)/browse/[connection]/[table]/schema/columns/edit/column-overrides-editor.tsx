@@ -1,35 +1,27 @@
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { selectOptions, optionValue, optionLabel } from "@/lib/introspect/heuristics";
-import { saveOverride, deleteColumnOverride, validateComputedColumn } from "@/components/browse/save-override";
+import { saveOverride, deleteColumnOverride } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/dialog";
 import { dataApiUrl } from "@/components/browse/data-api";
-import { WidgetSelect, type WidgetOption } from "@/components/browse/widget-select";
+import { WidgetSelect } from "@/components/browse/widget-select";
 import { ColumnHeader, ColumnFacts } from "../column-facts";
 import type { TableMeta } from "@/components/browse/use-table-meta";
-import type { ColumnOverride, ColumnOptionEntry, DbEngine } from "@/lib/types";
-import { widgets, widgetIcons } from "@/lib/data/widgets";
+import type { ColumnOverride, ColumnOptionEntry } from "@/lib/types";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
+import { v7 } from "@/lib/uuid";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
 import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
+import { AddColumnDialog, EditColumnDialog, useColumnDialogParams, WIDGETS } from "./add-edit-column-dialog";
 
 const AUTO_FILL_LIMIT = 500;
-
-const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
-  const Icon = widgetIcons[x];
-  if (i === 0) {
-    return { value: "", label: x, icon: Icon ? <Icon /> : null };
-  }
-  return { value: x, label: x, icon: Icon ? <Icon /> : null };
-});
 
 interface OptionsEditorProps {
   options: ColumnOptionEntry[];
@@ -109,176 +101,6 @@ function OptionsEditor({ options, editable, onChange, onAutoFill }: OptionsEdito
   );
 }
 
-interface NewColumnDraft {
-  name: string;
-  label: string;
-  widget: string;
-  hidden: boolean;
-  hiddenInGrid: boolean;
-  showOnCard: boolean;
-  readonly: boolean;
-  redacted: boolean;
-}
-
-interface AddColumnDialogProps {
-  engine: DbEngine;
-  connection: string;
-  schema: string | undefined;
-  table: string;
-  existingNames: string[];
-  onAdd: (draft: NewColumnDraft) => void;
-}
-
-function AddColumnDialog({ engine, connection, schema, table, existingNames, onAdd }: AddColumnDialogProps) {
-  const isMongo = engine === "mongo";
-  const id = useId();
-  const empty: NewColumnDraft = {
-    name: "",
-    label: "",
-    widget: "",
-    hidden: false,
-    hiddenInGrid: false,
-    showOnCard: false,
-    readonly: true,
-    redacted: false,
-  };
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<NewColumnDraft>(empty);
-  const [error, setError] = useState<string | null>(null);
-
-  const trimmedName = draft.name.trim();
-  const canAdd = trimmedName.length > 0 && !existingNames.includes(trimmedName);
-
-  return (
-    <>
-      <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        + Add {isMongo ? "column" : "computed column"}
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          if (!o) {
-            setDraft(empty);
-            setError(null);
-          }
-        }}
-        title={isMongo ? "Add column" : "Add computed column"}
-        resizable
-        width="min(90vw, 28rem)"
-        minWidth={320}
-        footer={
-          <Button
-            size="sm"
-            disabled={!canAdd}
-            onClick={async () => {
-              if (!isMongo) {
-                const res = await validateComputedColumn({ connection, schema, table, expression: trimmedName });
-                if (!res.ok) {
-                  setError(res.error);
-                  return;
-                }
-              }
-              onAdd({ ...draft, name: trimmedName, label: draft.label.trim() });
-              setOpen(false);
-              setDraft(empty);
-              setError(null);
-            }}
-          >
-            Add
-          </Button>
-        }
-      >
-        <div className="space-y-3">
-          <div>
-            <label className="label" htmlFor={`${id}-expression`}>
-              {isMongo ? "Nested path" : "SQL expression"}
-            </label>
-            {isMongo ? (
-              <Input
-                id={`${id}-expression`}
-                placeholder="e.g. account.id"
-                value={draft.name}
-                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                autoFocus
-              />
-            ) : (
-              <>
-                <Textarea
-                  id={`${id}-expression`}
-                  placeholder="e.g. CONCAT_WS(' ', first_name, last_name)"
-                  value={draft.name}
-                  onChange={(e) => {
-                    setDraft((d) => ({ ...d, name: e.target.value }));
-                    setError(null);
-                  }}
-                  className="code"
-                  autoFocus
-                />
-                {error && (
-                  <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
-                    {error}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-          <div className="flex gap-1">
-            <Input
-              placeholder="Label"
-              value={draft.label}
-              onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
-            />
-            <WidgetSelect
-              items={WIDGETS}
-              value={WIDGETS.find((w) => w.value === draft.widget) ?? WIDGETS[0]!}
-              onChange={(w) => setDraft((d) => ({ ...d, widget: w.value }))}
-              className="w-full"
-            />
-          </div>
-          <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]"
-            style={{ color: "var(--muted-foreground)" }}
-          >
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.hidden}
-                onChange={(e) => setDraft((d) => ({ ...d, hidden: e.target.checked }))}
-              />
-              hidden
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.hiddenInGrid}
-                onChange={(e) => setDraft((d) => ({ ...d, hiddenInGrid: e.target.checked }))}
-              />
-              hidden in grid
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.showOnCard}
-                onChange={(e) => setDraft((d) => ({ ...d, showOnCard: e.target.checked }))}
-              />
-              show on card
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.redacted}
-                onChange={(e) => setDraft((d) => ({ ...d, redacted: e.target.checked }))}
-              />
-              redacted
-            </label>
-          </div>
-        </div>
-      </Dialog>
-    </>
-  );
-}
-
 interface ColumnOverridesEditorProps {
   meta: TableMeta;
   columnOverrides: ColumnOverride[];
@@ -300,23 +122,30 @@ export function ColumnOverridesEditor({
   const findOv = (name: string) => colOv.find((o) => o.column === name);
 
   const columnsInit = () =>
-    meta.columns.map((cm, i) => ({
-      name: cm.col.name,
-      label: findOv(cm.col.name)?.label ?? "",
-      widget: findOv(cm.col.name)?.widget ?? "",
-      hidden: findOv(cm.col.name)?.hidden ?? false,
-      hiddenInGrid: findOv(cm.col.name)?.hiddenInGrid ?? false,
-      showOnCard: findOv(cm.col.name)?.showOnCard ?? false,
-      readonly: findOv(cm.col.name)?.readonly ?? false,
-      redacted: findOv(cm.col.name)?.redacted ?? cm.redacted,
-      nativeOptions: selectOptions(meta.table, cm.col),
-      customOptions: findOv(cm.col.name)?.options ?? [],
-      virtual: findOv(cm.col.name)?.extra.virtual ?? false,
-      order: i,
-    }));
+    meta.columns.map((cm, i) => {
+      const ov = findOv(cm.col.name);
+      return {
+        id: ov?.id ?? v7(),
+        persisted: !!ov,
+        name: cm.col.name,
+        label: ov?.label ?? "",
+        widget: ov?.widget ?? "",
+        hidden: ov?.hidden ?? false,
+        hiddenInGrid: ov?.hiddenInGrid ?? false,
+        showOnCard: ov?.showOnCard ?? false,
+        readonly: ov?.readonly ?? false,
+        redacted: ov?.redacted ?? cm.redacted,
+        nativeOptions: selectOptions(meta.table, cm.col),
+        customOptions: ov?.options ?? [],
+        virtual: ov?.extra.virtual ?? false,
+        order: i,
+      };
+    });
 
   const [cols, setCols] = useState(columnsInit);
   const [optionsDialogFor, setOptionsDialogFor] = useState<string | null>(null);
+  const [{ "add-col": addingOpen, "edit-col": editCol }, setDialogParam] = useColumnDialogParams();
+  const renameDialogFor = editCol || null;
   const [colFilter, setColFilter] = useFilterQuery();
   const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
   const initial = useRef(cols);
@@ -326,6 +155,7 @@ export function ColumnOverridesEditor({
     setCols(next);
     initial.current = next;
     setPendingDeletes([]);
+    if (addingOpen || editCol) setDialogParam({ "add-col": false, "edit-col": "" });
   }, [scope, meta, columnOverrides]);
 
   const sensors = useSensors(
@@ -337,8 +167,8 @@ export function ColumnOverridesEditor({
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     setCols((s) => {
-      const from = s.findIndex((c) => c.name === active.id);
-      const to = s.findIndex((c) => c.name === over.id);
+      const from = s.findIndex((c) => c.id === active.id);
+      const to = s.findIndex((c) => c.id === over.id);
       if (from < 0 || to < 0) return s;
       return arrayMove(s, from, to).map((c, idx) => ({ ...c, order: idx }));
     });
@@ -346,12 +176,13 @@ export function ColumnOverridesEditor({
 
   async function save() {
     const changed = cols.filter((c) => {
-      const before = initial.current.find((x) => x.name === c.name);
+      const before = initial.current.find((x) => x.id === c.id);
       return !before || JSON.stringify(before) !== JSON.stringify(c);
     });
     for (const c of changed) {
       await saveOverride({
         kind: "column",
+        id: c.id,
         connectionId: meta.connectionId,
         schema: saveSchema,
         table: meta.table.name,
@@ -369,20 +200,17 @@ export function ColumnOverridesEditor({
         extra: { virtual: c.virtual },
       });
     }
-    for (const column of pendingDeletes) {
-      await deleteColumnOverride({
-        connectionId: meta.connectionId,
-        schema: saveSchema,
-        table: meta.table.name,
-        column,
-      });
+    if (pendingDeletes.length > 0) {
+      await deleteColumnOverride({ ids: pendingDeletes });
     }
-    initial.current = cols;
+    const changedIds = new Set(changed.map((c) => c.id));
+    initial.current = cols.map((c) => (changedIds.has(c.id) ? { ...c, persisted: true } : c));
     setPendingDeletes([]);
     onSaved();
   }
 
-  const dialogCol = cols.find((c) => c.name === optionsDialogFor) ?? null;
+  const dialogCol = cols.find((c) => c.id === optionsDialogFor) ?? null;
+  const renameCol = cols.find((c) => c.id === renameDialogFor) ?? null;
 
   const visible = cols
     .map((c, i) => ({ c, i }))
@@ -407,10 +235,20 @@ export function ColumnOverridesEditor({
                 schema={meta.schema}
                 table={meta.table.name}
                 existingNames={cols.map((c) => c.name)}
+                open={addingOpen}
+                onOpenChange={(o) => setDialogParam({ "add-col": o })}
                 onAdd={(draft) =>
                   setCols((s) => [
                     ...s,
-                    { ...draft, nativeOptions: null, customOptions: [], virtual: true, order: s.length },
+                    {
+                      ...draft,
+                      id: v7(),
+                      persisted: false,
+                      nativeOptions: null,
+                      customOptions: [],
+                      virtual: true,
+                      order: s.length,
+                    },
                   ])
                 }
               />
@@ -419,7 +257,7 @@ export function ColumnOverridesEditor({
           }
           empty={visible.length === 0 ? <NoMatch noun="columns" query={colFilter} /> : null}
         >
-          <SortableCards items={visible.map(({ c }) => c.name)} sensors={sensors} onDragEnd={onDragEnd}>
+          <SortableCards items={visible.map(({ c }) => c.id)} sensors={sensors} onDragEnd={onDragEnd}>
             {visible.map(({ c, i }) => {
               const options = c.nativeOptions ?? c.customOptions;
               const isEnum = c.nativeOptions !== null || c.widget === "select" || c.customOptions.length > 0;
@@ -434,11 +272,23 @@ export function ColumnOverridesEditor({
                   size="icon-sm"
                   title="Remove this column"
                   onClick={() => {
-                    setCols((s) => s.filter((x) => x.name !== c.name));
-                    setPendingDeletes((s) => [...s, c.name]);
+                    setCols((s) => s.filter((x) => x.id !== c.id));
+                    if (c.persisted) setPendingDeletes((s) => [...s, c.id]);
                   }}
                 >
                   <X className="size-3.5" />
+                </Button>
+              );
+
+              const editAction = c.virtual && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title={meta.engine === "mongo" ? "Edit nested path" : "Edit SQL expression"}
+                  onClick={() => setDialogParam({ "edit-col": c.id })}
+                >
+                  <Pencil className="size-3.5" />
                 </Button>
               );
 
@@ -452,6 +302,7 @@ export function ColumnOverridesEditor({
                       actions={
                         deleteAction ? (
                           <div className="flex items-center gap-1">
+                            {editAction}
                             {deleteAction}
                             {handle}
                           </div>
@@ -489,6 +340,7 @@ export function ColumnOverridesEditor({
                       <span className="tag" style={{ color: "var(--foreground)" }} title="Nested Mongo path">
                         virtual
                       </span>
+                      {editAction}
                       {deleteAction}
                       {handle}
                     </div>
@@ -497,7 +349,7 @@ export function ColumnOverridesEditor({
               }
 
               return (
-                <SortableCard key={c.name} id={c.name}>
+                <SortableCard key={c.id} id={c.id}>
                   {(handle) => (
                     <>
                       {renderHeader(handle)}
@@ -667,6 +519,20 @@ export function ColumnOverridesEditor({
           />
         )}
       </Dialog>
+
+      <EditColumnDialog
+        engine={meta.engine}
+        connection={meta.connection}
+        schema={meta.schema}
+        table={meta.table.name}
+        column={renameCol ? { id: renameCol.id, name: renameCol.name } : null}
+        existingNames={cols.map((c) => c.name)}
+        onOpenChange={(o) => !o && setDialogParam({ "edit-col": "" })}
+        onSave={(id, name) => {
+          setCols((s) => s.map((x) => (x.id === id ? { ...x, name } : x)));
+          setDialogParam({ "edit-col": "" });
+        }}
+      />
     </>
   );
 }

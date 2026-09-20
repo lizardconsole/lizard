@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConnectionInput } from "@/lib/types";
+import { v7 } from "@/lib/uuid";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -99,6 +100,7 @@ describe("override caches", () => {
     expect(store.listTableOverridesForConnection(a.id).map((o) => o.label)).toEqual(["People"]);
 
     store.setColumnOverride({
+      id: v7(),
       connectionId: b.id,
       schema: "public",
       table: "t",

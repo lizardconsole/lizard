@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
+import { v7 } from "@/lib/uuid";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-search-test-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -203,6 +204,7 @@ describe("searchTableOrColumn", () => {
       tags: [],
     });
     store.setColumnOverride({
+      id: v7(),
       connectionId: "mydb",
       schema: "public",
       table: "orders",

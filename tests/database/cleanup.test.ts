@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { v7 } from "@/lib/uuid";
 
 process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-cleanup-")), "meta.sqlite");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -67,6 +68,7 @@ describe("metadata cleanup and reset", () => {
     } as unknown as import("@/lib/types").TableOverride);
 
     store.setColumnOverride({
+      id: v7(),
       connectionId: c1.id,
       schema: "public",
       table: "users",

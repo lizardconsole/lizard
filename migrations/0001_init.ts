@@ -42,23 +42,6 @@ export const migration: Migration = {
       label TEXT,
       PRIMARY KEY (connection_id, schema_name, table_name)
     );
-    CREATE TABLE IF NOT EXISTS column_overrides (
-      connection_id TEXT NOT NULL,
-      schema_name TEXT NOT NULL,
-      table_name TEXT NOT NULL,
-      column_name TEXT NOT NULL,
-      label TEXT,
-      widget TEXT,
-      hidden INTEGER NOT NULL DEFAULT 0,
-      readonly INTEGER NOT NULL DEFAULT 0,
-      sort_order INTEGER,
-      help TEXT,
-      PRIMARY KEY (connection_id, schema_name, table_name, column_name)
-    );
-    -- per-user grid column visibility ("Columns" toggle) -- distinct from
-    -- column_overrides.hidden, which is a shared structural hide applied to
-    -- every user and every surface (grid, record page, RowEditor). This is
-    -- just one person's personal view preference for the grid.
     CREATE TABLE IF NOT EXISTS user_column_prefs (
       user_id TEXT NOT NULL,
       connection_id TEXT NOT NULL,

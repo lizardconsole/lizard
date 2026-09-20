@@ -26,11 +26,10 @@ export async function saveOverride(body: Record<string, unknown>): Promise<void>
   await request.post("/api/overrides", body);
 }
 
-export async function deleteColumnOverride(params: {
-  connectionId: string;
-  schema: string;
-  table: string;
-  column: string;
-}): Promise<void> {
-  await request.del("/api/overrides", undefined, { params });
+export interface DeleteColumnOverrideParams {
+  ids: string[];
+}
+
+export async function deleteColumnOverride(params: DeleteColumnOverrideParams): Promise<void> {
+  await request.del("/api/overrides", undefined, { params: { ids: params.ids } });
 }

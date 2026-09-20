@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BlockSpec, Dashboard, DashboardVariable } from "@/lib/types";
+import type { Dashboard, DashboardVariable, PanelWithSpec } from "@/lib/types";
 import type { DatetimeRange } from "@/lib/date-presets";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 
@@ -10,7 +10,7 @@ export interface DashboardExport {
   showDatetime?: boolean;
   datetimeDefault?: DatetimeRange | null;
   variables: DashboardVariable[];
-  panels: { spec: BlockSpec; x: number; y: number; w: number; h: number }[];
+  panels: PanelWithSpec[];
 }
 
 export function toDashboardExport(dash: Dashboard): DashboardExport {
