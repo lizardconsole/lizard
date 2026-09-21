@@ -7,11 +7,11 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-context";
 import { toast } from "sonner";
-import { GridLayout, useContainerWidth, type Layout, type GridLayoutProps } from "react-grid-layout";
+import { GridLayout, useContainerWidth, type Layout } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown } from "lucide-react";
 import type { BlockSpec, Dashboard, DashboardRow, DashboardSummary, DashboardVariable, Panel } from "@/lib/types";
-import type { DatetimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date-presets";
 import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import {
@@ -38,7 +38,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/hooks/alert";
 import { usePref } from "@/hooks/pref";
-import { Checkbox } from "@/components/ui/checkbox";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -94,7 +93,6 @@ export function GridDashboardView({
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
-  const [saveDatetimeDefault, setSaveDatetimeDefault] = useState(false);
 
   const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(
     `dashboard.rows.collapsed.${dash.id}`,
@@ -118,21 +116,27 @@ export function GridDashboardView({
       setDraftPanels(null);
       setDraftRows(null);
     }
-    setSaveDatetimeDefault(false);
   }, [editMode]);
 
   const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
   const editingPanel = editMode && editingPanelId ? (panels.find((p) => p.id === editingPanelId) ?? null) : null;
   const rows = editMode ? (draftRows ?? savedRows) : viewRows;
+  const usesDatetimeToken = useMemo(
+    () => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
+    [panels],
+  );
+  const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
   const variablesDirty = editMode && variablesChanged(dash.variables, variables);
-  const datetimeDefaultCandidate = detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault);
+  const datetimeDefaultCandidate = hasDatetime
+    ? detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault)
+    : null;
   const dirty =
     editMode &&
     ((draftPanels !== null &&
       (JSON.stringify(draftPanels) !== JSON.stringify(sortedPanels) ||
         JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows))) ||
       variablesDirty ||
-      (saveDatetimeDefault && datetimeDefaultCandidate !== null));
+      datetimeDefaultCandidate !== null);
 
   const toggleRow = (row: DashboardRow) => {
     if (editMode) {
@@ -164,32 +168,11 @@ export function GridDashboardView({
     setEditParam({ edit: null, panel: null });
   };
 
-  const usesDatetimeToken = useMemo(
-    () => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
-    [panels],
-  );
-  const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
-
   const { width, mounted, containerRef, measureWidth } = useContainerWidth({ measureBeforeMount: true });
 
   useEffect(() => {
     if (dash) measureWidth();
   }, [dash, measureWidth]);
-
-  const positionStrategy = useMemo<NonNullable<GridLayoutProps["positionStrategy"]>>(
-    () => ({
-      type: "absolute",
-      scale: 1,
-      calcStyle: (pos) => ({
-        position: "absolute",
-        left: width > 0 ? `${(pos.left / width) * 100}%` : pos.left,
-        width: width > 0 ? `${(pos.width / width) * 100}%` : pos.width,
-        top: pos.top,
-        height: pos.height,
-      }),
-    }),
-    [width],
-  );
 
   const nextDraftPos = () => {
     const panelBottom = (draftPanels ?? []).reduce((m, p) => (hiddenIds.has(p.id) ? m : Math.max(m, p.y + p.h)), 0);
@@ -333,9 +316,9 @@ export function GridDashboardView({
       }
 
       const rowsToSave = draftRows ?? savedRows;
-      const optionsToSave: { rows?: DashboardRow[]; datetimeDefault?: DatetimeRange } = {};
+      const optionsToSave: { rows?: DashboardRow[]; datetimeDefault?: TimeRange } = {};
       if (JSON.stringify(rowsToSave) !== JSON.stringify(savedRows)) optionsToSave.rows = rowsToSave;
-      if (saveDatetimeDefault && datetimeDefaultCandidate) optionsToSave.datetimeDefault = datetimeDefaultCandidate;
+      if (datetimeDefaultCandidate) optionsToSave.datetimeDefault = datetimeDefaultCandidate;
       if (Object.keys(optionsToSave).length > 0) {
         await request.patch(`/api/dashboards/${dash.id}`, { options: optionsToSave });
       }
@@ -441,12 +424,6 @@ export function GridDashboardView({
               />
             )}
           </ButtonGroup>
-          {editMode && datetimeDefaultCandidate !== null && (
-            <label className="flex items-center gap-1.5 text-[12px] select-none cursor-pointer whitespace-nowrap px-1">
-              <Checkbox checked={saveDatetimeDefault} onCheckedChange={(c) => setSaveDatetimeDefault(c === true)} />
-              Save as default range
-            </label>
-          )}
           {editMode && (
             <>
               <ButtonGroup>
@@ -545,7 +522,6 @@ export function GridDashboardView({
             gridConfig={{ cols: 12, rowHeight: 40, margin: [8, 8], containerPadding: [0, 0] }}
             dragConfig={{ enabled: editMode, handle: ".drag-handle" }}
             resizeConfig={{ enabled: editMode }}
-            positionStrategy={positionStrategy}
             onLayoutChange={handleLayoutChange}
           >
             {items.map((item) => (

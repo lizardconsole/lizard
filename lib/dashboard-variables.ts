@@ -1,7 +1,7 @@
 import { format, subDays } from "date-fns";
 import type { DashboardVariable } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
-import { resolvePreset, presetForRange, DEFAULT_PRESET, type DatetimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault } from "@/lib/date-presets";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
@@ -10,9 +10,9 @@ export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
 
 export function defaultDatetimeVariable(
-  stored?: DatetimeRange | null,
+  stored?: DatetimeDefault | null,
 ): Extract<DashboardVariable, { type: "daterange" }> {
-  const range = resolvePreset(presetForRange(stored) ?? DEFAULT_PRESET, new Date());
+  const range = toTimeRange(stored ?? DEFAULT_RANGE);
   return {
     name: DATETIME_VARIABLE_NAME,
     label: DATETIME_VARIABLE_LABEL,
@@ -204,7 +204,10 @@ export function substituteVariables(sql: string, variables: DashboardVariable[])
     (match, name: string, part: "from" | "to" | undefined) => {
       const v = index.get(name);
       if (!v) return match;
-      if (v.type === "daterange") return part === "to" ? rangeUpperBound(v.to) : rangeLowerBound(v.from);
+      if (v.type === "daterange") {
+        const range = resolveTimeRange(v);
+        return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
+      }
       if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
       if (isEmptyVariable(v)) return "NULL";
       return v.value;

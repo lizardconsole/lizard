@@ -43,12 +43,12 @@ import { createDashboardFromExport } from "../../create-dashboard-from-export";
 import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { DatetimeRangePicker } from "@/components/datetime-range-picker";
 import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
-import { referencesVariable } from "@/lib/dashboard-variables";
-import { TIME_PRESETS, presetForRange, sameRange } from "@/lib/date-presets";
+import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";
+import { DEFAULT_RANGE, toTimeRange } from "@/lib/date-presets";
 import { copyText } from "@/lib/clipboard";
-import { DataSelect } from "@/components/ui/data-select";
 import { v7 } from "@/lib/uuid";
 
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
@@ -226,11 +226,9 @@ export default function DashboardSettingsPage() {
 
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
 
-  const storedPreset = presetForRange(dash?.options.datetimeDefault);
-  const datetimePresets =
-    storedPreset && !TIME_PRESETS.some((p) => sameRange(p.range, storedPreset.range))
-      ? [storedPreset, ...TIME_PRESETS]
-      : TIME_PRESETS;
+  const datetimeDefault = dash?.options.datetimeDefault ?? toTimeRange(DEFAULT_RANGE);
+  const usesDatetimeToken =
+    dash?.panels.some((panel) => referencesVariable(panel.spec.query.sql, DATETIME_VARIABLE_NAME)) ?? false;
 
   const jsonEdited = useRef(false);
   useEffect(() => {
@@ -302,6 +300,10 @@ export default function DashboardSettingsPage() {
         name: pendingImport.name,
         refreshSeconds: pendingImport.refreshSeconds,
         variables: pendingImport.variables,
+        options: {
+          showDatetime: pendingImport.showDatetime ?? false,
+          datetimeDefault: pendingImport.datetimeDefault ?? null,
+        },
       });
       await Promise.all(dash.panels.map((p) => request.del(`/api/panels/${p.id}`)));
       const results = await Promise.allSettled(
@@ -571,19 +573,25 @@ export default function DashboardSettingsPage() {
                 onCheckedChange={(showDatetime) => patch({ options: { showDatetime } }).catch(() => {})}
               />
             </div>
-            {(dash.options.showDatetime ?? false) && (
+            {(dash.options.showDatetime || usesDatetimeToken) && (
               <Field orientation="horizontal">
-                <FieldLabel htmlFor="datetime-default">Opens on</FieldLabel>
-                <DataSelect
-                  items={datetimePresets}
-                  value={storedPreset}
-                  onChange={(p) => patch({ options: { datetimeDefault: p?.range ?? null } }).catch(() => {})}
-                  getValue={(p) => p.label}
-                  getLabel={(p) => p.label}
-                  clearable
-                  clearLabel="Last 7 days (default)"
-                  size="sm"
-                />
+                <FieldLabel>Opens on</FieldLabel>
+                <div className="flex items-center gap-1">
+                  <DatetimeRangePicker
+                    from={datetimeDefault.from}
+                    to={datetimeDefault.to}
+                    onChange={(datetimeDefault) => patch({ options: { datetimeDefault } }).catch(() => {})}
+                  />
+                  {dash.options.datetimeDefault && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => patch({ options: { datetimeDefault: null } }).catch(() => {})}
+                    >
+                      Use default
+                    </Button>
+                  )}
+                </div>
               </Field>
             )}
           </Card>

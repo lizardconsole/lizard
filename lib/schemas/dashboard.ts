@@ -1,10 +1,16 @@
 import { z } from "zod";
-import { DATETIME_UNITS } from "@/lib/date-presets";
+import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
 
-export const datetimeRangeSchema = z.object({
-  value: z.number().nullable(),
-  unit: z.enum(DATETIME_UNITS),
-});
+const legacyDatetimeRangeSchema = z
+  .object({ value: z.number().nullable(), unit: z.enum(DATETIME_UNITS) })
+  .refine(({ value, unit }) => isCalendarUnit(unit) || (value !== null && Number.isInteger(value) && value > 0), {
+    message: "Rolling datetime range value must be a positive integer",
+    path: ["value"],
+  });
+
+export const datetimeRangeSchema = z
+  .union([z.object({ from: z.string().min(1), to: z.string().min(1) }), legacyDatetimeRangeSchema])
+  .transform(toTimeRange);
 
 const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
 

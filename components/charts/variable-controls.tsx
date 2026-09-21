@@ -31,7 +31,8 @@ import {
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { DateRangePicker } from "@/components/daterange-picker";
+import { DateRangePicker } from "@/components/date-range-picker";
+import { DatetimeRangePicker } from "@/components/datetime-range-picker";
 import { cn } from "@/lib/utils";
 
 export function SearchableSelect<T>({
@@ -150,11 +151,11 @@ export function VariableValueControl({ variable, onChange, className = "" }: Var
     return <TextVariableInput value={variable.value} onChange={(value) => onChange({ value })} className={className} />;
   }
   if (variable.type === "daterange") {
+    const RangePicker = variable.includeTime ? DatetimeRangePicker : DateRangePicker;
     return (
-      <DateRangePicker
+      <RangePicker
         from={variable.from}
         to={variable.to}
-        includeTime={variable.includeTime}
         onChange={(patch) => onChange(patch)}
         triggerClassName={className}
       />

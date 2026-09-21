@@ -8,6 +8,7 @@ import { LayoutGrid, Rows3, Sparkles, TriangleAlert } from "lucide-react";
 import { blockViewLabel, type AiDashboardEvent, type AiDashboardPlan } from "@/lib/types";
 import { request } from "@/lib/request";
 import type { DashboardExport } from "@/lib/dashboard-export";
+import { toTimeRange } from "@/lib/date-presets";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
@@ -137,7 +138,7 @@ export default function GenerateDashboardPage() {
       name: plan.name,
       refreshSeconds: null,
       showDatetime: plan.wantsDateRange,
-      datetimeDefault: plan.datetimeDefault ?? null,
+      datetimeDefault: plan.datetimeDefault ? toTimeRange(plan.datetimeDefault) : null,
       variables: plan.variables,
       panels: plan.panels.map(({ spec, x, y, w, h }) => ({ spec, x, y, w, h })),
     };

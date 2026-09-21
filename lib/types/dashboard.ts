@@ -1,5 +1,5 @@
 import type { QueryTarget, SqlDialect } from "./query";
-import type { DatetimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date-presets";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 
 export const CHART_TYPES = {
@@ -173,7 +173,7 @@ export type DashboardVariable =
 export interface DashboardOptions {
   showDatetime?: boolean;
 
-  datetimeDefault?: DatetimeRange | null;
+  datetimeDefault?: TimeRange | null;
 
   layout?: "grid" | "solo";
   rows?: DashboardRow[];

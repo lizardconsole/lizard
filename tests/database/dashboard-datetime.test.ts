@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { substituteVariables, withDatetimeInSearchParams } from "@/lib/dashboard-variables";
+import { resolveTimeRange, toCalendarTimeRange } from "@/lib/date-presets";
 import type { DashboardVariable } from "@/lib/types";
 
 type DateRangeVariable = Extract<DashboardVariable, { type: "daterange" }>;
@@ -14,6 +15,29 @@ const range = (from: string, to: string): DateRangeVariable => ({
 });
 
 describe("date-range substitution", () => {
+  it("resolves an unrounded relative range to exact timestamps", () => {
+    expect(resolveTimeRange({ from: "now-7d", to: "now" }, new Date("2026-09-21T12:30:00"))).toEqual({
+      from: "2026-09-14 12:30",
+      to: "2026-09-21 12:30",
+    });
+  });
+
+  it("keeps calendar-rounded relative bounds at day granularity", () => {
+    expect(resolveTimeRange({ from: "now/d", to: "now" }, new Date("2026-09-21T12:30:00"))).toEqual({
+      from: "2026-09-21",
+      to: "2026-09-21 12:30",
+    });
+  });
+
+  it("keeps date-only presets inclusive and calendar bounded", () => {
+    const stored = toCalendarTimeRange({ value: 7, unit: "days" });
+    expect(stored).toEqual({ from: "now-6d/d", to: "now/d" });
+    expect(resolveTimeRange(stored, new Date("2026-09-21T12:30:00"))).toEqual({
+      from: "2026-09-15",
+      to: "2026-09-21",
+    });
+  });
+
   it("expands a bare start date to the first instant of that day", () => {
     const sql = substituteVariables("select * from t where a >= '${datetime.from}'", [
       range("2026-08-02", "2026-08-04"),
