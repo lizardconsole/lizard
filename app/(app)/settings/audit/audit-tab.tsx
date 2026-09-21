@@ -18,7 +18,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { UserCombobox, useUser } from "../user-combobox";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
-import { DateRangePicker } from "@/components/daterange-picker";
+import { DatetimeRangePicker } from "@/components/range-pickers";
 import type { AuditRow } from "@/lib/types";
 
 interface AuditPage {
@@ -167,10 +167,9 @@ export function AuditTab() {
           className="h-8 w-full sm:w-56 bg-card"
         />
 
-        <DateRangePicker
+        <DatetimeRangePicker
           from={from}
           to={to}
-          includeTime
           requireBothEnds={false}
           onChange={(r) => setParams({ from: r.from || null, to: r.to || null, page: null })}
           triggerClassName="h-8 w-full sm:w-auto justify-center sm:justify-start bg-card dark:bg-card text-sm"

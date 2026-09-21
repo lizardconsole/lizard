@@ -4,8 +4,18 @@ import { subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear, forma
 const { parseDashboardPlan, dashboardPlanSchema, datedDashboardPlanSchema } =
   await import("@/app/api/ai/dashboard/plan-schema");
 const { defaultDatetimeVariable } = await import("@/lib/dashboard-variables");
-const { DATETIME_UNITS, DATE_PRESETS, TIME_PRESETS, DEFAULT_PRESET, presetForRange, resolvePreset, sameRange } =
-  await import("@/lib/date-presets");
+const { detectDatetimeDefaultChange } = await import("@/app/(app)/dashboards/[id]/edit-session");
+const {
+  DATETIME_UNITS,
+  DATE_PRESETS,
+  TIME_PRESETS,
+  DEFAULT_PRESET,
+  presetForRange,
+  resolvePreset,
+  sameRange,
+  timeRangeLabel,
+} = await import("@/lib/date-presets");
+const { datetimeRangeSchema } = await import("@/lib/schemas/dashboard");
 
 const PANEL = {
   title: "Orders",
@@ -80,9 +90,12 @@ describe("the quick-pick list the deriving rewrite has to reproduce", () => {
   it("still offers exactly the same day-granularity labels", () => {
     expect(DATE_PRESETS.map((p) => p.label)).toEqual([
       "Today",
+      "Last 2 days",
       "Last 7 days",
+      "Last 14 days",
       "Last 30 days",
       "Last 90 days",
+      "Last 3 months",
       "Last 6 months",
       "Last 12 months",
       "This year",
@@ -92,6 +105,7 @@ describe("the quick-pick list the deriving rewrite has to reproduce", () => {
 
   it("still offers exactly the same time-granularity labels", () => {
     expect(TIME_PRESETS.map((p) => p.label)).toEqual([
+      "Last 5 minutes",
       "Last 15 minutes",
       "Last 30 minutes",
       "Last 1 hour",
@@ -99,9 +113,12 @@ describe("the quick-pick list the deriving rewrite has to reproduce", () => {
       "Last 6 hours",
       "Last 12 hours",
       "Last 24 hours",
+      "Last 2 days",
       "Last 7 days",
+      "Last 14 days",
       "Last 30 days",
       "Last 90 days",
+      "Last 3 months",
       "Last 6 months",
       "Last 12 months",
       "This year",
@@ -193,12 +210,68 @@ describe("what the dashboard opens on", () => {
   it("uses the stored range", () => {
     const v = defaultDatetimeVariable({ value: 30, unit: "days" });
     expect(v.type).toBe("daterange");
-    expect(v).toMatchObject(resolvePreset(presetForRange({ value: 30, unit: "days" })!, new Date()));
+    expect(v).toMatchObject({ from: "now-30d", to: "now" });
   });
 
   it("falls back to exactly the range its default label promises", () => {
     expect(DEFAULT_PRESET.label).toBe("Last 7 days");
-    expect(defaultDatetimeVariable(undefined)).toMatchObject(resolvePreset(DEFAULT_PRESET, new Date()));
+    expect(defaultDatetimeVariable(undefined)).toMatchObject({ from: "now-7d", to: "now" });
+  });
+});
+
+describe("stored dashboard time ranges", () => {
+  it("shows relative date math as a human label", () => {
+    expect(timeRangeLabel({ from: "now-7d", to: "now" })).toBe("Last 7 days");
+    expect(timeRangeLabel({ from: "now-90m", to: "now" })).toBe("Last 90 minutes");
+    expect(timeRangeLabel({ from: "2026-08-01", to: "2026-08-31" })).toBeNull();
+  });
+
+  it("normalizes legacy relative defaults without changing absolute defaults", () => {
+    expect(datetimeRangeSchema.parse({ value: 30, unit: "days" })).toEqual({ from: "now-30d", to: "now" });
+    expect(datetimeRangeSchema.parse({ from: "2026-08-01", to: "2026-08-31" })).toEqual({
+      from: "2026-08-01",
+      to: "2026-08-31",
+    });
+  });
+
+  it("rejects malformed legacy rolling defaults", () => {
+    for (const value of [null, 0, -1, 1.5]) {
+      expect(datetimeRangeSchema.safeParse({ value, unit: "days" }).success, String(value)).toBe(false);
+    }
+    expect(datetimeRangeSchema.parse({ value: 9, unit: "this_year" })).toEqual({ from: "now/y", to: "now" });
+  });
+});
+
+describe("saving an edited dashboard datetime default", () => {
+  it("persists a changed preset", () => {
+    const range = { value: 30, unit: "days" } as const;
+    const datetime = defaultDatetimeVariable(range);
+
+    expect(detectDatetimeDefaultChange(datetime, { value: 7, unit: "days" })).toEqual({
+      from: "now-30d",
+      to: "now",
+    });
+  });
+
+  it("does not dirty the dashboard when the preset is already the default", () => {
+    const range = { value: 30, unit: "days" } as const;
+    const datetime = defaultDatetimeVariable(range);
+
+    expect(detectDatetimeDefaultChange(datetime, range)).toBeNull();
+  });
+
+  it("persists an absolute custom range as absolute bounds", () => {
+    const datetime = {
+      ...defaultDatetimeVariable(),
+      from: "2024-01-01",
+      to: "2024-01-31",
+      includeTime: false,
+    };
+
+    expect(detectDatetimeDefaultChange(datetime, { value: 7, unit: "days" })).toEqual({
+      from: "2024-01-01",
+      to: "2024-01-31",
+    });
   });
 });
 

@@ -20,15 +20,18 @@ import { useConnections, useConnection } from "@/components/connections/use-conn
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
 import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
+import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
+import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useAction } from "@/hooks/action";
 import { cn } from "@/lib/utils";
 
-const VAR_TYPE_OPTIONS: { value: Exclude<DashboardVariable["type"], "daterange">; label: string }[] = [
+const VAR_TYPE_OPTIONS: { value: DashboardVariable["type"]; label: string }[] = [
   { value: "text", label: "Text" },
   { value: "select", label: "Select" },
   { value: "autocomplete", label: "Autocomplete" },
+  { value: "daterange", label: "Date range" },
 ];
 
 function slugify(label: string): string {
@@ -244,11 +247,15 @@ export function VariableFormCard({
   const [preview, setPreview] = useState<{ result?: QueryResult; error?: string } | null>(null);
   const [nameEdited, setNameEdited] = useState(!!initial);
 
-  const setType = (type: Exclude<DashboardVariable["type"], "daterange">) => {
+  const setType = (type: DashboardVariable["type"]) => {
     setDraft((d): DashboardVariable => {
       if (type === "text") return { name: d.name, label: d.label, type, value: "" };
       if (type === "autocomplete") {
         return { name: d.name, label: d.label, type, ...defaultQuerySourceFields(), value: "", allowEmpty: true };
+      }
+      if (type === "daterange") {
+        const range = toCalendarTimeRange(DEFAULT_RANGE);
+        return { name: d.name, label: d.label, type, from: range.from, to: range.to, includeTime: false };
       }
       return { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "", allowEmpty: true };
     });
@@ -286,6 +293,8 @@ export function VariableFormCard({
       : draft.type === "autocomplete"
         ? draft
         : null;
+
+  const RangePicker = draft.type === "daterange" && draft.includeTime ? DatetimeRangePicker : DateRangePicker;
 
   const runPreview = useAction(async (_: void, signal) => {
     if (!activeFields) return;
@@ -507,6 +516,27 @@ export function VariableFormCard({
                 setDraft((d) => (d.type === "autocomplete" ? { ...d, descriptionField: name } : d))
               }
             />
+          </div>
+        )}
+
+        {draft.type === "daterange" && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+              <Switch
+                size="sm"
+                checked={draft.includeTime}
+                onCheckedChange={(on) => setDraft((d) => (d.type === "daterange" ? { ...d, includeTime: on } : d))}
+              />
+              Include time
+            </label>
+            <Field>
+              <FieldLabel>Default range</FieldLabel>
+              <RangePicker
+                from={draft.from}
+                to={draft.to}
+                onChange={({ from, to }) => setDraft((d) => (d.type === "daterange" ? { ...d, from, to } : d))}
+              />
+            </Field>
           </div>
         )}
       </FieldGroup>

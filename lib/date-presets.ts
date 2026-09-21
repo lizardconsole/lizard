@@ -1,4 +1,16 @@
-import { format, subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear } from "date-fns";
+import {
+  endOfDay,
+  endOfYear,
+  format,
+  startOfDay,
+  startOfYear,
+  subDays,
+  subHours,
+  subMinutes,
+  subMonths,
+  subWeeks,
+  subYears,
+} from "date-fns";
 
 export const DATETIME_UNITS = [
   "minutes",
@@ -17,6 +29,89 @@ export type DatetimeUnit = (typeof DATETIME_UNITS)[number];
 export interface DatetimeRange {
   value: number | null;
   unit: DatetimeUnit;
+}
+
+export interface TimeRange {
+  from: string;
+  to: string;
+}
+
+export type DatetimeDefault = DatetimeRange | TimeRange;
+
+export function isRelativeDatetimeRange(value: DatetimeDefault): value is DatetimeRange {
+  return "unit" in value;
+}
+
+export function toTimeRange(value: DatetimeDefault): TimeRange {
+  if (!isRelativeDatetimeRange(value)) return value;
+  if (value.unit === "today") return { from: "now/d", to: "now" };
+  if (value.unit === "this_year") return { from: "now/y", to: "now" };
+  if (value.unit === "last_year") return { from: "now-1y/y", to: "now-1y/y" };
+  const suffix: Record<Exclude<DatetimeUnit, "today" | "this_year" | "last_year">, string> = {
+    minutes: "m",
+    hours: "h",
+    days: "d",
+    weeks: "w",
+    months: "M",
+    years: "y",
+  };
+  return { from: `now-${value.value}${suffix[value.unit]}`, to: "now" };
+}
+
+export function toCalendarTimeRange(value: DatetimeRange): TimeRange {
+  if (value.unit === "today") return { from: "now/d", to: "now/d" };
+  if (value.unit === "this_year") return { from: "now/y", to: "now/d" };
+  if (value.unit === "last_year") return { from: "now-1y/y", to: "now-1y/y" };
+  if (value.unit === "days") return { from: `now-${Math.max((value.value ?? 1) - 1, 0)}d/d`, to: "now/d" };
+  if (value.unit === "weeks") return { from: `now-${Math.max((value.value ?? 1) * 7 - 1, 0)}d/d`, to: "now/d" };
+  const suffix = value.unit === "months" ? "M" : "y";
+  return { from: `now-${value.value}${suffix}/d`, to: "now/d" };
+}
+
+export function toDatetimeRange(value: TimeRange): DatetimeRange | null {
+  if (value.from === "now/d" && value.to === "now") return { value: null, unit: "today" };
+  if (value.from === "now/y" && value.to === "now") return { value: null, unit: "this_year" };
+  if (value.from === "now-1y/y" && value.to === "now-1y/y") return { value: null, unit: "last_year" };
+  if (value.to !== "now") return null;
+  const match = /^now-(\d+)([mhdwMy])$/.exec(value.from);
+  if (!match) return null;
+  const units: Record<string, DatetimeUnit> = {
+    m: "minutes",
+    h: "hours",
+    d: "days",
+    w: "weeks",
+    M: "months",
+    y: "years",
+  };
+  const unit = units[match[2] ?? ""];
+  return unit ? { value: Number(match[1]), unit } : null;
+}
+
+const DATE_MATH = /^now(?:-(\d+)([mhdwMy]))?(?:\/(d|y))?$/;
+
+export function resolveTimeRange(range: TimeRange, now: Date = new Date()): TimeRange {
+  return {
+    from: resolveDateMath(range.from, false, now),
+    to: resolveDateMath(range.to, true, now),
+  };
+}
+
+function resolveDateMath(value: string, roundUp: boolean, now: Date): string {
+  const match = DATE_MATH.exec(value);
+  if (!match) return value;
+  const amount = Number(match[1] ?? 0);
+  const unit = match[2];
+  const rounding = match[3];
+  let resolved = now;
+  if (unit === "m") resolved = subMinutes(resolved, amount);
+  if (unit === "h") resolved = subHours(resolved, amount);
+  if (unit === "d") resolved = subDays(resolved, amount);
+  if (unit === "w") resolved = subWeeks(resolved, amount);
+  if (unit === "M") resolved = subMonths(resolved, amount);
+  if (unit === "y") resolved = subYears(resolved, amount);
+  if (rounding === "d") resolved = roundUp ? endOfDay(resolved) : startOfDay(resolved);
+  if (rounding === "y") resolved = roundUp ? endOfYear(resolved) : startOfYear(resolved);
+  return format(resolved, rounding ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm");
 }
 
 export interface DatePreset {
@@ -87,15 +182,24 @@ export function preset(value: number | null, unit: DatetimeUnit): DatePreset {
 
 const YEAR_TIER: DatePreset[] = [
   preset(90, "days"),
+  preset(3, "months"),
   preset(6, "months"),
   preset(12, "months"),
   preset(null, "this_year"),
   preset(null, "last_year"),
 ];
 
-export const DATE_PRESETS: DatePreset[] = [preset(null, "today"), preset(7, "days"), preset(30, "days"), ...YEAR_TIER];
+export const DATE_PRESETS: DatePreset[] = [
+  preset(null, "today"),
+  preset(2, "days"),
+  preset(7, "days"),
+  preset(14, "days"),
+  preset(30, "days"),
+  ...YEAR_TIER,
+];
 
 export const TIME_PRESETS: DatePreset[] = [
+  preset(5, "minutes"),
   preset(15, "minutes"),
   preset(30, "minutes"),
   preset(1, "hours"),
@@ -103,7 +207,9 @@ export const TIME_PRESETS: DatePreset[] = [
   preset(6, "hours"),
   preset(12, "hours"),
   preset(24, "hours"),
+  preset(2, "days"),
   preset(7, "days"),
+  preset(14, "days"),
   preset(30, "days"),
   ...YEAR_TIER,
 ];
@@ -140,4 +246,14 @@ export function presetForRange(range?: DatetimeRange | null): DatePreset | null 
   if (value === null || !Number.isFinite(value) || value <= 0) return null;
   if (value * (UNIT_MINUTES[range.unit] ?? 0) > MAX_MINUTES) return preset(MAX_RANGE.value, MAX_RANGE.unit);
   return preset(value, range.unit);
+}
+
+export function timeRangeLabel(range: TimeRange): string | null {
+  const calendarPreset = DATE_PRESETS.find((preset) => {
+    const candidate = toCalendarTimeRange(preset.range);
+    return candidate.from === range.from && candidate.to === range.to;
+  });
+  if (calendarPreset) return calendarPreset.label;
+  const relative = toDatetimeRange(range);
+  return relative ? rangeLabel(relative) : null;
 }

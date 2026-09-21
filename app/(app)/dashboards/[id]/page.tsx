@@ -36,7 +36,6 @@ export default function DashboardPage() {
 
   const [varValues, setVarValues] = useState<any[]>([]);
   const [datetime, setDatetime] = useState(defaultDatetimeVariable());
-  const varsInitializedFor = useRef<string | null>(null);
 
   const { data: dash, error } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
@@ -69,12 +68,10 @@ export default function DashboardPage() {
   }, [dash, isPageSolo, sortedPanels.length, openEdit, setEditParam]);
 
   useEffect(() => {
-    if (dash && varsInitializedFor.current !== dash.id) {
-      setVarValues(applySearchParamsToVariables(dash.variables, searchParams));
-      setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
-      varsInitializedFor.current = dash.id;
-    }
-  }, [dash]);
+    if (!dash) return;
+    setVarValues(applySearchParamsToVariables(dash.variables, searchParams));
+    setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
+  }, [dash, searchParams]);
 
   const { data: dashboardsPage } = useDashboards();
   const otherDashboards = (dashboardsPage?.rows ?? []).filter((d) => d.id !== id && d.options?.layout !== "solo");

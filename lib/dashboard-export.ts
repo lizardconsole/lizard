@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Dashboard, DashboardVariable, PanelWithSpec } from "@/lib/types";
-import type { DatetimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date-presets";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 
 export interface DashboardExport {
@@ -8,7 +8,7 @@ export interface DashboardExport {
   name: string;
   refreshSeconds: number | null;
   showDatetime?: boolean;
-  datetimeDefault?: DatetimeRange | null;
+  datetimeDefault?: TimeRange | null;
   variables: DashboardVariable[];
   panels: PanelWithSpec[];
 }
