@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { CalendarDays, SlidersHorizontal } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import {
   DATE_PRESETS,
   TIME_PRESETS,
@@ -57,7 +57,6 @@ export function CalendarRangePicker({
   const [draftToDate, setDraftToDate] = useState("");
   const [draftToTime, setDraftToTime] = useState("");
   const relativeLabel = from && to ? timeRangeLabel({ from, to }) : null;
-  const [custom, setCustom] = useState(relativeLabel === null);
 
   const openChange = (next: boolean) => {
     if (next) {
@@ -68,7 +67,6 @@ export function CalendarRangePicker({
       setDraftFromTime(fromTime);
       setDraftToDate(toDate);
       setDraftToTime(toTime);
-      setCustom(relativeLabel === null);
     }
     setOpen(next);
   };
@@ -108,83 +106,68 @@ export function CalendarRangePicker({
       <PopoverContent className="w-auto p-0" align="start">
         <div className="flex">
           <div
-            className="flex flex-col gap-0.5 p-2 w-40 shrink-0 max-h-80 overflow-y-auto scrollbar-thin"
+            className="flex flex-col gap-0.5 p-2 w-40 shrink-0 max-h-64 overflow-y-auto scrollbar-thin"
             style={{ borderRight: "1px solid var(--border)" }}
           >
             {(includeTime ? TIME_PRESETS : DATE_PRESETS).map((p) => (
               <PresetButton key={p.label} label={p.label} onClick={() => applyPreset(p)} />
             ))}
-            <div className="mt-1 pt-1" style={{ borderTop: "1px solid var(--border)" }}>
-              <button
-                type="button"
-                className={cn(
-                  "flex w-full items-center gap-1.5 text-left text-[12.5px] px-2.5 py-1.5 rounded-md transition-colors cursor-pointer hover:bg-accent",
-                  custom && "bg-accent font-medium",
+          </div>
+          <div className="flex flex-col gap-2 p-2.5 w-80">
+            <div>
+              <label className="label" htmlFor={`${id}-from`}>
+                From
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id={`${id}-from`}
+                  type="date"
+                  className="flex-1 min-w-0"
+                  value={draftFromDate}
+                  onChange={(e) => setDraftFromDate(e.target.value)}
+                />
+                {includeTime && (
+                  <TimeInput
+                    value={draftFromTime}
+                    disabled={!draftFromDate}
+                    emptyHint="start of day"
+                    onChange={setDraftFromTime}
+                  />
                 )}
-                onClick={() => setCustom(true)}
+              </div>
+            </div>
+            <div>
+              <label className="label" htmlFor={`${id}-to`}>
+                To
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id={`${id}-to`}
+                  type="date"
+                  className="flex-1 min-w-0"
+                  value={draftToDate}
+                  onChange={(e) => setDraftToDate(e.target.value)}
+                />
+                {includeTime && (
+                  <TimeInput
+                    value={draftToTime}
+                    disabled={!draftToDate}
+                    emptyHint="end of day"
+                    onChange={setDraftToTime}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                disabled={requireBothEnds ? !draftFromDate || !draftToDate : !draftFromDate && !draftToDate}
+                onClick={apply}
               >
-                <SlidersHorizontal className="size-3.5 text-muted-foreground" />
-                Custom range
-              </button>
+                Apply
+              </Button>
             </div>
           </div>
-          {custom && (
-            <div className="flex flex-col gap-3 p-3 w-80">
-              <div>
-                <label className="label" htmlFor={`${id}-from`}>
-                  From
-                </label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id={`${id}-from`}
-                    type="date"
-                    className="flex-1 min-w-0"
-                    value={draftFromDate}
-                    onChange={(e) => setDraftFromDate(e.target.value)}
-                  />
-                  {includeTime && (
-                    <TimeInput
-                      value={draftFromTime}
-                      disabled={!draftFromDate}
-                      emptyHint="start of day"
-                      onChange={setDraftFromTime}
-                    />
-                  )}
-                </div>
-              </div>
-              <div>
-                <label className="label" htmlFor={`${id}-to`}>
-                  To
-                </label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id={`${id}-to`}
-                    type="date"
-                    className="flex-1 min-w-0"
-                    value={draftToDate}
-                    onChange={(e) => setDraftToDate(e.target.value)}
-                  />
-                  {includeTime && (
-                    <TimeInput
-                      value={draftToTime}
-                      disabled={!draftToDate}
-                      emptyHint="end of day"
-                      onChange={setDraftToTime}
-                    />
-                  )}
-                </div>
-              </div>
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  disabled={requireBothEnds ? !draftFromDate || !draftToDate : !draftFromDate && !draftToDate}
-                  onClick={apply}
-                >
-                  Apply
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
       </PopoverContent>
     </Popover>

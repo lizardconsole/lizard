@@ -243,12 +243,25 @@ function rangeUpperBound(value: string): string {
 
 const VAR_PREFIX = "var-";
 
+function daterangeParamKeys(name: string): { fromKey: string; toKey: string } {
+  return { fromKey: `${VAR_PREFIX}${name}-from`, toKey: `${VAR_PREFIX}${name}-to` };
+}
+
+function withDaterangeParams(
+  v: Extract<DashboardVariable, { type: "daterange" }>,
+  params: URLSearchParams,
+): Extract<DashboardVariable, { type: "daterange" }> {
+  const { fromKey, toKey } = daterangeParamKeys(v.name);
+  if (!params.has(fromKey) && !params.has(toKey)) return v;
+  return { ...v, from: params.get(fromKey) ?? v.from, to: params.get(toKey) ?? v.to };
+}
+
 export function applySearchParamsToVariables(
   variables: DashboardVariable[],
   params: URLSearchParams,
 ): DashboardVariable[] {
   return variables.map((v) => {
-    if (v.type === "daterange") return v;
+    if (v.type === "daterange") return withDaterangeParams(v, params);
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
     if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key));
@@ -262,7 +275,12 @@ export function withVariablesInSearchParams(base: URLSearchParams, variables: Da
     if (key.startsWith(VAR_PREFIX)) params.delete(key);
   }
   for (const v of variables) {
-    if (v.type === "daterange") continue;
+    if (v.type === "daterange") {
+      const { fromKey, toKey } = daterangeParamKeys(v.name);
+      if (v.from) params.set(fromKey, v.from);
+      if (v.to) params.set(toKey, v.to);
+      continue;
+    }
     const key = `${VAR_PREFIX}${v.name}`;
     if (v.type === "select" && v.multi) {
       for (const value of selectedValues(v)) params.append(key, value);
