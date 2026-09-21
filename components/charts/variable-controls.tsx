@@ -31,8 +31,7 @@ import {
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { DateRangePicker } from "@/components/date-range-picker";
-import { DatetimeRangePicker } from "@/components/datetime-range-picker";
+import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { cn } from "@/lib/utils";
 
 export function SearchableSelect<T>({

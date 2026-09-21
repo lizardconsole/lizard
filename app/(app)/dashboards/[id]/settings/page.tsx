@@ -43,7 +43,7 @@ import { createDashboardFromExport } from "../../create-dashboard-from-export";
 import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { DatetimeRangePicker } from "@/components/datetime-range-picker";
+import { DatetimeRangePicker } from "@/components/range-pickers";
 import { downloadBlob } from "@/lib/csv";
 import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";

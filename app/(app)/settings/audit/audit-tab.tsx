@@ -18,7 +18,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { UserCombobox, useUser } from "../user-combobox";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
-import { DatetimeRangePicker } from "@/components/datetime-range-picker";
+import { DatetimeRangePicker } from "@/components/range-pickers";
 import type { AuditRow } from "@/lib/types";
 
 interface AuditPage {
