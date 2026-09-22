@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { RawQueryParams } from "./query-string";
 
+export function identifier(message = "Must start with a letter, followed by letters, numbers, or underscore") {
+  return z.string().regex(/^[a-zA-Z]\w*$/, message);
+}
+
 export function json<Schema extends z.ZodType>(schema: Schema) {
   return z.codec(z.string(), schema, {
     decode: (raw, ctx) => {

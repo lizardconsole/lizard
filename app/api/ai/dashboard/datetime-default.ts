@@ -27,7 +27,7 @@ export function normalizeDefaultRange(datetime: z.infer<typeof envelopeDatetimeS
   if (!datetime) return null;
   const unit = normalizeUnit(datetime.unit);
   if (!unit) return null;
-  if (isCalendarUnit(unit)) return { value: null, unit };
+  if (isCalendarUnit(unit)) return { unit };
   const { value } = datetime;
   if (value === undefined || !Number.isFinite(value) || value <= 0) return null;
   return { value: Math.round(value), unit };

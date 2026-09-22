@@ -129,7 +129,7 @@ export function guessWidget(table: TableInfo, col: ColumnInfo): Widget {
   if (col.udtName === "bool") return "toggle";
   if (col.udtName === "date") return "date";
   if (col.udtName.startsWith("timestamp")) return "datetime";
-  if (["json", "jsonb"].includes(col.udtName)) return "json";
+  if (["json", "jsonb", "geometry"].includes(col.udtName)) return "json";
   if (col.udtName === "uuid") return "uuid";
   if (col.udtName === "bytea") return "bytea";
   if (col.udtName === "interval") return "interval";

@@ -22,8 +22,6 @@ function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggesti
     title: question,
     query: { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect },
     view: suggestion.view,
-    linkTo: null,
-    cacheSeconds: null,
   };
 }
 
@@ -50,7 +48,6 @@ export function ResultCard({ question, plan, result, onSave }: ResultCardProps) 
         xField: plan.xField,
         yFields,
         seriesField: plan.seriesField,
-        thresholds: null,
       },
       reason: "AI",
     };

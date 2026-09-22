@@ -89,8 +89,6 @@ export function SqlTab() {
             dialect: dialectForEngines(federated ? "federated" : "single", enginesOf(selectedNames)),
           },
           view: active.view,
-          linkTo: null,
-          cacheSeconds: null,
         }
       : null;
 
@@ -157,6 +155,7 @@ export function SqlTab() {
             }
             minRows={3}
             dialect={editorDialect}
+            autoFocus
             {...completion}
           />
           <div className="flex items-center gap-2">
@@ -218,8 +217,6 @@ export function SqlTab() {
                       dialect: resolveQueryTarget(selectedNames, connectionsByName).dialect,
                     },
                     view: active.view,
-                    linkTo: null,
-                    cacheSeconds: null,
                   }}
                   result={result}
                   height="100%"

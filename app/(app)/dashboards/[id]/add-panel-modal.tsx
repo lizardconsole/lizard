@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -136,6 +137,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
   const sqlDialect = dialectFor(draft.sqlConns);
+  const sqlCompletion = useSqlCompletionSchema(draft.sqlConns);
 
   const generate = async () => {
     if (scope.length === 0) return;
@@ -199,15 +201,13 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     const conns = draft.sqlConns.length ? draft.sqlConns : scope;
     return {
       title: draft.title,
-      view: { kind: "table", columns: null },
+      view: { kind: "table" },
       query: {
         target: targetFor(conns),
         connections: conns,
         sql: draft.sql,
         dialect: dialectFor(conns),
       },
-      linkTo: null,
-      cacheSeconds: null,
     };
   };
 
@@ -365,6 +365,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                       }
                       dialect={sqlDialect}
                       minRows={5}
+                      {...sqlCompletion}
                     />
                   </>
                 )

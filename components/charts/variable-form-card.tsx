@@ -17,6 +17,7 @@ import { SqlEditor } from "@/components/ui/sql-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
 import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
@@ -117,6 +118,7 @@ function QuerySourceEditor({
   onDescriptionFieldChange,
 }: QuerySourceEditorProps) {
   const { connection: selectedConnection } = useConnection(fields.connections[0]);
+  const completion = useSqlCompletionSchema(fields.connections);
   const previewOptions = preview?.result
     ? optionsFromResult(preview.result, fields.valueField, fields.labelField, descriptionField)
     : [];
@@ -141,6 +143,7 @@ function QuerySourceEditor({
           placeholder="SELECT id, name FROM statuses"
           value={fields.sql}
           onChange={(sql) => onPatch({ sql })}
+          {...completion}
         />
       </Field>
       <div className="flex items-center gap-2">

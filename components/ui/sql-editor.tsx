@@ -14,7 +14,13 @@ const SQL_FORMATTER_DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 const BLOCK_OPEN_PLACEHOLDER = "__lizard_block_open__";
 const BLOCK_CLOSE_PLACEHOLDER = "__lizard_block_close__";
 
-function FormatButton({ title, disabled, onClick }: { title: string; disabled: boolean; onClick: () => void }) {
+interface FormatButtonProps {
+  title: string;
+  disabled: boolean;
+  onClick(): void;
+}
+
+function FormatButton({ title, disabled, onClick }: FormatButtonProps) {
   return (
     <Button
       type="button"
@@ -31,15 +37,13 @@ function FormatButton({ title, disabled, onClick }: { title: string; disabled: b
   );
 }
 
-function EditorWithFormat({
-  button,
-  className,
-  children,
-}: {
+interface EditorWithFormatProps {
   button: ReactNode;
   className?: string | undefined;
   children: ReactNode;
-}) {
+}
+
+function EditorWithFormat({ button, className, children }: EditorWithFormatProps) {
   return (
     <div className={cn("relative", className)}>
       {children}
@@ -50,7 +54,7 @@ function EditorWithFormat({
 
 interface CodeEditorProps extends CodeEditorOptions {
   value: string;
-  onChange: (code: string) => void;
+  onChange(code: string): void;
   language: CodeLanguage;
   placeholder?: string | undefined;
   minRows?: number | undefined;

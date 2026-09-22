@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { querySourceFieldsSchema } from "@/lib/schemas/dashboard";
+import { querySourceFieldsSchema, variableNameSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
 import type { DatetimeRange } from "@/lib/date-presets";
@@ -8,12 +8,9 @@ const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
 const querySourceSchema = z.object(querySourceFieldsSchema);
 
-const variableName = z
-  .string()
-  .regex(/^\w+$/, "Name must be letters, numbers, or underscore")
-  .refine((name) => !RESERVED_VARIABLE_NAMES.has(name), {
-    message: `Reserved name — ${[...RESERVED_VARIABLE_NAMES].join(", ")} are the built-in date-range and autocomplete-search tokens.`,
-  });
+const variableName = variableNameSchema.refine((name) => !RESERVED_VARIABLE_NAMES.has(name), {
+  message: `Reserved name — ${[...RESERVED_VARIABLE_NAMES].join(", ")} are the built-in date-range and autocomplete-search tokens.`,
+});
 
 export const dashboardPanelPlanSchema = chartPlanSchema.extend({
   w: z.number().int().min(2).max(12),

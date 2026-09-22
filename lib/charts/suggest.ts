@@ -14,7 +14,7 @@ function chartSuggestion(
   seriesField: string | undefined,
   reason: string,
 ): Suggestion {
-  return { view: { kind: "chart", chartType, xField, yFields, seriesField, thresholds: null }, reason };
+  return { view: { kind: "chart", chartType, xField, yFields, seriesField }, reason };
 }
 
 const TEMPORAL_TYPES = /date|time/i;
@@ -122,8 +122,8 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
       view: {
         kind: "kanban",
         groupBy: firstCategorical,
-        titleField: names.find((n) => n !== firstCategorical) ?? firstName ?? null,
-        keyField: firstName ?? null,
+        titleField: names.find((n) => n !== firstCategorical) ?? firstName ?? undefined,
+        keyField: firstName ?? undefined,
       },
       reason: "categorical field exists for grouping",
     });
@@ -150,11 +150,11 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
 
   if (result.rows.length === 1) {
     out.push({
-      view: { kind: "record", titleField: undefined, subtitleField: undefined, imageField: undefined },
+      view: { kind: "record" },
       reason: "view details of a single record",
     });
   }
 
-  out.push({ view: { kind: "table", columns: null }, reason: "fallback" });
+  out.push({ view: { kind: "table" }, reason: "fallback" });
   return out;
 }

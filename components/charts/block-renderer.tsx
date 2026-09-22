@@ -20,7 +20,7 @@ export interface BlockRendererProps {
   hideTableFooter?: boolean;
 }
 
-function useRowLink(linkTo: ChartLinkTarget | null) {
+function useRowLink(linkTo: ChartLinkTarget | undefined) {
   const router = useRouter();
   if (!linkTo) return undefined;
   return (row: Record<string, unknown>) => {

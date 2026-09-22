@@ -10,6 +10,7 @@ import { SectionLabel } from "@/components/charts/panel-editor-sections";
 import { PanelShell } from "@/components/charts/panel-shell";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/button";
@@ -51,6 +52,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
 
   const connectionsByName = useConnectionsByName(draft.conns);
   const { target, dialect } = resolveQueryTarget(draft.conns, connectionsByName);
+  const completion = useSqlCompletionSchema(draft.conns);
 
   const run = useAction(async (s: BlockSpec, signal) => {
     setPreview((p) => {
@@ -166,6 +168,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                   }
                   dialect={dialect}
                   minRows={5}
+                  {...completion}
                 />
                 {queryDirty && (
                   <div className="flex justify-end">

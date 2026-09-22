@@ -3,9 +3,11 @@ import { EditorView } from "@codemirror/view";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { json, jsonParseLinter } from "@codemirror/lang-json";
 import { sql, MySQL, PostgreSQL, type SQLConfig, type SQLNamespace } from "@codemirror/lang-sql";
-import { linter, lintGutter } from "@codemirror/lint";
+import type { Completion } from "@codemirror/autocomplete";
+import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
 import { highlightTree, tagHighlighter, tags as t } from "@lezer/highlight";
 import type { SqlDialect } from "@/lib/types";
+import { columnCompletionSource } from "@/lib/sql-column-completion";
 
 export type CodeLanguage = "sql" | "json";
 
@@ -13,6 +15,7 @@ export interface CodeEditorOptions {
   dialect?: SqlDialect;
   schema?: SQLNamespace;
   defaultSchema?: string;
+  tables?: Record<string, readonly Completion[]>;
 }
 
 const SELECTION = "color-mix(in srgb, var(--primary) 22%, transparent)";
@@ -125,6 +128,13 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
 }
 
+const jsonParseLint = jsonParseLinter();
+
+function jsonLintSource(view: EditorView): Diagnostic[] {
+  if (view.state.doc.toString().trim() === "") return [];
+  return jsonParseLint(view);
+}
+
 export function highlightSql(code: string): string {
   const tree = PostgreSQL.language.parser.parse(code);
   let html = "";
@@ -140,7 +150,7 @@ export function highlightSql(code: string): string {
 export function codeEditorExtensions(language: CodeLanguage, options: CodeEditorOptions = {}): Extension[] {
   const shared = [theme, syntaxHighlighting(highlightStyle), EditorView.lineWrapping];
   if (language === "json") {
-    return [...shared, json(), linter(jsonParseLinter()), lintGutter()];
+    return [...shared, json(), linter(jsonLintSource), lintGutter()];
   }
   const sqlConfig: SQLConfig = {
     dialect: options.dialect === "mysql" ? MySQL : PostgreSQL,
@@ -152,5 +162,11 @@ export function codeEditorExtensions(language: CodeLanguage, options: CodeEditor
   if (options.defaultSchema !== undefined) {
     sqlConfig.defaultSchema = options.defaultSchema;
   }
-  return [...shared, sql(sqlConfig)];
+  const sqlSupport = sql(sqlConfig);
+  if (!options.tables) return [...shared, sqlSupport];
+  const tables = options.tables;
+  const columnSource = sqlSupport.language.data.of({
+    autocomplete: columnCompletionSource(() => tables),
+  });
+  return [...shared, sqlSupport, columnSource];
 }

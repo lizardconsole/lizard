@@ -28,15 +28,15 @@ export type AiHintableChartType = {
 
 export interface ChartLinkTarget {
   connection: string;
-  schema: string | null | undefined;
+  schema?: string | undefined;
   table: string;
   keyField: string;
   keyColumn: string;
 }
 
 export interface ChartThresholds {
-  warn: number | null;
-  crit: number | null;
+  warn?: number | undefined;
+  crit?: number | undefined;
   highIsBad: boolean;
 }
 
@@ -50,36 +50,36 @@ export interface QuerySpec {
 export interface ChartView {
   kind: "chart";
   chartType: ChartType;
-  xField: string | undefined;
+  xField?: string | undefined;
   yFields: string[];
-  seriesField: string | undefined;
-  thresholds: ChartThresholds | null;
+  seriesField?: string | undefined;
+  thresholds?: ChartThresholds | undefined;
 }
 
 export interface TableView {
   kind: "table";
-  columns: string[] | null;
+  columns?: string[] | undefined;
 }
 
 export interface KanbanView {
   kind: "kanban";
   groupBy: string;
-  titleField: string | null;
-  keyField: string | null;
+  titleField?: string | undefined;
+  keyField?: string | undefined;
 }
 
 export interface GalleryView {
   kind: "gallery";
-  titleField: string | null;
-  imageField: string | null;
+  titleField?: string | undefined;
+  imageField?: string | undefined;
   fields: string[];
 }
 
 export interface RecordView {
   kind: "record";
-  titleField: string | null | undefined;
-  subtitleField: string | null | undefined;
-  imageField: string | null | undefined;
+  titleField?: string | undefined;
+  subtitleField?: string | undefined;
+  imageField?: string | undefined;
 }
 
 export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView;
@@ -103,8 +103,8 @@ export interface BlockSpec {
   title: string;
   query: QuerySpec;
   view: BlockView;
-  linkTo: ChartLinkTarget | null;
-  cacheSeconds: number | null;
+  linkTo?: ChartLinkTarget | undefined;
+  cacheSeconds?: number | undefined;
 }
 
 export interface PanelPosition {
@@ -167,7 +167,7 @@ export type DashboardVariable =
         value: string;
         allowEmpty?: boolean;
         limit?: number;
-        descriptionField?: string | null;
+        descriptionField?: string | undefined;
       });
 
 export interface DashboardOptions {

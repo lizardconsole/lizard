@@ -18,14 +18,13 @@ export type ChartPlan = z.infer<typeof chartPlanSchema>;
 export function toBlockSpec(plan: ChartPlan): BlockSpec {
   const view: BlockView =
     plan.chartType === "table"
-      ? { kind: "table", columns: null }
+      ? { kind: "table" }
       : {
           kind: "chart",
           chartType: plan.chartType,
           xField: plan.xField,
           yFields: plan.yFields,
           seriesField: plan.seriesField,
-          thresholds: null,
         };
   return {
     title: plan.title,
@@ -36,7 +35,5 @@ export function toBlockSpec(plan: ChartPlan): BlockSpec {
       dialect: plan.dialect,
     },
     view,
-    linkTo: null,
-    cacheSeconds: null,
   };
 }

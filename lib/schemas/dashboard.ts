@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
+import { identifier } from "@/lib/zod";
 
 const legacyDatetimeRangeSchema = z
-  .object({ value: z.number().nullable(), unit: z.enum(DATETIME_UNITS) })
-  .refine(({ value, unit }) => isCalendarUnit(unit) || (value !== null && Number.isInteger(value) && value > 0), {
+  .object({ value: z.number().optional(), unit: z.enum(DATETIME_UNITS) })
+  .refine(({ value, unit }) => isCalendarUnit(unit) || (value !== undefined && Number.isInteger(value) && value > 0), {
     message: "Rolling datetime range value must be a positive integer",
     path: ["value"],
   });
@@ -12,7 +13,9 @@ export const datetimeRangeSchema = z
   .union([z.object({ from: z.string().min(1), to: z.string().min(1) }), legacyDatetimeRangeSchema])
   .transform(toTimeRange);
 
-const variableName = z.string().regex(/^\w+$/, "Name must be letters, numbers, or underscore");
+export const variableNameSchema = identifier(
+  "Name must start with a letter, followed by letters, numbers, or underscore",
+);
 
 export const querySourceFieldsSchema = {
   target: z.enum(["single", "federated"]),
@@ -40,13 +43,13 @@ const selectSourceSchema = z.discriminatedUnion("kind", [
 
 export const dashboardVariableSchema = z.discriminatedUnion("type", [
   z.object({
-    name: variableName,
+    name: variableNameSchema,
     label: z.string(),
     type: z.literal("text"),
     value: z.string(),
   }),
   z.object({
-    name: variableName,
+    name: variableNameSchema,
     label: z.string(),
     type: z.literal("select"),
     source: selectSourceSchema,
@@ -57,7 +60,7 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     values: z.array(z.string()).default([]),
   }),
   z.object({
-    name: variableName,
+    name: variableNameSchema,
     label: z.string(),
     type: z.literal("daterange"),
     from: z.string(),
@@ -65,14 +68,14 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     includeTime: z.boolean(),
   }),
   z.object({
-    name: variableName,
+    name: variableNameSchema,
     label: z.string(),
     type: z.literal("autocomplete"),
     ...querySourceFieldsSchema,
     value: z.string(),
     allowEmpty: z.boolean().default(false),
     limit: z.number().int().min(1).max(200).default(50),
-    descriptionField: z.string().nullable().default(null),
+    descriptionField: z.string().optional(),
   }),
 ]);
 
@@ -86,14 +89,14 @@ export const dashboardRowSchema = z.object({
 
 export const dashboardOptionsSchema = z.object({
   showDatetime: z.boolean().optional(),
-  datetimeDefault: datetimeRangeSchema.nullable().optional(),
+  datetimeDefault: datetimeRangeSchema.optional(),
   layout: z.enum(["grid", "solo"]).optional(),
   rows: z.array(dashboardRowSchema).optional(),
 });
 
 export const dashboardPatchSchema = z.object({
   name: z.string().min(1).optional(),
-  refreshSeconds: z.number().nullable().optional(),
+  refreshSeconds: z.number().optional(),
   variables: z.array(dashboardVariableSchema).optional(),
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),

@@ -57,8 +57,6 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
         dialect: source.dialect,
       },
       view: best.view,
-      linkTo: null,
-      cacheSeconds: null,
     });
     setSavedTo(null);
     setOpen(true);

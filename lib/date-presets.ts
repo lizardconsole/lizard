@@ -27,7 +27,7 @@ export const DATETIME_UNITS = [
 export type DatetimeUnit = (typeof DATETIME_UNITS)[number];
 
 export interface DatetimeRange {
-  value: number | null;
+  value?: number | undefined;
   unit: DatetimeUnit;
 }
 
@@ -69,9 +69,9 @@ export function toCalendarTimeRange(value: DatetimeRange): TimeRange {
 }
 
 export function toDatetimeRange(value: TimeRange): DatetimeRange | null {
-  if (value.from === "now/d" && value.to === "now") return { value: null, unit: "today" };
-  if (value.from === "now/y" && value.to === "now") return { value: null, unit: "this_year" };
-  if (value.from === "now-1y/y" && value.to === "now-1y/y") return { value: null, unit: "last_year" };
+  if (value.from === "now/d" && value.to === "now") return { unit: "today" };
+  if (value.from === "now/y" && value.to === "now") return { unit: "this_year" };
+  if (value.from === "now-1y/y" && value.to === "now-1y/y") return { unit: "last_year" };
   if (value.to !== "now") return null;
   const match = /^now-(\d+)([mhdwMy])$/.exec(value.from);
   if (!match) return null;
@@ -149,8 +149,8 @@ function rangeLabel({ value, unit }: DatetimeRange): string {
   return `Last ${value} ${value === 1 ? unit.replace(/s$/, "") : unit}`;
 }
 
-export function preset(value: number | null, unit: DatetimeUnit): DatePreset {
-  const range = { value, unit };
+export function preset(value: number | undefined, unit: DatetimeUnit): DatePreset {
+  const range: DatetimeRange = { value, unit };
   const label = rangeLabel(range);
   const n = value ?? 0;
   switch (unit) {
@@ -185,12 +185,12 @@ const YEAR_TIER: DatePreset[] = [
   preset(3, "months"),
   preset(6, "months"),
   preset(12, "months"),
-  preset(null, "this_year"),
-  preset(null, "last_year"),
+  preset(undefined, "this_year"),
+  preset(undefined, "last_year"),
 ];
 
 export const DATE_PRESETS: DatePreset[] = [
-  preset(null, "today"),
+  preset(undefined, "today"),
   preset(2, "days"),
   preset(7, "days"),
   preset(14, "days"),
@@ -241,9 +241,9 @@ export function presetForRange(range?: DatetimeRange | null): DatePreset | null 
   const known =
     TIME_PRESETS.find((p) => sameRange(p.range, range)) ?? DATE_PRESETS.find((p) => sameRange(p.range, range));
   if (known) return known;
-  if (isCalendarUnit(range.unit)) return preset(null, range.unit);
+  if (isCalendarUnit(range.unit)) return preset(undefined, range.unit);
   const { value } = range;
-  if (value === null || !Number.isFinite(value) || value <= 0) return null;
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return null;
   if (value * (UNIT_MINUTES[range.unit] ?? 0) > MAX_MINUTES) return preset(MAX_RANGE.value, MAX_RANGE.unit);
   return preset(value, range.unit);
 }
