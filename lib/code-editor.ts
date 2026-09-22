@@ -130,7 +130,7 @@ function escapeHtml(text: string): string {
 
 const jsonParseLint = jsonParseLinter();
 
-function jsonLintSource(view: EditorView): Diagnostic[] {
+function jsonLintSourceAllowingEmpty(view: EditorView): Diagnostic[] {
   if (view.state.doc.toString().trim() === "") return [];
   return jsonParseLint(view);
 }
@@ -147,10 +147,15 @@ export function highlightSql(code: string): string {
   return html + escapeHtml(code.slice(pos));
 }
 
-export function codeEditorExtensions(language: CodeLanguage, options: CodeEditorOptions = {}): Extension[] {
+export function codeEditorExtensions(
+  language: CodeLanguage,
+  options: CodeEditorOptions = {},
+  jsonOptions: { allowEmpty?: boolean } = {},
+): Extension[] {
   const shared = [theme, syntaxHighlighting(highlightStyle), EditorView.lineWrapping];
   if (language === "json") {
-    return [...shared, json(), linter(jsonLintSource), lintGutter()];
+    const source = jsonOptions.allowEmpty ? jsonLintSourceAllowingEmpty : jsonParseLint;
+    return [...shared, json(), linter(source), lintGutter()];
   }
   const sqlConfig: SQLConfig = {
     dialect: options.dialect === "mysql" ? MySQL : PostgreSQL,

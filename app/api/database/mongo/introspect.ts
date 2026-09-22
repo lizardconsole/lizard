@@ -159,7 +159,6 @@ export function inferColumns(docs: Document[]): ColumnInfo[] {
 
   for (const doc of docs) walk(doc, "", 1);
 
-  const total = docs.length;
   const columns: ColumnInfo[] = [];
   for (const [name, acc] of fields) {
     let udtName = "text";
@@ -176,7 +175,7 @@ export function inferColumns(docs: Document[]): ColumnInfo[] {
       name,
       dataType: udtName,
       udtName,
-      nullable: name === "_id" ? false : acc.seen < total,
+      nullable: name !== "_id",
       default: null,
       isGenerated: name === "_id",
       ordinal: acc.firstOrdinal,

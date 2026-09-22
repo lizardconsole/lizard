@@ -61,6 +61,7 @@ interface CodeEditorProps extends CodeEditorOptions {
   className?: string | undefined;
   style?: React.CSSProperties | undefined;
   autoFocus?: boolean | undefined;
+  allowEmpty?: boolean | undefined;
 }
 
 function CodeEditor({
@@ -72,10 +73,14 @@ function CodeEditor({
   className,
   style,
   autoFocus = false,
+  allowEmpty = false,
   ...options
 }: CodeEditorProps) {
   const { dialect, schema, defaultSchema } = options;
-  const extensions = useMemo(() => codeEditorExtensions(language, options), [language, dialect, schema, defaultSchema]);
+  const extensions = useMemo(
+    () => codeEditorExtensions(language, options, { allowEmpty }),
+    [language, dialect, schema, defaultSchema, allowEmpty],
+  );
 
   return (
     <div
