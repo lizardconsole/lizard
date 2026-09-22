@@ -143,9 +143,10 @@ export function SqlCode({ sql, className, singleLine }: { sql: string; className
 
 export type JsonEditorProps = Omit<CodeEditorProps, "language" | "onChange" | keyof CodeEditorOptions> & {
   onChange: (json: string) => void;
+  containerClassName?: string | undefined;
 };
 
-export function JsonEditor({ value, onChange, ...rest }: JsonEditorProps) {
+export function JsonEditor({ value, onChange, containerClassName, ...rest }: JsonEditorProps) {
   const trimmed = value.trim();
   let valid = true;
   if (trimmed !== "") {
@@ -163,6 +164,7 @@ export function JsonEditor({ value, onChange, ...rest }: JsonEditorProps) {
 
   return (
     <EditorWithFormat
+      className={containerClassName}
       button={<FormatButton title="Format JSON" disabled={!valid || trimmed === ""} onClick={format} />}
     >
       <CodeEditor value={value} onChange={onChange} language="json" {...rest} />
