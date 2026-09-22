@@ -135,6 +135,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
+  const sqlDialect = dialectFor(draft.sqlConns);
 
   const generate = async () => {
     if (scope.length === 0) return;
@@ -210,21 +211,23 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     };
   };
 
+  const currentSqlSpec = (): BlockSpec =>
+    preview?.spec && tab === "sql"
+      ? {
+          ...preview.spec,
+          query: {
+            ...preview.spec.query,
+            sql: draft.sql,
+            target: sqlTarget,
+            connections: draft.sqlConns,
+            dialect: dialectFor(draft.sqlConns),
+          },
+        }
+      : emptySpec();
+
   const runSql = async () => {
     setBusy(true);
-    const spec =
-      preview?.spec && tab === "sql"
-        ? {
-            ...preview.spec,
-            query: {
-              ...preview.spec.query,
-              sql: draft.sql,
-              target: sqlTarget,
-              connections: draft.sqlConns,
-              dialect: dialectFor(draft.sqlConns),
-            },
-          }
-        : emptySpec();
+    const spec = currentSqlSpec();
     try {
       const body = await request.post<QueryResult>(
         "/api/query",
@@ -264,8 +267,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   }
 
   const save = async () => {
-    if (!preview?.spec) return;
-    await onAdd(preview.spec);
+    const spec = tab === "sql" ? currentSqlSpec() : preview?.spec;
+    if (!spec) return;
+    await onAdd(spec);
     onClose();
   };
 
@@ -359,6 +363,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                           d.sql = sql;
                         })
                       }
+                      dialect={sqlDialect}
                       minRows={5}
                     />
                   </>
@@ -426,7 +431,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 />
               }
               save={
-                <AsyncButton className="w-full justify-center" disabled={!preview?.result} onClick={save}>
+                <AsyncButton className="w-full justify-center" onClick={save}>
                   Add panel
                 </AsyncButton>
               }

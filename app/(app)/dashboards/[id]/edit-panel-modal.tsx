@@ -12,7 +12,7 @@ import { ConnectionScopePicker } from "@/components/connections/connection-scope
 import { useConnectionsByName } from "@/components/connections/use-connections";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button as AsyncButton } from "@/components/button";
+import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
@@ -164,6 +164,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                       d.sql = sql;
                     })
                   }
+                  dialect={dialect}
                   minRows={5}
                 />
                 {queryDirty && (
@@ -191,7 +192,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                     }
                   />
                 )}
-                <AsyncButton
+                <Button
                   variant="secondary"
                   disabled={!draft.sql.trim() || draft.conns.length === 0}
                   onClick={runEdited}
@@ -199,7 +200,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                   cancelLabel="Cancel query"
                 >
                   Run preview
-                </AsyncButton>
+                </Button>
               </>
             }
             sidebar={
@@ -210,13 +211,13 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               )
             }
             save={
-              <AsyncButton
+              <Button
                 className="w-full justify-center"
                 disabled={busy || !draft.sql.trim() || draft.conns.length === 0}
                 onClick={save}
               >
                 Save changes
-              </AsyncButton>
+              </Button>
             }
           />
         </div>

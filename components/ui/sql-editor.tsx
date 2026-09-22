@@ -11,6 +11,9 @@ import { codeEditorExtensions, highlightSql, type CodeEditorOptions, type CodeLa
 
 const SQL_FORMATTER_DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 
+const BLOCK_OPEN_PLACEHOLDER = "__lizard_block_open__";
+const BLOCK_CLOSE_PLACEHOLDER = "__lizard_block_close__";
+
 function FormatButton({ title, disabled, onClick }: { title: string; disabled: boolean; onClick: () => void }) {
   return (
     <Button
@@ -104,7 +107,9 @@ export function SqlEditor({ value, onChange, containerClassName, style, ...rest 
   const format = () => {
     if (trimmed === "") return;
     try {
-      onChange(formatDialect(value, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] }));
+      const protectedSql = value.replaceAll("[[", BLOCK_OPEN_PLACEHOLDER).replaceAll("]]", BLOCK_CLOSE_PLACEHOLDER);
+      const formatted = formatDialect(protectedSql, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] });
+      onChange(formatted.replaceAll(BLOCK_OPEN_PLACEHOLDER, "[[").replaceAll(BLOCK_CLOSE_PLACEHOLDER, "]]"));
     } catch {}
   };
 

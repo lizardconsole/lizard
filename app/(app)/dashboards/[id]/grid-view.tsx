@@ -28,7 +28,7 @@ import { RowHeader } from "./row-header";
 import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
   DropdownMenu,
