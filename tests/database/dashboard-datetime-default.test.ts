@@ -53,13 +53,13 @@ describe("what the AI's value+unit normalises to", () => {
     expect(rangeFor(1, "hour")).toEqual({ value: 1, unit: "hours" });
     expect(rangeFor(7, "Days")).toEqual({ value: 7, unit: "days" });
     expect(rangeFor(3, " MONTHS ")).toEqual({ value: 3, unit: "months" });
-    expect(rangeFor(null, "This-Year")).toEqual({ value: null, unit: "this_year" });
-    expect(rangeFor(99, "this year")).toEqual({ value: null, unit: "this_year" });
+    expect(rangeFor(null, "This-Year")).toEqual({ unit: "this_year" });
+    expect(rangeFor(99, "this year")).toEqual({ unit: "this_year" });
   });
 
   it("drops the value for a calendar anchor, which re-anchors rather than spanning a length", () => {
     for (const unit of ["today", "this_year", "last_year"]) {
-      expect(rangeFor(42, unit), unit).toEqual({ value: null, unit });
+      expect(rangeFor(42, unit), unit).toEqual({ unit });
     }
   });
 
@@ -167,7 +167,7 @@ describe("turning a stored range back into a preset", () => {
   it("reuses the quick pick when the range is one of them", () => {
     expect(presetForRange({ value: 30, unit: "days" })).toBe(TIME_PRESETS.find((p) => p.label === "Last 30 days"));
     expect(presetForRange({ value: 24, unit: "hours" })?.label).toBe("Last 24 hours");
-    expect(presetForRange({ value: null, unit: "this_year" })?.label).toBe("This year");
+    expect(presetForRange({ value: undefined, unit: "this_year" })?.label).toBe("This year");
   });
 
   it("synthesises a labelled preset for a range no quick pick covers", () => {
@@ -184,7 +184,7 @@ describe("turning a stored range back into a preset", () => {
     expect(presetForRange(null)).toBeNull();
     expect(presetForRange(undefined)).toBeNull();
     expect(presetForRange({ value: 0, unit: "days" })).toBeNull();
-    expect(presetForRange({ value: null, unit: "days" })).toBeNull();
+    expect(presetForRange({ value: undefined, unit: "days" })).toBeNull();
   });
 
   it("keeps a 24-hour window at 24 hours instead of widening to two days", () => {
@@ -201,7 +201,7 @@ describe("turning a stored range back into a preset", () => {
   });
 
   it("treats calendar units as equal regardless of value", () => {
-    expect(sameRange({ value: null, unit: "this_year" }, { value: 9, unit: "this_year" })).toBe(true);
+    expect(sameRange({ value: undefined, unit: "this_year" }, { value: 9, unit: "this_year" })).toBe(true);
     expect(sameRange({ value: 7, unit: "days" }, { value: 8, unit: "days" })).toBe(false);
   });
 });

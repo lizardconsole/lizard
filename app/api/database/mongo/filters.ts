@@ -33,6 +33,18 @@ export function coerceValue(table: TableInfo, column: string, value: unknown): u
 
 import { isComplete } from "@/lib/data/filters";
 
+const NEVER_MATCH: MongoFilter = { _id: { $exists: false } };
+
+function flattenContainment(prefix: string, value: unknown, out: MongoFilter): void {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+      flattenContainment(`${prefix}.${key}`, v, out);
+    }
+    return;
+  }
+  out[prefix] = value;
+}
+
 function conditionToMongo(table: TableInfo, f: FilterCondition): MongoFilter | null {
   if (!hasColumn(table, f.column)) return null;
   if (!isComplete(f)) return null;
@@ -78,8 +90,18 @@ function conditionToMongo(table: TableInfo, f: FilterCondition): MongoFilter | n
       return { [col]: { $all: (f.values ?? []).map((v) => val(v)) } };
     case "arrayoverlap":
       return { [col]: { $in: (f.values ?? []).map((v) => val(v)) } };
-    case "jsonbcontains":
-      return null;
+    case "jsonbcontains": {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(String(f.value));
+      } catch {
+        return NEVER_MATCH;
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return NEVER_MATCH;
+      const out: MongoFilter = {};
+      flattenContainment(col, parsed, out);
+      return out;
+    }
     default:
       return null;
   }

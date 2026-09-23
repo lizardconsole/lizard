@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -135,6 +136,8 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
+  const sqlDialect = dialectFor(draft.sqlConns);
+  const sqlCompletion = useSqlCompletionSchema(draft.sqlConns);
 
   const generate = async () => {
     if (scope.length === 0) return;
@@ -198,33 +201,33 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     const conns = draft.sqlConns.length ? draft.sqlConns : scope;
     return {
       title: draft.title,
-      view: { kind: "table", columns: null },
+      view: { kind: "table" },
       query: {
         target: targetFor(conns),
         connections: conns,
         sql: draft.sql,
         dialect: dialectFor(conns),
       },
-      linkTo: null,
-      cacheSeconds: null,
     };
   };
 
+  const currentSqlSpec = (): BlockSpec =>
+    preview?.spec && tab === "sql"
+      ? {
+          ...preview.spec,
+          query: {
+            ...preview.spec.query,
+            sql: draft.sql,
+            target: sqlTarget,
+            connections: draft.sqlConns,
+            dialect: dialectFor(draft.sqlConns),
+          },
+        }
+      : emptySpec();
+
   const runSql = async () => {
     setBusy(true);
-    const spec =
-      preview?.spec && tab === "sql"
-        ? {
-            ...preview.spec,
-            query: {
-              ...preview.spec.query,
-              sql: draft.sql,
-              target: sqlTarget,
-              connections: draft.sqlConns,
-              dialect: dialectFor(draft.sqlConns),
-            },
-          }
-        : emptySpec();
+    const spec = currentSqlSpec();
     try {
       const body = await request.post<QueryResult>(
         "/api/query",
@@ -264,8 +267,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   }
 
   const save = async () => {
-    if (!preview?.spec) return;
-    await onAdd(preview.spec);
+    const spec = tab === "sql" ? currentSqlSpec() : preview?.spec;
+    if (!spec) return;
+    await onAdd(spec);
     onClose();
   };
 
@@ -359,7 +363,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                           d.sql = sql;
                         })
                       }
+                      dialect={sqlDialect}
                       minRows={5}
+                      {...sqlCompletion}
                     />
                   </>
                 )
@@ -426,7 +432,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 />
               }
               save={
-                <AsyncButton className="w-full justify-center" disabled={!preview?.result} onClick={save}>
+                <AsyncButton className="w-full justify-center" onClick={save}>
                   Add panel
                 </AsyncButton>
               }

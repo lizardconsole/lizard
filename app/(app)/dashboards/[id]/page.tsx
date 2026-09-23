@@ -57,7 +57,7 @@ export default function DashboardPage() {
   const isPageSolo = layout === "solo";
 
   const [{ edit: openEdit, panel: editingPanelId }, setEditParam] = useEditParams();
-  const editing = editingPanelId && sortedPanels[0]?.id === editingPanelId ? sortedPanels[0] : null;
+  const editing = isPageSolo && editingPanelId && sortedPanels[0]?.id === editingPanelId ? sortedPanels[0] : null;
   const autoAddedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!dash || !isPageSolo || sortedPanels.length > 0 || !openEdit) return;

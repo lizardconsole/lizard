@@ -22,8 +22,6 @@ export default function Page() {
             dialect: savingTurn.turn.plan.dialect,
           },
           view: savingTurn.view,
-          linkTo: null,
-          cacheSeconds: null,
         }
       : null;
 

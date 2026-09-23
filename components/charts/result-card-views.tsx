@@ -41,8 +41,8 @@ function KanbanColumn({ children }: { children: ReactNode }) {
 
 export interface KanbanResultViewProps extends ResultViewProps {
   groupBy: string;
-  titleField: string | null;
-  keyField?: string | null;
+  titleField: string | undefined;
+  keyField?: string | undefined;
 }
 
 export function KanbanResultView({ result, height, groupBy, titleField, keyField, onRowClick }: KanbanResultViewProps) {
@@ -110,8 +110,8 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
 }
 
 export interface GalleryResultViewProps extends ResultViewProps {
-  titleField: string | null;
-  imageField: string | null;
+  titleField: string | undefined;
+  imageField: string | undefined;
   fields: string[];
 }
 
@@ -169,9 +169,9 @@ export function GalleryResultView({
 }
 
 export interface RecordResultViewProps extends ResultViewProps {
-  titleField: string | null | undefined;
-  subtitleField: string | null | undefined;
-  imageField: string | null | undefined;
+  titleField: string | undefined;
+  subtitleField: string | undefined;
+  imageField: string | undefined;
 }
 
 export function RecordResultView({ result, height, titleField, subtitleField, imageField }: RecordResultViewProps) {

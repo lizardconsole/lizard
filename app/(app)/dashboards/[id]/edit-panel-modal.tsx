@@ -10,9 +10,10 @@ import { SectionLabel } from "@/components/charts/panel-editor-sections";
 import { PanelShell } from "@/components/charts/panel-shell";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button as AsyncButton } from "@/components/button";
+import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
@@ -51,6 +52,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
 
   const connectionsByName = useConnectionsByName(draft.conns);
   const { target, dialect } = resolveQueryTarget(draft.conns, connectionsByName);
+  const completion = useSqlCompletionSchema(draft.conns);
 
   const run = useAction(async (s: BlockSpec, signal) => {
     setPreview((p) => {
@@ -164,7 +166,9 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                       d.sql = sql;
                     })
                   }
+                  dialect={dialect}
                   minRows={5}
+                  {...completion}
                 />
                 {queryDirty && (
                   <div className="flex justify-end">
@@ -191,7 +195,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                     }
                   />
                 )}
-                <AsyncButton
+                <Button
                   variant="secondary"
                   disabled={!draft.sql.trim() || draft.conns.length === 0}
                   onClick={runEdited}
@@ -199,7 +203,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                   cancelLabel="Cancel query"
                 >
                   Run preview
-                </AsyncButton>
+                </Button>
               </>
             }
             sidebar={
@@ -210,13 +214,13 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               )
             }
             save={
-              <AsyncButton
+              <Button
                 className="w-full justify-center"
                 disabled={busy || !draft.sql.trim() || draft.conns.length === 0}
                 onClick={save}
               >
                 Save changes
-              </AsyncButton>
+              </Button>
             }
           />
         </div>

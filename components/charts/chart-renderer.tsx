@@ -108,7 +108,7 @@ function buildPieOption(view: ChartView, result: QueryResult, t: ChartTheme, don
   };
 }
 
-function buildGaugeAxisColor(thresholds: ChartThresholds | null, max: number, t: ChartTheme): [number, string][] {
+function buildGaugeAxisColor(thresholds: ChartThresholds | undefined, max: number, t: ChartTheme): [number, string][] {
   const warn = thresholds?.warn ?? null;
   const crit = thresholds?.crit ?? null;
   if (warn === null && crit === null) return [[1, t.gridLine]];
@@ -244,7 +244,7 @@ export function ChartRenderer({
   onReady,
 }: {
   view: ChartView;
-  linkTo?: ChartLinkTarget | null;
+  linkTo?: ChartLinkTarget | undefined;
   result: QueryResult;
   height?: number | string;
   onCrossFilter?: (field: string, value: string) => void;
@@ -369,11 +369,11 @@ export function ChartRenderer({
     const deltaPct = hasDelta && delta !== null && first !== 0 ? (delta / Math.abs(first)) * 100 : null;
 
     let valueColor = "var(--foreground)";
-    if (view.thresholds && (view.thresholds.warn !== null || view.thresholds.crit !== null)) {
+    if (view.thresholds && (view.thresholds.warn !== undefined || view.thresholds.crit !== undefined)) {
       const { warn, crit, highIsBad } = view.thresholds;
       const isBad = (threshold: number) => (highIsBad ? numV >= threshold : numV <= threshold);
-      if (crit !== null && isBad(crit)) valueColor = "var(--destructive)";
-      else if (warn !== null && isBad(warn)) valueColor = "var(--warning)";
+      if (crit !== undefined && isBad(crit)) valueColor = "var(--destructive)";
+      else if (warn !== undefined && isBad(warn)) valueColor = "var(--warning)";
       else valueColor = "var(--success)";
     }
     const highIsBad = view.thresholds?.highIsBad ?? false;

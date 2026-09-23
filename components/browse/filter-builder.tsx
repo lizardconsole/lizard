@@ -10,7 +10,7 @@ import { TagInput } from "./tag-input";
 import { AutocompleteInput } from "./autocomplete-input";
 import { DateTimeFilterInput } from "./datetime-filter-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { JsonEditor } from "@/components/ui/sql-editor";
 import { TypedInput } from "@/components/ui/typed-input";
 import { NumberInput } from "@/components/ui/number-input";
 import { ToggleInput } from "@/components/ui/toggle-input";
@@ -330,11 +330,12 @@ function ConditionRow({
     }
     if (kind === "jsonb") {
       return (
-        <Input
-          className="flex-1 min-w-40 code"
+        <JsonEditor
+          containerClassName="flex-1 w-full min-w-40"
+          minRows={1}
           placeholder={'{"key":"value"}'}
           value={strValue(cond.value)}
-          onChange={(e) => onChange({ ...cond, value: e.target.value })}
+          onChange={(value) => onChange({ ...cond, value })}
         />
       );
     }

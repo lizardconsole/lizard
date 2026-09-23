@@ -44,25 +44,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const DEFAULT_CHART_VIEW: ChartView = {
   kind: "chart",
   chartType: "bar",
-  xField: undefined,
   yFields: [],
-  seriesField: undefined,
-  thresholds: null,
 };
 
-const DEFAULT_TABLE_VIEW: TableView = { kind: "table", columns: null };
+const DEFAULT_TABLE_VIEW: TableView = { kind: "table" };
 
 function defaultKanbanView(groupBy: string): KanbanView {
-  return { kind: "kanban", groupBy, titleField: null, keyField: null };
+  return { kind: "kanban", groupBy };
 }
 
-const DEFAULT_GALLERY_VIEW: GalleryView = { kind: "gallery", titleField: null, imageField: null, fields: [] };
-const DEFAULT_RECORD_VIEW: RecordView = {
-  kind: "record",
-  titleField: null,
-  subtitleField: null,
-  imageField: null,
-};
+const DEFAULT_GALLERY_VIEW: GalleryView = { kind: "gallery", fields: [] };
+const DEFAULT_RECORD_VIEW: RecordView = { kind: "record" };
 
 const MAX_KANBAN_GROUPS = 12;
 
@@ -113,13 +105,13 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   function setLink(patch: Partial<NonNullable<BlockSpec["linkTo"]>>) {
     const merged = {
       connection: link?.connection ?? "",
-      schema: link?.schema ?? null,
+      schema: link?.schema ?? undefined,
       table: link?.table ?? "",
       keyField: link?.keyField ?? "",
       keyColumn: link?.keyColumn ?? "",
       ...patch,
     };
-    onChange({ ...spec, linkTo: merged.connection ? merged : null });
+    onChange({ ...spec, linkTo: merged.connection ? merged : undefined });
   }
 
   return (
@@ -267,7 +259,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <ColumnsSelect
               items={result.columns}
               value={(kanban.titleField ? columnsByName.get(kanban.titleField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...kanban, titleField: col?.name ?? null } })}
+              onChange={(col) => onChange({ ...spec, view: { ...kanban, titleField: col?.name ?? undefined } })}
               placeholder="— first column —"
               className="w-full"
             />
@@ -277,7 +269,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <ColumnsSelect
               items={result.columns}
               value={(kanban.keyField ? columnsByName.get(kanban.keyField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...kanban, keyField: col?.name ?? null } })}
+              onChange={(col) => onChange({ ...spec, view: { ...kanban, keyField: col?.name ?? undefined } })}
               placeholder="— row position —"
               className="w-full"
             />
@@ -296,7 +288,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <ColumnsSelect
               items={result.columns}
               value={(gallery.titleField ? columnsByName.get(gallery.titleField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...gallery, titleField: col?.name ?? null } })}
+              onChange={(col) => onChange({ ...spec, view: { ...gallery, titleField: col?.name ?? undefined } })}
               placeholder="— first column —"
               className="w-full"
             />
@@ -306,7 +298,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <ColumnsSelect
               items={result.columns}
               value={(gallery.imageField ? columnsByName.get(gallery.imageField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...gallery, imageField: col?.name ?? null } })}
+              onChange={(col) => onChange({ ...spec, view: { ...gallery, imageField: col?.name ?? undefined } })}
               placeholder="— none —"
               className="w-full"
             />
@@ -356,9 +348,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                   ...spec,
                   view: {
                     ...record,
-                    titleField: col?.name ?? null,
-                    subtitleField: col ? record.subtitleField : null,
-                    imageField: col ? record.imageField : null,
+                    titleField: col?.name ?? undefined,
+                    subtitleField: col ? record.subtitleField : undefined,
+                    imageField: col ? record.imageField : undefined,
                   },
                 })
               }
@@ -374,7 +366,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                 <ColumnsSelect
                   items={result.columns.filter((c) => c.name !== record.titleField)}
                   value={(record.subtitleField ? columnsByName.get(record.subtitleField) : null) ?? null}
-                  onChange={(col) => onChange({ ...spec, view: { ...record, subtitleField: col?.name ?? null } })}
+                  onChange={(col) => onChange({ ...spec, view: { ...record, subtitleField: col?.name ?? undefined } })}
                   placeholder="— none —"
                   clearable
                   className="w-full"
@@ -385,7 +377,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                 <ColumnsSelect
                   items={result.columns.filter((c) => c.name !== record.titleField && c.name !== record.subtitleField)}
                   value={(record.imageField ? columnsByName.get(record.imageField) : null) ?? null}
-                  onChange={(col) => onChange({ ...spec, view: { ...record, imageField: col?.name ?? null } })}
+                  onChange={(col) => onChange({ ...spec, view: { ...record, imageField: col?.name ?? undefined } })}
                   placeholder="— none —"
                   clearable
                   className="w-full"
@@ -402,7 +394,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <label className="label">Connection</label>
             <ConnectionPicker
               value={linkConn}
-              onChange={(c) => setLink({ connection: c?.name ?? "", schema: null, table: "", keyColumn: "" })}
+              onChange={(c) => setLink({ connection: c?.name ?? "", schema: undefined, table: "", keyColumn: "" })}
               placeholder="— none —"
               clearable
               className="w-full"
@@ -414,7 +406,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               <DataSelect
                 items={linkSchemas}
                 value={linkSchemas.find((s) => s === linkSchema) ?? null}
-                onChange={(s) => setLink({ schema: s ?? null, table: "", keyColumn: "" })}
+                onChange={(s) => setLink({ schema: s ?? undefined, table: "", keyColumn: "" })}
                 getValue={(s) => s}
                 getLabel={(s) => s}
                 placeholder="— select —"
@@ -491,8 +483,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                 onChange={(e) =>
                   setChart({
                     thresholds: {
-                      warn: e.target.value === "" ? null : Number(e.target.value),
-                      crit: chart!.thresholds?.crit ?? null,
+                      warn: e.target.value === "" ? undefined : Number(e.target.value),
+                      crit: chart!.thresholds?.crit ?? undefined,
                       highIsBad: chart!.thresholds?.highIsBad ?? true,
                     },
                   })
@@ -511,8 +503,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                 onChange={(e) =>
                   setChart({
                     thresholds: {
-                      crit: e.target.value === "" ? null : Number(e.target.value),
-                      warn: chart!.thresholds?.warn ?? null,
+                      crit: e.target.value === "" ? undefined : Number(e.target.value),
+                      warn: chart!.thresholds?.warn ?? undefined,
                       highIsBad: chart!.thresholds?.highIsBad ?? true,
                     },
                   })
@@ -528,8 +520,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               onCheckedChange={(checked) =>
                 setChart({
                   thresholds: {
-                    warn: chart!.thresholds?.warn ?? null,
-                    crit: chart!.thresholds?.crit ?? null,
+                    warn: chart!.thresholds?.warn ?? undefined,
+                    crit: chart!.thresholds?.crit ?? undefined,
                     highIsBad: checked,
                   },
                 })
@@ -551,7 +543,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             min={0}
             max={3600}
             value={spec.cacheSeconds ?? ""}
-            onChange={(e) => onChange({ ...spec, cacheSeconds: e.target.value === "" ? null : Number(e.target.value) })}
+            onChange={(e) =>
+              onChange({ ...spec, cacheSeconds: e.target.value === "" ? undefined : Number(e.target.value) })
+            }
             placeholder="off"
           />
         </div>

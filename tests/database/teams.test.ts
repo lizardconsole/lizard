@@ -39,9 +39,7 @@ function panelSpec(...connections: string[]): BlockSpec {
       sql: "SELECT 1",
       dialect: "postgres",
     },
-    view: { kind: "table", columns: null },
-    linkTo: null,
-    cacheSeconds: null,
+    view: { kind: "table" },
   };
 }
 

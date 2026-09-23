@@ -11,7 +11,16 @@ import { codeEditorExtensions, highlightSql, type CodeEditorOptions, type CodeLa
 
 const SQL_FORMATTER_DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 
-function FormatButton({ title, disabled, onClick }: { title: string; disabled: boolean; onClick: () => void }) {
+const BLOCK_OPEN_PLACEHOLDER = "__lizard_block_open__";
+const BLOCK_CLOSE_PLACEHOLDER = "__lizard_block_close__";
+
+interface FormatButtonProps {
+  title: string;
+  disabled: boolean;
+  onClick(): void;
+}
+
+function FormatButton({ title, disabled, onClick }: FormatButtonProps) {
   return (
     <Button
       type="button"
@@ -28,15 +37,13 @@ function FormatButton({ title, disabled, onClick }: { title: string; disabled: b
   );
 }
 
-function EditorWithFormat({
-  button,
-  className,
-  children,
-}: {
+interface EditorWithFormatProps {
   button: ReactNode;
   className?: string | undefined;
   children: ReactNode;
-}) {
+}
+
+function EditorWithFormat({ button, className, children }: EditorWithFormatProps) {
   return (
     <div className={cn("relative", className)}>
       {children}
@@ -47,13 +54,14 @@ function EditorWithFormat({
 
 interface CodeEditorProps extends CodeEditorOptions {
   value: string;
-  onChange: (code: string) => void;
+  onChange(code: string): void;
   language: CodeLanguage;
   placeholder?: string | undefined;
   minRows?: number | undefined;
   className?: string | undefined;
   style?: React.CSSProperties | undefined;
   autoFocus?: boolean | undefined;
+  allowEmpty?: boolean | undefined;
 }
 
 function CodeEditor({
@@ -65,10 +73,14 @@ function CodeEditor({
   className,
   style,
   autoFocus = false,
+  allowEmpty = false,
   ...options
 }: CodeEditorProps) {
   const { dialect, schema, defaultSchema } = options;
-  const extensions = useMemo(() => codeEditorExtensions(language, options), [language, dialect, schema, defaultSchema]);
+  const extensions = useMemo(
+    () => codeEditorExtensions(language, options, { allowEmpty }),
+    [language, dialect, schema, defaultSchema, allowEmpty],
+  );
 
   return (
     <div
@@ -104,7 +116,9 @@ export function SqlEditor({ value, onChange, containerClassName, style, ...rest 
   const format = () => {
     if (trimmed === "") return;
     try {
-      onChange(formatDialect(value, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] }));
+      const protectedSql = value.replaceAll("[[", BLOCK_OPEN_PLACEHOLDER).replaceAll("]]", BLOCK_CLOSE_PLACEHOLDER);
+      const formatted = formatDialect(protectedSql, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] });
+      onChange(formatted.replaceAll(BLOCK_OPEN_PLACEHOLDER, "[[").replaceAll(BLOCK_CLOSE_PLACEHOLDER, "]]"));
     } catch {}
   };
 
@@ -129,9 +143,10 @@ export function SqlCode({ sql, className, singleLine }: { sql: string; className
 
 export type JsonEditorProps = Omit<CodeEditorProps, "language" | "onChange" | keyof CodeEditorOptions> & {
   onChange: (json: string) => void;
+  containerClassName?: string | undefined;
 };
 
-export function JsonEditor({ value, onChange, ...rest }: JsonEditorProps) {
+export function JsonEditor({ value, onChange, containerClassName, ...rest }: JsonEditorProps) {
   const trimmed = value.trim();
   let valid = true;
   if (trimmed !== "") {
@@ -149,6 +164,7 @@ export function JsonEditor({ value, onChange, ...rest }: JsonEditorProps) {
 
   return (
     <EditorWithFormat
+      className={containerClassName}
       button={<FormatButton title="Format JSON" disabled={!valid || trimmed === ""} onClick={format} />}
     >
       <CodeEditor value={value} onChange={onChange} language="json" {...rest} />

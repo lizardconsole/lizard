@@ -121,7 +121,7 @@ export function RowEditorField({ meta, cm, row, value, fieldId, error, onChange,
           </span>
         </div>
       ) : cm.widget === "json" ? (
-        <JsonEditor value={v} onChange={onJsonChange} minRows={5} />
+        <JsonEditor value={v} onChange={onJsonChange} minRows={5} allowEmpty={cm.col.nullable} />
       ) : cm.widget === "textarea" || cm.widget === "html" ? (
         <Textarea
           id={fieldId}

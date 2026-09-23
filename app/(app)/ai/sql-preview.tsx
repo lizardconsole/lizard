@@ -7,6 +7,7 @@ import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import type { DbEngine } from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
 import { useConnections } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { Button } from "@/components/ui/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
@@ -49,6 +50,8 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
     if (connections.length === 0) return { target: plan.target, dialect: plan.dialect };
     return resolveQueryTarget(connections, byName);
   }, [connections, byName, plan.target, plan.dialect]);
+
+  const completion = useSqlCompletionSchema(connections);
 
   const buildUpdatedPlan = (): AiQueryPlan => ({
     ...plan,
@@ -101,6 +104,7 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
           onChange={setSql}
           dialect={resolved.dialect}
           autoFocus
+          {...completion}
           containerClassName="flex-1 min-h-0 flex flex-col h-full"
           className="flex-1 min-h-0 h-full max-h-none resize-none bg-card dark:bg-card"
           style={{ maxHeight: "none", height: "100%", minHeight: "100%" }}
