@@ -137,10 +137,7 @@ export function DoctorStepper({
                   )}
                   {state === "running" && bar && bar.total > 0 && (
                     <div className="mt-2 h-1 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
-                      <div
-                        className="h-full bg-primary transition-[width] duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
+                      <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
                     </div>
                   )}
                 </div>

@@ -20,9 +20,7 @@ export default function SettingsEditTab() {
       saveSchema={saveSchema}
       onSaved={invalidate}
       onDone={() =>
-        router.replace(
-          schemaHref({ connection, schema: meta.schema, table, tab: "settings", search: returnSearch }),
-        )
+        router.replace(schemaHref({ connection, schema: meta.schema, table, tab: "settings", search: returnSearch }))
       }
     />
   );

@@ -97,11 +97,7 @@ function LoginForm() {
           </p>
         )}
 
-        <Button
-          className="w-full justify-center mt-5"
-          disabled={busy || !email || !password}
-          onClick={submit}
-        >
+        <Button className="w-full justify-center mt-5" disabled={busy || !email || !password} onClick={submit}>
           {busy && <Loader2 className="animate-spin" />}
           {needsSetup ? "Create admin & sign in" : "Sign in"}
         </Button>
