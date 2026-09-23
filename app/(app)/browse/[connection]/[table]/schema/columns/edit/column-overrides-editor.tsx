@@ -1,105 +1,24 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Pencil, X } from "lucide-react";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
-import { selectOptions, optionValue, optionLabel } from "@/lib/introspect/heuristics";
+import { selectOptions } from "@/lib/introspect/heuristics";
 import { saveOverride, deleteColumnOverride } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
-import { Dialog } from "@/components/dialog";
-import { dataApiUrl } from "@/components/browse/data-api";
 import { WidgetSelect } from "@/components/browse/widget-select";
 import { ColumnHeader, ColumnFacts } from "../column-facts";
 import type { TableMeta } from "@/components/browse/use-table-meta";
-import type { ColumnOverride, ColumnOptionEntry } from "@/lib/types";
+import type { ColumnOverride } from "@/lib/types";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
 import { v7 } from "@/lib/uuid";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
 import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
 import { AddColumnDialog, EditColumnDialog, useColumnDialogParams, WIDGETS } from "./add-edit-column-dialog";
-
-const AUTO_FILL_LIMIT = 500;
-
-interface OptionsEditorProps {
-  options: ColumnOptionEntry[];
-  editable: boolean;
-  onChange: (options: ColumnOptionEntry[]) => void;
-  onAutoFill?: (() => Promise<string[]>) | undefined;
-}
-
-function OptionsEditor({ options, editable, onChange, onAutoFill }: OptionsEditorProps) {
-  const [draft, setDraft] = useState("");
-  return (
-    <div className="space-y-2">
-      {editable && onAutoFill && (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            onAutoFill().then((values) =>
-              onChange([...options, ...values.filter((v) => !options.some((o) => optionValue(o) === v))]),
-            )
-          }
-        >
-          ⟳ Auto-fill from data
-        </Button>
-      )}
-      {options.length > 0 && (
-        <div
-          className={`grid items-center gap-x-2 gap-y-1.5 ${
-            editable ? "grid-cols-[max-content_1fr_auto]" : "grid-cols-[max-content_1fr]"
-          }`}
-        >
-          {options.map((o) => {
-            const value = optionValue(o);
-            return (
-              <Fragment key={value}>
-                <span className="code text-[12px] truncate max-w-52" title={value}>
-                  {value}
-                </span>
-                <Input
-                  placeholder="label"
-                  value={optionLabel(o) ?? ""}
-                  onChange={(e) => {
-                    const next: ColumnOptionEntry = e.target.value ? { name: value, label: e.target.value } : value;
-                    onChange(options.map((x) => (optionValue(x) === value ? next : x)));
-                  }}
-                />
-                {editable && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => onChange(options.filter((x) => optionValue(x) !== value))}
-                  >
-                    <X />
-                  </Button>
-                )}
-              </Fragment>
-            );
-          })}
-        </div>
-      )}
-      {editable && (
-        <Input
-          placeholder="add option value, Enter"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && draft.trim()) {
-              e.preventDefault();
-              if (!options.some((o) => optionValue(o) === draft.trim())) onChange([...options, draft.trim()]);
-              setDraft("");
-            }
-          }}
-        />
-      )}
-    </div>
-  );
-}
+import { ColumnOptionsDialog } from "./column-options-dialog";
 
 interface ColumnOverridesEditorProps {
   meta: TableMeta;
@@ -143,20 +62,29 @@ export function ColumnOverridesEditor({
     });
 
   const [cols, setCols] = useState(columnsInit);
-  const [optionsDialogFor, setOptionsDialogFor] = useState<string | null>(null);
-  const [{ "add-col": addingOpen, "edit-col": editCol }, setDialogParam] = useColumnDialogParams();
-  const renameDialogFor = editCol || null;
+  const [{ add: addingOpen, edit: editId, options: optionsId }, setDialogParam] = useColumnDialogParams();
+  const renameDialogFor = editId || null;
+  const optionsDialogFor = optionsId || null;
   const [colFilter, setColFilter] = useFilterQuery();
   const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
   const initial = useRef(cols);
+  const prevScopeRef = useRef({ scope, connectionId: meta.connectionId, table: meta.table.name, saveSchema });
 
   useEffect(() => {
-    const next = columnsInit();
-    setCols(next);
-    initial.current = next;
-    setPendingDeletes([]);
-    if (addingOpen || editCol) setDialogParam({ "add-col": false, "edit-col": "" });
-  }, [scope, meta, columnOverrides]);
+    const prev = prevScopeRef.current;
+    if (
+      prev.scope !== scope ||
+      prev.connectionId !== meta.connectionId ||
+      prev.table !== meta.table.name ||
+      prev.saveSchema !== saveSchema
+    ) {
+      prevScopeRef.current = { scope, connectionId: meta.connectionId, table: meta.table.name, saveSchema };
+      const next = columnsInit();
+      setCols(next);
+      initial.current = next;
+      setPendingDeletes([]);
+    }
+  }, [scope, meta.connectionId, meta.table.name, saveSchema, columnOverrides]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -209,8 +137,12 @@ export function ColumnOverridesEditor({
     onSaved();
   }
 
-  const dialogCol = cols.find((c) => c.id === optionsDialogFor) ?? null;
-  const renameCol = cols.find((c) => c.id === renameDialogFor) ?? null;
+  const dialogCol = optionsDialogFor
+    ? (cols.find((c) => c.id === optionsDialogFor) ?? cols.find((c) => c.name === optionsDialogFor) ?? null)
+    : null;
+  const renameCol = renameDialogFor
+    ? (cols.find((c) => c.id === renameDialogFor) ?? cols.find((c) => c.name === renameDialogFor) ?? null)
+    : null;
 
   const visible = cols
     .map((c, i) => ({ c, i }))
@@ -235,8 +167,8 @@ export function ColumnOverridesEditor({
                 schema={meta.schema}
                 table={meta.table.name}
                 existingNames={cols.map((c) => c.name)}
-                open={addingOpen}
-                onOpenChange={(o) => setDialogParam({ "add-col": o })}
+                open={!!addingOpen}
+                onOpenChange={(o) => setDialogParam({ add: o ? true : undefined })}
                 onAdd={(draft) =>
                   setCols((s) => [
                     ...s,
@@ -286,7 +218,7 @@ export function ColumnOverridesEditor({
                   variant="ghost"
                   size="icon-sm"
                   title={meta.engine === "mongo" ? "Edit nested path" : "Edit SQL expression"}
-                  onClick={() => setDialogParam({ "edit-col": c.id })}
+                  onClick={() => setDialogParam({ edit: c.id || v7() })}
                 >
                   <Pencil className="size-3.5" />
                 </Button>
@@ -438,7 +370,7 @@ export function ColumnOverridesEditor({
                             type="button"
                             className="hoverable"
                             style={{ color: "var(--primary)" }}
-                            onClick={() => setOptionsDialogFor(c.name)}
+                            onClick={() => setDialogParam({ options: c.id || v7() })}
                           >
                             Options{options.length ? ` (${options.length})` : ""}…
                           </button>
@@ -467,58 +399,16 @@ export function ColumnOverridesEditor({
         </Button>
       </div>
 
-      <Dialog
-        open={!!dialogCol}
-        onOpenChange={(o) => !o && setOptionsDialogFor(null)}
-        title={dialogCol ? `${dialogCol.name} — options & labels` : undefined}
-        resizable
-        width="min(90vw, 32rem)"
-        height="min(70vh, 28rem)"
-        minWidth={320}
-        minHeight={220}
-        footer={
-          <Button size="sm" onClick={() => setOptionsDialogFor(null)}>
-            Done
-          </Button>
+      <ColumnOptionsDialog
+        column={dialogCol}
+        connection={meta.connection}
+        schema={meta.schema}
+        table={meta.table.name}
+        onOpenChange={(o) => !o && setDialogParam({ options: undefined })}
+        onChange={(customOptions) =>
+          setCols((s) => s.map((x) => (x.id === dialogCol?.id ? { ...x, customOptions } : x)))
         }
-      >
-        {dialogCol && (
-          <OptionsEditor
-            options={
-              dialogCol.nativeOptions
-                ? dialogCol.nativeOptions.map((v) => dialogCol.customOptions.find((o) => optionValue(o) === v) ?? v)
-                : dialogCol.customOptions
-            }
-            editable={dialogCol.nativeOptions === null}
-            onChange={(options) =>
-              setCols((s) =>
-                s.map((x) =>
-                  x.name === dialogCol.name
-                    ? { ...x, customOptions: x.nativeOptions ? options.filter((o) => optionLabel(o)) : options }
-                    : x,
-                ),
-              )
-            }
-            onAutoFill={
-              dialogCol.nativeOptions === null
-                ? async () => {
-                    const res = await fetch(
-                      dataApiUrl({
-                        connection: meta.connection,
-                        table: meta.table.name,
-                        path: "suggest",
-                        schema: meta.schema,
-                        params: { column: dialogCol.name, limit: String(AUTO_FILL_LIMIT) },
-                      }),
-                    );
-                    if (!res.ok) return [];
-                    return res.json();
-                  }
-                : undefined
-            }
-          />
-        )}
-      </Dialog>
+      />
 
       <EditColumnDialog
         engine={meta.engine}
@@ -527,10 +417,10 @@ export function ColumnOverridesEditor({
         table={meta.table.name}
         column={renameCol ? { id: renameCol.id, name: renameCol.name } : null}
         existingNames={cols.map((c) => c.name)}
-        onOpenChange={(o) => !o && setDialogParam({ "edit-col": "" })}
+        onOpenChange={(o) => !o && setDialogParam({ edit: undefined })}
         onSave={(id, name) => {
           setCols((s) => s.map((x) => (x.id === id ? { ...x, name } : x)));
-          setDialogParam({ "edit-col": "" });
+          setDialogParam({ edit: undefined });
         }}
       />
     </>
