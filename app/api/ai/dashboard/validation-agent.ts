@@ -218,15 +218,7 @@ export interface FixAgentOptions {
 
 export async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
-  {
-    scope,
-    schemas,
-    temperature,
-    maxSteps,
-    autoDetectRelations = false,
-    expandScope = false,
-    signal,
-  }: FixAgentOptions,
+  { scope, schemas, temperature, maxSteps, autoDetectRelations = false, expandScope = false, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { expandScope, autoDetectRelations });
