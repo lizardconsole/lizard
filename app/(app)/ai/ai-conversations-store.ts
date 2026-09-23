@@ -96,7 +96,7 @@ export function touchConversation(id: string): void {
 }
 
 export function saveConversationMessages(id: string, messages: ModelMessage[]): void {
-  writeJson(messagesKey(id), capped(messages, MESSAGES_PER_CONVERSATION_LIMIT, true));
+  writeJson(messagesKey(id), capped(messages, MESSAGES_PER_CONVERSATION_LIMIT, { fromEnd: true }));
 
   const withMessages = listConversations()
     .filter((c) => c.id !== id && localStorage.getItem(messagesKey(c.id)) !== null)

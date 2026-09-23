@@ -65,7 +65,7 @@ async function* runQuery(
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
   const priorConversation: ModelMessage[] = (body.conversation as ModelMessage[] | undefined) ?? [];
-  const cappedPrior = capped(priorConversation, AI_QUERY_HISTORY_MESSAGES, true);
+  const cappedPrior = capped(priorConversation, AI_QUERY_HISTORY_MESSAGES, { fromEnd: true });
   const today = todayInZone(await requestTimezone());
 
   let initialMessages: ModelMessage[] | undefined = body.conversation
@@ -103,7 +103,7 @@ async function* runQuery(
             { role: "assistant" as const, content: summarizePlan(plan) },
           ],
           MESSAGES_PER_CONVERSATION_LIMIT,
-          true,
+          { fromEnd: true },
         ),
       };
       yield { type: "result", result };
