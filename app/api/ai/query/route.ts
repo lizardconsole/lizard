@@ -7,6 +7,7 @@ import {
   AI_MAX_EXPLORATION_STEPS,
   AI_MAX_EXPLORATION_STEPS_CEILING,
   AI_TEMPERATURE_DEFAULT,
+  AI_QUERY_HISTORY_MESSAGES,
 } from "@/config";
 import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
@@ -64,7 +65,7 @@ async function* runQuery(
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
   const priorConversation: ModelMessage[] = (body.conversation as ModelMessage[] | undefined) ?? [];
-  const cappedPrior = priorConversation.slice(-8);
+  const cappedPrior = priorConversation.slice(-AI_QUERY_HISTORY_MESSAGES);
   const today = todayInZone(await requestTimezone());
 
   let initialMessages: ModelMessage[] | undefined = body.conversation
