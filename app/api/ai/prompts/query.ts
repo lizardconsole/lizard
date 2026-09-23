@@ -1,8 +1,5 @@
 import type { ForcedConnection } from "../agent";
-
-function lines(...str: string[]): string {
-  return str.join("\n");
-}
+import { lines } from "@/lib/str";
 
 export function joinRule(autoDetectRelations: boolean): string {
   if (autoDetectRelations) return "- Joins: verify guessed relations using test_relation.";
@@ -10,7 +7,7 @@ export function joinRule(autoDetectRelations: boolean): string {
 }
 
 function sharedRules(autoDetectRelations: boolean, includeExplanation = true): string {
-  return [
+  return lines(
     joinRule(autoDetectRelations),
     "- Enum values: exact match, as listed in enum notes.",
     "- Top-N questions: explicit LIMIT. Keep result sets small, aggregate where sensible.",
@@ -18,9 +15,7 @@ function sharedRules(autoDetectRelations: boolean, includeExplanation = true): s
     "- tablesUsed: list of table names touched in the query (e.g. ['orders', 'customers']).",
     "- filtersApplied: list of filter conditions applied (e.g. [\"status = 'completed'\", 'date >= 2026-01-01']).",
     "- assumptions: any business assumptions made (e.g. ['excl soft-deleted records', 'currency assumed in USD']).",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  );
 }
 
 export function sqlRules(
@@ -52,7 +47,7 @@ export function sqlRules(
 
 export function fixAgentSystemPrompt(autoDetectRelations: boolean): string {
   return lines(
-    "Fix broken dashboard queries — each one below failed with a real execution error. ${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
+    "Fix broken dashboard queries — each one below failed with a real execution error. ${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, preview_data to confirm how a filtered value is actually stored, and get_relations for join columns, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
     joinRule(autoDetectRelations),
   );
 }

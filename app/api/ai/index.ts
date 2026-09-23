@@ -10,6 +10,7 @@ import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
 import { chartPlanSchema, toBlockSpec } from "./chart-plan";
 import { type ModelMessage } from "ai";
+import { lines } from "@/lib/str";
 
 export interface PlanQueryOptions {
   autoDetectRelations: boolean | undefined;
@@ -41,7 +42,11 @@ export async function* planQuery(
     autoDetectRelations,
     expandScope,
     buildExtraRules(forced) {
-      return `${sqlRules(forced, autoDetectRelations)}\n- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].\n${QUERY_CHART_HINT_RULES}`;
+      return lines(
+        sqlRules(forced, autoDetectRelations),
+        "- chartTypeHints: visualizations if obvious from the question, else []; xField/yFields/seriesField describe chartTypeHints[0].",
+        QUERY_CHART_HINT_RULES,
+      );
     },
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: aiQueryPlanSchema },
     signal,
@@ -54,14 +59,14 @@ export async function* planQuery(
 
 function formatVariableRules(variables?: AiPromptVariable[]): string {
   if (!variables || variables.length === 0) return "";
-  const varList = variables
-    .map((v) => {
+  const varList = lines(
+    variables.map((v) => {
       if (v.type === "daterange") {
         return `- Date range variable "${v.label}": use token \${${v.name}.from} for start (${v.from}) and \${${v.name}.to} for end (${v.to})`;
       }
       return `- Variable "${v.label}": use token \${${v.name}} (type: ${v.type}${v.value ? `, current value: "${v.value}"` : ""})`;
-    })
-    .join("\n");
+    }),
+  );
 
   return `\n\nAVAILABLE DASHBOARD VARIABLES (use Grafana-style \${var_name} token syntax in SQL WHERE clauses when appropriate):\n${varList}\n- Leverage these \${var_name} (or \${var_name.from} / \${var_name.to} for date ranges) tokens in SQL filtering instead of hardcoding static values whenever the prompt requests filtering by these parameters.`;
 }

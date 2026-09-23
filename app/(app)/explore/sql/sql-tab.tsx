@@ -21,7 +21,7 @@ import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
-import type { BlockSpec, DbEngine, QuerySpec, QueryResult, SqlDialect } from "@/lib/types";
+import type { BlockSpec, DbEngine, QuerySpec, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { FixQueryButton } from "@/components/ai/fix-query-button";
 import { requiresFederation } from "@/lib/types";
@@ -34,6 +34,8 @@ import { ExportDialog } from "@/components/export-dialog";
 interface RunOverrides {
   sql: string;
   selectedNames: string[];
+  target?: QueryTarget;
+  dialect?: SqlDialect;
 }
 
 export function SqlTab() {
@@ -99,13 +101,14 @@ export function SqlTab() {
     const runSql = overrides?.sql ?? sql;
     const runSelectedNames = overrides?.selectedNames ?? selectedNames;
     const runCanRun = runSelectedNames.length > 0;
-    const runFederated = requiresFederation(enginesOf(runSelectedNames));
+    const runTarget = overrides?.target ?? (requiresFederation(enginesOf(runSelectedNames)) ? "federated" : "single");
+    const runDialect = overrides?.dialect ?? dialectForEngines(runTarget, enginesOf(runSelectedNames));
 
     if (!runCanRun || !runSql.trim()) return;
     recordHistory({
       type: "sql",
       text: runSql,
-      mode: runFederated ? "federated" : "single",
+      mode: runTarget,
       connections: runSelectedNames,
     });
     setError(null);
@@ -113,10 +116,10 @@ export function SqlTab() {
       const body = await request.post<QueryResult>(
         "/api/query",
         {
-          target: runFederated ? "federated" : "single",
+          target: runTarget,
           connections: runSelectedNames,
           sql: runSql,
-          dialect: dialectForEngines(runFederated ? "federated" : "single", enginesOf(runSelectedNames)),
+          dialect: runDialect,
         },
         { signal },
       );
@@ -132,7 +135,7 @@ export function SqlTab() {
   function onFixed(fixed: QuerySpec) {
     setSql(fixed.sql);
     setSelectedNames(fixed.connections);
-    runAction({ sql: fixed.sql, selectedNames: fixed.connections });
+    runAction({ sql: fixed.sql, selectedNames: fixed.connections, target: fixed.target, dialect: fixed.dialect });
   }
 
   return (
