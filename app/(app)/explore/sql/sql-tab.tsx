@@ -21,7 +21,9 @@ import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
-import type { BlockSpec, DbEngine, QueryResult, SqlDialect } from "@/lib/types";
+import type { BlockSpec, DbEngine, QuerySpec, QueryResult, SqlDialect } from "@/lib/types";
+import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
+import { FixQueryButton } from "@/components/ai/fix-query-button";
 import { requiresFederation } from "@/lib/types";
 import { dialectForEngines, resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -64,6 +66,7 @@ export function SqlTab() {
   const [error, setError] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
+  const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
 
   useEffect(() => {
     setPickedViewKey(null);
@@ -126,6 +129,12 @@ export function SqlTab() {
 
   useKey("Enter", () => runAction(undefined), { meta: true, capture: true });
 
+  function onFixed(fixed: QuerySpec) {
+    setSql(fixed.sql);
+    setSelectedNames(fixed.connections);
+    runAction({ sql: fixed.sql, selectedNames: fixed.connections });
+  }
+
   return (
     <div className="space-y-3">
       <Card>
@@ -138,6 +147,7 @@ export function SqlTab() {
                 autoSelectFirst={!scopeLoading}
               />
             </div>
+            {config.features.ai && <AiSettings prefKey="ai-explore-sql-settings" onChange={setAiSettings} />}
           </div>
           {selectedNames.length > 1 && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -158,7 +168,7 @@ export function SqlTab() {
             autoFocus
             {...completion}
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <AsyncButton
               size="sm"
               onClick={() => runAction(undefined)}
@@ -177,6 +187,21 @@ export function SqlTab() {
                 <Star className="size-3.5" />
                 Save
               </Button>
+            )}
+            {error && config.features.ai && (
+              <FixQueryButton
+                title=""
+                query={{
+                  target: federated ? "federated" : "single",
+                  connections: selectedNames,
+                  sql,
+                  dialect: dialectForEngines(federated ? "federated" : "single", enginesOf(selectedNames)),
+                }}
+                error={error}
+                settings={aiSettings}
+                onFixed={onFixed}
+                onError={setError}
+              />
             )}
           </div>
         </CardContent>

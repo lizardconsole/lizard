@@ -225,9 +225,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         }
       : emptySpec();
 
-  const runSql = async () => {
+  const runSql = async (specOverride?: BlockSpec) => {
     setBusy(true);
-    const spec = currentSqlSpec();
+    const spec = specOverride ?? currentSqlSpec();
     try {
       const body = await request.post<QueryResult>(
         "/api/query",
@@ -247,15 +247,16 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     }
   };
 
-  const onSqlFixed = (fixed: BlockSpec["query"]) => {
+  function onSqlFixed(fixed: BlockSpec["query"]) {
     setDraft((d) => {
       d.sql = fixed.sql;
       d.sqlConns = fixed.connections;
     });
-    setPreview((p) => {
-      if (p) p.spec.query = { ...p.spec.query, ...fixed };
-    });
-  };
+    const base = currentSqlSpec();
+    const next = { ...base, query: { ...base.query, ...fixed } };
+    setPreview(() => ({ spec: next }));
+    runSql(next);
+  }
 
   function updateTitle(t: string) {
     setDraft((d) => {
@@ -412,7 +413,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                     )}
                     <AsyncButton
                       disabled={!draft.sql.trim() || draft.sqlConns.length === 0}
-                      onClick={runSql}
+                      onClick={() => runSql()}
                       onCancel={runSqlSignal.abort}
                       cancelLabel="Cancel query"
                     >

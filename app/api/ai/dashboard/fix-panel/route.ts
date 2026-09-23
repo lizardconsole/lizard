@@ -16,6 +16,8 @@ const bodySchema = z.object({
   schemas: z.array(z.string()).default([]),
   temperature: z.number().min(0).max(1).optional(),
   maxExplorationSteps: z.number().int().min(1).max(AI_MAX_EXPLORATION_STEPS_CEILING).optional(),
+  autoDetectRelations: z.boolean().optional(),
+  expandScope: z.boolean().optional(),
 });
 
 export const maxDuration = 120;
@@ -39,6 +41,8 @@ async function* runFixPanel(
       schemas: body.schemas,
       temperature: body.temperature,
       maxSteps: body.maxExplorationSteps,
+      autoDetectRelations: body.autoDetectRelations,
+      expandScope: body.expandScope,
       signal,
     },
   );

@@ -93,15 +93,15 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
     return run(next);
   };
 
-  const onFixed = (fixed: BlockSpec["query"]) => {
-    setSpec((s) => {
-      s.query = { ...s.query, ...fixed };
-    });
+  function onFixed(fixed: BlockSpec["query"]) {
+    const next = { ...spec, query: { ...spec.query, ...fixed } };
+    setSpec(() => next);
     setDraft((d) => {
       d.sql = fixed.sql;
       d.conns = fixed.connections;
     });
-  };
+    run(next);
+  }
 
   const save = async () => {
     const next = queryDirty
