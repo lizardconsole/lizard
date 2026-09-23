@@ -11,7 +11,6 @@ import { supportsSchemas } from "@/lib/types";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FkLabels } from "@/lib/types";
 import { fkLabelFor } from "@/lib/data/fk-labels";
-import { RowEditor } from "@/components/browse/row-editor";
 import { RedactedValue } from "@/components/browse/redacted-value";
 import { NullValue } from "@/components/browse/null-value";
 import { RecordComments } from "@/components/browse/record-comments";
@@ -28,7 +27,7 @@ import {
   recordEditHref,
   recordNewHref,
 } from "@/components/browse/use-schema-param";
-import { useRowEditorMode } from "@/components/browse/use-row-editor-mode";
+import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
 import { Button } from "@/components/button";
@@ -499,8 +498,8 @@ function BelongsToCard({
   value: unknown;
 }) {
   const { meta: targetMeta } = useTableMeta(target.connection, target.schema, target.table);
-  const [editing, setEditing] = useState(false);
-  const pkJson = JSON.stringify({ [target.column]: value });
+  const redirect = useCurrentLocation();
+  const pk = JSON.stringify({ [target.column]: value });
   const { data, error } = useQuery<{
     row: Record<string, unknown>;
     fkLabels: FkLabels;
@@ -513,7 +512,7 @@ function BelongsToCard({
           table: target.table,
           path: "row",
           schema: target.schema,
-          params: { pk: pkJson },
+          params: { pk },
         }),
       );
     },
@@ -524,7 +523,7 @@ function BelongsToCard({
     connection: target.connection,
     schema: target.schema,
     table: target.table,
-    params: { pk: pkJson },
+    params: { pk },
   });
   return (
     <RelatedCard
@@ -533,7 +532,18 @@ function BelongsToCard({
       expandKey={`ref:${target.table}.${target.column}`}
       menu={[
         ...(data && targetMeta && targetMeta.writable
-          ? [{ label: "Edit record", icon: <Pencil className="size-3.5" />, onClick: () => setEditing(true) }]
+          ? [
+              {
+                label: "Edit record",
+                icon: <Pencil className="size-3.5" />,
+                href: recordEditHref({
+                  connection: target.connection,
+                  schema: target.schema,
+                  table: target.table,
+                  params: { pk, redirect },
+                }),
+              },
+            ]
           : []),
         { label: "Open record", icon: <ArrowUpRight className="size-3.5" />, href },
         {
@@ -553,9 +563,6 @@ function BelongsToCard({
         <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
       ) : (
         <FieldList meta={targetMeta} row={data.row} fkLabels={data.fkLabels} />
-      )}
-      {editing && data && targetMeta && (
-        <RowEditor meta={targetMeta} row={data.row} onClose={() => setEditing(false)} />
       )}
     </RelatedCard>
   );
@@ -577,7 +584,6 @@ function HasManyCard({
 }) {
   const { meta } = useTableMeta(source.connection, source.schema, source.table);
   const router = useRouter();
-  const [editingRow, setEditingRow] = useState<Record<string, unknown> | null>(null);
   const [sort, setSort] = useState<string | undefined>();
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [exporting, setExporting] = useState(false);
@@ -695,7 +701,6 @@ function HasManyCard({
             )}
           </>
         )}
-        {editingRow && <RowEditor meta={meta} row={editingRow} onClose={() => setEditingRow(null)} />}
       </RelatedCard>
       {exporting && (
         <ExportDialog
@@ -722,9 +727,7 @@ function RecordView() {
   const qc = useQueryClient();
   const schema = useSchemaParam();
   const { meta, schemaMeta } = useTableMeta(params.connection, schema, params.table);
-  const rowEditorMode = useRowEditorMode(meta ?? null);
-  const [editing, setEditing] = useState(false);
-  const [duplicating, setDuplicating] = useState(false);
+  const redirect = useCurrentLocation();
   const confirm = useConfirm({ description: "This can't be undone." });
 
   const pk = useMemo(() => {
@@ -740,28 +743,26 @@ function RecordView() {
   }, [search]);
   const editHere = () => {
     if (!meta) return;
-    if (rowEditorMode === "page") {
-      router.push(
-        recordEditHref({
-          connection: params.connection,
-          schema: meta.schema,
-          table: params.table,
-          params: { pk: JSON.stringify(pk) },
-        }),
-      );
-    } else {
-      setEditing(true);
-    }
+    router.push(
+      recordEditHref({
+        connection: params.connection,
+        schema: meta.schema,
+        table: params.table,
+        params: { pk: JSON.stringify(pk), redirect },
+      }),
+    );
   };
   const duplicateHere = () => {
     if (!meta) return;
-    if (rowEditorMode === "page") {
-      router.push(
-        recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table, duplicateFromPk: pk }),
-      );
-    } else {
-      setDuplicating(true);
-    }
+    router.push(
+      recordNewHref({
+        connection: params.connection,
+        schema: meta.schema,
+        table: params.table,
+        duplicateFromPk: pk,
+        redirect,
+      }),
+    );
   };
   const { data, error } = useQuery<{
     row: Record<string, unknown>;
@@ -931,11 +932,11 @@ function RecordView() {
         ]}
       />
 
-      <div className={cn("flex items-center gap-2 flex-wrap", meta.writable ? "mb-2" : "mb-5")}>
-        <h1 className="text-lg font-semibold">
+      <div className={cn("flex items-center gap-2 min-w-0", meta.writable ? "mb-2" : "mb-5")}>
+        <h1 className="text-lg font-semibold truncate">
           {meta.displayColumn && row ? String(row[meta.displayColumn] ?? pkText) : pkText}
         </h1>
-        <span className="tag code">{pkText}</span>
+        <span className="tag code shrink-0">{pkText}</span>
       </div>
       {meta.writable && (
         <div className="flex items-center justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
@@ -1059,34 +1060,6 @@ function RecordView() {
             </div>
           )}
         </div>
-      )}
-
-      {editing && row && (
-        <RowEditor
-          meta={meta}
-          row={row}
-          pageHref={recordEditHref({
-            connection: params.connection,
-            schema: meta.schema,
-            table: params.table,
-            params: { pk: JSON.stringify(pk) },
-          })}
-          onClose={() => setEditing(false)}
-        />
-      )}
-      {duplicating && row && (
-        <RowEditor
-          meta={meta}
-          row={null}
-          duplicateFrom={row}
-          pageHref={recordNewHref({
-            connection: params.connection,
-            schema: meta.schema,
-            table: params.table,
-            duplicateFromPk: pk,
-          })}
-          onClose={() => setDuplicating(false)}
-        />
       )}
     </div>
   );

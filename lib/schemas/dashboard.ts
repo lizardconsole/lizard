@@ -75,7 +75,11 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     value: z.string(),
     allowEmpty: z.boolean().default(false),
     limit: z.number().int().min(1).max(200).default(50),
-    descriptionField: z.string().optional(),
+    descriptionField: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
   }),
 ]);
 
@@ -89,14 +93,14 @@ export const dashboardRowSchema = z.object({
 
 export const dashboardOptionsSchema = z.object({
   showDatetime: z.boolean().optional(),
-  datetimeDefault: datetimeRangeSchema.optional(),
+  datetimeDefault: datetimeRangeSchema.nullable().optional(),
   layout: z.enum(["grid", "solo"]).optional(),
   rows: z.array(dashboardRowSchema).optional(),
 });
 
 export const dashboardPatchSchema = z.object({
   name: z.string().min(1).optional(),
-  refreshSeconds: z.number().optional(),
+  refreshSeconds: z.number().nullable().optional(),
   variables: z.array(dashboardVariableSchema).optional(),
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),

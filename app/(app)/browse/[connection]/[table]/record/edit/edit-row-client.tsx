@@ -1,24 +1,23 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
 import { RowEditorForm } from "@/components/browse/row-editor";
-import { useSchemaParam, tableHref, recordHref, recordNewHref } from "@/components/browse/use-schema-param";
+import { useSchemaParam, tableHref, recordNewHref } from "@/components/browse/use-schema-param";
+import { useCurrentLocation, useRedirect } from "@/hooks/redirect";
 import Link from "next/link";
 import { Copy } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
-import { RowEditorModeToggle } from "@/components/browse/row-editor-mode-toggle";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
 
 function EditRowView() {
   const params = useParams<{ connection: string; table: string }>();
   const search = useSearchParams();
-  const router = useRouter();
   const schema = useSchemaParam();
   const { meta } = useTableMeta(params.connection, schema, params.table);
   const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
@@ -35,7 +34,9 @@ function EditRowView() {
   const { data: row, error, isFetching } = useFreshRow(params.connection, meta?.schema, params.table, pk, !!meta);
 
   const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
-  const done = () => router.push(backHref);
+  const currentLocation = useCurrentLocation();
+  const redirect = useRedirect();
+  const done = () => redirect(backHref);
 
   return (
     <div className="container max-w-4xl">
@@ -51,16 +52,6 @@ function EditRowView() {
       <h1 className={cn("text-lg font-semibold", meta && pk ? "mb-2" : "mb-4")}>Edit {meta?.label ?? params.table}</h1>
       {meta && pk && (
         <div className="mb-4 flex items-center justify-end gap-1.5">
-          <RowEditorModeToggle
-            meta={meta}
-            mode="page"
-            href={recordHref({
-              connection: params.connection,
-              schema: meta.schema,
-              table: params.table,
-              params: { pk: JSON.stringify(pk) },
-            })}
-          />
           {meta.engine === "mongo" && (
             <Button
               type="button"
@@ -85,6 +76,7 @@ function EditRowView() {
                     schema: meta.schema,
                     table: params.table,
                     duplicateFromPk: pk,
+                    redirect: currentLocation,
                   })}
                 />
               }
@@ -122,7 +114,7 @@ function EditRowView() {
               editorMode={editorMode}
               onDone={done}
               cancel={
-                <Button variant="secondary" nativeButton={false} render={<Link href={backHref} />}>
+                <Button variant="secondary" onClick={() => redirect(backHref)}>
                   Cancel
                 </Button>
               }

@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { EngineIcon } from "@/components/engine-icon";
 import { ConnectionFormFields, ConnectionFormActions } from "../connection-form";
@@ -12,10 +11,11 @@ export interface ConnectionPageFormProps {
   title: string;
   description: string;
   initial: ConnectionRow | undefined;
+  onCancel: () => void;
   onSaved: (connection: ConnectionRow) => void;
 }
 
-export function ConnectionPageForm({ mode, title, description, initial, onSaved }: ConnectionPageFormProps) {
+export function ConnectionPageForm({ mode, title, description, initial, onCancel, onSaved }: ConnectionPageFormProps) {
   const controller = useConnectionForm({ mode, initial, onSaved });
 
   return (
@@ -34,7 +34,7 @@ export function ConnectionPageForm({ mode, title, description, initial, onSaved 
         <ConnectionFormActions
           controller={controller}
           cancel={
-            <Button variant="secondary" nativeButton={false} render={<Link href="/settings/connections" />}>
+            <Button variant="secondary" onClick={onCancel}>
               Cancel
             </Button>
           }

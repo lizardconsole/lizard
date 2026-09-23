@@ -10,8 +10,10 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConfirm } from "@/hooks/alert";
+import { useCurrentLocation } from "@/hooks/redirect";
 import { config } from "@/config/client";
 import { request } from "@/lib/request";
+import { search } from "@/lib/query-string";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 import type { ConnectionRow } from "../../connection-form-state";
 import { useConnections } from "../../use-connections";
@@ -20,6 +22,7 @@ import { ConnectionStatusBadges, ConnectionStatusFailure } from "../connections-
 export function ConnectionHeader({ connection }: { connection: ConnectionRow }) {
   const router = useRouter();
   const qc = useQueryClient();
+  const redirect = useCurrentLocation();
 
   const confirmRemove = useConfirm({
     description:
@@ -113,7 +116,7 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
           variant="secondary"
           size="sm"
           nativeButton={false}
-          render={<Link href={`/settings/connections/${connection.id}/edit`} />}
+          render={<Link href={`/settings/connections/${connection.id}/edit${search({ redirect })}`} />}
         >
           <Pencil /> Edit
         </Button>
@@ -121,7 +124,7 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
           variant="secondary"
           size="sm"
           nativeButton={false}
-          render={<Link href={`/settings/connections/create?from=${connection.id}`} />}
+          render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}
         >
           <Copy /> Duplicate
         </Button>

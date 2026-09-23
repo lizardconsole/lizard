@@ -66,7 +66,7 @@ export type ConnectionFormTab = "uri" | "manual";
 export interface UseConnectionFormOptions {
   mode: ConnectionFormMode;
   initial: ConnectionRow | undefined;
-  onSaved: (connection: ConnectionRow) => void;
+  onSaved: (connection: ConnectionRow) => void | Promise<void>;
 }
 
 const BLANK: FormState = {
@@ -304,7 +304,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       useConnectionTags.invalidate(qc);
       invalidateConnections(qc);
       useConnectionSchemas.invalidate(qc);
-      onSaved(connection);
+      return onSaved(connection);
     },
     onError: (e: Error) => {
       if (!isAbortError(e)) setError(e.message);

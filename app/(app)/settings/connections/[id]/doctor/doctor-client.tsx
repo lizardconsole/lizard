@@ -18,6 +18,8 @@ import { EngineIcon } from "@/components/engine-icon";
 import { useConnPref } from "@/hooks/pref";
 import { prefKey } from "@/lib/scope-pref-keys";
 import { createQuerySchema } from "@/hooks/query-schema";
+import { useCurrentLocation } from "@/hooks/redirect";
+import { search } from "@/lib/query-string";
 import type { ConnectionRow } from "../../../connection-form-state";
 import { useDoctorScan, type DoctorScan } from "./use-doctor-scan";
 import { useApplyFindings } from "./use-apply-findings";
@@ -150,6 +152,7 @@ function Section({ title, count, selected, onToggleAll, apply, children, emptyMe
 }
 
 export function DoctorClient({ connection }: { connection: ConnectionRow }) {
+  const redirect = useCurrentLocation();
   const { schemaMeta } = useSchemaMeta(connection.name, undefined);
   const [{ step: selectedStep }, setSelectedStepParam] = useSelectedStepParam();
   const [saved, setSaved] = useConnPref<DoctorProgress>(connection.id, DOCTOR_PROGRESS_KEY, BLANK_PROGRESS);
@@ -357,7 +360,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
               variant="secondary"
               size="sm"
               nativeButton={false}
-              render={<Link href={`/settings/connections/${connection.id}/edit`} />}
+              render={<Link href={`/settings/connections/${connection.id}/edit${search({ redirect })}`} />}
             >
               Edit connection
             </Button>

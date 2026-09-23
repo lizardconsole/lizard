@@ -7,23 +7,25 @@ import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { useAiConversationContext } from "../ai-conversation-provider";
 import type { Turn } from "../use-ai-conversation";
 
+function getBlock(turn: Turn | undefined, view: BlockSpec["view"] | undefined): BlockSpec | null {
+  if (!turn || !view) return null;
+  if (turn.plan && turn.result)
+    return {
+      title: turn.question,
+      query: {
+        target: turn.plan.target,
+        connections: turn.plan.connections,
+        sql: turn.plan.sql,
+        dialect: turn.plan.dialect,
+      },
+      view: view,
+    };
+  return null;
+}
+
 export default function Page() {
   const { turns, rerun, updateTurnPlan, stop } = useAiConversationContext();
   const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);
-
-  const savingSpec: BlockSpec | null =
-    savingTurn?.turn.plan && savingTurn.turn.result
-      ? {
-          title: savingTurn.turn.question,
-          query: {
-            target: savingTurn.turn.plan.target,
-            connections: savingTurn.turn.plan.connections,
-            sql: savingTurn.turn.plan.sql,
-            dialect: savingTurn.turn.plan.dialect,
-          },
-          view: savingTurn.view,
-        }
-      : null;
 
   return (
     <>
@@ -38,7 +40,7 @@ export default function Page() {
         open={!!savingTurn}
         onOpenChange={(open) => !open && setSavingTurn(null)}
         defaultName={savingTurn?.turn.question.slice(0, 60) ?? ""}
-        spec={savingSpec}
+        spec={getBlock(savingTurn?.turn, savingTurn?.view)}
       />
     </>
   );

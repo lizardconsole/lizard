@@ -1,8 +1,9 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
+import { useRedirect } from "@/hooks/redirect";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConnectionPageForm } from "../../connection-page-form";
@@ -11,7 +12,7 @@ import { useConnection } from "../../../use-connection";
 export default function EditConnectionPage() {
   const { id } = useParams<{ id: string }>();
   const { isAdmin, loading } = useAuth();
-  const router = useRouter();
+  const redirect = useRedirect();
   useRequireAccess(isAdmin, { loading, fallback: "/settings/connections" });
 
   const { data: connection, isLoading, error } = useConnection(id, { enabled: isAdmin });
@@ -43,7 +44,8 @@ export default function EditConnectionPage() {
       title={`Edit “${connection.label}”`}
       description="Passwords stay unchanged unless you type a new one. Saving re-tests the connection and refreshes its catalog."
       initial={connection}
-      onSaved={() => router.push("/settings/connections")}
+      onCancel={() => redirect("/settings/connections")}
+      onSaved={() => redirect("/settings/connections")}
     />
   );
 }

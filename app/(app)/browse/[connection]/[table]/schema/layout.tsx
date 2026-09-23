@@ -15,7 +15,7 @@ import { useSaveScope, useScopeParams } from "./use-save-scope";
 import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
 import { Edit, Eye } from "lucide-react";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
-import { useSchemaTab } from "./use-schema-tab";
+import { useSchemaTab, withoutVfk } from "./use-schema-tab";
 
 interface SchemaLayoutProps {
   children: React.ReactNode;
@@ -158,12 +158,6 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
       {children}
     </div>
   );
-}
-
-function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
-  const q = new URLSearchParams(searchParams);
-  q.delete("vfk");
-  return q;
 }
 
 function scopeOnly(searchParams: URLSearchParams): URLSearchParams {

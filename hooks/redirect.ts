@@ -1,0 +1,37 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+
+export function useCurrentLocation(): string {
+  const pathname = usePathname();
+  const qs = useSearchParams().toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
+function safeRedirect(target: string | null | undefined, fallback: string): string {
+  return target && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
+}
+
+export function useRedirect(param = "redirect") {
+  const router = useRouter();
+  const raw = useSearchParams().get(param);
+  const [pending, startTransition] = useTransition();
+  const resolveRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!pending && resolveRef.current) {
+      resolveRef.current();
+      resolveRef.current = null;
+    }
+  }, [pending]);
+
+  return useCallback(
+    (fallback: string) =>
+      new Promise<void>((resolve) => {
+        resolveRef.current = resolve;
+        startTransition(() => router.push(safeRedirect(raw, fallback)));
+      }),
+    [router, raw, startTransition],
+  );
+}
