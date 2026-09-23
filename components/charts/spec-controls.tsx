@@ -543,7 +543,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             min={0}
             max={3600}
             value={spec.cacheSeconds ?? ""}
-            onChange={(e) => onChange({ ...spec, cacheSeconds: e.target.value === "" ? undefined : Number(e.target.value) })}
+            onChange={(e) =>
+              onChange({ ...spec, cacheSeconds: e.target.value === "" ? undefined : Number(e.target.value) })
+            }
             placeholder="off"
           />
         </div>
