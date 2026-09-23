@@ -1,11 +1,12 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
 import { RowEditorForm } from "@/components/browse/row-editor";
 import { useSchemaParam, tableHref } from "@/components/browse/use-schema-param";
+import { useRedirect } from "@/hooks/redirect";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,7 +15,6 @@ import { Button } from "@/components/ui/button";
 function NewRowView() {
   const params = useParams<{ connection: string; table: string }>();
   const search = useSearchParams();
-  const router = useRouter();
   const schema = useSchemaParam();
   const { meta } = useTableMeta(params.connection, schema, params.table);
   const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
@@ -35,7 +35,8 @@ function NewRowView() {
   } = useFreshRow(params.connection, meta?.schema, params.table, fromPk, !!meta && !!fromPk);
 
   const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
-  const done = () => router.push(backHref);
+  const redirect = useRedirect();
+  const done = () => redirect(backHref);
 
   return (
     <div className="container max-w-4xl">

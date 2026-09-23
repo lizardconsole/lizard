@@ -72,7 +72,8 @@ export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
 - Previous messages contain prior user requests and previously generated SQL.
 - If the latest user message is a refinement or follow-up (e.g. adding filters, groupings, joins, or extra columns), build upon the prior query logic and relevant tables.
 - If the latest user message asks a new or unrelated question, answer the new request directly using the relevant tables without carrying over unrelated prior filters.
-- You must call the ${args.finalToolName} tool to submit the finished plan for the latest user turn. Exploration tools can be used whenever column definitions or stored literal values need to be confirmed.`,
+- Trust the tables/columns the prior turn already used — do not re-explore or re-verify them. If the refinement only changes grouping, date range, filter values already known from the conversation, sorting, or similar SQL-only edits, call ${args.finalToolName} immediately with no exploration tool calls. Only use exploration tools for something genuinely new to this turn (a table/column not seen before, or a literal value whose exact stored spelling you don't already know).
+- You must call the ${args.finalToolName} tool to submit the finished plan for the latest user turn.`,
     });
   }
   return messages;

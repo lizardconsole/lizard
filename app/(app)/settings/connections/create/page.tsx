@@ -1,8 +1,9 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
+import { useRedirect } from "@/hooks/redirect";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { config } from "@/config/client";
@@ -12,8 +13,8 @@ import type { ConnectionRow } from "../../connection-form-state";
 
 export default function CreateConnectionPage() {
   const { isAdmin, loading } = useAuth();
-  const router = useRouter();
   const from = useSearchParams().get("from");
+  const redirect = useRedirect();
   useRequireAccess(isAdmin, { loading, fallback: "/settings/connections" });
 
   const { data: source, isLoading } = useConnection(from ?? undefined, { enabled: isAdmin });
@@ -37,8 +38,9 @@ export default function CreateConnectionPage() {
       title={initial ? `Duplicate “${source?.label}”` : "Add connection"}
       description="Paste a connection URI or fill the fields, test it, then Lizard introspects every schema and makes the database browsable, editable and queryable."
       initial={initial}
+      onCancel={() => redirect("/settings/connections")}
       onSaved={(connection) =>
-        router.push(config.features.ai ? `/settings/connections/${connection.id}/doctor` : "/settings/connections")
+        redirect(config.features.ai ? `/settings/connections/${connection.id}/doctor` : "/settings/connections")
       }
     />
   );

@@ -1,22 +1,17 @@
 "use client";
 
 import { Suspense, useId, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
 import type { AuthUser } from "@/components/auth-context";
-
-function safeRedirectTarget(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
-  return raw;
-}
+import { useRedirect } from "@/hooks/redirect";
 
 function LoginForm() {
-  const router = useRouter();
   const qc = useQueryClient();
-  const redirectTarget = safeRedirectTarget(useSearchParams().get("redirect"));
+  const redirect = useRedirect();
   const { data: setup } = useQuery<{ needsSetup: boolean }>({
     queryKey: ["needs-setup"],
     queryFn: () => request("/api/auth/setup"),
@@ -41,7 +36,7 @@ function LoginForm() {
       );
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       qc.setQueryData(["me"], { user });
-      router.replace(redirectTarget);
+      await redirect("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -102,13 +97,9 @@ function LoginForm() {
           </p>
         )}
 
-        <Button
-          className="w-full justify-center mt-5"
-
-          disabled={busy || !email || !password}
-          onClick={submit}
-        >
-          {busy ? "…" : needsSetup ? "Create admin & sign in" : "Sign in"}
+        <Button className="w-full justify-center mt-5" disabled={busy || !email || !password} onClick={submit}>
+          {busy && <Loader2 className="animate-spin" />}
+          {needsSetup ? "Create admin & sign in" : "Sign in"}
         </Button>
       </div>
     </div>

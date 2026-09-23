@@ -7,25 +7,11 @@ import { request } from "@/lib/request";
 import type { TableMeta } from "./use-table-meta";
 import { effectiveKey, NUMERIC_UDTS } from "@/lib/introspect/heuristics";
 import { dataApiUrl } from "./data-api";
-import { useFreshRow } from "./use-fresh-row";
 import { toInputValue } from "./row-editor-value";
 import { RowEditorField } from "./row-editor-field";
-import { RowEditorModeToggle } from "./row-editor-mode-toggle";
 import { Button } from "@/components/button";
 import { JsonEditor } from "@/components/ui/sql-editor";
-import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
-import { Dialog as ResizableDialog } from "@/components/dialog";
-import { Loader2 } from "lucide-react";
 import { useConfirm } from "@/hooks/alert";
-
-interface Props {
-  meta: TableMeta;
-  row: Record<string, unknown> | null;
-  duplicateFrom?: Record<string, unknown> | null;
-  refetchOnOpen?: boolean;
-  pageHref?: string;
-  onClose: () => void;
-}
 
 export interface RowEditorFormProps {
   meta: TableMeta;
@@ -296,89 +282,5 @@ export function RowEditorForm({
         )}
       </div>
     </>
-  );
-}
-
-export function RowEditor({ meta, row: initialRow, duplicateFrom, refetchOnOpen, pageHref, onClose }: Props) {
-  const rowKeyCols = effectiveKey(meta.table);
-  const initialPk = useMemo(() => {
-    if (!initialRow) return null;
-    const obj: Record<string, unknown> = {};
-    for (const k of rowKeyCols) obj[k] = initialRow[k];
-    return obj;
-  }, [initialRow, rowKeyCols.join(",")]);
-
-  const {
-    data: freshRow,
-    error: freshRowError,
-    isFetching: freshRowLoading,
-  } = useFreshRow(meta.connection, meta.schema, meta.table.name, initialPk, !!refetchOnOpen);
-
-  const row = refetchOnOpen ? (freshRow ?? initialRow) : initialRow;
-  const isCreate = row === null;
-
-  const [open, setOpen] = useState(true);
-  const [editorMode, setEditorMode] = useState<"fields" | "json">("fields");
-  const close = () => {
-    setOpen(false);
-    setTimeout(onClose, 200);
-  };
-
-  if (refetchOnOpen && initialRow && freshRowError) {
-    return (
-      <Dialog open={open} onOpenChange={(v) => !v && close()}>
-        <DialogContent className="top-[5vh] translate-y-0">
-          <DialogHeader>
-            <DialogTitle>Couldn&apos;t load this row</DialogTitle>
-          </DialogHeader>
-          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-            {(freshRowError as Error).message || "It may have been deleted since you last saw it."}
-          </p>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  return (
-    <ResizableDialog
-      open={open}
-      onOpenChange={(v) => !v && close()}
-      title={
-        <span className="flex items-center gap-2 pr-8">
-          {isCreate ? `New ${meta.label} row` : `Edit ${meta.label}`}
-          {refetchOnOpen && freshRowLoading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
-        </span>
-      }
-      resizable
-      width={880}
-      height="min(85vh, 900px)"
-      minWidth={480}
-      minHeight={320}
-      className="flex flex-col gap-3 rounded-xl"
-    >
-      {(pageHref || meta.engine === "mongo") && (
-        <div className="absolute top-2 right-10 z-10 flex items-center gap-1.5">
-          {meta.engine === "mongo" && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-[12px]"
-              onClick={() => setEditorMode((m) => (m === "fields" ? "json" : "fields"))}
-            >
-              {editorMode === "json" ? "Switch to fields" : "Switch to JSON"}
-            </Button>
-          )}
-          {pageHref && <RowEditorModeToggle meta={meta} mode="dialog" href={pageHref} />}
-        </div>
-      )}
-      <RowEditorForm
-        meta={meta}
-        row={row}
-        editorMode={editorMode}
-        onDone={close}
-        {...(duplicateFrom !== undefined && { duplicateFrom })}
-      />
-    </ResizableDialog>
   );
 }

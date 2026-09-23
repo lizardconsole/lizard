@@ -1,15 +1,22 @@
 "use client";
 
-import { useParams, usePathname } from "next/navigation";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useSchemaParam } from "@/components/browse/use-schema-param";
 
+export function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
+  const q = new URLSearchParams(searchParams);
+  q.delete("vfk");
+  return q;
+}
+
 export function useSchemaTab() {
   const params = useParams<{ connection: string; table: string }>();
   const schema = useSchemaParam();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { meta, connection, schemaMeta, isLoading } = useTableMeta(params.connection, schema, params.table);
   const qc = useQueryClient();
 
@@ -22,6 +29,7 @@ export function useSchemaTab() {
     schemaMeta,
     isLoading,
     edit: pathname.endsWith("/edit"),
+    returnSearch: withoutVfk(searchParams),
     invalidate() {
       if (!meta) return;
       invalidateConnections(qc);

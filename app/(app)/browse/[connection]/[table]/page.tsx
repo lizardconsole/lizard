@@ -9,7 +9,6 @@ import { NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { RowEditor } from "@/components/browse/row-editor";
 import { DataGrid } from "@/components/browse/data-grid";
 import { useColumnVisibility } from "@/components/browse/use-column-visibility";
 import { useColumnWidths } from "@/components/browse/use-column-widths";
@@ -42,7 +41,7 @@ import {
   recordNewHref,
   schemaHref,
 } from "@/components/browse/use-schema-param";
-import { useRowEditorMode } from "@/components/browse/use-row-editor-mode";
+import { useCurrentLocation } from "@/hooks/redirect";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
@@ -60,7 +59,6 @@ import { config } from "@/config/client";
 import { useInterval } from "@/hooks/timer";
 import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { json } from "@/lib/zod";
 import type { RawQueryParams } from "@/lib/query-string";
 import { request } from "@/lib/request";
 
@@ -70,14 +68,6 @@ const useCalendarQuery = createQuerySchema({
   "cal-y": z.coerce.number().default(0),
   "cal-m": z.coerce.number().default(0),
 });
-const useRowEditQuery = createQuerySchema({
-  edit: z
-    .union([z.literal("new"), json(z.record(z.string(), z.unknown()))])
-    .nullable()
-    .default(null),
-  mode: z.enum(["dialog", "page"]).nullable().default(null),
-});
-
 export default function TablePage() {
   const params = useParams<{
     connection: string;
@@ -92,10 +82,7 @@ export default function TablePage() {
     error: catalogError,
   } = useTableMeta(params.connection, schema, params.table);
   const { connection } = useConnection(params.connection);
-
-  const [{ edit, mode: modeParam }, setRowEditQuery] = useRowEditQuery();
-  const preferredRowEditorMode = useRowEditorMode(meta ?? null);
-  const rowEditorMode = modeParam ?? preferredRowEditorMode;
+  const redirect = useCurrentLocation();
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
@@ -303,28 +290,6 @@ export default function TablePage() {
 
   useInterval(() => refetch(), refreshMs > 0 ? refreshMs : null);
 
-  const editingRow = useMemo(() => {
-    if (!edit || edit === "new") return null;
-    const keys = meta?.table ? effectiveKey(meta.table) : [];
-    if (keys.length === 0) return edit;
-    return (data?.rows ?? EMPTY_ROWS).find((r) => keys.every((k) => r[k] === edit[k])) ?? edit;
-  }, [edit, data, meta]);
-
-  useEffect(() => {
-    if (!edit || !meta || rowEditorMode !== "page") return;
-    const href =
-      edit === "new"
-        ? recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table })
-        : recordEditHref({
-            connection: params.connection,
-            schema: meta.schema,
-            table: params.table,
-            params: { pk: JSON.stringify(edit) },
-          });
-    setRowEditQuery({ edit: null, mode: null });
-    router.replace(href);
-  }, [edit, meta, rowEditorMode]);
-
   if (catalogLoading) return <PagePad>Loading catalog…</PagePad>;
   if (catalogError) return <PagePad style={{ color: "var(--destructive)" }}>Failed to load catalog.</PagePad>;
   if (!meta)
@@ -363,18 +328,14 @@ export default function TablePage() {
     return pkObj;
   };
   const editRow = (row: Record<string, unknown>) => {
-    if (rowEditorMode === "page") {
-      router.push(
-        recordEditHref({
-          connection: params.connection,
-          schema: meta.schema,
-          table: params.table,
-          params: { pk: JSON.stringify(pkOf(row)) },
-        }),
-      );
-    } else {
-      setRowEditQuery({ edit: pkOf(row), mode: "dialog" });
-    }
+    router.push(
+      recordEditHref({
+        connection: params.connection,
+        schema: meta.schema,
+        table: params.table,
+        params: { pk: JSON.stringify(pkOf(row)), redirect },
+      }),
+    );
   };
   const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
@@ -473,11 +434,14 @@ export default function TablePage() {
           {meta.writable && (
             <Button
               onClick={() =>
-                rowEditorMode === "page"
-                  ? router.push(
-                      recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table }),
-                    )
-                  : setRowEditQuery({ edit: "new", mode: "dialog" })
+                router.push(
+                  recordNewHref({
+                    connection: params.connection,
+                    schema: meta.schema,
+                    table: params.table,
+                    redirect,
+                  }),
+                )
               }
             >
               <Plus className="size-3.5" /> New row
@@ -689,24 +653,6 @@ export default function TablePage() {
         />
       )}
 
-      {edit !== null && (
-        <RowEditor
-          meta={meta}
-          row={edit === "new" ? null : editingRow}
-          refetchOnOpen={edit !== "new"}
-          pageHref={
-            edit === "new"
-              ? recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table })
-              : recordEditHref({
-                  connection: params.connection,
-                  schema: meta.schema,
-                  table: params.table,
-                  params: { pk: JSON.stringify(edit) },
-                })
-          }
-          onClose={() => setRowEditQuery({ edit: null, mode: null })}
-        />
-      )}
       {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (
         <ExportDialog

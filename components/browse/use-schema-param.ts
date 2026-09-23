@@ -33,12 +33,14 @@ export function recordEditHref(args: RecordHrefArgs): string {
 
 export interface RecordNewHrefArgs extends TableTarget {
   duplicateFromPk?: Record<string, unknown>;
+  redirect?: string;
 }
 
 export function recordNewHref(args: RecordNewHrefArgs): string {
   const qs = search({
     schema: args.schema,
     from: args.duplicateFromPk ? JSON.stringify(args.duplicateFromPk) : undefined,
+    redirect: args.redirect,
   });
   return `/browse/${args.connection}/${encodeURIComponent(args.table)}/record/new${qs}`;
 }
