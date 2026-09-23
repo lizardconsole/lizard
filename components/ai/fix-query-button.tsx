@@ -10,7 +10,12 @@ import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { config } from "@/config/client";
 
-const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set(["temperature", "maxExplorationSteps"]);
+const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set([
+  "autoDetectRelations",
+  "expandScope",
+  "temperature",
+  "maxExplorationSteps",
+]);
 const FIX_SETTINGS_PREF_KEY = "ai-fix-query-settings";
 const FIX_STEPS_CEILING = 16;
 
@@ -59,6 +64,8 @@ export function FixQueryButton({
           connections: query.connections,
           temperature: settings.temperature,
           maxExplorationSteps: settings.maxExplorationSteps,
+          autoDetectRelations: settings.autoDetectRelations,
+          expandScope: settings.expandScope,
         },
         { signal: signal() },
       )) {

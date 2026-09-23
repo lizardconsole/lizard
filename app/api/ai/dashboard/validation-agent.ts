@@ -5,17 +5,9 @@ import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
 import { resolveForcedConnection, toolInput } from "../agent";
-import {
-  createSearchTableOrColumnTool,
-  searchTableOrColumnLabel,
-  searchTableOrColumnSummary,
-} from "../tools/search-table-or-column";
-import {
-  createDescribeTableTool,
-  describeTableLabel,
-  describeTableSummary,
-  type TableRef,
-} from "../tools/describe-table";
+import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
+import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
+import { fixAgentSystemPrompt } from "../prompts/query";
 import { runGuardedQuery } from "@/lib/execute";
 import {
   substituteVariables,
@@ -219,39 +211,20 @@ export interface FixAgentOptions {
   schemas: string[] | undefined;
   temperature: number | undefined;
   maxSteps: number | undefined;
+  autoDetectRelations: boolean | undefined;
+  expandScope: boolean | undefined;
   signal: AbortSignal;
-}
-
-function toolCallLabel(name: string, input: unknown): string {
-  switch (name) {
-    case "search_table_or_column":
-      return searchTableOrColumnLabel(input as { queries?: string[] });
-    case "describe_table":
-      return describeTableLabel(input as { tables?: TableRef[] });
-    default:
-      return name;
-  }
-}
-
-function toolResultSummary(name: string, output: unknown): string {
-  switch (name) {
-    case "search_table_or_column":
-      return searchTableOrColumnSummary(output);
-    case "describe_table":
-      return describeTableSummary(output);
-    default:
-      return "done";
-  }
 }
 
 export async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
-  { scope, schemas, temperature, maxSteps, signal }: FixAgentOptions,
+  { scope, schemas, temperature, maxSteps, autoDetectRelations = false, expandScope = false, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
+  const onDemandCatalog = new OnDemandCatalog(catalog, scope, { expandScope, autoDetectRelations });
+  const forcedConnection = resolveForcedConnection(catalog, scope);
   const tools = {
-    search_table_or_column: createSearchTableOrColumnTool(catalog, scope),
-    describe_table: createDescribeTableTool(catalog),
+    ...createExplorationTools(onDemandCatalog, scope, autoDetectRelations),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit corrected target/connections/sql/dialect for every id listed below.",
       inputSchema: fixesSchema,
@@ -262,8 +235,7 @@ export async function* runFixAgent(
     model: getAiModel(),
     abortSignal: signal,
     temperature,
-    system:
-      "Fix broken dashboard queries — each one below failed with a real execution error. \${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
+    system: fixAgentSystemPrompt(autoDetectRelations),
     messages: [
       {
         role: "user",
@@ -290,7 +262,7 @@ export async function* runFixAgent(
         type: "tool_call",
         id: call.toolCallId,
         name: call.toolName,
-        label: toolCallLabel(call.toolName, call.input),
+        label: explorationToolLabel(call.toolName, call.input),
       };
     }
     for (const res of s.toolResults) {
@@ -299,7 +271,7 @@ export async function* runFixAgent(
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
-        summary: toolResultSummary(res.toolName, res.output),
+        summary: explorationToolSummary(res.toolName, res.output),
       };
     }
   }
@@ -321,7 +293,7 @@ export async function* runFixAgent(
   if (call) {
     const parsed = toolInput(fixesSchema).safeParse(call.input);
     if (parsed.success) {
-      const forced = resolveForcedConnection(catalog, scope);
+      const forced = forcedConnection && onDemandCatalog.dynamicConnections.size === 0 ? forcedConnection : null;
       for (const f of parsed.data.fixes) {
         fixes.set(f.id, {
           sql: f.sql,
@@ -392,6 +364,8 @@ export async function* validateAndFixDashboard(
         schemas,
         temperature: undefined,
         maxSteps: undefined,
+        autoDetectRelations: undefined,
+        expandScope: undefined,
         signal,
       });
       for (const [id, query] of fixes) {

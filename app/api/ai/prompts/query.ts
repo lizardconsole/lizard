@@ -1,12 +1,13 @@
 import type { ForcedConnection } from "../agent";
+import { lines } from "@/lib/str";
 
-function joinRule(autoDetectRelations: boolean): string {
+export function joinRule(autoDetectRelations: boolean): string {
   if (autoDetectRelations) return "- Joins: verify guessed relations using test_relation.";
   return "- Joins: real FK or declared VIRTUAL FK only (Ref lines / fk → column notes / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
 }
 
 function sharedRules(autoDetectRelations: boolean, includeExplanation = true): string {
-  return [
+  return lines(
     joinRule(autoDetectRelations),
     "- Enum values: exact match, as listed in enum notes.",
     "- Top-N questions: explicit LIMIT. Keep result sets small, aggregate where sensible.",
@@ -14,9 +15,7 @@ function sharedRules(autoDetectRelations: boolean, includeExplanation = true): s
     "- tablesUsed: list of table names touched in the query (e.g. ['orders', 'customers']).",
     "- filtersApplied: list of filter conditions applied (e.g. [\"status = 'completed'\", 'date >= 2026-01-01']).",
     "- assumptions: any business assumptions made (e.g. ['excl soft-deleted records', 'currency assumed in USD']).",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  );
 }
 
 export function sqlRules(
@@ -33,13 +32,24 @@ export function sqlRules(
           : forced.dialect === "duckdb"
             ? "connection.schema.table (no native dialect — via federated engine)"
             : "schema.table";
-    return `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}
-${sharedRules(autoDetectRelations, includeExplanation)}`;
+    return lines(
+      `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}`,
+      sharedRules(autoDetectRelations, includeExplanation),
+    );
   }
-  return `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema).
-- DuckDB ≈ Postgres — date_trunc/intervals/joins/CTEs all work; prefer ANSI SQL valid in both.
-- Cross-connection joins: no real FKs — use VIRTUAL FK hints / get_relations for join columns.
-${sharedRules(autoDetectRelations, includeExplanation)}`;
+  return lines(
+    `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema).`,
+    `- DuckDB ≈ Postgres — date_trunc/intervals/joins/CTEs all work; prefer ANSI SQL valid in both.`,
+    `- Cross-connection joins: no real FKs — use VIRTUAL FK hints / get_relations for join columns.`,
+    sharedRules(autoDetectRelations, includeExplanation),
+  );
+}
+
+export function fixAgentSystemPrompt(autoDetectRelations: boolean): string {
+  return lines(
+    "Fix broken dashboard queries — each one below failed with a real execution error. ${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, preview_data to confirm how a filtered value is actually stored, and get_relations for join columns, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
+    joinRule(autoDetectRelations),
+  );
 }
 
 export const QUERY_CHART_HINT_RULES = `- stat: single aggregate — one row, one value; chartTypeHints=["stat"], yFields=[that column].
