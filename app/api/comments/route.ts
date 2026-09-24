@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { ok, fail, createSearchParams } from "@/lib/api";
-import { listRecordComments, addRecordComment, canonicalPkKey } from "@/lib/metadata/store";
+import { listRecordComments, addRecordComment } from "@/lib/metadata/store";
+import { canonicalPkKey } from "@/lib/data/pk-key";
+import { publish, commentTopic } from "@/lib/live-broadcast";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
 const getQuery = createSearchParams({
@@ -44,6 +46,11 @@ export async function POST(req: Request) {
       table: b.table,
       pkKey: canonicalPkKey(b.pk),
       body: b.body,
+    });
+    publish(commentTopic(b.connectionId, b.schema, b.table, canonicalPkKey(b.pk)), {
+      type: "comment",
+      action: "create",
+      commentId: created.id,
     });
     return ok(created, { status: 201 });
   } catch (e) {

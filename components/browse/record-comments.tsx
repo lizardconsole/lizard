@@ -93,7 +93,18 @@ export function RecordComments({
         })}
       </div>
 
-      <Textarea rows={2} placeholder="Add a comment…" value={body} onChange={(e) => setBody(e.target.value)} />
+      <Textarea
+        rows={2}
+        placeholder="Add a comment… (⌘Enter to post)"
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && body.trim() && !add.isPending) {
+            e.preventDefault();
+            add.mutate();
+          }
+        }}
+      />
       <div className="mt-2 flex justify-end">
         <Button size="sm" disabled={!body.trim() || add.isPending} onClick={() => add.mutate()}>
           {add.isPending ? "Posting…" : "Comment"}

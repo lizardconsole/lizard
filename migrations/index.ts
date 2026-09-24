@@ -25,6 +25,7 @@ import { migration as m0028 } from "./0028_table_tags";
 import { migration as m0029 } from "./0029_connection_label";
 import { migration as m0030 } from "./0030_table_override_note";
 import { migration as m0031 } from "./0031_column_overrides_id";
+import { migration as m1790256273664 } from "./1790256273664_histories";
 
 export type { Migration } from "./runner";
 export { runMigrations } from "./runner";
@@ -58,4 +59,5 @@ export const MIGRATIONS: Migration[] = [
   m0029,
   m0030,
   m0031,
+  m1790256273664,
 ];

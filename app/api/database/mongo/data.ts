@@ -15,7 +15,8 @@ import {
   hasColumn,
 } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
-import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
+import { getColumnOverrides, listTableOverridesForConnection, logAudit, recordHistory } from "@/lib/metadata/store";
+import { publishRowEvent } from "@/lib/live-broadcast";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
 import { serializeDoc, serializeValue, coerceWriteValue } from "./bson";
 import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filters";
@@ -27,6 +28,12 @@ function flattenPromotedColumns(doc: Document, overrides: ColumnOverride[]): voi
   for (const o of overrides) {
     if (o.extra.virtual) (doc as Record<string, unknown>)[o.column] = getPath(doc, o.column);
   }
+}
+
+function pkFromRow(table: TableInfo, row: Record<string, unknown>): Record<string, unknown> {
+  const pk: Record<string, unknown> = {};
+  for (const col of effectiveKey(table)) pk[col] = row[col];
+  return pk;
 }
 
 function dayKeyInZone(d: Date, timezone: string): string {
@@ -442,7 +449,23 @@ export async function mongoCreateRow(
     const overrides = getColumnOverrides(conn.id, table.schema, table.name);
     const result = inserted ?? { ...doc, _id: res.insertedId };
     flattenPromotedColumns(result, overrides);
-    return serializeDoc(result, timezone);
+    const serialized = serializeDoc(result, timezone);
+    recordHistory({
+      connectionId: conn.id,
+      schema: table.schema,
+      table: table.name,
+      pk: pkFromRow(table, serialized),
+      action: "create",
+      data: serialized,
+      actor,
+    });
+    publishRowEvent(conn.id, table.schema, table.name, {
+      type: "row",
+      action: "create",
+      pk: pkFromRow(table, serialized),
+      ...(actor !== undefined && { actor }),
+    });
+    return serialized;
   } catch (e) {
     throw friendlyError(e);
   }
@@ -484,6 +507,9 @@ export async function mongoBulkInsert(
     connections: [conn.id],
     rowCount: inserted,
   });
+  if (inserted > 0) {
+    publishRowEvent(conn.id, table.schema, table.name, { type: "row", action: "bulk", pk: null });
+  }
   return { inserted, errors };
 }
 
@@ -523,7 +549,23 @@ export async function mongoUpdateRow(
     const updated = await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS });
     if (!updated) throw new CrudError("Row not found", 404);
     flattenPromotedColumns(updated, getColumnOverrides(conn.id, table.schema, table.name));
-    return serializeDoc(updated, await requestTimezone());
+    const serialized = serializeDoc(updated, await requestTimezone());
+    recordHistory({
+      connectionId: conn.id,
+      schema: table.schema,
+      table: table.name,
+      pk,
+      action: "update",
+      data: serialized,
+      actor,
+    });
+    publishRowEvent(conn.id, table.schema, table.name, {
+      type: "row",
+      action: "update",
+      pk,
+      ...(actor !== undefined && { actor }),
+    });
+    return serialized;
   } catch (e) {
     if (e instanceof CrudError) throw e;
     throw friendlyError(e);
@@ -549,6 +591,21 @@ export async function mongoDeleteRow(
       sql: `deleteOne ${table.schema}.${table.name}`,
       connections: [conn.id],
       rowCount: res.deletedCount,
+    });
+    recordHistory({
+      connectionId: conn.id,
+      schema: table.schema,
+      table: table.name,
+      pk,
+      action: "delete",
+      data: null,
+      actor,
+    });
+    publishRowEvent(conn.id, table.schema, table.name, {
+      type: "row",
+      action: "delete",
+      pk,
+      ...(actor !== undefined && { actor }),
     });
     return { deleted: res.deletedCount };
   } catch (e) {

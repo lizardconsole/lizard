@@ -1,5 +1,7 @@
 "use client";
 
+import { Channel } from "@/lib/channel";
+
 export type RequestParamValue = string | number | boolean | undefined | null;
 export type RequestParams = Record<string, RequestParamValue | RequestParamValue[]>;
 
@@ -62,7 +64,29 @@ export namespace request {
     });
   }
 
-  export async function* sse<T>(url: string, init?: RequestOptions): AsyncGenerator<T> {
+  export async function* sse<T>(url: string, init?: { params?: RequestParams; signal?: AbortSignal }): AsyncGenerator<T> {
+    const { params, signal } = init ?? {};
+    const es = new EventSource(withParams(url, params));
+    const channel = new Channel<T>();
+    es.onmessage = (ev) => {
+      try {
+        channel.push(JSON.parse(ev.data) as T);
+      } catch {}
+    };
+    const onAbort = () => channel.end();
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort);
+    }
+    try {
+      yield* channel;
+    } finally {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      es.close();
+    }
+  }
+
+  async function* fetchSse<T>(url: string, init?: RequestOptions): AsyncGenerator<T> {
     const { params, ...rest } = init ?? {};
     const res = await fetch(withParams(url, params), { method: "GET", ...rest });
     if (!res.ok || !res.body) {
@@ -88,7 +112,7 @@ export namespace request {
 
   export namespace sse {
     export function post<T>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
-      return sse<T>(url, {
+      return fetchSse<T>(url, {
         ...init,
         method: "POST",
         headers: { "Content-Type": "application/json", ...init?.headers },

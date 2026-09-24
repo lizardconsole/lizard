@@ -10,8 +10,15 @@ import { dataApiUrl } from "./data-api";
 import { toInputValue } from "./row-editor-value";
 import { RowEditorField } from "./row-editor-field";
 import { Button } from "@/components/button";
+import { Button as UiButton } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { History, Save, Trash2 } from "lucide-react";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
+import { useKey } from "@/hooks/key";
+import { useUndo } from "@/hooks/undo";
+import { RowHistoryDrawer } from "./row-history-drawer";
+import type { HistoryRow } from "@/lib/types";
 
 export interface RowEditorFormProps {
   meta: TableMeta;
@@ -20,6 +27,7 @@ export interface RowEditorFormProps {
   editorMode?: "fields" | "json";
   onDone: () => void;
   cancel?: ReactNode;
+  onCancel?: () => void;
 }
 
 export function RowEditorForm({
@@ -29,6 +37,7 @@ export function RowEditorForm({
   editorMode = "fields",
   onDone,
   cancel: cancelSlot,
+  onCancel,
 }: RowEditorFormProps) {
   const qc = useQueryClient();
   const confirmDelete = useConfirm({ confirmLabel: "Delete row" });
@@ -40,15 +49,14 @@ export function RowEditorForm({
   const [error, setError] = useState<string | null>(null);
   const [jsonErrors, setJsonErrors] = useImmerState<Record<string, string>>({});
   const [jsonText, setJsonText] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const touchedRef = useRef<Set<string>>(touched);
   useEffect(() => {
     touchedRef.current = touched;
   }, [touched]);
 
-  useEffect(() => {
-    if (touchedRef.current.size > 0) return;
-    const source = row ?? duplicateFrom ?? null;
+  function populate(source: Record<string, unknown> | null) {
     const init: Record<string, string | string[]> = {};
     for (const cm of editable) {
       const clear = !!duplicateFrom && !row && effectiveKey(meta.table).includes(cm.col.name);
@@ -56,9 +64,20 @@ export function RowEditorForm({
     }
     setValues(() => init);
     setJsonText(JSON.stringify(source ?? {}, null, 2));
-    setTouched(() => (duplicateFrom && !row ? new Set(Object.keys(init)) : new Set()));
+  }
+
+  useEffect(() => {
+    if (touchedRef.current.size > 0) return;
+    populate(row ?? duplicateFrom ?? null);
+    setTouched(() => (duplicateFrom && !row ? new Set(editable.map((cm) => cm.col.name)) : new Set()));
     setError(null);
   }, [row, duplicateFrom, meta.table.name]);
+
+  function fillFromHistory(data: Record<string, unknown>) {
+    populate(data);
+    setTouched(() => new Set(editable.map((cm) => cm.col.name)));
+    setError(null);
+  }
 
   const rowKey = effectiveKey(meta.table);
   const pk = useMemo(() => {
@@ -176,6 +195,29 @@ export function RowEditorForm({
     onError: (e: Error) => setError(e.message),
   });
 
+  const [undoEntry, undo] = useUndo<HistoryRow>({
+    queryKey: ["row-history", meta.connection, meta.schema, meta.table.name, pk],
+    queryFn: () =>
+      request<{ revisions: HistoryRow[] }>(
+        dataApiUrl({
+          connection: meta.connection,
+          table: meta.table.name,
+          schema: meta.schema,
+          path: "history",
+          params: { pk: JSON.stringify(pk) },
+        }),
+      ).then((r) => r.revisions),
+    enabled: !isCreate,
+  });
+
+  useEffect(() => {
+    if (undoEntry?.data) fillFromHistory(undoEntry.data);
+  }, [undoEntry]);
+
+  useKey("z", undo, { meta: true, enabled: !isCreate });
+  useKey("h", () => setHistoryOpen(true), { meta: true, enabled: !isCreate });
+  useKey("Escape", () => onCancel?.(), { enabled: !!onCancel });
+
   const setVal = (name: string, v: string | string[]) => {
     setValues((s) => {
       s[name] = v;
@@ -216,7 +258,13 @@ export function RowEditorForm({
   })();
 
   return (
-    <>
+    <form
+      className="contents"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!save.isPending) save.mutate();
+      }}
+    >
       <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-1 -m-1">
         {editorMode === "json" ? (
           <div className="flex flex-col gap-1.5 h-full">
@@ -262,25 +310,46 @@ export function RowEditorForm({
       )}
 
       <div className="mt-6 flex items-center justify-end gap-2">
-        {cancelSlot}
-        <Button
-          disabled={save.isPending || (editorMode === "json" ? !!jsonModeError : hasInvalidJson)}
-          onClick={() => save.mutate()}
-        >
-          {save.isPending ? "Saving…" : isCreate ? "Create row" : "Save"}
-        </Button>
         {!isCreate && (
           <Button
+            type="button"
             variant="destructive"
             disabled={del.isPending}
             onClick={async () => {
               if (await confirmDelete("Delete this row?")) del.mutate();
             }}
           >
+            <Trash2 className="size-3.5" />
             Delete
           </Button>
         )}
+        {!isCreate && (
+          <UiButton type="button" variant="secondary" title="History (⌘H)" onClick={() => setHistoryOpen(true)}>
+            <History className="size-3.5" />
+            History
+          </UiButton>
+        )}
+        <ButtonGroup>
+          {cancelSlot}
+          <Button
+            type="submit"
+            disabled={save.isPending || (editorMode === "json" ? !!jsonModeError : hasInvalidJson)}
+            onClick={() => save.mutate()}
+          >
+            <Save className="size-3.5" />
+            {save.isPending ? "Saving…" : isCreate ? "Create row" : "Save"}
+          </Button>
+        </ButtonGroup>
       </div>
-    </>
+      {!isCreate && pk && (
+        <RowHistoryDrawer
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          meta={meta}
+          pk={pk}
+          onRestore={fillFromHistory}
+        />
+      )}
+    </form>
   );
 }

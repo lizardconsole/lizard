@@ -1,0 +1,25 @@
+import { ok, fail } from "@/lib/api";
+import { restoreRowRevision } from "@/app/api/data/crud";
+import { getHistoryEntry, getConnection } from "@/lib/metadata/store";
+import { requireConnectionAccess } from "@/lib/auth/session";
+import { CrudError } from "@/lib/errors";
+
+type Params = { params: Promise<{ connection: string; table: string }> };
+
+export async function POST(req: Request, { params }: Params) {
+  try {
+    const { connection, table } = await params;
+    const user = await requireConnectionAccess(connection, "write");
+    const body = await req.json();
+    const entry = getHistoryEntry(body.revisionId);
+    if (!entry) throw new CrudError("Revision not found", 404);
+    const conn = getConnection(connection);
+    if (!conn || entry.connectionId !== conn.id || entry.table !== table) {
+      throw new CrudError("Revision does not belong to this table", 403);
+    }
+    const row = await restoreRowRevision(body.revisionId, { signal: req.signal, actor: user.id });
+    return ok({ row });
+  } catch (e) {
+    return fail(e);
+  }
+}

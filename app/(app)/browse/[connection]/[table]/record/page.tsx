@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta } from "@/components/browse/use-table-meta";
+import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { supportsSchemas } from "@/lib/types";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FkLabels } from "@/lib/types";
@@ -741,6 +742,16 @@ function RecordView() {
       return {};
     }
   }, [search]);
+
+  useLiveUpdates({
+    connection: params.connection,
+    connectionId: meta?.connectionId,
+    schema: meta?.resolvedSchema,
+    table: params.table,
+    pk,
+    enabled: !!meta && Object.keys(pk).length > 0,
+  });
+
   const editHere = () => {
     if (!meta) return;
     router.push(

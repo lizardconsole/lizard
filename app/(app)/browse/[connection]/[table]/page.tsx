@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
+import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { useConnection } from "@/components/connections/use-connections";
 import { NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
@@ -83,6 +84,14 @@ export default function TablePage() {
   } = useTableMeta(params.connection, schema, params.table);
   const { connection } = useConnection(params.connection);
   const redirect = useCurrentLocation();
+
+  useLiveUpdates({
+    connection: params.connection,
+    connectionId: meta?.connectionId,
+    schema: meta?.resolvedSchema,
+    table: params.table,
+    enabled: !!meta,
+  });
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
