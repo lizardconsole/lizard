@@ -5,12 +5,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { dataApiUrl } from "./data-api";
 import { canonicalPkKey } from "@/lib/data/pk-key";
+import { useRowHistory } from "./use-row-history";
+import { useComments } from "./use-comments";
+import { invalidateRows, invalidateRecordEntry } from "./data-queries";
 import type { LiveEvent } from "@/lib/types";
 
 export interface UseLiveUpdatesArgs {
   connection: string;
   connectionId: string | undefined;
   schema: string | undefined;
+  resolvedSchema?: string;
   table: string;
   pk?: Record<string, unknown>;
   enabled?: boolean;
@@ -20,6 +24,7 @@ export function useLiveUpdates({
   connection,
   connectionId,
   schema,
+  resolvedSchema,
   table,
   pk,
   enabled = true,
@@ -28,7 +33,7 @@ export function useLiveUpdates({
   const pkParam = pk && Object.keys(pk).length > 0 ? JSON.stringify(pk) : undefined;
 
   useEffect(() => {
-    if (!enabled || !connectionId || !schema) return;
+    if (!enabled || !connectionId) return;
     const controller = new AbortController();
 
     (async () => {
@@ -38,17 +43,17 @@ export function useLiveUpdates({
         ...(pkParam !== undefined && { params: { pk: pkParam } }),
       })) {
         if (event.type === "row") {
-          qc.invalidateQueries({ queryKey: ["rows", connection, schema, table] });
-          if (pkParam && event.pk && canonicalPkKey(event.pk) === canonicalPkKey(JSON.parse(pkParam))) {
-            qc.invalidateQueries({ queryKey: ["record", connection, schema, table, pkParam] });
-            qc.invalidateQueries({ queryKey: ["row-history", connection, schema, table, JSON.parse(pkParam)] });
+          invalidateRows(qc, { connection, schema, table });
+          if (pk && event.pk && canonicalPkKey(event.pk) === canonicalPkKey(pk)) {
+            invalidateRecordEntry(qc, { connection, schema, table, pk });
+            useRowHistory.invalidate(qc, { connection, schema, table, pk });
           }
-        } else if (event.type === "comment" && pkParam) {
-          qc.invalidateQueries({ queryKey: ["comments", connectionId, schema, table, pkParam] });
+        } else if (event.type === "comment" && pk && resolvedSchema) {
+          useComments.invalidate(qc, { connectionId, schema: resolvedSchema, table, pk });
         }
       }
     })();
 
     return () => controller.abort();
-  }, [enabled, connection, connectionId, schema, table, pkParam, qc]);
+  }, [enabled, connection, connectionId, schema, resolvedSchema, table, pkParam, qc]);
 }

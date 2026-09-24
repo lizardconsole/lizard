@@ -18,6 +18,8 @@ import { useConfirm } from "@/hooks/alert";
 import { useKey } from "@/hooks/key";
 import { useUndo } from "@/hooks/undo";
 import { RowHistoryDrawer } from "./row-history-drawer";
+import { fetchRowHistory, rowHistoryKey, useRowHistory } from "./use-row-history";
+import { invalidateRows, invalidateRecord, invalidateRelated } from "./data-queries";
 import type { HistoryRow } from "@/lib/types";
 
 export interface RowEditorFormProps {
@@ -169,11 +171,10 @@ export function RowEditorForm({
           });
     },
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["rows", meta.connection, meta.schema, meta.table.name],
-      });
-      qc.invalidateQueries({ queryKey: ["record"] });
-      qc.invalidateQueries({ queryKey: ["related"] });
+      invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
+      invalidateRecord(qc);
+      invalidateRelated(qc);
+      if (pk) useRowHistory.invalidate(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk });
       onDone();
     },
     onError: (e: Error) => setError(e.message),
@@ -187,36 +188,26 @@ export function RowEditorForm({
       );
     },
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["rows", meta.connection, meta.schema, meta.table.name],
-      });
+      invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
       onDone();
     },
     onError: (e: Error) => setError(e.message),
   });
 
-  const [undoEntry, undo] = useUndo<HistoryRow>({
-    queryKey: ["row-history", meta.connection, meta.schema, meta.table.name, pk],
-    queryFn: () =>
-      request<{ revisions: HistoryRow[] }>(
-        dataApiUrl({
-          connection: meta.connection,
-          table: meta.table.name,
-          schema: meta.schema,
-          path: "history",
-          params: { pk: JSON.stringify(pk) },
-        }),
-      ).then((r) => r.revisions),
-    enabled: !isCreate,
-  });
+  const rowHistoryParams = { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk: pk! };
+  const [undoEntry, undo] = useUndo<HistoryRow>(
+    ({ signal }) => fetchRowHistory(rowHistoryParams, { signal }),
+    rowHistoryKey(rowHistoryParams),
+    { enabled: !isCreate },
+  );
 
   useEffect(() => {
     if (undoEntry?.data) fillFromHistory(undoEntry.data);
   }, [undoEntry]);
 
-  useKey("z", undo, { meta: true, enabled: !isCreate });
+  useKey("z", undo, { meta: true, enabled: !isCreate, ignoreInEditable: true });
   useKey("h", () => setHistoryOpen(true), { meta: true, enabled: !isCreate });
-  useKey("Escape", () => onCancel?.(), { enabled: !!onCancel });
+  useKey("Escape", () => onCancel?.(), { enabled: !!onCancel && !historyOpen });
 
   const setVal = (name: string, v: string | string[]) => {
     setValues((s) => {

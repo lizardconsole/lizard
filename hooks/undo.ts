@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 
-export interface UseUndoOptions<T> {
-  queryKey: QueryKey;
-  queryFn: () => Promise<T[]>;
+export type UndoQueryFn<T> = (ctx: { signal: AbortSignal }) => Promise<T[]>;
+export interface UndoOptions {
   enabled?: boolean;
 }
 
-export function useUndo<T>({ queryKey, queryFn, enabled = true }: UseUndoOptions<T>): [T | undefined, () => void] {
+export function useUndo<T>(
+  queryFn: UndoQueryFn<T>,
+  queryKey: QueryKey,
+  { enabled = true }: UndoOptions = {},
+): [T | undefined, () => void] {
   const { data: items } = useQuery({ queryKey, queryFn, enabled });
   const [data, setData] = useState<T>();
   const indexRef = useRef(0);

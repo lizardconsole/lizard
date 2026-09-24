@@ -1296,7 +1296,7 @@ export async function updateRow(
       const selectValues: unknown[] = [];
       const selectWhere = pkWhere(table, pk, selectValues, dialect);
       const selectSql = `SELECT ${table.columns.map((c) => c.toSelect()).join(", ")} FROM ${fqtn} WHERE ${selectWhere}`;
-      const selectRes = await client.query(selectSql, selectValues, { signal });
+      const selectRes = await client.query(selectSql, selectValues, { signal: NEVER_ABORTED });
       await client.commit();
       row = selectRes.rows[0]!;
     }

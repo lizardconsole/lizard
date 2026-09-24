@@ -8,6 +8,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta } from "@/components/browse/use-table-meta";
 import { useLiveUpdates } from "@/components/browse/use-live-updates";
+import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
 import { supportsSchemas } from "@/lib/types";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FkLabels } from "@/lib/types";
@@ -417,10 +418,8 @@ function HtmlCard({
     onSuccess: () => {
       setEditing(false);
       setErr(null);
-      qc.invalidateQueries({ queryKey: ["record"] });
-      qc.invalidateQueries({
-        queryKey: ["rows", meta.connection, meta.schema, meta.table.name],
-      });
+      invalidateRecord(qc);
+      invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
     },
     onError: (e: Error) => setErr(e.message),
   });
@@ -746,7 +745,8 @@ function RecordView() {
   useLiveUpdates({
     connection: params.connection,
     connectionId: meta?.connectionId,
-    schema: meta?.resolvedSchema,
+    schema,
+    ...(meta?.resolvedSchema !== undefined && { resolvedSchema: meta.resolvedSchema }),
     table: params.table,
     pk,
     enabled: !!meta && Object.keys(pk).length > 0,
@@ -779,7 +779,7 @@ function RecordView() {
     row: Record<string, unknown>;
     fkLabels: FkLabels;
   }>({
-    queryKey: ["record", params.connection, schema, params.table, JSON.stringify(pk)],
+    queryKey: recordQueryKey({ connection: params.connection, schema, table: params.table, pk }),
     queryFn: async () => {
       return request(
         dataApiUrl({
@@ -922,9 +922,7 @@ function RecordView() {
       { pk },
     );
 
-    qc.invalidateQueries({
-      queryKey: ["rows", params.connection, schema, params.table],
-    });
+    invalidateRows(qc, { connection: params.connection, schema, table: params.table });
     router.push(tableHref({ connection: params.connection, schema: meta!.schema, table: params.table }));
   }
 

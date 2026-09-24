@@ -1,14 +1,11 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/button";
 import { JsonView } from "@/components/browse/json-view";
-import { dataApiUrl } from "./data-api";
-import { request } from "@/lib/request";
+import { useRowHistory } from "./use-row-history";
 import type { TableMeta } from "./use-table-meta";
-import type { HistoryRow } from "@/lib/types";
 
 export interface RowHistoryDrawerProps {
   open: boolean;
@@ -19,20 +16,10 @@ export interface RowHistoryDrawerProps {
 }
 
 export function RowHistoryDrawer({ open, onOpenChange, meta, pk, onRestore }: RowHistoryDrawerProps) {
-  const { data: revisions, isLoading } = useQuery({
-    queryKey: ["row-history", meta.connection, meta.schema, meta.table.name, pk],
-    queryFn: () =>
-      request<{ revisions: HistoryRow[] }>(
-        dataApiUrl({
-          connection: meta.connection,
-          table: meta.table.name,
-          schema: meta.schema,
-          path: "history",
-          params: { pk: JSON.stringify(pk) },
-        }),
-      ).then((r) => r.revisions),
-    enabled: open,
-  });
+  const { data: revisions, isLoading } = useRowHistory(
+    { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk },
+    open,
+  );
   const rows = revisions ?? [];
 
   return (
