@@ -13,8 +13,9 @@ import { widgets, widgetIcons } from "@/lib/data/widgets";
 import type { DbEngine } from "@/lib/types";
 
 export const useColumnDialogParams = createQuerySchema({
-  "add-col": z.coerce.boolean(),
-  "edit-col": z.string().default(""),
+  add: z.coerce.boolean().optional(),
+  edit: z.string().optional(),
+  options: z.string().optional(),
 });
 
 export const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
@@ -138,9 +139,9 @@ export function AddColumnDialog({
         title={isMongo ? "Add column" : "Add computed column"}
         resizable
         width="min(90vw, 28rem)"
-        height="min(60vh, 20rem)"
+        height="min(50vh, 17rem)"
         minWidth={320}
-        minHeight={220}
+        minHeight={160}
         footer={
           <Button
             size="sm"
@@ -266,7 +267,7 @@ export function EditColumnDialog({
       setDraft(column.name);
       setError(null);
     }
-  }, [column?.id]);
+  }, [column?.id, column?.name]);
 
   const trimmed = draft.trim();
   const nameTaken = existingNames.some((n) => n !== column?.name && n === trimmed);
@@ -278,9 +279,9 @@ export function EditColumnDialog({
       title={isMongo ? "Edit column" : "Edit computed column"}
       resizable
       width="min(90vw, 28rem)"
-      height="min(50vh, 18rem)"
+      height="min(40vh, 10rem)"
       minWidth={320}
-      minHeight={180}
+      minHeight={100}
       footer={
         <Button
           size="sm"

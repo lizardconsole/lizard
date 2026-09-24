@@ -137,7 +137,7 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
   const hasCustomBox = resizable || width !== undefined || height !== undefined;
   if (!hasCustomBox) {
     return {
-      className: cn("w-full max-w-[94vw] max-h-[90vh] overflow-y-auto scrollbar-thin", DIALOG_SIZES[size]),
+      className: cn("w-full max-w-[94vw] max-h-[90vh]", DIALOG_SIZES[size]),
       style: {},
     };
   }
@@ -154,8 +154,8 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
   if (box.height !== undefined) style.height = toCssValue(box.height);
   if (box.minWidth !== undefined) style.minWidth = toCssValue(box.minWidth);
   if (box.minHeight !== undefined) style.minHeight = toCssValue(box.minHeight);
-  const classes: string[] = ["overflow-y-auto scrollbar-thin"];
-  if (resizable) classes.push("top-[5vh] translate-y-0 resize overflow-auto");
+  const classes: string[] = [];
+  if (resizable) classes.push("top-[5vh] translate-y-0 resize");
   return { className: cn(...classes), style };
 }
 
@@ -183,15 +183,23 @@ export function Dialog({
 }: DialogProps) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={closable} className={className} {...box}>
+      <DialogContent
+        showCloseButton={closable}
+        className={cn("flex flex-col p-0 gap-0 overflow-hidden", className)}
+        {...box}
+      >
         {(title || description) && (
-          <DialogHeader>
-            {title && <DialogTitle>{title}</DialogTitle>}
+          <DialogHeader className="shrink-0 border-b border-border/40 px-4 py-3 pr-8">
+            {title && <DialogTitle className="text-sm font-semibold">{title}</DialogTitle>}
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
         )}
-        {children}
-        {footer && <DialogFooter>{footer}</DialogFooter>}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 scrollbar-thin">{children}</div>
+        {footer && (
+          <DialogFooter className="m-0 shrink-0 border-t bg-muted/50 px-4 py-3 sm:flex-row sm:justify-end rounded-b-xl">
+            {footer}
+          </DialogFooter>
+        )}
       </DialogContent>
     </DialogRoot>
   );
