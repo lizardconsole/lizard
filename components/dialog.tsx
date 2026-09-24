@@ -183,7 +183,11 @@ export function Dialog({
 }: DialogProps) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={closable} className={cn("flex flex-col p-0 gap-0 overflow-hidden", className)} {...box}>
+      <DialogContent
+        showCloseButton={closable}
+        className={cn("flex flex-col p-0 gap-0 overflow-hidden", className)}
+        {...box}
+      >
         {(title || description) && (
           <DialogHeader className="shrink-0 border-b border-border/40 px-4 py-3 pr-8">
             {title && <DialogTitle className="text-sm font-semibold">{title}</DialogTitle>}

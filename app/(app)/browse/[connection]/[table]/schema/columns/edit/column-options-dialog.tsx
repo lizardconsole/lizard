@@ -138,9 +138,7 @@ export function ColumnOptionsDialog({
             : column.customOptions
         }
         editable={column.nativeOptions === null}
-        onChange={(options) =>
-          onChange(column.nativeOptions ? options.filter((o) => optionLabel(o)) : options)
-        }
+        onChange={(options) => onChange(column.nativeOptions ? options.filter((o) => optionLabel(o)) : options)}
         onAutoFill={
           column.nativeOptions === null
             ? async () => {
