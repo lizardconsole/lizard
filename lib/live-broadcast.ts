@@ -28,11 +28,6 @@ export function commentTopic(connectionId: string, schema: string, table: string
   return JSON.stringify(["comment", connectionId, schema, table, pkKey]);
 }
 
-export function publishRowEvent(
-  connectionId: string,
-  schema: string,
-  table: string,
-  event: LiveRowEvent,
-): void {
+export function publishRowEvent(connectionId: string, schema: string, table: string, event: LiveRowEvent): void {
   publish(rowTopic(connectionId, schema, table), event);
 }

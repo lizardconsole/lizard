@@ -1305,13 +1305,11 @@ export function recordHistory(entry: RecordHistoryInput): void {
   if (HISTORY_MAX_REVISIONS_PER_ROW === 0) return;
   const pkJson = JSON.stringify(entry.pk);
   const nextRevision =
-    (
-      (
-        prepared(
-          `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
-        ).get(entry.connectionId, entry.schema, entry.table, pkJson) as { m: number | null }
-      ).m ?? 0
-    ) + 1;
+    ((
+      prepared(
+        `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
+      ).get(entry.connectionId, entry.schema, entry.table, pkJson) as { m: number | null }
+    ).m ?? 0) + 1;
   prepared(
     `INSERT INTO histories (connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(

@@ -15,10 +15,7 @@ export function commentsKey({ connectionId, schema, table, pk }: CommentsParams)
   return ["comments", connectionId, schema, table, JSON.stringify(pk)] as const;
 }
 
-export function fetchComments(
-  params: CommentsParams,
-  { signal }: { signal: AbortSignal },
-): Promise<RecordComment[]> {
+export function fetchComments(params: CommentsParams, { signal }: { signal: AbortSignal }): Promise<RecordComment[]> {
   const { connectionId, schema, table, pk } = params;
   return request<RecordComment[]>("/api/comments", {
     params: { connectionId, schema, table, pk: JSON.stringify(pk) },

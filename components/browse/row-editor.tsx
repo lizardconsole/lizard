@@ -174,7 +174,8 @@ export function RowEditorForm({
       invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
       invalidateRecord(qc);
       invalidateRelated(qc);
-      if (pk) useRowHistory.invalidate(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk });
+      if (pk)
+        useRowHistory.invalidate(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk });
       onDone();
     },
     onError: (e: Error) => setError(e.message),
