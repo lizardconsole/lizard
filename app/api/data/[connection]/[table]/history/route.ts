@@ -12,8 +12,8 @@ export async function GET(req: Request, { params }: Params) {
     const schema = url.searchParams.get("schema") ?? undefined;
     const pkParam = url.searchParams.get("pk");
     const revisions = pkParam
-      ? await listHistoryForRow(connection, schema, table, JSON.parse(pkParam))
-      : await listHistoryForTable(connection, schema, table);
+      ? await listHistoryForRow(connection, schema, table, JSON.parse(pkParam), { signal: req.signal })
+      : await listHistoryForTable(connection, schema, table, undefined, { signal: req.signal });
     return ok({ revisions });
   } catch (e) {
     return fail(e);

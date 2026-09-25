@@ -8,6 +8,7 @@ import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { tableHref } from "@/components/browse/use-schema-param";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { tagRowStyle } from "@/lib/data/tag-colors";
+import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   SidebarGroupLabel,
@@ -70,9 +71,12 @@ function TableRow({
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
-        className={`rounded-l-none ${hidden ? "line-through" : ""} ${
-          tagStyle ? "border border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!" : ""
-        }`.trim()}
+        className={cn(
+          "rounded-l-none",
+          hidden && "line-through",
+          tagStyle &&
+            "relative border border-l-0 border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!",
+        )}
         style={{
           ...(hidden ? { color: "var(--muted-foreground-faint)" } : undefined),
           ...tagStyle,

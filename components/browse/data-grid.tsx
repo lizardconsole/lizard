@@ -212,6 +212,7 @@ function DataGridImpl({
                       <Button
                         variant="secondary"
                         title="Edit"
+                        className="cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
                           onEdit(row.original);

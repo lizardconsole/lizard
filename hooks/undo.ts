@@ -13,13 +13,13 @@ export function useUndo<T>(
 ): [T | undefined, () => void] {
   const { data: items } = useQuery({ queryKey, queryFn, enabled });
   const [data, setData] = useState<T>();
-  const indexRef = useRef(0);
+  const indexRef = useRef(-1);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
   const resetKey = JSON.stringify(queryKey);
   useEffect(() => {
-    indexRef.current = 0;
+    indexRef.current = -1;
     setData(undefined);
   }, [resetKey]);
 

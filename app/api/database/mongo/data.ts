@@ -2,7 +2,7 @@ import type { Document } from "mongodb";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
-import type { ListParams, GroupedListParams, ExportSpec } from "@/app/api/data/crud";
+import type { ListParams, GroupedListParams, ExportSpec, WriteOptions } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
@@ -15,7 +15,8 @@ import {
   hasColumn,
 } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
-import { getColumnOverrides, listTableOverridesForConnection, logAudit, recordHistory } from "@/lib/metadata/store";
+import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
+import { history } from "@/lib/metadata/history";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
 import { serializeDoc, serializeValue, coerceWriteValue } from "./bson";
@@ -28,6 +29,10 @@ function flattenPromotedColumns(doc: Document, overrides: ColumnOverride[]): voi
   for (const o of overrides) {
     if (o.extra.virtual) (doc as Record<string, unknown>)[o.column] = getPath(doc, o.column);
   }
+}
+
+function assertNotAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new CrudError("Request cancelled before the write started", 499);
 }
 
 function pkFromRow(table: TableInfo, row: Record<string, unknown>): Record<string, unknown> {
@@ -427,12 +432,13 @@ export async function mongoCreateRow(
   conn: ConnectionConfig,
   table: TableInfo,
   data: Record<string, unknown>,
-  actor?: string,
+  { signal, actor }: WriteOptions,
 ) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const doc = nestDottedKeys(coercePayload(table, data));
   if (doc._id == null || doc._id === "") delete doc._id;
   if (Object.keys(doc).length === 0) throw new CrudError("No writable columns in payload");
+  assertNotAborted(signal);
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   try {
@@ -444,13 +450,13 @@ export async function mongoCreateRow(
       connections: [conn.id],
       rowCount: 1,
     });
-    const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS });
+    const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS, signal });
     const timezone = await requestTimezone();
     const overrides = getColumnOverrides(conn.id, table.schema, table.name);
     const result = inserted ?? { ...doc, _id: res.insertedId };
     flattenPromotedColumns(result, overrides);
     const serialized = serializeDoc(result, timezone);
-    recordHistory({
+    history.save({
       connectionId: conn.id,
       schema: table.schema,
       table: table.name,
@@ -477,11 +483,12 @@ export async function mongoBulkInsert(
   conn: ConnectionConfig,
   table: TableInfo,
   rows: Record<string, unknown>[],
-  actor?: string,
+  { signal, actor }: WriteOptions,
 ): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
+  assertNotAborted(signal);
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   const errors: { row: number; message: string }[] = [];
@@ -518,23 +525,29 @@ export async function mongoUpdateRow(
   table: TableInfo,
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
-  expectedUpdatedAt?: string,
-  actor?: string,
+  expectedUpdatedAt: string | undefined,
+  { signal, actor }: WriteOptions,
 ) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const keyOnly = keyFilter(table, pk);
   const payload = coercePayload(table, data);
   delete payload._id;
   if (Object.keys(payload).length === 0) throw new CrudError("No writable columns in payload");
+  assertNotAborted(signal);
   const updatedAtCol = findUpdatedAtColumn(table.columns);
   const expected = expectedUpdatedAt && updatedAtCol ? new Date(expectedUpdatedAt) : null;
   const filter = expected && !isNaN(expected.getTime()) ? { ...keyOnly, [updatedAtCol!]: expected } : keyOnly;
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   try {
+    const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+    const timezone = await requestTimezone();
+    const before = await history.before(() => coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS, signal }), signal);
+    if (before) flattenPromotedColumns(before, overrides);
+    const beforeSerialized = before ? serializeDoc(before, timezone) : null;
     const res = await coll.updateOne(filter, { $set: payload }, { maxTimeMS: WRITE_MAX_TIME_MS });
     if (res.matchedCount === 0) {
-      if (filter !== keyOnly && (await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS }))) {
+      if (filter !== keyOnly && (await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS, signal }))) {
         throw new CrudError("Row was modified by someone else since you loaded it (or no longer exists)", 409);
       }
       throw new CrudError("Row not found", 404);
@@ -546,17 +559,17 @@ export async function mongoUpdateRow(
       connections: [conn.id],
       rowCount: 1,
     });
-    const updated = await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS });
+    const updated = await coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS, signal });
     if (!updated) throw new CrudError("Row not found", 404);
-    flattenPromotedColumns(updated, getColumnOverrides(conn.id, table.schema, table.name));
-    const serialized = serializeDoc(updated, await requestTimezone());
-    recordHistory({
+    flattenPromotedColumns(updated, overrides);
+    const serialized = serializeDoc(updated, timezone);
+    history.save({
       connectionId: conn.id,
       schema: table.schema,
       table: table.name,
       pk,
       action: "update",
-      data: serialized,
+      data: beforeSerialized,
       actor,
     });
     publishRowEvent(conn.id, table.schema, table.name, {
@@ -576,13 +589,17 @@ export async function mongoDeleteRow(
   conn: ConnectionConfig,
   table: TableInfo,
   pk: Record<string, unknown>,
-  actor?: string,
+  { signal, actor }: WriteOptions,
 ) {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
+  assertNotAborted(signal);
   const filter = keyFilter(table, pk);
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   try {
+    const before = await history.before(() => coll.findOne(filter, { maxTimeMS: READ_MAX_TIME_MS, signal }), signal);
+    if (before) flattenPromotedColumns(before, getColumnOverrides(conn.id, table.schema, table.name));
+    const beforeSerialized = before ? serializeDoc(before, await requestTimezone()) : null;
     const res = await coll.deleteOne(filter, { maxTimeMS: WRITE_MAX_TIME_MS });
     if (res.deletedCount === 0) throw new CrudError("Row not found", 404);
     logAudit({
@@ -592,13 +609,13 @@ export async function mongoDeleteRow(
       connections: [conn.id],
       rowCount: res.deletedCount,
     });
-    recordHistory({
+    history.save({
       connectionId: conn.id,
       schema: table.schema,
       table: table.name,
       pk,
       action: "delete",
-      data: null,
+      data: beforeSerialized,
       actor,
     });
     publishRowEvent(conn.id, table.schema, table.name, {

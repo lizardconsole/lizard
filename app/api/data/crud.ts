@@ -23,11 +23,8 @@ import {
   listTableOverridesForConnection,
   listVirtualFksForConnection,
   logAudit,
-  recordHistory,
-  getHistoryEntry,
-  listRowRevisions,
-  listTableHistory,
 } from "@/lib/metadata/store";
+import { history, type HistoryListQuery } from "@/lib/metadata/history";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import type { HistoryRow } from "@/lib/types";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -49,6 +46,14 @@ export type Filter = FilterCondition;
 
 export interface QueryOptions {
   signal: AbortSignal;
+}
+
+export interface WriteOptions extends QueryOptions {
+  actor?: string;
+}
+
+export interface UpdateRowOptions extends WriteOptions {
+  expectedUpdatedAt?: string;
 }
 
 export interface ListParams {
@@ -1077,12 +1082,14 @@ export async function createRow(
   schema: string | undefined,
   tableName: string,
   data: Record<string, unknown>,
-  { signal, actor }: QueryOptions & { actor?: string },
+  { signal, actor }: WriteOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoCreateRow(conn, table, data, actor);
+    const opts: WriteOptions = { signal };
+    if (actor !== undefined) opts.actor = actor;
+    return m.mongoCreateRow(conn, table, data, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1132,7 +1139,7 @@ export async function createRow(
       }
       row = (await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED })).row!;
     }
-    recordHistory({
+    history.save({
       connectionId: conn.id,
       schema: historySchema(conn, table),
       table: tableName,
@@ -1163,7 +1170,7 @@ export async function bulkInsertRows(
   schema: string | undefined,
   tableName: string,
   rows: Record<string, unknown>[],
-  { signal, actor }: QueryOptions & { actor?: string },
+  { signal, actor }: WriteOptions,
 ): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) {
@@ -1172,7 +1179,9 @@ export async function bulkInsertRows(
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoBulkInsert(conn, table, rows, actor);
+    const opts: WriteOptions = { signal };
+    if (actor !== undefined) opts.actor = actor;
+    return m.mongoBulkInsert(conn, table, rows, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1237,12 +1246,14 @@ export async function updateRow(
   tableName: string,
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
-  { expectedUpdatedAt, signal, actor }: QueryOptions & { expectedUpdatedAt?: string; actor?: string },
+  { expectedUpdatedAt, signal, actor }: UpdateRowOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoUpdateRow(conn, table, pk, data, expectedUpdatedAt, actor);
+    const opts: WriteOptions = { signal };
+    if (actor !== undefined) opts.actor = actor;
+    return m.mongoUpdateRow(conn, table, pk, data, expectedUpdatedAt, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1278,6 +1289,13 @@ export async function updateRow(
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   try {
     await client.beginTransaction();
+    const beforeRow = await history.before(async () => {
+      const beforeValues: unknown[] = [];
+      const beforeWhere = pkWhere(table, pk, beforeValues, dialect);
+      const beforeSql = `SELECT ${table.columns.map((c) => c.toSelect()).join(", ")} FROM ${fqtn} WHERE ${beforeWhere}`;
+      const beforeRes = await client.query(beforeSql, beforeValues, { signal });
+      return beforeRes.rows[0] ?? null;
+    }, signal);
     const res = await client.query(sql, values, { signal });
     if (res.rowCount === 0) {
       await client.rollback().catch(() => {});
@@ -1307,13 +1325,13 @@ export async function updateRow(
       connections: [conn.id],
       rowCount: 1,
     });
-    recordHistory({
+    history.save({
       connectionId: conn.id,
       schema: historySchema(conn, table),
       table: tableName,
       pk,
       action: "update",
-      data: row,
+      data: beforeRow,
       actor,
     });
     publishRowEvent(conn.id, table.schema, tableName, {
@@ -1337,12 +1355,14 @@ export async function deleteRow(
   schema: string | undefined,
   tableName: string,
   pk: Record<string, unknown>,
-  { signal, actor }: QueryOptions & { actor?: string },
+  { signal, actor }: WriteOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
-    return m.mongoDeleteRow(conn, table, pk, actor);
+    const opts: WriteOptions = { signal };
+    if (actor !== undefined) opts.actor = actor;
+    return m.mongoDeleteRow(conn, table, pk, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1356,6 +1376,13 @@ export async function deleteRow(
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   try {
     await client.beginTransaction();
+    const beforeRow = await history.before(async () => {
+      const beforeValues: unknown[] = [];
+      const beforeWhere = pkWhere(table, pk, beforeValues, dialect);
+      const beforeSql = `SELECT ${table.columns.map((c) => c.toSelect()).join(", ")} FROM ${fqtn} WHERE ${beforeWhere}`;
+      const beforeRes = await client.query(beforeSql, beforeValues, { signal });
+      return beforeRes.rows[0] ?? null;
+    }, signal);
     const res = await client.query(sql, values, { signal });
     await client.commit();
     if (res.rowCount === 0) throw new CrudError("Row not found", 404);
@@ -1366,13 +1393,13 @@ export async function deleteRow(
       connections: [conn.id],
       rowCount: res.rowCount,
     });
-    recordHistory({
+    history.save({
       connectionId: conn.id,
       schema: historySchema(conn, table),
       table: tableName,
       pk,
       action: "delete",
-      data: null,
+      data: beforeRow,
       actor,
     });
     publishRowEvent(conn.id, table.schema, tableName, {
@@ -1409,11 +1436,12 @@ async function rowExists(
 
 export async function restoreRowRevision(
   revisionId: string,
-  { signal, actor }: QueryOptions & { actor?: string },
+  { signal, actor }: WriteOptions,
 ): Promise<Record<string, unknown>> {
-  const entry = getHistoryEntry(revisionId);
+  const entry = history.entry(revisionId, signal);
   if (!entry || !entry.data) throw new CrudError("Nothing to restore", 404);
-  const opts = { signal, ...(actor !== undefined && { actor }) };
+  const opts: WriteOptions = { signal };
+  if (actor !== undefined) opts.actor = actor;
   const exists = await rowExists(entry.connectionId, entry.schema, entry.table, entry.pk, signal);
   return exists
     ? updateRow(entry.connectionId, entry.schema, entry.table, entry.pk, entry.data, opts)
@@ -1424,10 +1452,13 @@ export async function listHistoryForTable(
   connection: string,
   schema: string | undefined,
   tableName: string,
-  limit?: number,
+  limit: number | undefined,
+  { signal }: QueryOptions,
 ): Promise<HistoryRow[]> {
   const { conn, table } = await resolveTable(connection, schema, tableName);
-  return listTableHistory(conn.id, historySchema(conn, table), tableName, limit);
+  const query: HistoryListQuery = { connectionId: conn.id, schema: historySchema(conn, table), table: tableName };
+  if (limit !== undefined) query.limit = limit;
+  return history.list(query, signal);
 }
 
 export async function listHistoryForRow(
@@ -1435,9 +1466,10 @@ export async function listHistoryForRow(
   schema: string | undefined,
   tableName: string,
   pk: Record<string, unknown>,
+  { signal }: QueryOptions,
 ): Promise<HistoryRow[]> {
   const { conn, table } = await resolveTable(connection, schema, tableName);
-  return listRowRevisions(conn.id, historySchema(conn, table), tableName, pk);
+  return history.revisions({ connectionId: conn.id, schema: historySchema(conn, table), table: tableName, pk }, signal);
 }
 
 export async function distinctColumnValues(

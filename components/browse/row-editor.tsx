@@ -206,7 +206,7 @@ export function RowEditorForm({
     if (undoEntry?.data) fillFromHistory(undoEntry.data);
   }, [undoEntry]);
 
-  useKey("z", undo, { meta: true, enabled: !isCreate, ignoreInEditable: true });
+  useKey("z", undo, { meta: true, enabled: !isCreate });
   useKey("h", () => setHistoryOpen(true), { meta: true, enabled: !isCreate });
   useKey("Escape", () => onCancel?.(), { enabled: !!onCancel && !historyOpen });
 
