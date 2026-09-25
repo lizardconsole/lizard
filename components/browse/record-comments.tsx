@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
-import type { RecordComment } from "@/lib/types";
+import { useComments } from "./use-comments";
 import { useAuth, canManage } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,22 +23,9 @@ export function RecordComments({
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const [body, setBody] = useState("");
-  const pkParam = JSON.stringify(pk);
-  const key = ["comments", connectionId, schema, table, pkParam];
 
-  const { data: comments } = useQuery<RecordComment[]>({
-    queryKey: key,
-    queryFn: () =>
-      request<RecordComment[]>("/api/comments", {
-        params: {
-          connectionId,
-          schema,
-          table,
-          pk: pkParam,
-        },
-      }),
-    enabled: Object.keys(pk).length > 0,
-  });
+  const commentsParams = { connectionId, schema, table, pk };
+  const { data: comments } = useComments(commentsParams);
 
   const add = useMutation({
     mutationFn: async () => {
@@ -46,7 +33,7 @@ export function RecordComments({
     },
     onSuccess: () => {
       setBody("");
-      qc.invalidateQueries({ queryKey: key });
+      useComments.invalidate(qc, commentsParams);
     },
   });
 
@@ -54,7 +41,7 @@ export function RecordComments({
     mutationFn: async (id: string) => {
       await request.del(`/api/comments/${id}`);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onSuccess: () => useComments.invalidate(qc, commentsParams),
   });
 
   return (
@@ -93,7 +80,18 @@ export function RecordComments({
         })}
       </div>
 
-      <Textarea rows={2} placeholder="Add a comment…" value={body} onChange={(e) => setBody(e.target.value)} />
+      <Textarea
+        rows={2}
+        placeholder="Add a comment… (⌘Enter to post)"
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && body.trim() && !add.isPending) {
+            e.preventDefault();
+            add.mutate();
+          }
+        }}
+      />
       <div className="mt-2 flex justify-end">
         <Button size="sm" disabled={!body.trim() || add.isPending} onClick={() => add.mutate()}>
           {add.isPending ? "Posting…" : "Comment"}

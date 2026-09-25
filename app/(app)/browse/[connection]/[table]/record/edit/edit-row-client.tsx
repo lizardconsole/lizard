@@ -8,7 +8,7 @@ import { RowEditorForm } from "@/components/browse/row-editor";
 import { useSchemaParam, tableHref, recordNewHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation, useRedirect } from "@/hooks/redirect";
 import Link from "next/link";
-import { Copy } from "lucide-react";
+import { Copy, X } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,7 +39,7 @@ function EditRowView() {
   const done = () => redirect(backHref);
 
   return (
-    <div className="container max-w-4xl">
+    <div className="container">
       <Breadcrumbs
         className="mb-4"
         items={[
@@ -113,8 +113,10 @@ function EditRowView() {
               row={row}
               editorMode={editorMode}
               onDone={done}
+              onCancel={() => redirect(backHref)}
               cancel={
-                <Button variant="secondary" onClick={() => redirect(backHref)}>
+                <Button type="button" variant="secondary" onClick={() => redirect(backHref)}>
+                  <X className="size-3.5" />
                   Cancel
                 </Button>
               }

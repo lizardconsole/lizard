@@ -1,6 +1,7 @@
 import {
   supportsSchemas,
   type ConnectionConfig,
+  type DbEngine,
   type FkLabels,
   type TableInfo,
   type RowListResponse,
@@ -22,7 +23,13 @@ import {
   listTableOverridesForConnection,
   listVirtualFksForConnection,
   logAudit,
+  recordHistory,
+  getHistoryEntry,
+  listRowRevisions,
+  listTableHistory,
 } from "@/lib/metadata/store";
+import { publishRowEvent } from "@/lib/live-broadcast";
+import type { HistoryRow } from "@/lib/types";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
@@ -75,13 +82,22 @@ function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tab
   return new Table(promoteColumns(raw, overrides), getDriver(conn.engine).dialect);
 }
 
+function stripHistoryDbPrefix(engine: DbEngine, schema: string): string {
+  return supportsSchemas(engine) ? schema.slice(schema.indexOf(".") + 1) : schema;
+}
+
+function historySchema(conn: ConnectionConfig, table: Table): string {
+  return supportsSchemas(conn.engine) ? `${conn.database}.${table.schema}` : table.schema;
+}
+
 export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
   const conn = getConnection(connectionName);
   if (!conn) throw new CrudError(`Unknown connection: ${connectionName}`, 404);
   if (conn.disabled) throw new CrudError(`Connection "${connectionName}" is disabled`, 403);
   const catalog = await getConnectionCatalog(conn);
   if (catalog.error) throw new CrudError(`Connection error: ${catalog.error}`, 502);
-  const targetSchema = schema || (supportsSchemas(conn.engine) ? "public" : conn.database);
+  const requestedSchema = schema ? stripHistoryDbPrefix(conn.engine, schema) : schema;
+  const targetSchema = requestedSchema || (supportsSchemas(conn.engine) ? "public" : conn.database);
   const sch = catalog.schemas.find((s) => s.name === targetSchema);
   const tbl = sch?.tables.find((t) => t.name === table);
   if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
@@ -1050,6 +1066,12 @@ function normalizeTagColumns(rows: Record<string, unknown>[], cols: Set<string>)
   }
 }
 
+function pkFromRow(table: Table, row: Record<string, unknown>): Record<string, unknown> {
+  const pk: Record<string, unknown> = {};
+  for (const col of effectiveKey(table)) pk[col] = row[col];
+  return pk;
+}
+
 export async function createRow(
   connection: string,
   schema: string | undefined,
@@ -1090,8 +1112,9 @@ export async function createRow(
       connections: [conn.id],
       rowCount: 1,
     });
+    let row: Record<string, unknown>;
     if (dialect.supportsReturning) {
-      return res.rows[0];
+      row = res.rows[0]!;
     } else {
       const pkObj: Record<string, unknown> = {};
       const key = effectiveKey(table);
@@ -1107,9 +1130,24 @@ export async function createRow(
           pkObj[col] = data[col];
         }
       }
-      const { row } = await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED });
-      return row;
+      row = (await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED })).row!;
     }
+    recordHistory({
+      connectionId: conn.id,
+      schema: historySchema(conn, table),
+      table: tableName,
+      pk: pkFromRow(table, row),
+      action: "create",
+      data: row,
+      actor,
+    });
+    publishRowEvent(conn.id, table.schema, tableName, {
+      type: "row",
+      action: "create",
+      pk: pkFromRow(table, row),
+      ...(actor !== undefined && { actor }),
+    });
+    return row;
   } catch (e) {
     await client.rollback().catch(() => {});
     throw friendlyDbError(e, dialect);
@@ -1181,6 +1219,9 @@ export async function bulkInsertRows(
       connections: [conn.id],
       rowCount: inserted,
     });
+    if (inserted > 0) {
+      publishRowEvent(conn.id, table.schema, tableName, { type: "row", action: "bulk", pk: null });
+    }
     return { inserted, errors };
   } catch (e) {
     await client.rollback().catch(() => {});
@@ -1238,14 +1279,26 @@ export async function updateRow(
   try {
     await client.beginTransaction();
     const res = await client.query(sql, values, { signal });
-    await client.commit();
     if (res.rowCount === 0) {
+      await client.rollback().catch(() => {});
       throw new CrudError(
         expectedUpdatedAt
           ? "Row was modified by someone else since you loaded it (or no longer exists)"
           : "Row not found",
         409,
       );
+    }
+    let row: Record<string, unknown>;
+    if (dialect.supportsReturning) {
+      row = res.rows[0]!;
+      await client.commit();
+    } else {
+      const selectValues: unknown[] = [];
+      const selectWhere = pkWhere(table, pk, selectValues, dialect);
+      const selectSql = `SELECT ${table.columns.map((c) => c.toSelect()).join(", ")} FROM ${fqtn} WHERE ${selectWhere}`;
+      const selectRes = await client.query(selectSql, selectValues, { signal: NEVER_ABORTED });
+      await client.commit();
+      row = selectRes.rows[0]!;
     }
     logAudit({
       ...(actor !== undefined && { actor }),
@@ -1254,12 +1307,22 @@ export async function updateRow(
       connections: [conn.id],
       rowCount: 1,
     });
-    if (dialect.supportsReturning) {
-      return res.rows[0];
-    } else {
-      const { row } = await getRow(connection, schema, tableName, pk, { signal: NEVER_ABORTED });
-      return row;
-    }
+    recordHistory({
+      connectionId: conn.id,
+      schema: historySchema(conn, table),
+      table: tableName,
+      pk,
+      action: "update",
+      data: row,
+      actor,
+    });
+    publishRowEvent(conn.id, table.schema, tableName, {
+      type: "row",
+      action: "update",
+      pk,
+      ...(actor !== undefined && { actor }),
+    });
+    return row;
   } catch (e) {
     await client.rollback().catch(() => {});
     if (e instanceof CrudError) throw e;
@@ -1303,6 +1366,21 @@ export async function deleteRow(
       connections: [conn.id],
       rowCount: res.rowCount,
     });
+    recordHistory({
+      connectionId: conn.id,
+      schema: historySchema(conn, table),
+      table: tableName,
+      pk,
+      action: "delete",
+      data: null,
+      actor,
+    });
+    publishRowEvent(conn.id, table.schema, tableName, {
+      type: "row",
+      action: "delete",
+      pk,
+      ...(actor !== undefined && { actor }),
+    });
     return { deleted: res.rowCount };
   } catch (e) {
     await client.rollback().catch(() => {});
@@ -1311,6 +1389,55 @@ export async function deleteRow(
   } finally {
     client.release();
   }
+}
+
+async function rowExists(
+  connection: string,
+  schema: string | undefined,
+  tableName: string,
+  pk: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  try {
+    await getRow(connection, schema, tableName, pk, { signal });
+    return true;
+  } catch (e) {
+    if (e instanceof CrudError && e.status === 404) return false;
+    throw e;
+  }
+}
+
+export async function restoreRowRevision(
+  revisionId: string,
+  { signal, actor }: QueryOptions & { actor?: string },
+): Promise<Record<string, unknown>> {
+  const entry = getHistoryEntry(revisionId);
+  if (!entry || !entry.data) throw new CrudError("Nothing to restore", 404);
+  const opts = { signal, ...(actor !== undefined && { actor }) };
+  const exists = await rowExists(entry.connectionId, entry.schema, entry.table, entry.pk, signal);
+  return exists
+    ? updateRow(entry.connectionId, entry.schema, entry.table, entry.pk, entry.data, opts)
+    : createRow(entry.connectionId, entry.schema, entry.table, entry.data, opts);
+}
+
+export async function listHistoryForTable(
+  connection: string,
+  schema: string | undefined,
+  tableName: string,
+  limit?: number,
+): Promise<HistoryRow[]> {
+  const { conn, table } = await resolveTable(connection, schema, tableName);
+  return listTableHistory(conn.id, historySchema(conn, table), tableName, limit);
+}
+
+export async function listHistoryForRow(
+  connection: string,
+  schema: string | undefined,
+  tableName: string,
+  pk: Record<string, unknown>,
+): Promise<HistoryRow[]> {
+  const { conn, table } = await resolveTable(connection, schema, tableName);
+  return listRowRevisions(conn.id, historySchema(conn, table), tableName, pk);
 }
 
 export async function distinctColumnValues(

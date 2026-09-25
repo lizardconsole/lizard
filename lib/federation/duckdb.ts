@@ -85,10 +85,6 @@ export async function runFederated(
           continue;
         }
         const type = conn.engine === "mysql" ? "mysql" : "postgres";
-        console.log(
-          "attaching:",
-          `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`,
-        );
         await db.run(
           `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`,
         );

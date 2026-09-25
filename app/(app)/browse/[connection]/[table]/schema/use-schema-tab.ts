@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useSchemaParam } from "@/components/browse/use-schema-param";
+import { invalidateRows } from "@/components/browse/data-queries";
 
 export function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
   const q = new URLSearchParams(searchParams);
@@ -34,7 +35,7 @@ export function useSchemaTab() {
       if (!meta) return;
       invalidateConnections(qc);
       qc.invalidateQueries({ queryKey: ["schema-meta", meta.connection] });
-      qc.invalidateQueries({ queryKey: ["rows", meta.connection, meta.schema, meta.table.name] });
+      invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
     },
   };
 }
