@@ -90,7 +90,10 @@ export namespace history {
     ).run(entry.connectionId, entry.schema, entry.table, pkJson, nextRevision - HISTORY_MAX_REVISIONS_PER_ROW);
   }
 
-  export function list({ connectionId, schema, table, limit = 500 }: HistoryListQuery, signal?: AbortSignal): HistoryRow[] {
+  export function list(
+    { connectionId, schema, table, limit = 500 }: HistoryListQuery,
+    signal?: AbortSignal,
+  ): HistoryRow[] {
     assertNotAborted(signal);
     const rows = prepared(
       `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`,
@@ -104,7 +107,10 @@ export namespace history {
     return r ? rowToHistory(r) : null;
   }
 
-  export function revisions({ connectionId, schema, table, pk }: HistoryRevisionsQuery, signal?: AbortSignal): HistoryRow[] {
+  export function revisions(
+    { connectionId, schema, table, pk }: HistoryRevisionsQuery,
+    signal?: AbortSignal,
+  ): HistoryRow[] {
     assertNotAborted(signal);
     const rows = prepared(
       `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? ORDER BY revision DESC`,
