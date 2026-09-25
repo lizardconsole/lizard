@@ -1,6 +1,7 @@
 import { ok, fail } from "@/lib/api";
 import { restoreRowRevision } from "@/app/api/data/crud";
-import { getHistoryEntry, getConnection } from "@/lib/metadata/store";
+import { getConnection } from "@/lib/metadata/store";
+import { history } from "@/lib/metadata/history";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { CrudError } from "@/lib/errors";
 
@@ -11,7 +12,7 @@ export async function POST(req: Request, { params }: Params) {
     const { connection, table } = await params;
     const user = await requireConnectionAccess(connection, "write");
     const body = await req.json();
-    const entry = getHistoryEntry(body.revisionId);
+    const entry = history.entry(body.revisionId, req.signal);
     if (!entry) throw new CrudError("Revision not found", 404);
     const conn = getConnection(connection);
     if (!conn || entry.connectionId !== conn.id || entry.table !== table) {
