@@ -48,15 +48,10 @@ export function normalizeLabelSettings(stored: Partial<LabelSettingsValue> | nul
   };
 }
 
-export function normalizeRelationshipSettings(
-  stored: Partial<RelationshipSettingsValue> | null,
-): RelationshipSettingsValue {
+export function normalizeRelationshipSettings(stored: Partial<RelationshipSettingsValue> | null): RelationshipSettingsValue {
   return {
-    relationshipSteps:
-      inRange(stored?.relationshipSteps, RELATIONSHIP_LIMITS.relationshipSteps) ??
-      RELATIONSHIP_DEFAULTS.relationshipSteps,
+    relationshipSteps: inRange(stored?.relationshipSteps, RELATIONSHIP_LIMITS.relationshipSteps) ?? RELATIONSHIP_DEFAULTS.relationshipSteps,
     sampleRows: inRange(stored?.sampleRows, RELATIONSHIP_LIMITS.sampleRows) ?? RELATIONSHIP_DEFAULTS.sampleRows,
-    minMatchPercent:
-      inRange(stored?.minMatchPercent, RELATIONSHIP_LIMITS.minMatchPercent) ?? RELATIONSHIP_DEFAULTS.minMatchPercent,
+    minMatchPercent: inRange(stored?.minMatchPercent, RELATIONSHIP_LIMITS.minMatchPercent) ?? RELATIONSHIP_DEFAULTS.minMatchPercent,
   };
 }

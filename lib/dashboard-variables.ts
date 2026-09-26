@@ -9,9 +9,7 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
 
-export function defaultDatetimeVariable(
-  stored?: DatetimeDefault | null,
-): Extract<DashboardVariable, { type: "daterange" }> {
+export function defaultDatetimeVariable(stored?: DatetimeDefault | null): Extract<DashboardVariable, { type: "daterange" }> {
   const range = toTimeRange(stored ?? DEFAULT_RANGE);
   return {
     name: DATETIME_VARIABLE_NAME,
@@ -29,10 +27,7 @@ export function applySearchParamsToDatetime(
   return { ...dt, from: params.get("from") || dt.from, to: params.get("to") || dt.to };
 }
 
-export function withDatetimeInSearchParams(
-  base: URLSearchParams,
-  dt: Extract<DashboardVariable, { type: "daterange" }>,
-): URLSearchParams {
+export function withDatetimeInSearchParams(base: URLSearchParams, dt: Extract<DashboardVariable, { type: "daterange" }>): URLSearchParams {
   const params = new URLSearchParams(base);
   if (dt.from) params.set("from", dt.from);
   else params.delete("from");
@@ -199,20 +194,17 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
 
 export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
   const index = indexVariables(variables);
-  return stripOptionalBlocks(sql, index).replace(
-    /\$\{(\w+)(?:\.(from|to))?\}/g,
-    (match, name: string, part: "from" | "to" | undefined) => {
-      const v = index.get(name);
-      if (!v) return match;
-      if (v.type === "daterange") {
-        const range = resolveTimeRange(v);
-        return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
-      }
-      if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
-      if (isEmptyVariable(v)) return "NULL";
-      return v.value;
-    },
-  );
+  return stripOptionalBlocks(sql, index).replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
+    const v = index.get(name);
+    if (!v) return match;
+    if (v.type === "daterange") {
+      const range = resolveTimeRange(v);
+      return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
+    }
+    if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
+    if (isEmptyVariable(v)) return "NULL";
+    return v.value;
+  });
 }
 
 export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {
@@ -256,10 +248,7 @@ function withDaterangeParams(
   return { ...v, from: params.get(fromKey) ?? v.from, to: params.get(toKey) ?? v.to };
 }
 
-export function applySearchParamsToVariables(
-  variables: DashboardVariable[],
-  params: URLSearchParams,
-): DashboardVariable[] {
+export function applySearchParamsToVariables(variables: DashboardVariable[], params: URLSearchParams): DashboardVariable[] {
   return variables.map((v) => {
     if (v.type === "daterange") return withDaterangeParams(v, params);
     const key = `${VAR_PREFIX}${v.name}`;

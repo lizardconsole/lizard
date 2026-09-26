@@ -2,13 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/store";
 import { v7 } from "@/lib/uuid";
-import {
-  AuthError,
-  requireAnyTeamEditor,
-  filterReadablePanels,
-  canAccessDashboard,
-  assertOwnTeams,
-} from "@/lib/auth/session";
+import { AuthError, requireAnyTeamEditor, filterReadablePanels, canAccessDashboard, assertOwnTeams } from "@/lib/auth/session";
 
 const bodySchema = z.object({
   name: z.string().min(1).optional(),

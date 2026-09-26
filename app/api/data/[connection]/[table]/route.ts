@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { listRows, listGroupedRows, createRow, type ListParams, type GroupedListParams } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { requireConnectionAccess } from "@/lib/auth/session";

@@ -13,9 +13,7 @@ export async function validateRequest<T extends { connections: string[] }>(
   return { user, body };
 }
 
-export async function* guardStream<T>(
-  stream: AsyncGenerator<T>,
-): AsyncGenerator<T | { type: "error"; message: string }> {
+export async function* guardStream<T>(stream: AsyncGenerator<T>): AsyncGenerator<T | { type: "error"; message: string }> {
   try {
     for await (const event of stream) {
       yield event;

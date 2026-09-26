@@ -9,12 +9,7 @@ import { createExplorationTools, explorationToolLabel, explorationToolSummary } 
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemPrompt } from "../prompts/query";
 import { runGuardedQuery } from "@/lib/execute";
-import {
-  substituteVariables,
-  withAiValidationProbes,
-  withEmptyValidationProbes,
-  referencesVariable,
-} from "@/lib/dashboard-variables";
+import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
 import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES, AI_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
@@ -42,8 +37,7 @@ function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
 }
 
 function variableQuery(v: DashboardVariable): QueryItemQuery | null {
-  if (v.type === "autocomplete")
-    return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
+  if (v.type === "autocomplete") return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
   if (v.type === "select" && v.source.kind === "query") {
     return { target: v.source.target, connections: v.source.connections, sql: v.source.sql, dialect: v.source.dialect };
   }
@@ -72,9 +66,7 @@ function variableSourceSql(v: DashboardVariable): string | null {
 
 function pruneUnusedVariables(variables: DashboardVariable[], panels: AiDashboardPanelPlan[]): DashboardVariable[] {
   const byName = new Map(variables.map((v) => [v.name, v]));
-  const used = new Set(
-    variables.filter((v) => panels.some((p) => referencesVariable(p.spec.query.sql, v.name))).map((v) => v.name),
-  );
+  const used = new Set(variables.filter((v) => panels.some((p) => referencesVariable(p.spec.query.sql, v.name))).map((v) => v.name));
   const queue = [...used];
   while (queue.length > 0) {
     const variable = byName.get(queue.pop()!);
@@ -174,11 +166,7 @@ function multiTestValues(samples: string[]): { values: string[]; value: string }
   return { values, value: values[0] ?? "" };
 }
 
-async function resolveRealisticVariables(
-  variables: DashboardVariable[],
-  actor: string,
-  signal: AbortSignal,
-): Promise<DashboardVariable[]> {
+async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, AI_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
     if (v.type === "text") return v.value ? v : { ...v, value: randomId() };
     if (v.type === "select" && v.source.kind === "static") {
@@ -327,12 +315,8 @@ export async function* validateAndFixDashboard(
 ): AsyncGenerator<AiAgentEvent<never>, ValidateAndFixResult> {
   const variableEntries = variables
     .map((v, i) => ({ i, title: v.label, query: variableQuery(v), requiredColumns: variableRequiredColumns(v) }))
-    .filter(
-      (e): e is { i: number; title: string; query: QueryItemQuery; requiredColumns: string[] } => e.query !== null,
-    );
-  const variableItems = idfy(
-    variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })),
-  );
+    .filter((e): e is { i: number; title: string; query: QueryItemQuery; requiredColumns: string[] } => e.query !== null);
+  const variableItems = idfy(variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })));
   const variableItemIds = new Map(
     variableEntries.flatMap((e, idx) => {
       const item = variableItems[idx];
@@ -340,9 +324,7 @@ export async function* validateAndFixDashboard(
     }),
   );
 
-  const panelItems = idfy(
-    rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
-  );
+  const panelItems = idfy(rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })));
   const panelItemIds = panelItems.map((it) => it.id);
 
   const testVariables = await resolveRealisticVariables(variables, actor, signal);

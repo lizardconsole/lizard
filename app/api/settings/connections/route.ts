@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { handler, createSearchParams } from "@/lib/handler";
 import { addConnection, listConnections, listConnectionsByTags, getConnection } from "@/lib/metadata/store";
 import { testConnection } from "../../database/postgres/pool";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
@@ -15,27 +16,21 @@ const getQuery = createSearchParams({
   tags: z.array(z.string()).default([]),
 });
 
-export async function GET(req: Request) {
-  try {
-    const user = await requireUser();
-    const readable = readableConnectionIds(user);
-    const query = getQuery(req);
-    const q = query.q;
+export const GET = handler.schema(getQuery, async function GET(_req, { q, limit, offset, tags }) {
+  const user = await requireUser();
+  const readable = readableConnectionIds(user);
 
-    let conns = listConnectionsByTags(query.tags).filter((c) => readable === "all" || readable.has(c.id));
+  let conns = listConnectionsByTags(tags).filter((c) => readable === "all" || readable.has(c.id));
 
-    if (q) {
-      const term = q.trim().toLowerCase();
-      conns = conns.filter((c) => c.name.toLowerCase().includes(term) || c.database.toLowerCase().includes(term));
-    }
-
-    const total = conns.length;
-    const page = conns.slice(query.offset, query.offset + query.limit).map(redact);
-    return ok(page, { headers: { "X-Total-Count": String(total) } });
-  } catch (e) {
-    return fail(e);
+  if (q) {
+    const term = q.trim().toLowerCase();
+    conns = conns.filter((c) => c.name.toLowerCase().includes(term) || c.database.toLowerCase().includes(term));
   }
-}
+
+  const total = conns.length;
+  const page = conns.slice(offset, offset + limit).map(redact);
+  return ok(page, { headers: { "X-Total-Count": String(total) } });
+});
 
 export async function POST(req: Request) {
   try {

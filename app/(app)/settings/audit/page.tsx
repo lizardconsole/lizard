@@ -21,10 +21,7 @@ export default async function Page({ searchParams }: Params) {
     if (actorId) {
       const allowed = user.role === "admin" || listManagedTeams(user.id).length > 0;
       const target = allowed ? getUserById(actorId) : null;
-      qc.setQueryData(
-        ["users", "byId", actorId],
-        target ? { id: target.id, email: target.email, name: target.name } : null,
-      );
+      qc.setQueryData(["users", "byId", actorId], target ? { id: target.id, email: target.email, name: target.name } : null);
     }
 
     if (connectionId) {

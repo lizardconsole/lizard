@@ -32,12 +32,7 @@ export function CardList({ count, noun, search, onSearch, toolbar, empty, childr
       {(showFilter || toolbar) && (
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           {showFilter ? (
-            <FilterInput
-              value={search}
-              onChange={onSearch}
-              placeholder={`Filter ${count} ${noun}…`}
-              className="w-full max-w-64"
-            />
+            <FilterInput value={search} onChange={onSearch} placeholder={`Filter ${count} ${noun}…`} className="w-full max-w-64" />
           ) : (
             <span />
           )}

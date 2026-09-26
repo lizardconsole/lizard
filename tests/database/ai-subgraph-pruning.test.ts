@@ -3,11 +3,7 @@ import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
 import { findRelevantTableSubgraph, scoreTable, tokenizeQuestion } from "@/lib/introspect/relevance";
 import { buildSkeleton } from "@/app/api/ai/skeleton";
 
-function makeTable(
-  name: string,
-  cols: string[] = ["id"],
-  fks: { schema: string; table: string; col: string }[] = [],
-): TableInfo {
+function makeTable(name: string, cols: string[] = ["id"], fks: { schema: string; table: string; col: string }[] = []): TableInfo {
   return {
     schema: "public",
     name,
@@ -116,9 +112,7 @@ describe("AI Subgraph Pruning & Relevance", () => {
   });
 
   it("extracts seed tables and expands 1-hop FK subgraph", () => {
-    const result = findRelevantTableSubgraph(mockCatalog, "Total payments and order items for customer", [
-      "ecommerce_db",
-    ]);
+    const result = findRelevantTableSubgraph(mockCatalog, "Total payments and order items for customer", ["ecommerce_db"]);
 
     expect(result.isPruned).toBe(true);
 

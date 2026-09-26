@@ -14,9 +14,7 @@ export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): v
   );
   if (inScopeConnections.length === 0) {
     if (!scope?.length) return;
-    throw new Error(
-      `Couldn't read the schema for ${scope.join(", ")} — the connection is disabled or no longer exists.`,
-    );
+    throw new Error(`Couldn't read the schema for ${scope.join(", ")} — the connection is disabled or no longer exists.`);
   }
   const broken = inScopeConnections.filter((c) => c.error);
   if (broken.length < inScopeConnections.length) return;

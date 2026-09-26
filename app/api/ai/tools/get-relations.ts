@@ -14,14 +14,7 @@ function formatFieldRef(schema: string, table: string, columns: string[]): strin
   return `"${schema}"."${table}".${fields}`;
 }
 
-function ref(
-  fromSchema: string,
-  fromTable: string,
-  fromColumns: string[],
-  toSchema: string,
-  toTable: string,
-  toColumns: string[],
-): string {
+function ref(fromSchema: string, fromTable: string, fromColumns: string[], toSchema: string, toTable: string, toColumns: string[]): string {
   return `Ref: ${formatFieldRef(fromSchema, fromTable, fromColumns)} > ${formatFieldRef(toSchema, toTable, toColumns)}`;
 }
 
@@ -43,8 +36,7 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
   if (connId) {
     for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
       const virtualFks = [];
-      if (vfkMatchesSource(v, connId, schema, table) || (conn && vfkMatchesSource(v, conn.name, schema, table)))
-        virtualFks.push(v);
+      if (vfkMatchesSource(v, connId, schema, table) || (conn && vfkMatchesSource(v, conn.name, schema, table))) virtualFks.push(v);
       else if (
         (v.toConnection === connId || (conn && (v.toConnection === conn.id || v.toConnection === conn.name))) &&
         matchesGlob(v.toTable, table)

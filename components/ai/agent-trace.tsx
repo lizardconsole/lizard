@@ -57,11 +57,7 @@ export function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
   return null;
 }
 
-export function appendTraceStep(
-  steps: TraceStep[] | undefined,
-  stepOrLabel: string | TraceStep,
-  extra?: Partial<TraceStep>,
-): TraceStep[] {
+export function appendTraceStep(steps: TraceStep[] | undefined, stepOrLabel: string | TraceStep, extra?: Partial<TraceStep>): TraceStep[] {
   const current = steps ?? [];
   const item: TraceStep =
     typeof stepOrLabel === "string"
@@ -110,9 +106,7 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
 function StepDetailsItem({ step, defaultExpanded = false }: { step: TraceStep; defaultExpanded?: boolean }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const hasDetails =
-    step.input !== undefined ||
-    step.output !== undefined ||
-    (step.dbml && !step.label.includes("ERD") && !step.label.includes("DBML"));
+    step.input !== undefined || step.output !== undefined || (step.dbml && !step.label.includes("ERD") && !step.label.includes("DBML"));
 
   const isInitialFeed = step.name === "initial_schema_feed";
   const isFinalPlan = step.name === "final_query_plan";
@@ -183,10 +177,7 @@ function StepDetailsItem({ step, defaultExpanded = false }: { step: TraceStep; d
             <div>
               <div className="flex items-center justify-between mb-1">
                 <p className="text-[10px] uppercase font-bold text-muted-foreground">Input</p>
-                <CopyButton
-                  text={typeof step.input === "string" ? step.input : JSON.stringify(step.input, null, 2)}
-                  label="Copy input"
-                />
+                <CopyButton text={typeof step.input === "string" ? step.input : JSON.stringify(step.input, null, 2)} label="Copy input" />
               </div>
               <pre className="p-2 rounded bg-muted/40 overflow-x-auto text-foreground/80 max-h-56 scrollbar-thin">
                 {typeof step.input === "string" ? step.input : JSON.stringify(step.input, null, 2)}
@@ -215,9 +206,7 @@ function StepDetailsItem({ step, defaultExpanded = false }: { step: TraceStep; d
                 <p className="text-[10px] uppercase font-bold text-muted-foreground">Schema Definition Excerpt</p>
                 <CopyButton text={step.dbml} label="Copy Schema" />
               </div>
-              <pre className="p-2 rounded bg-muted/40 overflow-x-auto text-foreground/80 max-h-56 scrollbar-thin">
-                {step.dbml}
-              </pre>
+              <pre className="p-2 rounded bg-muted/40 overflow-x-auto text-foreground/80 max-h-56 scrollbar-thin">{step.dbml}</pre>
             </div>
           )}
         </div>
@@ -253,12 +242,8 @@ function LlmDataFeedTab({ steps, combinedDbml }: { steps: TraceStep[]; combinedD
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
           <div className="p-2.5 rounded-lg bg-muted/30 border border-border/40">
-            <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">
-              Question / Prompt
-            </span>
-            <span className="font-medium text-foreground line-clamp-2">
-              {String(feedOutput.question || feedOutput.prompt || "—")}
-            </span>
+            <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">Question / Prompt</span>
+            <span className="font-medium text-foreground line-clamp-2">{String(feedOutput.question || feedOutput.prompt || "—")}</span>
           </div>
           <div className="p-2.5 rounded-lg bg-muted/30 border border-border/40">
             <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">Scope</span>
@@ -267,9 +252,7 @@ function LlmDataFeedTab({ steps, combinedDbml }: { steps: TraceStep[]; combinedD
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-muted/30 border border-border/40">
-            <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">
-              Skeleton Detail
-            </span>
+            <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">Skeleton Detail</span>
             <span className="font-mono text-[11px] text-primary font-medium">
               {String(feedOutput.skeletonDetail || (combinedDbml ? "dbml" : "standard"))}
             </span>
@@ -416,9 +399,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
           ) : (
             <Sparkles className="size-3.5 text-primary shrink-0" />
           )}
-          <span className="font-medium truncate max-w-72">
-            {running ? steps.at(-1)?.label : "Agent Trace & Schema"}
-          </span>
+          <span className="font-medium truncate max-w-72">{running ? steps.at(-1)?.label : "Agent Trace & Schema"}</span>
           {hasDbml && (
             <span className="flex items-center gap-0.5 text-[10.5px] font-semibold text-primary shrink-0">
               <TableIcon className="size-2.5" />
@@ -492,11 +473,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
 
             {/* Diagram View */}
             <TabsContent value="diagram" className="flex-1 min-h-0 p-3 m-0 flex flex-col overflow-hidden">
-              <DbmlDiagram
-                dbml={combinedDbml}
-                height="100%"
-                className="flex-1 min-h-0 border-0 shadow-none rounded-lg"
-              />
+              <DbmlDiagram dbml={combinedDbml} height="100%" className="flex-1 min-h-0 border-0 shadow-none rounded-lg" />
             </TabsContent>
 
             {/* Trace Steps View */}
@@ -521,9 +498,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
                     <StepDetailsItem key={i} step={step} defaultExpanded={step.name === "initial_schema_feed"} />
                   ))}
                   {filteredSteps.length === 0 && (
-                    <div className="text-center py-8 text-xs text-muted-foreground">
-                      No trace steps match &quot;{searchFilter}&quot;
-                    </div>
+                    <div className="text-center py-8 text-xs text-muted-foreground">No trace steps match &quot;{searchFilter}&quot;</div>
                   )}
                 </div>
               </div>

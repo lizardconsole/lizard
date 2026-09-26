@@ -1,33 +1,24 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { handler, createSearchParams, createBody } from "@/lib/handler";
 import { getUserPref, setUserPref } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
 
-const querySchema = z.object({ key: z.string().min(1) });
+const getQuery = createSearchParams({ key: z.string().min(1) });
 
-export async function GET(req: Request) {
-  try {
-    const user = await requireUser();
-    const url = new URL(req.url);
-    const { key } = querySchema.parse({ key: url.searchParams.get("key") });
-    return ok(getUserPref(user.id, key));
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-const bodySchema = z.object({
-  key: z.string().min(1),
-  value: z.unknown(),
+export const GET = handler.schema(getQuery, async function GET(_req, { key }) {
+  const user = await requireUser();
+  return getUserPref(user.id, key);
 });
 
-export async function POST(req: Request) {
-  try {
-    const user = await requireUser();
-    const body = bodySchema.parse(await req.json());
-    setUserPref(user.id, body.key, body.value);
-    return ok({ saved: true });
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(
+  z.object({
+    key: z.string().min(1),
+    value: z.unknown(),
+  }),
+);
+
+export const POST = handler.schema(getBody, async function POST(_req, body) {
+  const user = await requireUser();
+  setUserPref(user.id, body.key, body.value);
+  return { saved: true };
+});

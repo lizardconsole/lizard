@@ -8,9 +8,7 @@ export interface ValidateComputedColumnParams {
   expression: string;
 }
 
-export async function validateComputedColumn(
-  params: ValidateComputedColumnParams,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function validateComputedColumn(params: ValidateComputedColumnParams): Promise<{ ok: true } | { ok: false; error: string }> {
   return request.post<{ ok: true } | { ok: false; error: string }>(
     dataApiUrl({
       connection: params.connection,

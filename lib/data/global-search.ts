@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { LRUCache } from "lru-cache";
-import {
-  supportsSchemas,
-  type AbortOptions,
-  type ConnectionCatalog,
-  type ConnectionConfig,
-  type TableInfo,
-} from "@/lib/types";
+import { supportsSchemas, type AbortOptions, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnection, listTableOverridesForConnection } from "@/lib/metadata/store";

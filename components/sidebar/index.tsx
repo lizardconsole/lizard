@@ -41,11 +41,7 @@ import {
   SidebarTrigger,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import {
-  ConnectionPicker,
-  useConnectionSearch,
-  type ConnectionOption,
-} from "@/components/connections/connection-picker";
+import { ConnectionPicker, useConnectionSearch, type ConnectionOption } from "@/components/connections/connection-picker";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
@@ -366,12 +362,7 @@ export function Sidebar() {
                   />
                   {schemaSearch && (
                     <InputGroupAddon align="inline-end">
-                      <InputGroupButton
-                        size="icon-xs"
-                        title="Clear"
-                        aria-label="Clear"
-                        onClick={() => setSchemaSearch("")}
-                      >
+                      <InputGroupButton size="icon-xs" title="Clear" aria-label="Clear" onClick={() => setSchemaSearch("")}>
                         <X />
                       </InputGroupButton>
                     </InputGroupAddon>
@@ -424,19 +415,10 @@ export function Sidebar() {
               <InputGroupAddon align="inline-start">
                 <Search className="size-3.5" />
               </InputGroupAddon>
-              <InputGroupInput
-                placeholder="Filter tables…"
-                value={tableSearch}
-                onChange={(e) => setTableSearch(e.target.value)}
-              />
+              <InputGroupInput placeholder="Filter tables…" value={tableSearch} onChange={(e) => setTableSearch(e.target.value)} />
               {tableSearch && (
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-xs"
-                    title="Clear filter"
-                    aria-label="Clear filter"
-                    onClick={() => setTableSearch("")}
-                  >
+                  <InputGroupButton size="icon-xs" title="Clear filter" aria-label="Clear filter" onClick={() => setTableSearch("")}>
                     <X />
                   </InputGroupButton>
                 </InputGroupAddon>
@@ -504,13 +486,7 @@ export function Sidebar() {
           <Tooltip>
             <TooltipTrigger
               render={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="shrink-0"
-                  nativeButton={false}
-                  render={<Link href="/profile" />}
-                >
+                <Button variant="secondary" size="sm" className="shrink-0" nativeButton={false} render={<Link href="/profile" />}>
                   <CircleUser className="size-3.5" />
                 </Button>
               }

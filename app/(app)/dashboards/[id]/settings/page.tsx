@@ -7,20 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
 import { createQuerySchema } from "@/hooks/query-schema";
-import {
-  Copy,
-  Download,
-  History,
-  LayoutGrid,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Rows3,
-  Trash2,
-  TriangleAlert,
-  Upload,
-  X,
-} from "lucide-react";
+import { Copy, Download, History, LayoutGrid, Pencil, Plus, RotateCcw, Rows3, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
@@ -227,8 +214,7 @@ export default function DashboardSettingsPage() {
   const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
 
   const datetimeDefault = dash?.options.datetimeDefault ?? toTimeRange(DEFAULT_RANGE);
-  const usesDatetimeToken =
-    dash?.panels.some((panel) => referencesVariable(panel.spec.query.sql, DATETIME_VARIABLE_NAME)) ?? false;
+  const usesDatetimeToken = dash?.panels.some((panel) => referencesVariable(panel.spec.query.sql, DATETIME_VARIABLE_NAME)) ?? false;
 
   const jsonEdited = useRef(false);
   useEffect(() => {
@@ -329,9 +315,7 @@ export default function DashboardSettingsPage() {
   const variables = (dash?.variables ?? []).filter((v) => v.type !== "daterange");
 
   const blocksUsing = (name: string): string[] =>
-    (dash?.panels ?? [])
-      .filter((p) => referencesVariable(p.spec.query.sql, name))
-      .map((p, i) => p.spec.title || `Block ${i + 1}`);
+    (dash?.panels ?? []).filter((p) => referencesVariable(p.spec.query.sql, name)).map((p, i) => p.spec.title || `Block ${i + 1}`);
 
   const removeVariable = (i: number) => {
     if (!dash) return;
@@ -383,22 +367,12 @@ export default function DashboardSettingsPage() {
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="dashboard-name">Name</FieldLabel>
-                <Input
-                  id="dashboard-name"
-                  className="max-w-sm"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                <Input id="dashboard-name" className="max-w-sm" value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <Field>
                 <FieldLabel>Tags</FieldLabel>
                 <div className="max-w-sm">
-                  <TagsInput
-                    value={tags}
-                    onChange={setTags}
-                    suggestions={allTags}
-                    placeholder="e.g. billing, on-call…"
-                  />
+                  <TagsInput value={tags} onChange={setTags} suggestions={allTags} placeholder="e.g. billing, on-call…" />
                 </div>
               </Field>
               <Field>
@@ -436,9 +410,7 @@ export default function DashboardSettingsPage() {
                     </TabsList>
                   </Tabs>
                   <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                    {layout === "solo"
-                      ? "This panel fills the whole page — no grid, no drag."
-                      : "Panels arrange on a resizable grid."}
+                    {layout === "solo" ? "This panel fills the whole page — no grid, no drag." : "Panels arrange on a resizable grid."}
                   </p>
                 </Field>
               )}
@@ -498,9 +470,9 @@ export default function DashboardSettingsPage() {
           <Card className="p-4">
             <div className="text-[13px] font-semibold">Dashboard JSON</div>
             <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-              A portable definition — name, refresh, variables and panels, with no instance-specific ids. Edit it and
-              apply, or paste one exported from another Lizard. Applying replaces this dashboard&apos;s settings,
-              variables and <em>every</em> panel, with a confirmation first.
+              A portable definition — name, refresh, variables and panels, with no instance-specific ids. Edit it and apply, or paste one
+              exported from another Lizard. Applying replaces this dashboard&apos;s settings, variables and <em>every</em> panel, with a
+              confirmation first.
             </p>
 
             <JsonEditor
@@ -546,13 +518,7 @@ export default function DashboardSettingsPage() {
                   Reset
                 </Button>
               )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                className="hidden"
-                onChange={onFileSelected}
-              />
+              <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={onFileSelected} />
             </div>
           </Card>
         </TabsContent>
@@ -583,11 +549,7 @@ export default function DashboardSettingsPage() {
                     onChange={(datetimeDefault) => patch({ options: { datetimeDefault } }).catch(() => {})}
                   />
                   {dash.options.datetimeDefault && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => patch({ options: { datetimeDefault: null } }).catch(() => {})}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => patch({ options: { datetimeDefault: null } }).catch(() => {})}>
                       Use default
                     </Button>
                   )}
@@ -598,18 +560,13 @@ export default function DashboardSettingsPage() {
 
           {variables.length === 0 && (
             <Card className="px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              No variables yet. Variables let a viewer filter every panel at once — add one and reference it in a
-              panel's SQL as <span className="code">{"${name}"}</span>.
+              No variables yet. Variables let a viewer filter every panel at once — add one and reference it in a panel's SQL as{" "}
+              <span className="code">{"${name}"}</span>.
             </Card>
           )}
           {variables.map((v, i) =>
             editing !== "new" && editing?.index === i ? (
-              <VariableFormCard
-                key={i}
-                initial={editing.variable}
-                onCancel={() => setEditing(null)}
-                onSave={upsertVariable}
-              />
+              <VariableFormCard key={i} initial={editing.variable} onCancel={() => setEditing(null)} onSave={upsertVariable} />
             ) : (
               <VariableRow
                 key={i}
@@ -620,9 +577,7 @@ export default function DashboardSettingsPage() {
               />
             ),
           )}
-          {editing === "new" && (
-            <VariableFormCard initial={null} onCancel={() => setEditing(null)} onSave={upsertVariable} />
-          )}
+          {editing === "new" && <VariableFormCard initial={null} onCancel={() => setEditing(null)} onSave={upsertVariable} />}
           {editing === null && (
             <Button variant="secondary" onClick={() => setEditing("new")}>
               <Plus className="size-3.5" /> Add variable
@@ -632,8 +587,7 @@ export default function DashboardSettingsPage() {
 
         <TabsContent value="history" className="space-y-3">
           <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-            A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent 100
-            per dashboard.
+            A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent 100 per dashboard.
           </p>
           {versions === undefined ? (
             <Skeleton className="h-40 w-full" />
@@ -673,9 +627,7 @@ export default function DashboardSettingsPage() {
         onOpenChange={(o) => !o && setCreatingFromVersion(null)}
         title="New dashboard from this version"
         description="Copies every panel and variable from this version. The copy belongs to you."
-        defaultName={
-          creatingFromVersion ? `${creatingFromVersion.snapshot.name} (${creatingFromVersion.createdAt})` : ""
-        }
+        defaultName={creatingFromVersion ? `${creatingFromVersion.snapshot.name} (${creatingFromVersion.createdAt})` : ""}
         defaultTags={dash.tags}
         defaultShared={dash.shared}
         defaultTeamIds={dash.teamIds}

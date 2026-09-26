@@ -6,14 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
-import {
-  DialogRoot as Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionPicker, type ConnectionOption } from "@/components/connections/connection-picker";
@@ -46,13 +39,7 @@ export interface ConnectionGrantsEditorProps {
   footer?: (state: { dirty: boolean; save: () => Promise<void> }) => React.ReactNode;
 }
 
-export function ConnectionGrantsEditor({
-  basePath,
-  invalidateQueryKey,
-  open = true,
-  onSaved,
-  footer,
-}: ConnectionGrantsEditorProps) {
+export function ConnectionGrantsEditor({ basePath, invalidateQueryKey, open = true, onSaved, footer }: ConnectionGrantsEditorProps) {
   const qc = useQueryClient();
 
   const { data: grants, isLoading } = useQuery<Grant[]>({
@@ -133,11 +120,7 @@ export function ConnectionGrantsEditor({
               <InputGroupAddon>
                 <Search className="size-3.5" />
               </InputGroupAddon>
-              <InputGroupInput
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search connections…"
-              />
+              <InputGroupInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search connections…" />
               {search && (
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton aria-label="Clear search" title="Clear search" onClick={() => setSearch("")}>
@@ -232,15 +215,11 @@ export function AccessGrantsEditor({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton
-        className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl"
-      >
+      <DialogContent showCloseButton className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Manage connection access</DialogTitle>
           <DialogDescription>
-            Sets a ceiling per connection for this team. Write still requires the member&apos;s own role to be editor or
-            manager.
+            Sets a ceiling per connection for this team. Write still requires the member&apos;s own role to be editor or manager.
           </DialogDescription>
         </DialogHeader>
         <ConnectionGrantsEditor

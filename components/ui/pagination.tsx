@@ -36,18 +36,12 @@ function PaginationLink({ className, isActive, size = "icon", ...props }: Pagina
       size={size}
       className={cn(isActive && "rounded-full border-transparent bg-card shadow-sm hover:bg-card", className)}
       nativeButton={false}
-      render={
-        <a aria-current={isActive ? "page" : undefined} data-slot="pagination-link" data-active={isActive} {...props} />
-      }
+      render={<a aria-current={isActive ? "page" : undefined} data-slot="pagination-link" data-active={isActive} {...props} />}
     />
   );
 }
 
-function PaginationPrevious({
-  className,
-  text = "Previous",
-  ...props
-}: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+function PaginationPrevious({ className, text = "Previous", ...props }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
     <PaginationLink
       aria-label="Go to previous page"
@@ -61,18 +55,9 @@ function PaginationPrevious({
   );
 }
 
-function PaginationNext({
-  className,
-  text = "Next",
-  ...props
-}: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+function PaginationNext({ className, text = "Next", ...props }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
   return (
-    <PaginationLink
-      aria-label="Go to next page"
-      size={text ? "default" : "icon"}
-      className={cn(text && "pr-1.5!", className)}
-      {...props}
-    >
+    <PaginationLink aria-label="Go to next page" size={text ? "default" : "icon"} className={cn(text && "pr-1.5!", className)} {...props}>
       {text && <span className="hidden sm:block">{text}</span>}
       <ChevronRightIcon data-icon="inline-end" />
     </PaginationLink>
@@ -93,12 +78,4 @@ function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span"
   );
 }
 
-export {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-};
+export { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious };

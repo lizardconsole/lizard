@@ -19,9 +19,7 @@ export default function ColumnsEditTab() {
       scope={scope}
       saveSchema={saveSchema}
       onSaved={invalidate}
-      onDone={() =>
-        router.replace(schemaHref({ connection, schema: meta.schema, table, tab: "columns", search: returnSearch }))
-      }
+      onDone={() => router.replace(schemaHref({ connection, schema: meta.schema, table, tab: "columns", search: returnSearch }))}
     />
   );
 }

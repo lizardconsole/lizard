@@ -3,8 +3,7 @@
 import { Card } from "@/components/ui/card";
 import { AlignLeft, ArrowDownUp, KeyRound, PanelLeft, Search, Tag, Tags, type LucideIcon } from "lucide-react";
 
-export type SettingId =
-  "label" | "note" | "displayColumn" | "sidebar" | "search" | "defaultSort" | "configuredKey" | "tags";
+export type SettingId = "label" | "note" | "displayColumn" | "sidebar" | "search" | "defaultSort" | "configuredKey" | "tags";
 
 const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   label: { label: "Label", icon: Tag },
@@ -17,16 +16,7 @@ const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   tags: { label: "Tags", icon: Tags },
 };
 
-const ORDER: SettingId[] = [
-  "label",
-  "note",
-  "displayColumn",
-  "sidebar",
-  "search",
-  "defaultSort",
-  "configuredKey",
-  "tags",
-];
+const ORDER: SettingId[] = ["label", "note", "displayColumn", "sidebar", "search", "defaultSort", "configuredKey", "tags"];
 
 export interface SettingRow {
   content: React.ReactNode;

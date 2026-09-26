@@ -25,8 +25,7 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
   const redirect = useCurrentLocation();
 
   const confirmRemove = useConfirm({
-    description:
-      "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
+    description: "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
     confirmLabel: "Remove connection",
   });
 
@@ -86,12 +85,7 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
       </div>
 
       <div className="flex justify-end gap-2 flex-wrap shrink-0">
-        <Button
-          variant="secondary"
-          size="sm"
-          nativeButton={false}
-          render={<Link href={`/browse/${connection.name}`} />}
-        >
+        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
           Browse data
         </Button>
         {config.features.ai && (
@@ -104,12 +98,7 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
             <Sparkles /> AI doctor
           </Button>
         )}
-        <Button
-          variant="secondary"
-          size="sm"
-          nativeButton={false}
-          render={<Link href={`/settings/audit?connection=${connection.id}`} />}
-        >
+        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
           <ScrollText /> Audit log
         </Button>
         <Button
@@ -128,12 +117,7 @@ export function ConnectionHeader({ connection }: { connection: ConnectionRow }) 
         >
           <Copy /> Duplicate
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          nativeButton={false}
-          render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}
-        >
+        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
           <Eraser /> Cleanup
         </Button>
         <Button

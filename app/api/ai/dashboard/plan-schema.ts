@@ -38,8 +38,7 @@ export const dashboardVariablePlanSchema = z
       return true;
     },
     {
-      message:
-        "select needs exactly one of source/staticOptions (staticOptions non-empty); autocomplete requires source.",
+      message: "select needs exactly one of source/staticOptions (staticOptions non-empty); autocomplete requires source.",
       path: ["source"],
     },
   );

@@ -78,21 +78,18 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     const meta = source.meta;
     setSubmitting(true);
     try {
-      const res = await fetch(
-        dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "export", schema: meta.schema }),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            format,
-            rowLimit: Math.max(1, Number(rowLimit) || 0),
-            columns: [...columns],
-            labelColumns: [...labelColumns],
-            ...source.currentQuery,
-          }),
-          signal: signal(),
-        },
-      );
+      const res = await fetch(dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "export", schema: meta.schema }), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format,
+          rowLimit: Math.max(1, Number(rowLimit) || 0),
+          columns: [...columns],
+          labelColumns: [...labelColumns],
+          ...source.currentQuery,
+        }),
+        signal: signal(),
+      });
       if (res.status === 202) {
         const { jobId } = await res.json();
         addActiveExportJob({ jobId, label: filename });
@@ -143,10 +140,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
         <DialogTitle>{title}</DialogTitle>
 
         {submitting ? (
-          <div
-            className="flex flex-col items-center gap-2 py-8 text-[13px]"
-            style={{ color: "var(--muted-foreground)" }}
-          >
+          <div className="flex flex-col items-center gap-2 py-8 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
             <Loader2 className="size-5 animate-spin" />
             Starting…
           </div>
@@ -202,14 +196,8 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
                     style={{ borderColor: "var(--border)" }}
                   >
                     {fkColumns.map((c) => (
-                      <label
-                        key={c.col.name}
-                        className="flex items-center gap-2 text-[13px] cursor-pointer select-none"
-                      >
-                        <Checkbox
-                          checked={labelColumns.has(c.col.name)}
-                          onCheckedChange={() => toggleLabel(c.col.name)}
-                        />
+                      <label key={c.col.name} className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
+                        <Checkbox checked={labelColumns.has(c.col.name)} onCheckedChange={() => toggleLabel(c.col.name)} />
                         Include {c.label} (label)
                       </label>
                     ))}

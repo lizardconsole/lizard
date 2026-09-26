@@ -12,8 +12,7 @@ const HEADING: Record<SkeletonDetail, string> = {
 
 const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
   dbml: "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
-  columns:
-    "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
+  columns: "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
   names:
     "Column names above complete; types and enum values not. describe_table only where a type or enum value decides the SQL — else call TOOL in turn 1.",
   tables:
@@ -31,9 +30,7 @@ export interface SystemPromptArgs {
 }
 
 export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSteps }: SystemPromptArgs): string {
-  const guidance = skeleton.truncated
-    ? TRUNCATED_GUIDANCE
-    : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
+  const guidance = skeleton.truncated ? TRUNCATED_GUIDANCE : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
   const body = skeleton.detail === "dbml" ? `\`\`\`dbml\n${skeleton.text}\n\`\`\`` : skeleton.text;
   return `Lizard SQL planner.
 

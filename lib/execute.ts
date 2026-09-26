@@ -1,12 +1,4 @@
-import type {
-  ConnectionConfig,
-  DbEngine,
-  QueryRequest,
-  QueryResult,
-  QueryResultColumn,
-  QueryTarget,
-  SqlDialect,
-} from "@/lib/types";
+import type { ConnectionConfig, DbEngine, QueryRequest, QueryResult, QueryResultColumn, QueryTarget, SqlDialect } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
 import { SingleFlight } from "@/lib/single-flight";
@@ -92,10 +84,7 @@ function withConnectionPermit<T>(conn: { id: string }, signal: AbortSignal, work
   });
 }
 
-export async function runGuardedQuery(
-  req: QueryRequest,
-  { actor, signal }: { actor?: string; signal: AbortSignal },
-): Promise<QueryResult> {
+export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { actor?: string; signal: AbortSignal }): Promise<QueryResult> {
   const timezone = await requestTimezone();
   if (!Array.isArray(req.connections) || req.connections.length === 0) {
     throw new GuardError("At least one connection is required");
@@ -141,9 +130,7 @@ export async function runGuardedQuery(
     }
     const primary = conns[0];
     if (!primary) throw new Error("No connection resolved for this query.");
-    return withConnectionPermit(primary, exec, () =>
-      runSingle(primary, guarded.wrappedSql, guarded.cleanSql, exec, timezone),
-    );
+    return withConnectionPermit(primary, exec, () => runSingle(primary, guarded.wrappedSql, guarded.cleanSql, exec, timezone));
   };
   try {
     const result = cacheKey ? await inFlight.run(cacheKey, signal, execute) : await execute(signal);
@@ -312,9 +299,7 @@ export async function runGuardedQueryBatch(
     singleByConnection.set(id, group);
   }
 
-  const lanesByConnection = [...singleByConnection.values()].map((group) =>
-    splitIntoLanes(group, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION),
-  );
+  const lanesByConnection = [...singleByConnection.values()].map((group) => splitIntoLanes(group, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION));
   const groupWork = lanesByConnection.flatMap((lanes) =>
     lanes.flatMap((lane) => {
       const conn = lane[0]?.conns[0];
@@ -348,11 +333,7 @@ export async function runGuardedQueryBatch(
   return results.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
-async function runSingleFederated(
-  p: PreparedBatchQuery,
-  actor: string | undefined,
-  signal: AbortSignal,
-): Promise<BatchResultItem[]> {
+async function runSingleFederated(p: PreparedBatchQuery, actor: string | undefined, signal: AbortSignal): Promise<BatchResultItem[]> {
   const started = Date.now();
   const connectionIds = p.conns.map((c) => c.id);
   try {

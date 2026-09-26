@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { createSearchParams, createBody, safeParseObject } from "@/lib/zod";
+import { createSearchParams, safeParseObject } from "@/lib/zod";
+import { createBody } from "@/lib/handler";
 
 describe("createSearchParams", () => {
   it("reads a plain scalar field, defaulting a missing one", () => {
@@ -57,18 +58,6 @@ describe("createBody", () => {
 
     const body = await getBody(req);
     expect(body).toEqual({ name: "test", count: 42 });
-  });
-
-  it("supports raw shape objects", async () => {
-    const getBody = createBody({ title: z.string(), active: z.boolean().default(true) });
-    const req = new Request("http://localhost/api", {
-      method: "POST",
-      body: JSON.stringify({ title: "My Task" }),
-      headers: { "Content-Type": "application/json" },
-    });
-
-    const body = await getBody(req);
-    expect(body).toEqual({ title: "My Task", active: true });
   });
 
   it("throws ZodError on invalid body", async () => {

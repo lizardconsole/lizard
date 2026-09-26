@@ -50,25 +50,13 @@ export function ManualTabFields({
             <label className="label" htmlFor={`${id}-label`}>
               Label (display name, defaults to the database)
             </label>
-            <Input
-              id={`${id}-label`}
-              value={form.label}
-              onChange={onLabelChange}
-              placeholder="Users Service"
-              className="w-full"
-            />
+            <Input id={`${id}-label`} value={form.label} onChange={onLabelChange} placeholder="Users Service" className="w-full" />
           </div>
           <div>
             <label className="label" htmlFor={`${id}-name`}>
               Connection Name (identifier, e.g. users_service)
             </label>
-            <Input
-              id={`${id}-name`}
-              value={form.name}
-              onChange={onNameChange}
-              placeholder="users_service"
-              className="w-full"
-            />
+            <Input id={`${id}-name`} value={form.name} onChange={onNameChange} placeholder="users_service" className="w-full" />
           </div>
         </div>
 
@@ -116,9 +104,7 @@ export function ManualTabFields({
       </div>
 
       <div className="border-t border-border pt-3 mt-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          Database Credentials
-        </h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Database Credentials</h3>
         {!useSeparateReadWrite ? (
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
@@ -146,12 +132,7 @@ export function ManualTabFields({
               <label className="label" htmlFor={`${id}-read-user`}>
                 Read user (SELECT role)
               </label>
-              <Input
-                id={`${id}-read-user`}
-                value={form.readUser}
-                onChange={set("readUser")}
-                placeholder="lizard_read"
-              />
+              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-read-password`}>
@@ -169,12 +150,7 @@ export function ManualTabFields({
               <label className="label" htmlFor={`${id}-write-user`}>
                 Write user (CRUD role)
               </label>
-              <Input
-                id={`${id}-write-user`}
-                value={form.writeUser}
-                onChange={set("writeUser")}
-                placeholder="lizard_write"
-              />
+              <Input id={`${id}-write-user`} value={form.writeUser} onChange={set("writeUser")} placeholder="lizard_write" />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-write-password`}>
@@ -194,27 +170,18 @@ export function ManualTabFields({
         <div className="mt-3 flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-              <Checkbox
-                checked={form.readOnly}
-                onCheckedChange={(checked) => setForm((f) => ({ ...f, readOnly: checked === true }))}
-              />
+              <Checkbox checked={form.readOnly} onCheckedChange={(checked) => setForm((f) => ({ ...f, readOnly: checked === true }))} />
               Mark as Read-only connection (blocks write operations in Lizard)
             </label>
 
             <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-              <Checkbox
-                checked={form.ssl}
-                onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked === true }))}
-              />
+              <Checkbox checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked === true }))} />
               Use SSL connection
             </label>
           </div>
 
           <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-            <Checkbox
-              checked={useSeparateReadWrite}
-              onCheckedChange={(checked) => setUseSeparateReadWrite(checked === true)}
-            />
+            <Checkbox checked={useSeparateReadWrite} onCheckedChange={(checked) => setUseSeparateReadWrite(checked === true)} />
             Use separate write credentials
           </label>
         </div>

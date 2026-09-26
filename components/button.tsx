@@ -19,15 +19,7 @@ interface ButtonProps extends Omit<BaseProps, "onClick"> {
   pending?: boolean;
 }
 
-export function Button({
-  onClick,
-  onCancel,
-  cancelLabel,
-  disabled,
-  children,
-  pending: controlledPending,
-  ...props
-}: ButtonProps) {
+export function Button({ onClick, onCancel, cancelLabel, disabled, children, pending: controlledPending, ...props }: ButtonProps) {
   const [pending, setPending] = useControllableState(controlledPending, false);
   const alive = useRef(true);
   useEffect(() => {

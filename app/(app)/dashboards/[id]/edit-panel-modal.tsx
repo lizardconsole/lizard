@@ -85,8 +85,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
     run(panel.spec);
   }, []);
 
-  const queryDirty =
-    draft.sql !== spec.query.sql || JSON.stringify(draft.conns) !== JSON.stringify(spec.query.connections);
+  const queryDirty = draft.sql !== spec.query.sql || JSON.stringify(draft.conns) !== JSON.stringify(spec.query.connections);
   const runEdited = () => {
     const next = { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } };
     setSpec(() => next);
@@ -104,9 +103,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
   }
 
   const save = async () => {
-    const next = queryDirty
-      ? { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } }
-      : spec;
+    const next = queryDirty ? { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } } : spec;
     await onSave(next);
     onClose();
   };
@@ -214,11 +211,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               )
             }
             save={
-              <Button
-                className="w-full justify-center"
-                disabled={busy || !draft.sql.trim() || draft.conns.length === 0}
-                onClick={save}
-              >
+              <Button className="w-full justify-center" disabled={busy || !draft.sql.trim() || draft.conns.length === 0} onClick={save}>
                 Save changes
               </Button>
             }

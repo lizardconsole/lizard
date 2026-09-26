@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { createSearchParams } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 
 describe("createSearchParams (request-based)", () => {
   it("parses query params directly from a Request", () => {

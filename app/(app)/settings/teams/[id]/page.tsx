@@ -85,12 +85,7 @@ export default function TeamDetailPage() {
                 )}
               </div>
               <div className="flex items-center gap-1.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  nativeButton={false}
-                  render={<Link href={`/settings/teams/${team.id}/edit`} />}
-                >
+                <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/teams/${team.id}/edit`} />}>
                   <Pencil className="size-3.5" />
                   Edit
                 </Button>

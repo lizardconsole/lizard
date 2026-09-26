@@ -10,12 +10,7 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { SchemaPicker } from "@/components/connections/schema-picker";
 import { supportsSchemas, type TableInfo } from "@/lib/types";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tableHref } from "@/components/browse/use-schema-param";
@@ -54,9 +49,7 @@ function TableCard({ connection, schema, table }: TableCardProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem render={<Link href={href} />}>Open table</DropdownMenuItem>
-            <DropdownMenuItem render={<a href={href} target="_blank" rel="noreferrer" />}>
-              Open in new tab
-            </DropdownMenuItem>
+            <DropdownMenuItem render={<a href={href} target="_blank" rel="noreferrer" />}>Open in new tab</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -115,12 +108,7 @@ function SchemaGrid({
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
       {tables.map((t) => (
-        <TableCard
-          key={t.name}
-          connection={connection}
-          schema={includeSchemaInUrl ? schemaName : undefined}
-          table={t}
-        />
+        <TableCard key={t.name} connection={connection} schema={includeSchemaInUrl ? schemaName : undefined} table={t} />
       ))}
     </div>
   );
@@ -186,12 +174,7 @@ export default function ConnectionPage() {
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search tables…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            autoFocus
-          />
+          <InputGroupInput placeholder="Search tables…" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
           {search && (
             <InputGroupAddon align="inline-end">
               <InputGroupButton size="icon-xs" title="Clear" aria-label="Clear" onClick={() => setSearch("")}>

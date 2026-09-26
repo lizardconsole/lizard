@@ -123,25 +123,13 @@ export interface HealPlanOptions<TPlan> {
   dynamicConnectionsEmpty: boolean;
 }
 
-export async function* healPlan<
-  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
->(
+export async function* healPlan<TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string }>(
   opts: HealPlanOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
-  const {
-    messages,
-    finalTool,
-    tools,
-    skeleton,
-    rules: extraSystemRules,
-    today,
-    signal,
-    forcedConnection,
-    dynamicConnectionsEmpty,
-  } = opts;
+  const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, forcedConnection, dynamicConnectionsEmpty } = opts;
 
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry < maxRetries; retry++) {
@@ -246,9 +234,7 @@ export async function* healPlan<
   return { plan, responseMessages, finalToolCallId };
 }
 
-export async function* runPlanningAgent<
-  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
->(
+export async function* runPlanningAgent<TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string }>(
   opts: RunPlanningAgentOptions<TPlan>,
 ): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
   const {
@@ -355,8 +341,7 @@ export async function* runPlanningAgent<
     }
     for (const res of s.toolResults) {
       if (res.toolName === finalTool.name) continue;
-      const isDbmlOutput =
-        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
+      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
@@ -382,9 +367,7 @@ export async function* runPlanningAgent<
 
   const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
   if (!finalCall) {
-    throw new Error(
-      `AI couldn't settle on a query after ${maxExplorationSteps} exploration steps — try a more specific question.`,
-    );
+    throw new Error(`AI couldn't settle on a query after ${maxExplorationSteps} exploration steps — try a more specific question.`);
   }
   yield { type: "phase", phase: "planning" };
   const rawInput = toolInputObject(finalCall.input, `${finalTool.name} payload`);
@@ -411,10 +394,7 @@ export async function* runPlanningAgent<
   });
 
   if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
-    if (
-      forcedConnection.target === "single" &&
-      plan.sql.toLowerCase().includes(`${forcedConnection.name.toLowerCase()}.`)
-    ) {
+    if (forcedConnection.target === "single" && plan.sql.toLowerCase().includes(`${forcedConnection.name.toLowerCase()}.`)) {
       throw new Error(
         `AI generated federated-style table qualification ("${forcedConnection.name}.schema.table") for a single-connection query — try rephrasing the question.`,
       );

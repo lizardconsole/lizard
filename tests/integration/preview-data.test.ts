@@ -70,8 +70,7 @@ beforeAll(() => {
 beforeAll(async () => {
   const catalog = await getCatalog({ scope: ["users_service", "support_service", "events_service"] });
   const previewDataTool = createPreviewDataTool(catalog);
-  preview = async (input: Record<string, unknown>): Promise<string> =>
-    String(await previewDataTool.execute!(input as any, harness));
+  preview = async (input: Record<string, unknown>): Promise<string> => String(await previewDataTool.execute!(input as any, harness));
 });
 
 describe("preview_data tool", () => {

@@ -151,13 +151,9 @@ describe("teams", () => {
 
     expect(auth.listTeamGrants(team.id)).toEqual([]);
     auth.setTeamGrant(team.id, conn.id, "read");
-    expect(auth.listTeamGrants(team.id)).toEqual([
-      { connectionId: conn.id, connectionName: "data_db", access: "read" },
-    ]);
+    expect(auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "read" }]);
     auth.setTeamGrant(team.id, conn.id, "write");
-    expect(auth.listTeamGrants(team.id)).toEqual([
-      { connectionId: conn.id, connectionName: "data_db", access: "write" },
-    ]);
+    expect(auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "write" }]);
     auth.setTeamGrant(team.id, conn.id, null);
     expect(auth.listTeamGrants(team.id)).toEqual([]);
   });

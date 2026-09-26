@@ -126,10 +126,7 @@ export function assertDashboardHasReadablePanel(user: User, dashboard: Dashboard
   }
 }
 
-export function filterReadableExport<T extends { panels: { spec: { query: { connections: string[] } } }[] }>(
-  user: User,
-  snapshot: T,
-): T {
+export function filterReadableExport<T extends { panels: { spec: { query: { connections: string[] } } }[] }>(user: User, snapshot: T): T {
   return { ...snapshot, panels: snapshot.panels.filter(canReadPanel(user)) };
 }
 

@@ -11,14 +11,7 @@ import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataSelect } from "@/components/ui/data-select";
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxList,
-  ComboboxItem,
-} from "@/components/ui/combobox";
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxEmpty, ComboboxList, ComboboxItem } from "@/components/ui/combobox";
 import { TeamPicker, useTeam, type TeamOption } from "./teams-combobox";
 import { UserAvatar } from "./user-combobox";
 import { request } from "@/lib/request";
@@ -129,8 +122,7 @@ export function TeamMembershipsEditor({
 
   const { data: found = [], isFetching } = useQuery<TeamOption[]>({
     queryKey: ["teams", "search", debounced],
-    queryFn: ({ signal }) =>
-      request<TeamOption[]>("/api/teams/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams/search", { params: { q: debounced, limit: 20 }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);
@@ -215,8 +207,7 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
   });
 
   const patch = useMutation({
-    mutationFn: (fields: Partial<{ role: Role; disabled: boolean; password: string }>) =>
-      request.patch(`/api/users/${user.id}`, fields),
+    mutationFn: (fields: Partial<{ role: Role; disabled: boolean; password: string }>) => request.patch(`/api/users/${user.id}`, fields),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -323,8 +314,7 @@ export function UsersTab() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { user: self, isAdmin } = useAuth();
 
-  const [{ q: urlQ, role: roleFilter, teamRole: teamRoleFilter, teamId: teamFilter, page: pageParam }, setParams] =
-    useUsersParams();
+  const [{ q: urlQ, role: roleFilter, teamRole: teamRoleFilter, teamId: teamFilter, page: pageParam }, setParams] = useUsersParams();
   const { team: teamFilterInfo } = useTeam(teamFilter || undefined);
   const page = Math.max(1, pageParam || 1);
 
@@ -371,11 +361,7 @@ export function UsersTab() {
             <InputGroupAddon>
               <Search className="size-3.5" />
             </InputGroupAddon>
-            <InputGroupInput
-              value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
-              placeholder="Search by name or email…"
-            />
+            <InputGroupInput value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search by name or email…" />
           </InputGroup>
           <DataSelect
             items={ROLE_FILTER_OPTIONS}

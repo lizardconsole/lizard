@@ -100,8 +100,6 @@ export const BlockRenderer = memo(function BlockRenderer({
         />
       );
     case "chart":
-      return (
-        <ChartRenderer view={spec.view} linkTo={spec.linkTo} result={result} height={chartHeight} {...chartHandlers} />
-      );
+      return <ChartRenderer view={spec.view} linkTo={spec.linkTo} result={result} height={chartHeight} {...chartHandlers} />;
   }
 });

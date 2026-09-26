@@ -10,12 +10,7 @@ import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { config } from "@/config/client";
 
-const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set([
-  "autoDetectRelations",
-  "expandScope",
-  "temperature",
-  "maxExplorationSteps",
-]);
+const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set(["autoDetectRelations", "expandScope", "temperature", "maxExplorationSteps"]);
 const FIX_SETTINGS_PREF_KEY = "ai-fix-query-settings";
 const FIX_STEPS_CEILING = 16;
 
@@ -35,14 +30,7 @@ const DEFAULT_FIX_SETTINGS: AiSettingsValue = {
   temperature: 0,
 };
 
-export function FixQueryButton({
-  title,
-  query,
-  error,
-  onFixed,
-  onError,
-  settings: externalSettings,
-}: FixQueryButtonProps) {
+export function FixQueryButton({ title, query, error, onFixed, onError, settings: externalSettings }: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [dbml, setDbml] = useState<string>("");

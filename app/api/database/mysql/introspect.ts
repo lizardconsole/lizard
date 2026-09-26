@@ -1,11 +1,4 @@
-import type {
-  ConnectionCatalog,
-  ConnectionConfig,
-  ColumnInfo,
-  ForeignKeyInfo,
-  IndexInfo,
-  TableInfo,
-} from "@/lib/types";
+import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, ForeignKeyInfo, IndexInfo, TableInfo } from "@/lib/types";
 import { NUL } from "@/lib/utils";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";

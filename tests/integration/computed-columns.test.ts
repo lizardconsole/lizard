@@ -169,11 +169,7 @@ describe("validate-computed-column's underlying probe", () => {
     const client = await getClient(conn, "read", "UTC", noAbort);
     try {
       await expect(
-        client.query(
-          `SELECT (${assertSafeFragment("not_a_real_function(id)")}) AS __check FROM ${fqtn} LIMIT 0`,
-          undefined,
-          noAbort,
-        ),
+        client.query(`SELECT (${assertSafeFragment("not_a_real_function(id)")}) AS __check FROM ${fqtn} LIMIT 0`, undefined, noAbort),
       ).rejects.toThrow(/function .* does not exist/i);
     } finally {
       client.release();

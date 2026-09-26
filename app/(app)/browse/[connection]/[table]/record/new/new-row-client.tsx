@@ -28,11 +28,7 @@ function NewRowView() {
     }
   }, [search]);
 
-  const {
-    data: duplicateFrom,
-    error,
-    isFetching,
-  } = useFreshRow(params.connection, meta?.schema, params.table, fromPk, !!meta && !!fromPk);
+  const { data: duplicateFrom, error, isFetching } = useFreshRow(params.connection, meta?.schema, params.table, fromPk, !!meta && !!fromPk);
 
   const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
   const redirect = useRedirect();
@@ -85,13 +81,7 @@ function NewRowView() {
       ) : (
         <Card>
           <CardContent>
-            <RowEditorForm
-              meta={meta}
-              row={null}
-              duplicateFrom={duplicateFrom ?? null}
-              editorMode={editorMode}
-              onDone={done}
-            />
+            <RowEditorForm meta={meta} row={null} duplicateFrom={duplicateFrom ?? null} editorMode={editorMode} onDone={done} />
           </CardContent>
         </Card>
       )}

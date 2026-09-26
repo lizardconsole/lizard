@@ -32,12 +32,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           <GripVertical className="size-3.5" />
         </span>
       )}
-      <button
-        type="button"
-        className="flex items-center gap-1.5 min-w-0 cursor-pointer"
-        aria-expanded={!row.collapsed}
-        onClick={onToggle}
-      >
+      <button type="button" className="flex items-center gap-1.5 min-w-0 cursor-pointer" aria-expanded={!row.collapsed} onClick={onToggle}>
         <Chevron className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
         <span className="text-[13px] font-medium truncate">{row.title || "Untitled row"}</span>
         {row.collapsed && panelCount > 0 && (
@@ -69,13 +64,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           >
             <Settings2 className="size-3.5" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Delete row ${row.title}`}
-            title="Delete row"
-            onClick={onDelete}
-          >
+          <Button variant="ghost" size="icon-xs" aria-label={`Delete row ${row.title}`} title="Delete row" onClick={onDelete}>
             <Trash2 className="size-3.5" />
           </Button>
         </>

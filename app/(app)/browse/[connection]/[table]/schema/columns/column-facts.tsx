@@ -26,9 +26,7 @@ export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
     <div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          {isPk && (
-            <KeyRound className="size-3.5 shrink-0" style={{ color: "var(--warning)" }} aria-label="primary key" />
-          )}
+          {isPk && <KeyRound className="size-3.5 shrink-0" style={{ color: "var(--warning)" }} aria-label="primary key" />}
           <span
             className={hasLabel ? "font-medium truncate" : "code font-medium truncate"}
             style={{ fontSize: 12.5 }}
@@ -45,11 +43,7 @@ export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
         </div>
       </div>
       {hasLabel && (
-        <div
-          className="code truncate mt-0.5"
-          style={{ fontSize: 11, color: "var(--muted-foreground)" }}
-          title={col.name}
-        >
+        <div className="code truncate mt-0.5" style={{ fontSize: 11, color: "var(--muted-foreground)" }} title={col.name}>
           {col.name}
         </div>
       )}
@@ -94,11 +88,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         {col.default && (
           <Fact>
             default{" "}
-            <span
-              className="code truncate max-w-40 inline-block align-bottom"
-              style={{ color: "var(--foreground)" }}
-              title={col.default}
-            >
+            <span className="code truncate max-w-40 inline-block align-bottom" style={{ color: "var(--foreground)" }} title={col.default}>
               {col.default}
             </span>
           </Fact>

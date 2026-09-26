@@ -212,12 +212,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
         className="relative mt-auto flex items-center gap-2 text-[13px] select-none cursor-pointer w-fit self-end"
         style={{ color: "var(--muted-foreground)" }}
       >
-        <Switch
-          size="sm"
-          checked={!c.disabled}
-          disabled={isToggling}
-          onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)}
-        />
+        <Switch size="sm" checked={!c.disabled} disabled={isToggling} onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)} />
         {c.disabled ? "Disabled" : "Enabled"}
       </label>
     </Card>
@@ -249,8 +244,7 @@ export function ConnectionsTab() {
   const visible = connections;
 
   const toggleDisabled = useMutation({
-    mutationFn: ({ id, disabled }: ToggleDisabledVariables) =>
-      request.patch(`/api/settings/connections/${id}`, { disabled }),
+    mutationFn: ({ id, disabled }: ToggleDisabledVariables) => request.patch(`/api/settings/connections/${id}`, { disabled }),
     onSuccess: () => {
       useConnections.invalidate(qc);
       invalidateConnections(qc);
@@ -262,9 +256,8 @@ export function ConnectionsTab() {
     <div>
       <h2 className="text-lg font-semibold">Connections</h2>
       <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
-        Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the
-        fields, test it, then Lizard introspects every schema and makes the whole fleet browsable, editable, and
-        queryable.
+        Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the fields, test it, then
+        Lizard introspects every schema and makes the whole fleet browsable, editable, and queryable.
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -327,8 +320,8 @@ export function ConnectionsTab() {
       {!isLoading && total > config.DEFAULT_PAGE_SIZE && (
         <div className="flex items-center justify-between gap-3 px-1 py-2">
           <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–
-            {pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of {total} connections
+            Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–{pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of{" "}
+            {total} connections
           </p>
           <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
         </div>

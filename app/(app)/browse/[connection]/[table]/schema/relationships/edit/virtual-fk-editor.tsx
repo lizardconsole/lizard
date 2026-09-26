@@ -83,19 +83,14 @@ export function VirtualFkEditor({
   const { data: connectionOptions = [] } = useConnections();
   const { connection: toConn } = useConnection(toConnection || undefined);
   const toConnHasSchema = !!toConn && supportsSchemas(toConn.engine);
-  const { schemas: toConnSchemas, isLoading: toSchemasLoading } = useConnectionSchemas(
-    toConnHasSchema ? toConnection : undefined,
-  );
+  const { schemas: toConnSchemas, isLoading: toSchemasLoading } = useConnectionSchemas(toConnHasSchema ? toConnection : undefined);
   const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
   const rawTargetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
   const targetTable = useMemo(
     () =>
       rawTargetTable && targetSchemaMeta && toConn
-        ? promoteColumns(
-            rawTargetTable,
-            resolveColumnOverrides(targetSchemaMeta.columnOverrides, toConn.id, repSchemaName ?? "", toTable),
-          )
+        ? promoteColumns(rawTargetTable, resolveColumnOverrides(targetSchemaMeta.columnOverrides, toConn.id, repSchemaName ?? "", toTable))
         : rawTargetTable,
     [rawTargetTable, targetSchemaMeta, toConn, repSchemaName, toTable],
   );
@@ -174,8 +169,7 @@ export function VirtualFkEditor({
     const prev = lastGuess.current;
 
     setPairs((s) => {
-      const untouched =
-        s.length === 1 && ((!s[0]!.from && !s[0]!.to) || (s[0]!.from === prev?.from && s[0]!.to === prev?.to));
+      const untouched = s.length === 1 && ((!s[0]!.from && !s[0]!.to) || (s[0]!.from === prev?.from && s[0]!.to === prev?.to));
       if (!untouched) return s;
       return [guess];
     });
@@ -264,9 +258,7 @@ export function VirtualFkEditor({
 
         <div className="grid lg:grid-cols-2 gap-x-6 gap-y-3 items-start">
           <div className="space-y-3">
-            <div
-              className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "sm:grid-cols-3" : "sm:grid-cols-2") : "grid-cols-1"}`}
-            >
+            <div className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "sm:grid-cols-3" : "sm:grid-cols-2") : "grid-cols-1"}`}>
               {showTargetScope && (
                 <>
                   <div>
@@ -291,10 +283,7 @@ export function VirtualFkEditor({
                     <div>
                       <label className="label">Target schema</label>
                       <DataSelect
-                        items={[
-                          { value: SAME_SCHEMA, label: "Same schema as row" },
-                          ...toConnSchemas.map((s) => ({ value: s, label: s })),
-                        ]}
+                        items={[{ value: SAME_SCHEMA, label: "Same schema as row" }, ...toConnSchemas.map((s) => ({ value: s, label: s }))]}
                         value={toSchema ? { value: toSchema, label: toSchema } : null}
                         disabled={!toConn}
                         loading={toSchemasLoading}
@@ -321,12 +310,7 @@ export function VirtualFkEditor({
                   }}
                   disabled={!toSchema}
                 >
-                  <ComboboxInput
-                    id={`${id}-target-table`}
-                    placeholder="— select table —"
-                    className="w-full"
-                    disabled={!toSchema}
-                  />
+                  <ComboboxInput id={`${id}-target-table`} placeholder="— select table —" className="w-full" disabled={!toSchema} />
                   <ComboboxContent>
                     <ComboboxEmpty>No tables found</ComboboxEmpty>
                     <ComboboxList>
@@ -402,8 +386,7 @@ export function VirtualFkEditor({
                       : []),
                   ];
                   const selectedValue = c.toColumn ? `${c.side || "target"}::${c.toColumn}` : "";
-                  const selected =
-                    constantGroups.flatMap((g) => g.items).find((it) => it.value === selectedValue) ?? null;
+                  const selected = constantGroups.flatMap((g) => g.items).find((it) => it.value === selectedValue) ?? null;
 
                   return (
                     <div key={i} className="flex items-center gap-2">
@@ -476,12 +459,7 @@ export function VirtualFkEditor({
                 <label className="label" htmlFor={`${id}-label`}>
                   Label (optional)
                 </label>
-                <Input
-                  id={`${id}-label`}
-                  placeholder="e.g. Owner"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                />
+                <Input id={`${id}-label`} placeholder="e.g. Owner" value={label} onChange={(e) => setLabel(e.target.value)} />
               </div>
               <div>
                 <label className="label" htmlFor={`${id}-join-hint`}>

@@ -1,8 +1,8 @@
-import { handler } from "@/lib/api";
+import { handler } from "@/lib/handler";
 import { requireUser } from "@/lib/auth/session";
 import { listConnectionTags } from "@/lib/metadata/store";
 
-export const GET = handler(async () => {
+export const GET = handler(async function GET() {
   await requireUser();
   return listConnectionTags();
 });

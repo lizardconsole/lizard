@@ -38,10 +38,7 @@ function humanize(segment: string): string {
   return segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function breadcrumbItems(
-  segments: string[],
-  idLabels: Record<number, string> = {},
-): { label: string; link?: string }[] {
+function breadcrumbItems(segments: string[], idLabels: Record<number, string> = {}): { label: string; link?: string }[] {
   const items: { label: string; link?: string }[] = [
     { label: "Home", link: "/" },
     { label: "Settings", link: "/settings/connections" },
@@ -66,8 +63,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const activeTab = TABS.find((t) => t.value === active);
   const allowed = (t: (typeof TABS)[number]) => (!t.adminOnly || isAdmin) && (!t.managerOnly || isManager);
   const isUsersCreateRoute = active === "users" && segments[1] === "create";
-  const routeAllowed =
-    !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? isManager : allowed(activeTab));
+  const routeAllowed = !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? isManager : allowed(activeTab));
 
   useRequireAccess(routeAllowed, { loading, fallback: "/settings/connections" });
 

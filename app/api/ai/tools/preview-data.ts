@@ -79,9 +79,7 @@ export function previewDataLabel(input: any): string {
   const conn = getConnection(input.connection);
   const s = input.schema || (conn ? getDriver(conn.engine).defaultSchema(conn) : "public");
   const offset = input.offset ?? 0;
-  return offset > 0
-    ? `Previewing ${s}.${input.table} (offset ${offset})`
-    : `Previewing sample data from ${s}.${input.table}`;
+  return offset > 0 ? `Previewing ${s}.${input.table} (offset ${offset})` : `Previewing sample data from ${s}.${input.table}`;
 }
 
 export function previewDataSummary(output: unknown): string {

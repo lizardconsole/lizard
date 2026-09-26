@@ -16,15 +16,7 @@ interface ImportResult {
   errors: { row: number; message: string }[];
 }
 
-export function ImportCsvDialog({
-  meta,
-  onClose,
-  onImported,
-}: {
-  meta: TableMeta;
-  onClose: () => void;
-  onImported: () => void;
-}) {
+export function ImportCsvDialog({ meta, onClose, onImported }: { meta: TableMeta; onClose: () => void; onImported: () => void }) {
   const [headers, setHeaders] = useState<string[] | null>(null);
   const [rows, setRows] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -33,10 +25,7 @@ export function ImportCsvDialog({
   const [error, setError] = useState<string | null>(null);
 
   const columns = meta.columns.filter((c) => !c.readonly);
-  const columnOptions = [
-    { value: SKIP, label: "— skip —" },
-    ...columns.map((c) => ({ value: c.col.name, label: c.label })),
-  ];
+  const columnOptions = [{ value: SKIP, label: "— skip —" }, ...columns.map((c) => ({ value: c.col.name, label: c.label }))];
 
   function onFile(file: File) {
     setError(null);
@@ -108,8 +97,7 @@ export function ImportCsvDialog({
         ) : (
           <div className="flex-1 min-h-0 overflow-auto scrollbar-thin space-y-3">
             <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-              {rows.length} row{rows.length === 1 ? "" : "s"} found · map each CSV column to a table column (
-              {mappedCount} mapped)
+              {rows.length} row{rows.length === 1 ? "" : "s"} found · map each CSV column to a table column ({mappedCount} mapped)
             </p>
             <div className="space-y-1.5">
               {headers.map((h) => (
@@ -130,10 +118,7 @@ export function ImportCsvDialog({
 
             {rows.length > 0 && (
               <div>
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-wider mb-1"
-                  style={{ color: "var(--muted-foreground-faint)" }}
-                >
+                <div className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--muted-foreground-faint)" }}>
                   Preview (first 3 rows)
                 </div>
                 <div className="text-[12px] space-y-1">

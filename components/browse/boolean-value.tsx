@@ -26,10 +26,7 @@ export function BooleanValue({
 
   if (variant === "tag") {
     return (
-      <span
-        className={className ?? "tag"}
-        style={{ color: truthy ? "var(--success)" : "var(--muted-foreground)", fontSize: 11 }}
-      >
+      <span className={className ?? "tag"} style={{ color: truthy ? "var(--success)" : "var(--muted-foreground)", fontSize: 11 }}>
         {truthy ? (
           <>
             <Check className="size-3.5" /> true

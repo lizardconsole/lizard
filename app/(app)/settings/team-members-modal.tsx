@@ -6,14 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
-import {
-  DialogRoot as Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/dialog";
+import { DialogRoot as Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -233,13 +226,7 @@ export interface TeamMembersEditorProps {
   footer?: (state: { dirty: boolean; save: () => Promise<void> }) => React.ReactNode;
 }
 
-export function TeamMembersEditor({
-  teamId,
-  invalidateQueryKey,
-  open = true,
-  onSaved,
-  footer,
-}: TeamMembersEditorProps) {
+export function TeamMembersEditor({ teamId, invalidateQueryKey, open = true, onSaved, footer }: TeamMembersEditorProps) {
   const qc = useQueryClient();
 
   const { data: members, isLoading } = useQuery<TeamMemberDraft[]>({
@@ -280,9 +267,7 @@ export function TeamMembersEditor({
 
   const shown = useMemo(() => {
     const term = debouncedSearch.trim().toLowerCase();
-    const matched = term
-      ? draft.filter((m) => (m.name || "").toLowerCase().includes(term) || m.email.toLowerCase().includes(term))
-      : draft;
+    const matched = term ? draft.filter((m) => (m.name || "").toLowerCase().includes(term) || m.email.toLowerCase().includes(term)) : draft;
     return { rows: matched.slice(0, MEMBER_RENDER_LIMIT), total: matched.length };
   }, [draft, debouncedSearch]);
   const hidden = shown.total - shown.rows.length;
@@ -358,11 +343,7 @@ export function TeamMembersEditor({
               <InputGroupAddon>
                 <Search className="size-3.5" />
               </InputGroupAddon>
-              <InputGroupInput
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search members…"
-              />
+              <InputGroupInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search members…" />
               {search && (
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton aria-label="Clear search" title="Clear search" onClick={() => setSearch("")}>
@@ -443,10 +424,7 @@ export function TeamMembersModal({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton
-        className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl"
-      >
+      <DialogContent showCloseButton className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Manage members</DialogTitle>
           <DialogDescription>Managers can edit this roster and the team&apos;s connection grants.</DialogDescription>

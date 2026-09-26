@@ -6,9 +6,7 @@ import { forMySQL, forPostgres, forMongo } from "@/lib/federation/dsn";
 
 describe("forMySQL", () => {
   it("double-quotes each field", () => {
-    expect(forMySQL({ host: "h", port: 1, user: "u", password: "p", database: "d" })).toBe(
-      'host="h" port=1 user="u" password="p" db="d"',
-    );
+    expect(forMySQL({ host: "h", port: 1, user: "u", password: "p", database: "d" })).toBe('host="h" port=1 user="u" password="p" db="d"');
   });
 
   it("escapes backslashes and embedded double quotes", () => {
@@ -20,9 +18,7 @@ describe("forMySQL", () => {
 
 describe("forPostgres", () => {
   it("percent-encodes each field and appends sslmode only when ssl is set", () => {
-    expect(forPostgres({ host: "h", port: 1, user: "u", password: "p", database: "d", ssl: false })).toBe(
-      "postgresql://u:p@h:1/d",
-    );
+    expect(forPostgres({ host: "h", port: 1, user: "u", password: "p", database: "d", ssl: false })).toBe("postgresql://u:p@h:1/d");
     expect(forPostgres({ host: "h", port: 1, user: "u", password: "p", database: "d", ssl: true })).toBe(
       "postgresql://u:p@h:1/d?sslmode=require",
     );
@@ -59,15 +55,11 @@ describe("forMongo", () => {
   });
 
   it("sets directConnection only for a single host, and tls when ssl is set", () => {
-    const single = new ConnectionString(
-      forMongo({ host: "h", port: 27017, user: "u", password: "p", database: "d", ssl: true }),
-    );
+    const single = new ConnectionString(forMongo({ host: "h", port: 27017, user: "u", password: "p", database: "d", ssl: true }));
     expect(single.searchParams.get("directConnection")).toBe("true");
     expect(single.searchParams.get("tls")).toBe("true");
 
-    const multi = new ConnectionString(
-      forMongo({ host: "h1,h2", port: 27017, user: "u", password: "p", database: "d", ssl: false }),
-    );
+    const multi = new ConnectionString(forMongo({ host: "h1,h2", port: 27017, user: "u", password: "p", database: "d", ssl: false }));
     expect(multi.searchParams.has("directConnection")).toBe(false);
   });
 

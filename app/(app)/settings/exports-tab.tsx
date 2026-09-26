@@ -82,8 +82,8 @@ export function ExportsTab() {
   return (
     <div>
       <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
-        Your table exports. A large export keeps running here even if you close the dialog that started it — come back
-        to download it once it's done.
+        Your table exports. A large export keeps running here even if you close the dialog that started it — come back to download it once
+        it's done.
       </p>
 
       <Card className="p-0 overflow-x-auto scrollbar-thin w-full">

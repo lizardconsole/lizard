@@ -141,11 +141,7 @@ function DataGridImpl({
                 />
               ),
               cell: ({ row }) => (
-                <Checkbox
-                  checked={row.getIsSelected()}
-                  onCheckedChange={(v) => row.toggleSelected(!!v)}
-                  aria-label="Select row"
-                />
+                <Checkbox checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} aria-label="Select row" />
               ),
             }) as ColumnDef<typeof features, Row>,
           ]
@@ -162,14 +158,10 @@ function DataGridImpl({
             if (cm.redacted) {
               return <RedactedValue value={v} />;
             }
-            const label =
-              cm.ref && v != null
-                ? fkLabelFor(fkLabels, cm.col.name, info.row.original as Record<string, unknown>)
-                : undefined;
+            const label = cm.ref && v != null ? fkLabelFor(fkLabels, cm.col.name, info.row.original as Record<string, unknown>) : undefined;
             const rawContent = label ? (
               <>
-                {label}{" "}
-                <span className="rounded border px-1 font-mono text-[10px] text-muted-foreground">{String(v)}</span>
+                {label} <span className="rounded border px-1 font-mono text-[10px] text-muted-foreground">{String(v)}</span>
               </>
             ) : (
               (() => {
@@ -251,10 +243,7 @@ function DataGridImpl({
   const leafColumns = table.getVisibleLeafColumns();
   const totalWidth = table.getTotalSize();
   const allLeafColumns = table.getAllLeafColumns();
-  const toggleableColumns = useMemo(
-    () => allLeafColumns.filter((c) => c.id !== "__select" && c.id !== "__actions"),
-    [allLeafColumns],
-  );
+  const toggleableColumns = useMemo(() => allLeafColumns.filter((c) => c.id !== "__select" && c.id !== "__actions"), [allLeafColumns]);
   const searchedColumns = useColumnSearch(toggleableColumns, columns, columnSearch);
 
   const columnsMenu = (
@@ -349,11 +338,7 @@ function DataGridImpl({
                     const w = header.getSize();
                     if (header.column.id === "__select") {
                       return (
-                        <TableHead
-                          key={header.id}
-                          className="sticky top-0 z-1 bg-card"
-                          style={{ width: w, minWidth: w, maxWidth: w }}
-                        >
+                        <TableHead key={header.id} className="sticky top-0 z-1 bg-card" style={{ width: w, minWidth: w, maxWidth: w }}>
                           {flexRender(header.column.columnDef.header, header.getContext())}
                         </TableHead>
                       );
@@ -375,14 +360,8 @@ function DataGridImpl({
                       <Tooltip key={header.id}>
                         <TooltipTrigger
                           render={
-                            <TableHead
-                              className="sticky top-0 z-1 overflow-hidden bg-card"
-                              style={{ width: w, minWidth: w, maxWidth: w }}
-                            >
-                              <span
-                                className="block cursor-pointer truncate pr-3"
-                                onClick={() => onToggleSort(header.column.id)}
-                              >
+                            <TableHead className="sticky top-0 z-1 overflow-hidden bg-card" style={{ width: w, minWidth: w, maxWidth: w }}>
+                              <span className="block cursor-pointer truncate pr-3" onClick={() => onToggleSort(header.column.id)}>
                                 {flexRender(header.column.columnDef.header, header.getContext())}
                                 {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
                               </span>

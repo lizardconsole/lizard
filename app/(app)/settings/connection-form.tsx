@@ -101,13 +101,7 @@ export interface ConnectionFormActionsProps {
 export function ConnectionFormActions({ controller: c, cancel }: ConnectionFormActionsProps) {
   return (
     <div className="flex items-center gap-2 mt-4">
-      <AsyncButton
-        variant="secondary"
-        disabled={!c.form.host}
-        onCancel={c.test.abort}
-        cancelLabel="Cancel test"
-        onClick={c.runTest}
-      >
+      <AsyncButton variant="secondary" disabled={!c.form.host} onCancel={c.test.abort} cancelLabel="Cancel test" onClick={c.runTest}>
         Test connection
       </AsyncButton>
       <span className="flex-1" />

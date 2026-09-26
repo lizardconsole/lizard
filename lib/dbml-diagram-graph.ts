@@ -93,8 +93,7 @@ function fallbackParseDbml(rawDbml: string): DbmlDiagramGraph {
   const relationships: DbmlRelationship[] = [];
 
   // Match Table blocks: Table [schemaName.]tableName { ... }
-  const tableBlockRegex =
-    /Table\s+(?:(?:"([^"]+)"|([a-zA-Z0-9_]+))\.)?(?:"([^"]+)"|([a-zA-Z0-9_]+))\s*(?:as\s+\w+\s*)?\{([^}]+)\}/gi;
+  const tableBlockRegex = /Table\s+(?:(?:"([^"]+)"|([a-zA-Z0-9_]+))\.)?(?:"([^"]+)"|([a-zA-Z0-9_]+))\s*(?:as\s+\w+\s*)?\{([^}]+)\}/gi;
   let match: RegExpExecArray | null;
 
   while ((match = tableBlockRegex.exec(rawDbml)) !== null) {
@@ -234,9 +233,7 @@ export function parseDbmlToGraph(rawDbml: string): DbmlDiagramGraph {
         const fields: DbmlField[] = (t.fields || []).map((f) => ({
           name: f.name,
           type:
-            typeof f.type === "object" && f.type !== null && "type_name" in f.type
-              ? String(f.type.type_name)
-              : String(f.type || "text"),
+            typeof f.type === "object" && f.type !== null && "type_name" in f.type ? String(f.type.type_name) : String(f.type || "text"),
           pk: !!f.pk,
           unique: !!f.unique,
           notNull: !!f.not_null,

@@ -17,13 +17,7 @@ interface ResultGridProps {
   onRowClick?: (row: Record<string, unknown>) => void;
   showFooter?: boolean;
 }
-export const ResultGrid = memo(function ResultGrid({
-  result,
-  maxRows = 100,
-  maxHeight,
-  onRowClick,
-  showFooter = true,
-}: ResultGridProps) {
+export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick, showFooter = true }: ResultGridProps) {
   const rows = result.rows.slice(0, maxRows);
   const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null);
   return (

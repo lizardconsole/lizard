@@ -111,9 +111,7 @@ export function buildFilterClause(
         parts.push(`(${col} IS NOT NULL AND ${dialect.castToText(col)} <> '')`);
         break;
       case "contains":
-        parts.push(
-          dialect.caseInsensitiveLike(col, push(`%${escapeLike(f.value as string, dialect.likeEscapeChar)}%`)),
-        );
+        parts.push(dialect.caseInsensitiveLike(col, push(`%${escapeLike(f.value as string, dialect.likeEscapeChar)}%`)));
         break;
       case "ncontains":
         parts.push(

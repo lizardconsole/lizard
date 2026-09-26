@@ -56,8 +56,7 @@ export function TeamPicker({
 
   const { data: teams = [], isFetching } = useQuery<TeamOption[]>({
     queryKey: ["teams", "search", debounced],
-    queryFn: ({ signal }) =>
-      request<TeamOption[]>("/api/teams/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams/search", { params: { q: debounced, limit: 20 }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);
@@ -106,13 +105,7 @@ export interface TeamsComboboxProps {
   className?: string;
 }
 
-export function TeamsCombobox({
-  teams,
-  value,
-  onChange,
-  placeholder = "Search teams…",
-  className,
-}: TeamsComboboxProps) {
+export function TeamsCombobox({ teams, value, onChange, placeholder = "Search teams…", className }: TeamsComboboxProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
 

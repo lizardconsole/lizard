@@ -44,17 +44,11 @@ export function classifyColumns(result: QueryResult): Record<string, ColumnRole>
       roles[col.name] = "other";
       continue;
     }
-    if (
-      !excludeFromNumeric &&
-      values.every((v) => typeof v === "number" || (typeof v === "string" && v !== "" && !isNaN(Number(v))))
-    ) {
+    if (!excludeFromNumeric && values.every((v) => typeof v === "number" || (typeof v === "string" && v !== "" && !isNaN(Number(v))))) {
       roles[col.name] = "numeric";
       continue;
     }
-    if (
-      values.every((v) => looksLikeDate(v) || (typeof v === "string" && !isNaN(Date.parse(v)))) &&
-      values.some(looksLikeDate)
-    ) {
+    if (values.every((v) => looksLikeDate(v) || (typeof v === "string" && !isNaN(Date.parse(v)))) && values.some(looksLikeDate)) {
       roles[col.name] = "temporal";
       continue;
     }
@@ -95,9 +89,7 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
   };
   const pushComparison = () => {
     if (!firstCategorical || !firstNumeric) return;
-    out.push(
-      chartSuggestion("bar", firstCategorical, numeric.slice(0, 3), undefined, "categorical + numeric → comparison"),
-    );
+    out.push(chartSuggestion("bar", firstCategorical, numeric.slice(0, 3), undefined, "categorical + numeric → comparison"));
     const distinct = new Set(result.rows.map((r) => String(r[firstCategorical]))).size;
     if (distinct <= 8) {
       out.push(chartSuggestion("pie", firstCategorical, [firstNumeric], undefined, "few categories → share of whole"));
@@ -131,9 +123,7 @@ export function suggestCharts(result: QueryResult): Suggestion[] {
 
   const imageCol = names.find((n) => {
     const nl = n.toLowerCase();
-    return (
-      nl.includes("image") || nl.includes("avatar") || nl.includes("url") || nl.includes("photo") || nl.includes("pic")
-    );
+    return nl.includes("image") || nl.includes("avatar") || nl.includes("url") || nl.includes("photo") || nl.includes("pic");
   });
   if (imageCol && firstCategorical) {
     const titleCol = firstCategorical;

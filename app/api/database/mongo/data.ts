@@ -7,13 +7,7 @@ import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
 import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
-import {
-  effectiveKey,
-  findColumn,
-  findUpdatedAtColumn,
-  guessDisplayColumn,
-  hasColumn,
-} from "@/lib/introspect/heuristics";
+import { effectiveKey, findColumn, findUpdatedAtColumn, guessDisplayColumn, hasColumn } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
 import { history } from "@/lib/metadata/history";
@@ -68,11 +62,7 @@ export function mongoDisplayColumn(conn: ConnectionConfig, table: TableInfo): st
   return guessDisplayColumn(table);
 }
 
-function gridProjection(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  keep: (string | null)[],
-): Record<string, 0 | 1> | undefined {
+function gridProjection(conn: ConnectionConfig, table: TableInfo, keep: (string | null)[]): Record<string, 0 | 1> | undefined {
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column);
   if (prunable.length === 0) return undefined;
@@ -91,13 +81,7 @@ function sortSpec(table: TableInfo, sort?: string, sortDir?: "asc" | "desc"): Re
   return { _id: -1 };
 }
 
-function whereFor(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  filters?: FilterCondition[],
-  combinator?: Combinator,
-  search?: string,
-) {
+function whereFor(conn: ConnectionConfig, table: TableInfo, filters?: FilterCondition[], combinator?: Combinator, search?: string) {
   const filter = buildMongoFilter(table, filters ?? [], combinator ?? "and");
   const searchFilter = search ? buildMongoSearchFilter(conn, table, search) : null;
   return andFilters(filter, searchFilter);
@@ -111,11 +95,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
   const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
   const skip = Math.max(params.page, 0) * pageSize;
-  const projection = gridProjection(conn, table, [
-    ...effectiveKey(table),
-    mongoDisplayColumn(conn, table),
-    params.sort ?? null,
-  ]);
+  const projection = gridProjection(conn, table, [...effectiveKey(table), mongoDisplayColumn(conn, table), params.sort ?? null]);
 
   const docs = await coll
     .find(where, { ...(projection && { projection }), maxTimeMS: READ_MAX_TIME_MS, signal })
@@ -140,12 +120,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   return { rows, hasMore, total, fkLabels };
 }
 
-export async function mongoListGroupedRows(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  params: GroupedListParams,
-  signal: AbortSignal,
-) {
+export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams, signal: AbortSignal) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
@@ -195,11 +170,7 @@ export async function mongoListGroupedRows(
         const start = g._id;
         const end = new Date(start.getTime() + 86_400_000);
         const dayFilter = andFilters(where, { [params.groupBy]: { $gte: start, $lt: end } });
-        const docs = await coll
-          .find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS, signal })
-          .sort(sort)
-          .limit(perGroup)
-          .toArray();
+        const docs = await coll.find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS, signal }).sort(sort).limit(perGroup).toArray();
         for (const d of docs) flattenPromotedColumns(d, overrides);
         return docs.map((d) => serializeDoc(d, timezone));
       }),
@@ -225,8 +196,7 @@ export async function mongoListGroupedRows(
   const groupCounts: Record<string, number> = {};
   for (const g of rows) {
     const keyVal = g._id;
-    const key =
-      keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
+    const key = keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
     groupCounts[key] = g.count as number;
     for (const doc of g.docs as Record<string, unknown>[]) {
       flattenPromotedColumns(doc, overrides);
@@ -318,12 +288,7 @@ function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<strin
   return filter;
 }
 
-export async function mongoGetRow(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  key: Record<string, unknown>,
-  signal: AbortSignal,
-) {
+export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key: Record<string, unknown>, signal: AbortSignal) {
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS, signal });
@@ -352,13 +317,7 @@ export async function mongoColumnSuggestions(
   }
   const groups = await coll
     .aggregate<{ _id: unknown }>(
-      [
-        { $match: match },
-        { $unwind: `$${column}` },
-        { $group: { _id: `$${column}` } },
-        { $sort: { _id: 1 } },
-        { $limit: limit },
-      ],
+      [{ $match: match }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();
@@ -379,12 +338,7 @@ export async function mongoDistinctColumnValues(
   const coll = db.collection(table.name);
   const sampled = await coll
     .aggregate<{ _id: unknown }>(
-      [
-        { $match: { [column]: { $ne: null } } },
-        { $limit: 500 },
-        { $unwind: `$${column}` },
-        { $group: { _id: `$${column}` } },
-      ],
+      [{ $match: { [column]: { $ne: null } } }, { $limit: 500 }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();

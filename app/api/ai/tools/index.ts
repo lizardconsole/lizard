@@ -1,16 +1,7 @@
 import type { Catalog } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import {
-  createSearchTableOrColumnTool,
-  searchTableOrColumnLabel,
-  searchTableOrColumnSummary,
-} from "./search-table-or-column";
-import {
-  createDescribeTableTool,
-  describeTableLabel,
-  describeTableSummary,
-  type OverviewCovers,
-} from "./describe-table";
+import { createSearchTableOrColumnTool, searchTableOrColumnLabel, searchTableOrColumnSummary } from "./search-table-or-column";
+import { createDescribeTableTool, describeTableLabel, describeTableSummary, type OverviewCovers } from "./describe-table";
 import { createGetRelationsTool, getRelationsLabel, getRelationsSummary } from "./get-relations";
 import { createTestRelationTool, testRelationLabel, testRelationSummary } from "./test-relation";
 import { createPreviewDataTool, previewDataLabel, previewDataSummary } from "./preview-data";

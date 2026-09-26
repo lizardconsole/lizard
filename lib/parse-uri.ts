@@ -25,13 +25,7 @@ const SCHEME_ENGINE: Record<string, DbEngine> = {
 function sslFromParams(searchParams: URLSearchParams): boolean {
   const sslmode = searchParams.get("sslmode");
   const sslQuery = searchParams.get("ssl");
-  return (
-    sslmode === "require" ||
-    sslmode === "verify-full" ||
-    sslmode === "verify-ca" ||
-    sslmode === "true" ||
-    sslQuery === "true"
-  );
+  return sslmode === "require" || sslmode === "verify-full" || sslmode === "verify-ca" || sslmode === "true" || sslQuery === "true";
 }
 
 function finish(

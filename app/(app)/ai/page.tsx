@@ -23,10 +23,7 @@ export default function Page() {
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6">
-      <div
-        className="flex size-11 items-center justify-center rounded-2xl"
-        style={{ background: "var(--primary-soft)" }}
-      >
+      <div className="flex size-11 items-center justify-center rounded-2xl" style={{ background: "var(--primary-soft)" }}>
         <Sparkles className="size-5" style={{ color: "var(--primary)" }} />
       </div>
       <div className="text-center">

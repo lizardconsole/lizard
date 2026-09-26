@@ -1,12 +1,5 @@
 import type { Dialect } from "@/app/api/database/driver";
-import type {
-  ColumnInfo,
-  ColumnNumericInfo,
-  TableInfo,
-  ForeignKeyInfo,
-  CheckConstraintInfo,
-  IndexInfo,
-} from "@/lib/types";
+import type { ColumnInfo, ColumnNumericInfo, TableInfo, ForeignKeyInfo, CheckConstraintInfo, IndexInfo } from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 

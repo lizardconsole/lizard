@@ -9,8 +9,7 @@ export interface CreateLocalStorageOptions<T> {
   default?: T | undefined;
 }
 
-export type LocalStorageUpdate<T> =
-  T | (T extends Record<string, unknown> ? Partial<T> : never) | ((draft: Draft<T>) => void | T);
+export type LocalStorageUpdate<T> = T | (T extends Record<string, unknown> ? Partial<T> : never) | ((draft: Draft<T>) => void | T);
 
 export interface LocalStorageSetter<T> {
   (update: LocalStorageUpdate<T>): void;

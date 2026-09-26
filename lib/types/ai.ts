@@ -1,13 +1,7 @@
 import type { ModelMessage } from "ai";
 import type { QueryResult } from "./query";
 import type { DatetimeRange } from "@/lib/date-presets";
-import {
-  CHART_TYPES,
-  type AiHintableChartType,
-  type BlockSpec,
-  type ChartType,
-  type DashboardVariable,
-} from "./dashboard";
+import { CHART_TYPES, type AiHintableChartType, type BlockSpec, type ChartType, type DashboardVariable } from "./dashboard";
 import type { PanelPosition } from "@/lib/dashboard-layout";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 

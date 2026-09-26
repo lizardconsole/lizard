@@ -20,15 +20,7 @@ export interface UseLiveUpdatesArgs {
   enabled?: boolean;
 }
 
-export function useLiveUpdates({
-  connection,
-  connectionId,
-  schema,
-  resolvedSchema,
-  table,
-  pk,
-  enabled = true,
-}: UseLiveUpdatesArgs): void {
+export function useLiveUpdates({ connection, connectionId, schema, resolvedSchema, table, pk, enabled = true }: UseLiveUpdatesArgs): void {
   const qc = useQueryClient();
   const pkParam = pk && Object.keys(pk).length > 0 ? JSON.stringify(pk) : undefined;
 

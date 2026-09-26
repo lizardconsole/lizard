@@ -4,12 +4,7 @@ import { getPostgresClient } from "./postgres/pool";
 import { getMysqlClient } from "@/app/api/database/mysql/pool";
 import { MongoDuckdbClient } from "./mongo/duckdb-client";
 
-export async function getClient(
-  conn: ConnectionConfig,
-  role: Role,
-  timezone: string,
-  opts: AbortOptions,
-): Promise<DbClient> {
+export async function getClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
   if (conn.engine === "postgres") return getPostgresClient(conn, role, timezone, opts);
   if (conn.engine === "mysql") {
     return getMysqlClient(conn, role, timezone, opts);

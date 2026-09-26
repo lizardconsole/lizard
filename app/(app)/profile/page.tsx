@@ -22,15 +22,7 @@ interface MyTeam {
   myRole: "reader" | "editor" | "manager";
 }
 
-function SettingsRow({
-  label,
-  description,
-  children,
-}: {
-  label: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
+function SettingsRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
   return (
     <div
       className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8"
@@ -236,10 +228,7 @@ export default function ProfilePage() {
                   className="flex items-center gap-3 rounded-lg border px-3 py-2.5"
                   style={{ borderColor: "var(--input)" }}
                 >
-                  <div
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full"
-                    style={{ background: "var(--muted)" }}
-                  >
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--muted)" }}>
                     <Users className="size-3.5" style={{ color: "var(--muted-foreground)" }} />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -255,17 +244,10 @@ export default function ProfilePage() {
                       ))}
                     </div>
                     <p className="text-[12px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
-                      {team.managers.length > 0
-                        ? `Managed by ${team.managers.map((m) => m.name || m.email).join(", ")}`
-                        : "No managers"}
+                      {team.managers.length > 0 ? `Managed by ${team.managers.map((m) => m.name || m.email).join(", ")}` : "No managers"}
                     </p>
                   </div>
-                  <AsyncButton
-                    variant="ghost"
-                    size="sm"
-                    className="hover:text-destructive"
-                    onClick={() => leaveTeam(team)}
-                  >
+                  <AsyncButton variant="ghost" size="sm" className="hover:text-destructive" onClick={() => leaveTeam(team)}>
                     <LogOut className="size-3.5" /> Leave
                   </AsyncButton>
                 </div>

@@ -22,13 +22,7 @@ export interface SchemaScopePickerProps {
   className?: string;
 }
 
-export function SchemaScopePicker({
-  connectionName,
-  value,
-  onChange,
-  placeholder = "All schemas",
-  className,
-}: SchemaScopePickerProps) {
+export function SchemaScopePicker({ connectionName, value, onChange, placeholder = "All schemas", className }: SchemaScopePickerProps) {
   const { schemas, isLoading } = useConnectionSchemas(connectionName);
   const [search, setSearch] = useState("");
 

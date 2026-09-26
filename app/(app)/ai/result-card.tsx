@@ -61,9 +61,7 @@ export function ResultCard({ question, plan, result, onSave }: ResultCardProps) 
     return [planSuggestion, ...heuristic.filter((s) => blockViewKey(s.view) !== key)];
   }, [result, plan.chartTypeHints, planSuggestion]);
 
-  const hinted = plan.chartTypeHints
-    .map((hint) => suggestions.find((s) => blockViewKey(s.view) === hint))
-    .find((s) => s !== undefined);
+  const hinted = plan.chartTypeHints.map((hint) => suggestions.find((s) => blockViewKey(s.view) === hint)).find((s) => s !== undefined);
   const [picked, setPicked] = useState<string | null>(null);
   const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? planSuggestion ?? hinted ?? suggestions[0];
 
@@ -95,21 +93,14 @@ export function ResultCard({ question, plan, result, onSave }: ResultCardProps) 
           </div>
           <BlockRenderer spec={blockSpecFrom(question, plan, active)} result={result} height={340} hideTableFooter />
         </CardContent>
-        {exporting && (
-          <ExportDialog
-            source={{ kind: "result", result, filename: "ai-result.csv" }}
-            onClose={() => setExporting(false)}
-          />
-        )}
+        {exporting && <ExportDialog source={{ kind: "result", result, filename: "ai-result.csv" }} onClose={() => setExporting(false)} />}
       </Card>
       <div className="flex gap-3 mt-1.5 px-1 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
         <span>
           {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
         </span>
         <span>{result.durationMs} ms</span>
-        {active.view.kind === "table" && result.rowCount > TABLE_DISPLAY_ROWS && (
-          <span>showing first {TABLE_DISPLAY_ROWS}</span>
-        )}
+        {active.view.kind === "table" && result.rowCount > TABLE_DISPLAY_ROWS && <span>showing first {TABLE_DISPLAY_ROWS}</span>}
       </div>
     </div>
   );

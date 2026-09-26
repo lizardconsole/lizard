@@ -165,9 +165,7 @@ export function ViewTabs({
                 <Plus className="size-3.5" /> Add new view
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem
-              render={<Link href={schemaHref({ connection: connectionName, schema, table, tab: "views" })} />}
-            >
+            <DropdownMenuItem render={<Link href={schemaHref({ connection: connectionName, schema, table, tab: "views" })} />}>
               <Settings className="size-3.5" /> Settings
             </DropdownMenuItem>
           </DropdownMenuContent>

@@ -24,13 +24,7 @@ export function ConversationList({
   return (
     <div className="space-y-0.5">
       {conversations.map((c) => (
-        <Conversation
-          key={c.id}
-          conversation={c}
-          active={c.id === activeId}
-          onNavigate={onNavigate}
-          onDeleted={onDeleted}
-        />
+        <Conversation key={c.id} conversation={c} active={c.id === activeId} onNavigate={onNavigate} onDeleted={onDeleted} />
       ))}
     </div>
   );

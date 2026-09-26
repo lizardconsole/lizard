@@ -41,13 +41,7 @@ function ExpressionField({ id, engine, value, onChange, error, warning }: Expres
         {isMongo ? "Nested path" : "SQL expression"}
       </label>
       {isMongo ? (
-        <Input
-          id={id}
-          placeholder="e.g. account.id"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          autoFocus
-        />
+        <Input id={id} placeholder="e.g. account.id" value={value} onChange={(e) => onChange(e.target.value)} autoFocus />
       ) : (
         <Textarea
           id={id}
@@ -94,16 +88,7 @@ interface AddColumnDialogProps {
   onAdd: (draft: NewColumnDraft) => void;
 }
 
-export function AddColumnDialog({
-  engine,
-  connection,
-  schema,
-  table,
-  existingNames,
-  open,
-  onOpenChange,
-  onAdd,
-}: AddColumnDialogProps) {
+export function AddColumnDialog({ engine, connection, schema, table, existingNames, open, onOpenChange, onAdd }: AddColumnDialogProps) {
   const isMongo = engine === "mongo";
   const id = useId();
   const empty: NewColumnDraft = {
@@ -176,11 +161,7 @@ export function AddColumnDialog({
             error={error}
           />
           <div className="flex gap-1">
-            <Input
-              placeholder="Label"
-              value={draft.label}
-              onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
-            />
+            <Input placeholder="Label" value={draft.label} onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))} />
             <WidgetSelect
               items={WIDGETS}
               value={WIDGETS.find((w) => w.value === draft.widget) ?? WIDGETS[0]!}
@@ -188,16 +169,9 @@ export function AddColumnDialog({
               className="w-full"
             />
           </div>
-          <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]"
-            style={{ color: "var(--muted-foreground)" }}
-          >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
             <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.hidden}
-                onChange={(e) => setDraft((d) => ({ ...d, hidden: e.target.checked }))}
-              />
+              <input type="checkbox" checked={draft.hidden} onChange={(e) => setDraft((d) => ({ ...d, hidden: e.target.checked }))} />
               hidden
             </label>
             <label className="flex items-center gap-1">
@@ -217,11 +191,7 @@ export function AddColumnDialog({
               show on card
             </label>
             <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={draft.redacted}
-                onChange={(e) => setDraft((d) => ({ ...d, redacted: e.target.checked }))}
-              />
+              <input type="checkbox" checked={draft.redacted} onChange={(e) => setDraft((d) => ({ ...d, redacted: e.target.checked }))} />
               redacted
             </label>
           </div>

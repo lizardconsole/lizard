@@ -5,15 +5,7 @@ import { RefCombobox } from "./ref-combobox";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import type { ColumnMeta } from "./use-table-meta";
 
-export function ReferenceInput({
-  cm,
-  value,
-  onChange,
-}: {
-  cm: ColumnMeta;
-  value: string;
-  onChange: (v: string) => void;
-}) {
+export function ReferenceInput({ cm, value, onChange }: { cm: ColumnMeta; value: string; onChange: (v: string) => void }) {
   const [browsing, setBrowsing] = useState(false);
   const ref = cm.ref!;
 
@@ -27,14 +19,7 @@ export function ReferenceInput({
         onSelect={(id) => onChange(id)}
         onBrowse={() => setBrowsing(true)}
       />
-      {browsing && (
-        <ReferencePickerModal
-          target={ref}
-          title={cm.label}
-          onPick={(id) => onChange(id)}
-          onClose={() => setBrowsing(false)}
-        />
-      )}
+      {browsing && <ReferencePickerModal target={ref} title={cm.label} onPick={(id) => onChange(id)} onClose={() => setBrowsing(false)} />}
     </>
   );
 }

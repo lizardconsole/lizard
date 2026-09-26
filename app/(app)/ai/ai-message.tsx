@@ -49,16 +49,10 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
 
   return (
     <div className="flex items-start gap-2">
-      <div
-        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full"
-        style={{ background: "var(--primary-soft)" }}
-      >
+      <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--primary-soft)" }}>
         <Sparkles className="size-3" style={{ color: "var(--primary)" }} />
       </div>
-      <div
-        className="max-w-[85%] rounded-4xl border bg-card px-3 py-2 text-[12.5px] rounded-tl"
-        style={{ borderColor: "var(--border)" }}
-      >
+      <div className="max-w-[85%] rounded-4xl border bg-card px-3 py-2 text-[12.5px] rounded-tl" style={{ borderColor: "var(--border)" }}>
         {turn.plan && <PlanSummary plan={turn.plan} />}
         {turn.error && (
           <p className="mt-1" style={{ color: "var(--destructive)" }}>
@@ -66,9 +60,7 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
             {turn.error}
           </p>
         )}
-        {turn.plan && (
-          <EditQueryDialog turn={turn} plan={turn.plan} onRun={onRun} onUpdatePlan={onUpdatePlan} onStop={onStop} />
-        )}
+        {turn.plan && <EditQueryDialog turn={turn} plan={turn.plan} onRun={onRun} onUpdatePlan={onUpdatePlan} onStop={onStop} />}
       </div>
     </div>
   );

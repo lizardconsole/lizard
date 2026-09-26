@@ -97,12 +97,7 @@ export function buildSchemaGraph(connectionId: string, schema: string, detail: S
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-export function buildNeighborGraph(
-  connectionId: string,
-  schema: string,
-  detail: SchemaDetail,
-  tableName: string,
-): RelationshipGraph {
+export function buildNeighborGraph(connectionId: string, schema: string, detail: SchemaDetail, tableName: string): RelationshipGraph {
   const full = buildSchemaGraph(connectionId, schema, detail);
   const focusId = nodeId(schema, tableName);
   const edges = full.edges.filter((e) => e.source === focusId || e.target === focusId);

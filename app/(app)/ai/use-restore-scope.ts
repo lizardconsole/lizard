@@ -23,9 +23,7 @@ export function useRestoreScope(restoredScope: RestoredScope | null, setScope: (
     setScope(restoredScope.scope);
     if (connectionId) {
       qc.setQueryData(userConnPrefKey(connectionId, "schemaScope"), restoredScope.schemaScope);
-      request
-        .post("/api/conn-prefs", { connectionId, key: "schemaScope", value: restoredScope.schemaScope })
-        .catch(() => {});
+      request.post("/api/conn-prefs", { connectionId, key: "schemaScope", value: restoredScope.schemaScope }).catch(() => {});
     }
   }, [restoredScope, connectionId, connectionName]);
 }

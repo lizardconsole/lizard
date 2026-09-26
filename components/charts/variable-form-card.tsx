@@ -60,15 +60,8 @@ function defaultQuerySource(): SelectSource {
   return { kind: "query", ...defaultQuerySourceFields() };
 }
 
-function OptionsEditor({
-  options,
-  onChange,
-}: {
-  options: VariableOption[];
-  onChange: (options: VariableOption[]) => void;
-}) {
-  const setOption = (i: number, patch: Partial<VariableOption>) =>
-    onChange(options.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
+function OptionsEditor({ options, onChange }: { options: VariableOption[]; onChange: (options: VariableOption[]) => void }) {
+  const setOption = (i: number, patch: Partial<VariableOption>) => onChange(options.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
   const removeOption = (i: number) => onChange(options.filter((_, idx) => idx !== i));
   const addOption = () => onChange([...options, { label: "", value: "" }]);
 
@@ -119,9 +112,7 @@ function QuerySourceEditor({
 }: QuerySourceEditorProps) {
   const { connection: selectedConnection } = useConnection(fields.connections[0]);
   const completion = useSqlCompletionSchema(fields.connections);
-  const previewOptions = preview?.result
-    ? optionsFromResult(preview.result, fields.valueField, fields.labelField, descriptionField)
-    : [];
+  const previewOptions = preview?.result ? optionsFromResult(preview.result, fields.valueField, fields.labelField, descriptionField) : [];
 
   return (
     <FieldGroup>
@@ -129,9 +120,7 @@ function QuerySourceEditor({
         <FieldLabel>Connection</FieldLabel>
         <ConnectionPicker
           value={selectedConnection}
-          onChange={(c) =>
-            onPatch({ connections: c ? [c.name] : [], dialect: c?.engine === "mysql" ? "mysql" : "postgres" })
-          }
+          onChange={(c) => onPatch({ connections: c ? [c.name] : [], dialect: c?.engine === "mysql" ? "mysql" : "postgres" })}
           excludeIds={excludeConnectionIds}
           placeholder="— connection —"
           className="w-full"
@@ -139,12 +128,7 @@ function QuerySourceEditor({
       </Field>
       <Field>
         <FieldLabel>SQL</FieldLabel>
-        <SqlEditor
-          placeholder="SELECT id, name FROM statuses"
-          value={fields.sql}
-          onChange={(sql) => onPatch({ sql })}
-          {...completion}
-        />
+        <SqlEditor placeholder="SELECT id, name FROM statuses" value={fields.sql} onChange={(sql) => onPatch({ sql })} {...completion} />
       </Field>
       <div className="flex items-center gap-2">
         <AsyncButton
@@ -166,10 +150,7 @@ function QuerySourceEditor({
         )}
       </div>
       {preview?.error && (
-        <div
-          className="rounded-md border px-3 py-2 text-[13px]"
-          style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-        >
+        <div className="rounded-md border px-3 py-2 text-[13px]" style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}>
           {preview.error}
         </div>
       )}
@@ -241,9 +222,7 @@ export function VariableFormCard({
   onCancel: () => void;
   onSave: (variable: DashboardVariable) => void | Promise<void>;
 }) {
-  const [draft, setDraft] = useImmerState<DashboardVariable>(
-    initial ?? { name: "", label: "", type: "text", value: "" },
-  );
+  const [draft, setDraft] = useImmerState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
   const [saving, setSaving] = useState(false);
   const { data: connectionList = [] } = useConnections();
   const excludeConnectionIds = new Set(connectionList.filter((c) => c.engine === "mongo").map((c) => c.id));
@@ -265,8 +244,7 @@ export function VariableFormCard({
     setPreview(null);
   };
 
-  const setLabel = (label: string) =>
-    setDraft((d) => ({ ...d, label, name: nameEdited ? d.name : slugify(label) }) as DashboardVariable);
+  const setLabel = (label: string) => setDraft((d) => ({ ...d, label, name: nameEdited ? d.name : slugify(label) }) as DashboardVariable);
 
   const setName = (name: string) => {
     setNameEdited(true);
@@ -276,9 +254,7 @@ export function VariableFormCard({
   const setSourceKind = (kind: SelectSource["kind"]) => {
     if (draft.type !== "select") return;
     setDraft((d) =>
-      d.type === "select"
-        ? { ...d, source: kind === "static" ? defaultStaticSource() : defaultQuerySource(), value: "" }
-        : d,
+      d.type === "select" ? { ...d, source: kind === "static" ? defaultStaticSource() : defaultQuerySource(), value: "" } : d,
     );
     setPreview(null);
   };
@@ -291,11 +267,7 @@ export function VariableFormCard({
     });
 
   const activeFields: QuerySourceFields | null =
-    draft.type === "select" && draft.source.kind === "query"
-      ? draft.source
-      : draft.type === "autocomplete"
-        ? draft
-        : null;
+    draft.type === "select" && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
 
   const RangePicker = draft.type === "daterange" && draft.includeTime ? DatetimeRangePicker : DateRangePicker;
 
@@ -349,12 +321,7 @@ export function VariableFormCard({
         <div className="grid sm:grid-cols-2 gap-4">
           <Field>
             <FieldLabel>Label</FieldLabel>
-            <Input
-              value={draft.label}
-              placeholder="Order status"
-              autoFocus
-              onChange={(e) => setLabel(e.target.value)}
-            />
+            <Input value={draft.label} placeholder="Order status" autoFocus onChange={(e) => setLabel(e.target.value)} />
           </Field>
           <Field>
             <FieldLabel>Name</FieldLabel>
@@ -365,20 +332,13 @@ export function VariableFormCard({
         {draft.type === "text" && (
           <Field>
             <FieldLabel>Default value</FieldLabel>
-            <Input
-              value={draft.value}
-              onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }) as DashboardVariable)}
-            />
+            <Input value={draft.value} onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }) as DashboardVariable)} />
           </Field>
         )}
 
         {draft.type === "select" && (
           <div>
-            <Tabs
-              value={draft.source.kind}
-              onValueChange={(v) => setSourceKind(v as SelectSource["kind"])}
-              className="mb-3"
-            >
+            <Tabs value={draft.source.kind} onValueChange={(v) => setSourceKind(v as SelectSource["kind"])} className="mb-3">
               <TabsList>
                 <TabsTrigger value="static">Static list</TabsTrigger>
                 <TabsTrigger value="query">From query</TabsTrigger>
@@ -391,9 +351,7 @@ export function VariableFormCard({
                   size="sm"
                   checked={!!draft.multi}
                   onCheckedChange={(on) =>
-                    setDraft((d) =>
-                      d.type === "select" ? { ...d, multi: on, includeAll: on ? d.includeAll : false } : d,
-                    )
+                    setDraft((d) => (d.type === "select" ? { ...d, multi: on, includeAll: on ? d.includeAll : false } : d))
                   }
                 />
                 Allow multiple
@@ -425,8 +383,7 @@ export function VariableFormCard({
                   {draft.name}
                   {"}"})
                 </span>
-                . Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is
-                selected.
+                . Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is selected.
               </p>
             )}
 
@@ -436,9 +393,7 @@ export function VariableFormCard({
                   <FieldLabel>Options</FieldLabel>
                   <OptionsEditor
                     options={draft.source.options}
-                    onChange={(options) =>
-                      setDraft((d) => (d.type === "select" ? { ...d, source: { kind: "static", options } } : d))
-                    }
+                    onChange={(options) => setDraft((d) => (d.type === "select" ? { ...d, source: { kind: "static", options } } : d))}
                   />
                 </Field>
                 <Field>
@@ -489,19 +444,15 @@ export function VariableFormCard({
                   max={200}
                   value={draft.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT}
                   onChange={(e) =>
-                    setDraft((d) =>
-                      d.type === "autocomplete"
-                        ? { ...d, limit: Number(e.target.value) || DEFAULT_AUTOCOMPLETE_LIMIT }
-                        : d,
-                    )
+                    setDraft((d) => (d.type === "autocomplete" ? { ...d, limit: Number(e.target.value) || DEFAULT_AUTOCOMPLETE_LIMIT } : d))
                   }
                   className="w-16 h-7"
                 />
               </label>
             </div>
             <p className="text-[11.5px] mb-3" style={{ color: "var(--muted-foreground-faint)" }}>
-              Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term
-              — the typed text is available as <span className="code">{"${q}"}</span>, e.g.{" "}
+              Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term — the typed text is
+              available as <span className="code">{"${q}"}</span>, e.g.{" "}
               <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE &apos;${"{q}"}%&apos; ]]</span>.
             </p>
             <QuerySourceEditor
@@ -515,9 +466,7 @@ export function VariableFormCard({
               value={draft.value}
               onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
               descriptionField={draft.descriptionField ?? null}
-              onDescriptionFieldChange={(name) =>
-                setDraft((d) => (d.type === "autocomplete" ? { ...d, descriptionField: name } : d))
-              }
+              onDescriptionFieldChange={(name) => setDraft((d) => (d.type === "autocomplete" ? { ...d, descriptionField: name } : d))}
             />
           </div>
         )}

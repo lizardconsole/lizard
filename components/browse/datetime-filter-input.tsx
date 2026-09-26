@@ -17,18 +17,8 @@ export function DateTimeFilterInput({ value, onChange, emptyTimeHint, className 
 
   return (
     <div className={cn("flex min-w-0 flex-1 items-center gap-1", className)}>
-      <Input
-        type="date"
-        className="min-w-30 flex-1"
-        value={date}
-        onChange={(e) => onChange(joinDateAndTime(e.target.value, time))}
-      />
-      <TimeInput
-        value={time}
-        disabled={!date}
-        emptyHint={emptyTimeHint}
-        onChange={(next) => onChange(joinDateAndTime(date, next))}
-      />
+      <Input type="date" className="min-w-30 flex-1" value={date} onChange={(e) => onChange(joinDateAndTime(e.target.value, time))} />
+      <TimeInput value={time} disabled={!date} emptyHint={emptyTimeHint} onChange={(next) => onChange(joinDateAndTime(date, next))} />
     </div>
   );
 }

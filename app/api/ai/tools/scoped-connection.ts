@@ -3,10 +3,7 @@ import type { Catalog, ConnectionConfig } from "@/lib/types";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 
-export async function resolveScopedConnection(
-  catalog: Catalog | OnDemandCatalog,
-  connection: string,
-): Promise<ConnectionConfig> {
+export async function resolveScopedConnection(catalog: Catalog | OnDemandCatalog, connection: string): Promise<ConnectionConfig> {
   if ("resolveScopedConnection" in catalog) {
     await catalog.ensureConnection(connection);
     return catalog.resolveScopedConnection(connection);

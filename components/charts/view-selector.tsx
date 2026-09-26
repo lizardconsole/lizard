@@ -12,13 +12,7 @@ export interface ViewSelectorProps {
   size?: "sm" | "md" | "lg";
 }
 
-export function ViewSelector({
-  suggestions,
-  activeViewKey,
-  onViewKeyChange,
-  className,
-  size = "sm",
-}: ViewSelectorProps) {
+export function ViewSelector({ suggestions, activeViewKey, onViewKeyChange, className, size = "sm" }: ViewSelectorProps) {
   if (suggestions.length <= 1) return null;
 
   return (

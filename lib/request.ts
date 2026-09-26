@@ -64,10 +64,7 @@ export namespace request {
     });
   }
 
-  export async function* sse<T>(
-    url: string,
-    init?: { params?: RequestParams; signal?: AbortSignal },
-  ): AsyncGenerator<T> {
+  export async function* sse<T>(url: string, init?: { params?: RequestParams; signal?: AbortSignal }): AsyncGenerator<T> {
     const { params, signal } = init ?? {};
     const es = new EventSource(withParams(url, params));
     const channel = new Channel<T>();

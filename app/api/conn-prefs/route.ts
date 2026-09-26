@@ -1,42 +1,31 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { handler, createSearchParams, createBody } from "@/lib/handler";
 import { getUserConnPref, setUserConnPref } from "@/lib/metadata/store";
 import { requireUser, requireAllReadable } from "@/lib/auth/session";
 
-const querySchema = z.object({
-  connectionId: z.string().min(1),
+const getQuery = createSearchParams({
+  connection: z.string().min(1),
   key: z.string().min(1),
 });
 
-export async function GET(req: Request) {
-  try {
-    const user = await requireUser();
-    const url = new URL(req.url);
-    const { connectionId, key } = querySchema.parse({
-      connectionId: url.searchParams.get("connectionId"),
-      key: url.searchParams.get("key"),
-    });
-    await requireAllReadable([connectionId]);
-    return ok(getUserConnPref(user.id, connectionId, key));
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-const bodySchema = z.object({
-  connectionId: z.string().min(1),
-  key: z.string().min(1),
-  value: z.unknown(),
+export const GET = handler.schema(getQuery, async function GET(_, qs) {
+  const { connection: connectionId, key } = qs;
+  const user = await requireUser();
+  await requireAllReadable([connectionId]);
+  return getUserConnPref(user.id, connectionId, key);
 });
 
-export async function POST(req: Request) {
-  try {
-    const user = await requireUser();
-    const body = bodySchema.parse(await req.json());
-    await requireAllReadable([body.connectionId]);
-    setUserConnPref(user.id, body.connectionId, body.key, body.value);
-    return ok({ saved: true });
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(
+  z.object({
+    connectionId: z.string().min(1),
+    key: z.string().min(1),
+    value: z.unknown(),
+  }),
+);
+
+export const POST = handler.schema(getBody, async function POST(_, body) {
+  const user = await requireUser();
+  await requireAllReadable([body.connectionId]);
+  setUserConnPref(user.id, body.connectionId, body.key, body.value);
+  return { saved: true };
+});

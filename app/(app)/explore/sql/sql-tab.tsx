@@ -46,8 +46,7 @@ export function SqlTab() {
   const [sql, setSql] = useState("");
 
   const connectionsByName = useConnectionsByName(selectedNames);
-  const enginesOf = (names: string[]): DbEngine[] =>
-    names.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e);
+  const enginesOf = (names: string[]): DbEngine[] => names.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e);
 
   useConsumeRestore(pendingRestoreSql, consumeRestoreSql, (entry: SqlHistoryEntry) => {
     setSelectedNames(entry.connections);
@@ -56,11 +55,7 @@ export function SqlTab() {
 
   const canRun = selectedNames.length > 0;
   const federated = requiresFederation(enginesOf(selectedNames));
-  const editorDialect: SqlDialect = federated
-    ? "duckdb"
-    : enginesOf(selectedNames)[0] === "mysql"
-      ? "mysql"
-      : "postgres";
+  const editorDialect: SqlDialect = federated ? "duckdb" : enginesOf(selectedNames)[0] === "mysql" ? "mysql" : "postgres";
   const completion = useSqlCompletionSchema(selectedNames);
 
   const [result, setResult] = useState<QueryResult | null>(null);
@@ -144,27 +139,20 @@ export function SqlTab() {
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-start gap-1">
             <div className="min-w-40 flex-1">
-              <ConnectionScopePicker
-                value={selectedNames}
-                onChange={setSelectedNames}
-                autoSelectFirst={!scopeLoading}
-              />
+              <ConnectionScopePicker value={selectedNames} onChange={setSelectedNames} autoSelectFirst={!scopeLoading} />
             </div>
             {config.features.ai && <AiSettings prefKey="ai-explore-sql-settings" onChange={setAiSettings} />}
           </div>
           {selectedNames.length > 1 && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Each connection is attached under its own name — address tables as{" "}
-              <code className="code">connection.schema.table</code>.
+              Each connection is attached under its own name — address tables as <code className="code">connection.schema.table</code>.
             </p>
           )}
           <SqlEditor
             value={sql}
             onChange={setSql}
             placeholder={
-              selectedNames.length > 1
-                ? "select * from conn1.public.users u join conn2.public.orders o on …"
-                : "select * from …"
+              selectedNames.length > 1 ? "select * from conn1.public.users u join conn2.public.orders o on …" : "select * from …"
             }
             minRows={3}
             dialect={editorDialect}
@@ -256,10 +244,7 @@ export function SqlTab() {
       )}
       <SaveDashboardDialog open={saveOpen} onOpenChange={setSaveOpen} spec={savingSpec} />
       {exporting && result && (
-        <ExportDialog
-          source={{ kind: "result", result, filename: "query-result.csv" }}
-          onClose={() => setExporting(false)}
-        />
+        <ExportDialog source={{ kind: "result", result, filename: "query-result.csv" }} onClose={() => setExporting(false)} />
       )}
     </div>
   );

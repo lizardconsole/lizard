@@ -29,10 +29,7 @@ function pageRange(page: number, pageCount: number, siblingCount: number, bounda
   const startPages = range(1, Math.min(boundaryCount, pageCount));
   const endPages = range(Math.max(pageCount - boundaryCount + 1, boundaryCount + 1), pageCount);
 
-  const siblingsStart = Math.max(
-    Math.min(page - siblingCount, pageCount - boundaryCount - siblingCount * 2 - 1),
-    boundaryCount + 2,
-  );
+  const siblingsStart = Math.max(Math.min(page - siblingCount, pageCount - boundaryCount - siblingCount * 2 - 1), boundaryCount + 2);
   const siblingsEnd = Math.min(
     Math.max(page + siblingCount, boundaryCount + siblingCount * 2 + 2),
     endPages[0] !== undefined ? endPages[0] - 2 : pageCount - 1,
@@ -55,13 +52,7 @@ function pageRange(page: number, pageCount: number, siblingCount: number, bounda
   ];
 }
 
-export function Pagination({
-  page,
-  total: pageCount,
-  onChange: onPageChange,
-  className,
-  siblings: siblingCount = 1,
-}: PaginationProps) {
+export function Pagination({ page, total: pageCount, onChange: onPageChange, className, siblings: siblingCount = 1 }: PaginationProps) {
   if (pageCount <= 1) return null;
   const pages = pageRange(page, pageCount, siblingCount);
   const go = (p: number) => (e: React.MouseEvent) => {
@@ -88,13 +79,7 @@ export function Pagination({
             </PaginationItem>
           ) : (
             <PaginationItem key={p}>
-              <PaginationLink
-                href="#"
-                aria-label={`Page ${p}`}
-                isActive={p === page}
-                onClick={go(p)}
-                className="w-auto min-w-8 px-1.5"
-              >
+              <PaginationLink href="#" aria-label={`Page ${p}`} isActive={p === page} onClick={go(p)} className="w-auto min-w-8 px-1.5">
                 {p}
               </PaginationLink>
             </PaginationItem>
@@ -130,10 +115,7 @@ export namespace Pagination {
     const pageCount = total != null && pageSize ? Math.max(1, Math.ceil(total / pageSize)) : null;
 
     return (
-      <div
-        className={cn("flex items-center gap-3 text-[13px]", className)}
-        style={{ color: "var(--muted-foreground)" }}
-      >
+      <div className={cn("flex items-center gap-3 text-[13px]", className)} style={{ color: "var(--muted-foreground)" }}>
         {pageCount && pageCount > 1 ? (
           <Pagination page={page + 1} total={pageCount} onChange={(p) => onChange(p - 1)} className="mx-0 w-fit" />
         ) : (

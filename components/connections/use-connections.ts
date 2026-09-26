@@ -18,16 +18,10 @@ export interface UseConnectionsOptions {
   enabled?: boolean;
 }
 
-export function useConnections({
-  term = "",
-  tags = [],
-  limit = config.DEFAULT_PAGE_SIZE,
-  enabled = true,
-}: UseConnectionsOptions = {}) {
+export function useConnections({ term = "", tags = [], limit = config.DEFAULT_PAGE_SIZE, enabled = true }: UseConnectionsOptions = {}) {
   const result = useQuery<ConnectionOption[]>({
     queryKey: connectionListKey(term, tags, limit),
-    queryFn: ({ signal }) =>
-      request<ConnectionOption[]>("/api/connections", { params: { q: term, tags, limit }, signal }),
+    queryFn: ({ signal }) => request<ConnectionOption[]>("/api/connections", { params: { q: term, tags, limit }, signal }),
     enabled,
     staleTime: CONNECTIONS_STALE_TIME_MS,
   });

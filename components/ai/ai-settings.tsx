@@ -21,12 +21,7 @@ export type PartialAiSettings<T extends AiSettingsValue> = Omit<T, keyof AiSetti
 
 export type AiSettingsControl = "autoDetectRelations" | "expandScope" | "maxExplorationSteps" | "temperature";
 
-const ALL_CONTROLS: Set<AiSettingsControl> = new Set([
-  "autoDetectRelations",
-  "expandScope",
-  "maxExplorationSteps",
-  "temperature",
-]);
+const ALL_CONTROLS: Set<AiSettingsControl> = new Set(["autoDetectRelations", "expandScope", "maxExplorationSteps", "temperature"]);
 
 export interface AiSettingsProps<T extends AiSettingsValue> {
   prefKey: string;
@@ -117,10 +112,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
           {controls.has("expandScope") && (
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer flex-1">
-                <Switch
-                  checked={settings.expandScope}
-                  onCheckedChange={(checked) => update({ ...settings, expandScope: checked })}
-                />
+                <Switch checked={settings.expandScope} onCheckedChange={(checked) => update({ ...settings, expandScope: checked })} />
                 Expand scope
               </label>
               <Tooltip>
@@ -135,8 +127,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
                 <TooltipContent side="left" className="max-w-60 text-[11.5px] p-2.5 flex-col items-start gap-1">
                   <span className="font-semibold text-background">Expand scope</span>
                   <span className="text-background/85 leading-normal">
-                    Allows the AI to dynamically discover and include unselected connections when linked by virtual
-                    relationships.
+                    Allows the AI to dynamically discover and include unselected connections when linked by virtual relationships.
                   </span>
                 </TooltipContent>
               </Tooltip>
@@ -160,8 +151,8 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
                     <TooltipContent side="left" className="max-w-60 text-[11.5px] p-2.5 flex-col items-start gap-1">
                       <span className="font-semibold text-background">Exploration steps</span>
                       <span className="text-background/85 leading-normal">
-                        Steps the AI can spend exploring the schema before settling on a plan. Raise for a wide prompt,
-                        lower to fail fast on a narrow one.
+                        Steps the AI can spend exploring the schema before settling on a plan. Raise for a wide prompt, lower to fail fast
+                        on a narrow one.
                       </span>
                     </TooltipContent>
                   </Tooltip>
@@ -200,8 +191,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
                     <TooltipContent side="left" className="max-w-60 text-[11.5px] p-2.5 flex-col items-start gap-1">
                       <span className="font-semibold text-background">Temperature</span>
                       <span className="text-background/85 leading-normal">
-                        How much randomness the model uses. Lower is more deterministic and repeatable; higher allows
-                        more varied answers.
+                        How much randomness the model uses. Lower is more deterministic and repeatable; higher allows more varied answers.
                       </span>
                     </TooltipContent>
                   </Tooltip>

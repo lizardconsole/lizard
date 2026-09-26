@@ -14,9 +14,7 @@ export function ThemeToggle() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const stored = mounted ? theme : undefined;
-  const current = THEME_CYCLE.includes(stored as (typeof THEME_CYCLE)[number])
-    ? (stored as (typeof THEME_CYCLE)[number])
-    : "system";
+  const current = THEME_CYCLE.includes(stored as (typeof THEME_CYCLE)[number]) ? (stored as (typeof THEME_CYCLE)[number]) : "system";
   const next = THEME_CYCLE[(THEME_CYCLE.indexOf(current) + 1) % THEME_CYCLE.length]!;
   const Icon = THEME_ICON[current];
   return (

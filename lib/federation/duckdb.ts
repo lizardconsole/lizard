@@ -79,15 +79,11 @@ export async function runFederated(
     for (const conn of connections) {
       try {
         if (conn.engine === "mongo") {
-          await db.run(
-            `ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`,
-          );
+          await db.run(`ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`);
           continue;
         }
         const type = conn.engine === "mysql" ? "mysql" : "postgres";
-        await db.run(
-          `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`,
-        );
+        await db.run(`ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`);
       } catch (e) {
         sanitizeAttachError(conn, e);
       }

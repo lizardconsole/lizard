@@ -157,9 +157,7 @@ describe("AI schema skeleton tiers", () => {
   });
 
   it("stops rendering once over budget instead of building the whole catalog", () => {
-    const many = Array.from({ length: 30_000 }, (_, i) =>
-      table(`t${i}`, [column("id"), column("name"), column("created_at")]),
-    );
+    const many = Array.from({ length: 30_000 }, (_, i) => table(`t${i}`, [column("id"), column("name"), column("created_at")]));
     const { detail, text } = buildSkeleton({ catalog: catalogOf(many), budget: 2_000 });
     expect(detail).toBe("tables");
     expect(text.length).toBeLessThan(2_500);

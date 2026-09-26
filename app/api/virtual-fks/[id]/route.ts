@@ -1,37 +1,32 @@
-import { ok, fail } from "@/lib/api";
+import { z } from "zod";
+import { ok } from "@/lib/api";
+import { handler, createBody, createParams, type RouteContext } from "@/lib/handler";
 import { deleteVirtualFk, updateVirtualFk, getVirtualFk } from "@/lib/metadata/store";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { vfkSchema } from "../schema";
 import { requireBothEnds } from "../access";
 
-export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const body = vfkSchema.parse(await req.json());
-    const existing = getVirtualFk(id);
-    if (existing) {
-      await requireBothEnds(existing);
-      await requireConnectionAccess(existing.fromConnection, "write");
-    }
-    await requireBothEnds(body);
-    await requireConnectionAccess(body.fromConnection, "write");
-    return ok(updateVirtualFk(id, body));
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(vfkSchema);
+const getRouteParams = createParams({ id: z.string() });
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const existing = getVirtualFk(id);
-    if (existing) {
-      await requireBothEnds(existing);
-      await requireConnectionAccess(existing.fromConnection, "write");
-    }
-    deleteVirtualFk(id);
-    return ok({ deleted: true });
-  } catch (e) {
-    return fail(e);
+export const PUT = handler.schema(getBody, getRouteParams, async function PUT(_req, body, { id }) {
+  const existing = getVirtualFk(id);
+  if (existing) {
+    await requireBothEnds(existing);
+    await requireConnectionAccess(existing.fromConnection, "write");
   }
-}
+  await requireBothEnds(body);
+  await requireConnectionAccess(body.fromConnection, "write");
+  return ok(updateVirtualFk(id, body));
+});
+
+export const DELETE = handler(async function DELETE(_req, ctx: RouteContext<{ id: string }>) {
+  const { id } = await ctx.params;
+  const existing = getVirtualFk(id);
+  if (existing) {
+    await requireBothEnds(existing);
+    await requireConnectionAccess(existing.fromConnection, "write");
+  }
+  deleteVirtualFk(id);
+  return { deleted: true };
+});

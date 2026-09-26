@@ -27,12 +27,7 @@ import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch 
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
 import { RelationshipVerifier } from "@/lib/ai/relationship-verifier";
 import { logAiError, logAiUsage } from "@/lib/logger";
-import {
-  getConnection,
-  listTableOverridesForConnection,
-  listVirtualFksForConnection,
-  searchTags,
-} from "@/lib/metadata/store";
+import { getConnection, listTableOverridesForConnection, listVirtualFksForConnection, searchTags } from "@/lib/metadata/store";
 import { getAiModel } from "../provider";
 import { toolInputObject } from "../agent";
 import { LABEL_SYSTEM, RELATIONSHIP_SYSTEM, labelPrompt, relationshipPrompt, type ConnectionReview } from "./prompts";
@@ -118,9 +113,7 @@ function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema:
 function labelNotes(connectionId: string): Map<string, string> {
   const notes = new Map<string, string>();
   for (const o of listTableOverridesForConnection(connectionId)) {
-    const bits = [o.label ? `label: "${o.label}"` : null, o.tags.length ? `tags: ${o.tags.join(", ")}` : null]
-      .filter(Boolean)
-      .join(" — ");
+    const bits = [o.label ? `label: "${o.label}"` : null, o.tags.length ? `tags: ${o.tags.join(", ")}` : null].filter(Boolean).join(" — ");
     if (bits) notes.set(dbmlTableKey(o.schema, o.table), bits);
   }
   return notes;
@@ -221,8 +214,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
 
   const labelBatches = phases.includes("labels") ? batchTables(labelTargets, AI_DOCTOR_TABLE_BATCH) : [];
   const relationshipBatches = phases.includes("relationships") ? batchTables(tables, AI_DOCTOR_TABLE_BATCH) : [];
-  const reviewBatch =
-    phases.includes("labels") && labelBatches.length === 0 ? batchTables(tables, AI_DOCTOR_TABLE_BATCH)[0] : undefined;
+  const reviewBatch = phases.includes("labels") && labelBatches.length === 0 ? batchTables(tables, AI_DOCTOR_TABLE_BATCH)[0] : undefined;
   const labelJobs = reviewBatch ? [reviewBatch] : labelBatches;
 
   yield {
@@ -290,21 +282,11 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     });
     try {
       if (kind === "labels") {
-        const { event, connectionNote } = await runLabels(
-          catalog,
-          batch,
-          findings,
-          tableNotes,
-          knownTags,
-          reviewFor(batch),
-          opts,
-        );
+        const { event, connectionNote } = await runLabels(catalog, batch, findings, tableNotes, knownTags, reviewFor(batch), opts);
         channel.push(event);
         if (connectionNote) channel.push({ type: "connection_note", note: connectionNote });
       } else {
-        channel.push(
-          await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, verifier, channel, opts),
-        );
+        channel.push(await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, verifier, channel, opts));
       }
     } catch (e) {
       if (opts.signal.aborted) throw e;

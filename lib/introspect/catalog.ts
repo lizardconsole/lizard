@@ -15,12 +15,7 @@ import { listConnections, listVirtualFks } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage } from "@/lib/errors";
-import {
-  CATALOG_CACHE_TTL_MS,
-  CATALOG_CACHE_MAX_COLUMNS,
-  CATALOG_INTROSPECT_CONCURRENCY,
-  CATALOG_INTROSPECT_TIMEOUT_MS,
-} from "@/config";
+import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
@@ -56,9 +51,7 @@ export async function getCatalog(opts: { scope: string[]; refresh?: boolean }): 
     throw new Error("getCatalog requires a non-empty connection scope");
   }
   const conns = listConnections(scope).filter((c) => !c.disabled);
-  const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) =>
-    getConnectionCatalog(c, refresh),
-  );
+  const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) => getConnectionCatalog(c, refresh));
   const byId = new Map(conns.map((c) => [c.id, c]));
   return {
     connections: results.map((r) => {
@@ -244,10 +237,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       enumSchema: c.enum_values ? c.udt_schema : null,
       arrayElementEnumSchema: c.array_elem_enum_schema ?? null,
       maxLength: c.character_maximum_length,
-      numeric:
-        c.numeric_precision == null
-          ? null
-          : { precision: c.numeric_precision, scale: c.numeric_scale, unsigned: false },
+      numeric: c.numeric_precision == null ? null : { precision: c.numeric_precision, scale: c.numeric_scale, unsigned: false },
     };
     table.columns.push(col);
   }

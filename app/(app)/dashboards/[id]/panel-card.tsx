@@ -2,18 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Copy,
-  CopyPlus,
-  Download,
-  Expand,
-  GripVertical,
-  ImageDown,
-  MoreVertical,
-  Pencil,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { Copy, CopyPlus, Download, Expand, GripVertical, ImageDown, MoreVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import type { DashboardSummary, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { config } from "@/config/client";
 import { stableJitterMs } from "@/lib/jitter";
@@ -194,23 +183,10 @@ export function PanelCard({
         )}
       </div>
 
-      <Dialog
-        open={expanded}
-        onOpenChange={setExpanded}
-        title={spec.title}
-        resizable
-        width="min(90vw, 72rem)"
-        height="min(85vh, 46rem)"
-      >
+      <Dialog open={expanded} onOpenChange={setExpanded} title={spec.title} resizable width="min(90vw, 72rem)" height="min(85vh, 46rem)">
         <div className="h-full min-w-0 overflow-hidden">
           {data && (
-            <BlockRenderer
-              spec={spec}
-              result={data}
-              height="100%"
-              onCrossFilter={onCrossFilter}
-              onTimeRangeSelect={onTimeRangeSelect}
-            />
+            <BlockRenderer spec={spec} result={data} height="100%" onCrossFilter={onCrossFilter} onTimeRangeSelect={onTimeRangeSelect} />
           )}
         </div>
       </Dialog>

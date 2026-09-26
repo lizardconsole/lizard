@@ -22,13 +22,7 @@ import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
-import {
-  useSchemaParam,
-  tableHref,
-  recordHref,
-  recordEditHref,
-  recordNewHref,
-} from "@/components/browse/use-schema-param";
+import { useSchemaParam, tableHref, recordHref, recordEditHref, recordNewHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
@@ -40,26 +34,11 @@ import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/hooks/alert";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
-import {
-  Check,
-  CalendarDays,
-  Link2,
-  Copy,
-  Maximize2,
-  MoreVertical,
-  Pencil,
-  Download,
-  ArrowUpRight,
-} from "lucide-react";
+import { Check, CalendarDays, Link2, Copy, Maximize2, MoreVertical, Pencil, Download, ArrowUpRight } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { request } from "@/lib/request";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ExportDialog } from "@/components/export-dialog";
 import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
@@ -316,10 +295,7 @@ function FieldValue({
 
   if (NUMERIC_WIDGETS.has(cm.widget)) {
     return (
-      <div
-        className={`${emphasize ? "text-[15px]" : "text-[13.5px]"} font-medium tabular-nums truncate`}
-        title={f.text}
-      >
+      <div className={`${emphasize ? "text-[15px]" : "text-[13.5px]"} font-medium tabular-nums truncate`} title={f.text}>
         {f.icon ?? f.text}
       </div>
     );
@@ -344,19 +320,13 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
       {ordered.map((cm) => {
         const v = row[cm.col.name];
         const label = cm.ref && v != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
-        const isMedia =
-          (cm.widget === "image" || cm.widget === "video" || cm.widget === "audio") &&
-          typeof v === "string" &&
-          v !== "";
+        const isMedia = (cm.widget === "image" || cm.widget === "video" || cm.widget === "audio") && typeof v === "string" && v !== "";
         const f = formatCell(v, cm.widget, cm.optionLabels);
         const wide =
-          !label &&
-          !isMedia &&
-          (WIDE_WIDGETS.has(cm.widget) || (!f.icon && v != null && typeof v !== "boolean" && f.text.length > 64));
+          !label && !isMedia && (WIDE_WIDGETS.has(cm.widget) || (!f.icon && v != null && typeof v !== "boolean" && f.text.length > 64));
         const isKey = keyNames.has(cm.col.name);
         const Icon = cm.ref ? Link2 : widgetIcons[cm.widget];
-        const copyText =
-          v == null ? "" : typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v) : String(v);
+        const copyText = v == null ? "" : typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v) : String(v);
         return (
           <div
             key={cm.col.name}
@@ -410,10 +380,10 @@ function HtmlCard({
 
   const save = useMutation({
     mutationFn: async () => {
-      await request.patch(
-        dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
-        { pk, data: { [column]: text === "" ? null : text } },
-      );
+      await request.patch(dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }), {
+        pk,
+        data: { [column]: text === "" ? null : text },
+      });
     },
     onSuccess: () => {
       setEditing(false);
@@ -470,10 +440,7 @@ function HtmlCard({
       ) : !value ? (
         <NullValue className="text-[13px]" />
       ) : raw ? (
-        <pre
-          className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin"
-          style={{ color: "var(--foreground)" }}
-        >
+        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin" style={{ color: "var(--foreground)" }}>
           {value}
         </pre>
       ) : (
@@ -820,9 +787,7 @@ function RecordView() {
     const concreteSchema = meta.resolvedSchema;
     const currentSchema = meta.schema;
 
-    const belongsTo = meta.columns
-      .filter((c) => c.ref)
-      .map((c) => ({ title: c.label, column: c.col.name, target: c.ref! }));
+    const belongsTo = meta.columns.filter((c) => c.ref).map((c) => ({ title: c.label, column: c.col.name, target: c.ref! }));
     const manyToMany: {
       connection: string;
       junctionSchema: string | undefined;
@@ -855,10 +820,7 @@ function RecordView() {
               fkColumn: fk.columns[0]!,
             });
             const otherFk = t.foreignKeys.find(
-              (f) =>
-                f !== fk &&
-                f.columns.length === 1 &&
-                !(f.referencedSchema === concreteSchema && f.referencedTable === params.table),
+              (f) => f !== fk && f.columns.length === 1 && !(f.referencedSchema === concreteSchema && f.referencedTable === params.table),
             );
             if (otherFk) {
               manyToMany.push({
@@ -917,10 +879,7 @@ function RecordView() {
 
   async function handleDelete() {
     if (!(await confirm("Delete this record?"))) return;
-    await request.del(
-      dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta!.schema }),
-      { pk },
-    );
+    await request.del(dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta!.schema }), { pk });
 
     invalidateRows(qc, { connection: params.connection, schema, table: params.table });
     router.push(tableHref({ connection: params.connection, schema: meta!.schema, table: params.table }));
@@ -942,9 +901,7 @@ function RecordView() {
       />
 
       <div className={cn("flex items-center gap-2 min-w-0", meta.writable ? "mb-2" : "mb-5")}>
-        <h1 className="text-lg font-semibold truncate">
-          {meta.displayColumn && row ? String(row[meta.displayColumn] ?? pkText) : pkText}
-        </h1>
+        <h1 className="text-lg font-semibold truncate">{meta.displayColumn && row ? String(row[meta.displayColumn] ?? pkText) : pkText}</h1>
         <span className="tag code shrink-0">{pkText}</span>
       </div>
       {meta.writable && (
@@ -984,17 +941,10 @@ function RecordView() {
           </Card>
           {[68, 52].map((w, i) => (
             <Card key={i} className="p-4">
-              <div
-                className="h-3.5 rounded animate-pulse mb-3"
-                style={{ background: "var(--input)", width: `${w}%` }}
-              />
+              <div className="h-3.5 rounded animate-pulse mb-3" style={{ background: "var(--input)", width: `${w}%` }} />
               <div className="flex flex-col gap-2">
                 {[80, 60, 70].map((fw, fi) => (
-                  <div
-                    key={fi}
-                    className="h-3 rounded animate-pulse"
-                    style={{ background: "var(--border)", width: `${fw}%` }}
-                  />
+                  <div key={fi} className="h-3 rounded animate-pulse" style={{ background: "var(--border)", width: `${fw}%` }} />
                 ))}
               </div>
             </Card>
@@ -1040,12 +990,7 @@ function RecordView() {
 
           {pkValue != null &&
             relations.hasMany.map((h) => (
-              <HasManyCard
-                key={`${h.connection}.${h.schema}.${h.table}.${h.fkColumn}`}
-                source={h}
-                fkColumn={h.fkColumn}
-                value={pkValue}
-              />
+              <HasManyCard key={`${h.connection}.${h.schema}.${h.table}.${h.fkColumn}`} source={h} fkColumn={h.fkColumn} value={pkValue} />
             ))}
 
           {pkValue != null &&
@@ -1060,12 +1005,7 @@ function RecordView() {
 
           {Object.keys(pk).length > 0 && (
             <div className="sm:col-span-2">
-              <RecordComments
-                connectionId={meta.connectionId}
-                schema={meta.resolvedSchema}
-                table={params.table}
-                pk={pk}
-              />
+              <RecordComments connectionId={meta.connectionId} schema={meta.resolvedSchema} table={params.table} pk={pk} />
             </div>
           )}
         </div>

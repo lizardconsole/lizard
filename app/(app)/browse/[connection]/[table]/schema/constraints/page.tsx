@@ -74,9 +74,8 @@ export default function ConstraintsTab() {
           </ul>
         )}
         <p className="text-[11px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
-          Sortable and searchable columns:{" "}
-          {meta.table.indexedColumns.length === 0 ? "none" : meta.table.indexedColumns.join(", ")} — the leading column
-          of each non-partial index.
+          Sortable and searchable columns: {meta.table.indexedColumns.length === 0 ? "none" : meta.table.indexedColumns.join(", ")} — the
+          leading column of each non-partial index.
         </p>
       </Section>
     </Card>
@@ -92,10 +91,7 @@ interface SectionProps {
 function Section({ label, children, className }: SectionProps) {
   return (
     <div className={className}>
-      <div
-        className="text-[11px] font-semibold uppercase tracking-wider mb-1.5"
-        style={{ color: "var(--muted-foreground-faint)" }}
-      >
+      <div className="text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
         {label}
       </div>
       {children}

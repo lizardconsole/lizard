@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { requireAdmin, requireUser, AuthError } from "@/lib/auth/session";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 import {

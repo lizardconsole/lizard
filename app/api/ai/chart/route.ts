@@ -32,20 +32,12 @@ const bodySchema = z
     connections: z
       .array(z.string())
       .min(1, "Pick at least one connection to chart.")
-      .max(
-        AI_MAX_SCOPE_CONNECTIONS,
-        `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
-      ),
+      .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     variables: z.array(variableSchema).default([]),
     autoDetectRelations: z.boolean().optional(),
     expandScope: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),
-    maxExplorationSteps: z
-      .number()
-      .int()
-      .min(4)
-      .max(AI_MAX_EXPLORATION_STEPS_CEILING)
-      .default(AI_MAX_EXPLORATION_STEPS),
+    maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
@@ -65,30 +57,23 @@ async function* runChart(
 
   while (attempts <= AI_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
-    const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(
-      body.prompt,
-      body.connections,
-      {
-        variables: body.variables,
-        autoDetectRelations: body.autoDetectRelations ?? false,
-        expandScope: body.expandScope ?? false,
-        signal,
-        initialMessages,
-        schemas: body.schemas,
-        maxExplorationSteps: body.maxExplorationSteps,
-        temperature: body.temperature,
-      },
-    );
+    const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
+      variables: body.variables,
+      autoDetectRelations: body.autoDetectRelations ?? false,
+      expandScope: body.expandScope ?? false,
+      signal,
+      initialMessages,
+      schemas: body.schemas,
+      maxExplorationSteps: body.maxExplorationSteps,
+      temperature: body.temperature,
+    });
 
     yield { type: "phase", phase: "executing" };
     try {
       await requireAllReadable(spec.query.connections);
       const { target, connections, sql, dialect } = spec.query;
       const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[]);
-      const result = await runGuardedQuery(
-        { target, connections, sql: substituted, dialect },
-        { actor: actorId, signal },
-      );
+      const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor: actorId, signal });
       yield { type: "result", result };
       return;
     } catch (e) {

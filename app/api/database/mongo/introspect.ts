@@ -39,11 +39,7 @@ async function introspectCollection(
 ): Promise<TableInfo> {
   const coll = db.collection(name);
 
-  const [docs, rowEstimate, indexes] = await Promise.all([
-    sampleDocuments(coll, kind),
-    estimateRowCount(coll, kind),
-    listIndexes(coll),
-  ]);
+  const [docs, rowEstimate, indexes] = await Promise.all([sampleDocuments(coll, kind), estimateRowCount(coll, kind), listIndexes(coll)]);
 
   const columns = inferColumns(docs);
 
@@ -111,13 +107,7 @@ interface FieldAcc {
 }
 
 function isPlainDocument(value: unknown): value is Document {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !(value instanceof Date) &&
-    !("_bsontype" in value)
-  );
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date) && !("_bsontype" in value);
 }
 
 const MAX_NESTED_DEPTH = 4;

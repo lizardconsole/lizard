@@ -36,8 +36,7 @@ export function useSaveScope(
           meta.table.name,
         )
       : null;
-  const detectedPattern =
-    patternTableOverride?.schema ?? meta?.virtualFks.find((v) => isPattern(v.fromSchema))?.fromSchema ?? null;
+  const detectedPattern = patternTableOverride?.schema ?? meta?.virtualFks.find((v) => isPattern(v.fromSchema))?.fromSchema ?? null;
 
   const hasSchema = meta?.schema !== undefined;
   const scope: "schema" | "pattern" = !hasSchema
@@ -55,8 +54,7 @@ export function useSaveScope(
     pattern,
     saveSchema: scope === "pattern" && pattern ? pattern : (meta?.resolvedSchema ?? ""),
     matchedSchemas: scope === "pattern" && pattern ? connSchemas.filter((s) => matchesGlob(pattern, s)) : [],
-    setScope: (next) =>
-      setScopeParams({ scope: next, pattern: next === "schema" ? null : urlPattern || detectedPattern }),
+    setScope: (next) => setScopeParams({ scope: next, pattern: next === "schema" ? null : urlPattern || detectedPattern }),
     setPattern: (next) => setScopeParams({ scope: "pattern", pattern: next }),
   };
 }

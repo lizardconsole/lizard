@@ -32,5 +32,4 @@ export function useRowHistory(params: RowHistoryParams, enabled = true) {
   });
 }
 
-useRowHistory.invalidate = (qc: QueryClient, params: RowHistoryParams) =>
-  qc.invalidateQueries({ queryKey: rowHistoryKey(params) });
+useRowHistory.invalidate = (qc: QueryClient, params: RowHistoryParams) => qc.invalidateQueries({ queryKey: rowHistoryKey(params) });

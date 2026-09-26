@@ -1,11 +1,4 @@
-import {
-  supportsSchemas,
-  type ConnectionConfig,
-  type DbEngine,
-  type FkLabels,
-  type TableInfo,
-  type RowListResponse,
-} from "@/lib/types";
+import { supportsSchemas, type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
@@ -70,13 +63,7 @@ export interface ListParams {
   columns?: string[];
 }
 
-function searchClauseFor(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  term: string,
-  values: unknown[],
-  dialect: Dialect,
-): string {
+function searchClauseFor(conn: ConnectionConfig, table: TableInfo, term: string, values: unknown[], dialect: Dialect): string {
   const target = matchTargetFor(table, term, primaryKeyColumnsFor(conn, table));
   if (target.columns.length === 0) return "1 = 0";
   return buildMatchClause(target, term, values, dialect);
@@ -152,12 +139,7 @@ function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: str
   return lastDateCol ? { column: lastDateCol.name, dir: "desc" } : null;
 }
 
-function selectColumnsFor(
-  conn: ConnectionConfig,
-  table: Table,
-  alwaysInclude: (string | null)[],
-  requested?: string[],
-): Column[] {
+function selectColumnsFor(conn: ConnectionConfig, table: Table, alwaysInclude: (string | null)[], requested?: string[]): Column[] {
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = new Set(overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column));
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
@@ -268,9 +250,10 @@ function dayBounds(groupKey: unknown): { lower: string; upper: string } {
   const datePart = String(groupKey).slice(0, 10);
   const [y = 0, m = 1, d = 1] = datePart.split("-").map(Number);
   const next = new Date(Date.UTC(y, m - 1, d) + 86_400_000);
-  const nextPart = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(
-    next.getUTCDate(),
-  ).padStart(2, "0")}`;
+  const nextPart = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(
+    2,
+    "0",
+  )}`;
   return { lower: `${datePart} 00:00:00`, upper: `${nextPart} 00:00:00` };
 }
 
@@ -352,9 +335,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       if (dayRows.length === 0) return { rows: [], groupCounts: {}, fkLabels: {} };
 
       const selectCols = [
-        ...new Set(
-          [...effectiveKey(table), displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c),
-        ),
+        ...new Set([...effectiveKey(table), displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c)),
       ];
       const selectColsSql = selectCols.map((c) => table.column(c).toSelect("t")).join(", ");
       const dateCol = table.column(params.groupBy).ref("t");
@@ -512,9 +493,7 @@ export async function runExport(
       spec.columns.length > 0 ? spec.columns : undefined,
     );
     const selectSql = cols.map((c) => c.toSelect()).join(", ");
-    const outputColumns = cols
-      .map((c) => c.name)
-      .flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
+    const outputColumns = cols.map((c) => c.name).flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
     const rowLimit = Math.min(spec.rowLimit, EXPORT_ROW_LIMIT);
     const writer = createRowWriter(spec.format, sink, outputColumns);
 
@@ -580,9 +559,7 @@ export async function listLinkedRows(
 
   const catalog = await getConnectionCatalog(conn);
   const resolvedOtherSchema = otherSchema || (supportsSchemas(conn.engine) ? "public" : conn.database);
-  const rawOtherTable = catalog.schemas
-    .find((s) => s.name === resolvedOtherSchema)
-    ?.tables.find((t) => t.name === otherTableName);
+  const rawOtherTable = catalog.schemas.find((s) => s.name === resolvedOtherSchema)?.tables.find((t) => t.name === otherTableName);
   if (!rawOtherTable) throw new CrudError("Unknown target table", 404);
   const otherTable = createTable(conn, rawOtherTable, resolvedOtherSchema, otherTableName);
   const otherPk = effectiveKey(otherTable)[0];
@@ -656,9 +633,7 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
       constants: [],
     });
   }
-  const vfks = listVirtualFksForConnection(conn.id).filter((v) =>
-    vfkMatchesSource(v, conn.id, table.schema, table.name),
-  );
+  const vfks = listVirtualFksForConnection(conn.id).filter((v) => vfkMatchesSource(v, conn.id, table.schema, table.name));
   for (const v of vfks) {
     if (v.pairs.length === 0) continue;
     const target = getConnection(v.toConnection);
@@ -737,14 +712,9 @@ export async function fetchFkLabels(
         if (tuples.length === 0) return;
 
         const targetCatalog = await getConnectionCatalog(job.targetConn);
-        const rawTargetTable = targetCatalog.schemas
-          .find((s) => s.name === job.schema)
-          ?.tables.find((t) => t.name === job.table);
+        const rawTargetTable = targetCatalog.schemas.find((s) => s.name === job.schema)?.tables.find((t) => t.name === job.table);
         if (!rawTargetTable) return;
-        const targetTable = promoteColumns(
-          rawTargetTable,
-          getColumnOverrides(job.targetConn.id, job.schema, job.table),
-        );
+        const targetTable = promoteColumns(rawTargetTable, getColumnOverrides(job.targetConn.id, job.schema, job.table));
         for (const p of job.pairs) if (!hasColumn(targetTable, p.to)) return;
         for (const c of job.constants) {
           if (c.side === "source") {
@@ -765,16 +735,7 @@ export async function fetchFkLabels(
 
         if (job.targetConn.engine === "mongo") {
           const { mongoFkLookup } = await import("@/app/api/database/mongo/fk-lookup");
-          keyToLabel = await mongoFkLookup(
-            job.targetConn,
-            job.table,
-            targetTable,
-            job.pairs,
-            tuples,
-            targetConstants,
-            display,
-            SEP,
-          );
+          keyToLabel = await mongoFkLookup(job.targetConn, job.table, targetTable, job.pairs, tuples, targetConstants, display, SEP);
         } else {
           const targetDialect = getDialect(job.targetConn.engine);
           const targetTableSql = new Table(targetTable, targetDialect);
@@ -788,9 +749,7 @@ export async function fetchFkLabels(
             return cols.length === 1 ? cols[0] : `(${cols.join(", ")})`;
           });
           const keyExpr =
-            job.pairs.length === 1
-              ? targetExpr(job.pairs[0]?.to ?? "")
-              : `(${job.pairs.map((p) => targetExpr(p.to)).join(", ")})`;
+            job.pairs.length === 1 ? targetExpr(job.pairs[0]?.to ?? "") : `(${job.pairs.map((p) => targetExpr(p.to)).join(", ")})`;
           const keyClause = `${keyExpr} IN (${rowExprs.join(", ")})`;
 
           const selectKeys = job.pairs.map((p, i) => `${targetExpr(p.to)} AS k${i}`);
@@ -992,11 +951,9 @@ export async function columnSuggestions(
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
       : dialect.quoteIdent(tableName);
 
-    const res = await client.query(
-      `SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`,
-      params,
-      { signal },
-    );
+    const res = await client.query(`SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`, params, {
+      signal,
+    });
     return (res.rows as { value: string }[]).map((r) => r.value);
   } finally {
     client.release();
@@ -1025,22 +982,13 @@ function writableColumns(table: TableInfo, data: Record<string, unknown>): strin
 function coerceValue(table: TableInfo, column: string, value: unknown, jsonOverrideColumns: Set<string>): unknown {
   if (value === "" || value === undefined) return null;
   const col = table.columns.find((c) => c.name === column);
-  if (
-    col &&
-    (["json", "jsonb"].includes(col.udtName) || jsonOverrideColumns.has(column)) &&
-    typeof value === "object" &&
-    value !== null
-  ) {
+  if (col && (["json", "jsonb"].includes(col.udtName) || jsonOverrideColumns.has(column)) && typeof value === "object" && value !== null) {
     return JSON.stringify(value);
   }
   return value;
 }
 
-function widgetOverrideColumns(
-  connectionId: string,
-  schema: string,
-  tableName: string,
-): { json: Set<string>; tag: Set<string> } {
+function widgetOverrideColumns(connectionId: string, schema: string, tableName: string): { json: Set<string>; tag: Set<string> } {
   const overrides = getColumnOverrides(connectionId, schema, tableName);
   const json = new Set<string>();
   const tag = new Set<string>();
@@ -1300,9 +1248,7 @@ export async function updateRow(
     if (res.rowCount === 0) {
       await client.rollback().catch(() => {});
       throw new CrudError(
-        expectedUpdatedAt
-          ? "Row was modified by someone else since you loaded it (or no longer exists)"
-          : "Row not found",
+        expectedUpdatedAt ? "Row was modified by someone else since you loaded it (or no longer exists)" : "Row not found",
         409,
       );
     }
@@ -1434,10 +1380,7 @@ async function rowExists(
   }
 }
 
-export async function restoreRowRevision(
-  revisionId: string,
-  { signal, actor }: WriteOptions,
-): Promise<Record<string, unknown>> {
+export async function restoreRowRevision(revisionId: string, { signal, actor }: WriteOptions): Promise<Record<string, unknown>> {
   const entry = history.entry(revisionId, signal);
   if (!entry || !entry.data) throw new CrudError("Nothing to restore", 404);
   const opts: WriteOptions = { signal };

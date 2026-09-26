@@ -85,12 +85,7 @@ export async function seedOrdersService(): Promise<void> {
           itemRows.push([orderId, productId, qty, unitPriceCents]);
         }
       }
-      await pgInsertBatch(
-        client,
-        "public.order_items",
-        ["order_id", "product_id", "qty", "unit_price_cents"],
-        itemRows,
-      );
+      await pgInsertBatch(client, "public.order_items", ["order_id", "product_id", "qty", "unit_price_cents"], itemRows);
 
       await client.query(`
         UPDATE public.orders o SET total_cents = sub.total
@@ -99,9 +94,7 @@ export async function seedOrdersService(): Promise<void> {
       `);
     });
 
-    console.log(
-      `[seed] orders_service: ${PRODUCT_COUNT} products, ${ORDER_COUNT} orders, ${ORDER_COUNT * ITEMS_PER_ORDER} order_items`,
-    );
+    console.log(`[seed] orders_service: ${PRODUCT_COUNT} products, ${ORDER_COUNT} orders, ${ORDER_COUNT * ITEMS_PER_ORDER} order_items`);
   } finally {
     await pool.end();
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail, createBody, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createBody, createSearchParams } from "@/lib/handler";
 import { requireAdmin } from "@/lib/auth/session";
 import { getConnectionCleanupStats, cleanMetadata } from "@/lib/metadata/store";
 import { invalidateCatalog } from "@/lib/introspect/catalog";

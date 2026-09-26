@@ -15,9 +15,7 @@ export interface ProbeSql {
 }
 
 function qualify(dialect: Dialect, schema: string, table: string): string {
-  return dialect.supportsSchemas
-    ? `${dialect.quoteIdent(schema)}.${dialect.quoteIdent(table)}`
-    : dialect.quoteIdent(table);
+  return dialect.supportsSchemas ? `${dialect.quoteIdent(schema)}.${dialect.quoteIdent(table)}` : dialect.quoteIdent(table);
 }
 
 export function probeSql(dialect: Dialect, target: ProbeTarget, sampleRows: number): ProbeSql {

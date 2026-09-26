@@ -1,10 +1,4 @@
-import {
-  type AiAgentEvent,
-  type AiPromptVariable,
-  type BlockSpec,
-  type PlanChartResult,
-  type PlanQueryResult,
-} from "@/lib/types";
+import { type AiAgentEvent, type AiPromptVariable, type BlockSpec, type PlanChartResult, type PlanQueryResult } from "@/lib/types";
 import { aiQueryPlanSchema, type AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
@@ -27,15 +21,7 @@ export async function* planQuery(
   scope: string[],
   opts: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
-  const {
-    autoDetectRelations = false,
-    expandScope = false,
-    signal,
-    initialMessages,
-    schemas,
-    maxExplorationSteps,
-    temperature,
-  } = opts;
+  const { autoDetectRelations = false, expandScope = false, signal, initialMessages, schemas, maxExplorationSteps, temperature } = opts;
   return yield* runPlanningAgent({
     question,
     scope,

@@ -52,14 +52,7 @@ function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: Dialog
   return (
     <DialogModeContext.Provider value={mode}>
       {mode === "drawer" ? (
-        <Drawer
-          swipeDirection="down"
-          showSwipeHandle
-          open={open}
-          defaultOpen={defaultOpen}
-          onOpenChange={handleOpenChange}
-          modal={modal}
-        >
+        <Drawer swipeDirection="down" showSwipeHandle open={open} defaultOpen={defaultOpen} onOpenChange={handleOpenChange} modal={modal}>
           {children}
         </Drawer>
       ) : (
@@ -83,11 +76,7 @@ function DialogHeader(props: ComponentProps<typeof UiDialogHeader>) {
 
 function DialogFooter({ showCloseButton, ...props }: ComponentProps<typeof UiDialogFooter>) {
   const mode = useDialogMode();
-  return mode === "drawer" ? (
-    <DrawerFooter {...props} />
-  ) : (
-    <UiDialogFooter showCloseButton={showCloseButton ?? false} {...props} />
-  );
+  return mode === "drawer" ? <DrawerFooter {...props} /> : <UiDialogFooter showCloseButton={showCloseButton ?? false} {...props} />;
 }
 
 function DialogTitle(props: ComponentProps<typeof UiDialogTitle>) {
@@ -170,24 +159,10 @@ export interface DialogProps extends DialogBoxOptions {
   children: ReactNode;
 }
 
-export function Dialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  footer,
-  closable = true,
-  className,
-  children,
-  ...box
-}: DialogProps) {
+export function Dialog({ open, onOpenChange, title, description, footer, closable = true, className, children, ...box }: DialogProps) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={closable}
-        className={cn("flex flex-col p-0 gap-0 overflow-hidden", className)}
-        {...box}
-      >
+      <DialogContent showCloseButton={closable} className={cn("flex flex-col p-0 gap-0 overflow-hidden", className)} {...box}>
         {(title || description) && (
           <DialogHeader className="shrink-0 border-b border-border/40 px-4 py-3 pr-8">
             {title && <DialogTitle className="text-sm font-semibold">{title}</DialogTitle>}
@@ -205,17 +180,9 @@ export function Dialog({
   );
 }
 
-export interface DialogContentProps
-  extends DialogBoxOptions, Omit<ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
+export interface DialogContentProps extends DialogBoxOptions, Omit<ComponentProps<typeof BaseDialogContent>, keyof DialogBoxOptions> {}
 
-export function DialogContent({
-  className,
-  style,
-  showCloseButton = true,
-  fullScreen = false,
-  children,
-  ...rest
-}: DialogContentProps) {
+export function DialogContent({ className, style, showCloseButton = true, fullScreen = false, children, ...rest }: DialogContentProps) {
   const { size, resizable, width, height, minWidth, minHeight, ...props } = rest;
   const boxOptions: DialogBoxOptions = {};
   if (size !== undefined) boxOptions.size = size;
@@ -248,8 +215,7 @@ export function DialogContent({
     );
   }
 
-  const fullScreenHeight =
-    visualViewportHeight != null ? `${Math.max(visualViewportHeight - 32, 0)}px` : "calc(100dvh - 2rem)";
+  const fullScreenHeight = visualViewportHeight != null ? `${Math.max(visualViewportHeight - 32, 0)}px` : "calc(100dvh - 2rem)";
 
   return (
     <DrawerContent
@@ -268,21 +234,9 @@ export function DialogContent({
           <span className="sr-only">Close</span>
         </DrawerClose>
       )}
-      <div className={cn("flex-1 min-h-0 overflow-y-auto", fullScreen ? "flex flex-col" : "p-4", className)}>
-        {children}
-      </div>
+      <div className={cn("flex-1 min-h-0 overflow-y-auto", fullScreen ? "flex flex-col" : "p-4", className)}>{children}</div>
     </DrawerContent>
   );
 }
 
-export {
-  DialogRoot,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogClose,
-  DialogTrigger,
-  DialogPortal,
-  DialogOverlay,
-};
+export { DialogRoot, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose, DialogTrigger, DialogPortal, DialogOverlay };

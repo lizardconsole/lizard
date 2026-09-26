@@ -88,15 +88,10 @@ export function ConnectionScopePicker({
             style={{ borderColor: "var(--border)" }}
           >
             <Plus className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
-            <ComboboxChipsInput
-              placeholder={value.length ? "Add" : placeholder}
-              className="w-16 min-w-0 flex-none outline-none"
-            />
+            <ComboboxChipsInput placeholder={value.length ? "Add" : placeholder} className="w-16 min-w-0 flex-none outline-none" />
           </span>
         </ComboboxChips>
-        {loading && (
-          <Loader2 className="pointer-events-none absolute top-1.5 right-2 size-3.5 animate-spin text-muted-foreground" />
-        )}
+        {loading && <Loader2 className="pointer-events-none absolute top-1.5 right-2 size-3.5 animate-spin text-muted-foreground" />}
         <ComboboxContent anchor={anchor} align="end" className="w-60">
           <ComboboxEmpty className="py-2 text-xs text-muted-foreground text-center">
             {atLimit ? `Limit of ${max} connections reached` : "No matching connections"}

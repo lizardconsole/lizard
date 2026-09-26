@@ -2,14 +2,7 @@
 
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { DataSelect } from "@/components/ui/data-select";
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { config } from "@/config/client";
 
 export interface SchemaPickerProps {
@@ -21,13 +14,7 @@ export interface SchemaPickerProps {
   disabled?: boolean;
 }
 
-export function SchemaPicker({
-  connectionName,
-  value,
-  onChange,
-  placeholder = "— select schema —",
-  ...rest
-}: SchemaPickerProps) {
+export function SchemaPicker({ connectionName, value, onChange, placeholder = "— select schema —", ...rest }: SchemaPickerProps) {
   const { schemas, isLoading } = useConnectionSchemas(connectionName);
 
   if (schemas.length <= config.SCHEMA_PICKER_SELECT_THRESHOLD) {

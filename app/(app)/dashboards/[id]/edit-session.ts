@@ -8,18 +8,14 @@ function variableCurrentValue(v: DashboardVariable): unknown {
 }
 
 function withEmptyValueAllowed(v: DashboardVariable): DashboardVariable {
-  const emptiedSingleValue =
-    (v.type === "select" && !v.multi && v.value === "") || (v.type === "autocomplete" && v.value === "");
+  const emptiedSingleValue = (v.type === "select" && !v.multi && v.value === "") || (v.type === "autocomplete" && v.value === "");
   return emptiedSingleValue && !v.allowEmpty ? { ...v, allowEmpty: true } : v;
 }
 
 export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[]): boolean {
   return saved.some((dv) => {
     const liveVar = live.find((v) => v.name === dv.name);
-    return (
-      liveVar !== undefined &&
-      JSON.stringify(variableCurrentValue(liveVar)) !== JSON.stringify(variableCurrentValue(dv))
-    );
+    return liveVar !== undefined && JSON.stringify(variableCurrentValue(liveVar)) !== JSON.stringify(variableCurrentValue(dv));
   });
 }
 

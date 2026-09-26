@@ -147,8 +147,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   );
 
   const isDuplicate = mode === "create" && !!initial;
-  const passwordPlaceholder =
-    mode === "edit" ? "•••• unchanged" : isDuplicate ? "•••• cloned (credentials loaded)" : "";
+  const passwordPlaceholder = mode === "edit" ? "•••• unchanged" : isDuplicate ? "•••• cloned (credentials loaded)" : "";
 
   const isUriTab = activeTab === "uri";
   const writeUser = isUriTab

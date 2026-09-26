@@ -30,10 +30,7 @@ function LoginForm() {
     setError(null);
     try {
       const endpoint = needsSetup ? "/api/auth/setup" : "/api/auth/login";
-      const { user } = await request.post<{ user: AuthUser }>(
-        endpoint,
-        needsSetup ? { email, password, name } : { email, password },
-      );
+      const { user } = await request.post<{ user: AuthUser }>(endpoint, needsSetup ? { email, password, name } : { email, password });
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       qc.setQueryData(["me"], { user });
       await redirect("/");

@@ -1,13 +1,7 @@
 // Minimal MySQL helpers for a one-shot seeder.
 import mysql from "mysql2/promise";
 
-export async function mysqlConnect(opts: {
-  host: string;
-  port: number;
-  database: string;
-  user: string;
-  password: string;
-}) {
+export async function mysqlConnect(opts: { host: string; port: number; database: string; user: string; password: string }) {
   return mysql.createConnection(opts);
 }
 
@@ -20,12 +14,7 @@ export async function mysqlTableExists(conn: mysql.Connection, table: string): P
 const CHUNK_SIZE = 500;
 
 /** Multi-row INSERT, chunked. mysql2 expands a `?` bound to a nested array into a full VALUES list. */
-export async function mysqlInsertBatch(
-  conn: mysql.Connection,
-  table: string,
-  columns: string[],
-  rows: unknown[][],
-): Promise<void> {
+export async function mysqlInsertBatch(conn: mysql.Connection, table: string, columns: string[], rows: unknown[][]): Promise<void> {
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
     const chunk = rows.slice(i, i + CHUNK_SIZE);
     await conn.query(`INSERT INTO ${table} (${columns.join(",")}) VALUES ?`, [chunk]);

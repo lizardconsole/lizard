@@ -21,9 +21,7 @@ async function attachAndLock(conn: ConnectionConfig, timezone: string): Promise<
     const setup = await instance.connect();
     try {
       await setup.run("INSTALL mongo FROM community; LOAD mongo;");
-      await setup.run(
-        `ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`,
-      );
+      await setup.run(`ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`);
       const schema = getDriver(conn.engine).defaultSchema(conn);
       await setup.run(`USE ${quoteIdentifier(conn.name)}.${quoteIdentifier(schema)}`);
       if (timezone) await setup.run("SET TimeZone=?", [timezone]);

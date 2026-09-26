@@ -60,13 +60,7 @@ export const TableFindingRow = memo(function TableFindingRow({
         </div>
       </label>
       <div className="shrink-0">
-        <ApplyButton
-          size="sm"
-          variant="ghost"
-          label="Apply"
-          applied={applied}
-          onApply={(signal) => onApply(finding, signal)}
-        />
+        <ApplyButton size="sm" variant="ghost" label="Apply" applied={applied} onApply={(signal) => onApply(finding, signal)} />
       </div>
     </div>
   );
@@ -116,13 +110,7 @@ export const RelationshipFindingRow = memo(function RelationshipFindingRow({
         </div>
       </label>
       <div className="shrink-0">
-        <ApplyButton
-          size="sm"
-          variant="ghost"
-          label="Apply"
-          applied={applied}
-          onApply={(signal) => onApply(finding, signal)}
-        />
+        <ApplyButton size="sm" variant="ghost" label="Apply" applied={applied} onApply={(signal) => onApply(finding, signal)} />
       </div>
     </div>
   );

@@ -30,9 +30,7 @@ export function unlabelledTables(tables: TableInfo[], overrides: TableOverride[]
 
 export function unresolvedForeignKeyColumns(table: TableInfo): string[] {
   const declared = new Set(table.foreignKeys.flatMap((fk) => fk.columns));
-  return table.columns
-    .filter((c) => !declared.has(c.name) && FK_SUFFIX_RE.test(c.name) && !BARE_ID_RE.test(c.name))
-    .map((c) => c.name);
+  return table.columns.filter((c) => !declared.has(c.name) && FK_SUFFIX_RE.test(c.name) && !BARE_ID_RE.test(c.name)).map((c) => c.name);
 }
 
 function stem(column: string): string {

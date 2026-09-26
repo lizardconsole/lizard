@@ -12,24 +12,16 @@ export default function SettingsTab() {
     label: { content: <SettingValue value={ov?.label || meta.label} custom={!!ov?.label} /> },
     note: { content: <SettingValue value={ov?.note || "none"} custom={!!ov?.note} /> },
     displayColumn: {
-      content: (
-        <SettingValue value={ov?.displayColumn || meta.displayColumn || "none"} code custom={!!ov?.displayColumn} />
-      ),
+      content: <SettingValue value={ov?.displayColumn || meta.displayColumn || "none"} code custom={!!ov?.displayColumn} />,
     },
     sidebar: { content: <SettingValue value={ov?.hidden ? "hidden" : "visible"} custom={!!ov?.hidden} /> },
     search: {
-      content: (
-        <SettingValue value={ov?.searchable === false ? "excluded" : "included"} custom={ov?.searchable === false} />
-      ),
+      content: <SettingValue value={ov?.searchable === false ? "excluded" : "included"} custom={ov?.searchable === false} />,
     },
     defaultSort: {
       content: (
         <SettingValue
-          value={
-            ov?.defaultSort
-              ? `${ov.defaultSort} ${ov.defaultSortDir ?? "asc"}`
-              : "last date/timestamp column, newest first"
-          }
+          value={ov?.defaultSort ? `${ov.defaultSort} ${ov.defaultSortDir ?? "asc"}` : "last date/timestamp column, newest first"}
           code={!!ov?.defaultSort}
           custom={!!ov?.defaultSort}
         />

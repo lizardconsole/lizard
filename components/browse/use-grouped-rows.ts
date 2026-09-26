@@ -83,9 +83,7 @@ export function useGroupedRows(args: GroupedRowsArgs) {
         maxGroups: String(maxGroups),
         ...(args.sort ? { sort: args.sort, sortDir: args.sortDir ?? "asc" } : {}),
         ...(args.filters.length ? { filters: JSON.stringify(args.filters), combinator: args.combinator } : {}),
-        ...(dateRange
-          ? { dateRangeColumn: dateRange.column, dateRangeGte: dateRange.gte, dateRangeLt: dateRange.lt }
-          : {}),
+        ...(dateRange ? { dateRangeColumn: dateRange.column, dateRangeGte: dateRange.gte, dateRangeLt: dateRange.lt } : {}),
         ...(args.search ? { search: args.search } : {}),
       });
       return request<GroupedListResponse>(

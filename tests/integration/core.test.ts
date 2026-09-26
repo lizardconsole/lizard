@@ -216,14 +216,7 @@ describe("CRUD", () => {
     const { row } = await getRow("users_service", "public", "customers", { id: created!.id }, noAbort);
     expect(row!.name).toBe("Test Person");
 
-    const updated = await updateRow(
-      "users_service",
-      "public",
-      "customers",
-      { id: created!.id },
-      { country: "AU" },
-      noAbort,
-    );
+    const updated = await updateRow("users_service", "public", "customers", { id: created!.id }, { country: "AU" }, noAbort);
     expect(updated!.country).toBe("AU");
 
     const del = await deleteRow("users_service", "public", "customers", { id: created!.id }, noAbort);
@@ -231,12 +224,8 @@ describe("CRUD", () => {
   });
 
   it("surfaces constraint violations as friendly errors", async () => {
-    await expect(createRow("users_service", "public", "customers", { name: "No Email" }, noAbort)).rejects.toThrow(
-      /required/i,
-    );
-    await expect(createRow("users_service", "crm", "leads", { status: "bogus" }, noAbort)).rejects.toThrow(
-      /check constraint|invalid/i,
-    );
+    await expect(createRow("users_service", "public", "customers", { name: "No Email" }, noAbort)).rejects.toThrow(/required/i);
+    await expect(createRow("users_service", "crm", "leads", { status: "bogus" }, noAbort)).rejects.toThrow(/check constraint|invalid/i);
   });
 });
 

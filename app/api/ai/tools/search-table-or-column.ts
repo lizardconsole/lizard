@@ -142,9 +142,7 @@ function buildDbmlResult(
     );
     if (fromConn.connectionId === toConn.connectionId && !seenVfkRef.has(vfk.id)) {
       seenVfkRef.add(vfk.id);
-      vfkRefLines.push(
-        `Ref: "${fromTable.schema}"."${fromTable.name}"."${fromCol}" > "${toTable.schema}"."${toTable.name}"."${toCol}"`,
-      );
+      vfkRefLines.push(`Ref: "${fromTable.schema}"."${fromTable.name}"."${fromCol}" > "${toTable.schema}"."${toTable.name}"."${toCol}"`);
     }
   };
 
@@ -236,9 +234,7 @@ export function searchTableOrColumn(
   if (terms.length === 0) return { format: "csv", text: "no matches" };
 
   const tables = [...scopedTables(catalog, scope)];
-  const tableByKey = new Map(
-    tables.map((found) => [`${found.conn.connectionName}.${found.table.schema}.${found.table.name}`, found]),
-  );
+  const tableByKey = new Map(tables.map((found) => [`${found.conn.connectionName}.${found.table.schema}.${found.table.name}`, found]));
 
   const tagsByConnection = new Map<string, Map<string, string[]>>();
   const tableTagsFor = (conn: ConnectionCatalog, schema: string, table: string): string[] => {
@@ -300,8 +296,7 @@ export function createSearchTableOrColumnTool(catalog: Catalog | OnDemandCatalog
     description:
       "Fuzzy-match table/column names and comments fleet-wide. Returns full DBML (matched tables plus their direct relations) when compact enough, otherwise falls back to a scored CSV summary. Results sorted by relevance score (1.0 = exact match) — prefer the top hit over a lower-scoring one when several tables match.",
     inputSchema: z.object({ queries: z.array(z.string()).min(1) }),
-    execute: async ({ queries }) =>
-      searchTableOrColumn("catalog" in catalog ? catalog.catalog : catalog, queries, scope).text,
+    execute: async ({ queries }) => searchTableOrColumn("catalog" in catalog ? catalog.catalog : catalog, queries, scope).text,
   });
 }
 

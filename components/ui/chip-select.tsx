@@ -43,9 +43,7 @@ export function ChipSelect<T>(props: ChipSelectProps<T>) {
   const [filter, setFilter] = useState("");
 
   const isActive = (item: T): boolean =>
-    props.multiple
-      ? props.value.some((v) => getKey(v) === getKey(item))
-      : props.value != null && getKey(props.value) === getKey(item);
+    props.multiple ? props.value.some((v) => getKey(v) === getKey(item)) : props.value != null && getKey(props.value) === getKey(item);
 
   const toggle = (item: T) => {
     if (props.multiple) {

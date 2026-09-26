@@ -38,11 +38,9 @@ export async function seedPagila(): Promise<void> {
           ["-v", "ON_ERROR_STOP=1", "-h", "pagila-db", "-U", "postgres", "-d", "pagila", "-f", join(tmp, "schema.sql")],
           { env },
         );
-        execFileSync(
-          "psql",
-          ["-v", "ON_ERROR_STOP=1", "-h", "pagila-db", "-U", "postgres", "-d", "pagila", "-f", join(tmp, "data.sql")],
-          { env },
-        );
+        execFileSync("psql", ["-v", "ON_ERROR_STOP=1", "-h", "pagila-db", "-U", "postgres", "-d", "pagila", "-f", join(tmp, "data.sql")], {
+          env,
+        });
         console.log("[seed] pagila: loaded");
       } catch (err) {
         console.warn(`[seed] pagila: WARNING: fetch/load failed (${(err as Error).message}) — pagila will be empty`);

@@ -1,8 +1,7 @@
 import { TimeoutError } from "@/lib/timeout";
 import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
 
-export type Verification =
-  { status: "ok" } | { status: "broken"; error: string } | { status: "unverified"; error: string };
+export type Verification = { status: "ok" } | { status: "broken"; error: string } | { status: "unverified"; error: string };
 
 export type BrokenVerification = Extract<Verification, { status: "broken" }>;
 

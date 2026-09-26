@@ -8,8 +8,7 @@ import { resolveScopedConnection } from "./scoped-connection";
 
 export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
-    description:
-      "Test a join hypothesis between two columns in the same connection — confirms it actually matches rows.",
+    description: "Test a join hypothesis between two columns in the same connection — confirms it actually matches rows.",
     inputSchema: z.object({
       connection: z.string(),
       schema1: z.string().optional(),

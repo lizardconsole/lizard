@@ -14,15 +14,7 @@ import type { BlockSpec, Dashboard, DashboardRow, DashboardSummary, DashboardVar
 import type { TimeRange } from "@/lib/date-presets";
 import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
-import {
-  appendRow,
-  collapseRow,
-  expandRow,
-  hiddenPanelIds,
-  insertPanelInRow,
-  removeRow,
-  rowLayoutId,
-} from "@/lib/dashboard-rows";
+import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";
 import { PanelCard } from "./panel-card";
 import { RowHeader } from "./row-header";
 import { AddPanelModal } from "./add-panel-modal";
@@ -30,12 +22,7 @@ import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/hooks/alert";
 import { usePref } from "@/hooks/pref";
 import { VariableValueControl } from "@/components/charts/variable-controls";
@@ -121,15 +108,10 @@ export function GridDashboardView({
   const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
   const editingPanel = editMode && editingPanelId ? (panels.find((p) => p.id === editingPanelId) ?? null) : null;
   const rows = editMode ? (draftRows ?? savedRows) : viewRows;
-  const usesDatetimeToken = useMemo(
-    () => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)),
-    [panels],
-  );
+  const usesDatetimeToken = useMemo(() => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)), [panels]);
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
   const variablesDirty = editMode && variablesChanged(dash.variables, variables);
-  const datetimeDefaultCandidate = hasDatetime
-    ? detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault)
-    : null;
+  const datetimeDefaultCandidate = hasDatetime ? detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault) : null;
   const dirty =
     editMode &&
     ((draftPanels !== null &&
@@ -405,18 +387,14 @@ export function GridDashboardView({
 
   return (
     <div>
-      <Breadcrumbs
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
-      />
+      <Breadcrumbs items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]} />
       <div className="flex items-center gap-1 mb-1 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
         <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
-            {(dash.options.showDatetime || usesDatetimeToken) && (
-              <VariableValueControl variable={datetime} onChange={updateDatetime} />
-            )}
+            {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
             {isEditor && (
               <AutoRefreshSelect
                 value={(dash.refreshSeconds ?? 0) * 1000}
@@ -431,9 +409,7 @@ export function GridDashboardView({
                   <Plus className="size-3.5" /> Add panel
                 </Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={<Button size="icon-sm" variant="secondary" aria-label="More to add" title="More to add" />}
-                  >
+                  <DropdownMenuTrigger render={<Button size="icon-sm" variant="secondary" aria-label="More to add" title="More to add" />}>
                     <ChevronDown className="size-3.5" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

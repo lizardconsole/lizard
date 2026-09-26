@@ -33,10 +33,7 @@ export async function POST(req: Request) {
     const body = bodySchema.parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
     const connections = [
-      ...new Set([
-        ...body.panels.flatMap((p) => p.spec.query.connections),
-        ...body.variables.flatMap(variableConnections),
-      ]),
+      ...new Set([...body.panels.flatMap((p) => p.spec.query.connections), ...body.variables.flatMap(variableConnections)]),
     ];
     if (connections.length > 0) await requireAllReadable(connections);
 

@@ -53,11 +53,7 @@ function ExploreChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql")
-    ? "sql"
-    : pathname.startsWith("/explore/search")
-      ? "search"
-      : "";
+  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/search") ? "search" : "";
 
   return (
     <div>

@@ -72,10 +72,7 @@ function table(): ViewSpec {
 // One or more single-connection dashboard definitions per connection this
 // seeder knows the schema of. Keyed by connection name; only ever used for
 // connections actually present in `byName` (i.e. actually enabled).
-const SINGLE_CONNECTION_DASHBOARDS: Record<
-  string,
-  { dialect: string; dashboards: Omit<DashboardDef, "target" | "connections">[] }
-> = {
+const SINGLE_CONNECTION_DASHBOARDS: Record<string, { dialect: string; dashboards: Omit<DashboardDef, "target" | "connections">[] }> = {
   users_service: {
     dialect: "postgres",
     dashboards: [
@@ -271,11 +268,7 @@ const FEDERATED_DASHBOARDS: {
   aggChartType: string;
   yField: string;
   yExpr: string;
-  secondPanel: (
-    fromConn: string,
-    fromSchema: string,
-    fromTable: string,
-  ) => { title: string; sql: string; view: ViewSpec };
+  secondPanel: (fromConn: string, fromSchema: string, fromTable: string) => { title: string; sql: string; view: ViewSpec };
 }[] = [
   {
     name: "Federated: orders → customers",
@@ -357,9 +350,7 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
   const insertDashboard = db.prepare(
     "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')",
   );
-  const insertPanel = db.prepare(
-    "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  );
+  const insertPanel = db.prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)");
   const findDashboard = db.prepare("SELECT id FROM dashboards WHERE name = ?");
 
   function createDashboard(def: DashboardDef): void {

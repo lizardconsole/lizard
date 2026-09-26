@@ -7,6 +7,17 @@ export class CrudError extends Error {
   }
 }
 
+export class HttpError extends Error {
+  response: unknown;
+  status: number;
+  constructor(response: unknown, status: number) {
+    super(typeof response === "string" ? response : `HTTP ${status}`);
+    this.name = "HttpError";
+    this.response = response;
+    this.status = status;
+  }
+}
+
 export class AbortError extends DOMException {
   constructor(message = "Operation aborted") {
     super(message, "AbortError");

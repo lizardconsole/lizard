@@ -75,13 +75,7 @@ function SoloPanelRenderer({
   if (!data) return null;
 
   const content = (
-    <BlockRenderer
-      spec={spec}
-      result={data}
-      height="100%"
-      onCrossFilter={onCrossFilter}
-      onTimeRangeSelect={onTimeRangeSelect}
-    />
+    <BlockRenderer spec={spec} result={data} height="100%" onCrossFilter={onCrossFilter} onTimeRangeSelect={onTimeRangeSelect} />
   );
 
   if (spec.view.kind === "chart" || spec.view.kind === "record") {
@@ -105,23 +99,17 @@ export function SoloDashboardView({
   onPatch,
 }: SoloDashboardViewProps) {
   const { isEditor } = useAuth();
-  const usesDatetimeToken = (dash.panels ?? []).some((p) =>
-    referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME),
-  );
+  const usesDatetimeToken = (dash.panels ?? []).some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME));
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
   return (
     <div className="h-[calc(100dvh-2rem)] flex flex-col min-h-0 overflow-hidden">
-      <Breadcrumbs
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
-      />
+      <Breadcrumbs items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]} />
       <div className="flex items-center gap-1 mb-1 shrink-0 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
         <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
-        {(dash.options.showDatetime || usesDatetimeToken) && (
-          <VariableValueControl variable={datetime} onChange={updateDatetime} />
-        )}
+        {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
         {isEditor && (
           <AutoRefreshSelect
             value={(dash.refreshSeconds ?? 0) * 1000}

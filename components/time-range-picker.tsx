@@ -15,13 +15,7 @@ export interface TimeRangePickerProps {
   triggerClassName?: string;
 }
 
-export function TimeRangePicker({
-  from,
-  to,
-  requireBothEnds = true,
-  onChange,
-  triggerClassName,
-}: TimeRangePickerProps) {
+export function TimeRangePicker({ from, to, requireBothEnds = true, onChange, triggerClassName }: TimeRangePickerProps) {
   const [open, setOpen] = useState(false);
   const [draftFrom, setDraftFrom] = useState("");
   const [draftTo, setDraftTo] = useState("");
@@ -69,11 +63,7 @@ export function TimeRangePicker({
             <span className="label">To</span>
             <TimeInput value={draftTo} onChange={setDraftTo} emptyHint="End time" />
           </label>
-          <Button
-            size="sm"
-            disabled={requireBothEnds ? !draftFrom || !draftTo : !draftFrom && !draftTo}
-            onClick={apply}
-          >
+          <Button size="sm" disabled={requireBothEnds ? !draftFrom || !draftTo : !draftFrom && !draftTo} onClick={apply}>
             Apply
           </Button>
         </div>
