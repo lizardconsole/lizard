@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     if (q.length < 2) return ok({ hits: [], scannedTables: 0, skippedTables: 0, partial: false });
 
     await requireAllReadable([connection]);
-    const catalog = await getCatalog({ scope: [connection] });
+    const catalog = await getCatalog({ scope: [connection], signal: req.signal });
 
     const result = await runGlobalSearch(catalog.connections, q, sessionId, undefined, req.signal);
     return ok(result);

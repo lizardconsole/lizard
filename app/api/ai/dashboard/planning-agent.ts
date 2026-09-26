@@ -103,7 +103,7 @@ export async function* runDashboardPlanningAgent(
     schemas,
   }: PlanningAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, PlanningAgentResult> {
-  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
   const skeleton = buildSkeleton({ catalog, scope: rawScope });

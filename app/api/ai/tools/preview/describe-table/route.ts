@@ -10,9 +10,9 @@ const getQuery = createSearchParams({
   table: z.string().min(1),
 });
 
-export const GET = handler.schema(getQuery, async function GET(_, qs) {
+export const GET = handler.schema(getQuery, async function GET(req, qs) {
   const { schema, table } = qs;
   await requireAllReadable(qs.connection);
-  const catalog = await getCatalog({ scope: qs.connection });
+  const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
   return { result: describeTable(catalog, [{ connection: qs.connection[0] ?? "", schema, table }]).split("\n") };
 });

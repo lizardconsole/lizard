@@ -48,6 +48,10 @@ import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = metadataPath();
 
+interface CountRow {
+  n: number;
+}
+
 let db: DatabaseSync | null = null;
 
 function getDb(): DatabaseSync {
@@ -94,6 +98,14 @@ interface TagJoin {
   column: string;
 }
 
+interface TagIdRow {
+  id: number;
+}
+
+interface TagNameRow {
+  name: string;
+}
+
 export const CONNECTION_TAGS: TagJoin = { table: "connection_tags", column: "connection_id" };
 export const DASHBOARD_TAGS: TagJoin = { table: "dashboard_tags", column: "dashboard_id" };
 export const TEAM_TAGS: TagJoin = { table: "team_tags", column: "team_id" };
@@ -118,21 +130,26 @@ export function setTags(join: TagJoin, entityId: string, names: string[]): void 
     const name = raw.trim();
     if (!name) continue;
     prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
-    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as TagIdRow | undefined;
     if (!row) continue;
     prepared(`INSERT OR IGNORE INTO ${join.table} (${join.column}, tag_id) VALUES (?, ?)`).run(entityId, row.id);
   }
 }
 
 export function listTagsInUse(join: TagJoin): string[] {
-  const rows = prepared(`SELECT name FROM tags WHERE id IN (SELECT tag_id FROM ${join.table}) ORDER BY name`).all() as {
-    name: string;
-  }[];
+  const rows = prepared(
+    `SELECT name FROM tags WHERE id IN (SELECT tag_id FROM ${join.table}) ORDER BY name`,
+  ).all() as unknown as TagNameRow[];
   return rows.map((r) => r.name);
 }
 
+interface TagIdNameRow {
+  id: number;
+  name: string;
+}
+
 const tagNameById = memo<Map<number, string>>(() => {
-  const rows = prepared("SELECT id, name FROM tags").all() as { id: number; name: string }[];
+  const rows = prepared("SELECT id, name FROM tags").all() as unknown as TagIdNameRow[];
   return new Map(rows.map((r) => [r.id, r.name]));
 });
 
@@ -148,7 +165,7 @@ function resolveTagIds(names: string[]): number[] {
     const name = raw.trim();
     if (!name) continue;
     prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
-    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as TagIdRow | undefined;
     if (row) ids.push(row.id);
   }
   tagNameById.invalidate();
@@ -290,7 +307,7 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
   }
 
   const where = `WHERE ${clauses.join(" AND ")}`;
-  const total = (prepared(`SELECT COUNT(*) AS n FROM connections c ${where}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM connections c ${where}`).get(...params) as unknown as CountRow).n;
   const rows = (
     prepared(`SELECT ${PICKER_COLUMNS} FROM connections c ${where} ORDER BY c.created_at LIMIT ?`).all(...params, opts.limit) as Record<
       string,
@@ -978,7 +995,7 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards d ${whereSql}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards d ${whereSql}`).get(...params) as unknown as CountRow).n;
   const rows = prepared(
     `SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d ${whereSql} ORDER BY d.created_at DESC LIMIT ? OFFSET ?`,
   ).all(...params, limit, offset) as Record<string, unknown>[];
@@ -1060,8 +1077,8 @@ export function updateDashboard(id: string, fields: UpdateDashboardFields): void
 }
 
 export function countOwnedResources(userId: string): { dashboards: number; savedViews: number } {
-  const dashboards = (prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as { n: number }).n;
-  const savedViews = (prepared("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?").get(userId) as { n: number }).n;
+  const dashboards = (prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as unknown as CountRow).n;
+  const savedViews = (prepared("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?").get(userId) as unknown as CountRow).n;
   return { dashboards, savedViews };
 }
 
@@ -1464,7 +1481,7 @@ export function pruneAudit(): number {
 export function countAudit(filters: AuditFilters = {}): number {
   flushAudit();
   const { clause, params } = buildAuditWhere(filters);
-  return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as { n: number }).n;
+  return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as unknown as CountRow).n;
 }
 
 export type ExportJobStatus = "queued" | "running" | "done" | "error" | "cancelled";
@@ -1697,12 +1714,13 @@ export function getConnectionCleanupStats(connectionIds?: string | string[], use
   const userWhere = userId ? "WHERE user_id = ?" : "";
   const userParams = userId ? [userId] : [];
 
-  const userPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_prefs ${userWhere}`).get(...userParams) as { n: number }).n;
-  const dashboardPinsCount = (prepared(`SELECT COUNT(*) AS n FROM dashboard_pins ${userWhere}`).get(...userParams) as { n: number }).n;
+  const userPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_prefs ${userWhere}`).get(...userParams) as unknown as CountRow).n;
+  const dashboardPinsCount = (prepared(`SELECT COUNT(*) AS n FROM dashboard_pins ${userWhere}`).get(...userParams) as unknown as CountRow)
+    .n;
   const orphanTagsCount = (
     prepared(
       `SELECT COUNT(*) AS n FROM tags WHERE id NOT IN (SELECT tag_id FROM connection_tags) AND id NOT IN (SELECT tag_id FROM dashboard_tags) AND id NOT IN (SELECT tag_id FROM team_tags)`,
-    ).get() as { n: number }
+    ).get() as unknown as CountRow
   ).n;
 
   let hasLabel = false;
@@ -1725,78 +1743,79 @@ export function getConnectionCleanupStats(connectionIds?: string | string[], use
       if (conn.label && conn.label !== conn.name) hasLabel = true;
       if (conn.description) hasDescription = true;
 
-      const ct = (prepared("SELECT COUNT(*) AS n FROM connection_tags WHERE connection_id = ?").get(conn.id) as { n: number }).n;
+      const ct = (prepared("SELECT COUNT(*) AS n FROM connection_tags WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       connectionTagsCount += ct;
 
       const tt = (
         prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ? AND tag_ids IS NOT NULL AND tag_ids != '[]'").get(
           conn.id,
-        ) as { n: number }
+        ) as unknown as CountRow
       ).n;
       tableTagsCount += tt;
 
-      const tO = (prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ?").get(conn.id) as { n: number }).n;
+      const tO = (prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       tableOverridesCount += tO;
 
-      const cO = (prepared("SELECT COUNT(*) AS n FROM column_overrides WHERE connection_id = ?").get(conn.id) as { n: number }).n;
+      const cO = (prepared("SELECT COUNT(*) AS n FROM column_overrides WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       columnOverridesCount += cO;
 
       const ucp = (
         prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`).get(
           ...[conn.id, ...(userId ? [userId] : [])],
-        ) as { n: number }
+        ) as unknown as CountRow
       ).n;
       userConnPrefsCount += ucp;
 
       const utp = (
         prepared(`SELECT COUNT(*) AS n FROM user_table_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`).get(
           ...[conn.id, ...(userId ? [userId] : [])],
-        ) as { n: number }
+        ) as unknown as CountRow
       ).n;
       userTablePrefsCount += utp;
 
       const ucolp = (
         prepared(`SELECT COUNT(*) AS n FROM user_column_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`).get(
           ...[conn.id, ...(userId ? [userId] : [])],
-        ) as { n: number }
+        ) as unknown as CountRow
       ).n;
       userColumnPrefsCount += ucolp;
 
       const vf = (
         prepared(
           "SELECT COUNT(*) AS n FROM virtual_fks WHERE from_connection = ? OR to_connection = ? OR from_connection = ? OR to_connection = ?",
-        ).get(conn.id, conn.id, conn.name, conn.name) as { n: number }
+        ).get(conn.id, conn.id, conn.name, conn.name) as unknown as CountRow
       ).n;
       virtualFksCount += vf;
 
       const sv = (
         prepared(`SELECT COUNT(*) AS n FROM saved_views WHERE connection_id = ? ${userId ? "AND owner_id = ?" : ""}`).get(
           ...[conn.id, ...(userId ? [userId] : [])],
-        ) as { n: number }
+        ) as unknown as CountRow
       ).n;
       savedViewsCount += sv;
 
       const rc = (
         prepared(`SELECT COUNT(*) AS n FROM record_comments WHERE connection_id = ? ${userId ? "AND author_id = ?" : ""}`).get(
           ...[conn.id, ...(userId ? [userId] : [])],
-        ) as { n: number }
+        ) as unknown as CountRow
       ).n;
       commentsCount += rc;
 
-      const tg = (prepared("SELECT COUNT(*) AS n FROM team_connections WHERE connection_id = ?").get(conn.id) as { n: number }).n;
+      const tg = (prepared("SELECT COUNT(*) AS n FROM team_connections WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       teamGrantsCount += tg;
     }
   } else {
-    userConnPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs ${userWhere}`).get(...userParams) as { n: number }).n;
-    userTablePrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_table_prefs ${userWhere}`).get(...userParams) as { n: number }).n;
-    userColumnPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_column_prefs ${userWhere}`).get(...userParams) as { n: number }).n;
+    userConnPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs ${userWhere}`).get(...userParams) as unknown as CountRow).n;
+    userTablePrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_table_prefs ${userWhere}`).get(...userParams) as unknown as CountRow).n;
+    userColumnPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_column_prefs ${userWhere}`).get(...userParams) as unknown as CountRow)
+      .n;
     savedViewsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(...userParams) as {
-        n: number;
-      }
+      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(...userParams) as unknown as CountRow
     ).n;
     commentsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM record_comments ${userWhere ? "WHERE author_id = ?" : ""}`).get(...userParams) as { n: number }
+      prepared(`SELECT COUNT(*) AS n FROM record_comments ${userWhere ? "WHERE author_id = ?" : ""}`).get(
+        ...userParams,
+      ) as unknown as CountRow
     ).n;
   }
 

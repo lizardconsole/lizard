@@ -129,7 +129,12 @@ function isTextLikeUdt(udtName: string): boolean {
   return /char|text/i.test(udtName);
 }
 
-function defaultSortFor(conn: ConnectionConfig, table: TableInfo): { column: string; dir: "asc" | "desc" } | null {
+interface DefaultSort {
+  column: string;
+  dir: "asc" | "desc";
+}
+
+function defaultSortFor(conn: ConnectionConfig, table: TableInfo): DefaultSort | null {
   const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.defaultSort && table.columns.some((c) => c.name === override.defaultSort)) {
     return { column: override.defaultSort, dir: override.defaultSortDir ?? "asc" };
@@ -230,6 +235,12 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
   }
 }
 
+export interface GroupedDateRange {
+  column: string;
+  gte: string;
+  lt: string;
+}
+
 export interface GroupedListParams {
   connection: string;
   schema: string | undefined;
@@ -242,11 +253,16 @@ export interface GroupedListParams {
   sortDir?: "asc" | "desc";
   filters?: FilterCondition[];
   combinator?: Combinator;
-  dateRange?: { column: string; gte: string; lt: string };
+  dateRange?: GroupedDateRange;
   search?: string;
 }
 
-function dayBounds(groupKey: unknown): { lower: string; upper: string } {
+interface DayBounds {
+  lower: string;
+  upper: string;
+}
+
+function dayBounds(groupKey: unknown): DayBounds {
   const datePart = String(groupKey).slice(0, 10);
   const [y = 0, m = 1, d = 1] = datePart.split("-").map(Number);
   const next = new Date(Date.UTC(y, m - 1, d) + 86_400_000);
@@ -255,6 +271,20 @@ function dayBounds(groupKey: unknown): { lower: string; upper: string } {
     "0",
   )}`;
   return { lower: `${datePart} 00:00:00`, upper: `${nextPart} 00:00:00` };
+}
+
+interface DayGroupCountRow {
+  __gk: unknown;
+  n: string | number;
+}
+
+interface GroupKeyRow {
+  __gk: unknown;
+}
+
+interface ValueGroupCountRow {
+  __group_key: unknown;
+  n: string | number;
 }
 
 export async function listGroupedRows(params: GroupedListParams, { signal }: QueryOptions) {
@@ -329,7 +359,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
       const countRes = await client.query(countSql, allValues, { signal });
-      const dayRows = (countRes.rows as { __gk: unknown; n: string | number }[]).filter((r) => r.__gk != null);
+      const dayRows = (countRes.rows as DayGroupCountRow[]).filter((r) => r.__gk != null);
       const groupCounts: Record<string, number> = {};
       for (const r of dayRows) groupCounts[String(r.__gk)] = Number(r.n);
       if (dayRows.length === 0) return { rows: [], groupCounts: {}, fkLabels: {} };
@@ -370,7 +400,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
     const distinctSql = `SELECT DISTINCT ${groupExpr} AS __gk FROM ${fqtn} t ${whereSql} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
     const distinctRes = await client.query(distinctSql, allValues, { signal });
-    const groupKeys = (distinctRes.rows as { __gk: unknown }[]).map((r) => r.__gk);
+    const groupKeys = (distinctRes.rows as GroupKeyRow[]).map((r) => r.__gk);
     if (groupKeys.length === 0) {
       return { rows: [], groupCounts: {}, fkLabels: {} };
     }
@@ -411,7 +441,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const countSql = `SELECT ${groupExpr} AS __group_key, count(*) AS n FROM ${fqtn} t ${scopedWhereSql} GROUP BY ${groupExpr}`;
     const countRes = await client.query(countSql, scopedValues, { signal });
     const groupCounts: Record<string, number> = {};
-    for (const row of countRes.rows as { __group_key: unknown; n: string | number }[]) {
+    for (const row of countRes.rows as ValueGroupCountRow[]) {
       const key = row.__group_key == null ? "" : String(row.__group_key);
       groupCounts[key] = Number(row.n);
     }
@@ -608,13 +638,24 @@ function equalsParam(columnExpr: string, placeholder: string): string {
   return `${columnExpr} = ${placeholder}`;
 }
 
+interface FkColumnPair {
+  from: string;
+  to: string;
+}
+
+interface LabelConstant {
+  toColumn: string;
+  side?: "source" | "target";
+  value: string;
+}
+
 interface LabelJob {
   displayColumn: string;
   targetConn: ConnectionConfig;
   schema: string;
   table: string;
-  pairs: { from: string; to: string }[];
-  constants: { toColumn: string; side?: "source" | "target"; value: string }[];
+  pairs: FkColumnPair[];
+  constants: LabelConstant[];
 }
 
 function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
@@ -864,6 +905,11 @@ export async function getRow(
   }
 }
 
+interface IdLabelOption {
+  id: string;
+  label: string;
+}
+
 export async function referenceOptions(
   connection: string,
   schema: string | undefined,
@@ -873,7 +919,7 @@ export async function referenceOptions(
   { signal }: QueryOptions,
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
-  if (conn.engine === "mongo") return [] as { id: string; label: string }[];
+  if (conn.engine === "mongo") return [] as IdLabelOption[];
   const refCol = table.column(refColumn);
   const display = displayColumnFor(conn, table) ?? refColumn;
   const dialect = getDialect(conn.engine);
@@ -906,7 +952,7 @@ export async function referenceOptions(
       params,
       { signal },
     );
-    return res.rows as { id: string; label: string }[];
+    return res.rows as IdLabelOption[];
   } finally {
     client.release();
   }
@@ -988,7 +1034,12 @@ function coerceValue(table: TableInfo, column: string, value: unknown, jsonOverr
   return value;
 }
 
-function widgetOverrideColumns(connectionId: string, schema: string, tableName: string): { json: Set<string>; tag: Set<string> } {
+interface WidgetOverrideColumns {
+  json: Set<string>;
+  tag: Set<string>;
+}
+
+function widgetOverrideColumns(connectionId: string, schema: string, tableName: string): WidgetOverrideColumns {
   const overrides = getColumnOverrides(connectionId, schema, tableName);
   const json = new Set<string>();
   const tag = new Set<string>();
@@ -1113,13 +1164,23 @@ export async function createRow(
 
 const IMPORT_ROW_LIMIT = 5000;
 
+interface RowError {
+  row: number;
+  message: string;
+}
+
+interface BulkInsertResult {
+  inserted: number;
+  errors: RowError[];
+}
+
 export async function bulkInsertRows(
   connection: string,
   schema: string | undefined,
   tableName: string,
   rows: Record<string, unknown>[],
   { signal, actor }: WriteOptions,
-): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
+): Promise<BulkInsertResult> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) {
     throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
@@ -1141,7 +1202,7 @@ export async function bulkInsertRows(
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   let inserted = 0;
-  const errors: { row: number; message: string }[] = [];
+  const errors: RowError[] = [];
   try {
     assertNotAborted(signal);
     await client.beginTransaction();

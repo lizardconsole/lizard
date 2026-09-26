@@ -24,6 +24,26 @@ export interface FinalTool<TPlan> {
   schema: z.ZodType<TPlan>;
 }
 
+interface BasePlan {
+  target: QueryTarget;
+  dialect: SqlDialect;
+  connections: string[];
+  sql: string;
+}
+
+interface PlanningResult<TPlan> {
+  plan: TPlan;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
+}
+
+interface PlanExtras {
+  explanation?: string;
+  tablesUsed?: string[];
+  filtersApplied?: string[];
+  assumptions?: string[];
+}
+
 export interface ForcedConnection {
   name: string;
   target: QueryTarget;
@@ -85,10 +105,16 @@ export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
   });
 }
 
-async function speculativelyValidate(
-  plan: { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
-  signal: AbortSignal,
-): Promise<{ ok: boolean; error?: string }> {
+interface ValidationResult {
+  ok: boolean;
+  error?: string;
+}
+
+interface SpeculativelyValidateOptions {
+  signal: AbortSignal;
+}
+
+async function speculativelyValidate(plan: BasePlan, { signal }: SpeculativelyValidateOptions): Promise<ValidationResult> {
   try {
     const rawSql = plan.sql.trim().replace(/;+$/, "");
     await runGuardedQuery(
@@ -123,9 +149,9 @@ export interface HealPlanOptions<TPlan> {
   dynamicConnectionsEmpty: boolean;
 }
 
-export async function* healPlan<TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string }>(
+export async function* healPlan<TPlan extends BasePlan>(
   opts: HealPlanOptions<TPlan>,
-): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+): AsyncGenerator<AiAgentEvent<TPlan>, PlanningResult<TPlan>> {
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
@@ -133,7 +159,7 @@ export async function* healPlan<TPlan extends { target: QueryTarget; dialect: Sq
 
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry < maxRetries; retry++) {
-    const validation = await speculativelyValidate(plan, signal);
+    const validation = await speculativelyValidate(plan, { signal });
     if (validation.ok) {
       yield {
         type: "tool_result",
@@ -234,9 +260,9 @@ export async function* healPlan<TPlan extends { target: QueryTarget; dialect: Sq
   return { plan, responseMessages, finalToolCallId };
 }
 
-export async function* runPlanningAgent<TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string }>(
+export async function* runPlanningAgent<TPlan extends BasePlan>(
   opts: RunPlanningAgentOptions<TPlan>,
-): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+): AsyncGenerator<AiAgentEvent<TPlan>, PlanningResult<TPlan>> {
   const {
     question,
     scope: rawScope,
@@ -250,7 +276,7 @@ export async function* runPlanningAgent<TPlan extends { target: QueryTarget; dia
     maxExplorationSteps,
     temperature,
   } = opts;
-  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
   const today = todayInZone(await requestTimezone());
@@ -422,6 +448,7 @@ export async function* runPlanningAgent<TPlan extends { target: QueryTarget; dia
     throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
   }
 
+  const planExtras = plan as PlanExtras;
   yield {
     type: "tool_result",
     id: finalToolCallId,
@@ -429,10 +456,10 @@ export async function* runPlanningAgent<TPlan extends { target: QueryTarget; dia
     summary: `Generated ${plan.dialect} query (${plan.target})`,
     output: {
       sql: plan.sql,
-      explanation: "explanation" in plan ? (plan as { explanation?: string }).explanation : undefined,
-      tablesUsed: "tablesUsed" in plan ? (plan as { tablesUsed?: string[] }).tablesUsed : undefined,
-      filtersApplied: "filtersApplied" in plan ? (plan as { filtersApplied?: string[] }).filtersApplied : undefined,
-      assumptions: "assumptions" in plan ? (plan as { assumptions?: string[] }).assumptions : undefined,
+      explanation: "explanation" in plan ? planExtras.explanation : undefined,
+      tablesUsed: "tablesUsed" in plan ? planExtras.tablesUsed : undefined,
+      filtersApplied: "filtersApplied" in plan ? planExtras.filtersApplied : undefined,
+      assumptions: "assumptions" in plan ? planExtras.assumptions : undefined,
       dialect: plan.dialect,
       target: plan.target,
       connections: plan.connections,

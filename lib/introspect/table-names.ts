@@ -8,8 +8,13 @@ export interface TableNameEntry {
   kind: "table" | "view";
 }
 
+interface TableNameCacheEntry {
+  entries: TableNameEntry[];
+  at: number;
+}
+
 const CACHE_TTL_MS = 60_000;
-const cache = new Map<string, { entries: TableNameEntry[]; at: number }>();
+const cache = new Map<string, TableNameCacheEntry>();
 
 export function invalidateTableNames(connectionId?: string): void {
   if (connectionId) cache.delete(connectionId);
@@ -50,6 +55,11 @@ async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> 
   return res.rows.map((r) => ({ schema: r.schema, name: r.name, kind: r.kind }));
 }
 
+interface NameKindRow {
+  name: string;
+  kind: "table" | "view";
+}
+
 async function mysqlNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
   const { getMysqlPool } = await import("@/app/api/database/mysql/pool");
   const pool = getMysqlPool(conn, "read");
@@ -61,7 +71,7 @@ async function mysqlNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
      ORDER BY table_name`,
     [conn.database],
   );
-  return (rows as { name: string; kind: "table" | "view" }[]).map((r) => ({
+  return (rows as NameKindRow[]).map((r) => ({
     schema: conn.database,
     name: r.name,
     kind: r.kind,

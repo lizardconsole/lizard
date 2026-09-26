@@ -120,6 +120,11 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   return { rows, hasMore, total, fkLabels };
 }
 
+interface DayGroup {
+  _id: Date;
+  count: number;
+}
+
 export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams, signal: AbortSignal) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
@@ -161,7 +166,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
         { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal },
       )
       .toArray();
-    const days = grouped.filter((g) => g._id instanceof Date) as { _id: Date; count: number }[];
+    const days = grouped.filter((g) => g._id instanceof Date) as DayGroup[];
     const groupCounts: Record<string, number> = {};
     for (const g of days) groupCounts[dayKeyInZone(g._id, timezone)] = g.count;
 
@@ -433,12 +438,27 @@ export async function mongoCreateRow(
 
 const IMPORT_ROW_LIMIT = 5000;
 
+interface RowError {
+  row: number;
+  message: string;
+}
+
+interface BulkInsertResult {
+  inserted: number;
+  errors: RowError[];
+}
+
+interface MongoWriteError {
+  insertedCount?: number;
+  writeErrors?: { index: number; errmsg?: string }[];
+}
+
 export async function mongoBulkInsert(
   conn: ConnectionConfig,
   table: TableInfo,
   rows: Record<string, unknown>[],
   { signal, actor }: WriteOptions,
-): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
+): Promise<BulkInsertResult> {
   if (rows.length === 0) return { inserted: 0, errors: [] };
   if (rows.length > IMPORT_ROW_LIMIT) throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
@@ -456,7 +476,7 @@ export async function mongoBulkInsert(
     const res = await coll.insertMany(docs, { ordered: false, maxTimeMS: WRITE_MAX_TIME_MS });
     inserted = res.insertedCount;
   } catch (e: unknown) {
-    const err = e as { insertedCount?: number; writeErrors?: { index: number; errmsg?: string }[] };
+    const err = e as MongoWriteError;
     inserted = err.insertedCount ?? 0;
     for (const we of err.writeErrors ?? []) errors.push({ row: we.index, message: we.errmsg ?? "insert failed" });
     if (!err.writeErrors) throw friendlyError(e);
@@ -585,9 +605,14 @@ export async function mongoDeleteRow(
   }
 }
 
+interface MongoOpError {
+  code?: number;
+  message?: string;
+}
+
 function friendlyError(e: unknown): CrudError {
   if (e instanceof CrudError) return e;
-  const err = e as { code?: number; message?: string };
+  const err = e as MongoOpError;
   if (err.code === 11000) return new CrudError("A record with these values already exists (duplicate key)", 409);
   if (err.message && /not primary/i.test(err.message)) {
     return new CrudError(

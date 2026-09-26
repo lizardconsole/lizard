@@ -4,4 +4,4 @@ out
 /data
 *.sqlite
 PLAN.md
-package-lock.json
+*.json

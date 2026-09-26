@@ -17,6 +17,8 @@ export const dashboardPanelPlanSchema = chartPlanSchema.extend({
   h: z.number().int().min(3).max(16),
 });
 
+const staticOptionSchema = z.object({ label: z.string(), value: z.string() });
+
 export const dashboardVariablePlanSchema = z
   .object({
     name: variableName,
@@ -25,7 +27,7 @@ export const dashboardVariablePlanSchema = z
     value: z.string(),
     multi: z.boolean().optional(),
     source: querySourceSchema.optional(),
-    staticOptions: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
+    staticOptions: z.array(staticOptionSchema).default([]),
   })
   .refine(
     (v) => {
@@ -82,9 +84,13 @@ function issues(error: z.ZodError): string {
     .join("; ");
 }
 
+interface TitledCandidate {
+  title?: unknown;
+  name?: unknown;
+}
+
 function titleOf(candidate: unknown, fallback: string): string {
-  const title = (candidate as { title?: unknown; name?: unknown } | null)?.title;
-  const name = (candidate as { title?: unknown; name?: unknown } | null)?.name;
+  const { title, name } = (candidate as TitledCandidate | null) ?? {};
   if (typeof title === "string" && title) return title;
   if (typeof name === "string" && name) return name;
   return fallback;

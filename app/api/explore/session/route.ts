@@ -11,7 +11,7 @@ export async function POST(req: Request) {
     await requireUser();
     const { connection } = bodySchema.parse(await req.json());
     await requireAllReadable([connection]);
-    const catalog = await getCatalog({ scope: [connection] });
+    const catalog = await getCatalog({ scope: [connection], signal: req.signal });
     return ok(createSearchSession(catalog.connections));
   } catch (e) {
     return fail(e);
