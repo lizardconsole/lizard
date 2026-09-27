@@ -78,6 +78,30 @@ describe("forMongo", () => {
     expect(cs.searchParams.has("tls")).toBe(true);
     expect(cs.searchParams.get("tls")).toBe("true");
   });
+
+  it("brackets a bare IPv6 host and fills in the connection's port", () => {
+    const uri = forMongo({ host: "2001:db8::1", port: 27017, user: "u", password: "p", database: "d", ssl: false });
+    const cs = new ConnectionString(uri);
+    expect(cs.hosts).toEqual(["[2001:db8::1]:27017"]);
+  });
+
+  it("keeps a bracketed IPv6 host's own explicit port instead of the connection's port", () => {
+    const uri = forMongo({ host: "[2001:db8::1]:27018", port: 27017, user: "u", password: "p", database: "d", ssl: false });
+    const cs = new ConnectionString(uri);
+    expect(cs.hosts).toEqual(["[2001:db8::1]:27018"]);
+  });
+
+  it("resolves a bracketed IPv6 host with no port suffix to the connection's port", () => {
+    const uri = forMongo({ host: "[2001:db8::1]", port: 27019, user: "u", password: "p", database: "d", ssl: false });
+    const cs = new ConnectionString(uri);
+    expect(cs.hosts).toEqual(["[2001:db8::1]:27019"]);
+  });
+
+  it("handles a mixed IPv6 + hostname multi-host list", () => {
+    const uri = forMongo({ host: "2001:db8::1, host2:27018", port: 27017, user: "u", password: "p", database: "d", ssl: false });
+    const cs = new ConnectionString(uri);
+    expect(cs.hosts).toEqual(["[2001:db8::1]:27017", "host2:27018"]);
+  });
 });
 
 async function attachAndCaptureError(dsn: string): Promise<string> {

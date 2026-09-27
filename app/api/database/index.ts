@@ -13,7 +13,7 @@ export async function getClient(conn: ConnectionConfig, role: Role, timezone: st
     if (role !== "read") {
       throw new Error(`Engine "mongo" has no writable SQL client — use the native mongo driver for writes`);
     }
-    return new MongoDuckdbClient(conn, timezone);
+    return new MongoDuckdbClient(conn);
   }
   throw new Error(`Engine "${conn.engine}" is not supported yet`);
 }

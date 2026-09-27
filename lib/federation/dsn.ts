@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 export interface DSNParams {
   host: string;
   port: number;
@@ -21,7 +23,17 @@ export function forPostgres(params: DSNParams): string {
   return `postgresql://${encodeURIComponent(params.user)}:${encodeURIComponent(params.password)}@${encodeURIComponent(params.host)}:${params.port}/${encodeURIComponent(params.database)}${ssl}`;
 }
 
-function quoteMongoHostToken(h: string): string {
+function quoteMongoHostToken(h: string, port: number): string {
+  if (h.startsWith("[")) {
+    const closeIdx = h.indexOf("]");
+    if (closeIdx !== -1) {
+      const address = h.slice(1, closeIdx);
+      const rest = h.slice(closeIdx + 1);
+      const explicitPort = rest.startsWith(":") ? rest.slice(1) : undefined;
+      return `[${address}]:${explicitPort ?? port}`;
+    }
+  }
+  if (isIP(h) === 6) return `[${h}]:${port}`;
   const i = h.lastIndexOf(":");
   if (i === -1) return encodeURIComponent(h);
   return `${encodeURIComponent(h.slice(0, i))}:${h.slice(i + 1)}`;
@@ -33,7 +45,7 @@ export function forMongo(params: DSNParams): string {
     .split(",")
     .map((h) => h.trim())
     .filter(Boolean)
-    .map((h) => (h.includes(":") ? quoteMongoHostToken(h) : `${encodeURIComponent(h)}:${params.port}`))
+    .map((h) => (h.includes(":") ? quoteMongoHostToken(h, params.port) : `${encodeURIComponent(h)}:${params.port}`))
     .join(",");
   const isMultiHost = hostList.includes(",");
   const search = new URLSearchParams(params.options ?? "");
