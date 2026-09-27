@@ -145,7 +145,7 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
           return {
             rows: res.rows,
             rowCount: res.rowCount ?? 0,
-            fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+            fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID, tableID: f.tableID, columnID: f.columnID })),
           };
         } finally {
           current.active = false;

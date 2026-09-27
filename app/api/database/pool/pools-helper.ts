@@ -42,6 +42,16 @@ export function once(): (fn: () => void) => void {
   };
 }
 
+export interface QueryResultField {
+  name: string;
+  dataTypeID?: number;
+  columnType?: number;
+  tableID?: number;
+  columnID?: number;
+  sourceTable?: string;
+  sourceColumn?: string;
+}
+
 export interface DbClient {
   query(
     sql: string,
@@ -50,7 +60,7 @@ export interface DbClient {
   ): Promise<{
     rows: Record<string, any>[];
     rowCount: number;
-    fields: { name: string; dataTypeID?: number; columnType?: number }[];
+    fields: QueryResultField[];
     insertId?: number;
   }>;
   release(): void;

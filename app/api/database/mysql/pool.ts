@@ -7,6 +7,7 @@ import {
   roleCredentials,
   type Role,
   type DbClient,
+  type QueryResultField,
   instrument,
   acquireWithTimeout,
   CLIENT_TIMEZONE,
@@ -129,10 +130,13 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
           return {
             rows: isHeader ? [] : (results as any[]),
             rowCount: isHeader ? (results as any).affectedRows : (results as any[]).length,
-            fields: (fields || []).map((f) => ({
-              name: f.name,
-              ...(f.columnType !== undefined && { columnType: f.columnType }),
-            })),
+            fields: (fields || []).map((f) => {
+              const fieldOpts: Pick<QueryResultField, "columnType" | "sourceTable" | "sourceColumn"> = {};
+              if (f.columnType !== undefined) fieldOpts.columnType = f.columnType;
+              if (f.orgTable) fieldOpts.sourceTable = f.orgTable;
+              if (f.orgName) fieldOpts.sourceColumn = f.orgName;
+              return { name: f.name, ...fieldOpts };
+            }),
             insertId: isHeader ? (results as any).insertId : undefined,
           };
         } finally {

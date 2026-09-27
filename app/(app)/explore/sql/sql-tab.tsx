@@ -16,6 +16,7 @@ import { suggestCharts } from "@/lib/charts/suggest";
 import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
+import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
 import { useAuth } from "@/components/auth-context";
@@ -70,6 +71,9 @@ export function SqlTab() {
   }, [result]);
 
   const suggestions = useMemo(() => (result ? suggestCharts(result) : []), [result]);
+
+  const singleConnection = !federated && selectedNames.length === 1 ? selectedNames[0] : undefined;
+  const onResultRowClick = useResultRowClick(singleConnection, result);
 
   const active = useMemo(() => {
     if (!result) return null;
@@ -221,7 +225,7 @@ export function SqlTab() {
             </div>
             <div className="h-[65vh] min-h-[340px] flex flex-col">
               {active.view.kind === "table" ? (
-                <ResultGrid result={result} maxHeight="65vh" />
+                <ResultGrid result={result} maxHeight="65vh" {...(onResultRowClick && { onRowClick: onResultRowClick })} />
               ) : (
                 <BlockRenderer
                   spec={{

@@ -6,7 +6,7 @@ import { Semaphore } from "@/lib/federation/semaphore";
 import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
-import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
+import { QueryCancelledError, type DbClient, type QueryResultField } from "@/app/api/database/pool/pools-helper";
 import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
@@ -52,17 +52,52 @@ const MYSQL_TYPES: Record<number, string> = {
 
 export { GuardError };
 
-interface QueryResultField {
-  name: string;
-  dataTypeID?: number;
-  columnType?: number;
+type PgProvenanceMap = Map<string, { schema: string; table: string; column: string }>;
+
+function resultColumns(engine: DbEngine, fields: QueryResultField[], pgProvenance?: PgProvenanceMap): QueryResultColumn[] {
+  return fields.map((f) => {
+    if (engine === "mysql") {
+      return {
+        name: f.name,
+        type: MYSQL_TYPES[f.columnType ?? 0] ?? `type:${f.columnType}`,
+        ...(f.sourceTable && { sourceTable: f.sourceTable }),
+        ...(f.sourceColumn && { sourceColumn: f.sourceColumn }),
+      };
+    }
+    const provenance = f.tableID && f.columnID ? pgProvenance?.get(`${f.tableID}:${f.columnID}`) : undefined;
+    return {
+      name: f.name,
+      type: OID_TYPES[f.dataTypeID ?? 0] ?? `oid:${f.dataTypeID}`,
+      ...(provenance && { sourceSchema: provenance.schema, sourceTable: provenance.table, sourceColumn: provenance.column }),
+    };
+  });
 }
 
-function resultColumns(engine: DbEngine, fields: QueryResultField[]): QueryResultColumn[] {
-  return fields.map((f) => {
-    if (engine === "mysql") return { name: f.name, type: MYSQL_TYPES[f.columnType ?? 0] ?? `type:${f.columnType}` };
-    return { name: f.name, type: OID_TYPES[f.dataTypeID ?? 0] ?? `oid:${f.dataTypeID}` };
-  });
+async function resolvePgProvenance(client: Pick<DbClient, "query">, fields: QueryResultField[], signal: AbortSignal): Promise<PgProvenanceMap> {
+  const pairs = new Map<string, [number, number]>();
+  for (const f of fields) {
+    if (f.tableID && f.columnID) pairs.set(`${f.tableID}:${f.columnID}`, [f.tableID, f.columnID]);
+  }
+  if (pairs.size === 0) return new Map();
+  const tableIds = [...pairs.values()].map(([t]) => t);
+  const colNums = [...pairs.values()].map(([, c]) => c);
+  const sql = `
+    SELECT a.attrelid AS table_oid, a.attnum AS col_num, n.nspname AS schema_name, c.relname AS table_name, a.attname AS column_name
+    FROM unnest($1::oid[], $2::int2[]) AS t(attrelid, attnum)
+    JOIN pg_attribute a ON a.attrelid = t.attrelid AND a.attnum = t.attnum
+    JOIN pg_class c ON c.oid = a.attrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+  `;
+  try {
+    const res = await client.query(sql, [tableIds, colNums], { signal });
+    const map: PgProvenanceMap = new Map();
+    for (const row of res.rows as { table_oid: number; col_num: number; schema_name: string; table_name: string; column_name: string }[]) {
+      map.set(`${row.table_oid}:${row.col_num}`, { schema: row.schema_name, table: row.table_name, column: row.column_name });
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
 }
 
 const inFlight = new SingleFlight<QueryResult>();
@@ -177,8 +212,9 @@ async function runSingle(
     await client.commit();
     const truncated = res.rows.length > MAX_ROWS;
     const rows = truncated ? res.rows.slice(0, MAX_ROWS) : res.rows;
+    const pgProvenance = conn.engine === "postgres" ? await resolvePgProvenance(client, res.fields, signal) : undefined;
     return {
-      columns: resultColumns(conn.engine, res.fields),
+      columns: resultColumns(conn.engine, res.fields, pgProvenance),
       rows,
       rowCount: rows.length,
       truncated,
