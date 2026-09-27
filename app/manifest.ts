@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { THEME_COLOR } from "@/lib/theme-color";
+import { APP_NAME } from "@/lib/brand";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Lizard",
-    short_name: "Lizard",
+    name: APP_NAME,
+    short_name: APP_NAME,
     description: "AI-native data console for your Postgres, MySQL, and MongoDB fleet",
     start_url: "/",
     display: "standalone",

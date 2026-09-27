@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import localFont from "next/font/local";
 import { cn } from "@/lib/utils";
 import { THEME_COLOR } from "../lib/theme-color";
+import { APP_NAME } from "@/lib/brand";
 
 const geist = localFont({
   src: "./fonts/GeistLatin.woff2",
@@ -24,7 +25,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Lizard",
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: "AI-native data console for your Postgres, MySQL, and MongoDB fleet",
 };
 

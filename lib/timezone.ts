@@ -1,4 +1,6 @@
 import { cookies } from "next/headers";
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
 import { DEFAULT_TIMEZONE, TIMEZONE_COOKIE } from "@/config";
 
 const LEGACY_ZONE_ALIASES: Record<string, string> = {
@@ -185,39 +187,17 @@ export function resolveTimezone(value: string | null | undefined): string {
 }
 
 export function toUtcOffset(tz: string, at: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(at);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
-  const minutes = Math.round((asUtc - at.getTime()) / 60_000);
-  const sign = minutes < 0 ? "-" : "+";
-  const abs = Math.abs(minutes);
-  return `${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+  return format(new TZDate(at, tz), "XXX");
 }
 
 export function todayInZone(timezone: string, at: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(at);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
-  return `${get("year")}-${get("month")}-${get("day")}`;
+  return format(new TZDate(at, timezone), "yyyy-MM-dd");
 }
 
 export function formatUtcInZone(utc: string, timezone: string): string {
   const at = new Date(`${utc.replace(" ", "T")}Z`);
   if (Number.isNaN(at.getTime())) return utc;
-  return at.toLocaleString("sv-SE", { timeZone: timezone });
+  return format(new TZDate(at, timezone), "yyyy-MM-dd HH:mm:ss");
 }
 
 export async function requestTimezone(): Promise<string> {

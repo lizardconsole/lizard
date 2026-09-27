@@ -1,3 +1,6 @@
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
+
 export interface TimezoneOption {
   value: string;
   label: string;
@@ -22,13 +25,7 @@ export const TIMEZONES = [
 
 export function getTimezoneOffset(tz: string): string {
   try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
-      timeZoneName: "shortOffset",
-    });
-    const parts = formatter.formatToParts(new Date());
-    const tzPart = parts.find((p) => p.type === "timeZoneName");
-    return tzPart ? tzPart.value : "";
+    return format(new TZDate(new Date(), tz), "O");
   } catch {
     return "";
   }

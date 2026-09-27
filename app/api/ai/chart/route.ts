@@ -62,6 +62,7 @@ async function* runChart(
       autoDetectRelations: body.autoDetectRelations ?? false,
       expandScope: body.expandScope ?? false,
       signal,
+      actor: actorId,
       initialMessages,
       schemas: body.schemas,
       maxExplorationSteps: body.maxExplorationSteps,

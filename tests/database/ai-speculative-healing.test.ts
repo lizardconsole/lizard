@@ -63,6 +63,7 @@ describe("AI Speculative Healing & Structured Plan", () => {
 describe("healPlan auto-healing repair prompt", () => {
   it("includes the original question messages, not just the exploration trace", async () => {
     const { healPlan } = await import("@/app/api/ai/agent");
+    const { OnDemandCatalog } = await import("@/lib/introspect/scope-expansion");
 
     const planSchema = z.object({
       target: z.literal("single"),
@@ -72,6 +73,7 @@ describe("healPlan auto-healing repair prompt", () => {
     });
 
     const originalMessages: ModelMessage[] = [{ role: "user", content: "how many orders were placed last month?" }];
+    const onDemandCatalog = new OnDemandCatalog({ connections: [], virtualFks: [] }, ["db"], {});
 
     const gen = healPlan({
       plan: { target: "single", dialect: "postgres", connections: ["db"], sql: "SELECT 1" },
@@ -84,8 +86,12 @@ describe("healPlan auto-healing repair prompt", () => {
       rules: "",
       today: "2026-01-01",
       signal: new AbortController().signal,
+      actor: "test-actor",
       forcedConnection: null,
       dynamicConnectionsEmpty: true,
+      onDemandCatalog,
+      rawScope: ["db"],
+      expandScope: false,
     });
 
     let step = await gen.next();

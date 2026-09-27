@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
 import { CleanupClient } from "./cleanup-client";
+
+export const metadata: Metadata = { title: "Cleanup" };
 
 function CleanupFallback() {
   return (

@@ -4,7 +4,7 @@ import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/li
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
-import { resolveForcedConnection, toolInput } from "../agent";
+import { resolveForcedConnection, toolInput, canonicalizeAndValidateScope } from "../agent";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemPrompt } from "../prompts/query";
@@ -283,12 +283,19 @@ export async function* runFixAgent(
     if (parsed.success) {
       const forced = forcedConnection && onDemandCatalog.dynamicConnections.size === 0 ? forcedConnection : null;
       for (const f of parsed.data.fixes) {
-        fixes.set(f.id, {
+        const candidate = {
           sql: f.sql,
           target: forced?.target ?? f.target,
           dialect: forced?.dialect ?? f.dialect,
           connections: forced ? [forced.name] : f.connections,
-        });
+        };
+        try {
+          canonicalizeAndValidateScope(candidate, onDemandCatalog, scope, expandScope);
+        } catch (e) {
+          logAiError(e);
+          continue;
+        }
+        fixes.set(f.id, candidate);
       }
     }
   }

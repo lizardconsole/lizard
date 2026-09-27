@@ -27,6 +27,7 @@ import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } 
 import { Table, Column } from "@/lib/data/table";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
+import { nextDay } from "@/lib/date";
 import { getPath } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -264,13 +265,7 @@ interface DayBounds {
 
 function dayBounds(groupKey: unknown): DayBounds {
   const datePart = String(groupKey).slice(0, 10);
-  const [y = 0, m = 1, d = 1] = datePart.split("-").map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d) + 86_400_000);
-  const nextPart = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(
-    2,
-    "0",
-  )}`;
-  return { lower: `${datePart} 00:00:00`, upper: `${nextPart} 00:00:00` };
+  return { lower: `${datePart} 00:00:00`, upper: `${nextDay(datePart)} 00:00:00` };
 }
 
 interface DayGroupCountRow {

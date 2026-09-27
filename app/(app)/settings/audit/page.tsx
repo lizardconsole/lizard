@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { requireUser } from "@/lib/auth/session";
 import { getUserById, listManagedTeams, canRead, canWrite } from "@/lib/auth/store";
@@ -8,6 +9,8 @@ import type { RawQueryParams } from "@/lib/query-string";
 import { AuditTab } from "./audit-tab";
 
 type Params = { searchParams: Promise<RawQueryParams> };
+
+export const metadata: Metadata = { title: "Audit Log" };
 
 export default async function Page({ searchParams }: Params) {
   const qc = new QueryClient();

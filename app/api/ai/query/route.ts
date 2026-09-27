@@ -68,6 +68,7 @@ async function* runQuery(
       autoDetectRelations: body.autoDetectRelations,
       expandScope: body.expandScope,
       signal,
+      actor: actorId,
       initialMessages,
       schemas: body.schemas,
       maxExplorationSteps: body.maxExplorationSteps,

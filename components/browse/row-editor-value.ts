@@ -1,5 +1,5 @@
 import { toBoolean } from "@/lib/data/widgets";
-import { splitDateAndTime } from "@/lib/day-bounds";
+import { splitDateAndTime } from "@/lib/date";
 import type { ColumnMeta } from "./use-table-meta";
 
 interface BufferLikeValue {

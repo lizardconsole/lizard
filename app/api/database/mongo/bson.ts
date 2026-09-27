@@ -1,23 +1,11 @@
 import { ObjectId, Decimal128, Long, Binary, type Document } from "mongodb";
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
 
 import { isMongoId } from "@/lib/utils";
-import { toUtcOffset } from "@/lib/timezone";
 
 function formatDateInZone(d: Date, timezone: string): string {
-  const offset = toUtcOffset(timezone, d);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(d);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-  const ms = String(d.getUTCMilliseconds()).padStart(3, "0");
-  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}.${ms}${offset}`;
+  return format(new TZDate(d, timezone), "yyyy-MM-dd'T'HH:mm:ss.SSSXXX");
 }
 
 export function serializeValue(v: unknown, timezone = "UTC"): unknown {

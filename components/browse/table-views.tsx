@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { getDate, getDay, getDaysInMonth, isSameMonth, isValid } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { TableMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
@@ -180,17 +181,17 @@ export function CalendarView({
 }) {
   const hasKey = effectiveKey(meta.table).length > 0;
   const first = new Date(cursor.y, cursor.m, 1);
-  const startDow = first.getDay();
-  const daysInMonth = new Date(cursor.y, cursor.m + 1, 0).getDate();
+  const startDow = getDay(first);
+  const daysInMonth = getDaysInMonth(first);
 
   const byDay = new Map<number, Row[]>();
   for (const row of rows) {
     const raw = row[dateField];
     if (raw == null) continue;
     const d = new Date(String(raw));
-    if (isNaN(d.getTime())) continue;
-    if (d.getFullYear() === cursor.y && d.getMonth() === cursor.m) {
-      const day = d.getDate();
+    if (!isValid(d)) continue;
+    if (isSameMonth(d, first)) {
+      const day = getDate(d);
       if (!byDay.has(day)) byDay.set(day, []);
       byDay.get(day)!.push(row);
     }
@@ -199,9 +200,9 @@ export function CalendarView({
   const dayTotals = new Map<number, number>();
   for (const [key, count] of Object.entries(groupCounts ?? {})) {
     const d = new Date(key);
-    if (isNaN(d.getTime())) continue;
-    if (d.getFullYear() === cursor.y && d.getMonth() === cursor.m) {
-      const day = d.getDate();
+    if (!isValid(d)) continue;
+    if (isSameMonth(d, first)) {
+      const day = getDate(d);
       dayTotals.set(day, (dayTotals.get(day) ?? 0) + count);
     }
   }

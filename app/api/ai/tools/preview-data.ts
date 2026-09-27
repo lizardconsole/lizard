@@ -8,7 +8,8 @@ import { getConnection } from "@/lib/metadata/store";
 import type { Catalog } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { normalizeCellValue } from "@/lib/csv-value";
-import { resolveScopedConnection } from "./scoped-connection";
+import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
+import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
 
 const DEFAULT_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 20;
@@ -43,20 +44,25 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
       const pageSize = limit ?? DEFAULT_PAGE_SIZE;
       const start = offset ?? 0;
 
-      let dataSql = "";
-      if (conn.engine === "mysql") {
-        const quotedCols = columns && columns.length > 0 ? columns.map((c) => `\`${c}\``).join(", ") : "*";
-        dataSql = `SELECT ${quotedCols} FROM \`${table}\` LIMIT ${pageSize} OFFSET ${start};`;
-      } else {
-        const quotedCols = columns && columns.length > 0 ? columns.map((c) => `"${c}"`).join(", ") : "*";
-        dataSql = `SELECT ${quotedCols} FROM "${s}"."${table}" LIMIT ${pageSize} OFFSET ${start};`;
+      try {
+        const found = await resolveScopedTable(catalog, connection, s, table);
+        if (columns && columns.length > 0) resolveScopedColumns(found, columns);
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
       }
+
+      const quotedCols = columns && columns.length > 0 ? columns.map((c) => quoteTableIdent(conn.engine, c)).join(", ") : "*";
+      const qualifiedTable =
+        conn.engine === "mysql"
+          ? quoteTableIdent(conn.engine, table)
+          : `${quoteTableIdent(conn.engine, s)}.${quoteTableIdent(conn.engine, table)}`;
+      const dataSql = `SELECT ${quotedCols} FROM ${qualifiedTable} LIMIT ${pageSize} OFFSET ${start}`;
 
       try {
         const client = await getClient(conn, "read", "UTC", { signal });
         let dataRows: Record<string, unknown>[];
         try {
-          const dataRes = await client.query(dataSql, undefined, { signal });
+          const dataRes = await runReadOnlyQuery(client, conn.engine, dataSql, signal);
           dataRows = dataRes.rows;
         } finally {
           client.release();

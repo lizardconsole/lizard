@@ -10,6 +10,7 @@ export interface PlanQueryOptions {
   autoDetectRelations: boolean | undefined;
   expandScope: boolean | undefined;
   signal: AbortSignal;
+  actor: string | undefined;
   initialMessages: ModelMessage[] | undefined;
   schemas: string[] | undefined;
   maxExplorationSteps: number;
@@ -21,7 +22,16 @@ export async function* planQuery(
   scope: string[],
   opts: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
-  const { autoDetectRelations = false, expandScope = false, signal, initialMessages, schemas, maxExplorationSteps, temperature } = opts;
+  const {
+    autoDetectRelations = false,
+    expandScope = false,
+    signal,
+    actor,
+    initialMessages,
+    schemas,
+    maxExplorationSteps,
+    temperature,
+  } = opts;
   return yield* runPlanningAgent({
     question,
     scope,
@@ -36,6 +46,7 @@ export async function* planQuery(
     },
     finalTool: { name: "submit_plan", description: "Submit the finished query plan.", schema: aiQueryPlanSchema },
     signal,
+    actor,
     initialMessages,
     schemas,
     maxExplorationSteps,
@@ -62,6 +73,7 @@ export interface PlanChartOptions {
   autoDetectRelations: boolean | undefined;
   expandScope: boolean | undefined;
   signal: AbortSignal;
+  actor: string | undefined;
   initialMessages: ModelMessage[] | undefined;
   schemas: string[] | undefined;
   maxExplorationSteps: number;
@@ -76,6 +88,7 @@ export async function* planChart(
     autoDetectRelations = false,
     expandScope = false,
     signal,
+    actor,
     initialMessages,
     schemas,
     maxExplorationSteps,
@@ -91,6 +104,7 @@ export async function* planChart(
       `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
+    actor,
     initialMessages,
     schemas,
     maxExplorationSteps,

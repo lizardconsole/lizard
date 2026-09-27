@@ -13,7 +13,7 @@ import {
 } from "@/lib/date-presets";
 import { Input } from "@/components/ui/input";
 import { TimeInput } from "@/components/ui/time-input";
-import { joinDateAndTime, splitDateAndTime } from "@/lib/day-bounds";
+import { joinDateAndTime, splitDateAndTime } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";

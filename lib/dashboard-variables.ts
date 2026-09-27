@@ -1,6 +1,6 @@
 import { format, subDays } from "date-fns";
 import type { DashboardVariable } from "@/lib/types";
-import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
+import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
 import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault } from "@/lib/date-presets";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
@@ -203,7 +203,7 @@ export function substituteVariables(sql: string, variables: DashboardVariable[])
     }
     if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
     if (isEmptyVariable(v)) return "NULL";
-    return v.value;
+    return v.value.replace(/'/g, "''");
   });
 }
 

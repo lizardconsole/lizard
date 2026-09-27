@@ -20,7 +20,7 @@ import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } 
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
-import { splitDateAndTime } from "@/lib/day-bounds";
+import { splitDateAndTime } from "@/lib/date";
 import { CurrencyCell } from "./currency-cell";
 import { PercentCell } from "./percent-cell";
 import { MarkdownCell } from "./markdown-cell";

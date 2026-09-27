@@ -1,6 +1,6 @@
 import type { TableInfo } from "@/lib/types";
 import { isArrayColumn, arrayElementUdt, NUMERIC_UDTS, TEXT_UDTS } from "@/lib/introspect/heuristics";
-import { dayStart, isDateOnly, nextDay } from "@/lib/day-bounds";
+import { dayStart, isDateOnly, nextDay } from "@/lib/date";
 import type { Dialect } from "@/app/api/database/driver";
 import { renderColumnRef } from "@/lib/data/column-sql";
 

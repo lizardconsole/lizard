@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { joinDateAndTime, splitDateAndTime } from "@/lib/day-bounds";
+import { joinDateAndTime, splitDateAndTime } from "@/lib/date";
 import { Input } from "@/components/ui/input";
 import { TimeInput } from "@/components/ui/time-input";
 

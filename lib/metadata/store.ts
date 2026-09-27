@@ -43,7 +43,7 @@ import {
 import { metadataPath } from "@/lib/runtime-paths";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
-import { isDateOnly, dayStart, dayEnd } from "@/lib/day-bounds";
+import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = metadataPath();

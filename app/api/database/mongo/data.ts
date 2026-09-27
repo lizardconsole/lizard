@@ -1,4 +1,6 @@
 import type { Document } from "mongodb";
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
@@ -36,14 +38,7 @@ function pkFromRow(table: TableInfo, row: Record<string, unknown>): Record<strin
 }
 
 function dayKeyInZone(d: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
-  return `${get("year")}-${get("month")}-${get("day")} 00:00:00`;
+  return `${format(new TZDate(d, timezone), "yyyy-MM-dd")} 00:00:00`;
 }
 import { fetchFkLabels } from "@/app/api/data/crud";
 import { CrudError } from "@/lib/errors";
