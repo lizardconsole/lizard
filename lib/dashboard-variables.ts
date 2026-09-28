@@ -1,6 +1,6 @@
 import { format, subDays } from "date-fns";
-import type { DashboardVariable } from "@/lib/types";
-import { dayEnd, dayStart, isDateOnly } from "@/lib/day-bounds";
+import type { DashboardVariable, SqlDialect } from "@/lib/types";
+import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
 import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault } from "@/lib/date-presets";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
@@ -9,9 +9,7 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
 
-export function defaultDatetimeVariable(
-  stored?: DatetimeDefault | null,
-): Extract<DashboardVariable, { type: "daterange" }> {
+export function defaultDatetimeVariable(stored?: DatetimeDefault | null): Extract<DashboardVariable, { type: "daterange" }> {
   const range = toTimeRange(stored ?? DEFAULT_RANGE);
   return {
     name: DATETIME_VARIABLE_NAME,
@@ -29,10 +27,7 @@ export function applySearchParamsToDatetime(
   return { ...dt, from: params.get("from") || dt.from, to: params.get("to") || dt.to };
 }
 
-export function withDatetimeInSearchParams(
-  base: URLSearchParams,
-  dt: Extract<DashboardVariable, { type: "daterange" }>,
-): URLSearchParams {
+export function withDatetimeInSearchParams(base: URLSearchParams, dt: Extract<DashboardVariable, { type: "daterange" }>): URLSearchParams {
   const params = new URLSearchParams(base);
   if (dt.from) params.set("from", dt.from);
   else params.delete("from");
@@ -43,6 +38,10 @@ export function withDatetimeInSearchParams(
 
 export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
+}
+
+export function referencedVariableNames(sql: string): string[] {
+  return [...new Set([...sql.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1] as string))];
 }
 
 export function variableConnections(v: DashboardVariable): string[] {
@@ -156,8 +155,8 @@ function skipNonCode(sql: string, i: number): number {
   return i;
 }
 
-export function autocompleteSuggestSql(sql: string, q: string): string {
-  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }]);
+export function autocompleteSuggestSql(sql: string, q: string, dialect: SqlDialect = "postgres"): string {
+  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }], dialect);
 }
 export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
   const today = new Date();
@@ -197,22 +196,28 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
   ];
 }
 
-export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
+function escapeSqlString(value: string, dialect: SqlDialect): string {
+  const escaped = dialect === "mysql" ? value.replace(/\\/g, "\\\\") : value;
+  return escaped.replace(/'/g, "''");
+}
+
+export function substituteVariables(sql: string, variables: DashboardVariable[], dialect: SqlDialect = "postgres"): string {
   const index = indexVariables(variables);
-  return stripOptionalBlocks(sql, index).replace(
-    /\$\{(\w+)(?:\.(from|to))?\}/g,
-    (match, name: string, part: "from" | "to" | undefined) => {
-      const v = index.get(name);
-      if (!v) return match;
-      if (v.type === "daterange") {
-        const range = resolveTimeRange(v);
-        return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
-      }
-      if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
-      if (isEmptyVariable(v)) return "NULL";
-      return v.value;
-    },
-  );
+  return stripOptionalBlocks(sql, index).replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
+    const v = index.get(name);
+    if (!v) return match;
+    if (v.type === "daterange") {
+      const range = resolveTimeRange(v);
+      return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
+    }
+    if (v.type === "select" && v.multi)
+      return sqlList(
+        selectedValues(v).filter((x) => x !== ALL_VALUE),
+        dialect,
+      );
+    if (isEmptyVariable(v)) return "NULL";
+    return escapeSqlString(v.value, dialect);
+  });
 }
 
 export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {
@@ -228,9 +233,9 @@ export function withSelection(
   return { ...v, values: next, value: next[0] ?? "" };
 }
 
-function sqlList(values: string[]): string {
+function sqlList(values: string[], dialect: SqlDialect): string {
   if (values.length === 0) return "NULL";
-  return values.map((value) => `'${value.replace(/'/g, "''")}'`).join(", ");
+  return values.map((value) => `'${escapeSqlString(value, dialect)}'`).join(", ");
 }
 
 function rangeLowerBound(value: string): string {
@@ -256,15 +261,12 @@ function withDaterangeParams(
   return { ...v, from: params.get(fromKey) ?? v.from, to: params.get(toKey) ?? v.to };
 }
 
-export function applySearchParamsToVariables(
-  variables: DashboardVariable[],
-  params: URLSearchParams,
-): DashboardVariable[] {
+export function applySearchParamsToVariables(variables: DashboardVariable[], params: URLSearchParams): DashboardVariable[] {
   return variables.map((v) => {
     if (v.type === "daterange") return withDaterangeParams(v, params);
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
-    if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key));
+    if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key).filter(Boolean));
     return { ...v, value: params.get(key) ?? "" };
   });
 }
@@ -283,8 +285,10 @@ export function withVariablesInSearchParams(base: URLSearchParams, variables: Da
     }
     const key = `${VAR_PREFIX}${v.name}`;
     if (v.type === "select" && v.multi) {
-      for (const value of selectedValues(v)) params.append(key, value);
-    } else if (v.value) {
+      const values = selectedValues(v);
+      if (values.length === 0) params.set(key, "");
+      for (const value of values) params.append(key, value);
+    } else {
       params.set(key, v.value);
     }
   }

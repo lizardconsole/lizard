@@ -99,9 +99,7 @@ function EditRowView() {
         <Card>
           <CardContent>
             <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-              {error instanceof Error
-                ? error.message
-                : "Couldn't load this row — it may have been deleted since you last saw it."}
+              {error instanceof Error ? error.message : "Couldn't load this row — it may have been deleted since you last saw it."}
             </p>
           </CardContent>
         </Card>

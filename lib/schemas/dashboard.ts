@@ -13,9 +13,7 @@ export const datetimeRangeSchema = z
   .union([z.object({ from: z.string().min(1), to: z.string().min(1) }), legacyDatetimeRangeSchema])
   .transform(toTimeRange);
 
-export const variableNameSchema = identifier(
-  "Name must start with a letter, followed by letters, numbers, or underscore",
-);
+export const variableNameSchema = identifier("Name must start with a letter, followed by letters, numbers, or underscore");
 
 export const querySourceFieldsSchema = {
   target: z.enum(["single", "federated"]),

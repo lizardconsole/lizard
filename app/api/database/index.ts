@@ -4,12 +4,7 @@ import { getPostgresClient } from "./postgres/pool";
 import { getMysqlClient } from "@/app/api/database/mysql/pool";
 import { MongoDuckdbClient } from "./mongo/duckdb-client";
 
-export async function getClient(
-  conn: ConnectionConfig,
-  role: Role,
-  timezone: string,
-  opts: AbortOptions,
-): Promise<DbClient> {
+export async function getClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
   if (conn.engine === "postgres") return getPostgresClient(conn, role, timezone, opts);
   if (conn.engine === "mysql") {
     return getMysqlClient(conn, role, timezone, opts);
@@ -18,7 +13,7 @@ export async function getClient(
     if (role !== "read") {
       throw new Error(`Engine "mongo" has no writable SQL client — use the native mongo driver for writes`);
     }
-    return new MongoDuckdbClient(conn, timezone);
+    return new MongoDuckdbClient(conn);
   }
   throw new Error(`Engine "${conn.engine}" is not supported yet`);
 }

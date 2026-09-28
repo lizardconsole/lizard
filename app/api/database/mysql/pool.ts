@@ -1,17 +1,13 @@
 import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
-import {
-  DB_ACQUIRE_TIMEOUT_MS,
-  MYSQL_READ_MAX_EXECUTION_TIME_MS,
-  MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S,
-  POOL_IDLE_TTL_MS,
-} from "@/config";
+import { DB_ACQUIRE_TIMEOUT_MS, MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S, POOL_IDLE_TTL_MS } from "@/config";
 import {
   poolKey,
   roleCredentials,
   type Role,
   type DbClient,
+  type QueryResultField,
   instrument,
   acquireWithTimeout,
   CLIENT_TIMEZONE,
@@ -80,12 +76,7 @@ async function ensureSessionTimezone(connection: PoolConnection, timezone: strin
   stamped[CLIENT_TIMEZONE] = timezone;
 }
 
-export async function getMysqlClient(
-  conn: ConnectionConfig,
-  role: Role,
-  timezone: string,
-  opts: AbortOptions,
-): Promise<DbClient> {
+export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getMysqlPool(conn, role);
   const acquireStartedAt = performance.now();
@@ -139,10 +130,13 @@ export async function getMysqlClient(
           return {
             rows: isHeader ? [] : (results as any[]),
             rowCount: isHeader ? (results as any).affectedRows : (results as any[]).length,
-            fields: (fields || []).map((f) => ({
-              name: f.name,
-              ...(f.columnType !== undefined && { columnType: f.columnType }),
-            })),
+            fields: (fields || []).map((f) => {
+              const fieldOpts: Pick<QueryResultField, "columnType" | "sourceTable" | "sourceColumn"> = {};
+              if (f.columnType !== undefined) fieldOpts.columnType = f.columnType;
+              if (f.orgTable) fieldOpts.sourceTable = f.orgTable;
+              if (f.orgName) fieldOpts.sourceColumn = f.orgName;
+              return { name: f.name, ...fieldOpts };
+            }),
             insertId: isHeader ? (results as any).insertId : undefined,
           };
         } finally {

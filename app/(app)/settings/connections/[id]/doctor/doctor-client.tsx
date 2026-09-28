@@ -5,12 +5,7 @@ import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { z } from "zod";
 import { Info, Sparkles, Square, TriangleAlert } from "lucide-react";
-import {
-  DOCTOR_PHASES,
-  type DoctorProgress,
-  type DoctorRelationshipFinding,
-  type DoctorTableFinding,
-} from "@/lib/types";
+import { DOCTOR_PHASES, type DoctorProgress, type DoctorRelationshipFinding, type DoctorTableFinding } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -159,11 +154,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   const savedRef = useRef(saved);
   savedRef.current = saved;
 
-  const [labelSettings, setLabelSettings] = useConnPref<LabelSettingsValue>(
-    connection.id,
-    DOCTOR_LABEL_SETTINGS_KEY,
-    LABEL_DEFAULTS,
-  );
+  const [labelSettings, setLabelSettings] = useConnPref<LabelSettingsValue>(connection.id, DOCTOR_LABEL_SETTINGS_KEY, LABEL_DEFAULTS);
   const labels = normalizeLabelSettings(labelSettings);
   const [relationshipSettings, setRelationshipSettings] = useConnPref<RelationshipSettingsValue>(
     connection.id,
@@ -243,8 +234,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
     [apply, selectedTables.length, continueToRelationships],
   );
   const applyRelationship = useCallback(
-    (finding: DoctorRelationshipFinding, signal: AbortSignal) =>
-      apply({ tables: [], relationships: [finding] }, signal),
+    (finding: DoctorRelationshipFinding, signal: AbortSignal) => apply({ tables: [], relationships: [finding] }, signal),
     [apply],
   );
 
@@ -253,9 +243,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
   const shownStep = scan.busy ? steps.step : selectedStep;
   const showLabelsSection = shownStep === "labels";
   const showRelationshipsSection = shownStep === "relationships";
-  const clickableSteps: DoctorStepId[] = scan.busy
-    ? DOCTOR_PHASES.filter((id) => scan.isRunning(id))
-    : ["schema", ...DOCTOR_PHASES];
+  const clickableSteps: DoctorStepId[] = scan.busy ? DOCTOR_PHASES.filter((id) => scan.isRunning(id)) : ["schema", ...DOCTOR_PHASES];
 
   function stop() {
     scan.stop();
@@ -316,8 +304,8 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             AI doctor — {connection.label}
           </h2>
           <p className="text-[13px] mt-1 max-w-2xl" style={{ color: "var(--muted-foreground)" }}>
-            Reads every table in this connection and proposes a human label, grouping tags, and the relationships the
-            schema implies but never declared as foreign keys. Nothing is written until you apply it.
+            Reads every table in this connection and proposes a human label, grouping tags, and the relationships the schema implies but
+            never declared as foreign keys. Nothing is written until you apply it.
           </p>
         </div>
         <div className="flex gap-2 shrink-0">
@@ -343,16 +331,11 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             <Badge variant="secondary">
               {scan.scope.schemas.length} {scan.scope.schemas.length === 1 ? "schema" : "schemas"}
             </Badge>
-            {scan.scope.phases.includes("labels") && (
-              <Badge variant="secondary">{scan.scope.labelTargets} unlabelled</Badge>
-            )}
+            {scan.scope.phases.includes("labels") && <Badge variant="secondary">{scan.scope.labelTargets} unlabelled</Badge>}
           </div>
         )}
         {scan.connectionNote && (
-          <div
-            className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3"
-            style={{ borderColor: "var(--border)" }}
-          >
+          <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
             <p className="text-[13px] flex items-center gap-1.5" style={{ color: "var(--muted-foreground)" }}>
               <Info className="size-3.5 shrink-0" /> {scan.connectionNote}
             </p>
@@ -366,12 +349,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
             </Button>
           </div>
         )}
-        <DoctorStepper
-          {...steps}
-          step={shownStep}
-          clickable={clickableSteps}
-          onStepClick={(id) => setSelectedStepParam({ step: id })}
-        />
+        <DoctorStepper {...steps} step={shownStep} clickable={clickableSteps} onStepClick={(id) => setSelectedStepParam({ step: id })} />
         {shownStep === "schema" && (
           <div className="space-y-4">
             <SettingsPanel
@@ -400,9 +378,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
                     <div className="text-[12px] text-muted-foreground font-medium">Schemas</div>
                     <div className="text-xl font-bold mt-1 tabular-nums">
                       {scan.scope.schemas.length}{" "}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        ({scan.scope.schemas.join(", ")})
-                      </span>
+                      <span className="text-xs font-normal text-muted-foreground">({scan.scope.schemas.join(", ")})</span>
                     </div>
                   </div>
                   <div className="p-3 rounded-lg border border-border bg-card">
@@ -413,8 +389,8 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
               ) : (
                 <div className="text-[12.5px] text-muted-foreground leading-relaxed p-3 rounded-lg border border-border bg-muted/20">
                   Click <span className="font-medium text-foreground">Introspect & Run</span> or{" "}
-                  <span className="font-medium text-foreground">Run all</span> to read the schema and propose human
-                  names, tags, and virtual relationships.
+                  <span className="font-medium text-foreground">Run all</span> to read the schema and propose human names, tags, and virtual
+                  relationships.
                 </div>
               )}
             </SettingsPanel>
@@ -448,9 +424,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-medium text-[13.5px]">
-                              {override?.label || finding?.label || tbl.name}
-                            </span>
+                            <span className="font-medium text-[13.5px]">{override?.label || finding?.label || tbl.name}</span>
                             <span className="text-[12px] font-mono text-muted-foreground">
                               {tbl.schema}.{tbl.name}
                             </span>
@@ -468,10 +442,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
                               </Badge>
                             )}
                             {!override?.label && finding?.label && (
-                              <Badge
-                                variant="secondary"
-                                className="text-[10px] py-0 bg-primary/10 text-primary border-primary/20"
-                              >
+                              <Badge variant="secondary" className="text-[10px] py-0 bg-primary/10 text-primary border-primary/20">
                                 AI Proposed: {finding.label}
                               </Badge>
                             )}
@@ -496,12 +467,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
           </div>
         )}
         {shownStep === "labels" && (
-          <LabelSettings
-            settings={labels}
-            onChange={setLabelSettings}
-            disabled={scan.busy}
-            action={phaseAction("labels")}
-          />
+          <LabelSettings settings={labels} onChange={setLabelSettings} disabled={scan.busy} action={phaseAction("labels")} />
         )}
         {shownStep === "relationships" && (
           <RelationshipSettings
@@ -514,10 +480,7 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
         )}
 
         {awaitingLabelApply && (
-          <div
-            className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3"
-            style={{ borderColor: "var(--border)" }}
-          >
+          <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
             <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
               {readyToContinue
                 ? "Labels applied — ready to find relationships using these names."
@@ -538,8 +501,8 @@ export function DoctorClient({ connection }: { connection: ConnectionRow }) {
         {scan.warnings.length > 0 && (
           <div className="flex flex-col gap-0.5">
             <p className="text-[13px] flex items-center gap-1.5">
-              <TriangleAlert className="size-3.5" /> {scan.warnings.length}{" "}
-              {scan.warnings.length === 1 ? "batch" : "batches"} failed — the rest of the scan is unaffected.
+              <TriangleAlert className="size-3.5" /> {scan.warnings.length} {scan.warnings.length === 1 ? "batch" : "batches"} failed — the
+              rest of the scan is unaffected.
             </p>
             {scan.warnings.slice(0, 3).map((w, i) => (
               <p key={i} className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>

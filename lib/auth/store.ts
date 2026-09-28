@@ -145,9 +145,7 @@ export function listUsersPage(opts: ListUsersPageOptions): UsersPage {
     opts.limit,
     opts.offset,
   ) as Record<string, unknown>[];
-  const total = (
-    prepared(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get(...params) as { n: number }
-  ).n;
+  const total = (prepared(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get(...params) as { n: number }).n;
   return { rows: rows.map(rowToUser), total };
 }
 
@@ -157,8 +155,7 @@ export function getUserById(id: string): User | null {
 }
 
 export function getUserByEmail(email: string): (User & { passwordHash: string }) | null {
-  const r = prepared("SELECT * FROM users WHERE email = ?").get(email.toLowerCase()) as
-    Record<string, unknown> | undefined;
+  const r = prepared("SELECT * FROM users WHERE email = ?").get(email.toLowerCase()) as Record<string, unknown> | undefined;
   return r ? { ...rowToUser(r), passwordHash: r.password_hash as string } : null;
 }
 
@@ -193,10 +190,8 @@ export function updateUser(id: string, fields: UpdateUserFields): User | null {
   if (!u) return null;
   if (fields.name !== undefined) prepared("UPDATE users SET name = ? WHERE id = ?").run(fields.name, id);
   if (fields.role !== undefined) prepared("UPDATE users SET role = ? WHERE id = ?").run(fields.role, id);
-  if (fields.disabled !== undefined)
-    prepared("UPDATE users SET disabled = ? WHERE id = ?").run(fields.disabled ? 1 : 0, id);
-  if (fields.password)
-    prepared("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(fields.password), id);
+  if (fields.disabled !== undefined) prepared("UPDATE users SET disabled = ? WHERE id = ?").run(fields.disabled ? 1 : 0, id);
+  if (fields.password) prepared("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(fields.password), id);
   return getUserById(id);
 }
 
@@ -241,10 +236,7 @@ function rowToTeam(r: Record<string, unknown>): Team {
 }
 
 export function listTeams(): Team[] {
-  const rows = prepared(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ORDER BY t.name`).all() as Record<
-    string,
-    unknown
-  >[];
+  const rows = prepared(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ORDER BY t.name`).all() as Record<string, unknown>[];
   return rows.map(rowToTeam);
 }
 
@@ -275,9 +267,7 @@ export function listTeamsPage(opts: ListTeamsPageOptions): TeamsPage {
   const clauses: string[] = [];
   const params: string[] = [];
   if (opts.managerUserId) {
-    clauses.push(
-      "EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ? AND tm.role = 'manager')",
-    );
+    clauses.push("EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ? AND tm.role = 'manager')");
     params.push(opts.managerUserId);
   }
   if (opts.memberUserId) {
@@ -375,9 +365,9 @@ export function listTeamMembersFor(teamIds: string[]): Map<string, TeamMember[]>
 }
 
 export function listTeamsForUser(userId: string): Team[] {
-  const rows = prepared(
-    `SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id WHERE tm.user_id = ? ORDER BY t.name`,
-  ).all(userId) as Record<string, unknown>[];
+  const rows = prepared(`SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id WHERE tm.user_id = ? ORDER BY t.name`).all(
+    userId,
+  ) as Record<string, unknown>[];
   return rows.map(rowToTeam);
 }
 
@@ -398,9 +388,11 @@ export function listManagedTeams(userId: string): Team[] {
 }
 
 export function addTeamMember(teamId: string, userId: string, role: TeamRole = "reader"): void {
-  prepared(
-    "INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (team_id, user_id) DO NOTHING",
-  ).run(teamId, userId, role);
+  prepared("INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (team_id, user_id) DO NOTHING").run(
+    teamId,
+    userId,
+    role,
+  );
 }
 
 export function removeTeamMember(teamId: string, userId: string): void {
@@ -412,16 +404,14 @@ export function isTeamMember(teamId: string, userId: string): boolean {
 }
 
 export function isTeamManager(teamId: string, userId: string): boolean {
-  return !!prepared("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role = 'manager' LIMIT 1").get(
-    teamId,
-    userId,
-  );
+  return !!prepared("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role = 'manager' LIMIT 1").get(teamId, userId);
 }
 
 export function isTeamEditor(teamId: string, userId: string): boolean {
-  return !!prepared(
-    "SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1",
-  ).get(teamId, userId);
+  return !!prepared("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1").get(
+    teamId,
+    userId,
+  );
 }
 
 export function countTeamManagers(teamId: string): number {

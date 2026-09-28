@@ -5,13 +5,7 @@ import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Eye } from "lucide-react";
-import {
-  PreviewCard,
-  PreviewCardTrigger,
-  PreviewCardPortal,
-  PreviewCardPositioner,
-  PreviewCardPopup,
-} from "@/components/ui/preview-card";
+import { PreviewCard, PreviewCardTrigger, PreviewCardPortal, PreviewCardPositioner, PreviewCardPopup } from "@/components/ui/preview-card";
 import { Button } from "@/components/ui/button";
 import { useTableMeta, formatCell } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
@@ -28,15 +22,7 @@ export interface ReferenceTarget {
 
 const PREVIEW_FIELD_LIMIT = 5;
 
-export function ReferenceHoverPreview({
-  target,
-  value,
-  children,
-}: {
-  target: ReferenceTarget;
-  value: unknown;
-  children: ReactNode;
-}) {
+export function ReferenceHoverPreview({ target, value, children }: { target: ReferenceTarget; value: unknown; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const { meta } = useTableMeta(target.connection, target.schema, target.table);
 

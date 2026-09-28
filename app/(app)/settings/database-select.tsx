@@ -3,14 +3,7 @@
 import { useState, useEffect, useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Check } from "lucide-react";
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { request } from "@/lib/request";
 
 interface DatabaseSelectProps {
@@ -80,9 +73,7 @@ export function DatabaseSelect({
             <Check className="size-3.5" /> {dbOptions.length} databases found
           </span>
         ) : discovering ? (
-          <span className="text-[12px] text-muted-foreground animate-pulse font-medium">
-            Scanning host databases...
-          </span>
+          <span className="text-[12px] text-muted-foreground animate-pulse font-medium">Scanning host databases...</span>
         ) : (
           <button
             type="button"
@@ -121,12 +112,7 @@ export function DatabaseSelect({
           </ComboboxContent>
         </Combobox>
       ) : (
-        <Input
-          id={`${id}-database`}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Select or type database name"
-        />
+        <Input id={`${id}-database`} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Select or type database name" />
       )}
     </div>
   );

@@ -55,11 +55,7 @@ export async function* planDashboard(
       ...scope,
       ...rawPanels.flatMap((p) => p.spec.query.connections),
       ...rawVariables.flatMap((v) =>
-        v.type === "autocomplete"
-          ? v.connections
-          : v.type === "select" && v.source.kind === "query"
-            ? v.source.connections
-            : [],
+        v.type === "autocomplete" ? v.connections : v.type === "select" && v.source.kind === "query" ? v.source.connections : [],
       ),
     ]),
   );

@@ -78,15 +78,7 @@ export interface RefComboboxProps {
   onBrowse?: () => void;
 }
 
-export function RefCombobox({
-  target,
-  value,
-  onSelect,
-  clearable = false,
-  placeholder,
-  className,
-  onBrowse,
-}: RefComboboxProps) {
+export function RefCombobox({ target, value, onSelect, clearable = false, placeholder, className, onBrowse }: RefComboboxProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
@@ -98,10 +90,7 @@ export function RefCombobox({
   const selected: RefOption | null = value ? (known.find((o) => o.id === value) ?? { id: value, label: value }) : null;
 
   const trimmedSearch = search.trim();
-  const items: RefOption[] = [
-    ...(shouldOfferFreeform(search, options) ? [{ id: trimmedSearch, label: trimmedSearch }] : []),
-    ...options,
-  ];
+  const items: RefOption[] = [...(shouldOfferFreeform(search, options) ? [{ id: trimmedSearch, label: trimmedSearch }] : []), ...options];
 
   return (
     <Combobox<RefOption>
@@ -173,8 +162,7 @@ export function RefMultiCombobox({ target, value, onChange, placeholder, classNa
     queries: unresolvedIds.map((id) => refOptionsQuery(target, id, !open)),
   });
   const resolve = (id: string): RefOption => {
-    const hit =
-      options.find((o) => o.id === id) ?? initialResults.flatMap((r) => r.data ?? []).find((o) => o.id === id);
+    const hit = options.find((o) => o.id === id) ?? initialResults.flatMap((r) => r.data ?? []).find((o) => o.id === id);
     return hit ?? { id, label: id };
   };
 

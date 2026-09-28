@@ -116,11 +116,7 @@ export function SearchTab() {
 
           <InputGroup className="w-full">
             <InputGroupAddon align="inline-start">
-              {isFetching || sessionLoading ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Search className="size-3.5" />
-              )}
+              {isFetching || sessionLoading ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
             </InputGroupAddon>
             <InputGroupInput
               autoFocus
@@ -132,12 +128,7 @@ export function SearchTab() {
               }}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                title="Search"
-                aria-label="Search"
-                disabled={query.trim().length < 2}
-                onClick={doSearch}
-              >
+              <InputGroupButton title="Search" aria-label="Search" disabled={query.trim().length < 2} onClick={doSearch}>
                 <Search className="size-3.5" />
                 Search
               </InputGroupButton>
@@ -150,8 +141,8 @@ export function SearchTab() {
         <CardContent>
           {!enabled && (
             <p className="px-2 py-6 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Press Enter or click Search to look across every readable table. Tables excluded from global search in
-              table customization are skipped.
+              Press Enter or click Search to look across every readable table. Tables excluded from global search in table customization are
+              skipped.
             </p>
           )}
           {enabled && data && hits.length === 0 && (
@@ -193,8 +184,7 @@ export function SearchTab() {
           ))}
           {data && data.partial && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Search timed out before scanning all <strong>{data.scannedTables}</strong> eligible tables — results may
-              be incomplete.
+              Search timed out before scanning all <strong>{data.scannedTables}</strong> eligible tables — results may be incomplete.
             </p>
           )}
         </CardContent>

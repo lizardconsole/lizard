@@ -13,8 +13,7 @@ import { actorLabel } from "../../audit/audit-tab";
 export function ConnectionActivityCard({ connectionId, createdAt }: { connectionId: string; createdAt: string }) {
   const { data: recentAudit, isLoading } = useQuery<{ rows: AuditRow[]; total: number }>({
     queryKey: ["audit", "recent", connectionId],
-    queryFn: ({ signal }) =>
-      request.page<AuditRow>("/api/audit", { params: { connection: connectionId, page: 0, pageSize: 8 }, signal }),
+    queryFn: ({ signal }) => request.page<AuditRow>("/api/audit", { params: { connection: connectionId, page: 0, pageSize: 8 }, signal }),
   });
 
   return (
@@ -35,11 +34,8 @@ export function ConnectionActivityCard({ connectionId, createdAt }: { connection
             {recentAudit.rows.map((row) => (
               <li key={row.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
                 <div className="min-w-0">
-                  <span className="truncate">{actorLabel(row)}</span>{" "}
-                  <span style={{ color: "var(--muted-foreground)" }}>{row.action}</span>
-                  {row.error && (
-                    <TriangleAlert className="inline size-3 ml-1" style={{ color: "var(--destructive)" }} />
-                  )}
+                  <span className="truncate">{actorLabel(row)}</span> <span style={{ color: "var(--muted-foreground)" }}>{row.action}</span>
+                  {row.error && <TriangleAlert className="inline size-3 ml-1" style={{ color: "var(--destructive)" }} />}
                 </div>
                 <span className="shrink-0 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
                   {formatDistanceToNow(new Date(row.created_at), { addSuffix: true })}

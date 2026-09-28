@@ -33,16 +33,7 @@ function Indicator({ state, index }: { state: StepState; index: number }) {
   return <span className="text-[11px]">{index + 1}</span>;
 }
 
-export function DoctorStepper({
-  step,
-  completed,
-  running = [],
-  failed,
-  progress,
-  meta,
-  clickable = [],
-  onStepClick,
-}: DoctorStepperProps) {
+export function DoctorStepper({ step, completed, running = [], failed, progress, meta, clickable = [], onStepClick }: DoctorStepperProps) {
   const lastIndex = doctorStepper.steps.length - 1;
   return (
     <doctorStepper.Stepper.Root step={step} completed={completed} orientation="vertical" linear>
@@ -53,15 +44,7 @@ export function DoctorStepper({
             const isRunning = running.includes(s.id) && !isError;
             const isDone = completed.includes(s.id) && !isRunning;
             const isCurrent = step === s.id && !isDone && !isError && !isRunning;
-            const state: StepState = isError
-              ? "error"
-              : isDone
-                ? "done"
-                : isRunning
-                  ? "running"
-                  : isCurrent
-                    ? "current"
-                    : "upcoming";
+            const state: StepState = isError ? "error" : isDone ? "done" : isRunning ? "running" : isCurrent ? "current" : "upcoming";
             const emphasis = state === "running" || state === "current";
             const isClickable = clickable.includes(s.id);
             const bar = progress[s.id];
@@ -77,19 +60,12 @@ export function DoctorStepper({
                       state === "error" && "bg-destructive/15 text-destructive",
                       state === "upcoming" && "border",
                     )}
-                    style={
-                      state === "upcoming"
-                        ? { borderColor: "var(--border)", color: "var(--muted-foreground-faint)" }
-                        : undefined
-                    }
+                    style={state === "upcoming" ? { borderColor: "var(--border)", color: "var(--muted-foreground-faint)" } : undefined}
                   >
                     <Indicator state={state} index={index} />
                   </doctorStepper.Stepper.Indicator>
                   {index < lastIndex && (
-                    <span
-                      className="w-px flex-1 my-1"
-                      style={{ background: isDone ? "var(--primary)" : "var(--border)" }}
-                    />
+                    <span className="w-px flex-1 my-1" style={{ background: isDone ? "var(--primary)" : "var(--border)" }} />
                   )}
                 </div>
 
@@ -111,10 +87,7 @@ export function DoctorStepper({
                         <span {...props}>
                           {s.title}
                           {bar && bar.total > 0 && state !== "upcoming" && (
-                            <span
-                              className="ml-1.5 font-normal text-[12px]"
-                              style={{ color: "var(--muted-foreground-faint)" }}
-                            >
+                            <span className="ml-1.5 font-normal text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
                               {bar.done}/{bar.total}
                             </span>
                           )}
@@ -123,10 +96,7 @@ export function DoctorStepper({
                     />
                   </Button>
                   {step === s.id && (
-                    <doctorStepper.Stepper.Description
-                      className="text-[12.5px] leading-5"
-                      style={{ color: "var(--muted-foreground)" }}
-                    >
+                    <doctorStepper.Stepper.Description className="text-[12.5px] leading-5" style={{ color: "var(--muted-foreground)" }}>
                       {s.description}
                     </doctorStepper.Stepper.Description>
                   )}

@@ -67,12 +67,7 @@ async function main() {
   for (const [name, on, fn] of datasets) {
     outcomes[name] = on ? await tryDataset(name, fn) : false;
   }
-  const {
-    users_service: usersOk,
-    orders_service: ordersOk,
-    support_service: supportOk,
-    events_service: eventsOk,
-  } = outcomes;
+  const { users_service: usersOk, orders_service: ordersOk, support_service: supportOk, events_service: eventsOk } = outcomes;
 
   getDb();
 

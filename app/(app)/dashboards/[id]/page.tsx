@@ -39,7 +39,7 @@ export default function DashboardPage() {
 
   const { data: dash, error } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
-    queryFn: () => request<Dashboard>(`/api/dashboards/${id}`),
+    queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
   });
 
   const sortedPanels = useMemo(() => {
@@ -72,9 +72,6 @@ export default function DashboardPage() {
     setVarValues(applySearchParamsToVariables(dash.variables, searchParams));
     setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
   }, [dash, searchParams]);
-
-  const { data: dashboardsPage } = useDashboards();
-  const otherDashboards = (dashboardsPage?.rows ?? []).filter((d) => d.id !== id && d.options?.layout !== "solo");
 
   const updateVar = (name: string, patch: any) => {
     const next = varValues.map((v) => (v.name === name ? { ...v, ...patch } : v));
@@ -140,7 +137,6 @@ export default function DashboardPage() {
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
           onPatch={patch}
-          otherDashboards={otherDashboards}
         />
       )}
 

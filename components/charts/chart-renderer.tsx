@@ -225,9 +225,7 @@ function buildSeriesData(view: ChartView, result: QueryResult) {
     }
   } else {
     for (const y of view.yFields) {
-      const byX = new Map(
-        rows.map((r) => [String(xField ? r[xField] : "").slice(0, temporal ? 10 : 60), Number(r[y])]),
-      );
+      const byX = new Map(rows.map((r) => [String(xField ? r[xField] : "").slice(0, temporal ? 10 : 60), Number(r[y])]));
       series.push({ name: y, data: xValues.map((x) => byX.get(x) ?? null) });
     }
   }
@@ -342,9 +340,7 @@ export function ChartRenderer({
     if (enableTimeBrush) instRef.current?.dispatchAction?.({ type: "brush", areas: [] });
   }, [option, enableTimeBrush]);
 
-  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(
-    view.chartType,
-  );
+  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(view.chartType);
   const emptyReason = isAxisChart && !view.xField ? "No X field selected" : result.rows.length === 0 ? "No data" : null;
   if (emptyReason) {
     return (
@@ -407,10 +403,7 @@ export function ChartRenderer({
             {formatNumber(v)}
           </div>
           {deltaPct !== null && (
-            <span
-              className="text-[12px] font-medium"
-              style={{ color: deltaGood ? "var(--success)" : "var(--destructive)" }}
-            >
+            <span className="text-[12px] font-medium" style={{ color: deltaGood ? "var(--success)" : "var(--destructive)" }}>
               {delta! >= 0 ? "▲" : "▼"} {Math.abs(deltaPct).toFixed(1)}%
             </span>
           )}
@@ -419,12 +412,7 @@ export function ChartRenderer({
           {y}
         </div>
         {sparklineOption && (
-          <ReactECharts
-            option={sparklineOption}
-            style={{ height: 32, width: "100%" }}
-            notMerge
-            opts={{ renderer: "svg" }}
-          />
+          <ReactECharts option={sparklineOption} style={{ height: 32, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
         )}
       </div>
     );

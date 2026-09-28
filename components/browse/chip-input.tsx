@@ -10,11 +10,15 @@ interface ChipInputProps {
   id?: string;
 }
 
+function chipLabel(item: unknown): string {
+  return typeof item === "object" && item !== null ? JSON.stringify(item) : String(item);
+}
+
 export function ChipInput({ value, onChange, name, id }: ChipInputProps) {
-  let items: string[] = [];
+  let items: unknown[] = [];
   try {
     const parsed = value ? JSON.parse(value) : [];
-    if (Array.isArray(parsed)) items = parsed.map((x) => String(x));
+    if (Array.isArray(parsed)) items = parsed;
   } catch {}
   const [draft, setDraft] = useState("");
   const commit = (raw: string) => {
@@ -26,8 +30,8 @@ export function ChipInput({ value, onChange, name, id }: ChipInputProps) {
   return (
     <div className="flex h-auto min-h-8 w-full flex-wrap items-center gap-1 rounded-full border border-input bg-card py-1 px-2.5">
       {items.map((it, i) => (
-        <span key={i} className="tag flex items-center gap-1" style={{ fontSize: 11.5 }}>
-          {it}
+        <span key={i} className="tag flex max-w-full items-center gap-1" style={{ fontSize: 11.5 }} title={chipLabel(it)}>
+          <span className="truncate">{chipLabel(it)}</span>
           <button
             type="button"
             onClick={() => onChange(JSON.stringify(items.filter((_, j) => j !== i)))}

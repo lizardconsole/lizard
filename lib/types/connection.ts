@@ -42,10 +42,7 @@ export interface ConnectionConfig {
   createdAt: string;
 }
 
-export type ConnectionInput = Omit<
-  ConnectionConfig,
-  "id" | "createdAt" | "disabled" | "readOnly" | "tags" | "description" | "label"
-> & {
+export type ConnectionInput = Omit<ConnectionConfig, "id" | "createdAt" | "disabled" | "readOnly" | "tags" | "description" | "label"> & {
   disabled?: boolean;
   readOnly?: boolean;
   tags?: string[];

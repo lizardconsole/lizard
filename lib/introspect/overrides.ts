@@ -15,12 +15,7 @@ function overrideScore(pattern: { schema: string; table: string }, schema: strin
   return sc + tc;
 }
 
-export function resolveTableOverride(
-  all: TableOverride[],
-  connectionId: string,
-  schema: string,
-  table: string,
-): TableOverride | null {
+export function resolveTableOverride(all: TableOverride[], connectionId: string, schema: string, table: string): TableOverride | null {
   let best: TableOverride | null = null;
   let bestScore = -1;
   for (const o of all) {
@@ -34,12 +29,7 @@ export function resolveTableOverride(
   return best;
 }
 
-export function resolveColumnOverrides(
-  all: ColumnOverride[],
-  connectionId: string,
-  schema: string,
-  table: string,
-): ColumnOverride[] {
+export function resolveColumnOverrides(all: ColumnOverride[], connectionId: string, schema: string, table: string): ColumnOverride[] {
   const byCol = new Map<string, { o: ColumnOverride; score: number }>();
   for (const o of all) {
     if (o.connectionId !== connectionId) continue;

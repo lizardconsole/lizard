@@ -4,17 +4,12 @@ import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/li
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas } from "../catalog-text";
-import { resolveForcedConnection, toolInput } from "../agent";
+import { resolveForcedConnection, toolInput, canonicalizeAndValidateScope } from "../agent";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemPrompt } from "../prompts/query";
 import { runGuardedQuery } from "@/lib/execute";
-import {
-  substituteVariables,
-  withAiValidationProbes,
-  withEmptyValidationProbes,
-  referencesVariable,
-} from "@/lib/dashboard-variables";
+import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
 import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES, AI_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
@@ -42,8 +37,7 @@ function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
 }
 
 function variableQuery(v: DashboardVariable): QueryItemQuery | null {
-  if (v.type === "autocomplete")
-    return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
+  if (v.type === "autocomplete") return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
   if (v.type === "select" && v.source.kind === "query") {
     return { target: v.source.target, connections: v.source.connections, sql: v.source.sql, dialect: v.source.dialect };
   }
@@ -72,9 +66,7 @@ function variableSourceSql(v: DashboardVariable): string | null {
 
 function pruneUnusedVariables(variables: DashboardVariable[], panels: AiDashboardPanelPlan[]): DashboardVariable[] {
   const byName = new Map(variables.map((v) => [v.name, v]));
-  const used = new Set(
-    variables.filter((v) => panels.some((p) => referencesVariable(p.spec.query.sql, v.name))).map((v) => v.name),
-  );
+  const used = new Set(variables.filter((v) => panels.some((p) => referencesVariable(p.spec.query.sql, v.name))).map((v) => v.name));
   const queue = [...used];
   while (queue.length > 0) {
     const variable = byName.get(queue.pop()!);
@@ -97,7 +89,7 @@ async function tryExecute(
   signal: AbortSignal,
   requiredColumns: string[] = [],
 ): Promise<Verification> {
-  const substituted = substituteVariables(query.sql, variables);
+  const substituted = substituteVariables(query.sql, variables, query.dialect);
   try {
     const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 1 }, { actor, signal });
     if (requiredColumns.length > 0) {
@@ -156,7 +148,7 @@ async function fetchSampleValues(
   signal: AbortSignal,
   limit: number,
 ): Promise<string[]> {
-  const substituted = substituteVariables(query.sql, withAiValidationProbes(variables));
+  const substituted = substituteVariables(query.sql, withAiValidationProbes(variables), query.dialect);
   try {
     const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: limit }, { actor, signal });
     return result.rows
@@ -174,11 +166,7 @@ function multiTestValues(samples: string[]): { values: string[]; value: string }
   return { values, value: values[0] ?? "" };
 }
 
-async function resolveRealisticVariables(
-  variables: DashboardVariable[],
-  actor: string,
-  signal: AbortSignal,
-): Promise<DashboardVariable[]> {
+async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, AI_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
     if (v.type === "text") return v.value ? v : { ...v, value: randomId() };
     if (v.type === "select" && v.source.kind === "static") {
@@ -220,7 +208,7 @@ export async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
   { scope, schemas, temperature, maxSteps, autoDetectRelations = false, expandScope = false, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
-  const catalog = filterCatalogSchemas(await getCatalog({ scope }), scope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { expandScope, autoDetectRelations });
   const forcedConnection = resolveForcedConnection(catalog, scope);
   const tools = {
@@ -295,12 +283,19 @@ export async function* runFixAgent(
     if (parsed.success) {
       const forced = forcedConnection && onDemandCatalog.dynamicConnections.size === 0 ? forcedConnection : null;
       for (const f of parsed.data.fixes) {
-        fixes.set(f.id, {
+        const candidate = {
           sql: f.sql,
           target: forced?.target ?? f.target,
           dialect: forced?.dialect ?? f.dialect,
           connections: forced ? [forced.name] : f.connections,
-        });
+        };
+        try {
+          canonicalizeAndValidateScope(candidate, onDemandCatalog, scope, expandScope);
+        } catch (e) {
+          logAiError(e);
+          continue;
+        }
+        fixes.set(f.id, candidate);
       }
     }
   }
@@ -327,12 +322,8 @@ export async function* validateAndFixDashboard(
 ): AsyncGenerator<AiAgentEvent<never>, ValidateAndFixResult> {
   const variableEntries = variables
     .map((v, i) => ({ i, title: v.label, query: variableQuery(v), requiredColumns: variableRequiredColumns(v) }))
-    .filter(
-      (e): e is { i: number; title: string; query: QueryItemQuery; requiredColumns: string[] } => e.query !== null,
-    );
-  const variableItems = idfy(
-    variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })),
-  );
+    .filter((e): e is { i: number; title: string; query: QueryItemQuery; requiredColumns: string[] } => e.query !== null);
+  const variableItems = idfy(variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })));
   const variableItemIds = new Map(
     variableEntries.flatMap((e, idx) => {
       const item = variableItems[idx];
@@ -340,9 +331,7 @@ export async function* validateAndFixDashboard(
     }),
   );
 
-  const panelItems = idfy(
-    rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
-  );
+  const panelItems = idfy(rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })));
   const panelItemIds = panelItems.map((it) => it.id);
 
   const testVariables = await resolveRealisticVariables(variables, actor, signal);

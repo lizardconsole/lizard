@@ -12,13 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { request } from "@/lib/request";
-import {
-  ROLE_OPTIONS,
-  TeamMembershipsEditor,
-  type Role,
-  type TeamMembershipSummary,
-  type UserRow,
-} from "../../../users-tab";
+import { ROLE_OPTIONS, TeamMembershipsEditor, type Role, type TeamMembershipSummary, type UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
 export default function EditUserPage() {

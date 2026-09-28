@@ -92,12 +92,7 @@ function backendPid(client: PoolClient): number | null {
   return (client as unknown as { processID?: number | null }).processID ?? null;
 }
 
-export async function getPostgresClient(
-  conn: ConnectionConfig,
-  role: Role,
-  timezone: string,
-  opts: AbortOptions,
-): Promise<DbClient> {
+export async function getPostgresClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getPool(conn, role);
   const acquireStartedAt = performance.now();
@@ -150,7 +145,7 @@ export async function getPostgresClient(
           return {
             rows: res.rows,
             rowCount: res.rowCount ?? 0,
-            fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+            fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID, tableID: f.tableID, columnID: f.columnID })),
           };
         } finally {
           current.active = false;
@@ -320,10 +315,7 @@ async function probeMysql(cfg: ProbeConfig, signal?: AbortSignal): Promise<strin
   });
 }
 
-export async function testConnection(
-  conn: ConnectionConfig,
-  signal?: AbortSignal,
-): Promise<{ read: string | null; write: string | null }> {
+export async function testConnection(conn: ConnectionConfig, signal?: AbortSignal): Promise<{ read: string | null; write: string | null }> {
   if (signal?.aborted) throw signal.reason ?? new AbortError();
   const base = {
     engine: conn.engine,
@@ -415,9 +407,7 @@ export async function discoverDatabases(cfg: DiscoverDatabasesConfig): Promise<s
       options: "-c statement_timeout=7000",
     });
     try {
-      const res = await pool.query(
-        "SELECT datname AS name FROM pg_database WHERE datallowconn = true AND NOT datistemplate ORDER BY 1",
-      );
+      const res = await pool.query("SELECT datname AS name FROM pg_database WHERE datallowconn = true AND NOT datistemplate ORDER BY 1");
       return res.rows.map((r: any) => String(r.name));
     } catch {
       return [];

@@ -1,11 +1,12 @@
 "use client";
 
 import { memo } from "react";
-import type { BlockSpec, ChartLinkTarget, QueryResult } from "@/lib/types";
+import type { BlockSpec, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { GalleryResultView, KanbanResultView, RecordResultView } from "@/components/charts/result-card-views";
 import { recordHref } from "@/components/browse/use-schema-param";
+import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { useRouter } from "next/navigation";
 
 const GRID_FOOTER_PX = 24;
@@ -20,9 +21,14 @@ export interface BlockRendererProps {
   hideTableFooter?: boolean;
 }
 
-function useRowLink(linkTo: ChartLinkTarget | undefined) {
+function useRowLink(spec: BlockSpec, result: QueryResult) {
   const router = useRouter();
-  if (!linkTo) return undefined;
+  const linkTo = spec.linkTo;
+  const autoConnection =
+    !linkTo && spec.query.target === "single" && spec.query.connections.length === 1 ? spec.query.connections[0] : undefined;
+  const autoRowClick = useResultRowClick(autoConnection, result);
+
+  if (!linkTo) return autoRowClick;
   return (row: Record<string, unknown>) => {
     router.push(
       recordHref({
@@ -45,7 +51,7 @@ export const BlockRenderer = memo(function BlockRenderer({
   hideTableFooter,
 }: BlockRendererProps) {
   const chartHeight = height;
-  const rowLink = useRowLink(spec.linkTo);
+  const rowLink = useRowLink(spec, result);
   const rowClick = rowLink ? { onRowClick: rowLink } : {};
   const chartHandlers = {
     ...(onCrossFilter && { onCrossFilter }),
@@ -100,8 +106,6 @@ export const BlockRenderer = memo(function BlockRenderer({
         />
       );
     case "chart":
-      return (
-        <ChartRenderer view={spec.view} linkTo={spec.linkTo} result={result} height={chartHeight} {...chartHandlers} />
-      );
+      return <ChartRenderer view={spec.view} linkTo={spec.linkTo} result={result} height={chartHeight} {...chartHandlers} />;
   }
 });

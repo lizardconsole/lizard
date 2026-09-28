@@ -1,13 +1,8 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { requireUser, requireAdmin } from "@/lib/auth/session";
-import {
-  listTeamsPage,
-  listTeamsForUser,
-  listTeamMembersFor,
-  createTeam,
-  type ListTeamsPageOptions,
-} from "@/lib/auth/store";
+import { listTeamsPage, listTeamsForUser, listTeamMembersFor, createTeam, type ListTeamsPageOptions } from "@/lib/auth/store";
 import { logAudit, getConnection } from "@/lib/metadata/store";
 
 const createSchema = z.object({

@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Loader2, Table2, Database, LayoutDashboard, Settings as SettingsIcon, Compass } from "lucide-react";
@@ -191,16 +182,14 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
       }));
 
   const pageItems = (text: string): Item[] =>
-    PAGES.filter((p) => includesCI(p.label, text) || p.keywords.some((k) => k.includes(text.toLowerCase()))).map(
-      (p) => ({
-        key: `p-${p.href}`,
-        href: p.href,
-        label: p.label,
-        sub: undefined,
-        icon: p.icon,
-        badge: undefined,
-      }),
-    );
+    PAGES.filter((p) => includesCI(p.label, text) || p.keywords.some((k) => k.includes(text.toLowerCase()))).map((p) => ({
+      key: `p-${p.href}`,
+      href: p.href,
+      label: p.label,
+      sub: undefined,
+      icon: p.icon,
+      badge: undefined,
+    }));
 
   const sections = useMemo<Section[]>(() => {
     const out: Section[] = [];
@@ -392,10 +381,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  const value = useMemo<CommandPaletteContextValue>(
-    () => ({ open, setOpen, toggle: () => setOpen((o) => !o) }),
-    [open],
-  );
+  const value = useMemo<CommandPaletteContextValue>(() => ({ open, setOpen, toggle: () => setOpen((o) => !o) }), [open]);
   return (
     <CommandPaletteContext.Provider value={value}>
       {children}

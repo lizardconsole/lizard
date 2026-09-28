@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { addDashboard } from "@/lib/metadata/store";
 import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
 import { listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard-list";

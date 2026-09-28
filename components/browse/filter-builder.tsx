@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ColumnMeta } from "./use-table-meta";
 import type { FilterCondition, FilterOp, FilterSet, Combinator } from "@/lib/data/filters";
 import { isComplete, NO_VALUE_OPS } from "@/lib/data/filters";
+import { isArrayColumn } from "@/lib/introspect/heuristics";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import { RefCombobox, RefMultiCombobox } from "./ref-combobox";
 import { TagInput } from "./tag-input";
@@ -30,7 +31,7 @@ export interface FilterTarget {
 function kindOf(cm: ColumnMeta): Kind {
   if (cm.ref) return "reference";
   if (cm.options && cm.options.length) return "enum";
-  if (cm.widget === "array" || cm.widget === "tag") return "array";
+  if (cm.widget === "array" || cm.widget === "tag" || isArrayColumn(cm.col)) return "array";
   if (cm.widget === "json") return "jsonb";
   if (cm.col.udtName === "bool") return "boolean";
   if (cm.col.udtName === "date") return "date";
@@ -63,20 +64,7 @@ const OP_LABEL: Record<FilterOp, string> = {
 };
 
 const OPS_BY_KIND: Record<Kind, FilterOp[]> = {
-  text: [
-    "contains",
-    "ncontains",
-    "eq",
-    "neq",
-    "startswith",
-    "endswith",
-    "regex",
-    "in",
-    "empty",
-    "nempty",
-    "null",
-    "notnull",
-  ],
+  text: ["contains", "ncontains", "eq", "neq", "startswith", "endswith", "regex", "in", "empty", "nempty", "null", "notnull"],
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "in", "null", "notnull"],
   date: ["eq", "gt", "gte", "lt", "lte", "between", "null", "notnull"],
   boolean: ["eq", "null", "notnull"],
@@ -186,19 +174,9 @@ function ConditionRow({
       const t = kind === "date" ? dateType : "text";
       return (
         <div className="flex items-center gap-1">
-          <TypedInput
-            className="w-28"
-            type={t}
-            value={editorValue(cond.value)}
-            onChange={(value) => onChange({ ...cond, value })}
-          />
+          <TypedInput className="w-28" type={t} value={editorValue(cond.value)} onChange={(value) => onChange({ ...cond, value })} />
           <span style={{ color: "var(--muted-foreground-faint)" }}>and</span>
-          <TypedInput
-            className="w-28"
-            type={t}
-            value={cond.value2 ?? ""}
-            onChange={(value) => onChange({ ...cond, value2: value })}
-          />
+          <TypedInput className="w-28" type={t} value={cond.value2 ?? ""} onChange={(value) => onChange({ ...cond, value2: value })} />
         </div>
       );
     }

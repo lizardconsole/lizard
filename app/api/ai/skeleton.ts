@@ -36,9 +36,7 @@ export function skeletonCovers(args: SkeletonCoversArgs): OverviewCovers | undef
   const covered = skeleton.coveredTables;
   return function covers(ref) {
     return (
-      covered.has(`${ref.connection}.${ref.schema}.${ref.table}`) ||
-      covered.has(`${ref.schema}.${ref.table}`) ||
-      covered.has(ref.table)
+      covered.has(`${ref.connection}.${ref.schema}.${ref.table}`) || covered.has(`${ref.schema}.${ref.table}`) || covered.has(ref.table)
     );
   };
 }
@@ -64,12 +62,7 @@ function collectTableKeys(tables: { connectionName: string; schema: string; name
   return keys;
 }
 
-function buildPrunedDbml(
-  catalog: Catalog,
-  scope: string[] | undefined,
-  question: string,
-  budget: number,
-): Skeleton | null {
+function buildPrunedDbml(catalog: Catalog, scope: string[] | undefined, question: string, budget: number): Skeleton | null {
   const subgraph = findRelevantTableSubgraph(catalog, question, scope);
   if (!subgraph.isPruned || subgraph.subgraphTables.length === 0) return null;
 
@@ -130,13 +123,7 @@ function buildTieredSkeleton(catalog: Catalog, scope: string[] | undefined, budg
   return { text, detail: "tables", truncated: true };
 }
 
-function render(
-  catalog: Catalog,
-  detail: SkeletonDetail,
-  scope: string[] | undefined,
-  budget: number,
-  truncate = false,
-): string | null {
+function render(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined, budget: number, truncate = false): string | null {
   if (detail === "dbml") return renderDbml(catalog, scope, budget);
   const parts: string[] = [];
   let size = 0;
@@ -168,9 +155,7 @@ function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: numbe
 function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined): Generator<string> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
-    const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(
-      Boolean,
-    );
+    const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);
     yield `connection ${conn.connectionName} (${conn.engine} database "${conn.database}")${extras.length ? ` — ${extras.join("; ")}` : ""}`;
     for (const schema of conn.schemas) {
       for (const t of schema.tables) {
@@ -180,10 +165,7 @@ function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[
           continue;
         }
 
-        const cols =
-          detail === "columns"
-            ? t.columns.map((c) => formatColumn(c, t)).join(", ")
-            : t.columns.map((c) => c.name).join(", ");
+        const cols = detail === "columns" ? t.columns.map((c) => formatColumn(c, t)).join(", ") : t.columns.map((c) => c.name).join(", ");
         yield `${header}\n    ${cols}`;
       }
     }

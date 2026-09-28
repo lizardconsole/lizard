@@ -5,13 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { request } from "@/lib/request";
 import type { DashboardVariable, QueryResult, VariableOption } from "@/lib/types";
-import {
-  ALL_VALUE,
-  autocompleteSuggestSql,
-  DEFAULT_AUTOCOMPLETE_LIMIT,
-  selectedValues,
-  withSelection,
-} from "@/lib/dashboard-variables";
+import { ALL_VALUE, autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, selectedValues, withSelection } from "@/lib/dashboard-variables";
 import { config } from "@/config/client";
 import { useDebounced } from "@/hooks/timer";
 import {
@@ -21,14 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
 } from "@/components/ui/dropdown-menu";
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
@@ -111,9 +98,7 @@ export function optionsFromResult(
       });
     }
   }
-  return [...byValue].map(([value, { label, description }]) =>
-    description ? { label, value, description } : { label, value },
-  );
+  return [...byValue].map(([value, { label, description }]) => (description ? { label, value, description } : { label, value }));
 }
 
 interface TextVariableInputProps {
@@ -151,14 +136,7 @@ export function VariableValueControl({ variable, onChange, className = "" }: Var
   }
   if (variable.type === "daterange") {
     const RangePicker = variable.includeTime ? DatetimeRangePicker : DateRangePicker;
-    return (
-      <RangePicker
-        from={variable.from}
-        to={variable.to}
-        onChange={(patch) => onChange(patch)}
-        triggerClassName={className}
-      />
-    );
+    return <RangePicker from={variable.from} to={variable.to} onChange={(patch) => onChange(patch)} triggerClassName={className} />;
   }
   if (variable.type === "autocomplete") {
     return <AutocompleteVariableSelect variable={variable} onChange={onChange} className={className} />;
@@ -238,11 +216,7 @@ function MultiValueSelect({ options, selected, includeAll, onChange, loading, cl
         )}
         {options.length === 0 && <DropdownMenuItem disabled>No options</DropdownMenuItem>}
         {options.map((o) => (
-          <DropdownMenuCheckboxItem
-            key={o.value}
-            checked={!isAll && selected.includes(o.value)}
-            onCheckedChange={() => toggle(o.value)}
-          >
+          <DropdownMenuCheckboxItem key={o.value} checked={!isAll && selected.includes(o.value)} onCheckedChange={() => toggle(o.value)}>
             {o.label}
           </DropdownMenuCheckboxItem>
         ))}
@@ -257,7 +231,7 @@ function fetchAutocompleteOptions(
   signal: AbortSignal,
 ): Promise<VariableOption[]> {
   const limit = variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT;
-  const sql = `SELECT * FROM (${autocompleteSuggestSql(variable.sql, q)}) AS _lizard_ac LIMIT ${limit}`;
+  const sql = `SELECT * FROM (${autocompleteSuggestSql(variable.sql, q, variable.dialect)}) AS _lizard_ac LIMIT ${limit}`;
   return request
     .post<QueryResult>(
       "/api/query",
@@ -283,13 +257,7 @@ function AutocompleteVariableSelect({ variable, onChange, className }: Autocompl
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
-  const queryKeyBase = [
-    "dashboard-var-autocomplete",
-    variable.sql,
-    variable.connections,
-    variable.dialect,
-    variable.target,
-  ];
+  const queryKeyBase = ["dashboard-var-autocomplete", variable.sql, variable.connections, variable.dialect, variable.target];
   const { data: options = [], isFetching } = useQuery<VariableOption[]>({
     queryKey: [...queryKeyBase, debouncedSearch],
     queryFn: ({ signal }) => fetchAutocompleteOptions(variable, debouncedSearch, signal),
@@ -338,9 +306,7 @@ function AutocompleteVariableSelect({ variable, onChange, className }: Autocompl
             <ComboboxItem key={o.value} value={o}>
               <span className="flex min-w-0 flex-1 flex-col items-start">
                 <span className="w-full truncate">{o.label}</span>
-                {o.description && (
-                  <span className="w-full truncate text-[11px] text-muted-foreground">{o.description}</span>
-                )}
+                {o.description && <span className="w-full truncate text-[11px] text-muted-foreground">{o.description}</span>}
               </span>
             </ComboboxItem>
           )}
@@ -361,14 +327,18 @@ function QueryBackedSelect({ source, variable, onChange, className }: QueryBacke
   const value = variable.value;
   const { data, isLoading, error } = useQuery<QueryResult>({
     queryKey: ["dashboard-var-options", source.sql, source.connections, source.dialect, source.target],
-    queryFn: () =>
-      request.post<QueryResult>("/api/query", {
-        target: source.target,
-        connections: source.connections,
-        sql: source.sql,
-        dialect: source.dialect,
-        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-      }),
+    queryFn: ({ signal }) =>
+      request.post<QueryResult>(
+        "/api/query",
+        {
+          target: source.target,
+          connections: source.connections,
+          sql: source.sql,
+          dialect: source.dialect,
+          cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+        },
+        { signal },
+      ),
     enabled: source.connections.length > 0 && !!source.sql.trim(),
     staleTime: 5 * 60_000,
   });
@@ -376,7 +346,7 @@ function QueryBackedSelect({ source, variable, onChange, className }: QueryBacke
 
   useEffect(() => {
     const firstOption = options[0];
-    if (!variable.multi && !value && firstOption) onChange({ value: firstOption.value });
+    if (!variable.multi && !variable.allowEmpty && !value && firstOption) onChange({ value: firstOption.value });
   }, [options.map((o) => o.value).join(" ")]);
 
   if (variable.multi) {

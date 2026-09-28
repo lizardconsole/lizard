@@ -17,10 +17,7 @@ export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, ter
       return { [col.name]: coerceValue(table, col.name, term) };
     }
     return {
-      $or: [
-        { [col.name]: { $regex: `^${escaped}`, $options: "i" } },
-        { [col.name]: { $regex: `\\s${escaped}`, $options: "i" } },
-      ],
+      $or: [{ [col.name]: { $regex: `^${escaped}`, $options: "i" } }, { [col.name]: { $regex: `\\s${escaped}`, $options: "i" } }],
     };
   });
   return ors.length === 1 && ors[0] ? ors[0] : { $or: ors };

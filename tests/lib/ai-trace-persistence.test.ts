@@ -44,9 +44,9 @@ describe("Agent Trace & Persistence", () => {
     expect(traceLabelFor({ type: "tool_call", id: "1", name: "describe_table", label: "Inspect table orders" })).toBe(
       "Inspect table orders",
     );
-    expect(
-      traceLabelFor({ type: "tool_result", id: "1", name: "describe_table", summary: "1 table: orders (12 columns)" }),
-    ).toBe("→ 1 table: orders (12 columns)");
+    expect(traceLabelFor({ type: "tool_result", id: "1", name: "describe_table", summary: "1 table: orders (12 columns)" })).toBe(
+      "→ 1 table: orders (12 columns)",
+    );
   });
 
   it("persists and restores conversation records", () => {

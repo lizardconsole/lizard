@@ -25,10 +25,7 @@ export function Rating({ value = 0, max = 5, onChange, disabled = false, classNa
   const starSize = sizeClasses[size];
 
   return (
-    <div
-      data-slot="rating"
-      className={cn("flex items-center gap-1", disabled && "opacity-50 pointer-events-none", className)}
-    >
+    <div data-slot="rating" className={cn("flex items-center gap-1", disabled && "opacity-50 pointer-events-none", className)}>
       {Array.from({ length: max }).map((_, idx) => {
         const starValue = idx + 1;
         const active = hoverValue !== null ? starValue <= hoverValue : starValue <= value;

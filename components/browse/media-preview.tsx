@@ -15,14 +15,7 @@ export function MediaPreview({ kind, value, className }: { kind: MediaKind; valu
     );
   }
   if (kind === "video") {
-    return (
-      <video
-        src={value}
-        controls
-        className={className ?? "max-h-40 rounded border"}
-        style={{ borderColor: "var(--input)" }}
-      />
-    );
+    return <video src={value} controls className={className ?? "max-h-40 rounded border"} style={{ borderColor: "var(--input)" }} />;
   }
   return <audio src={value} controls className={className ?? "w-full"} style={{ height: 32 }} />;
 }

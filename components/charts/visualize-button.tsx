@@ -92,10 +92,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
       </Button>
       {open && spec && (
         <Dialog open onOpenChange={setOpen}>
-          <DialogContent
-            showCloseButton
-            className="w-220 max-w-[94vw] sm:max-w-[94vw] max-h-[90vh] overflow-y-auto p-5"
-          >
+          <DialogContent showCloseButton className="w-220 max-w-[94vw] sm:max-w-[94vw] max-h-[90vh] overflow-y-auto p-5">
             <DialogHeader>
               <DialogTitle>Visualize result</DialogTitle>
             </DialogHeader>

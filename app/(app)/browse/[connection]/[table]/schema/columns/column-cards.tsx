@@ -40,11 +40,7 @@ export function ColumnCards({ columns, primaryKey, uniqueConstraints = [] }: Col
             label={cm.label === humanize(cm.col.name) ? undefined : cm.label}
           />
           <div className="mt-1.5">
-            <ColumnFacts
-              col={cm.col}
-              isUnique={uniqueConstraints.some((uc) => uc.includes(cm.col.name))}
-              reference={cm.ref}
-            />
+            <ColumnFacts col={cm.col} isUnique={uniqueConstraints.some((uc) => uc.includes(cm.col.name))} reference={cm.ref} />
           </div>
           <ColumnFlags
             col={cm.col}

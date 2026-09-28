@@ -71,11 +71,7 @@ async function runGroup(group: PendingItem[]) {
     );
   }
   try {
-    const res = await request.post<{ results: BatchResultItem[] }>(
-      "/api/query/batch",
-      { queries },
-      { signal: controller.signal },
-    );
+    const res = await request.post<{ results: BatchResultItem[] }>("/api/query/batch", { queries }, { signal: controller.signal });
     const byId = new Map(res.results.map((r) => [r.id, r]));
     group.forEach((item, i) => {
       const r = byId.get(String(i));

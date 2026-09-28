@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
@@ -96,10 +97,7 @@ function OptionsSidebar({ preview, onChange }: OptionsSidebarProps) {
   return preview?.result ? (
     <SpecControls spec={preview.spec} result={preview.result} onChange={onChange} />
   ) : (
-    <div
-      className="h-full flex items-center justify-center text-center text-[12px]"
-      style={{ color: "var(--muted-foreground-faint)" }}
-    >
+    <div className="h-full flex items-center justify-center text-center text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
       Options appear here once a preview has run.
     </div>
   );
@@ -234,7 +232,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         {
           target: spec.query.target,
           connections: spec.query.connections,
-          sql: substituteVariables(spec.query.sql, variables),
+          sql: substituteVariables(spec.query.sql, variables, spec.query.dialect),
           dialect: spec.query.dialect,
         },
         { signal: runSqlSignal() },
@@ -267,22 +265,23 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     });
   }
 
-  const save = async () => {
+  async function save() {
     const spec = tab === "sql" ? currentSqlSpec() : preview?.spec;
     if (!spec) return;
-    await onAdd(spec);
+    try {
+      await onAdd(spec);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't add the panel");
+      return;
+    }
     onClose();
-  };
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent showCloseButton fullScreen>
         <div className="min-h-0 flex-1 flex flex-col p-5">
-          <Tabs
-            value={tab}
-            onValueChange={(v) => setTab(v as "ai" | "sql")}
-            className="flex-1 min-h-0 flex flex-col min-w-0"
-          >
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "ai" | "sql")} className="flex-1 min-h-0 flex flex-col min-w-0">
             <PanelShell
               header={
                 aiEnabled ? (
@@ -374,12 +373,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
               actions={
                 tab === "ai" ? (
                   <>
-                    <AgentTrace
-                      steps={trace}
-                      dbml={dbml}
-                      running={busy}
-                      className="order-first flex-1 min-w-0 text-left"
-                    />
+                    <AgentTrace steps={trace} dbml={dbml} running={busy} className="order-first flex-1 min-w-0 text-left" />
                     {busy ? (
                       <Button variant="secondary" onClick={generateSignal.abort}>
                         Stop

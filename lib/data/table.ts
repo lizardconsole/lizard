@@ -1,12 +1,5 @@
 import type { Dialect } from "@/app/api/database/driver";
-import type {
-  ColumnInfo,
-  ColumnNumericInfo,
-  TableInfo,
-  ForeignKeyInfo,
-  CheckConstraintInfo,
-  IndexInfo,
-} from "@/lib/types";
+import type { ColumnInfo, ColumnNumericInfo, TableInfo, ForeignKeyInfo, CheckConstraintInfo, IndexInfo } from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 
@@ -60,7 +53,8 @@ export class Column implements ColumnInfo {
   toSelect(tableAlias?: string): string {
     if (!this.virtual) {
       const ident = this.dialect.quoteIdent(this.name);
-      return tableAlias ? `${tableAlias}.${ident}` : ident;
+      const ref = tableAlias ? `${tableAlias}.${ident}` : ident;
+      return this.arrayElementEnumSchema ? `${ref}::text[] AS ${ident}` : ref;
     }
     return `(${assertSafeFragment(this.name)}) AS ${this.dialect.quoteIdent(this.name)}`;
   }

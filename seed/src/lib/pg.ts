@@ -15,17 +15,10 @@ export async function pgTableExists(pool: pg.Pool, schemaQualified: string): Pro
 const CHUNK_SIZE = 500;
 
 /** Multi-row INSERT, chunked and parameterized (no string-built literals). */
-export async function pgInsertBatch(
-  client: pg.PoolClient,
-  table: string,
-  columns: string[],
-  rows: unknown[][],
-): Promise<void> {
+export async function pgInsertBatch(client: pg.PoolClient, table: string, columns: string[], rows: unknown[][]): Promise<void> {
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
     const chunk = rows.slice(i, i + CHUNK_SIZE);
-    const valuesSql = chunk
-      .map((row, r) => `(${row.map((_, c) => `$${r * columns.length + c + 1}`).join(",")})`)
-      .join(",");
+    const valuesSql = chunk.map((row, r) => `(${row.map((_, c) => `$${r * columns.length + c + 1}`).join(",")})`).join(",");
     const params = chunk.flat();
     await client.query(`INSERT INTO ${table} (${columns.join(",")}) VALUES ${valuesSql}`, params as unknown[]);
   }

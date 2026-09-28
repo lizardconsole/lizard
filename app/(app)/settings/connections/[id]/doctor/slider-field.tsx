@@ -15,18 +15,7 @@ export interface SliderFieldProps {
   onChange: (next: number) => void;
 }
 
-export function SliderField({
-  label,
-  hint,
-  value,
-  min,
-  max,
-  step = 1,
-  suffix = "",
-  unit = "",
-  disabled,
-  onChange,
-}: SliderFieldProps) {
+export function SliderField({ label, hint, value, min, max, step = 1, suffix = "", unit = "", disabled, onChange }: SliderFieldProps) {
   return (
     <div className={`flex flex-col gap-2 min-w-48 flex-1 ${disabled ? "opacity-50" : ""}`}>
       <div className="flex items-center justify-between gap-2">

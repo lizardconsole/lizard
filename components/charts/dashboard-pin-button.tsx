@@ -43,14 +43,7 @@ export function DashboardPinButton({
       : "Pin to sidebar";
 
   return (
-    <Button
-      variant={variant}
-      size={size}
-      aria-label={label}
-      title={label}
-      disabled={isPending}
-      onClick={() => mutate(!pinned)}
-    >
+    <Button variant={variant} size={size} aria-label={label} title={label} disabled={isPending} onClick={() => mutate(!pinned)}>
       <Pin
         className={pinned ? "size-3.5 fill-current" : "size-3.5"}
         style={{ color: pinned ? "var(--primary)" : "var(--muted-foreground)" }}

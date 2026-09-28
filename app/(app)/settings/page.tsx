@@ -1,10 +1,6 @@
 import { redirect } from "next/navigation";
 
-export default async function SettingsIndex({
-  searchParams,
-}: {
-  searchParams?: Promise<Record<string, string | string[]>>;
-}) {
+export default async function SettingsIndex({ searchParams }: { searchParams?: Promise<Record<string, string | string[]>> }) {
   const sp = searchParams ? await searchParams : {};
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(sp ?? {})) {

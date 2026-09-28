@@ -1,13 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  appendRow,
-  collapseRow,
-  expandRow,
-  hiddenPanelIds,
-  insertPanelInRow,
-  panelsInRow,
-  removeRow,
-} from "@/lib/dashboard-rows";
+import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, panelsInRow, removeRow } from "@/lib/dashboard-rows";
 import type { DashboardRow, Panel } from "@/lib/types";
 
 const panel = (id: string, y: number, h = 4, x = 0, w = 6): Panel =>

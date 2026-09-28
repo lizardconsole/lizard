@@ -53,11 +53,7 @@ export function EditQueryDialog({ turn, plan, onRun, onUpdatePlan, onStop }: Edi
                 }}
                 className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
               >
-                {turn.running || turn.queryRunning ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Play className="size-3.5" />
-                )}
+                {turn.running || turn.queryRunning ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
               </Button>
             }
           />

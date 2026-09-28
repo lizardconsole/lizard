@@ -67,6 +67,7 @@ export async function runFederated(
   signal.addEventListener("abort", interrupt);
 
   try {
+    if (signal.aborted) throw new Error("Query cancelled");
     if (connections.some((c) => c.engine === "postgres")) {
       await db.run("INSTALL postgres; LOAD postgres;");
     }
@@ -79,15 +80,11 @@ export async function runFederated(
     for (const conn of connections) {
       try {
         if (conn.engine === "mongo") {
-          await db.run(
-            `ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`,
-          );
+          await db.run(`ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`);
           continue;
         }
         const type = conn.engine === "mysql" ? "mysql" : "postgres";
-        await db.run(
-          `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`,
-        );
+        await db.run(`ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE ${type}, READ_ONLY)`);
       } catch (e) {
         sanitizeAttachError(conn, e);
       }
@@ -105,6 +102,7 @@ export async function runFederated(
     await db.run("SET disabled_filesystems='LocalFileSystem'");
     await db.run("SET lock_configuration=true");
 
+    if (signal.aborted) throw new Error("Query cancelled");
     const reader = await db.runAndReadAll(wrappedSql, params as DuckDBValue[] | undefined);
     const columnNames = reader.columnNames();
     const columnTypes = reader.columnTypes().map((t) => String(t));

@@ -53,14 +53,7 @@ function toState(ov: TableOverride | null): TableSettingsState {
   };
 }
 
-export function TableSettingsEditor({
-  meta,
-  tableOverrides,
-  scope,
-  saveSchema,
-  onSaved,
-  onDone,
-}: TableSettingsEditorProps) {
+export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, onSaved, onDone }: TableSettingsEditorProps) {
   const tableOv = resolveTableOverride(tableOverrides, meta.connectionId, saveSchema, meta.table.name);
   const hasRealKey = meta.hasRealKey;
 

@@ -46,29 +46,10 @@ export function rawParamsFrom(shape: z.ZodRawShape, params: URLSearchParams): Ra
   return raw;
 }
 
-export function createSearchParams<Shape extends z.ZodRawShape>(
-  shape: Shape,
-): (params: URLSearchParams) => Infer<Shape> {
+export function createSearchParams<Shape extends z.ZodRawShape>(shape: Shape): (params: URLSearchParams) => Infer<Shape> {
   const schema = z.object(shape);
   return function getParams(params: URLSearchParams) {
     return schema.parse(rawParamsFrom(shape, params));
-  };
-}
-
-export function createRequestSearchParams<Shape extends z.ZodRawShape>(shape: Shape): (req: Request) => Infer<Shape> {
-  const parse = createSearchParams(shape);
-  return function getParams(req: Request) {
-    return parse(new URL(req.url).searchParams);
-  };
-}
-
-export function createBody<Shape extends z.ZodRawShape>(shape: Shape): (req: Request) => Promise<Infer<Shape>>;
-export function createBody<Schema extends z.ZodType>(schema: Schema): (req: Request) => Promise<z.infer<Schema>>;
-export function createBody(schemaOrShape: z.ZodType | z.ZodRawShape): (req: Request) => Promise<unknown> {
-  const schema = schemaOrShape instanceof z.ZodType ? schemaOrShape : z.object(schemaOrShape);
-  return async function getBody(req: Request) {
-    const raw = await req.json();
-    return schema.parse(raw);
   };
 }
 

@@ -12,17 +12,7 @@ import {
   subYears,
 } from "date-fns";
 
-export const DATETIME_UNITS = [
-  "minutes",
-  "hours",
-  "days",
-  "weeks",
-  "months",
-  "years",
-  "today",
-  "this_year",
-  "last_year",
-] as const;
+export const DATETIME_UNITS = ["minutes", "hours", "days", "weeks", "months", "years", "today", "this_year", "last_year"] as const;
 
 export type DatetimeUnit = (typeof DATETIME_UNITS)[number];
 
@@ -238,8 +228,7 @@ export function detectPresetRange(from: string, to: string, includeTime: boolean
 
 export function presetForRange(range?: DatetimeRange | null): DatePreset | null {
   if (!range || !DATETIME_UNITS.includes(range.unit)) return null;
-  const known =
-    TIME_PRESETS.find((p) => sameRange(p.range, range)) ?? DATE_PRESETS.find((p) => sameRange(p.range, range));
+  const known = TIME_PRESETS.find((p) => sameRange(p.range, range)) ?? DATE_PRESETS.find((p) => sameRange(p.range, range));
   if (known) return known;
   if (isCalendarUnit(range.unit)) return preset(undefined, range.unit);
   const { value } = range;

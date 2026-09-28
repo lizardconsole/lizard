@@ -1,32 +1,18 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { handler, createSearchParams } from "@/lib/handler";
 import { requireAllReadable } from "@/lib/auth/session";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import { searchTableOrColumn } from "@/app/api/ai/tools/search-table-or-column";
 
-const querySchema = z.object({
-  queries: z.array(z.string()).min(1),
-  connections: z.string().min(1),
+const queries = createSearchParams({
+  query: z.array(z.string()).min(1),
+  connection: z.array(z.string()).min(1),
 });
 
-export async function GET(req: Request) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const { queries, connections } = querySchema.parse({
-      queries: searchParams.getAll("query"),
-      connections: searchParams.get("connections") ?? "",
-    });
-    const scope = connections
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (scope.length === 0) throw new Error("connections: at least one connection is required");
-    await requireAllReadable(scope);
-    const catalog = await getCatalog({ scope });
-    const { format, text } = searchTableOrColumn(catalog, queries, scope);
-    return ok({ format, mediaType: format === "dbml" ? DBML_MEDIA_TYPE : "text/csv", result: text.split("\n") });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const GET = handler.schema(queries, async function GET(req, qs) {
+  await requireAllReadable(qs.connection);
+  const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
+  const { format, text } = searchTableOrColumn(catalog, qs.query, qs.connection);
+  return { format, mediaType: format === "dbml" ? DBML_MEDIA_TYPE : "text/csv", result: text.split("\n") };
+});

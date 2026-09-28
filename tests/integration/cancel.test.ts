@@ -83,9 +83,7 @@ describe("postgres cancellation", () => {
     const client = await getPostgresClient(pg, "read", "UTC", noAbort);
     const totalBefore = pool.totalCount;
     try {
-      await expect(client.query("SELECT 1", [], { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(
-        QueryCancelledError,
-      );
+      await expect(client.query("SELECT 1", [], { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(QueryCancelledError);
       expect(pool.totalCount).toBe(totalBefore);
     } finally {
       client.release();

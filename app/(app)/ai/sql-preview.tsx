@@ -114,12 +114,7 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
       {/* Actions Footer */}
       <div className="px-4 py-3 border-t border-border/60 bg-card/60 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            disabled={running || connections.length === 0 || !sql.trim()}
-            onClick={handleRun}
-            className="gap-1.5"
-          >
+          <Button size="sm" disabled={running || connections.length === 0 || !sql.trim()} onClick={handleRun} className="gap-1.5">
             {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
             {running ? "Running…" : "Run Query"}
           </Button>
@@ -131,17 +126,8 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
           )}
         </div>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => copy(sql)}
-          className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-        >
-          {copyState === copy.state.Copied ? (
-            <Check className="size-3.5 text-emerald-500" />
-          ) : (
-            <Copy className="size-3.5" />
-          )}
+        <Button variant="ghost" size="sm" onClick={() => copy(sql)} className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+          {copyState === copy.state.Copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
           {copyState === copy.state.Copied ? "Copied" : "Copy SQL"}
         </Button>
       </div>

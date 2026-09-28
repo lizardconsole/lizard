@@ -62,9 +62,7 @@ export function UserAvatar({
 }) {
   return (
     <Avatar size={size} className={className}>
-      <AvatarFallback className="bg-primary/10 text-primary font-bold">
-        {initialsFor(user.name, user.email)}
-      </AvatarFallback>
+      <AvatarFallback className="bg-primary/10 text-primary font-bold">{initialsFor(user.name, user.email)}</AvatarFallback>
     </Avatar>
   );
 }
@@ -96,8 +94,7 @@ export function UserCombobox({ value, onChange, placeholder = "Any user…", cla
 
   const { data: users = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: ({ signal }) =>
-      request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);
@@ -160,8 +157,7 @@ export function UsersCombobox({
 
   const { data: found = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: ({ signal }) =>
-      request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);
@@ -192,9 +188,7 @@ export function UsersCombobox({
           ))}
           <ComboboxChipsInput placeholder={value.length ? "" : placeholder} />
         </ComboboxChips>
-        {loading && (
-          <Loader2 className="pointer-events-none absolute top-2.5 right-2 size-3.5 animate-spin text-muted-foreground" />
-        )}
+        {loading && <Loader2 className="pointer-events-none absolute top-2.5 right-2 size-3.5 animate-spin text-muted-foreground" />}
         <ComboboxContent className="w-full min-w-55">
           <ComboboxEmpty className="py-2 text-xs text-muted-foreground text-center">No matching users</ComboboxEmpty>
           <ComboboxList>

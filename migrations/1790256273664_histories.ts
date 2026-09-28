@@ -1,5 +1,5 @@
 import type { Migration } from "./runner";
-import { UUID_V7_SQL } from "./uuid-v7";
+import { UUID_V7_SQL } from "@/lib/uuid";
 
 export const migration: Migration = {
   id: "1790256273664_histories",

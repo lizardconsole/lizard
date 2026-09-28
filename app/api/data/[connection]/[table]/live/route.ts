@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { fail, createSearchParams } from "@/lib/api";
+import { fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { resolveTable } from "@/app/api/data/crud";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { sse } from "@/lib/sse";

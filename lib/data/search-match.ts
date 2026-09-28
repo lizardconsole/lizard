@@ -41,12 +41,7 @@ function isEnumMatch(col: ColumnInfo, term: string, enumSets?: EnumSets): boolea
   return !!set?.has(term);
 }
 
-export function matchTargetFor(
-  table: TableInfo,
-  term: string,
-  pkColumnNames: string[],
-  enumSets?: EnumSets,
-): MatchTarget {
+export function matchTargetFor(table: TableInfo, term: string, pkColumnNames: string[], enumSets?: EnumSets): MatchTarget {
   const indexed = new Set(table.indexedColumns);
   const pk = new Set(pkColumnNames);
 
@@ -74,9 +69,7 @@ export function matchTargetFor(
   }
 
   if (isMongoId(term)) {
-    const objectIdColumns = table.columns.filter(
-      (c) => c.udtName === "objectid" && indexed.has(c.name) && !shapeColumns.includes(c),
-    );
+    const objectIdColumns = table.columns.filter((c) => c.udtName === "objectid" && indexed.has(c.name) && !shapeColumns.includes(c));
     shapeColumns = [...objectIdColumns, ...shapeColumns];
   }
 

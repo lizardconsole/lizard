@@ -1,12 +1,8 @@
-import { ok, fail } from "@/lib/api";
+import { handler } from "@/lib/handler";
 import { listDashboardTags } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
 
-export async function GET() {
-  try {
-    await requireUser();
-    return ok(listDashboardTags());
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const GET = handler(async function GET() {
+  await requireUser();
+  return listDashboardTags();
+});

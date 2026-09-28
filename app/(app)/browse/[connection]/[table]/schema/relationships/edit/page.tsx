@@ -13,8 +13,8 @@ export default function RelationshipsEditTab() {
   return (
     <>
       <p className="text-[12.5px] mb-3" style={{ color: "var(--muted-foreground)" }}>
-        Link this table to another — composite keys, constant filters, case-insensitive matches. Powers reference
-        labels/pickers and tells the AI how to join.
+        Link this table to another — composite keys, constant filters, case-insensitive matches. Powers reference labels/pickers and tells
+        the AI how to join.
       </p>
       <VirtualFkEditor
         meta={meta}

@@ -20,7 +20,7 @@ import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } 
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { supportsSchemas } from "@/lib/types";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
-import { splitDateAndTime } from "@/lib/day-bounds";
+import { splitDateAndTime } from "@/lib/date";
 import { CurrencyCell } from "./currency-cell";
 import { PercentCell } from "./percent-cell";
 import { MarkdownCell } from "./markdown-cell";
@@ -75,12 +75,7 @@ export interface TableMeta {
   hasRealKey: boolean;
 }
 
-export function buildTableMeta(
-  conn: ConnectionOption,
-  schemaMeta: SchemaDetail,
-  tableName: string,
-  rawTable: TableInfo,
-): TableMeta | null {
+export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail, tableName: string, rawTable: TableInfo): TableMeta | null {
   if (!rawTable) return null;
   const connection = conn.name;
 
@@ -146,8 +141,7 @@ export function buildTableMeta(
 
   const hasRealKey = table.primaryKey.length > 0 || table.uniqueConstraints.length > 0;
 
-  const effectiveTable =
-    tOverride?.primaryKey?.length && !hasRealKey ? { ...table, primaryKey: tOverride.primaryKey } : table;
+  const effectiveTable = tOverride?.primaryKey?.length && !hasRealKey ? { ...table, primaryKey: tOverride.primaryKey } : table;
 
   return {
     connection,
@@ -168,8 +162,7 @@ export function buildTableMeta(
   };
 }
 
-export const schemaMetaKey = (connection: string | undefined, schema: string | undefined) =>
-  ["schema-meta", connection, schema] as const;
+export const schemaMetaKey = (connection: string | undefined, schema: string | undefined) => ["schema-meta", connection, schema] as const;
 
 export const SCHEMA_META_STALE_TIME_MS = 60 * 60_000;
 
@@ -269,10 +262,7 @@ export function formatCell(
       icon: (
         <span className="flex items-center gap-0.5" title={`${cleanRate}/5 stars`}>
           {Array.from({ length: 5 }).map((_, idx) => (
-            <Star
-              key={idx}
-              className={`size-3 shrink-0 ${idx < cleanRate ? "fill-amber-400 text-amber-400" : "text-muted/40"}`}
-            />
+            <Star key={idx} className={`size-3 shrink-0 ${idx < cleanRate ? "fill-amber-400 text-amber-400" : "text-muted/40"}`} />
           ))}
         </span>
       ),
@@ -304,10 +294,7 @@ export function formatCell(
       muted: false,
       icon: (
         <span className="flex items-center gap-1.5">
-          <span
-            className="size-3 rounded-full border border-black/10 shrink-0"
-            style={{ backgroundColor: String(value) }}
-          />
+          <span className="size-3 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: String(value) }} />
           <span className="font-mono text-xs">{String(value)}</span>
         </span>
       ),
@@ -356,9 +343,7 @@ export function formatCell(
   }
   if (Array.isArray(value)) {
     if (value.length === 0) return { text: "[]", muted: true };
-    const parts = value.map((v) =>
-      v === null || v === undefined ? "∅" : typeof v === "object" ? JSON.stringify(v) : String(v),
-    );
+    const parts = value.map((v) => (v === null || v === undefined ? "∅" : typeof v === "object" ? JSON.stringify(v) : String(v)));
     const text = parts.join(", ");
     return {
       text: text.length > 120 ? text.slice(0, 120) + "…" : text,

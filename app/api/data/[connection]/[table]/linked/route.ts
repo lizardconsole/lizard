@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { listLinkedRows } from "@/app/api/data/crud";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
 type Params = {

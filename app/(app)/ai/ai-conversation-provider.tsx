@@ -93,21 +93,10 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             <CardContent className="flex flex-wrap items-center gap-2">
               <ConnectionScopePicker value={scope} onChange={setScope} className="min-w-56" />
               {singleConnection && singleConnectionEngine === "postgres" && (
-                <SchemaScopePicker
-                  connectionName={singleConnection}
-                  value={schemaScope}
-                  onChange={setSchemaScope}
-                  className="min-w-48"
-                />
+                <SchemaScopePicker connectionName={singleConnection} value={schemaScope} onChange={setSchemaScope} className="min-w-48" />
               )}
               <span className="flex-1" />
-              <Button
-                variant="secondary"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => router.push("/ai")}
-                disabled={!conversationId}
-              >
+              <Button variant="secondary" size="sm" className="gap-1.5" onClick={() => router.push("/ai")} disabled={!conversationId}>
                 <RotateCcw className="size-3.5" />
                 New conversation
               </Button>

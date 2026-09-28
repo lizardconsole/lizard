@@ -1,6 +1,6 @@
 import type { TableInfo } from "@/lib/types";
 import { isArrayColumn, arrayElementUdt, NUMERIC_UDTS, TEXT_UDTS } from "@/lib/introspect/heuristics";
-import { dayStart, isDateOnly, nextDay } from "@/lib/day-bounds";
+import { dayStart, isDateOnly, nextDay } from "@/lib/date";
 import type { Dialect } from "@/app/api/database/driver";
 import { renderColumnRef } from "@/lib/data/column-sql";
 
@@ -111,9 +111,7 @@ export function buildFilterClause(
         parts.push(`(${col} IS NOT NULL AND ${dialect.castToText(col)} <> '')`);
         break;
       case "contains":
-        parts.push(
-          dialect.caseInsensitiveLike(col, push(`%${escapeLike(f.value as string, dialect.likeEscapeChar)}%`)),
-        );
+        parts.push(dialect.caseInsensitiveLike(col, push(`%${escapeLike(f.value as string, dialect.likeEscapeChar)}%`)));
         break;
       case "ncontains":
         parts.push(

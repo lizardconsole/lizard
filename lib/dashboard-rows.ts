@@ -92,10 +92,6 @@ export function removeRow(state: GridState, rowId: string): GridState {
 
 export function appendRow(state: GridState, title: string): GridState {
   const hidden = hiddenPanelIds(state.rows);
-  const bottom = Math.max(
-    0,
-    ...state.rows.map((r) => r.y + 1),
-    ...state.panels.filter((p) => !hidden.has(p.id)).map((p) => p.y + p.h),
-  );
+  const bottom = Math.max(0, ...state.rows.map((r) => r.y + 1), ...state.panels.filter((p) => !hidden.has(p.id)).map((p) => p.y + p.h));
   return { ...state, rows: [...state.rows, newRow(title, bottom)] };
 }

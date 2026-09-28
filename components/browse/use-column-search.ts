@@ -3,11 +3,7 @@
 import { useMemo } from "react";
 import type { ColumnMeta } from "./use-table-meta";
 
-export function useColumnSearch<T extends { id: string }>(
-  toggleableColumns: T[],
-  columns: ColumnMeta[],
-  search: string,
-) {
+export function useColumnSearch<T extends { id: string }>(toggleableColumns: T[], columns: ColumnMeta[], search: string) {
   const metaByName = useMemo(() => new Map(columns.map((cm) => [cm.col.name, cm] as const)), [columns]);
 
   return useMemo(() => {

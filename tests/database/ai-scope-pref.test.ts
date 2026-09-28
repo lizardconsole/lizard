@@ -16,16 +16,12 @@ describe("ai pref key shape", () => {
   });
 
   it("drops empty segments rather than leaving a dangling separator", () => {
-    expect(aiScopedPrefKey("maxExplorationSteps", ["conn-B", "conn-A"], [])).toBe(
-      "ai.maxexplorationsteps.conn-a,conn-b",
-    );
+    expect(aiScopedPrefKey("maxExplorationSteps", ["conn-B", "conn-A"], [])).toBe("ai.maxexplorationsteps.conn-a,conn-b");
     expect(prefKey("auto.detect.relations", "")).toBe("auto.detect.relations");
   });
 
   it("is order-independent across connections and schemas", () => {
-    expect(aiScopedPrefKey("wantsDateRange", ["b", "a"], ["s2", "s1"])).toBe(
-      aiScopedPrefKey("wantsDateRange", ["a", "b"], ["s1", "s2"]),
-    );
+    expect(aiScopedPrefKey("wantsDateRange", ["b", "a"], ["s2", "s1"])).toBe(aiScopedPrefKey("wantsDateRange", ["a", "b"], ["s1", "s2"]));
   });
 });
 

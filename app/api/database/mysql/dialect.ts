@@ -20,14 +20,7 @@ export const mysqlDialect: Dialect = {
     let mysqlType = type;
     if (t.includes("int") || t === "bool") {
       mysqlType = "SIGNED";
-    } else if (
-      t === "numeric" ||
-      t === "decimal" ||
-      t === "float4" ||
-      t === "float8" ||
-      t === "real" ||
-      t === "double"
-    ) {
+    } else if (t === "numeric" || t === "decimal" || t === "float4" || t === "float8" || t === "real" || t === "double") {
       mysqlType = "DECIMAL";
     } else if (t === "timestamp" || t === "timestamptz" || t === "datetime") {
       mysqlType = "DATETIME";
@@ -117,12 +110,7 @@ export const mysqlDialect: Dialect = {
         message: `Invalid value format: ${message}`,
       };
     }
-    if (
-      code === "ER_DBACCESS_DENIED_ERROR" ||
-      errno === 1044 ||
-      code === "ER_TABLEACCESS_DENIED_ERROR" ||
-      errno === 1142
-    ) {
+    if (code === "ER_DBACCESS_DENIED_ERROR" || errno === 1044 || code === "ER_TABLEACCESS_DENIED_ERROR" || errno === 1142) {
       return {
         status: 403,
         message: "The database role lacks permission for this operation",

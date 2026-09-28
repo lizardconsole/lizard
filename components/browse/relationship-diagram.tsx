@@ -103,12 +103,7 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
         }}
       >
         <Handle type="target" position={Position.Left} id="in-external" style={{ opacity: 0, pointerEvents: "none" }} />
-        <Handle
-          type="source"
-          position={Position.Right}
-          id="out-external"
-          style={{ opacity: 0, pointerEvents: "none" }}
-        />
+        <Handle type="source" position={Position.Right} id="out-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <div className="font-medium truncate">{node.table}</div>
         <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
           {node.schema} · external
@@ -147,20 +142,10 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
       {collapsedAnchors.map((col) => (
         <div key={col.name} style={{ position: "relative", height: 0 }}>
           {incoming.has(col.name) && (
-            <Handle
-              type="target"
-              position={Position.Left}
-              id={`in-${col.name}`}
-              style={{ top: 0, opacity: 0, pointerEvents: "none" }}
-            />
+            <Handle type="target" position={Position.Left} id={`in-${col.name}`} style={{ top: 0, opacity: 0, pointerEvents: "none" }} />
           )}
           {outgoing.has(col.name) && (
-            <Handle
-              type="source"
-              position={Position.Right}
-              id={`out-${col.name}`}
-              style={{ top: 0, opacity: 0, pointerEvents: "none" }}
-            />
+            <Handle type="source" position={Position.Right} id={`out-${col.name}`} style={{ top: 0, opacity: 0, pointerEvents: "none" }} />
           )}
         </div>
       ))}

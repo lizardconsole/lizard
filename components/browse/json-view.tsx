@@ -38,8 +38,7 @@ function Primitive({ value }: { value: unknown }) {
   );
 }
 
-const JSON_TOKEN_RE =
-  /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+const JSON_TOKEN_RE = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
 export function JsonSyntax({ text }: { text: string }) {
   const nodes: ReactNode[] = [];
@@ -71,10 +70,7 @@ export function JsonSyntax({ text }: { text: string }) {
 
 function KeyLabel({ name }: { name: string }) {
   return (
-    <span
-      className="text-[11px] font-medium uppercase tracking-wide shrink-0"
-      style={{ color: "var(--muted-foreground-faint)" }}
-    >
+    <span className="text-[11px] font-medium uppercase tracking-wide shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
       {humanize(name)}
     </span>
   );
@@ -119,9 +115,7 @@ export function JsonView({ value, depth = 0 }: { value: unknown; depth?: number 
         {entries.map(([k, v], i) => {
           const nested = isPlainObject(v) || (Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null));
           const divider =
-            i > 0
-              ? { borderTopWidth: 1, borderTopStyle: "dashed" as const, borderTopColor: "var(--border)", paddingTop: 8 }
-              : {};
+            i > 0 ? { borderTopWidth: 1, borderTopStyle: "dashed" as const, borderTopColor: "var(--border)", paddingTop: 8 } : {};
           if (nested) {
             return (
               <div key={k} className="pl-3 border-l" style={{ borderColor: "var(--input)", ...divider }}>

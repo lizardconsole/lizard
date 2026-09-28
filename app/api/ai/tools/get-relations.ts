@@ -1,8 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { Catalog } from "@/lib/types";
+import type { Catalog, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { getConnection } from "@/lib/metadata/store";
 import { matchesGlob, vfkMatchesSource } from "@/lib/introspect/virtual-fk";
 import { virtualFksToDbml } from "@/lib/introspect/dbml";
 import { catalogIndex, incomingFksFor } from "@/lib/introspect/catalog-index";
@@ -14,50 +13,35 @@ function formatFieldRef(schema: string, table: string, columns: string[]): strin
   return `"${schema}"."${table}".${fields}`;
 }
 
-function ref(
-  fromSchema: string,
-  fromTable: string,
-  fromColumns: string[],
-  toSchema: string,
-  toTable: string,
-  toColumns: string[],
-): string {
+function ref(fromSchema: string, fromTable: string, fromColumns: string[], toSchema: string, toTable: string, toColumns: string[]): string {
   return `Ref: ${formatFieldRef(fromSchema, fromTable, fromColumns)} > ${formatFieldRef(toSchema, toTable, toColumns)}`;
+}
+
+function vfkTouchesTable(v: VirtualFk, connId: string, connName: string, schema: string, table: string): boolean {
+  if (vfkMatchesSource(v, connId, schema, table) || vfkMatchesSource(v, connName, schema, table)) return true;
+  if (v.toConnection !== connId && v.toConnection !== connName) return false;
+  return matchesGlob(v.toTable, table);
 }
 
 function getRelationsForOne(catalog: Catalog, connection: string, schema: string, table: string): string {
   const found = findTable(catalog, connection, schema, table);
+  if (!found) return `// no such table: ${connection}.${schema}.${table}`;
+
   const resolveConnectionName = connectionNameResolver(catalog);
   const hits: string[] = [];
-  if (found) {
-    for (const fk of found.table.foreignKeys) {
-      hits.push(ref(schema, table, fk.columns, fk.referencedSchema, fk.referencedTable, fk.referencedColumns));
-    }
-
-    for (const { fromTable, fk } of incomingFksFor(found.conn, schema, table)) {
-      hits.push(ref(schema, fromTable, fk.columns, schema, table, fk.referencedColumns));
-    }
+  for (const fk of found.table.foreignKeys) {
+    hits.push(ref(schema, table, fk.columns, fk.referencedSchema, fk.referencedTable, fk.referencedColumns));
   }
-  const conn = getConnection(connection);
-  const connId = found?.conn.connectionId ?? conn?.id;
-  if (connId) {
-    for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
-      const virtualFks = [];
-      if (vfkMatchesSource(v, connId, schema, table) || (conn && vfkMatchesSource(v, conn.name, schema, table)))
-        virtualFks.push(v);
-      else if (
-        (v.toConnection === connId || (conn && (v.toConnection === conn.id || v.toConnection === conn.name))) &&
-        matchesGlob(v.toTable, table)
-      )
-        virtualFks.push(v);
-      if (virtualFks.length === 0) continue;
-      hits.push(
-        virtualFksToDbml(virtualFks, {
-          resolveConnectionName,
-          inScope: () => true,
-        }),
-      );
-    }
+
+  for (const { fromTable, fk } of incomingFksFor(found.conn, schema, table)) {
+    hits.push(ref(schema, fromTable, fk.columns, schema, table, fk.referencedColumns));
+  }
+
+  const connId = found.conn.connectionId;
+  const connName = found.conn.connectionName;
+  for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
+    if (!vfkTouchesTable(v, connId, connName, schema, table)) continue;
+    hits.push(virtualFksToDbml([v], { resolveConnectionName, inScope: () => true }));
   }
   return hits.length ? hits.join("\n") : "// no relations found";
 }

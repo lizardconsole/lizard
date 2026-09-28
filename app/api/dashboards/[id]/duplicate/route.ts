@@ -2,13 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/store";
 import { v7 } from "@/lib/uuid";
-import {
-  AuthError,
-  requireAnyTeamEditor,
-  filterReadablePanels,
-  canAccessDashboard,
-  assertOwnTeams,
-} from "@/lib/auth/session";
+import { AuthError, requireAnyTeamEditor, filterReadablePanels, canAccessDashboard, assertOwnTeams } from "@/lib/auth/session";
 
 const bodySchema = z.object({
   name: z.string().min(1).optional(),
@@ -30,6 +24,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const body = bodySchema.parse(await req.json().catch(() => ({})));
     const teamIds = body.teamIds ?? source.teamIds;
     await assertOwnTeams(user, teamIds);
+    const panelIdMap = new Map(source.panels.map((panel) => [panel.id, v7()]));
+    const rows = (source.options.rows ?? []).map((row) => ({
+      ...row,
+      id: v7(),
+      panelIds: row.panelIds.flatMap((panelId) => panelIdMap.get(panelId) ?? []),
+    }));
     const copy = addDashboard({
       name: body.name?.trim() || `${source.name} (copy)`,
       ownerId: user.id,
@@ -38,10 +38,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       tags: body.tags ?? source.tags,
       teamIds,
       variables: source.variables,
-      options: { ...source.options, layout: body.layout ?? source.options.layout ?? "grid" },
+      options: { ...source.options, rows, layout: body.layout ?? source.options.layout ?? "grid" },
     });
     for (const panel of source.panels) {
-      addPanel(v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
+      addPanel(panelIdMap.get(panel.id) ?? v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
     }
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {

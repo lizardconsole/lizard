@@ -31,5 +31,4 @@ export function useComments(params: CommentsParams) {
   });
 }
 
-useComments.invalidate = (qc: QueryClient, params: CommentsParams) =>
-  qc.invalidateQueries({ queryKey: commentsKey(params) });
+useComments.invalidate = (qc: QueryClient, params: CommentsParams) => qc.invalidateQueries({ queryKey: commentsKey(params) });

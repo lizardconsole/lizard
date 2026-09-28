@@ -5,14 +5,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { dataApiUrl } from "./data-api";
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { InputGroupAddon } from "@/components/ui/input-group";
 
 export interface AutocompleteTarget {
@@ -22,13 +15,7 @@ export interface AutocompleteTarget {
   column: string;
 }
 
-function useSuggestions(
-  target: AutocompleteTarget,
-  path: "suggest" | "tags",
-  q: string,
-  enabled: boolean,
-  mode?: "contains" | "prefix",
-) {
+function useSuggestions(target: AutocompleteTarget, path: "suggest" | "tags", q: string, enabled: boolean, mode?: "contains" | "prefix") {
   return useQuery<string[]>({
     queryKey: [path, target.connection, target.schema, target.table, target.column, q, mode],
     queryFn: ({ signal }) =>

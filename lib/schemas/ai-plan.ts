@@ -10,9 +10,7 @@ export const aiQueryPlanSchema = z.object({
   tablesUsed: z.array(z.string()).catch([]).default([]),
   filtersApplied: z.array(z.string()).catch([]).default([]),
   assumptions: z.array(z.string()).catch([]).default([]),
-  chartTypeHints: z
-    .array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]))
-    .catch([]),
+  chartTypeHints: z.array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]])).catch([]),
   xField: z.string().optional(),
   yFields: z.array(z.string()).catch([]),
   seriesField: z.string().optional(),

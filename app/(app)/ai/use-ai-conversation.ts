@@ -46,8 +46,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
   const idRef = useRef(conversationId);
   const conversationRef = useRef<ModelMessage[] | undefined>(undefined);
 
-  const updateTurn = (id: number, updater: (t: Turn) => Turn) =>
-    setTurns((ts) => ts.map((t) => (t.id === id ? updater(t) : t)));
+  const updateTurn = (id: number, updater: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? updater(t) : t)));
 
   const runQuery = async (id: number, plan: AiQueryPlan, sql: string) => {
     const updatedPlan: AiQueryPlan = { ...plan, sql };

@@ -50,9 +50,7 @@ export function ReferencePickerModal({
             page: String(page),
             pageSize: String(pageSize),
             ...(sort ? { sort, sortDir } : {}),
-            ...(filterSet.conditions.length
-              ? { filters: JSON.stringify(filterSet.conditions), combinator: filterSet.combinator }
-              : {}),
+            ...(filterSet.conditions.length ? { filters: JSON.stringify(filterSet.conditions), combinator: filterSet.combinator } : {}),
             ...(search ? { search } : {}),
           },
         }),

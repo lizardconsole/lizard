@@ -10,14 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { ChartTypeSelect } from "@/components/charts/chart-type-select";
 import { DataSelect } from "@/components/ui/data-select";
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { useConnection } from "@/components/connections/use-connections";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { supportsSchemas } from "@/lib/types";
@@ -28,10 +21,7 @@ import { effectiveKey } from "@/lib/introspect/heuristics";
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
-      <div
-        className="text-[11px] font-semibold tracking-wide uppercase"
-        style={{ color: "var(--muted-foreground-faint)" }}
-      >
+      <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
         {title}
       </div>
       <div className="panel p-3 space-y-2.5" style={{ background: "var(--background)" }}>
@@ -95,10 +85,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const linkHasSchema = !!linkConn && supportsSchemas(linkConn.engine);
   const { schemas: linkSchemas } = useConnectionSchemas(linkHasSchema ? linkConnection : undefined);
   const linkSchema = link?.schema ?? "";
-  const { schemaMeta: linkSchemaMeta } = useSchemaMeta(
-    linkConnection || undefined,
-    linkHasSchema ? linkSchema || undefined : undefined,
-  );
+  const { schemaMeta: linkSchemaMeta } = useSchemaMeta(linkConnection || undefined, linkHasSchema ? linkSchema || undefined : undefined);
   const linkTables = linkSchemaMeta?.tables ?? [];
   const linkTableInfo = linkTables.find((t) => t.name === link?.table);
 
@@ -135,11 +122,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             {groupable.length > 0 && (
               <Chip
                 active={spec.view.kind === "kanban"}
-                onClick={() =>
-                  spec.view.kind !== "kanban" &&
-                  groupable[0] &&
-                  onChange({ ...spec, view: defaultKanbanView(groupable[0]) })
-                }
+                onClick={() => spec.view.kind !== "kanban" && groupable[0] && onChange({ ...spec, view: defaultKanbanView(groupable[0]) })}
               >
                 Kanban
               </Chip>
@@ -189,9 +172,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             </div>
           )}
           <div>
-            <label className="label">
-              {CHART_TYPES[chart.chartType].singleValueField ? "Value field" : "Y fields"}
-            </label>
+            <label className="label">{CHART_TYPES[chart.chartType].singleValueField ? "Value field" : "Y fields"}</label>
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
                 const active = chart.yFields.includes(c);
@@ -227,9 +208,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             (["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal"].includes(chart.chartType) &&
               chart.yFields.length === 1)) && (
             <div>
-              <label className="label">
-                {chart.chartType === "heatmap" ? "Y field (rows)" : "Split into series by (optional)"}
-              </label>
+              <label className="label">{chart.chartType === "heatmap" ? "Y field (rows)" : "Split into series by (optional)"}</label>
               <ColumnsSelect
                 items={result.columns.filter((c) => !chart.yFields.includes(c.name) && c.name !== chart.xField)}
                 value={(chart.seriesField ? columnsByName.get(chart.seriesField) : null) ?? null}
@@ -274,8 +253,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               className="w-full"
             />
             <p className="text-[11px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-              Identifies a card. A query result has no primary key of its own, so pick the column that does — without
-              one, cards are keyed by position, a click can&apos;t say which row it was, and dragging stays off.
+              Identifies a card. A query result has no primary key of its own, so pick the column that does — without one, cards are keyed
+              by position, a click can&apos;t say which row it was, and dragging stays off.
             </p>
           </div>
         </Section>
@@ -543,9 +522,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             min={0}
             max={3600}
             value={spec.cacheSeconds ?? ""}
-            onChange={(e) =>
-              onChange({ ...spec, cacheSeconds: e.target.value === "" ? undefined : Number(e.target.value) })
-            }
+            onChange={(e) => onChange({ ...spec, cacheSeconds: e.target.value === "" ? undefined : Number(e.target.value) })}
             placeholder="off"
           />
         </div>

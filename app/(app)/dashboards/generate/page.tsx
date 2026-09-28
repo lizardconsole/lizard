@@ -151,11 +151,7 @@ export default function GenerateDashboardPage() {
     <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
-        items={[
-          { label: "Home", link: "/" },
-          { label: "Dashboards", link: "/dashboards" },
-          { label: "Generate with AI" },
-        ]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: "Generate with AI" }]}
       />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
@@ -173,12 +169,7 @@ export default function GenerateDashboardPage() {
               <ConnectionScopePicker value={scope} onChange={setScope} />
             </div>
             {singleConnection && singleConnectionInfo?.engine === "postgres" && (
-              <SchemaScopePicker
-                connectionName={singleConnection}
-                value={schemaScope}
-                onChange={setSchemaScope}
-                className="min-w-48"
-              />
+              <SchemaScopePicker connectionName={singleConnection} value={schemaScope} onChange={setSchemaScope} className="min-w-48" />
             )}
             <AiSettings<DashboardAiSettings>
               prefKey={settingKey("settings")}
@@ -187,10 +178,7 @@ export default function GenerateDashboardPage() {
             >
               {(value, onChange) => (
                 <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer">
-                  <Switch
-                    checked={value.wantsDateRange}
-                    onCheckedChange={(checked) => onChange({ ...value, wantsDateRange: checked })}
-                  />
+                  <Switch checked={value.wantsDateRange} onCheckedChange={(checked) => onChange({ ...value, wantsDateRange: checked })} />
                   Date range filter
                 </label>
               )}
@@ -249,10 +237,7 @@ export default function GenerateDashboardPage() {
               </div>
               {plan.variables.length > 0 && (
                 <div className="space-y-1.5">
-                  <div
-                    className="text-[11px] font-semibold tracking-wide uppercase"
-                    style={{ color: "var(--muted-foreground-faint)" }}
-                  >
+                  <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
                     Variables
                   </div>
                   {plan.variables.map((v) => (

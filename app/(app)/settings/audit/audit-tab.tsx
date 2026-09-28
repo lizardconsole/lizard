@@ -30,10 +30,8 @@ interface AuditPage {
 function retentionSummary(): string {
   const parts: string[] = [];
   if (config.AUDIT_READ_RETENTION_DAYS > 0) parts.push(`queries for ${config.AUDIT_READ_RETENTION_DAYS} days`);
-  if (config.AUDIT_WRITE_RETENTION_DAYS > 0)
-    parts.push(`writes and errors for ${config.AUDIT_WRITE_RETENTION_DAYS} days`);
-  if (parts.length === 0 && config.AUDIT_MAX_ROWS > 0)
-    return `Keeps the most recent ${config.AUDIT_MAX_ROWS.toLocaleString()} entries.`;
+  if (config.AUDIT_WRITE_RETENTION_DAYS > 0) parts.push(`writes and errors for ${config.AUDIT_WRITE_RETENTION_DAYS} days`);
+  if (parts.length === 0 && config.AUDIT_MAX_ROWS > 0) return `Keeps the most recent ${config.AUDIT_MAX_ROWS.toLocaleString()} entries.`;
   if (parts.length === 0) return "";
   const cap = config.AUDIT_MAX_ROWS > 0 ? `, up to ${config.AUDIT_MAX_ROWS.toLocaleString()} entries` : "";
   return `Keeps ${parts.join(" and ")}${cap}.`;
@@ -176,11 +174,7 @@ export function AuditTab() {
         />
 
         <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
-          <Checkbox
-            checked={errorsOnly}
-            onCheckedChange={(v) => setParams({ errorsOnly: v === true, page: null })}
-            className="bg-card"
-          />
+          <Checkbox checked={errorsOnly} onCheckedChange={(v) => setParams({ errorsOnly: v === true, page: null })} className="bg-card" />
           Errors only
         </label>
 
@@ -190,11 +184,7 @@ export function AuditTab() {
           </Button>
         )}
         {isFetching && !isPending && (
-          <span
-            className="inline-flex items-center gap-1.5 text-[13px]"
-            style={{ color: "var(--muted-foreground)" }}
-            role="status"
-          >
+          <span className="inline-flex items-center gap-1.5 text-[13px]" style={{ color: "var(--muted-foreground)" }} role="status">
             <Loader2 className="size-3.5 animate-spin" />
             Loading…
           </span>
@@ -263,11 +253,7 @@ export function AuditTab() {
                   </TableCell>
                   <TableCell>{r.row_count ?? ""}</TableCell>
                   <TableCell style={{ color: "var(--muted-foreground)" }}>{r.duration_ms ?? ""}</TableCell>
-                  <TableCell
-                    className="max-w-xs truncate"
-                    style={{ color: "var(--destructive)" }}
-                    title={r.error ?? ""}
-                  >
+                  <TableCell className="max-w-xs truncate" style={{ color: "var(--destructive)" }} title={r.error ?? ""}>
                     {r.error ? r.error.slice(0, 60) : ""}
                   </TableCell>
                 </TableRow>
@@ -277,11 +263,7 @@ export function AuditTab() {
         </div>
         {rows?.length === 0 && (
           <p className="px-5 py-8 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            {filtered
-              ? "No entries match these filters."
-              : page === 0
-                ? "Nothing logged yet."
-                : "No entries on this page."}
+            {filtered ? "No entries match these filters." : page === 0 ? "Nothing logged yet." : "No entries on this page."}
           </p>
         )}
       </Card>

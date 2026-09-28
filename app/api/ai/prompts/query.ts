@@ -18,11 +18,7 @@ function sharedRules(autoDetectRelations: boolean, includeExplanation = true): s
   );
 }
 
-export function sqlRules(
-  forced: ForcedConnection | null,
-  autoDetectRelations = false,
-  includeExplanation = true,
-): string {
+export function sqlRules(forced: ForcedConnection | null, autoDetectRelations = false, includeExplanation = true): string {
   if (forced) {
     const tableRef =
       forced.dialect === "mysql"

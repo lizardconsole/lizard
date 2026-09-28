@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { requireUser } from "@/lib/auth/session";
 import { searchTags, TAG_SUGGESTION_LIMIT } from "@/lib/metadata/store";
 

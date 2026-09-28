@@ -35,17 +35,7 @@ function KanbanColumn({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-function KanbanCard({
-  id,
-  disabled,
-  onOpen,
-  children,
-}: {
-  id: string;
-  disabled: boolean;
-  onOpen: () => void;
-  children: ReactNode;
-}) {
+function KanbanCard({ id, disabled, onOpen, children }: { id: string; disabled: boolean; onOpen: () => void; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled });
   return (
     <Card
@@ -166,24 +156,18 @@ export function KanbanView({
           return rest;
         }),
       commit: async () => {
-        await request.patch(
-          dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
-          {
-            pk: rowPk(meta, row),
-            data: { [groupBy]: value },
-            expectedUpdatedAt: meta.updatedAtColumn ? row[meta.updatedAtColumn] : undefined,
-          },
-        );
+        await request.patch(dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }), {
+          pk: rowPk(meta, row),
+          data: { [groupBy]: value },
+          expectedUpdatedAt: meta.updatedAtColumn ? row[meta.updatedAtColumn] : undefined,
+        });
         onChanged();
       },
     });
   }
 
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(KeyboardSensor),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor));
 
   function handleDragEnd(e: DragEndEvent) {
     setActiveIdx(null);

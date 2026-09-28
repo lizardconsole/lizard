@@ -73,18 +73,9 @@ describe("whole-day semantics on timestamp columns", () => {
   });
 
   it("rolls over month and year boundaries", () => {
-    expect(clause("created_at", "eq", { value: "2026-08-31" }).values).toEqual([
-      "2026-08-31 00:00:00",
-      "2026-09-01 00:00:00",
-    ]);
-    expect(clause("created_at", "eq", { value: "2026-12-31" }).values).toEqual([
-      "2026-12-31 00:00:00",
-      "2027-01-01 00:00:00",
-    ]);
-    expect(clause("created_at", "eq", { value: "2028-02-28" }).values).toEqual([
-      "2028-02-28 00:00:00",
-      "2028-02-29 00:00:00",
-    ]);
+    expect(clause("created_at", "eq", { value: "2026-08-31" }).values).toEqual(["2026-08-31 00:00:00", "2026-09-01 00:00:00"]);
+    expect(clause("created_at", "eq", { value: "2026-12-31" }).values).toEqual(["2026-12-31 00:00:00", "2027-01-01 00:00:00"]);
+    expect(clause("created_at", "eq", { value: "2028-02-28" }).values).toEqual(["2028-02-28 00:00:00", "2028-02-29 00:00:00"]);
   });
 });
 

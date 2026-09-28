@@ -38,9 +38,7 @@ export function kanbanGroupColumns(meta: TableMeta): ColumnMeta[] {
 export function dateColumns(meta: TableMeta): ColumnMeta[] {
   return meta.columns.filter(
     (c) =>
-      !c.hidden &&
-      (c.col.udtName === "date" || c.col.udtName.startsWith("timestamp")) &&
-      meta.table.indexedColumns.includes(c.col.name),
+      !c.hidden && (c.col.udtName === "date" || c.col.udtName.startsWith("timestamp")) && meta.table.indexedColumns.includes(c.col.name),
   );
 }
 
@@ -61,9 +59,7 @@ export function candidateViews(meta: TableMeta): ViewType[] {
 
 export function availableViews(meta: TableMeta, savedViews: SavedView[]): ViewType[] {
   const hiddenBuiltIns = new Set(
-    savedViews
-      .filter((v) => v.config.builtIn && v.config.viewType && v.config.hidden)
-      .map((v) => v.config.viewType as ViewType),
+    savedViews.filter((v) => v.config.builtIn && v.config.viewType && v.config.hidden).map((v) => v.config.viewType as ViewType),
   );
   return candidateViews(meta).filter((v) => v === "table" || !hiddenBuiltIns.has(v));
 }

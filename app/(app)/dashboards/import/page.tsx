@@ -52,8 +52,8 @@ export default function ImportDashboardPage() {
           <Upload className="size-4.5" /> Import a dashboard
         </h1>
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          Paste a dashboard exported from another Lizard, or drop its JSON file below. This creates a new dashboard — it
-          doesn&apos;t touch anything existing.
+          Paste a dashboard exported from another Lizard, or drop its JSON file below. This creates a new dashboard — it doesn&apos;t touch
+          anything existing.
         </p>
       </div>
 
@@ -144,10 +144,7 @@ interface ExportPreviewProps {
 }
 
 function ExportPreview({ dashboard }: ExportPreviewProps) {
-  const referenced = useMemo(
-    () => [...new Set(dashboard.panels.flatMap((p) => p.spec.query?.connections ?? []))],
-    [dashboard],
-  );
+  const referenced = useMemo(() => [...new Set(dashboard.panels.flatMap((p) => p.spec.query?.connections ?? []))], [dashboard]);
   const { byName, pending } = useConnectionLookup(referenced);
   const missing = pending ? [] : referenced.filter((name) => !byName.has(name));
 
@@ -200,11 +197,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
           <SectionLabel>Connections used</SectionLabel>
           <div className="flex flex-wrap items-center gap-1">
             {referenced.map((name) => (
-              <span
-                key={name}
-                className="tag gap-1"
-                style={missing.includes(name) ? { color: "var(--warning)" } : undefined}
-              >
+              <span key={name} className="tag gap-1" style={missing.includes(name) ? { color: "var(--warning)" } : undefined}>
                 <Plug className="size-2.5" /> {name}
               </span>
             ))}
@@ -219,9 +212,8 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
         >
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />
           <span className="min-w-0">
-            {missing.length === 1 ? "Connection" : "Connections"} {missing.join(", ")}{" "}
-            {missing.length === 1 ? "is" : "are"} not configured here. The dashboard imports fine, but those panels
-            won&apos;t run until a connection with the same name exists.
+            {missing.length === 1 ? "Connection" : "Connections"} {missing.join(", ")} {missing.length === 1 ? "is" : "are"} not configured
+            here. The dashboard imports fine, but those panels won&apos;t run until a connection with the same name exists.
           </span>
         </div>
       )}
@@ -235,10 +227,7 @@ interface SectionLabelProps {
 
 function SectionLabel({ children }: SectionLabelProps) {
   return (
-    <div
-      className="text-[11px] font-semibold tracking-wide uppercase"
-      style={{ color: "var(--muted-foreground-faint)" }}
-    >
+    <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
       {children}
     </div>
   );

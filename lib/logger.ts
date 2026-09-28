@@ -38,10 +38,23 @@ export interface QueryLogContext {
   role: string;
 }
 
+interface CancellationLike {
+  name?: string;
+  code?: string;
+}
+
 function isCancellation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const { name, code } = error as { name?: string; code?: string };
+  const { name, code } = error as CancellationLike;
   return name === "QueryCancelledError" || code === "57014" || code === "ER_QUERY_INTERRUPTED";
+}
+
+interface QueryLogSuccess {
+  rowCount?: number;
+}
+
+interface QueryLogFailure {
+  error: unknown;
 }
 
 export function logQuery(
@@ -49,10 +62,10 @@ export function logQuery(
   sql: string,
   params: unknown[] | undefined,
   durationMs: number,
-  result: { rowCount?: number } | { error: unknown },
+  result: QueryLogSuccess | QueryLogFailure,
 ): void {
   const failed = "error" in result;
-  const cancelled = failed && isCancellation((result as { error: unknown }).error);
+  const cancelled = failed && isCancellation((result as QueryLogFailure).error);
   const slow = durationMs >= slowQueryMs;
   if (!logQueries) {
     if (cancelled) return;
@@ -65,12 +78,12 @@ export function logQuery(
     durationMs: Math.round(durationMs),
   };
   if (logQueryParams && params?.length) fields.params = params;
-  if (!failed) fields.rowCount = (result as { rowCount?: number }).rowCount;
+  if (!failed) fields.rowCount = (result as QueryLogSuccess).rowCount;
 
   if (cancelled) {
     dbLog.debug(fields, "query cancelled");
   } else if (failed) {
-    const e = (result as { error: unknown }).error;
+    const e = (result as QueryLogFailure).error;
     dbLog.error({ ...fields, err: e instanceof Error ? e.message : String(e) }, "query failed");
   } else if (slow) {
     dbLog.warn({ ...fields, slowQueryMs }, "slow query");
@@ -84,10 +97,7 @@ export function logAcquire(ctx: QueryLogContext, durationMs: number, error?: unk
   if (!error && !slow && !logQueries) return;
   const fields = { ...ctx, durationMs: Math.round(durationMs) };
   if (error) {
-    dbLog.error(
-      { ...fields, err: error instanceof Error ? error.message : String(error) },
-      "connection acquire failed",
-    );
+    dbLog.error({ ...fields, err: error instanceof Error ? error.message : String(error) }, "connection acquire failed");
   } else if (slow) {
     dbLog.warn(fields, "slow connection acquire");
   } else {

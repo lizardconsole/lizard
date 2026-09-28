@@ -166,10 +166,7 @@ export function DashboardSaveDialog({
               </p>
             </div>
           )}
-          <div
-            className="flex items-center justify-between py-1 border-t border-b border-dashed"
-            style={{ borderColor: "var(--border)" }}
-          >
+          <div className="flex items-center justify-between py-1 border-t border-b border-dashed" style={{ borderColor: "var(--border)" }}>
             <div>
               <label className="label mb-0.5">Enable date-range picker</label>
               <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>

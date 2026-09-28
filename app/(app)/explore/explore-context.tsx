@@ -90,10 +90,7 @@ export function ExploreProvider({ children }: { children: ReactNode }) {
   const recordHistory = (entry: SearchHistoryEntry | SqlHistoryEntry) => {
     setHistory((prev) =>
       capped(
-        [
-          { ...entry, ranAt: Date.now() } as HistoryEntry,
-          ...prev.filter((e) => !(e.type === entry.type && e.text === entry.text)),
-        ],
+        [{ ...entry, ranAt: Date.now() } as HistoryEntry, ...prev.filter((e) => !(e.type === entry.type && e.text === entry.text))],
         HISTORY_LIMIT,
       ),
     );

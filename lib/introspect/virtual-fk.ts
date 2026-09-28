@@ -71,7 +71,5 @@ export function vfkSummary(v: VirtualFk, toConnectionName: (id: string) => strin
     })
     .join(", ");
   const target = `${toConnectionName(v.toConnection)}.${v.toSchema}.${v.toTable}`;
-  return [`${target} ON ${pairs}`, consts ? `WHERE ${consts}` : "", v.joinHint ? `HINT: ${v.joinHint}` : ""]
-    .filter(Boolean)
-    .join(" ");
+  return [`${target} ON ${pairs}`, consts ? `WHERE ${consts}` : "", v.joinHint ? `HINT: ${v.joinHint}` : ""].filter(Boolean).join(" ");
 }

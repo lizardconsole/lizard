@@ -20,6 +20,9 @@ export interface QueryRequest {
 export interface QueryResultColumn {
   name: string;
   type: string;
+  sourceSchema?: string;
+  sourceTable?: string;
+  sourceColumn?: string;
 }
 
 export interface QueryResult {

@@ -15,10 +15,7 @@ export const CHART_TYPES = {
   heatmap: { label: "Heatmap", needsXField: true, singleValueField: true, aiHint: false },
   gauge: { label: "Gauge", needsXField: false, singleValueField: true, aiHint: false },
   stat: { label: "Stat", needsXField: false, singleValueField: true, aiHint: true },
-} as const satisfies Record<
-  string,
-  { label: string; needsXField: boolean; singleValueField: boolean; aiHint: boolean }
->;
+} as const satisfies Record<string, { label: string; needsXField: boolean; singleValueField: boolean; aiHint: boolean }>;
 
 export type ChartType = keyof typeof CHART_TYPES;
 

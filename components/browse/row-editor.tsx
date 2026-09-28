@@ -174,8 +174,7 @@ export function RowEditorForm({
       invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
       invalidateRecord(qc);
       invalidateRelated(qc);
-      if (pk)
-        useRowHistory.invalidate(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk });
+      if (pk) useRowHistory.invalidate(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name, pk });
       onDone();
     },
     onError: (e: Error) => setError(e.message),
@@ -183,10 +182,7 @@ export function RowEditorForm({
 
   const del = useMutation({
     mutationFn: async () => {
-      await request.del(
-        dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }),
-        { pk },
-      );
+      await request.del(dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "row", schema: meta.schema }), { pk });
     },
     onSuccess: () => {
       invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
@@ -334,13 +330,7 @@ export function RowEditorForm({
         </ButtonGroup>
       </div>
       {!isCreate && pk && (
-        <RowHistoryDrawer
-          open={historyOpen}
-          onOpenChange={setHistoryOpen}
-          meta={meta}
-          pk={pk}
-          onRestore={fillFromHistory}
-        />
+        <RowHistoryDrawer open={historyOpen} onOpenChange={setHistoryOpen} meta={meta} pk={pk} onRestore={fillFromHistory} />
       )}
     </form>
   );

@@ -11,8 +11,7 @@ import type { ConnectionTeamGrant } from "@/lib/auth/store";
 export function ConnectionTeamAccessCard({ connectionId }: { connectionId: string }) {
   const { data: teamGrants, isLoading } = useQuery<ConnectionTeamGrant[]>({
     queryKey: ["connections", connectionId, "teams"],
-    queryFn: ({ signal }) =>
-      request<ConnectionTeamGrant[]>(`/api/settings/connections/${connectionId}/teams`, { signal }),
+    queryFn: ({ signal }) => request<ConnectionTeamGrant[]>(`/api/settings/connections/${connectionId}/teams`, { signal }),
   });
 
   return (

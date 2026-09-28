@@ -13,7 +13,7 @@ import {
 } from "@/lib/date-presets";
 import { Input } from "@/components/ui/input";
 import { TimeInput } from "@/components/ui/time-input";
-import { joinDateAndTime, splitDateAndTime } from "@/lib/day-bounds";
+import { joinDateAndTime, splitDateAndTime } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -88,9 +88,7 @@ function DateRangeFields({
             value={fromDate}
             onChange={(e) => onFromDateChange(e.target.value)}
           />
-          {includeTime && (
-            <TimeInput value={fromTime} disabled={!fromDate} emptyHint="start of day" onChange={onFromTimeChange} />
-          )}
+          {includeTime && <TimeInput value={fromTime} disabled={!fromDate} emptyHint="start of day" onChange={onFromTimeChange} />}
         </div>
       </div>
       <div>
@@ -98,16 +96,8 @@ function DateRangeFields({
           To
         </label>
         <div className="flex items-center gap-2">
-          <Input
-            id={`${id}-to`}
-            type="date"
-            className="flex-1 min-w-0"
-            value={toDate}
-            onChange={(e) => onToDateChange(e.target.value)}
-          />
-          {includeTime && (
-            <TimeInput value={toTime} disabled={!toDate} emptyHint="end of day" onChange={onToTimeChange} />
-          )}
+          <Input id={`${id}-to`} type="date" className="flex-1 min-w-0" value={toDate} onChange={(e) => onToDateChange(e.target.value)} />
+          {includeTime && <TimeInput value={toTime} disabled={!toDate} emptyHint="end of day" onChange={onToTimeChange} />}
         </div>
       </div>
       <div className="flex justify-end">
@@ -183,8 +173,7 @@ export function CalendarRangePicker({
             )}
           >
             <CalendarDays className="size-3.5 text-muted-foreground" />
-            {relativeLabel ??
-              (from && to ? `${from} - ${to}` : from ? `From ${from}` : to ? `Until ${to}` : "Pick a range")}
+            {relativeLabel ?? (from && to ? `${from} - ${to}` : from ? `From ${from}` : to ? `Until ${to}` : "Pick a range")}
           </Button>
         }
       />

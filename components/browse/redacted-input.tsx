@@ -16,13 +16,7 @@ export function RedactedInput({ value, onChange, className, name, id }: Redacted
   const [revealed, setRevealed] = useState(false);
   return (
     <InputGroup className={className}>
-      <InputGroupInput
-        id={id}
-        name={name}
-        type={revealed ? "text" : "password"}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <InputGroupInput id={id} name={name} type={revealed ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} />
       <InputGroupAddon align="inline-end">
         <InputGroupButton size="icon-xs" title={revealed ? "Hide" : "Show"} onClick={() => setRevealed((r) => !r)}>
           {revealed ? <EyeOff /> : <Eye />}

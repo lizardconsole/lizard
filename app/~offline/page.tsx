@@ -2,6 +2,7 @@
 
 import { WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { APP_NAME } from "@/lib/brand";
 
 export default function OfflinePage() {
   return (
@@ -10,7 +11,7 @@ export default function OfflinePage() {
       <div>
         <h1 className="text-base font-semibold">You&apos;re offline</h1>
         <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground)" }}>
-          Lizard needs a connection to your databases — this page will load once you&apos;re back online.
+          {APP_NAME} needs a connection to your databases — this page will load once you&apos;re back online.
         </p>
       </div>
       <Button size="sm" onClick={() => location.reload()}>

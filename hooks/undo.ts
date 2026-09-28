@@ -6,11 +6,7 @@ export interface UndoOptions {
   enabled?: boolean;
 }
 
-export function useUndo<T>(
-  queryFn: UndoQueryFn<T>,
-  queryKey: QueryKey,
-  { enabled = true }: UndoOptions = {},
-): [T | undefined, () => void] {
+export function useUndo<T>(queryFn: UndoQueryFn<T>, queryKey: QueryKey, { enabled = true }: UndoOptions = {}): [T | undefined, () => void] {
   const { data: items } = useQuery({ queryKey, queryFn, enabled });
   const [data, setData] = useState<T>();
   const indexRef = useRef(-1);

@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { v7 } from "@/lib/uuid";
 import { z } from "zod";
@@ -21,13 +20,11 @@ import type {
   Panel,
   PanelPosition,
   PanelLayoutItem,
-  PanelWithSpec,
   BlockSpec,
   DashboardOptions,
   AuditRow,
 } from "@/lib/types";
-import type { DashboardExport } from "@/lib/dashboard-export";
-import type { FilterCondition, Combinator } from "@/lib/data/filters";
+import { rowsFromExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
   AUDIT_READ_RETENTION_DAYS,
@@ -37,16 +34,18 @@ import {
   AUDIT_VACUUM_THRESHOLD,
   AUDIT_BATCH_SIZE,
   AUDIT_FLUSH_MS,
-  EXPORT_JOB_TTL_MINUTES,
-  EXPORT_JOB_STALE_MINUTES,
 } from "@/config";
 import { metadataPath } from "@/lib/runtime-paths";
 import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
-import { isDateOnly, dayStart, dayEnd } from "@/lib/day-bounds";
+import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { createStatementCache, memo, invalidateAllMemos } from "./cache";
 
 const DB_PATH = metadataPath();
+
+interface CountRow {
+  n: number;
+}
 
 let db: DatabaseSync | null = null;
 
@@ -94,6 +93,14 @@ interface TagJoin {
   column: string;
 }
 
+interface TagIdRow {
+  id: number;
+}
+
+interface TagNameRow {
+  name: string;
+}
+
 export const CONNECTION_TAGS: TagJoin = { table: "connection_tags", column: "connection_id" };
 export const DASHBOARD_TAGS: TagJoin = { table: "dashboard_tags", column: "dashboard_id" };
 export const TEAM_TAGS: TagJoin = { table: "team_tags", column: "team_id" };
@@ -118,21 +125,26 @@ export function setTags(join: TagJoin, entityId: string, names: string[]): void 
     const name = raw.trim();
     if (!name) continue;
     prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
-    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as TagIdRow | undefined;
     if (!row) continue;
     prepared(`INSERT OR IGNORE INTO ${join.table} (${join.column}, tag_id) VALUES (?, ?)`).run(entityId, row.id);
   }
 }
 
 export function listTagsInUse(join: TagJoin): string[] {
-  const rows = prepared(`SELECT name FROM tags WHERE id IN (SELECT tag_id FROM ${join.table}) ORDER BY name`).all() as {
-    name: string;
-  }[];
+  const rows = prepared(
+    `SELECT name FROM tags WHERE id IN (SELECT tag_id FROM ${join.table}) ORDER BY name`,
+  ).all() as unknown as TagNameRow[];
   return rows.map((r) => r.name);
 }
 
+interface TagIdNameRow {
+  id: number;
+  name: string;
+}
+
 const tagNameById = memo<Map<number, string>>(() => {
-  const rows = prepared("SELECT id, name FROM tags").all() as { id: number; name: string }[];
+  const rows = prepared("SELECT id, name FROM tags").all() as unknown as TagIdNameRow[];
   return new Map(rows.map((r) => [r.id, r.name]));
 });
 
@@ -148,7 +160,7 @@ function resolveTagIds(names: string[]): number[] {
     const name = raw.trim();
     if (!name) continue;
     prepared("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
-    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as { id: number } | undefined;
+    const row = prepared("SELECT id FROM tags WHERE name = ?").get(name) as TagIdRow | undefined;
     if (row) ids.push(row.id);
   }
   tagNameById.invalidate();
@@ -161,10 +173,7 @@ export function searchTags(q = "", limit = TAG_SUGGESTION_LIMIT): string[] {
   const term = q.trim();
   const rows = (
     term
-      ? prepared("SELECT name FROM tags WHERE name LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?").all(
-          `${likeEscape(term)}%`,
-          limit,
-        )
+      ? prepared("SELECT name FROM tags WHERE name LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?").all(`${likeEscape(term)}%`, limit)
       : prepared("SELECT name FROM tags ORDER BY name LIMIT ?").all(limit)
   ) as { name: string }[];
   return rows.map((r) => r.name);
@@ -293,24 +302,22 @@ export function listConnectionOptions(opts: ConnectionOptionQuery): {
   }
 
   const where = `WHERE ${clauses.join(" AND ")}`;
-  const total = (prepared(`SELECT COUNT(*) AS n FROM connections c ${where}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM connections c ${where}`).get(...params) as unknown as CountRow).n;
   const rows = (
-    prepared(`SELECT ${PICKER_COLUMNS} FROM connections c ${where} ORDER BY c.created_at LIMIT ?`).all(
-      ...params,
-      opts.limit,
-    ) as Record<string, unknown>[]
+    prepared(`SELECT ${PICKER_COLUMNS} FROM connections c ${where} ORDER BY c.created_at LIMIT ?`).all(...params, opts.limit) as Record<
+      string,
+      unknown
+    >[]
   ).map(rowToPicker);
   return { rows, total };
 }
 
 export function getConnectionOption(idOrName: string): ConnectionPickerRow | null {
-  const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.id = ? AND c.disabled = 0`).get(
-    idOrName,
-  ) as Record<string, unknown> | undefined;
+  const byId = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.id = ? AND c.disabled = 0`).get(idOrName) as
+    Record<string, unknown> | undefined;
   if (byId) return rowToPicker(byId);
-  const byName = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.name = ? AND c.disabled = 0`).get(
-    idOrName,
-  ) as Record<string, unknown> | undefined;
+  const byName = prepared(`SELECT ${PICKER_COLUMNS} FROM connections c WHERE c.name = ? AND c.disabled = 0`).get(idOrName) as
+    Record<string, unknown> | undefined;
   return byName ? rowToPicker(byName) : null;
 }
 
@@ -335,9 +342,9 @@ export function listConnectionTags(): string[] {
 export function listConnectionsByTags(tags: string[]): ConnectionConfig[] {
   if (tags.length === 0) return allConnections();
   const where = tags.map(() => tagFilterClause(CONNECTION_TAGS, "c")).join(" AND ");
-  const rows = prepared(
-    `SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c WHERE ${where} ORDER BY c.created_at`,
-  ).all(...tags) as Record<string, unknown>[];
+  const rows = prepared(`SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c WHERE ${where} ORDER BY c.created_at`).all(
+    ...tags,
+  ) as Record<string, unknown>[];
   return rows.map(rowToConnection);
 }
 
@@ -551,10 +558,7 @@ export function listTableOverrides(): TableOverride[] {
 }
 
 export const listTableOverridesForConnection = memo((connectionId: string): TableOverride[] => {
-  const rows = prepared("SELECT * FROM table_overrides WHERE connection_id = ?").all(connectionId) as Record<
-    string,
-    unknown
-  >[];
+  const rows = prepared("SELECT * FROM table_overrides WHERE connection_id = ?").all(connectionId) as Record<string, unknown>[];
   return rows.map(mapTableOverrideRow);
 });
 
@@ -615,10 +619,7 @@ export function listColumnOverrides(): ColumnOverride[] {
 }
 
 export const listColumnOverridesForConnection = memo((connectionId: string): ColumnOverride[] => {
-  const rows = prepared("SELECT * FROM column_overrides WHERE connection_id = ?").all(connectionId) as Record<
-    string,
-    unknown
-  >[];
+  const rows = prepared("SELECT * FROM column_overrides WHERE connection_id = ?").all(connectionId) as Record<string, unknown>[];
   return rows.map(mapColumnOverrideRow);
 });
 
@@ -670,12 +671,7 @@ export function deleteColumnOverride(ids: string[]): void {
   for (const connectionId of connectionIds) listColumnOverridesForConnection.invalidate(connectionId);
 }
 
-export function getUserColumnPrefs(
-  userId: string,
-  connectionId: string,
-  schema: string,
-  table: string,
-): Record<string, boolean> {
+export function getUserColumnPrefs(userId: string, connectionId: string, schema: string, table: string): Record<string, boolean> {
   const rows = prepared(
     `SELECT column_name, hidden FROM user_column_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
@@ -725,12 +721,7 @@ export function setUserColumnPrefs(
   }
 }
 
-export function getUserTablePrefs(
-  userId: string,
-  connectionId: string,
-  schema: string,
-  table: string,
-): Record<string, unknown> {
+export function getUserTablePrefs(userId: string, connectionId: string, schema: string, table: string): Record<string, unknown> {
   const row = prepared(
     `SELECT prefs FROM user_table_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
@@ -743,14 +734,7 @@ export function getUserTablePrefs(
   }
 }
 
-export function setUserTablePref(
-  userId: string,
-  connectionId: string,
-  schema: string,
-  table: string,
-  key: string,
-  value: unknown,
-): void {
+export function setUserTablePref(userId: string, connectionId: string, schema: string, table: string, key: string, value: unknown): void {
   const current = getUserTablePrefs(userId, connectionId, schema, table);
   current[key] = value;
   prepared(
@@ -762,8 +746,7 @@ export function setUserTablePref(
 }
 
 export function getUserPref(userId: string, key: string): unknown {
-  const row = prepared("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get(userId, key) as
-    { value: string } | undefined;
+  const row = prepared("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get(userId, key) as { value: string } | undefined;
   if (!row) return null;
   try {
     return JSON.parse(row.value);
@@ -782,11 +765,8 @@ export function setUserPref(userId: string, key: string, value: unknown): void {
 }
 
 export function getUserConnPref(userId: string, connectionId: string, key: string): unknown {
-  const row = prepared("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get(
-    userId,
-    connectionId,
-    key,
-  ) as { value: string } | undefined;
+  const row = prepared("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get(userId, connectionId, key) as
+    { value: string } | undefined;
   if (!row) return null;
   try {
     return JSON.parse(row.value);
@@ -818,12 +798,7 @@ function rowToComment(r: Record<string, unknown>): RecordComment {
   };
 }
 
-export function listRecordComments(
-  connectionId: string,
-  schema: string,
-  table: string,
-  pkKey: string,
-): RecordComment[] {
+export function listRecordComments(connectionId: string, schema: string, table: string, pkKey: string): RecordComment[] {
   const rows = prepared(
     `SELECT * FROM record_comments
        WHERE connection_id=? AND schema_name=? AND table_name=? AND pk_key=?
@@ -936,19 +911,17 @@ function rowToDashboard(r: Record<string, unknown>, panels: Panel[], teamIds: st
 function panelsByDashboard(ids: string[]): Map<string, Panel[]> {
   if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
-  const rows = prepared(`SELECT * FROM panels WHERE dashboard_id IN (${placeholders})`).all(...ids) as Record<
-    string,
-    unknown
-  >[];
+  const rows = prepared(`SELECT * FROM panels WHERE dashboard_id IN (${placeholders})`).all(...ids) as Record<string, unknown>[];
   return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
 function dashboardTeamsByDashboard(ids: string[]): Map<string, string[]> {
   if (ids.length === 0) return new Map();
   const placeholders = ids.map(() => "?").join(",");
-  const rows = prepared(
-    `SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders})`,
-  ).all(...ids) as { dashboard_id: string; team_id: string }[];
+  const rows = prepared(`SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders})`).all(...ids) as {
+    dashboard_id: string;
+    team_id: string;
+  }[];
   return new Map(
     Map.groupBy(rows, (r) => r.dashboard_id)
       .entries()
@@ -1017,7 +990,7 @@ export function listDashboards(opts: ListDashboardsOptions): DashboardPage {
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards d ${whereSql}`).get(...params) as { n: number }).n;
+  const total = (prepared(`SELECT COUNT(*) AS n FROM dashboards d ${whereSql}`).get(...params) as unknown as CountRow).n;
   const rows = prepared(
     `SELECT d.*, ${tagsColumn(DASHBOARD_TAGS, "d")} FROM dashboards d ${whereSql} ORDER BY d.created_at DESC LIMIT ? OFFSET ?`,
   ).all(...params, limit, offset) as Record<string, unknown>[];
@@ -1060,9 +1033,7 @@ export interface AddDashboardInput {
 
 export function addDashboard(input: AddDashboardInput): Dashboard {
   const id = v7();
-  prepared(
-    "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  ).run(
+  prepared("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     id,
     input.name,
     input.refreshSeconds ?? null,
@@ -1083,9 +1054,7 @@ export type UpdateDashboardFields = DashboardPatch;
 export function updateDashboard(id: string, fields: UpdateDashboardFields): void {
   const existing = getDashboard(id);
   if (!existing) return;
-  prepared(
-    "UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, options = ? WHERE id = ?",
-  ).run(
+  prepared("UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, options = ? WHERE id = ?").run(
     fields.name ?? existing.name,
     fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
     JSON.stringify(fields.variables ?? existing.variables),
@@ -1103,10 +1072,8 @@ export function updateDashboard(id: string, fields: UpdateDashboardFields): void
 }
 
 export function countOwnedResources(userId: string): { dashboards: number; savedViews: number } {
-  const dashboards = (prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as { n: number })
-    .n;
-  const savedViews = (prepared("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?").get(userId) as { n: number })
-    .n;
+  const dashboards = (prepared("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?").get(userId) as unknown as CountRow).n;
+  const savedViews = (prepared("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?").get(userId) as unknown as CountRow).n;
   return { dashboards, savedViews };
 }
 
@@ -1223,25 +1190,21 @@ export function addDashboardVersion(dashboardId: string, createdBy: string | nul
     }
   ).m;
   if (maxId !== null) {
-    prepared("DELETE FROM dashboard_versions WHERE dashboard_id = ? AND id <= ?").run(
-      dashboardId,
-      maxId - DASHBOARD_VERSION_CAP,
-    );
+    prepared("DELETE FROM dashboard_versions WHERE dashboard_id = ? AND id <= ?").run(dashboardId, maxId - DASHBOARD_VERSION_CAP);
   }
 }
 
 export function listDashboardVersions(dashboardId: string): DashboardVersionRow[] {
-  const rows = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? ORDER BY id DESC").all(
-    dashboardId,
-  ) as Record<string, unknown>[];
+  const rows = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? ORDER BY id DESC").all(dashboardId) as Record<
+    string,
+    unknown
+  >[];
   return rows.map(rowToDashboardVersion);
 }
 
 export function getDashboardVersion(dashboardId: string, versionId: number): DashboardVersionRow | null {
-  const r = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? AND id = ?").get(
-    dashboardId,
-    versionId,
-  ) as Record<string, unknown> | undefined;
+  const r = prepared("SELECT * FROM dashboard_versions WHERE dashboard_id = ? AND id = ?").get(dashboardId, versionId) as
+    Record<string, unknown> | undefined;
   return r ? rowToDashboardVersion(r) : null;
 }
 
@@ -1249,22 +1212,25 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
   const version = getDashboardVersion(dashboardId, versionId);
   if (!version) return false;
   const { snapshot } = version;
+  const existing = getDashboard(dashboardId);
+  if (!existing) return false;
+  const panelIds = snapshot.panels.map(() => v7());
+  const options: DashboardOptions = { ...existing.options, rows: rowsFromExport(snapshot, panelIds) };
+  if (snapshot.showDatetime !== undefined) options.showDatetime = snapshot.showDatetime;
+  if (snapshot.datetimeDefault !== undefined) options.datetimeDefault = snapshot.datetimeDefault;
   const db = getDb();
   db.exec("BEGIN");
   try {
-    db.prepare("UPDATE dashboards SET name=?, refresh_seconds=?, variables=? WHERE id=?").run(
+    db.prepare("UPDATE dashboards SET name=?, refresh_seconds=?, variables=?, options=? WHERE id=?").run(
       snapshot.name,
       snapshot.refreshSeconds,
       JSON.stringify(snapshot.variables),
+      JSON.stringify(options),
       dashboardId,
     );
     db.prepare("DELETE FROM panels WHERE dashboard_id=?").run(dashboardId);
-    const insertPanel = db.prepare(
-      "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    );
-    for (const p of snapshot.panels) {
-      insertPanel.run(v7(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
-    }
+    const insertPanel = db.prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    snapshot.panels.forEach((p, i) => insertPanel.run(panelIds[i] ?? v7(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h));
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
@@ -1282,7 +1248,8 @@ export interface ImportDashboardInput {
   teamIds: string[] | undefined;
   options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
-  panels: PanelWithSpec[];
+  rows?: RowExport[] | undefined;
+  panels: PanelExport[];
 }
 
 export function importDashboard(input: ImportDashboardInput): Dashboard {
@@ -1290,27 +1257,23 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
   const db = getDb();
   db.exec("BEGIN");
   try {
-    db.prepare(
-      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(
+    const panelIds = input.panels.map(() => v7());
+    const rows = rowsFromExport(input, panelIds);
+    db.prepare("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       id,
       input.name,
       input.refreshSeconds ?? null,
       input.ownerId,
       input.shared === false ? 0 : 1,
-      JSON.stringify(input.options ?? {}),
+      JSON.stringify({ ...input.options, ...(rows.length > 0 && { rows }) }),
       JSON.stringify(input.variables),
     );
     setTags(DASHBOARD_TAGS, id, input.tags ?? []);
     for (const teamId of input.teamIds ?? []) {
       db.prepare("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
     }
-    const insertPanel = db.prepare(
-      "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    );
-    for (const p of input.panels) {
-      insertPanel.run(v7(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
-    }
+    const insertPanel = db.prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    input.panels.forEach((p, i) => insertPanel.run(panelIds[i] ?? v7(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h));
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
@@ -1321,8 +1284,7 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
 
 const SYSTEM_ACTOR = "system";
 
-const AUDIT_INSERT =
-  "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)";
+const AUDIT_INSERT = "INSERT INTO audit_log (actor, action, sql, connections, row_count, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
 type AuditInsertRow = [
   actor: string,
@@ -1435,9 +1397,7 @@ function buildAuditWhere(filters: AuditFilters): AuditWhere {
       params.push(JSON.stringify(actorIds));
     }
     if (connectionIds.length > 0) {
-      parts.push(
-        "EXISTS (SELECT 1 FROM json_each(a.connections) je WHERE je.value IN (SELECT value FROM json_each(?)))",
-      );
+      parts.push("EXISTS (SELECT 1 FROM json_each(a.connections) je WHERE je.value IN (SELECT value FROM json_each(?)))");
       params.push(JSON.stringify(connectionIds));
     }
     where.push(parts.length > 0 ? `(${parts.join(" OR ")})` : "0 = 1");
@@ -1497,9 +1457,10 @@ export function pruneAudit(): number {
     ).changes as number;
   }
   if (AUDIT_WRITE_RETENTION_DAYS > 0) {
-    removed += prepared(
-      `DELETE FROM audit_log WHERE created_at < ? AND (error IS NOT NULL OR action NOT IN (${reads}))`,
-    ).run(cutoff(AUDIT_WRITE_RETENTION_DAYS), ...AUDIT_READ_ACTIONS).changes as number;
+    removed += prepared(`DELETE FROM audit_log WHERE created_at < ? AND (error IS NOT NULL OR action NOT IN (${reads}))`).run(
+      cutoff(AUDIT_WRITE_RETENTION_DAYS),
+      ...AUDIT_READ_ACTIONS,
+    ).changes as number;
   }
 
   if (AUDIT_MAX_ROWS > 0) {
@@ -1521,175 +1482,7 @@ export function pruneAudit(): number {
 export function countAudit(filters: AuditFilters = {}): number {
   flushAudit();
   const { clause, params } = buildAuditWhere(filters);
-  return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as { n: number }).n;
-}
-
-export type ExportJobStatus = "queued" | "running" | "done" | "error" | "cancelled";
-
-export interface ExportJobRow {
-  id: string;
-  connectionId: string;
-  schema: string | undefined;
-  table: string;
-  format: "csv" | "json";
-  rowLimit: number;
-  columns: string[];
-  labelColumns: string[];
-  filters: FilterCondition[] | undefined;
-  combinator: Combinator | undefined;
-  sort: string | undefined;
-  sortDir: "asc" | "desc" | undefined;
-  search: string | undefined;
-  status: ExportJobStatus;
-  rowCount: number | null;
-  filePath: string | null;
-  error: string | null;
-  userId: string;
-  createdAt: string;
-  completedAt: string | null;
-}
-
-function rowToExportJob(r: Record<string, unknown>): ExportJobRow {
-  return {
-    id: r.id as string,
-    connectionId: r.connection_id as string,
-    schema: (r.schema as string | null) ?? undefined,
-    table: r.table_name as string,
-    format: r.format as "csv" | "json",
-    rowLimit: r.row_limit as number,
-    columns: JSON.parse(r.columns as string),
-    labelColumns: JSON.parse(r.label_columns as string),
-    filters: r.filters ? JSON.parse(r.filters as string) : undefined,
-    combinator: (r.combinator as Combinator | null) ?? undefined,
-    sort: (r.sort as string | null) ?? undefined,
-    sortDir: (r.sort_dir as "asc" | "desc" | null) ?? undefined,
-    search: (r.search as string | null) ?? undefined,
-    status: r.status as ExportJobStatus,
-    rowCount: (r.row_count as number | null) ?? null,
-    filePath: (r.file_path as string | null) ?? null,
-    error: (r.error as string | null) ?? null,
-    userId: r.user_id as string,
-    createdAt: r.created_at as string,
-    completedAt: (r.completed_at as string | null) ?? null,
-  };
-}
-
-export interface NewExportJob {
-  connectionId: string;
-  schema: string | undefined;
-  table: string;
-  format: "csv" | "json";
-  rowLimit: number;
-  columns: string[];
-  labelColumns: string[];
-  filters?: FilterCondition[];
-  combinator?: Combinator;
-  sort?: string;
-  sortDir?: "asc" | "desc";
-  search?: string;
-  userId: string;
-}
-
-export function createExportJob(job: NewExportJob): ExportJobRow {
-  const id = v7();
-  prepared(
-    `INSERT INTO export_jobs
-      (id, connection_id, schema, table_name, format, row_limit, columns, label_columns,
-       filters, combinator, sort, sort_dir, search, status, user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
-  ).run(
-    id,
-    job.connectionId,
-    job.schema ?? null,
-    job.table,
-    job.format,
-    job.rowLimit,
-    JSON.stringify(job.columns),
-    JSON.stringify(job.labelColumns),
-    job.filters ? JSON.stringify(job.filters) : null,
-    job.combinator ?? null,
-    job.sort ?? null,
-    job.sortDir ?? null,
-    job.search ?? null,
-    job.userId,
-  );
-  pruneExportJobs();
-  return getExportJob(id)!;
-}
-
-export function updateExportJob(
-  id: string,
-  patch: Partial<Pick<ExportJobRow, "status" | "rowCount" | "filePath" | "error">> & { completed?: boolean },
-): void {
-  const fields: string[] = [];
-  const values: (string | number | null)[] = [];
-  if (patch.status !== undefined) {
-    fields.push("status = ?");
-    values.push(patch.status);
-  }
-  if (patch.rowCount !== undefined) {
-    fields.push("row_count = ?");
-    values.push(patch.rowCount);
-  }
-  if (patch.filePath !== undefined) {
-    fields.push("file_path = ?");
-    values.push(patch.filePath);
-  }
-  if (patch.error !== undefined) {
-    fields.push("error = ?");
-    values.push(patch.error);
-  }
-  if (patch.completed) {
-    fields.push("completed_at = datetime('now')");
-  }
-  if (fields.length === 0) return;
-  values.push(id);
-  prepared(`UPDATE export_jobs SET ${fields.join(", ")} WHERE id = ?`).run(...values);
-}
-
-export function getExportJob(id: string): ExportJobRow | null {
-  const r = prepared("SELECT * FROM export_jobs WHERE id = ?").get(id) as Record<string, unknown> | undefined;
-  return r ? rowToExportJob(r) : null;
-}
-
-export function listExportJobsForUser(userId: string, limit = 50): ExportJobRow[] {
-  const rows = prepared("SELECT * FROM export_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(
-    userId,
-    limit,
-  ) as Record<string, unknown>[];
-  return rows.map(rowToExportJob);
-}
-
-export function deleteExportJob(id: string): void {
-  const job = getExportJob(id);
-  if (!job) return;
-  deleteExportJobFile(job.filePath);
-  prepared("DELETE FROM export_jobs WHERE id = ?").run(id);
-}
-
-function deleteExportJobFile(filePath: string | null): void {
-  if (!filePath) return;
-  unlink(filePath).catch(() => {});
-}
-
-export function pruneExportJobs(): number {
-  const finished = prepared(
-    `SELECT id, file_path FROM export_jobs WHERE status IN ('done','error','cancelled') AND created_at < ?`,
-  ).all(cutoffMinutes(EXPORT_JOB_TTL_MINUTES)) as { id: string; file_path: string | null }[];
-  const stale = prepared(
-    `SELECT id, file_path FROM export_jobs WHERE status IN ('queued','running') AND created_at < ?`,
-  ).all(cutoffMinutes(EXPORT_JOB_STALE_MINUTES)) as { id: string; file_path: string | null }[];
-
-  for (const row of [...finished, ...stale]) deleteExportJobFile(row.file_path);
-
-  const ids = [...finished, ...stale].map((r) => r.id);
-  if (ids.length === 0) return 0;
-  const placeholders = ids.map(() => "?").join(", ");
-  return prepared(`DELETE FROM export_jobs WHERE id IN (${placeholders})`).run(...ids).changes as number;
-}
-
-function cutoffMinutes(minutes: number): string {
-  return new Date(Date.now() - minutes * 60_000).toISOString().replace("T", " ").slice(0, 19);
+  return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as unknown as CountRow).n;
 }
 
 export interface CleanupStats {
@@ -1754,16 +1547,13 @@ export function getConnectionCleanupStats(connectionIds?: string | string[], use
   const userWhere = userId ? "WHERE user_id = ?" : "";
   const userParams = userId ? [userId] : [];
 
-  const userPrefsCount = (
-    prepared(`SELECT COUNT(*) AS n FROM user_prefs ${userWhere}`).get(...userParams) as { n: number }
-  ).n;
-  const dashboardPinsCount = (
-    prepared(`SELECT COUNT(*) AS n FROM dashboard_pins ${userWhere}`).get(...userParams) as { n: number }
-  ).n;
+  const userPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_prefs ${userWhere}`).get(...userParams) as unknown as CountRow).n;
+  const dashboardPinsCount = (prepared(`SELECT COUNT(*) AS n FROM dashboard_pins ${userWhere}`).get(...userParams) as unknown as CountRow)
+    .n;
   const orphanTagsCount = (
     prepared(
       `SELECT COUNT(*) AS n FROM tags WHERE id NOT IN (SELECT tag_id FROM connection_tags) AND id NOT IN (SELECT tag_id FROM dashboard_tags) AND id NOT IN (SELECT tag_id FROM team_tags)`,
-    ).get() as { n: number }
+    ).get() as unknown as CountRow
   ).n;
 
   let hasLabel = false;
@@ -1786,94 +1576,79 @@ export function getConnectionCleanupStats(connectionIds?: string | string[], use
       if (conn.label && conn.label !== conn.name) hasLabel = true;
       if (conn.description) hasDescription = true;
 
-      const ct = (
-        prepared("SELECT COUNT(*) AS n FROM connection_tags WHERE connection_id = ?").get(conn.id) as { n: number }
-      ).n;
+      const ct = (prepared("SELECT COUNT(*) AS n FROM connection_tags WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       connectionTagsCount += ct;
 
       const tt = (
-        prepared(
-          "SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ? AND tag_ids IS NOT NULL AND tag_ids != '[]'",
-        ).get(conn.id) as { n: number }
+        prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ? AND tag_ids IS NOT NULL AND tag_ids != '[]'").get(
+          conn.id,
+        ) as unknown as CountRow
       ).n;
       tableTagsCount += tt;
 
-      const tO = (
-        prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ?").get(conn.id) as { n: number }
-      ).n;
+      const tO = (prepared("SELECT COUNT(*) AS n FROM table_overrides WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       tableOverridesCount += tO;
 
-      const cO = (
-        prepared("SELECT COUNT(*) AS n FROM column_overrides WHERE connection_id = ?").get(conn.id) as { n: number }
-      ).n;
+      const cO = (prepared("SELECT COUNT(*) AS n FROM column_overrides WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       columnOverridesCount += cO;
 
       const ucp = (
-        prepared(
-          `SELECT COUNT(*) AS n FROM user_conn_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`,
-        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+        prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`).get(
+          ...[conn.id, ...(userId ? [userId] : [])],
+        ) as unknown as CountRow
       ).n;
       userConnPrefsCount += ucp;
 
       const utp = (
-        prepared(
-          `SELECT COUNT(*) AS n FROM user_table_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`,
-        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+        prepared(`SELECT COUNT(*) AS n FROM user_table_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`).get(
+          ...[conn.id, ...(userId ? [userId] : [])],
+        ) as unknown as CountRow
       ).n;
       userTablePrefsCount += utp;
 
       const ucolp = (
-        prepared(
-          `SELECT COUNT(*) AS n FROM user_column_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`,
-        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+        prepared(`SELECT COUNT(*) AS n FROM user_column_prefs WHERE connection_id = ? ${userId ? "AND user_id = ?" : ""}`).get(
+          ...[conn.id, ...(userId ? [userId] : [])],
+        ) as unknown as CountRow
       ).n;
       userColumnPrefsCount += ucolp;
 
       const vf = (
         prepared(
           "SELECT COUNT(*) AS n FROM virtual_fks WHERE from_connection = ? OR to_connection = ? OR from_connection = ? OR to_connection = ?",
-        ).get(conn.id, conn.id, conn.name, conn.name) as { n: number }
+        ).get(conn.id, conn.id, conn.name, conn.name) as unknown as CountRow
       ).n;
       virtualFksCount += vf;
 
       const sv = (
-        prepared(
-          `SELECT COUNT(*) AS n FROM saved_views WHERE connection_id = ? ${userId ? "AND owner_id = ?" : ""}`,
-        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+        prepared(`SELECT COUNT(*) AS n FROM saved_views WHERE connection_id = ? ${userId ? "AND owner_id = ?" : ""}`).get(
+          ...[conn.id, ...(userId ? [userId] : [])],
+        ) as unknown as CountRow
       ).n;
       savedViewsCount += sv;
 
       const rc = (
-        prepared(
-          `SELECT COUNT(*) AS n FROM record_comments WHERE connection_id = ? ${userId ? "AND author_id = ?" : ""}`,
-        ).get(...[conn.id, ...(userId ? [userId] : [])]) as { n: number }
+        prepared(`SELECT COUNT(*) AS n FROM record_comments WHERE connection_id = ? ${userId ? "AND author_id = ?" : ""}`).get(
+          ...[conn.id, ...(userId ? [userId] : [])],
+        ) as unknown as CountRow
       ).n;
       commentsCount += rc;
 
-      const tg = (
-        prepared("SELECT COUNT(*) AS n FROM team_connections WHERE connection_id = ?").get(conn.id) as { n: number }
-      ).n;
+      const tg = (prepared("SELECT COUNT(*) AS n FROM team_connections WHERE connection_id = ?").get(conn.id) as unknown as CountRow).n;
       teamGrantsCount += tg;
     }
   } else {
-    userConnPrefsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs ${userWhere}`).get(...userParams) as { n: number }
-    ).n;
-    userTablePrefsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM user_table_prefs ${userWhere}`).get(...userParams) as { n: number }
-    ).n;
-    userColumnPrefsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM user_column_prefs ${userWhere}`).get(...userParams) as { n: number }
-    ).n;
+    userConnPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_conn_prefs ${userWhere}`).get(...userParams) as unknown as CountRow).n;
+    userTablePrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_table_prefs ${userWhere}`).get(...userParams) as unknown as CountRow).n;
+    userColumnPrefsCount = (prepared(`SELECT COUNT(*) AS n FROM user_column_prefs ${userWhere}`).get(...userParams) as unknown as CountRow)
+      .n;
     savedViewsCount = (
-      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(...userParams) as {
-        n: number;
-      }
+      prepared(`SELECT COUNT(*) AS n FROM saved_views ${userWhere ? "WHERE owner_id = ?" : ""}`).get(...userParams) as unknown as CountRow
     ).n;
     commentsCount = (
       prepared(`SELECT COUNT(*) AS n FROM record_comments ${userWhere ? "WHERE author_id = ?" : ""}`).get(
         ...userParams,
-      ) as { n: number }
+      ) as unknown as CountRow
     ).n;
   }
 
@@ -1951,9 +1726,7 @@ export function cleanMetadata(opts: CleanupExecutionOptions): CleanupResult {
           let count = 0;
           const ct = prepared("DELETE FROM connection_tags WHERE connection_id = ?").run(conn.id);
           count += (ct.changes as number) || 0;
-          const tt = prepared(
-            "UPDATE table_overrides SET tag_ids = NULL WHERE connection_id = ? AND tag_ids IS NOT NULL",
-          ).run(conn.id);
+          const tt = prepared("UPDATE table_overrides SET tag_ids = NULL WHERE connection_id = ? AND tag_ids IS NOT NULL").run(conn.id);
           count += (tt.changes as number) || 0;
           cleaned.tags = (cleaned.tags || 0) + count;
           totalCount += count;
@@ -1962,18 +1735,9 @@ export function cleanMetadata(opts: CleanupExecutionOptions): CleanupResult {
         if (preferences) {
           let count = 0;
           if (target === "currentUser" && userId) {
-            const cp = prepared("DELETE FROM user_conn_prefs WHERE connection_id = ? AND user_id = ?").run(
-              conn.id,
-              userId,
-            );
-            const tp = prepared("DELETE FROM user_table_prefs WHERE connection_id = ? AND user_id = ?").run(
-              conn.id,
-              userId,
-            );
-            const colP = prepared("DELETE FROM user_column_prefs WHERE connection_id = ? AND user_id = ?").run(
-              conn.id,
-              userId,
-            );
+            const cp = prepared("DELETE FROM user_conn_prefs WHERE connection_id = ? AND user_id = ?").run(conn.id, userId);
+            const tp = prepared("DELETE FROM user_table_prefs WHERE connection_id = ? AND user_id = ?").run(conn.id, userId);
+            const colP = prepared("DELETE FROM user_column_prefs WHERE connection_id = ? AND user_id = ?").run(conn.id, userId);
             count += ((cp.changes as number) || 0) + ((tp.changes as number) || 0) + ((colP.changes as number) || 0);
           } else {
             const cp = prepared("DELETE FROM user_conn_prefs WHERE connection_id = ?").run(conn.id);

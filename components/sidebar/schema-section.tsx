@@ -10,13 +10,7 @@ import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { tagRowStyle } from "@/lib/data/tag-colors";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import {
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
-  SidebarMenuAction,
-} from "@/components/ui/sidebar";
+import { SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuAction } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { TableMenu } from "./table-menu";
@@ -51,16 +45,7 @@ interface TableRowProps {
   onSaved: () => void;
 }
 
-function TableRow({
-  connectionId,
-  connectionName,
-  schemaName,
-  urlSchema,
-  pathname,
-  t,
-  hidden,
-  onSaved,
-}: TableRowProps) {
+function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved }: TableRowProps) {
   const [hasOpened, setHasOpened] = useState(false);
   const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
   const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name });
@@ -74,18 +59,14 @@ function TableRow({
         className={cn(
           "rounded-l-none",
           hidden && "line-through",
-          tagStyle &&
-            "relative border border-l-0 border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!",
+          tagStyle && "relative border border-l-0 border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!",
         )}
         style={{
           ...(hidden ? { color: "var(--muted-foreground-faint)" } : undefined),
           ...tagStyle,
         }}
         render={
-          <Link
-            href={href}
-            title={[t.label, t.label !== t.name ? t.name : null, hidden ? "hidden" : null].filter(Boolean).join(" · ")}
-          />
+          <Link href={href} title={[t.label, t.label !== t.name ? t.name : null, hidden ? "hidden" : null].filter(Boolean).join(" · ")} />
         }
       >
         <span className="truncate">{t.label}</span>

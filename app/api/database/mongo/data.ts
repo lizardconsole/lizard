@@ -1,4 +1,6 @@
 import type { Document } from "mongodb";
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
@@ -6,14 +8,9 @@ import type { ListParams, GroupedListParams, ExportSpec, WriteOptions } from "@/
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
-import {
-  effectiveKey,
-  findColumn,
-  findUpdatedAtColumn,
-  guessDisplayColumn,
-  hasColumn,
-} from "@/lib/introspect/heuristics";
+import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE } from "@/config";
+import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
+import { effectiveKey, findColumn, findUpdatedAtColumn, guessDisplayColumn, hasColumn } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
 import { history } from "@/lib/metadata/history";
@@ -42,14 +39,7 @@ function pkFromRow(table: TableInfo, row: Record<string, unknown>): Record<strin
 }
 
 function dayKeyInZone(d: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
-  return `${get("year")}-${get("month")}-${get("day")} 00:00:00`;
+  return `${format(new TZDate(d, timezone), "yyyy-MM-dd")} 00:00:00`;
 }
 import { fetchFkLabels } from "@/app/api/data/crud";
 import { CrudError } from "@/lib/errors";
@@ -68,11 +58,7 @@ export function mongoDisplayColumn(conn: ConnectionConfig, table: TableInfo): st
   return guessDisplayColumn(table);
 }
 
-function gridProjection(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  keep: (string | null)[],
-): Record<string, 0 | 1> | undefined {
+function gridProjection(conn: ConnectionConfig, table: TableInfo, keep: (string | null)[]): Record<string, 0 | 1> | undefined {
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column);
   if (prunable.length === 0) return undefined;
@@ -91,13 +77,7 @@ function sortSpec(table: TableInfo, sort?: string, sortDir?: "asc" | "desc"): Re
   return { _id: -1 };
 }
 
-function whereFor(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  filters?: FilterCondition[],
-  combinator?: Combinator,
-  search?: string,
-) {
+function whereFor(conn: ConnectionConfig, table: TableInfo, filters?: FilterCondition[], combinator?: Combinator, search?: string) {
   const filter = buildMongoFilter(table, filters ?? [], combinator ?? "and");
   const searchFilter = search ? buildMongoSearchFilter(conn, table, search) : null;
   return andFilters(filter, searchFilter);
@@ -111,11 +91,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   const where = whereFor(conn, table, params.filters, params.combinator, params.search);
   const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
   const skip = Math.max(params.page, 0) * pageSize;
-  const projection = gridProjection(conn, table, [
-    ...effectiveKey(table),
-    mongoDisplayColumn(conn, table),
-    params.sort ?? null,
-  ]);
+  const projection = gridProjection(conn, table, [...effectiveKey(table), mongoDisplayColumn(conn, table), params.sort ?? null]);
 
   const docs = await coll
     .find(where, { ...(projection && { projection }), maxTimeMS: READ_MAX_TIME_MS, signal })
@@ -140,12 +116,12 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   return { rows, hasMore, total, fkLabels };
 }
 
-export async function mongoListGroupedRows(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  params: GroupedListParams,
-  signal: AbortSignal,
-) {
+interface DayGroup {
+  _id: Date;
+  count: number;
+}
+
+export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams, signal: AbortSignal) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
@@ -186,7 +162,7 @@ export async function mongoListGroupedRows(
         { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal },
       )
       .toArray();
-    const days = grouped.filter((g) => g._id instanceof Date) as { _id: Date; count: number }[];
+    const days = grouped.filter((g) => g._id instanceof Date) as DayGroup[];
     const groupCounts: Record<string, number> = {};
     for (const g of days) groupCounts[dayKeyInZone(g._id, timezone)] = g.count;
 
@@ -195,11 +171,7 @@ export async function mongoListGroupedRows(
         const start = g._id;
         const end = new Date(start.getTime() + 86_400_000);
         const dayFilter = andFilters(where, { [params.groupBy]: { $gte: start, $lt: end } });
-        const docs = await coll
-          .find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS, signal })
-          .sort(sort)
-          .limit(perGroup)
-          .toArray();
+        const docs = await coll.find(dayFilter, { maxTimeMS: READ_MAX_TIME_MS, signal }).sort(sort).limit(perGroup).toArray();
         for (const d of docs) flattenPromotedColumns(d, overrides);
         return docs.map((d) => serializeDoc(d, timezone));
       }),
@@ -225,8 +197,7 @@ export async function mongoListGroupedRows(
   const groupCounts: Record<string, number> = {};
   for (const g of rows) {
     const keyVal = g._id;
-    const key =
-      keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
+    const key = keyVal == null ? "" : keyVal instanceof Date ? String(serializeValue(keyVal, timezone)) : String(keyVal);
     groupCounts[key] = g.count as number;
     for (const doc of g.docs as Record<string, unknown>[]) {
       flattenPromotedColumns(doc, overrides);
@@ -245,30 +216,27 @@ export async function runMongoExport(
   sink: NodeJS.WritableStream,
   signal: AbortSignal,
   onProgress?: (rowsWritten: number) => void,
-): Promise<{ rowCount: number; truncated: boolean }> {
+): Promise<{ rowCount: number }> {
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, spec.filters, spec.combinator, spec.search);
-  const sort = sortSpec(table, spec.sort, spec.sortDir);
+  const baseSort = sortSpec(table, spec.sort, spec.sortDir);
+  const sort: Record<string, 1 | -1> = "_id" in baseSort ? baseSort : { ...baseSort, _id: 1 };
 
   const validNames = new Set(table.columns.map((c) => c.name));
   const requested = spec.columns.filter((c) => validNames.has(c));
   const baseColumns = requested.length > 0 ? requested : table.columns.map((c) => c.name);
   const outputColumns = baseColumns.flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
-  const rowLimit = Math.min(spec.rowLimit, EXPORT_ROW_LIMIT);
-  const writer = createRowWriter(spec.format, sink, outputColumns);
+  const rowLimit = spec.rowLimit ?? Infinity;
+  const writer = createRowWriter(spec.format, sink, outputColumns, { signal });
 
   let rowCount = 0;
-  let truncated = false;
   for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
     if (signal.aborted) throw new Error("Query cancelled");
     const remaining = rowLimit - rowCount;
-    if (remaining <= 0) {
-      truncated = true;
-      break;
-    }
+    if (remaining <= 0) break;
     const pageSize = Math.min(EXPORT_CHUNK_SIZE, remaining);
     const docs = await coll
       .find(where, { maxTimeMS: READ_MAX_TIME_MS, signal })
@@ -298,13 +266,13 @@ export async function runMongoExport(
       for (const c of outputColumns) out[c] = row[c] ?? null;
       return out;
     });
-    writer.writeRows(narrowedRows);
+    await writer.rows(narrowedRows);
     rowCount += pageRows.length;
     onProgress?.(rowCount);
     if (!hasMore) break;
   }
-  writer.close();
-  return { rowCount, truncated };
+  await writer.close();
+  return { rowCount };
 }
 
 function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<string, unknown> {
@@ -318,12 +286,7 @@ function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<strin
   return filter;
 }
 
-export async function mongoGetRow(
-  conn: ConnectionConfig,
-  table: TableInfo,
-  key: Record<string, unknown>,
-  signal: AbortSignal,
-) {
+export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key: Record<string, unknown>, signal: AbortSignal) {
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS, signal });
@@ -352,13 +315,7 @@ export async function mongoColumnSuggestions(
   }
   const groups = await coll
     .aggregate<{ _id: unknown }>(
-      [
-        { $match: match },
-        { $unwind: `$${column}` },
-        { $group: { _id: `$${column}` } },
-        { $sort: { _id: 1 } },
-        { $limit: limit },
-      ],
+      [{ $match: match }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();
@@ -379,12 +336,7 @@ export async function mongoDistinctColumnValues(
   const coll = db.collection(table.name);
   const sampled = await coll
     .aggregate<{ _id: unknown }>(
-      [
-        { $match: { [column]: { $ne: null } } },
-        { $limit: 500 },
-        { $unwind: `$${column}` },
-        { $group: { _id: `$${column}` } },
-      ],
+      [{ $match: { [column]: { $ne: null } } }, { $limit: 500 }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
     .toArray();
@@ -477,47 +429,56 @@ export async function mongoCreateRow(
   }
 }
 
-const IMPORT_ROW_LIMIT = 5000;
+interface MongoWriteError {
+  insertedCount?: number;
+  writeErrors?: { index: number; errmsg?: string }[];
+}
 
-export async function mongoBulkInsert(
+export async function mongoImportRows(
   conn: ConnectionConfig,
   table: TableInfo,
-  rows: Record<string, unknown>[],
+  records: AsyncIterable<ImportRecord>,
+  targetColumns: string[],
   { signal, actor }: WriteOptions,
-): Promise<{ inserted: number; errors: { row: number; message: string }[] }> {
-  if (rows.length === 0) return { inserted: 0, errors: [] };
-  if (rows.length > IMPORT_ROW_LIMIT) throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
+): Promise<ImportResult> {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   assertNotAborted(signal);
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
-  const errors: { row: number; message: string }[] = [];
-  let inserted = 0;
-  const docs = rows.map((r) => {
-    const d = nestDottedKeys(coercePayload(table, r));
-    if (d._id == null || d._id === "") delete d._id;
-    return d;
-  });
+  const tally = new ImportTally();
+
+  async function flush(batch: ImportRow[]): Promise<void> {
+    const docs = batch.map((r) => {
+      const d = nestDottedKeys(coercePayload(table, r.data));
+      if (d._id == null || d._id === "") delete d._id;
+      return d;
+    });
+    try {
+      const res = await coll.insertMany(docs, { ordered: false, maxTimeMS: WRITE_MAX_TIME_MS });
+      tally.inserted += res.insertedCount;
+    } catch (e: unknown) {
+      const err = e as MongoWriteError;
+      if (!err.writeErrors) throw friendlyError(e);
+      tally.inserted += err.insertedCount ?? 0;
+      for (const we of err.writeErrors) tally.addError(batch[we.index]?.index ?? we.index, we.errmsg ?? "insert failed");
+    }
+  }
+
   try {
-    const res = await coll.insertMany(docs, { ordered: false, maxTimeMS: WRITE_MAX_TIME_MS });
-    inserted = res.insertedCount;
-  } catch (e: unknown) {
-    const err = e as { insertedCount?: number; writeErrors?: { index: number; errmsg?: string }[] };
-    inserted = err.insertedCount ?? 0;
-    for (const we of err.writeErrors ?? []) errors.push({ row: we.index, message: we.errmsg ?? "insert failed" });
-    if (!err.writeErrors) throw friendlyError(e);
+    await batchImportRecords(records, targetColumns, IMPORT_BATCH_SIZE, tally, flush, { signal });
+    return tally.result();
+  } finally {
+    if (tally.inserted > 0) {
+      logAudit({
+        ...(actor !== undefined && { actor }),
+        action: "import",
+        sql: `insertMany ${table.schema}.${table.name} (${tally.inserted} rows)`,
+        connections: [conn.id],
+        rowCount: tally.inserted,
+      });
+      publishRowEvent(conn.id, table.schema, table.name, { type: "row", action: "bulk", pk: null });
+    }
   }
-  logAudit({
-    ...(actor !== undefined && { actor }),
-    action: "import",
-    sql: `insertMany ${table.schema}.${table.name} (${inserted} rows)`,
-    connections: [conn.id],
-    rowCount: inserted,
-  });
-  if (inserted > 0) {
-    publishRowEvent(conn.id, table.schema, table.name, { type: "row", action: "bulk", pk: null });
-  }
-  return { inserted, errors };
 }
 
 export async function mongoUpdateRow(
@@ -631,9 +592,14 @@ export async function mongoDeleteRow(
   }
 }
 
+interface MongoOpError {
+  code?: number;
+  message?: string;
+}
+
 function friendlyError(e: unknown): CrudError {
   if (e instanceof CrudError) return e;
-  const err = e as { code?: number; message?: string };
+  const err = e as MongoOpError;
   if (err.code === 11000) return new CrudError("A record with these values already exists (duplicate key)", 409);
   if (err.message && /not primary/i.test(err.message)) {
     return new CrudError(

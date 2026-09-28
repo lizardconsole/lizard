@@ -9,11 +9,7 @@ export interface CurrencyCellProps {
 export function CurrencyCell({ value, className }: CurrencyCellProps) {
   const amount = Number(value);
   if (value === null || value === undefined || isNaN(amount)) {
-    return value === null || value === undefined ? (
-      <NullValue />
-    ) : (
-      <span className="text-muted-foreground">{String(value)}</span>
-    );
+    return value === null || value === undefined ? <NullValue /> : <span className="text-muted-foreground">{String(value)}</span>;
   }
 
   let formatted = String(value);

@@ -16,16 +16,7 @@ export interface ComposerProps {
   settings: ReactNode;
 }
 
-export function Composer({
-  disabled,
-  busy,
-  onAsk,
-  onStop,
-  onNewConversation,
-  history,
-  traces,
-  settings,
-}: ComposerProps) {
+export function Composer({ disabled, busy, onAsk, onStop, onNewConversation, history, traces, settings }: ComposerProps) {
   const [question, setQuestion] = useState("");
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const draftRef = useRef("");
@@ -71,12 +62,7 @@ export function Composer({
               setQuestion(history[next] ?? "");
               return;
             }
-            if (
-              e.key === "ArrowDown" &&
-              !e.shiftKey &&
-              historyIndex !== null &&
-              el.selectionStart === el.value.length
-            ) {
+            if (e.key === "ArrowDown" && !e.shiftKey && historyIndex !== null && el.selectionStart === el.value.length) {
               e.preventDefault();
               const next = historyIndex - 1;
               setHistoryIndex(next < 0 ? null : next);

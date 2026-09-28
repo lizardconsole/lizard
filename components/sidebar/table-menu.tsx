@@ -60,16 +60,7 @@ interface TableMenuProps {
   onSaved: () => void;
 }
 
-export function TableMenu({
-  connectionId,
-  connection,
-  schemaName,
-  schema,
-  table,
-  isView,
-  override,
-  onSaved,
-}: TableMenuProps) {
+export function TableMenu({ connectionId, connection, schemaName, schema, table, isView, override, onSaved }: TableMenuProps) {
   const target = { connection, schema, table };
   const qualified = schema ? `${schema}.${table}` : table;
 

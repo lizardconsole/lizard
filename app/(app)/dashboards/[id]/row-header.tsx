@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, GripVertical, Plus, Settings2, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardPaste, GripVertical, Plus, Settings2, Trash2 } from "lucide-react";
 import type { DashboardRow } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,10 +15,11 @@ interface RowHeaderProps {
   onToggle: () => void;
   onRename: (title: string) => void;
   onAddPanel: () => void;
+  onPastePanel: () => void;
   onDelete: () => void;
 }
 
-export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAddPanel, onDelete }: RowHeaderProps) {
+export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAddPanel, onPastePanel, onDelete }: RowHeaderProps) {
   const [options, setOptions] = useState(false);
   const Chevron = row.collapsed ? ChevronRight : ChevronDown;
   return (
@@ -32,12 +33,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           <GripVertical className="size-3.5" />
         </span>
       )}
-      <button
-        type="button"
-        className="flex items-center gap-1.5 min-w-0 cursor-pointer"
-        aria-expanded={!row.collapsed}
-        onClick={onToggle}
-      >
+      <button type="button" className="flex items-center gap-1.5 min-w-0 cursor-pointer" aria-expanded={!row.collapsed} onClick={onToggle}>
         <Chevron className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
         <span className="text-[13px] font-medium truncate">{row.title || "Untitled row"}</span>
         {row.collapsed && panelCount > 0 && (
@@ -50,15 +46,26 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
       {editable && (
         <>
           {!row.collapsed && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Add a panel to ${row.title || "this row"}`}
-              title="Add a panel to this row"
-              onClick={onAddPanel}
-            >
-              <Plus className="size-3.5" />
-            </Button>
+            <>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Add a panel to ${row.title || "this row"}`}
+                title="Add a panel to this row"
+                onClick={onAddPanel}
+              >
+                <Plus className="size-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Paste a panel into ${row.title || "this row"}`}
+                title="Paste a copied panel into this row"
+                onClick={onPastePanel}
+              >
+                <ClipboardPaste className="size-3.5" />
+              </Button>
+            </>
           )}
           <Button
             variant="ghost"
@@ -69,13 +76,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           >
             <Settings2 className="size-3.5" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Delete row ${row.title}`}
-            title="Delete row"
-            onClick={onDelete}
-          >
+          <Button variant="ghost" size="icon-xs" aria-label={`Delete row ${row.title}`} title="Delete row" onClick={onDelete}>
             <Trash2 className="size-3.5" />
           </Button>
         </>

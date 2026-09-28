@@ -39,9 +39,7 @@ describe("date-range substitution", () => {
   });
 
   it("expands a bare start date to the first instant of that day", () => {
-    const sql = substituteVariables("select * from t where a >= '${datetime.from}'", [
-      range("2026-08-02", "2026-08-04"),
-    ]);
+    const sql = substituteVariables("select * from t where a >= '${datetime.from}'", [range("2026-08-02", "2026-08-04")]);
     expect(sql).toBe("select * from t where a >= '2026-08-02 00:00:00'");
   });
 

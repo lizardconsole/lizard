@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { handler } from "@/lib/handler";
 import { AI_DOCTOR_MAX_TAGS_PER_TABLE } from "@/config";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
@@ -62,69 +62,65 @@ function virtualFkKey(fk: VirtualFkIdentity): string {
   return `${fk.fromConnection}:${fk.fromSchema}.${fk.fromTable}|${fk.toConnection}:${fk.toSchema}.${fk.toTable}|${pairs}`;
 }
 
-export async function POST(req: Request) {
-  try {
-    const body = bodySchema.parse(await req.json());
-    const user = await requireConnectionAccess(body.connectionId, "write");
+export const POST = handler(async function POST(req) {
+  const body = bodySchema.parse(await req.json());
+  const user = await requireConnectionAccess(body.connectionId, "write");
 
-    const relationships = transaction(() => {
-      const storedOverrides = listTableOverridesForConnection(body.connectionId);
-      for (const t of body.tables) {
-        const existing = resolveTableOverride(storedOverrides, body.connectionId, t.schema, t.table);
-        setTableOverride({
-          connectionId: body.connectionId,
-          schema: t.schema,
-          table: t.table,
-          hidden: existing?.hidden ?? false,
-          displayColumn: existing?.displayColumn ?? null,
-          label: t.label,
-          note: existing?.note || t.note || null,
-          primaryKey: existing?.primaryKey ?? null,
-          searchable: existing?.searchable ?? true,
-          defaultSort: existing?.defaultSort ?? null,
-          defaultSortDir: existing?.defaultSortDir ?? null,
-          tags: mergeTags(existing?.tags ?? [], t.tags),
-        });
-      }
-
-      const seen = new Set(listVirtualFksForConnection(body.connectionId).map(virtualFkKey));
-      let added = 0;
-      for (const r of body.relationships) {
-        const key = virtualFkKey({ ...r, fromConnection: body.connectionId, toConnection: body.connectionId });
-        if (seen.has(key)) continue;
-        seen.add(key);
-        addVirtualFk({
-          fromConnection: body.connectionId,
-          fromSchema: r.fromSchema,
-          fromTable: r.fromTable,
-          toConnection: body.connectionId,
-          toSchema: r.toSchema,
-          toTable: r.toTable,
-          pairs: r.pairs,
-          constants: [],
-          label: r.label,
-          joinHint: r.joinHint,
-        });
-        added += 1;
-      }
-      return added;
-    });
-
-    if (body.tables.length > 0 || relationships > 0) {
-      invalidateCatalog(body.connectionId);
-      invalidateSearchTargets();
+  const relationships = transaction(() => {
+    const storedOverrides = listTableOverridesForConnection(body.connectionId);
+    for (const t of body.tables) {
+      const existing = resolveTableOverride(storedOverrides, body.connectionId, t.schema, t.table);
+      setTableOverride({
+        connectionId: body.connectionId,
+        schema: t.schema,
+        table: t.table,
+        hidden: existing?.hidden ?? false,
+        displayColumn: existing?.displayColumn ?? null,
+        label: t.label,
+        note: existing?.note || t.note || null,
+        primaryKey: existing?.primaryKey ?? null,
+        searchable: existing?.searchable ?? true,
+        defaultSort: existing?.defaultSort ?? null,
+        defaultSortDir: existing?.defaultSortDir ?? null,
+        tags: mergeTags(existing?.tags ?? [], t.tags),
+      });
     }
 
-    logAudit({
-      actor: user.id,
-      action: "ai_doctor_applied",
-      sql: `${body.tables.length} table labels, ${relationships} virtual relationships`,
-      connections: [body.connectionId],
-      rowCount: body.tables.length + relationships,
-    });
+    const seen = new Set(listVirtualFksForConnection(body.connectionId).map(virtualFkKey));
+    let added = 0;
+    for (const r of body.relationships) {
+      const key = virtualFkKey({ ...r, fromConnection: body.connectionId, toConnection: body.connectionId });
+      if (seen.has(key)) continue;
+      seen.add(key);
+      addVirtualFk({
+        fromConnection: body.connectionId,
+        fromSchema: r.fromSchema,
+        fromTable: r.fromTable,
+        toConnection: body.connectionId,
+        toSchema: r.toSchema,
+        toTable: r.toTable,
+        pairs: r.pairs,
+        constants: [],
+        label: r.label,
+        joinHint: r.joinHint,
+      });
+      added += 1;
+    }
+    return added;
+  });
 
-    return ok({ tables: body.tables.length, relationships });
-  } catch (e) {
-    return fail(e);
+  if (body.tables.length > 0 || relationships > 0) {
+    invalidateCatalog(body.connectionId);
+    invalidateSearchTargets();
   }
-}
+
+  logAudit({
+    actor: user.id,
+    action: "ai_doctor_applied",
+    sql: `${body.tables.length} table labels, ${relationships} virtual relationships`,
+    connections: [body.connectionId],
+    rowCount: body.tables.length + relationships,
+  });
+
+  return { tables: body.tables.length, relationships };
+});

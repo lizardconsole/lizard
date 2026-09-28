@@ -1,7 +1,8 @@
 "use client";
 
 import { request } from "@/lib/request";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,12 +18,7 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import { useAction } from "@/hooks/action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useAuth, canManage } from "@/components/auth-context";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -71,14 +67,17 @@ export default function DashboardsPage() {
 
   const deleteDashboard = useAction((id: string) => request.del(`/api/dashboards/${id}`));
 
+  useEffect(() => {
+    if (dashboardsPage && total > 0 && visible.length === 0 && page > pageCount) setParams({ page: pageCount });
+  }, [dashboardsPage, total, visible.length, page, pageCount, setParams]);
+
   return (
     <div className="container mx-auto">
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Dashboards" }]} />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1">Dashboards</h1>
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or
-          several at once.
+          A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or several at once.
         </p>
       </div>
 
@@ -87,11 +86,7 @@ export default function DashboardsPage() {
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search dashboards…"
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-          />
+          <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
         </InputGroup>
         {isEditor && (
           <ButtonGroup className="ml-auto">
@@ -100,9 +95,7 @@ export default function DashboardsPage() {
               New dashboard
             </Button>
             <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}
-              >
+              <DropdownMenuTrigger render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}>
                 <ChevronDown className="size-3.5" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
@@ -156,11 +149,7 @@ export default function DashboardsPage() {
                           aria-label="Shared with your team"
                         />
                       ) : (
-                        <Lock
-                          className="size-3 shrink-0"
-                          style={{ color: "var(--muted-foreground-faint)" }}
-                          aria-label="Private"
-                        />
+                        <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />
                       ))}
                   </div>
                   <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
@@ -202,7 +191,11 @@ export default function DashboardsPage() {
                           }))
                         )
                           return;
-                        await deleteDashboard(d.id);
+                        try {
+                          await deleteDashboard(d.id);
+                        } catch (e) {
+                          toast(e instanceof Error ? e.message : `Couldn't delete "${d.name}"`);
+                        }
                         useDashboards.invalidate(qc);
                       }}
                     >
@@ -219,8 +212,7 @@ export default function DashboardsPage() {
       {!isLoading && total > DEFAULT_PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-3">
           <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + visible.length} of {total}{" "}
-            dashboards
+            Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + visible.length} of {total} dashboards
           </p>
           <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
         </div>

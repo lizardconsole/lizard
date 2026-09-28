@@ -92,10 +92,9 @@ export function TeamsTab() {
   const PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { isAdmin } = useAuth();
 
-  const [
-    { q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam },
-    setParams,
-  ] = useTeamsParams({ debounce: 200 });
+  const [{ q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam }, setParams] = useTeamsParams({
+    debounce: 200,
+  });
   const page = Math.max(1, pageParam || 1);
   const { connection: connectionFilterInfo } = useConnection(connectionFilter || undefined);
   const { user: memberFilterInfo } = useUser(memberFilter || undefined);

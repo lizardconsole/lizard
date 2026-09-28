@@ -10,10 +10,7 @@ export interface CreateFromExportOverrides {
   showDatetime?: boolean;
 }
 
-export async function createDashboardFromExport(
-  parsed: DashboardExport,
-  overrides?: CreateFromExportOverrides,
-): Promise<string> {
+export async function createDashboardFromExport(parsed: DashboardExport, overrides?: CreateFromExportOverrides): Promise<string> {
   const dash = await request.post<{ id: string }>("/api/dashboards/import", {
     name: overrides?.name ?? parsed.name,
     refreshSeconds: parsed.refreshSeconds,
@@ -24,6 +21,7 @@ export async function createDashboardFromExport(
     showDatetime: overrides?.showDatetime ?? parsed.showDatetime,
     datetimeDefault: parsed.datetimeDefault,
     variables: parsed.variables,
+    rows: parsed.rows,
     panels: parsed.panels,
   });
   return dash.id;

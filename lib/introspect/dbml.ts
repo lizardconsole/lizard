@@ -68,11 +68,7 @@ function tableNote(table: TableInfo): string | undefined {
   return bits.join(" — ");
 }
 
-function toDbmlSchema(
-  tables: TableInfo[],
-  tableNotes?: Map<string, string>,
-  columnNotes?: Map<string, string>,
-): DbmlSchema {
+function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): DbmlSchema {
   const schema: DbmlSchema = {
     tables: [],
     fields: {},
@@ -185,11 +181,7 @@ export function estimateDbmlChars(tables: TableInfo[]): number {
   return total;
 }
 
-export function tablesToDbml(
-  tables: TableInfo[],
-  tableNotes?: Map<string, string>,
-  columnNotes?: Map<string, string>,
-): string {
+export function tablesToDbml(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): string {
   const withColumns = tables.filter((t) => t.columns.length > 0);
   if (withColumns.length === 0) return "";
   return String(importer.generateDbml(toDbmlSchema(withColumns, tableNotes, columnNotes))).trim();
@@ -271,17 +263,12 @@ function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, inScope
     if (!inScope(from) || !inScope(to) || from !== to) continue;
     const [pair] = vfk.pairs;
     if (!pair) continue;
-    lines.push(
-      `Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`,
-    );
+    lines.push(`Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`);
   }
   return lines.join("\n");
 }
 
-export function virtualFksToDbml(
-  virtualFks: VirtualFk[],
-  { resolveConnectionName, inScope }: VirtualRefOptions,
-): string {
+export function virtualFksToDbml(virtualFks: VirtualFk[], { resolveConnectionName, inScope }: VirtualRefOptions): string {
   const blocks: string[] = [];
   for (const vfk of virtualFks) {
     const from = resolveConnectionName(vfk.fromConnection);
@@ -306,9 +293,7 @@ export function virtualFksToDbml(
     if (extras.length) lines.push(`// ${extras.join("; ")}`);
     const [pair] = vfk.pairs;
     if (from === to && pair && vfk.pairs.length === 1) {
-      lines.push(
-        `Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`,
-      );
+      lines.push(`Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`);
     }
     blocks.push(lines.join("\n"));
   }
@@ -328,9 +313,7 @@ export function catalogToDbml(catalog: Catalog, { scope, resolveConnectionName }
 
   const blocks = catalog.connections
     .filter((conn) => inScope(conn.connectionName) && !conn.error)
-    .map((conn) =>
-      connectionToDbml(conn, undefined, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)),
-    );
+    .map((conn) => connectionToDbml(conn, undefined, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)));
 
   const refs = virtualFkRefs(resolvable, options);
   if (refs) blocks.push(refs);
@@ -360,16 +343,12 @@ export function subgraphToDbml(
     const allTables = conn.schemas.flatMap((s) => s.tables);
     const filteredTables = subgraphTableKeys
       ? allTables.filter(
-          (t) =>
-            subgraphTableKeys.has(`${conn.connectionName}.${t.schema}.${t.name}`) ||
-            subgraphTableKeys.has(`${t.schema}.${t.name}`),
+          (t) => subgraphTableKeys.has(`${conn.connectionName}.${t.schema}.${t.name}`) || subgraphTableKeys.has(`${t.schema}.${t.name}`),
         )
       : allTables;
 
     if (filteredTables.length > 0) {
-      blocks.push(
-        connectionToDbml(conn, filteredTables, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)),
-      );
+      blocks.push(connectionToDbml(conn, filteredTables, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)));
     }
   }
 
@@ -379,9 +358,7 @@ export function subgraphToDbml(
   if (virtual) blocks.push(virtual);
 
   if (otherTableNames && otherTableNames.length > 0) {
-    blocks.push(
-      `// Other available tables in scope: ${otherTableNames.join(", ")} (use search_tables or describe_table if needed)`,
-    );
+    blocks.push(`// Other available tables in scope: ${otherTableNames.join(", ")} (use search_tables or describe_table if needed)`);
   }
 
   return blocks.join("\n\n");

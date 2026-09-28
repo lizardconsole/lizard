@@ -3,16 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { z } from "zod";
-import {
-  ChevronRight,
-  Sparkles,
-  LayoutDashboard,
-  ScrollText,
-  Settings,
-  Search,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, Search, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
@@ -71,11 +62,7 @@ export function HomeContent() {
   const { user } = useAuth();
   const aiEnabled = config.features.ai;
   const [{ q: search, tags: tagFilter }, setParams] = useHomeParams({ debounce: 200 });
-  const {
-    data: visible = [],
-    isLoading,
-    isFetching,
-  } = useConnections({ term: search, tags: tagFilter, limit: config.DEFAULT_PAGE_SIZE });
+  const { data: visible = [], isLoading, isFetching } = useConnections({ term: search, tags: tagFilter, limit: config.DEFAULT_PAGE_SIZE });
   const [totalVisible, setTotalVisible] = useState<number | null>(null);
   useEffect(() => {
     if (search === "" && !isFetching) setTotalVisible(visible.length);
@@ -120,10 +107,7 @@ export function HomeContent() {
       </div>
 
       <div className="flex items-center justify-between mb-3">
-        <h2
-          className="text-[13px] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--muted-foreground-faint)" }}
-        >
+        <h2 className="text-[13px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted-foreground-faint)" }}>
           Your databases
         </h2>
         <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings/connections" />}>
@@ -136,11 +120,7 @@ export function HomeContent() {
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search your databases…"
-            value={search}
-            onChange={(e) => setParams({ q: e.target.value })}
-          />
+          <InputGroupInput placeholder="Search your databases…" value={search} onChange={(e) => setParams({ q: e.target.value })} />
           {search && (
             <InputGroupAddon align="inline-end">
               <InputGroupButton size="icon-xs" title="Clear" aria-label="Clear" onClick={() => setParams({ q: null })}>
@@ -193,13 +173,7 @@ export function HomeContent() {
   );
 }
 
-function ConnectionCard({
-  connection: c,
-  onTagClick,
-}: {
-  connection: ConnectionOption;
-  onTagClick?: ((tag: string) => void) | undefined;
-}) {
+function ConnectionCard({ connection: c, onTagClick }: { connection: ConnectionOption; onTagClick?: ((tag: string) => void) | undefined }) {
   const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (
     <Link

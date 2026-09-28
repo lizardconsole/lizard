@@ -22,23 +22,17 @@ const select = (over: Partial<SelectVariable> = {}): SelectVariable => ({
 
 describe("multi-value select variables", () => {
   it("reaches SQL as a quoted list, since the panel can only wrap one value", () => {
-    const sql = substituteVariables("select * from t where status in (${status})", [
-      select({ multi: true, values: ["open", "paid"] }),
-    ]);
+    const sql = substituteVariables("select * from t where status in (${status})", [select({ multi: true, values: ["open", "paid"] })]);
     expect(sql).toBe("select * from t where status in ('open', 'paid')");
   });
 
   it("doubles quotes inside a value — these come from data, not from the panel author", () => {
-    const sql = substituteVariables("select * from t where name in (${status})", [
-      select({ multi: true, values: ["O'Brien"] }),
-    ]);
+    const sql = substituteVariables("select * from t where name in (${status})", [select({ multi: true, values: ["O'Brien"] })]);
     expect(sql).toBe("select * from t where name in ('O''Brien')");
   });
 
   it("renders an empty selection as NULL, which is valid and matches nothing", () => {
-    const sql = substituteVariables("select * from t where status in (${status})", [
-      select({ multi: true, values: [] }),
-    ]);
+    const sql = substituteVariables("select * from t where status in (${status})", [select({ multi: true, values: [] })]);
     expect(sql).toBe("select * from t where status in (NULL)");
   });
 
@@ -64,9 +58,7 @@ describe("multi-value select variables", () => {
   });
 
   it("drops the whole clause when nothing is selected", () => {
-    const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status}) ]]", [
-      select({ multi: true, values: [] }),
-    ]);
+    const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status}) ]]", [select({ multi: true, values: [] })]);
     expect(sql).toBe("select * from t where 1 = 1 ");
   });
 

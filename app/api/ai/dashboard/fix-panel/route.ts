@@ -22,10 +22,7 @@ const bodySchema = z.object({
 
 export const maxDuration = 120;
 
-async function* runFixPanel(
-  body: z.infer<typeof bodySchema>,
-  signal: AbortSignal,
-): AsyncGenerator<AiAgentEvent<QuerySpec>> {
+async function* runFixPanel(body: z.infer<typeof bodySchema>, signal: AbortSignal): AsyncGenerator<AiAgentEvent<QuerySpec>> {
   const fixes = yield* runFixAgent(
     [
       {

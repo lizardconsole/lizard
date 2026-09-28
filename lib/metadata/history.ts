@@ -69,9 +69,12 @@ export namespace history {
     const pkJson = JSON.stringify(entry.pk);
     const nextRevision =
       ((
-        prepared(
-          `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
-        ).get(entry.connectionId, entry.schema, entry.table, pkJson) as { m: number | null }
+        prepared(`SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`).get(
+          entry.connectionId,
+          entry.schema,
+          entry.table,
+          pkJson,
+        ) as { m: number | null }
       ).m ?? 0) + 1;
     prepared(
       `INSERT INTO histories (connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -85,9 +88,13 @@ export namespace history {
       entry.data ? JSON.stringify(entry.data) : null,
       entry.actor || SYSTEM_ACTOR,
     );
-    prepared(
-      `DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`,
-    ).run(entry.connectionId, entry.schema, entry.table, pkJson, nextRevision - HISTORY_MAX_REVISIONS_PER_ROW);
+    prepared(`DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`).run(
+      entry.connectionId,
+      entry.schema,
+      entry.table,
+      pkJson,
+      nextRevision - HISTORY_MAX_REVISIONS_PER_ROW,
+    );
   }
 
   export function list(
@@ -95,9 +102,12 @@ export namespace history {
     signal?: AbortSignal,
   ): HistoryRow[] {
     assertNotAborted(signal);
-    const rows = prepared(
-      `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`,
-    ).all(connectionId, schema, table, limit) as Record<string, unknown>[];
+    const rows = prepared(`SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`).all(
+      connectionId,
+      schema,
+      table,
+      limit,
+    ) as Record<string, unknown>[];
     return rows.map(rowToHistory);
   }
 

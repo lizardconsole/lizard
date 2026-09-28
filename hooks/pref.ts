@@ -17,8 +17,7 @@ export function usePref<T>(key: string, defaultValue: T): [T, (next: T) => void,
   const writeSignal = useSupersedingSignal();
   const { data: pref = defaultValue, isPending } = useQuery<T>({
     queryKey: userPrefKey(key),
-    queryFn: ({ signal }) =>
-      request<T | null>("/api/prefs", { params: { key }, signal }).then((v) => v ?? defaultValue),
+    queryFn: ({ signal }) => request<T | null>("/api/prefs", { params: { key }, signal }).then((v) => v ?? defaultValue),
     staleTime: Infinity,
   });
   const setPref = (next: T) => {
@@ -40,7 +39,7 @@ export function useConnPref<T>(
   const { data: pref = defaultValue } = useQuery<T>({
     queryKey: userConnPrefKey(connectionId, key),
     queryFn: ({ signal }) =>
-      request<T | null>("/api/conn-prefs", { params: { connectionId, key }, signal }).then((v) => v ?? defaultValue),
+      request<T | null>("/api/conn-prefs", { params: { connection: connectionId, key }, signal }).then((v) => v ?? defaultValue),
     staleTime: Infinity,
     enabled,
   });

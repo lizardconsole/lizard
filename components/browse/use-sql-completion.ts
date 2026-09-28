@@ -54,8 +54,7 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
   const results = useQueries({
     queries: scoped.map((connection) => ({
       queryKey: schemaMetaKey(connection, undefined),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
+      queryFn: ({ signal }: { signal: AbortSignal }) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
       staleTime: SCHEMA_META_STALE_TIME_MS,
     })),
   });

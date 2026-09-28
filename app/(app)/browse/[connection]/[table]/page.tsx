@@ -19,30 +19,12 @@ import { useGridState } from "@/components/browse/use-grid-state";
 import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
-import {
-  availableViews,
-  kanbanGroupColumns,
-  dateColumns,
-  selfRefColumn,
-  type ViewType,
-} from "@/components/browse/view-types";
-import {
-  GalleryView,
-  CalendarView,
-  TreeView,
-  currentCalendarCursor,
-  type CalendarCursor,
-} from "@/components/browse/table-views";
+import { availableViews, kanbanGroupColumns, dateColumns, selfRefColumn, type ViewType } from "@/components/browse/view-types";
+import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type CalendarCursor } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
-import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
+import { ImportDialog } from "@/components/browse/import-dialog";
 import { ExportDialog } from "@/components/export-dialog";
-import {
-  useSchemaParam,
-  recordHref,
-  recordEditHref,
-  recordNewHref,
-  schemaHref,
-} from "@/components/browse/use-schema-param";
+import { useSchemaParam, recordHref, recordEditHref, recordNewHref, schemaHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
@@ -78,11 +60,7 @@ export default function TablePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const schema = useSchemaParam();
-  const {
-    meta,
-    isLoading: catalogLoading,
-    error: catalogError,
-  } = useTableMeta(params.connection, schema, params.table);
+  const { meta, isLoading: catalogLoading, error: catalogError } = useTableMeta(params.connection, schema, params.table);
   const { connection } = useConnection(params.connection);
   const redirect = useCurrentLocation();
 
@@ -97,20 +75,8 @@ export default function TablePage() {
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
   const gridKey = [params.connection, schema ?? "", params.table].join(NUL);
-  const {
-    page,
-    sort,
-    sortDir,
-    filterSet,
-    filterOpen,
-    search,
-    setPage,
-    setSort,
-    setSortDir,
-    setFilterSet,
-    setFilterOpen,
-    setSearch,
-  } = useGridState(gridKey);
+  const { page, sort, sortDir, filterSet, filterOpen, search, setPage, setSort, setSortDir, setFilterSet, setFilterOpen, setSearch } =
+    useGridState(gridKey);
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
@@ -133,11 +99,7 @@ export default function TablePage() {
     params.table,
   );
   const [columnSizing, setColumnSizing] = useColumnWidths(meta?.connectionId, meta?.resolvedSchema, params.table);
-  const [tablePrefs, setTablePref, tablePrefsLoaded] = useTablePrefs(
-    meta?.connectionId,
-    meta?.resolvedSchema,
-    params.table,
-  );
+  const [tablePrefs, setTablePref, tablePrefsLoaded] = useTablePrefs(meta?.connectionId, meta?.resolvedSchema, params.table);
   const [selectedRows, setSelectedRows] = useState<Record<string, unknown>[]>([]);
   const [clearSelectionSignal, setClearSelectionSignal] = useState(0);
   const clearSelection = () => {
@@ -352,10 +314,7 @@ export default function TablePage() {
       for (const row of selectedRows) {
         const pk: Record<string, unknown> = {};
         for (const k of rowKey) pk[k] = row[k];
-        await request.del(
-          dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta.schema }),
-          { pk },
-        );
+        await request.del(dataApiUrl({ connection: params.connection, table: params.table, path: "row", schema: meta.schema }), { pk });
       }
       clearSelection();
       refetch();
@@ -408,32 +367,18 @@ export default function TablePage() {
           <Button
             variant="secondary"
             nativeButton={false}
-            render={
-              <Link href={schemaHref({ connection: params.connection, schema: meta.schema, table: params.table })} />
-            }
+            render={<Link href={schemaHref({ connection: params.connection, schema: meta.schema, table: params.table })} />}
           >
             <Columns3 className="size-3.5" /> Schema
           </Button>
           <ButtonGroup>
             {config.features.export && (
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="Export"
-                title="Export"
-                onClick={() => setExporting(true)}
-              >
+              <Button variant="secondary" size="icon" aria-label="Export" title="Export" onClick={() => setExporting(true)}>
                 <Download className="size-3.5" />
               </Button>
             )}
             {meta.writable && config.features.import && (
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="Import CSV"
-                title="Import CSV"
-                onClick={() => setImporting(true)}
-              >
+              <Button variant="secondary" size="icon" aria-label="Import" title="Import" onClick={() => setImporting(true)}>
                 <Upload className="size-3.5" />
               </Button>
             )}
@@ -546,6 +491,7 @@ export default function TablePage() {
               variant="secondary"
               size="icon-sm"
               aria-label="Refresh"
+              title="Refresh"
               onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
             >
               <RefreshCw
@@ -557,10 +503,7 @@ export default function TablePage() {
         </div>
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
-        <div
-          className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md"
-          style={{ background: "var(--primary-soft)" }}
-        >
+        <div className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md" style={{ background: "var(--primary-soft)" }}>
           <span className="text-[13px]" style={{ color: "var(--primary)" }}>
             {selectedRows.length} selected
           </span>
@@ -636,9 +579,7 @@ export default function TablePage() {
       )}
       {(() => {
         const grouped = viewType === "kanban" || viewType === "calendar";
-        const empty = grouped
-          ? !groupedLoading && groupedData?.rows.length === 0
-          : !isLoading && data?.rows.length === 0;
+        const empty = grouped ? !groupedLoading && groupedData?.rows.length === 0 : !isLoading && data?.rows.length === 0;
         return (
           empty && (
             <p className="px-1 py-6 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
@@ -660,7 +601,7 @@ export default function TablePage() {
         />
       )}
 
-      {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
+      {importing && <ImportDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (
         <ExportDialog
           source={{

@@ -1,20 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { subDays, subMinutes, subMonths, subYears, startOfYear, endOfYear, format } from "date-fns";
 
-const { parseDashboardPlan, dashboardPlanSchema, datedDashboardPlanSchema } =
-  await import("@/app/api/ai/dashboard/plan-schema");
+const { parseDashboardPlan, dashboardPlanSchema, datedDashboardPlanSchema } = await import("@/app/api/ai/dashboard/plan-schema");
 const { defaultDatetimeVariable } = await import("@/lib/dashboard-variables");
 const { detectDatetimeDefaultChange } = await import("@/app/(app)/dashboards/[id]/edit-session");
-const {
-  DATETIME_UNITS,
-  DATE_PRESETS,
-  TIME_PRESETS,
-  DEFAULT_PRESET,
-  presetForRange,
-  resolvePreset,
-  sameRange,
-  timeRangeLabel,
-} = await import("@/lib/date-presets");
+const { DATETIME_UNITS, DATE_PRESETS, TIME_PRESETS, DEFAULT_PRESET, presetForRange, resolvePreset, sameRange, timeRangeLabel } =
+  await import("@/lib/date-presets");
 const { datetimeRangeSchema } = await import("@/lib/schemas/dashboard");
 
 const PANEL = {
@@ -33,8 +24,7 @@ const PANEL = {
 const NOW = new Date("2026-09-01T12:00:00Z");
 
 function rangeFor(value: unknown, unit: unknown) {
-  return parseDashboardPlan({ name: "D", panels: [PANEL], variables: [], datetime: { value, unit } }).plan
-    .datetimeDefault;
+  return parseDashboardPlan({ name: "D", panels: [PANEL], variables: [], datetime: { value, unit } }).plan.datetimeDefault;
 }
 
 function planWith(datetime: unknown) {
@@ -286,11 +276,7 @@ describe("the plan schema the model is handed", () => {
   it("requires datetime when the date range is on", () => {
     const on = datedDashboardPlanSchema;
     expect(on.safeParse({ name: "D", panels: [PANEL], variables: [] }).success).toBe(false);
-    expect(
-      on.safeParse({ name: "D", panels: [PANEL], variables: [], datetime: { value: 30, unit: "days" } }).success,
-    ).toBe(true);
-    expect(
-      on.safeParse({ name: "D", panels: [PANEL], variables: [], datetime: { value: 30, unit: "decades" } }).success,
-    ).toBe(false);
+    expect(on.safeParse({ name: "D", panels: [PANEL], variables: [], datetime: { value: 30, unit: "days" } }).success).toBe(true);
+    expect(on.safeParse({ name: "D", panels: [PANEL], variables: [], datetime: { value: 30, unit: "decades" } }).success).toBe(false);
   });
 });

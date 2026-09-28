@@ -34,9 +34,7 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
   }
   const source: SelectSource = v.source ? { kind: "query", ...v.source } : { kind: "static", options: v.staticOptions };
   const value =
-    source.kind === "static" && !source.options.some((o) => o.value === v.value)
-      ? (source.options[0]?.value ?? v.value)
-      : v.value;
+    source.kind === "static" && !source.options.some((o) => o.value === v.value) ? (source.options[0]?.value ?? v.value) : v.value;
   const variable: DashboardVariable = {
     name: v.name,
     label: v.label,
@@ -105,7 +103,7 @@ export async function* runDashboardPlanningAgent(
     schemas,
   }: PlanningAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, PlanningAgentResult> {
-  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
   const skeleton = buildSkeleton({ catalog, scope: rawScope });
@@ -187,8 +185,7 @@ export async function* runDashboardPlanningAgent(
     }
     for (const res of s.toolResults) {
       if (res.toolName === FINAL_TOOL_NAME) continue;
-      const isDbmlOutput =
-        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
+      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
@@ -245,9 +242,7 @@ export async function* runDashboardPlanningAgent(
   }
   for (const v of rawPlan.variables) {
     if (v.source && "connections" in v.source && Array.isArray(v.source.connections)) {
-      v.source.connections = v.source.connections.map(
-        (c: string) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c,
-      );
+      v.source.connections = v.source.connections.map((c: string) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
     }
   }
 

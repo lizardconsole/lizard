@@ -7,10 +7,7 @@ export function SectionDivider({ className }: { className?: string }) {
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div
-      className="text-[11px] font-semibold tracking-wide uppercase"
-      style={{ color: "var(--muted-foreground-faint)" }}
-    >
+    <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
       {children}
     </div>
   );

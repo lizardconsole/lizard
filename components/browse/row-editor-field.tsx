@@ -15,13 +15,7 @@ import { TagInput } from "./tag-input";
 import type { ColumnMeta, TableMeta } from "./use-table-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-  InputGroupText,
-} from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
 import { NumberInput } from "@/components/ui/number-input";
 import { ToggleInput } from "@/components/ui/toggle-input";
 import { Textarea } from "@/components/ui/textarea";
@@ -60,13 +54,7 @@ export function RowEditorField({ meta, cm, row, value, fieldId, error, onChange,
       </label>
       {disabled ? (
         <div className="code flex h-8 w-full items-center rounded-full border border-input bg-card px-3 py-1 text-sm opacity-60">
-          {cm.redacted ? (
-            <RedactedValue value={row?.[name]} />
-          ) : row ? (
-            toInputValue(cm, row[name]) || "∅"
-          ) : (
-            "(assigned by database)"
-          )}
+          {cm.redacted ? <RedactedValue value={row?.[name]} /> : row ? toInputValue(cm, row[name]) || "∅" : "(assigned by database)"}
         </div>
       ) : cm.ref ? (
         <ReferenceInput cm={cm} value={v} onChange={(nv) => onChange(nv)} />
@@ -209,14 +197,7 @@ export function RowEditorField({ meta, cm, row, value, fieldId, error, onChange,
           <InputGroupAddon align="inline-start">
             <InputGroupText>{getCurrencySymbol(getLocalCurrency())}</InputGroupText>
           </InputGroupAddon>
-          <InputGroupInput
-            id={fieldId}
-            name={name}
-            type="number"
-            placeholder="0.00"
-            value={v}
-            onChange={(e) => onChange(e.target.value)}
-          />
+          <InputGroupInput id={fieldId} name={name} type="number" placeholder="0.00" value={v} onChange={(e) => onChange(e.target.value)} />
         </InputGroup>
       ) : cm.widget === "markdown" ? (
         <div className="space-y-1.5 w-full">

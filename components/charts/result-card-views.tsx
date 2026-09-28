@@ -22,18 +22,15 @@ function TruncationNotice({ result }: { result: QueryResult }) {
   if (!result.truncated) return null;
   return (
     <p className="mb-2 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-      Grouping the first {result.rowCount.toLocaleString()} rows — the query returned more. Narrow it with a WHERE
-      clause or aggregate in SQL for a complete picture.
+      Grouping the first {result.rowCount.toLocaleString()} rows — the query returned more. Narrow it with a WHERE clause or aggregate in
+      SQL for a complete picture.
     </p>
   );
 }
 
 function KanbanColumn({ children }: { children: ReactNode }) {
   return (
-    <div
-      className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2"
-      style={{ background: "var(--muted)" }}
-    >
+    <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2" style={{ background: "var(--muted)" }}>
       {children}
     </div>
   );
@@ -91,11 +88,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
                 >
                   <span className="block truncate font-medium">{text(row[title]) || <NullValue />}</span>
                   {cardFields.map((name) => (
-                    <span
-                      key={name}
-                      className="block truncate text-[11.5px]"
-                      style={{ color: "var(--muted-foreground)" }}
-                    >
+                    <span key={name} className="block truncate text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
                       {text(row[name]) || <NullValue />}
                     </span>
                   ))}
@@ -117,14 +110,7 @@ export interface GalleryResultViewProps extends ResultViewProps {
 
 const DEFAULT_CARD_FIELDS = 3;
 
-export function GalleryResultView({
-  result,
-  height,
-  titleField,
-  imageField,
-  fields,
-  onRowClick,
-}: GalleryResultViewProps) {
+export function GalleryResultView({ result, height, titleField, imageField, fields, onRowClick }: GalleryResultViewProps) {
   const title = titleField ?? result.columns[0]?.name ?? "";
   const shown = fields.length
     ? fields
@@ -147,12 +133,7 @@ export function GalleryResultView({
               className="panel p-2.5 text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
             >
               {imageField && text(row[imageField]) && (
-                <img
-                  src={text(row[imageField])}
-                  alt=""
-                  className="mb-2 h-24 w-full rounded object-cover"
-                  loading="lazy"
-                />
+                <img src={text(row[imageField])} alt="" className="mb-2 h-24 w-full rounded object-cover" loading="lazy" />
               )}
               <div className="text-[12.5px] font-medium truncate">{text(row[title]) || <NullValue />}</div>
               {shown.map((name) => (
@@ -178,11 +159,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
   const row = result.rows[0];
 
   if (!row) {
-    return (
-      <div className="flex items-center justify-center h-full text-[13px] text-muted-foreground py-12">
-        No records found
-      </div>
-    );
+    return <div className="flex items-center justify-center h-full text-[13px] text-muted-foreground py-12">No records found</div>;
   }
 
   const handleCopy = async (val: string, label: string) => {
@@ -207,10 +184,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
   const properties = result.columns.filter((c) => !excluded.has(c.name));
 
   return (
-    <div
-      className={`overflow-y-auto scrollbar-thin p-3 ${height ? "" : "h-full"} space-y-5`}
-      style={height ? { height } : undefined}
-    >
+    <div className={`overflow-y-auto scrollbar-thin p-3 ${height ? "" : "h-full"} space-y-5`} style={height ? { height } : undefined}>
       {hasTitle && (
         <div
           className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden"
@@ -219,18 +193,11 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
           <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full opacity-10 bg-primary pointer-events-none blur-2xl" />
 
           {hasImage && imageVal != null && (
-            <img
-              src={String(imageVal)}
-              alt=""
-              className="size-12 rounded-lg object-cover shrink-0 border"
-              loading="lazy"
-            />
+            <img src={String(imageVal)} alt="" className="size-12 rounded-lg object-cover shrink-0 border" loading="lazy" />
           )}
 
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold truncate leading-tight">
-              {titleVal != null ? String(titleVal) : <NullValue />}
-            </h3>
+            <h3 className="text-sm font-semibold truncate leading-tight">{titleVal != null ? String(titleVal) : <NullValue />}</h3>
             {hasSubtitle && subtitleVal != null && (
               <p className="text-[11.5px] text-muted-foreground truncate mt-1">{String(subtitleVal)}</p>
             )}
@@ -246,8 +213,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
 
           const isBoolean = typeof v === "boolean";
           const isUrl = typeof v === "string" && (v.startsWith("http://") || v.startsWith("https://"));
-          const isJson =
-            v != null && (typeof v === "object" || (typeof v === "string" && (v.startsWith("{") || v.startsWith("["))));
+          const isJson = v != null && (typeof v === "object" || (typeof v === "string" && (v.startsWith("{") || v.startsWith("["))));
           const isLongText = typeof v === "string" && v.length > 100;
 
           return (
@@ -259,9 +225,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
               style={{ borderColor: "var(--border)" }}
             >
               <div className="flex items-center justify-between mb-1 select-none">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {c.name}
-                </span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{c.name}</span>
 
                 {v != null && (
                   <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5 absolute right-1.5 top-0.5 bg-background/90 backdrop-blur-sm px-1.5 py-0.5 rounded border shadow-sm">
@@ -292,9 +256,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
                 {isBoolean ? (
                   <span
                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold ${
-                      v
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                        : "bg-red-500/10 text-red-600 dark:text-red-400"
+                      v ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-600 dark:text-red-400"
                     }`}
                   >
                     {v ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}
@@ -317,11 +279,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
                     {v}
                   </a>
                 ) : (
-                  <span
-                    className={`break-words w-full ${
-                      f.muted ? "text-muted-foreground-faint font-normal" : "text-foreground"
-                    }`}
-                  >
+                  <span className={`break-words w-full ${f.muted ? "text-muted-foreground-faint font-normal" : "text-foreground"}`}>
                     {f.icon ?? f.text}
                   </span>
                 )}

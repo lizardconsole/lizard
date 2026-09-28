@@ -118,11 +118,7 @@ export function tableQualifiedKey(connectionName: string, schema: string, table:
   return `${connectionName}.${schema}.${table}`;
 }
 
-export function scoreTable(
-  table: TableInfo,
-  connection: ConnectionCatalog,
-  tokens: string[],
-): { score: number; reasons: string[] } {
+export function scoreTable(table: TableInfo, connection: ConnectionCatalog, tokens: string[]): { score: number; reasons: string[] } {
   if (tokens.length === 0) return { score: 0, reasons: [] };
 
   let score = 0;

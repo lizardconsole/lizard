@@ -2,19 +2,9 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Copy,
-  CopyPlus,
-  Download,
-  Expand,
-  GripVertical,
-  ImageDown,
-  MoreVertical,
-  Pencil,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
-import type { DashboardSummary, DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import { ClipboardCopy, Copy, Download, Expand, GripVertical, ImageDown, MoreVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import type { DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { config } from "@/config/client";
 import { stableJitterMs } from "@/lib/jitter";
 import { useInView } from "@/hooks/in-view";
@@ -29,12 +19,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { resultToCsv, downloadBlob } from "@/lib/csv";
+import { copyText } from "@/lib/clipboard";
+import { toPanelExport } from "@/lib/dashboard-export";
 import { loadQuery } from "./query-batch-loader";
 
 interface PanelCardProps {
@@ -42,11 +31,9 @@ interface PanelCardProps {
   refreshSeconds: number | null;
   variables: DashboardVariable[];
   editable: boolean;
-  otherDashboards: DashboardSummary[];
   onDelete: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
-  onCopyTo: (dashboardId: string, dashboardName: string) => void;
   onCrossFilter: (field: string, value: string) => void;
   onTimeRangeSelect?: ((from: string, to: string) => void) | undefined;
 }
@@ -56,11 +43,9 @@ export function PanelCard({
   refreshSeconds,
   variables,
   editable,
-  otherDashboards,
   onDelete,
   onEdit,
   onDuplicate,
-  onCopyTo,
   onCrossFilter,
   onTimeRangeSelect,
 }: PanelCardProps) {
@@ -83,7 +68,7 @@ export function PanelCard({
         {
           target: spec.query.target,
           connections: spec.query.connections,
-          sql: substituteVariables(spec.query.sql, variables),
+          sql: substituteVariables(spec.query.sql, variables, spec.query.dialect),
           dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
         },
@@ -97,6 +82,10 @@ export function PanelCard({
   const exportCsv = () => {
     if (!data) return;
     downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${spec.title || "panel"}.csv`);
+  };
+  const copyPanel = async () => {
+    const copied = await copyText(toPanelExport.json(panel));
+    toast(copied ? `Copied "${spec.title}" — paste it into any dashboard` : "Couldn't copy the panel");
   };
   const exportPng = () => {
     if (!chartRef.current) return;
@@ -142,6 +131,9 @@ export function PanelCard({
             <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
               <RefreshCw className="size-3.5" /> Refresh data
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={copyPanel}>
+              <ClipboardCopy className="size-3.5" /> Copy panel
+            </DropdownMenuItem>
             {editable && (
               <>
                 <DropdownMenuSeparator />
@@ -151,19 +143,6 @@ export function PanelCard({
                 <DropdownMenuItem onClick={onDuplicate}>
                   <Copy className="size-3.5" /> Duplicate
                 </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <CopyPlus className="size-3.5" /> Copy to
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {otherDashboards.length === 0 && <DropdownMenuItem disabled>No other dashboards</DropdownMenuItem>}
-                    {otherDashboards.map((d) => (
-                      <DropdownMenuItem key={d.id} onClick={() => onCopyTo(d.id, d.name)}>
-                        {d.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={onDelete}>
                   <Trash2 className="size-3.5" /> Delete panel
@@ -194,23 +173,10 @@ export function PanelCard({
         )}
       </div>
 
-      <Dialog
-        open={expanded}
-        onOpenChange={setExpanded}
-        title={spec.title}
-        resizable
-        width="min(90vw, 72rem)"
-        height="min(85vh, 46rem)"
-      >
+      <Dialog open={expanded} onOpenChange={setExpanded} title={spec.title} resizable width="min(90vw, 72rem)" height="min(85vh, 46rem)">
         <div className="h-full min-w-0 overflow-hidden">
           {data && (
-            <BlockRenderer
-              spec={spec}
-              result={data}
-              height="100%"
-              onCrossFilter={onCrossFilter}
-              onTimeRangeSelect={onTimeRangeSelect}
-            />
+            <BlockRenderer spec={spec} result={data} height="100%" onCrossFilter={onCrossFilter} onTimeRangeSelect={onTimeRangeSelect} />
           )}
         </div>
       </Dialog>

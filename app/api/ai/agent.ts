@@ -24,6 +24,26 @@ export interface FinalTool<TPlan> {
   schema: z.ZodType<TPlan>;
 }
 
+export interface BasePlan {
+  target: QueryTarget;
+  dialect: SqlDialect;
+  connections: string[];
+  sql: string;
+}
+
+interface PlanningResult<TPlan> {
+  plan: TPlan;
+  responseMessages: ModelMessage[];
+  finalToolCallId: string;
+}
+
+interface PlanExtras {
+  explanation?: string;
+  tablesUsed?: string[];
+  filtersApplied?: string[];
+  assumptions?: string[];
+}
+
 export interface ForcedConnection {
   name: string;
   target: QueryTarget;
@@ -69,6 +89,7 @@ interface RunPlanningAgentOptions<TPlan> {
   buildExtraRules: (forced: ForcedConnection | null) => string;
   finalTool: FinalTool<TPlan>;
   signal: AbortSignal;
+  actor: string | undefined;
   initialMessages: ModelMessage[] | undefined;
   autoDetectRelations: boolean;
   expandScope: boolean;
@@ -85,10 +106,17 @@ export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
   });
 }
 
-async function speculativelyValidate(
-  plan: { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
-  signal: AbortSignal,
-): Promise<{ ok: boolean; error?: string }> {
+interface ValidationResult {
+  ok: boolean;
+  error?: string;
+}
+
+interface SpeculativelyValidateOptions {
+  signal: AbortSignal;
+  actor: string | undefined;
+}
+
+async function speculativelyValidate(plan: BasePlan, { signal, actor }: SpeculativelyValidateOptions): Promise<ValidationResult> {
   try {
     const rawSql = plan.sql.trim().replace(/;+$/, "");
     await runGuardedQuery(
@@ -97,14 +125,43 @@ async function speculativelyValidate(
         connections: plan.connections,
         sql: rawSql,
         dialect: plan.dialect,
+        maxRows: 1,
       },
-      { signal },
+      { signal, ...(actor !== undefined && { actor }) },
     );
     return { ok: true };
   } catch (e) {
-    if (signal.aborted) return { ok: true };
+    if (signal.aborted) throw e;
     const errStr = e instanceof Error ? e.message : String(e);
     return { ok: false, error: errStr };
+  }
+}
+
+export function canonicalizeAndValidateScope(
+  plan: BasePlan,
+  onDemandCatalog: OnDemandCatalog,
+  rawScope: string[],
+  expandScope: boolean,
+): void {
+  const nameToCanonical = new Map<string, string>();
+  for (const c of onDemandCatalog.catalog.connections) {
+    nameToCanonical.set(c.connectionId, c.connectionName);
+    nameToCanonical.set(c.connectionName, c.connectionName);
+    nameToCanonical.set(c.connectionName.toLowerCase(), c.connectionName);
+  }
+  plan.connections = plan.connections.map((c) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+
+  const validConnections = new Set(onDemandCatalog.allInScopeConnections);
+  for (const conn of plan.connections) {
+    if (!validConnections.has(conn)) {
+      throw new Error(`Connection "${conn}" is not in scope for this query.`);
+    }
+  }
+  if (plan.connections.length > AI_MAX_SCOPE_CONNECTIONS) {
+    throw new Error(`Query exceeded maximum of ${AI_MAX_SCOPE_CONNECTIONS} connections.`);
+  }
+  if (!expandScope && plan.connections.some((c) => !rawScope.includes(c))) {
+    throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
   }
 }
 
@@ -119,15 +176,17 @@ export interface HealPlanOptions<TPlan> {
   rules: string;
   today: string;
   signal: AbortSignal;
+  actor: string | undefined;
   forcedConnection: ForcedConnection | null;
   dynamicConnectionsEmpty: boolean;
+  onDemandCatalog: OnDemandCatalog;
+  rawScope: string[];
+  expandScope: boolean;
 }
 
-export async function* healPlan<
-  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
->(
+export async function* healPlan<TPlan extends BasePlan>(
   opts: HealPlanOptions<TPlan>,
-): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+): AsyncGenerator<AiAgentEvent<TPlan>, PlanningResult<TPlan>> {
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
@@ -139,13 +198,19 @@ export async function* healPlan<
     rules: extraSystemRules,
     today,
     signal,
+    actor,
     forcedConnection,
     dynamicConnectionsEmpty,
+    onDemandCatalog,
+    rawScope,
+    expandScope,
   } = opts;
 
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
-  for (let retry = 0; retry < maxRetries; retry++) {
-    const validation = await speculativelyValidate(plan, signal);
+  for (let retry = 0; retry <= maxRetries; retry++) {
+    canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
+
+    const validation = await speculativelyValidate(plan, { signal, actor });
     if (validation.ok) {
       yield {
         type: "tool_result",
@@ -153,6 +218,17 @@ export async function* healPlan<
         name: "speculative_validation",
         summary: "Query passed database validation check",
         output: { valid: true },
+      };
+      break;
+    }
+
+    if (retry === maxRetries) {
+      yield {
+        type: "tool_result",
+        id: "validation_exhausted",
+        name: "speculative_validation",
+        summary: `Database error detected: ${validation.error} — retry budget exhausted, proceeding with best-effort query`,
+        output: { valid: false, error: validation.error },
       };
       break;
     }
@@ -246,11 +322,9 @@ export async function* healPlan<
   return { plan, responseMessages, finalToolCallId };
 }
 
-export async function* runPlanningAgent<
-  TPlan extends { target: QueryTarget; dialect: SqlDialect; connections: string[]; sql: string },
->(
+export async function* runPlanningAgent<TPlan extends BasePlan>(
   opts: RunPlanningAgentOptions<TPlan>,
-): AsyncGenerator<AiAgentEvent<TPlan>, { plan: TPlan; responseMessages: ModelMessage[]; finalToolCallId: string }> {
+): AsyncGenerator<AiAgentEvent<TPlan>, PlanningResult<TPlan>> {
   const {
     question,
     scope: rawScope,
@@ -259,12 +333,13 @@ export async function* runPlanningAgent<
     buildExtraRules,
     finalTool,
     signal,
+    actor,
     initialMessages,
     schemas,
     maxExplorationSteps,
     temperature,
   } = opts;
-  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope }), rawScope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
   const today = todayInZone(await requestTimezone());
@@ -355,8 +430,7 @@ export async function* runPlanningAgent<
     }
     for (const res of s.toolResults) {
       if (res.toolName === finalTool.name) continue;
-      const isDbmlOutput =
-        typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
+      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
@@ -382,9 +456,7 @@ export async function* runPlanningAgent<
 
   const finalCall = result.toolCalls.find((c) => c.toolName === finalTool.name);
   if (!finalCall) {
-    throw new Error(
-      `AI couldn't settle on a query after ${maxExplorationSteps} exploration steps — try a more specific question.`,
-    );
+    throw new Error(`AI couldn't settle on a query after ${maxExplorationSteps} exploration steps — try a more specific question.`);
   }
   yield { type: "phase", phase: "planning" };
   const rawInput = toolInputObject(finalCall.input, `${finalTool.name} payload`);
@@ -406,42 +478,27 @@ export async function* runPlanningAgent<
     rules: extraSystemRules,
     today,
     signal,
+    actor,
     forcedConnection,
     dynamicConnectionsEmpty: onDemandCatalog.dynamicConnections.size === 0,
+    onDemandCatalog,
+    rawScope,
+    expandScope,
   });
 
   if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
-    if (
-      forcedConnection.target === "single" &&
-      plan.sql.toLowerCase().includes(`${forcedConnection.name.toLowerCase()}.`)
-    ) {
+    const namePattern = forcedConnection.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const federatedQualification = new RegExp(`\\b${namePattern}\\.[\\w"\`]+\\.[\\w"\`]+`, "i");
+    if (forcedConnection.target === "single" && federatedQualification.test(plan.sql)) {
       throw new Error(
         `AI generated federated-style table qualification ("${forcedConnection.name}.schema.table") for a single-connection query — try rephrasing the question.`,
       );
     }
   }
 
-  const nameToCanonical = new Map<string, string>();
-  for (const c of onDemandCatalog.catalog.connections) {
-    nameToCanonical.set(c.connectionId, c.connectionName);
-    nameToCanonical.set(c.connectionName, c.connectionName);
-    nameToCanonical.set(c.connectionName.toLowerCase(), c.connectionName);
-  }
-  plan.connections = plan.connections.map((c) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+  canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
 
-  const validConnections = new Set(onDemandCatalog.allInScopeConnections);
-  for (const conn of plan.connections) {
-    if (!validConnections.has(conn)) {
-      throw new Error(`Connection "${conn}" is not in scope for this query.`);
-    }
-  }
-  if (plan.connections.length > AI_MAX_SCOPE_CONNECTIONS) {
-    throw new Error(`Query exceeded maximum of ${AI_MAX_SCOPE_CONNECTIONS} connections.`);
-  }
-  if (!expandScope && plan.connections.some((c) => !rawScope.includes(c))) {
-    throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
-  }
-
+  const planExtras = plan as PlanExtras;
   yield {
     type: "tool_result",
     id: finalToolCallId,
@@ -449,10 +506,10 @@ export async function* runPlanningAgent<
     summary: `Generated ${plan.dialect} query (${plan.target})`,
     output: {
       sql: plan.sql,
-      explanation: "explanation" in plan ? (plan as { explanation?: string }).explanation : undefined,
-      tablesUsed: "tablesUsed" in plan ? (plan as { tablesUsed?: string[] }).tablesUsed : undefined,
-      filtersApplied: "filtersApplied" in plan ? (plan as { filtersApplied?: string[] }).filtersApplied : undefined,
-      assumptions: "assumptions" in plan ? (plan as { assumptions?: string[] }).assumptions : undefined,
+      explanation: "explanation" in plan ? planExtras.explanation : undefined,
+      tablesUsed: "tablesUsed" in plan ? planExtras.tablesUsed : undefined,
+      filtersApplied: "filtersApplied" in plan ? planExtras.filtersApplied : undefined,
+      assumptions: "assumptions" in plan ? planExtras.assumptions : undefined,
       dialect: plan.dialect,
       target: plan.target,
       connections: plan.connections,

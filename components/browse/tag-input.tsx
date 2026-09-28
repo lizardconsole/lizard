@@ -43,8 +43,7 @@ export function TagInput({
   const [open, setOpen] = useState(false);
   const { data: suggestions } = useQuery<string[]>({
     queryKey: [path, connection, schema, table, column, search],
-    queryFn: ({ signal }) =>
-      request<string[]>(dataApiUrl({ connection, table, path, schema, params: { column, q: search } }), { signal }),
+    queryFn: ({ signal }) => request<string[]>(dataApiUrl({ connection, table, path, schema, params: { column, q: search } }), { signal }),
     enabled: open,
   });
   const suggestionItems = (suggestions ?? []).filter((s) => !items.includes(s));

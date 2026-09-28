@@ -39,25 +39,13 @@ export function UriTabFields({
           <label className="label" htmlFor={`${id}-uri-label`}>
             Label (display name, defaults to the identifier)
           </label>
-          <Input
-            id={`${id}-uri-label`}
-            value={form.label}
-            onChange={onLabelChange}
-            placeholder="Users Service"
-            className="w-full"
-          />
+          <Input id={`${id}-uri-label`} value={form.label} onChange={onLabelChange} placeholder="Users Service" className="w-full" />
         </div>
         <div>
           <label className="label" htmlFor={`${id}-uri-name`}>
             Name (identifier, e.g. users_service)
           </label>
-          <Input
-            id={`${id}-uri-name`}
-            value={form.name}
-            onChange={onNameChange}
-            placeholder="users_service"
-            className="w-full"
-          />
+          <Input id={`${id}-uri-name`} value={form.name} onChange={onNameChange} placeholder="users_service" className="w-full" />
         </div>
       </div>
       <div>
@@ -87,10 +75,7 @@ export function UriTabFields({
         <div>
           <label className="label">Access</label>
           <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
-            <Switch
-              checked={uriAccess === "readwrite"}
-              onCheckedChange={(checked) => setUriAccess(checked ? "readwrite" : "readonly")}
-            />
+            <Switch checked={uriAccess === "readwrite"} onCheckedChange={(checked) => setUriAccess(checked ? "readwrite" : "readonly")} />
             {uriAccess === "readwrite" ? "Read-write" : "Read-only"}
           </label>
           <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
@@ -104,11 +89,7 @@ export function UriTabFields({
             SSL
           </label>
           <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
-            <Switch
-              id={`${id}-ssl`}
-              checked={form.ssl}
-              onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked }))}
-            />
+            <Switch id={`${id}-ssl`} checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked }))} />
             {form.ssl ? "Enabled" : "Disabled"}
           </label>
           <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import type { BlockSpec, DashboardVariable, Panel, QueryResult } from "@/lib/types";
@@ -41,6 +42,23 @@ interface PreviewState {
   error: string | null;
 }
 
+interface PanelPreviewProps {
+  spec: BlockSpec;
+  preview: PreviewState;
+}
+
+function PanelPreview({ spec, preview }: PanelPreviewProps) {
+  if (preview.error) {
+    return (
+      <div className="rounded-md border px-4 py-3 text-[13px]" style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}>
+        {preview.error}
+      </div>
+    );
+  }
+  if (preview.result) return <BlockRenderer spec={spec} result={preview.result} height="100%" />;
+  return <Skeleton className="h-full w-full" />;
+}
+
 export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelModalProps) {
   const [spec, setSpec] = useImmerState<BlockSpec>(panel.spec);
   const [draft, setDraft] = useImmerState<QueryDraft>({
@@ -64,7 +82,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
         {
           target: s.query.target,
           connections: s.query.connections,
-          sql: substituteVariables(s.query.sql, variables),
+          sql: substituteVariables(s.query.sql, variables, s.query.dialect),
           dialect: s.query.dialect,
         },
         { signal },
@@ -85,8 +103,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
     run(panel.spec);
   }, []);
 
-  const queryDirty =
-    draft.sql !== spec.query.sql || JSON.stringify(draft.conns) !== JSON.stringify(spec.query.connections);
+  const queryDirty = draft.sql !== spec.query.sql || JSON.stringify(draft.conns) !== JSON.stringify(spec.query.connections);
   const runEdited = () => {
     const next = { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } };
     setSpec(() => next);
@@ -103,13 +120,16 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
     run(next);
   }
 
-  const save = async () => {
-    const next = queryDirty
-      ? { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } }
-      : spec;
-    await onSave(next);
-    onClose();
-  };
+  async function save() {
+    const next = queryDirty ? { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } } : spec;
+    try {
+      await onSave(next);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save the panel");
+      return;
+    }
+    return onClose();
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -129,20 +149,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               />
             }
             connections={spec.query.connections}
-            preview={
-              preview.error ? (
-                <div
-                  className="rounded-md border px-4 py-3 text-[13px]"
-                  style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-                >
-                  {preview.error}
-                </div>
-              ) : preview.result ? (
-                <BlockRenderer spec={spec} result={preview.result} height="100%" />
-              ) : (
-                <Skeleton className="h-full w-full" />
-              )
-            }
+            preview={<PanelPreview spec={spec} preview={preview} />}
             composer={
               <>
                 <SectionLabel>Data source</SectionLabel>
@@ -214,11 +221,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               )
             }
             save={
-              <Button
-                className="w-full justify-center"
-                disabled={busy || !draft.sql.trim() || draft.conns.length === 0}
-                onClick={save}
-              >
+              <Button className="w-full justify-center" disabled={busy || !draft.sql.trim() || draft.conns.length === 0} onClick={save}>
                 Save changes
               </Button>
             }

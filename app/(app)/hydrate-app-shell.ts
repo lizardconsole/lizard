@@ -2,20 +2,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { User } from "@/lib/auth/store";
 import { readableConnectionIds, canWrite, listTeamRolesForUser } from "@/lib/auth/store";
 import { publicUser } from "@/lib/auth/public-user";
-import {
-  listConnectionOptions,
-  getConnectionOption,
-  getUserPref,
-  type ConnectionPickerRow,
-} from "@/lib/metadata/store";
+import { listConnectionOptions, getConnectionOption, getUserPref, type ConnectionPickerRow } from "@/lib/metadata/store";
 import { toConnectionOption } from "@/lib/metadata/connection-option";
 import { listDashboardsFor } from "@/lib/metadata/dashboard-list";
 import { ME_QUERY_KEY, connectionListKey, dashboardListKey, userPrefKey } from "@/lib/query-keys";
-import {
-  SIDEBAR_CONNECTION_PREF_KEY,
-  SIDEBAR_OPEN_PREF_KEY,
-  SIDEBAR_PINS_OPEN_PREF_KEY,
-} from "@/components/sidebar/pref-keys";
+import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_OPEN_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY } from "@/components/sidebar/pref-keys";
 import { DEFAULT_PAGE_SIZE, MAX_PINNED_DASHBOARDS } from "@/config";
 
 const PINNED_PAGE = MAX_PINNED_DASHBOARDS + 1;
@@ -44,10 +35,7 @@ export function hydrateAppShell(qc: QueryClient, user: User): void {
     connectionListKey("", [], DEFAULT_PAGE_SIZE),
     rows.map((c) => toConnectionOption(c, canWrite(user, c.id))),
   );
-  qc.setQueryData(
-    dashboardListKey("", PINNED_PAGE, true),
-    listDashboardsFor(user, { limit: PINNED_PAGE, pinnedOnly: true }),
-  );
+  qc.setQueryData(dashboardListKey("", PINNED_PAGE, true), listDashboardsFor(user, { limit: PINNED_PAGE, pinnedOnly: true }));
   qc.setQueryData(userPrefKey(SIDEBAR_CONNECTION_PREF_KEY), seedSavedConnection);
 
   const savedOpen = getUserPref(user.id, SIDEBAR_OPEN_PREF_KEY);

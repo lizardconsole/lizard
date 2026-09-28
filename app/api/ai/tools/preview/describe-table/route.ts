@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, fail, createSearchParams } from "@/lib/api";
+import { handler, createSearchParams } from "@/lib/handler";
 import { requireAllReadable } from "@/lib/auth/session";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { describeTable } from "@/app/api/ai/tools/describe-table";
@@ -10,13 +10,9 @@ const getQuery = createSearchParams({
   table: z.string().min(1),
 });
 
-export async function GET(req: Request) {
-  try {
-    const { connection: connections, schema, table } = getQuery(req);
-    await requireAllReadable(connections);
-    const catalog = await getCatalog({ scope: connections });
-    return ok({ result: describeTable(catalog, [{ connection: connections[0] ?? "", schema, table }]).split("\n") });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const GET = handler.schema(getQuery, async function GET(req, qs) {
+  const { schema, table } = qs;
+  await requireAllReadable(qs.connection);
+  const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
+  return { result: describeTable(catalog, [{ connection: qs.connection[0] ?? "", schema, table }]).split("\n") };
+});

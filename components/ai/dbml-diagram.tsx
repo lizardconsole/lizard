@@ -23,13 +23,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  parseDbmlToGraph,
-  layoutDbmlGraph,
-  DBML_NODE_WIDTH,
-  type DbmlDiagramGraph,
-  type DbmlTable,
-} from "@/lib/dbml-diagram-graph";
+import { parseDbmlToGraph, layoutDbmlGraph, DBML_NODE_WIDTH, type DbmlDiagramGraph, type DbmlTable } from "@/lib/dbml-diagram-graph";
 
 function getTypeColor(typeStr: string): string {
   const t = typeStr.toLowerCase();
@@ -112,11 +106,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
             </span>
           </div>
           {table.note && (
-            <p
-              className="text-[10.5px] truncate mt-0.5"
-              style={{ color: "var(--muted-foreground-faint)" }}
-              title={table.note}
-            >
+            <p className="text-[10.5px] truncate mt-0.5" style={{ color: "var(--muted-foreground-faint)" }} title={table.note}>
               {table.note}
             </p>
           )}
@@ -160,21 +150,14 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
                     <Key className="size-3" />
                   </span>
                 )}
-                <span
-                  className={cn("truncate text-foreground/90 font-medium", field.pk && "font-bold text-foreground")}
-                >
-                  {field.name}
-                </span>
+                <span className={cn("truncate text-foreground/90 font-medium", field.pk && "font-bold text-foreground")}>{field.name}</span>
                 {field.notNull && !field.pk && (
                   <span className="text-destructive text-[10px] shrink-0" title="NOT NULL">
                     *
                   </span>
                 )}
                 {field.unique && (
-                  <span
-                    className="text-[9px] px-1 rounded bg-blue-500/10 text-blue-500 font-semibold shrink-0"
-                    title="UNIQUE"
-                  >
+                  <span className="text-[9px] px-1 rounded bg-blue-500/10 text-blue-500 font-semibold shrink-0" title="UNIQUE">
                     UQ
                   </span>
                 )}
@@ -189,9 +172,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                <span className={cn("text-[10px] px-1.5 py-0.5 rounded font-mono", getTypeColor(field.type))}>
-                  {field.type}
-                </span>
+                <span className={cn("text-[10px] px-1.5 py-0.5 rounded font-mono", getTypeColor(field.type))}>{field.type}</span>
                 {field.note && (
                   <Tooltip>
                     <TooltipTrigger
@@ -247,18 +228,7 @@ interface DbmlCustomEdgeData {
   label?: string;
 }
 
-function DbmlCustomEdge({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-  style,
-  markerEnd,
-  data,
-}: EdgeProps) {
+function DbmlCustomEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd, data }: EdgeProps) {
   const edgeData = data as DbmlCustomEdgeData | undefined;
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
@@ -286,13 +256,7 @@ function DbmlCustomEdge({
         {...(markerEnd ? { markerEnd } : {})}
       />
       {edgeData?.label && (
-        <foreignObject
-          width={120}
-          height={20}
-          x={labelX - 60}
-          y={labelY - 10}
-          className="pointer-events-none overflow-visible"
-        >
+        <foreignObject width={120} height={20} x={labelX - 60} y={labelY - 10} className="pointer-events-none overflow-visible">
           <div className="flex items-center justify-center">
             <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono bg-card border border-border shadow-xs text-muted-foreground">
               {edgeData.label}
@@ -302,24 +266,14 @@ function DbmlCustomEdge({
       )}
       {/* Cardinality Badges */}
       {edgeData?.fromCardinality && (
-        <foreignObject
-          width={20}
-          height={16}
-          x={sourceX + (sourcePosition === Position.Right ? 4 : -24)}
-          y={sourceY - 8}
-        >
+        <foreignObject width={20} height={16} x={sourceX + (sourcePosition === Position.Right ? 4 : -24)} y={sourceY - 8}>
           <span className="text-[9px] font-bold font-mono px-1 rounded bg-card/90 border border-border/60 text-muted-foreground shadow-xs">
             {edgeData.fromCardinality}
           </span>
         </foreignObject>
       )}
       {edgeData?.toCardinality && (
-        <foreignObject
-          width={20}
-          height={16}
-          x={targetX + (targetPosition === Position.Left ? -24 : 4)}
-          y={targetY - 8}
-        >
+        <foreignObject width={20} height={16} x={targetX + (targetPosition === Position.Left ? -24 : 4)} y={targetY - 8}>
           <span className="text-[9px] font-bold font-mono px-1 rounded bg-card/90 border border-border/60 text-muted-foreground shadow-xs">
             {edgeData.toCardinality}
           </span>
@@ -461,10 +415,7 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
   if (!dbml.trim() || graph.tables.length === 0) {
     return (
       <div
-        className={cn(
-          "flex flex-col items-center justify-center rounded-xl border p-8 text-center bg-card/50",
-          className,
-        )}
+        className={cn("flex flex-col items-center justify-center rounded-xl border p-8 text-center bg-card/50", className)}
         style={{ height }}
       >
         <Database className="size-10 text-muted-foreground/40 mb-3" />
@@ -478,10 +429,7 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
 
   return (
     <div
-      className={cn(
-        "flex flex-col rounded-xl border border-border/70 overflow-hidden bg-background shadow-sm",
-        className,
-      )}
+      className={cn("flex flex-col rounded-xl border border-border/70 overflow-hidden bg-background shadow-sm", className)}
       style={{ height }}
     >
       {/* Top Toolbar */}
@@ -575,11 +523,7 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
               maxZoom={2}
             >
               <Background gap={18} size={1} color="var(--border)" />
-              <Controls
-                showInteractive={false}
-                position="bottom-right"
-                className="!bg-card !border-border !shadow-md"
-              />
+              <Controls showInteractive={false} position="bottom-right" className="!bg-card !border-border !shadow-md" />
               <div className="absolute top-3 right-3 z-10">
                 <FitViewButton />
               </div>

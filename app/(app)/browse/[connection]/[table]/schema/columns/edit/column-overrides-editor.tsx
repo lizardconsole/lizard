@@ -29,14 +29,7 @@ interface ColumnOverridesEditorProps {
   onDone: () => void;
 }
 
-export function ColumnOverridesEditor({
-  meta,
-  columnOverrides,
-  scope,
-  saveSchema,
-  onSaved,
-  onDone,
-}: ColumnOverridesEditorProps) {
+export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema, onSaved, onDone }: ColumnOverridesEditorProps) {
   const colOv = resolveColumnOverrides(columnOverrides, meta.connectionId, saveSchema, meta.table.name);
   const findOv = (name: string) => colOv.find((o) => o.column === name);
 
@@ -244,12 +237,7 @@ export function ColumnOverridesEditor({
                       }
                     />
                     <div className="mt-1.5">
-                      <ColumnFacts
-                        col={nativeCol}
-                        isUnique={isUnique}
-                        reference={nativeMeta?.ref}
-                        showComment={false}
-                      />
+                      <ColumnFacts col={nativeCol} isUnique={isUnique} reference={nativeMeta?.ref} showComment={false} />
                     </div>
                     {c.virtual && (
                       <span
@@ -289,9 +277,7 @@ export function ColumnOverridesEditor({
                         <Input
                           placeholder="Label"
                           value={c.label}
-                          onChange={(e) =>
-                            setCols((s) => s.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))
-                          }
+                          onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
                         />
                         <WidgetSelect
                           items={WIDGETS}
@@ -300,10 +286,7 @@ export function ColumnOverridesEditor({
                           className="w-full"
                         />
                       </div>
-                      <div
-                        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]"
-                        style={{ color: "var(--muted-foreground)" }}
-                      >
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
                         <label
                           className="flex items-center gap-1"
                           title="Hidden everywhere — grid, kanban/gallery, and the record view/edit pages"
@@ -311,9 +294,7 @@ export function ColumnOverridesEditor({
                           <input
                             type="checkbox"
                             checked={c.hidden}
-                            onChange={(e) =>
-                              setCols((s) => s.map((x, j) => (j === i ? { ...x, hidden: e.target.checked } : x)))
-                            }
+                            onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, hidden: e.target.checked } : x)))}
                           />
                           hidden
                         </label>
@@ -324,9 +305,7 @@ export function ColumnOverridesEditor({
                           <input
                             type="checkbox"
                             checked={c.hiddenInGrid}
-                            onChange={(e) =>
-                              setCols((s) => s.map((x, j) => (j === i ? { ...x, hiddenInGrid: e.target.checked } : x)))
-                            }
+                            onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, hiddenInGrid: e.target.checked } : x)))}
                           />
                           hidden in grid
                         </label>
@@ -337,9 +316,7 @@ export function ColumnOverridesEditor({
                           <input
                             type="checkbox"
                             checked={c.showOnCard}
-                            onChange={(e) =>
-                              setCols((s) => s.map((x, j) => (j === i ? { ...x, showOnCard: e.target.checked } : x)))
-                            }
+                            onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, showOnCard: e.target.checked } : x)))}
                           />
                           show on card
                         </label>
@@ -348,9 +325,7 @@ export function ColumnOverridesEditor({
                             <input
                               type="checkbox"
                               checked={c.readonly}
-                              onChange={(e) =>
-                                setCols((s) => s.map((x, j) => (j === i ? { ...x, readonly: e.target.checked } : x)))
-                              }
+                              onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, readonly: e.target.checked } : x)))}
                             />
                             readonly
                           </label>
@@ -359,9 +334,7 @@ export function ColumnOverridesEditor({
                           <input
                             type="checkbox"
                             checked={c.redacted}
-                            onChange={(e) =>
-                              setCols((s) => s.map((x, j) => (j === i ? { ...x, redacted: e.target.checked } : x)))
-                            }
+                            onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, redacted: e.target.checked } : x)))}
                           />
                           redacted
                         </label>
@@ -405,9 +378,7 @@ export function ColumnOverridesEditor({
         schema={meta.schema}
         table={meta.table.name}
         onOpenChange={(o) => !o && setDialogParam({ options: undefined })}
-        onChange={(customOptions) =>
-          setCols((s) => s.map((x) => (x.id === dialogCol?.id ? { ...x, customOptions } : x)))
-        }
+        onChange={(customOptions) => setCols((s) => s.map((x) => (x.id === dialogCol?.id ? { ...x, customOptions } : x)))}
       />
 
       <EditColumnDialog

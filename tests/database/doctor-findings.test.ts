@@ -83,21 +83,15 @@ describe("DoctorFindings.acceptTables", () => {
     const filter = findings();
     expect(filter.acceptTables([{ schema: "public", table: "ghost", label: "Ghost", tags: [], note: "" }])).toEqual([]);
     expect(filter.acceptTables([{ schema: "public", table: "orders", label: "   ", tags: [], note: "" }])).toEqual([]);
-    expect(
-      filter.acceptTables([{ schema: "public", table: "orders", label: "Orders", tags: [], note: "" }]),
-    ).toHaveLength(1);
-    expect(filter.acceptTables([{ schema: "public", table: "orders", label: "Orders", tags: [], note: "" }])).toEqual(
-      [],
-    );
+    expect(filter.acceptTables([{ schema: "public", table: "orders", label: "Orders", tags: [], note: "" }])).toHaveLength(1);
+    expect(filter.acceptTables([{ schema: "public", table: "orders", label: "Orders", tags: [], note: "" }])).toEqual([]);
   });
 
   it("drops a proposal that matches the override already stored", () => {
     const stored = [override({ label: "Orders", tags: ["billing"] })];
-    expect(
-      findings(stored).acceptTables([
-        { schema: "public", table: "orders", label: "Orders", tags: ["Billing"], note: "" },
-      ]),
-    ).toEqual([]);
+    expect(findings(stored).acceptTables([{ schema: "public", table: "orders", label: "Orders", tags: ["Billing"], note: "" }])).toEqual(
+      [],
+    );
   });
 
   it("keeps a proposal that adds a tag to an existing label", () => {

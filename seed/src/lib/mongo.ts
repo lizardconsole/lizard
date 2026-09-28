@@ -14,10 +14,7 @@ export async function mongoCollectionExists(db: import("mongodb").Db, name: stri
 
 const CHUNK_SIZE = 1000;
 
-export async function mongoInsertBatch(
-  collection: import("mongodb").Collection,
-  docs: Record<string, unknown>[],
-): Promise<void> {
+export async function mongoInsertBatch(collection: import("mongodb").Collection, docs: Record<string, unknown>[]): Promise<void> {
   for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
     await collection.insertMany(docs.slice(i, i + CHUNK_SIZE), { ordered: false });
   }

@@ -8,7 +8,9 @@ import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import type { QueryResult } from "@/lib/types";
 import { resultToCsv, resultToJson, downloadBlob } from "@/lib/csv";
 import { useSignal } from "@/hooks/signal";
-import { addActiveExportJob } from "@/lib/exports/active-jobs";
+import { request } from "@/lib/request";
+import { startBrowserDownload } from "@/lib/exports/download";
+import { addExportStream } from "@/lib/exports/active-streams";
 import { Button } from "@/components/ui/button";
 import { DialogRoot as Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/dialog";
 import { Input } from "@/components/ui/input";
@@ -35,20 +37,10 @@ function columnOptions(source: ExportSource): { name: string; label: string }[] 
     : source.result.columns.map((c) => ({ name: c.name, label: c.name }));
 }
 
-async function triggerBlobDownload(res: Response, filename: string) {
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export function ExportDialog({ source, onClose }: { source: ExportSource; onClose: () => void }) {
   const id = useId();
   const [format, setFormat] = useState<Format>("csv");
-  const [rowLimit, setRowLimit] = useState("10000");
+  const [rowLimit, setRowLimit] = useState("");
   const [columns, setColumns] = useState<Set<string>>(() => {
     if (source.kind === "table") return new Set(source.visibleColumns ?? source.meta.columns.map((c) => c.col.name));
     return new Set(source.result.columns.map((c) => c.name));
@@ -76,34 +68,22 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     }
 
     const meta = source.meta;
+    const limit = Number(rowLimit);
     setSubmitting(true);
     try {
-      const res = await fetch(
+      const { token, downloadUrl } = await request.post<{ token: string; downloadUrl: string }>(
         dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "export", schema: meta.schema }),
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            format,
-            rowLimit: Math.max(1, Number(rowLimit) || 0),
-            columns: [...columns],
-            labelColumns: [...labelColumns],
-            ...source.currentQuery,
-          }),
-          signal: signal(),
+          format,
+          ...(rowLimit.trim() !== "" && limit > 0 ? { rowLimit: Math.floor(limit) } : {}),
+          columns: [...columns],
+          labelColumns: [...labelColumns],
+          ...source.currentQuery,
         },
+        { signal: signal() },
       );
-      if (res.status === 202) {
-        const { jobId } = await res.json();
-        addActiveExportJob({ jobId, label: filename });
-        onClose();
-        return;
-      }
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? "Export failed");
-      }
-      await triggerBlobDownload(res, filename);
+      addExportStream(token, filename);
+      startBrowserDownload(downloadUrl, filename);
       onClose();
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
@@ -143,10 +123,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
         <DialogTitle>{title}</DialogTitle>
 
         {submitting ? (
-          <div
-            className="flex flex-col items-center gap-2 py-8 text-[13px]"
-            style={{ color: "var(--muted-foreground)" }}
-          >
+          <div className="flex flex-col items-center gap-2 py-8 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
             <Loader2 className="size-5 animate-spin" />
             Starting…
           </div>
@@ -171,6 +148,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
                   id={`${id}-row-limit`}
                   type="number"
                   min={1}
+                  placeholder="All rows"
                   value={rowLimit}
                   onChange={(e) => setRowLimit(e.target.value)}
                   className="w-32"
@@ -202,14 +180,8 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
                     style={{ borderColor: "var(--border)" }}
                   >
                     {fkColumns.map((c) => (
-                      <label
-                        key={c.col.name}
-                        className="flex items-center gap-2 text-[13px] cursor-pointer select-none"
-                      >
-                        <Checkbox
-                          checked={labelColumns.has(c.col.name)}
-                          onCheckedChange={() => toggleLabel(c.col.name)}
-                        />
+                      <label key={c.col.name} className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
+                        <Checkbox checked={labelColumns.has(c.col.name)} onCheckedChange={() => toggleLabel(c.col.name)} />
                         Include {c.label} (label)
                       </label>
                     ))}

@@ -7,9 +7,7 @@ export interface AvatarCellProps {
   size?: "sm" | "md" | "lg";
 }
 
-const fallbackIcon = (
-  <User className="size-3 group-data-[size=default]/avatar:size-4 group-data-[size=lg]/avatar:size-5" />
-);
+const fallbackIcon = <User className="size-3 group-data-[size=default]/avatar:size-4 group-data-[size=lg]/avatar:size-5" />;
 
 export function AvatarCell({ value, className, size = "sm" }: AvatarCellProps) {
   const text = String(value || "").trim();
@@ -45,9 +43,7 @@ export function AvatarCell({ value, className, size = "sm" }: AvatarCellProps) {
 
   return (
     <Avatar size={mappedSize} className={className}>
-      <AvatarFallback className={initials ? "bg-primary/10 text-primary font-bold" : undefined}>
-        {initials || fallbackIcon}
-      </AvatarFallback>
+      <AvatarFallback className={initials ? "bg-primary/10 text-primary font-bold" : undefined}>{initials || fallbackIcon}</AvatarFallback>
     </Avatar>
   );
 }

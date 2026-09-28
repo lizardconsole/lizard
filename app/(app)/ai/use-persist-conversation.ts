@@ -6,12 +6,7 @@ import type { Turn } from "./use-ai-conversation";
 
 const TITLE_MAX_LEN = 60;
 
-export function usePersistConversation(
-  idRef: RefObject<string | null>,
-  turns: Turn[],
-  scope: string[],
-  schemaScope: string[],
-) {
+export function usePersistConversation(idRef: RefObject<string | null>, turns: Turn[], scope: string[], schemaScope: string[]) {
   useEffect(() => {
     const id = idRef.current;
     const first = turns[0];

@@ -47,8 +47,7 @@ export default function CreateUserPage() {
 
   const { data: managedTeams = [] } = useQuery<ManagedTeam[]>({
     queryKey: ["teams", "managed-by-me"],
-    queryFn: ({ signal }) =>
-      request.page<ManagedTeam>("/api/teams", { params: { pageSize: 100 }, signal }).then((r) => r.rows),
+    queryFn: ({ signal }) => request.page<ManagedTeam>("/api/teams", { params: { pageSize: 100 }, signal }).then((r) => r.rows),
     enabled: !isAdmin,
   });
 
@@ -171,11 +170,7 @@ export default function CreateUserPage() {
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={<Link href={isAdmin ? "/settings/users" : "/settings/teams"} />}
-            >
+            <Button variant="secondary" nativeButton={false} render={<Link href={isAdmin ? "/settings/users" : "/settings/teams"} />}>
               Cancel
             </Button>
             <Button disabled={busy || !canSubmit} onClick={submit}>

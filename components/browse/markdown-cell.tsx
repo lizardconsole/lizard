@@ -17,11 +17,5 @@ export function MarkdownCell({ value, className }: MarkdownCellProps) {
     rendered = text;
   }
 
-  return (
-    <div
-      className={className}
-      style={{ fontSize: "12.5px", lineHeight: "1.4" }}
-      dangerouslySetInnerHTML={{ __html: rendered }}
-    />
-  );
+  return <div className={className} style={{ fontSize: "12.5px", lineHeight: "1.4" }} dangerouslySetInnerHTML={{ __html: rendered }} />;
 }

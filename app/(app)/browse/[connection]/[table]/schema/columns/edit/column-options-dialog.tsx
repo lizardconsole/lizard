@@ -28,9 +28,7 @@ export function OptionsEditor({ options, editable, onChange, onAutoFill }: Optio
           variant="secondary"
           size="sm"
           onClick={() =>
-            onAutoFill().then((values) =>
-              onChange([...options, ...values.filter((v) => !options.some((o) => optionValue(o) === v))]),
-            )
+            onAutoFill().then((values) => onChange([...options, ...values.filter((v) => !options.some((o) => optionValue(o) === v))]))
           }
         >
           ⟳ Auto-fill from data
@@ -38,9 +36,7 @@ export function OptionsEditor({ options, editable, onChange, onAutoFill }: Optio
       )}
       {options.length > 0 && (
         <div
-          className={`grid items-center gap-x-2 gap-y-1.5 ${
-            editable ? "grid-cols-[max-content_1fr_auto]" : "grid-cols-[max-content_1fr]"
-          }`}
+          className={`grid items-center gap-x-2 gap-y-1.5 ${editable ? "grid-cols-[max-content_1fr_auto]" : "grid-cols-[max-content_1fr]"}`}
         >
           {options.map((o) => {
             const value = optionValue(o);
@@ -58,11 +54,7 @@ export function OptionsEditor({ options, editable, onChange, onAutoFill }: Optio
                   }}
                 />
                 {editable && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => onChange(options.filter((x) => optionValue(x) !== value))}
-                  >
+                  <Button variant="ghost" size="icon-sm" onClick={() => onChange(options.filter((x) => optionValue(x) !== value))}>
                     <X />
                   </Button>
                 )}
@@ -105,14 +97,7 @@ interface ColumnOptionsDialogProps {
   onChange: (options: ColumnOptionEntry[]) => void;
 }
 
-export function ColumnOptionsDialog({
-  column,
-  connection,
-  schema,
-  table,
-  onOpenChange,
-  onChange,
-}: ColumnOptionsDialogProps) {
+export function ColumnOptionsDialog({ column, connection, schema, table, onOpenChange, onChange }: ColumnOptionsDialogProps) {
   if (!column) return null;
 
   return (

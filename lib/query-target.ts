@@ -17,10 +17,7 @@ export interface ResolvedQueryTarget {
   dialect: SqlDialect;
 }
 
-export function resolveQueryTarget(
-  connectionNames: string[],
-  byName: ReadonlyMap<string, { engine: DbEngine }>,
-): ResolvedQueryTarget {
+export function resolveQueryTarget(connectionNames: string[], byName: ReadonlyMap<string, { engine: DbEngine }>): ResolvedQueryTarget {
   const engines = connectionNames.map((n) => byName.get(n)?.engine).filter((e): e is DbEngine => !!e);
   const target = targetForEngines(engines);
   if (target === "federated") return { target, dialect: "duckdb" };

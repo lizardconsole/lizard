@@ -17,19 +17,11 @@ const bodySchema = z
     connections: z
       .array(z.string())
       .min(1, "Pick at least one connection to plan against.")
-      .max(
-        AI_MAX_SCOPE_CONNECTIONS,
-        `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`,
-      ),
+      .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     autoDetectRelations: z.boolean().optional(),
     expandScope: z.boolean().optional(),
     wantsDateRange: z.boolean().default(true),
-    maxExplorationSteps: z
-      .number()
-      .int()
-      .min(4)
-      .max(AI_MAX_EXPLORATION_STEPS_CEILING)
-      .default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
+    maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
     schemas: z.array(z.string()).optional(),
   })

@@ -95,22 +95,17 @@ export function ForeignKeyLists({
     (g) =>
       matchesFilter(filter, g.fromTable) ||
       g.entries.some((e) =>
-        e.kind === "real"
-          ? e.fk.columns.some((c) => matchesFilter(filter, c))
-          : e.vfk.pairs.some((p) => matchesFilter(filter, p.from)),
+        e.kind === "real" ? e.fk.columns.some((c) => matchesFilter(filter, c)) : e.vfk.pairs.some((p) => matchesFilter(filter, p.from)),
       ),
   );
 
   const pk = table.primaryKey.length === 1 ? table.primaryKey[0] : null;
 
   function tableLink(schema: string, name: string, conn?: string) {
-    return (
-      <TableRef connection={conn ?? connection} schema={schema} table={name} showSchema={schema !== table.schema} />
-    );
+    return <TableRef connection={conn ?? connection} schema={schema} table={name} showSchema={schema !== table.schema} />;
   }
 
-  const nothingAtAll =
-    virtualFks.length === 0 && !saving && table.foreignKeys.length === 0 && incomingGroups.length === 0;
+  const nothingAtAll = virtualFks.length === 0 && !saving && table.foreignKeys.length === 0 && incomingGroups.length === 0;
 
   return (
     <div className="space-y-5">
@@ -178,19 +173,14 @@ export function ForeignKeyLists({
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1 mt-1 pl-4.5">
-                      <CornerDownRight
-                        className="size-3 shrink-0 -ml-4.5"
-                        style={{ color: "var(--muted-foreground-faint)" }}
-                      />
+                      <CornerDownRight className="size-3 shrink-0 -ml-4.5" style={{ color: "var(--muted-foreground-faint)" }} />
                       {g.entries.map((entry) =>
                         entry.kind === "real" ? (
                           <span key={entry.fk.constraintName} className="tag code" title={entry.fk.constraintName}>
                             {entry.fk.columns.join(", ")}
-                            {!(
-                              pk &&
-                              entry.fk.referencedColumns.length === 1 &&
-                              entry.fk.referencedColumns[0] === pk
-                            ) && <> → {entry.fk.referencedColumns.join(", ")}</>}
+                            {!(pk && entry.fk.referencedColumns.length === 1 && entry.fk.referencedColumns[0] === pk) && (
+                              <> → {entry.fk.referencedColumns.join(", ")}</>
+                            )}
                           </span>
                         ) : (
                           <span
@@ -198,10 +188,7 @@ export function ForeignKeyLists({
                             className="tag code inline-flex items-center gap-1"
                             title={entry.vfk.label ? `${entry.vfk.label} (virtual)` : "Virtual relationship"}
                           >
-                            <Sparkles
-                              className="size-2.5 shrink-0"
-                              style={{ color: "var(--muted-foreground-faint)" }}
-                            />
+                            <Sparkles className="size-2.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
                             {entry.vfk.pairs.map((p) => p.from).join(", ")}
                             {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0]!.to === pk) && (
                               <> → {entry.vfk.pairs.map((p) => p.to).join(", ")}</>
@@ -220,12 +207,7 @@ export function ForeignKeyLists({
 
       {(virtualFks.length > 0 || saving) && (
         <section>
-          <SectionHeader
-            icon={Sparkles}
-            label="Virtual relationships"
-            count={virtualFks.length}
-            hint="Defined here, not in the database"
-          />
+          <SectionHeader icon={Sparkles} label="Virtual relationships" count={virtualFks.length} hint="Defined here, not in the database" />
           <CardGrid>
             {virtualFks.map((v) => {
               const targetConn = resolveConnectionName(v.toConnection);
@@ -282,19 +264,12 @@ export function ForeignKeyLists({
                   )}
                   {onDeleteVirtualFk &&
                     (deletingId === v.id ? (
-                      <span className="text-[12px] text-muted-foreground animate-pulse shrink-0 self-center">
-                        Deleting…
-                      </span>
+                      <span className="text-[12px] text-muted-foreground animate-pulse shrink-0 self-center">Deleting…</span>
                     ) : (
                       <AlertDialog>
                         <AlertDialogTrigger
                           render={
-                            <Button
-                              variant="secondary"
-                              size="icon-sm"
-                              className="shrink-0"
-                              disabled={deletingId !== null}
-                            >
+                            <Button variant="secondary" size="icon-sm" className="shrink-0" disabled={deletingId !== null}>
                               <X />
                             </Button>
                           }
@@ -361,10 +336,7 @@ function SectionHeader({ icon: Icon, label, count, hint, className = "mb-1.5" }:
     <div className={className}>
       <div className="flex items-center gap-1.5">
         <Icon className="size-3" style={{ color: "var(--muted-foreground-faint)" }} />
-        <span
-          className="text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--muted-foreground-faint)" }}
-        >
+        <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted-foreground-faint)" }}>
           {label}
         </span>
         {count > 0 && <span className="tag">{count}</span>}
@@ -429,9 +401,7 @@ interface TableRefProps {
 function TableRef({ connection, schema, table, showSchema }: TableRefProps) {
   const label = (
     <>
-      {showSchema && schema !== SAME_SCHEMA && (
-        <span style={{ color: "var(--muted-foreground-faint)" }}>{schema}.</span>
-      )}
+      {showSchema && schema !== SAME_SCHEMA && <span style={{ color: "var(--muted-foreground-faint)" }}>{schema}.</span>}
       {table}
     </>
   );

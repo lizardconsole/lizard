@@ -102,8 +102,8 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
         <Card className="p-4 gap-0 md:col-span-2">
           <label className="label">Built-in views</label>
           <p className="text-[12px] mb-3" style={{ color: "var(--muted-foreground)" }}>
-            Table is always available. A greyed-out view doesn't apply to this table's schema (e.g. Tree needs a
-            self-referencing foreign key).
+            Table is always available. A greyed-out view doesn't apply to this table's schema (e.g. Tree needs a self-referencing foreign
+            key).
           </p>
           <div className="space-y-2.5">
             {TOGGLEABLE_VIEW_TYPES.map((v) => {
@@ -184,10 +184,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
                   <div className="text-[13px] font-medium truncate">
                     {v.name}
                     {hidden && (
-                      <span
-                        className="ml-1.5 text-[11px] font-normal"
-                        style={{ color: "var(--muted-foreground-faint)" }}
-                      >
+                      <span className="ml-1.5 text-[11px] font-normal" style={{ color: "var(--muted-foreground-faint)" }}>
                         (hidden)
                       </span>
                     )}
@@ -200,10 +197,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
                 </div>
                 {canManageView && (
                   <>
-                    <label
-                      className="flex items-center gap-1.5 text-[12px]"
-                      style={{ color: "var(--muted-foreground)" }}
-                    >
+                    <label className="flex items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
                       Shown
                       <Switch
                         size="sm"

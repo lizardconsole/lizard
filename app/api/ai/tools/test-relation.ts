@@ -2,14 +2,16 @@ import assert from "node:assert";
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
+import { getDriver } from "@/app/api/database/registry";
+import { getConnection } from "@/lib/metadata/store";
 import type { Catalog } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { resolveScopedConnection } from "./scoped-connection";
+import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
+import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
 
 export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
-    description:
-      "Test a join hypothesis between two columns in the same connection — confirms it actually matches rows.",
+    description: "Test a join hypothesis between two columns in the same connection — confirms it actually matches rows.",
     inputSchema: z.object({
       connection: z.string(),
       schema1: z.string().optional(),
@@ -31,20 +33,27 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
         return `Testing relations is not supported for ${conn.engine} connections.`;
       }
 
-      const s1 = schema1 || "public";
-      const s2 = schema2 || "public";
+      const s1 = schema1 || getDriver(conn.engine).defaultSchema(conn);
+      const s2 = schema2 || getDriver(conn.engine).defaultSchema(conn);
 
-      let sql = "";
-      if (conn.engine === "postgres") {
-        sql = `SELECT 1 FROM "${s1}"."${table1}" t1 JOIN "${s2}"."${table2}" t2 ON t1."${column1}" = t2."${column2}" LIMIT 5;`;
-      } else if (conn.engine === "mysql") {
-        sql = `SELECT 1 FROM \`${table1}\` t1 JOIN \`${table2}\` t2 ON t1.\`${column1}\` = t2.\`${column2}\` LIMIT 5;`;
+      try {
+        const found1 = await resolveScopedTable(catalog, connection, s1, table1);
+        resolveScopedColumns(found1, [column1]);
+        const found2 = await resolveScopedTable(catalog, connection, s2, table2);
+        resolveScopedColumns(found2, [column2]);
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
       }
+
+      const q = (name: string) => quoteTableIdent(conn.engine, name);
+      const t1 = conn.engine === "mysql" ? q(table1) : `${q(s1)}.${q(table1)}`;
+      const t2 = conn.engine === "mysql" ? q(table2) : `${q(s2)}.${q(table2)}`;
+      const sql = `SELECT 1 FROM ${t1} t1 JOIN ${t2} t2 ON t1.${q(column1)} = t2.${q(column2)} LIMIT 5`;
 
       try {
         const client = await getClient(conn, "read", "UTC", { signal });
         try {
-          const res = await client.query(sql, undefined, { signal });
+          const res = await runReadOnlyQuery(client, conn.engine, sql, signal);
           const matchCount = res.rows.length;
           if (matchCount === 0) {
             return `Hypothesis tested: joining ${s1}.${table1}.${column1} with ${s2}.${table2}.${column2} yielded 0 matching rows. The relationship is likely invalid or has no data.`;
@@ -61,8 +70,10 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
 }
 
 export function testRelationLabel(input: any): string {
-  const s1 = input.schema1 || "public";
-  const s2 = input.schema2 || "public";
+  const conn = getConnection(input.connection);
+  const defaultSchema = conn ? getDriver(conn.engine).defaultSchema(conn) : "public";
+  const s1 = input.schema1 || defaultSchema;
+  const s2 = input.schema2 || defaultSchema;
   return `Testing join hypothesis: ${s1}.${input.table1}.${input.column1} = ${s2}.${input.table2}.${input.column2}`;
 }
 

@@ -11,13 +11,8 @@ export const CONNECTION_TAGS_QUERY_KEY = ["connection-tags"] as const;
 
 export const DASHBOARDS_QUERY_KEY = ["dashboards"] as const;
 
-export const dashboardListKey = (
-  q: string,
-  limit: number | null,
-  pinnedOnly: boolean,
-  offset = 0,
-  tags: string[] = [],
-) => [...DASHBOARDS_QUERY_KEY, q, limit, pinnedOnly, offset, tags.toSorted().join(",")] as const;
+export const dashboardListKey = (q: string, limit: number | null, pinnedOnly: boolean, offset = 0, tags: string[] = []) =>
+  [...DASHBOARDS_QUERY_KEY, q, limit, pinnedOnly, offset, tags.toSorted().join(",")] as const;
 
 export const userPrefKey = (key: string) => ["userPref", key] as const;
 

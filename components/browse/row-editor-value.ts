@@ -1,6 +1,11 @@
 import { toBoolean } from "@/lib/data/widgets";
-import { splitDateAndTime } from "@/lib/day-bounds";
+import { splitDateAndTime } from "@/lib/date";
 import type { ColumnMeta } from "./use-table-meta";
+
+interface BufferLikeValue {
+  type?: string;
+  data?: unknown[];
+}
 
 export function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
   if (v === null || v === undefined) return cm.widget === "tag" ? [] : "";
@@ -9,7 +14,7 @@ export function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
   if (cm.widget === "array") return JSON.stringify(Array.isArray(v) ? v : []);
   if (cm.widget === "tag") return Array.isArray(v) ? v.map(String) : [];
   if (cm.widget === "bytea") {
-    const b = v as { type?: string; data?: unknown[] };
+    const b = v as BufferLikeValue;
     if (b && b.type === "Buffer" && Array.isArray(b.data)) return `⬇ ${b.data.length} bytes`;
     return "";
   }

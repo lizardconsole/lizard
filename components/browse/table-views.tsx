@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { getDate, getDay, getDaysInMonth, isSameMonth, isValid } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { TableMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
@@ -12,13 +13,7 @@ import { Button } from "@/components/ui/button";
 import { RedactedValue } from "./redacted-value";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { omit } from "@/lib/utils";
-import {
-  PreviewCard,
-  PreviewCardTrigger,
-  PreviewCardPortal,
-  PreviewCardPositioner,
-  PreviewCardPopup,
-} from "@/components/ui/preview-card";
+import { PreviewCard, PreviewCardTrigger, PreviewCardPortal, PreviewCardPositioner, PreviewCardPopup } from "@/components/ui/preview-card";
 import { PreviewSkeleton } from "./preview-skeleton";
 
 export type Row = Record<string, unknown>;
@@ -60,9 +55,7 @@ export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) 
   const eligible = omit(meta.columns, (c) => c.col.name, excludeColumns);
   const chosen = eligible.filter((c) => c.showOnCard && !c.hidden);
   const cols =
-    chosen.length > 0
-      ? chosen
-      : eligible.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
+    chosen.length > 0 ? chosen : eligible.filter((c) => !c.hidden && !c.hiddenInGrid && c.col.name !== meta.displayColumn).slice(0, 4);
   return (
     <div className="space-y-0.5 mt-1">
       {cols.map((cm) => {
@@ -73,10 +66,7 @@ export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) 
             <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
               {cm.label}
             </span>
-            <span
-              className="truncate"
-              style={{ color: f && !f.muted ? "var(--foreground)" : "var(--muted-foreground-faint)" }}
-            >
+            <span className="truncate" style={{ color: f && !f.muted ? "var(--foreground)" : "var(--muted-foreground-faint)" }}>
               {f ? (f.icon ?? f.text) : <RedactedValue value={v} />}
             </span>
           </div>
@@ -99,9 +89,7 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
             className="p-0 cursor-pointer overflow-hidden hover:ring-2 hover:ring-[var(--primary)]"
             onClick={() => onOpen(row)}
           >
-            {img && (
-              <img src={img.url} alt="" className="w-full h-32 object-cover" style={{ background: "var(--muted)" }} />
-            )}
+            {img && <img src={img.url} alt="" className="w-full h-32 object-cover" style={{ background: "var(--muted)" }} />}
             <div className="p-3">
               <div className="font-medium truncate">{displayValue(meta, row)}</div>
               <CardFields meta={meta} row={row} excludeColumns={img ? [img.column] : []} />
@@ -113,20 +101,7 @@ export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row
   );
 }
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export interface CalendarCursor {
   y: number;
@@ -206,17 +181,17 @@ export function CalendarView({
 }) {
   const hasKey = effectiveKey(meta.table).length > 0;
   const first = new Date(cursor.y, cursor.m, 1);
-  const startDow = first.getDay();
-  const daysInMonth = new Date(cursor.y, cursor.m + 1, 0).getDate();
+  const startDow = getDay(first);
+  const daysInMonth = getDaysInMonth(first);
 
   const byDay = new Map<number, Row[]>();
   for (const row of rows) {
     const raw = row[dateField];
     if (raw == null) continue;
     const d = new Date(String(raw));
-    if (isNaN(d.getTime())) continue;
-    if (d.getFullYear() === cursor.y && d.getMonth() === cursor.m) {
-      const day = d.getDate();
+    if (!isValid(d)) continue;
+    if (isSameMonth(d, first)) {
+      const day = getDate(d);
       if (!byDay.has(day)) byDay.set(day, []);
       byDay.get(day)!.push(row);
     }
@@ -225,9 +200,9 @@ export function CalendarView({
   const dayTotals = new Map<number, number>();
   for (const [key, count] of Object.entries(groupCounts ?? {})) {
     const d = new Date(key);
-    if (isNaN(d.getTime())) continue;
-    if (d.getFullYear() === cursor.y && d.getMonth() === cursor.m) {
-      const day = d.getDate();
+    if (!isValid(d)) continue;
+    if (isSameMonth(d, first)) {
+      const day = getDate(d);
       dayTotals.set(day, (dayTotals.get(day) ?? 0) + count);
     }
   }
@@ -260,11 +235,7 @@ export function CalendarView({
       </div>
       <div className="grid grid-cols-7 gap-1">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-          <div
-            key={d}
-            className="text-[11px] font-medium text-center pb-1"
-            style={{ color: "var(--muted-foreground-faint)" }}
-          >
+          <div key={d} className="text-[11px] font-medium text-center pb-1" style={{ color: "var(--muted-foreground-faint)" }}>
             {d}
           </div>
         ))}
@@ -304,9 +275,7 @@ export function CalendarView({
                     );
                   })}
                   {totalFor(day) > CALENDAR_DAY_DISPLAY_LIMIT && (
-                    <div style={{ color: "var(--muted-foreground-faint)" }}>
-                      +{totalFor(day) - CALENDAR_DAY_DISPLAY_LIMIT} more
-                    </div>
+                    <div style={{ color: "var(--muted-foreground-faint)" }}>+{totalFor(day) - CALENDAR_DAY_DISPLAY_LIMIT} more</div>
                   )}
                 </div>
               </>
@@ -396,15 +365,7 @@ function TreeNode({
       </div>
       {open &&
         kids.map((child) => (
-          <TreeNode
-            key={idOf(child)}
-            meta={meta}
-            row={child}
-            childrenOf={childrenOf}
-            idOf={idOf}
-            depth={depth + 1}
-            onOpen={onOpen}
-          />
+          <TreeNode key={idOf(child)} meta={meta} row={child} childrenOf={childrenOf} idOf={idOf} depth={depth + 1} onOpen={onOpen} />
         ))}
     </div>
   );

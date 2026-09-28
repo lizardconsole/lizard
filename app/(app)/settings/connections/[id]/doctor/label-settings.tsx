@@ -35,8 +35,7 @@ export function LabelSettings({ settings, onChange, disabled, action }: LabelSet
               Re-label all tables
             </label>
             <p className="text-[12px] text-muted-foreground leading-relaxed">
-              When enabled, proposes new labels and tags for all tables, including those that already have custom
-              labels.
+              When enabled, proposes new labels and tags for all tables, including those that already have custom labels.
             </p>
           </div>
           <div className="pt-0.5 shrink-0">
