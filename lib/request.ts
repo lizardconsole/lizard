@@ -55,10 +55,7 @@ export namespace request {
     });
   }
 
-  export type ProgressUpdate<T> =
-    | { type: "upload"; loaded: number; total: number }
-    | { type: "uploaded" }
-    | { type: "done"; body: T };
+  export type ProgressUpdate<T> = { type: "upload"; loaded: number; total: number } | { type: "uploaded" } | { type: "done"; body: T };
 
   export namespace post {
     function isRawBody(body: unknown): body is XMLHttpRequestBodyInit {

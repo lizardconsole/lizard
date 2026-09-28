@@ -73,7 +73,6 @@ export default function DashboardPage() {
     setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
   }, [dash, searchParams]);
 
-
   const updateVar = (name: string, patch: any) => {
     const next = varValues.map((v) => (v.name === name ? { ...v, ...patch } : v));
     setVarValues(next);

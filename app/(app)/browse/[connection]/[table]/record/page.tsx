@@ -518,7 +518,11 @@ function BelongsToCard({
     { label: "Open table", icon: <ArrowUpRight className="size-3.5" />, href: tableHref(targetTable) },
   ];
   if (data && targetMeta?.writable) {
-    menu.unshift({ label: "Edit record", icon: <Pencil className="size-3.5" />, href: recordEditHref({ ...targetTable, params: { pk, redirect } }) });
+    menu.unshift({
+      label: "Edit record",
+      icon: <Pencil className="size-3.5" />,
+      href: recordEditHref({ ...targetTable, params: { pk, redirect } }),
+    });
   }
 
   return (

@@ -61,7 +61,9 @@ function ExportStreamDialog({ stream }: { stream: ActiveExportStream }) {
         <div className="flex flex-col items-center gap-2 py-8 text-[13px] text-center" style={{ color: "var(--muted-foreground)" }}>
           <StatusIcon progress={stream.progress} className="size-5" />
           <span className="tabular-nums">{statusMessage(stream)}</span>
-          {stream.progress.status === "streaming" && <span className="text-[12px]">You can hide this dialog — the download keeps going.</span>}
+          {stream.progress.status === "streaming" && (
+            <span className="text-[12px]">You can hide this dialog — the download keeps going.</span>
+          )}
         </div>
         <DialogFooter>
           {streaming ? (

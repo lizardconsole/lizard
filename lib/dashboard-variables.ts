@@ -210,7 +210,11 @@ export function substituteVariables(sql: string, variables: DashboardVariable[],
       const range = resolveTimeRange(v);
       return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
     }
-    if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE), dialect);
+    if (v.type === "select" && v.multi)
+      return sqlList(
+        selectedValues(v).filter((x) => x !== ALL_VALUE),
+        dialect,
+      );
     if (isEmptyVariable(v)) return "NULL";
     return escapeSqlString(v.value, dialect);
   });

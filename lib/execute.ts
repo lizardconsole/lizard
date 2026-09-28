@@ -73,7 +73,11 @@ function resultColumns(engine: DbEngine, fields: QueryResultField[], pgProvenanc
   });
 }
 
-async function resolvePgProvenance(client: Pick<DbClient, "query">, fields: QueryResultField[], signal: AbortSignal): Promise<PgProvenanceMap> {
+async function resolvePgProvenance(
+  client: Pick<DbClient, "query">,
+  fields: QueryResultField[],
+  signal: AbortSignal,
+): Promise<PgProvenanceMap> {
   const pairs = new Map<string, [number, number]>();
   for (const f of fields) {
     if (f.tableID && f.columnID) pairs.set(`${f.tableID}:${f.columnID}`, [f.tableID, f.columnID]);
