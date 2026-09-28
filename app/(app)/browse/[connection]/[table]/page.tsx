@@ -22,7 +22,7 @@ import { TableSearchBar } from "@/components/browse/table-search-bar";
 import { availableViews, kanbanGroupColumns, dateColumns, selfRefColumn, type ViewType } from "@/components/browse/view-types";
 import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type CalendarCursor } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
-import { ImportCsvDialog } from "@/components/browse/import-csv-dialog";
+import { ImportDialog } from "@/components/browse/import-dialog";
 import { ExportDialog } from "@/components/export-dialog";
 import { useSchemaParam, recordHref, recordEditHref, recordNewHref, schemaHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
@@ -378,7 +378,7 @@ export default function TablePage() {
               </Button>
             )}
             {meta.writable && config.features.import && (
-              <Button variant="secondary" size="icon" aria-label="Import CSV" title="Import CSV" onClick={() => setImporting(true)}>
+              <Button variant="secondary" size="icon" aria-label="Import" title="Import" onClick={() => setImporting(true)}>
                 <Upload className="size-3.5" />
               </Button>
             )}
@@ -600,7 +600,7 @@ export default function TablePage() {
         />
       )}
 
-      {importing && <ImportCsvDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
+      {importing && <ImportDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (
         <ExportDialog
           source={{

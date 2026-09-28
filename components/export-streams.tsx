@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleX, Loader2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTick } from "@/hooks/timer";
 import { request } from "@/lib/request";
 import type { ExportStreamProgress } from "@/lib/exports/streams";
@@ -86,18 +87,33 @@ function ExportStreamDialog({ stream }: { stream: ActiveExportStream }) {
 export function ExportStreams() {
   const streams = useActiveExportStreams();
   const anyStreaming = streams.some((s) => isExportStreaming(s.progress));
+  const inFlight = useRef(new Set<string>());
+  const unmounted = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    unmounted.current = controller;
+    return () => controller.abort();
+  }, []);
 
   useTick(
     () => {
+      const signal = unmounted.current?.signal;
+      if (!signal) return;
       for (const s of streams) {
-        if (!isExportStreaming(s.progress)) continue;
-        request<ExportStreamProgress>(`/api/exports/${s.token}`).then(
-          (progress) => updateExportStream(s.token, { progress }),
-          (e) =>
-            updateExportStream(s.token, {
-              progress: { status: "error", rowCount: s.progress.rowCount, error: e instanceof Error ? e.message : "Export failed" },
-            }),
-        );
+        if (!isExportStreaming(s.progress) || inFlight.current.has(s.token)) continue;
+        inFlight.current.add(s.token);
+        request<ExportStreamProgress>(`/api/exports/${s.token}`, { signal })
+          .then(
+            (progress) => updateExportStream(s.token, { progress }),
+            (e) => {
+              if (e instanceof DOMException && e.name === "AbortError") return;
+              updateExportStream(s.token, {
+                progress: { status: "error", rowCount: s.progress.rowCount, error: e instanceof Error ? e.message : "Export failed" },
+              });
+            },
+          )
+          .finally(() => inFlight.current.delete(s.token));
       }
     },
     anyStreaming ? PROGRESS_POLL_MS : null,

@@ -51,8 +51,8 @@ export async function GET(req: Request, { params }: Params) {
         "Content-Disposition": `attachment; filename="${filename}"`,
       },
     });
-  } catch (e) {
-    return fail(e);
+  } catch {
+    return new Response(null, { status: 204 });
   }
 }
 

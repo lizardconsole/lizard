@@ -8,7 +8,8 @@ import type { ListParams, GroupedListParams, ExportSpec, WriteOptions } from "@/
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_CHUNK_SIZE } from "@/config";
+import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE } from "@/config";
+import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { effectiveKey, findColumn, findUpdatedAtColumn, guessDisplayColumn, hasColumn } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
@@ -221,14 +222,15 @@ export async function runMongoExport(
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const where = whereFor(conn, table, spec.filters, spec.combinator, spec.search);
-  const sort = sortSpec(table, spec.sort, spec.sortDir);
+  const baseSort = sortSpec(table, spec.sort, spec.sortDir);
+  const sort: Record<string, 1 | -1> = "_id" in baseSort ? baseSort : { ...baseSort, _id: 1 };
 
   const validNames = new Set(table.columns.map((c) => c.name));
   const requested = spec.columns.filter((c) => validNames.has(c));
   const baseColumns = requested.length > 0 ? requested : table.columns.map((c) => c.name);
   const outputColumns = baseColumns.flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
   const rowLimit = spec.rowLimit ?? Infinity;
-  const writer = createRowWriter(spec.format, sink, outputColumns);
+  const writer = createRowWriter(spec.format, sink, outputColumns, { signal });
 
   let rowCount = 0;
   for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
@@ -264,12 +266,12 @@ export async function runMongoExport(
       for (const c of outputColumns) out[c] = row[c] ?? null;
       return out;
     });
-    writer.writeRows(narrowedRows);
+    await writer.rows(narrowedRows);
     rowCount += pageRows.length;
     onProgress?.(rowCount);
     if (!hasMore) break;
   }
-  writer.close();
+  await writer.close();
   return { rowCount };
 }
 
@@ -427,62 +429,56 @@ export async function mongoCreateRow(
   }
 }
 
-const IMPORT_ROW_LIMIT = 5000;
-
-interface RowError {
-  row: number;
-  message: string;
-}
-
-interface BulkInsertResult {
-  inserted: number;
-  errors: RowError[];
-}
-
 interface MongoWriteError {
   insertedCount?: number;
   writeErrors?: { index: number; errmsg?: string }[];
 }
 
-export async function mongoBulkInsert(
+export async function mongoImportRows(
   conn: ConnectionConfig,
   table: TableInfo,
-  rows: Record<string, unknown>[],
+  records: AsyncIterable<ImportRecord>,
+  targetColumns: string[],
   { signal, actor }: WriteOptions,
-): Promise<BulkInsertResult> {
-  if (rows.length === 0) return { inserted: 0, errors: [] };
-  if (rows.length > IMPORT_ROW_LIMIT) throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
+): Promise<ImportResult> {
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   assertNotAborted(signal);
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
-  const errors: { row: number; message: string }[] = [];
-  let inserted = 0;
-  const docs = rows.map((r) => {
-    const d = nestDottedKeys(coercePayload(table, r));
-    if (d._id == null || d._id === "") delete d._id;
-    return d;
-  });
+  const tally = new ImportTally();
+
+  async function flush(batch: ImportRow[]): Promise<void> {
+    const docs = batch.map((r) => {
+      const d = nestDottedKeys(coercePayload(table, r.data));
+      if (d._id == null || d._id === "") delete d._id;
+      return d;
+    });
+    try {
+      const res = await coll.insertMany(docs, { ordered: false, maxTimeMS: WRITE_MAX_TIME_MS });
+      tally.inserted += res.insertedCount;
+    } catch (e: unknown) {
+      const err = e as MongoWriteError;
+      if (!err.writeErrors) throw friendlyError(e);
+      tally.inserted += err.insertedCount ?? 0;
+      for (const we of err.writeErrors) tally.addError(batch[we.index]?.index ?? we.index, we.errmsg ?? "insert failed");
+    }
+  }
+
   try {
-    const res = await coll.insertMany(docs, { ordered: false, maxTimeMS: WRITE_MAX_TIME_MS });
-    inserted = res.insertedCount;
-  } catch (e: unknown) {
-    const err = e as MongoWriteError;
-    inserted = err.insertedCount ?? 0;
-    for (const we of err.writeErrors ?? []) errors.push({ row: we.index, message: we.errmsg ?? "insert failed" });
-    if (!err.writeErrors) throw friendlyError(e);
+    await batchImportRecords(records, targetColumns, IMPORT_BATCH_SIZE, tally, flush, { signal });
+    return tally.result();
+  } finally {
+    if (tally.inserted > 0) {
+      logAudit({
+        ...(actor !== undefined && { actor }),
+        action: "import",
+        sql: `insertMany ${table.schema}.${table.name} (${tally.inserted} rows)`,
+        connections: [conn.id],
+        rowCount: tally.inserted,
+      });
+      publishRowEvent(conn.id, table.schema, table.name, { type: "row", action: "bulk", pk: null });
+    }
   }
-  logAudit({
-    ...(actor !== undefined && { actor }),
-    action: "import",
-    sql: `insertMany ${table.schema}.${table.name} (${inserted} rows)`,
-    connections: [conn.id],
-    rowCount: inserted,
-  });
-  if (inserted > 0) {
-    publishRowEvent(conn.id, table.schema, table.name, { type: "row", action: "bulk", pk: null });
-  }
-  return { inserted, errors };
 }
 
 export async function mongoUpdateRow(

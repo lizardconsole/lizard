@@ -25,6 +25,7 @@ export const config: ClientConfig = {
   AUDIT_READ_RETENTION_DAYS: 0,
   AUDIT_WRITE_RETENTION_DAYS: 0,
   AUDIT_MAX_ROWS: 0,
+  IMPORT_JSON_MAX_BYTES: 0,
 };
 
 export function ClientConfigProvider({ value, children }: { value: ClientConfig; children: ReactNode }) {

@@ -9,7 +9,7 @@ export async function GET(_req: Request, { params }: Params) {
     const { token } = await params;
     const user = await requireUser();
     const progress = getExportStreamProgress(token, user.id);
-    if (!progress) throw new AuthError("Not found", 404);
+    if (!progress) throw new AuthError("Export link expired", 404);
     return ok(progress);
   } catch (e) {
     return fail(e);

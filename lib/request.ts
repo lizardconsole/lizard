@@ -55,6 +55,110 @@ export namespace request {
     });
   }
 
+  export type ProgressUpdate<T> =
+    | { type: "upload"; loaded: number; total: number }
+    | { type: "uploaded" }
+    | { type: "done"; body: T };
+
+  export namespace post {
+    function isRawBody(body: unknown): body is XMLHttpRequestBodyInit {
+      return body instanceof Blob || body instanceof FormData || body instanceof ArrayBuffer || ArrayBuffer.isView(body);
+    }
+
+    export async function* progress<T = unknown>(
+      url: string,
+      body?: unknown,
+      init?: Omit<RequestOptions, "method" | "body">,
+    ): AsyncGenerator<ProgressUpdate<T>> {
+      const { params, signal, headers } = init ?? {};
+      if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+
+      const xhr = new XMLHttpRequest();
+      const state: {
+        queue: ProgressUpdate<T>[];
+        latest: ProgressUpdate<T> | null;
+        failure: { error: unknown } | null;
+        finished: boolean;
+        wake: (() => void) | null;
+      } = { queue: [], latest: null, failure: null, finished: false, wake: null };
+      const notify = () => {
+        const resume = state.wake;
+        state.wake = null;
+        resume?.();
+      };
+      const fail = (error: unknown) => {
+        state.failure = { error };
+        state.finished = true;
+        notify();
+      };
+
+      xhr.open("POST", withParams(url, params));
+      const raw = isRawBody(body);
+      const requestHeaders = new Headers(headers);
+      if (!requestHeaders.has("Content-Type") && !(body instanceof FormData)) {
+        requestHeaders.set("Content-Type", raw ? "application/octet-stream" : "application/json");
+      }
+      requestHeaders.forEach((value, key) => xhr.setRequestHeader(key, value));
+
+      xhr.upload.onprogress = (e) => {
+        state.latest = { type: "upload", loaded: e.loaded, total: e.lengthComputable ? e.total : 0 };
+        notify();
+      };
+      xhr.upload.onload = () => {
+        if (state.latest) state.queue.push(state.latest);
+        state.latest = null;
+        state.queue.push({ type: "uploaded" });
+        notify();
+      };
+      xhr.onload = () => {
+        let response: unknown;
+        try {
+          response = JSON.parse(xhr.responseText);
+        } catch {
+          fail(new Error(`Request failed (HTTP ${xhr.status})`));
+          return;
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          fail(new Error((response as { error?: string } | null)?.error ?? "Request failed"));
+          return;
+        }
+        state.queue.push({ type: "done", body: response as T });
+        state.finished = true;
+        notify();
+      };
+      xhr.onerror = () => fail(new Error("Request failed — the connection was lost"));
+      xhr.onabort = () => fail(new DOMException("Request cancelled", "AbortError"));
+
+      const onAbort = () => xhr.abort();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      xhr.send(body === undefined ? null : raw ? body : JSON.stringify(body));
+
+      try {
+        for (;;) {
+          const queued = state.queue.shift();
+          if (queued) {
+            yield queued;
+            continue;
+          }
+          if (state.latest) {
+            const latest = state.latest;
+            state.latest = null;
+            yield latest;
+            continue;
+          }
+          if (state.failure) throw state.failure.error;
+          if (state.finished) return;
+          await new Promise<void>((resolve) => {
+            state.wake = resolve;
+          });
+        }
+      } finally {
+        signal?.removeEventListener("abort", onAbort);
+        if (!state.finished) xhr.abort();
+      }
+    }
+  }
+
   export function patch<T = unknown>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
     return request<T>(url, {
       ...init,

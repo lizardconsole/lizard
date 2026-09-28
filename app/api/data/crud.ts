@@ -4,7 +4,8 @@ import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_CHUNK_SIZE } from "@/config";
+import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE } from "@/config";
+import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/timeout";
@@ -489,19 +490,6 @@ export async function runExport(
     const clauses = [filterClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
-    let orderSql = "";
-    if (spec.sort) {
-      assertColumn(table, spec.sort);
-      orderSql = `ORDER BY ${table.column(spec.sort)} ${spec.sortDir === "desc" ? "DESC" : "ASC"}`;
-      if (dialect.engine === "postgres") {
-        orderSql += " NULLS LAST";
-      }
-    } else if (effectiveKey(table).length > 0) {
-      orderSql = `ORDER BY ${effectiveKey(table)
-        .map((c) => table.column(c))
-        .join(", ")}`;
-    }
-
     const fqtn = dialect.supportsSchemas
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
       : dialect.quoteIdent(table.name);
@@ -512,10 +500,22 @@ export async function runExport(
       [...effectiveKey(table), ...labelInputColumns(conn, table)],
       spec.columns.length > 0 ? spec.columns : undefined,
     );
+
+    const orderParts: string[] = [];
+    if (spec.sort) {
+      assertColumn(table, spec.sort);
+      orderParts.push(
+        `${table.column(spec.sort)} ${spec.sortDir === "desc" ? "DESC" : "ASC"}${dialect.engine === "postgres" ? " NULLS LAST" : ""}`,
+      );
+    }
+    const key = effectiveKey(table);
+    if (key.length > 0) orderParts.push(...key.map((c) => table.column(c).ref()));
+    else orderParts.push(...cols.map((c) => c.toText()));
+    const orderSql = `ORDER BY ${orderParts.join(", ")}`;
     const selectSql = cols.map((c) => c.toSelect()).join(", ");
     const outputColumns = cols.map((c) => c.name).flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
     const rowLimit = spec.rowLimit ?? Infinity;
-    const writer = createRowWriter(spec.format, sink, outputColumns);
+    const writer = createRowWriter(spec.format, sink, outputColumns, { signal });
 
     let rowCount = 0;
     for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
@@ -543,12 +543,12 @@ export async function runExport(
           return withLabels;
         });
       }
-      writer.writeRows(outputRows);
+      await writer.rows(outputRows);
       rowCount += pageRows.length;
       onProgress?.(rowCount);
       if (!hasMore) break;
     }
-    writer.close();
+    await writer.close();
     return { rowCount };
   } finally {
     client.release();
@@ -1148,90 +1148,114 @@ export async function createRow(
   }
 }
 
-const IMPORT_ROW_LIMIT = 5000;
+const MAX_BIND_PARAMS = 65_000;
 
-interface RowError {
-  row: number;
-  message: string;
+function assertImportColumns(table: TableInfo, targetColumns: string[]): void {
+  if (targetColumns.length === 0) throw new CrudError("Map at least one column to import");
+  const invalid = targetColumns.filter((c) => !table.columns.some((col) => col.name === c && !col.isGenerated));
+  if (invalid.length > 0) throw new CrudError(`Cannot import into: ${invalid.join(", ")}`);
 }
 
-interface BulkInsertResult {
-  inserted: number;
-  errors: RowError[];
-}
-
-export async function bulkInsertRows(
+export async function importRows(
   connection: string,
   schema: string | undefined,
   tableName: string,
-  rows: Record<string, unknown>[],
+  records: AsyncIterable<ImportRecord>,
+  targetColumns: string[],
   { signal, actor }: WriteOptions,
-): Promise<BulkInsertResult> {
-  if (rows.length === 0) return { inserted: 0, errors: [] };
-  if (rows.length > IMPORT_ROW_LIMIT) {
-    throw new CrudError(`Import is capped at ${IMPORT_ROW_LIMIT} rows per request`);
-  }
+): Promise<ImportResult> {
   const { conn, table } = await resolveTable(connection, schema, tableName);
+  if (table.kind === "view") throw new CrudError("Views are read-only", 405);
+  assertImportColumns(table, targetColumns);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
     const opts: WriteOptions = { signal };
     if (actor !== undefined) opts.actor = actor;
-    return m.mongoBulkInsert(conn, table, rows, opts);
+    return m.mongoImportRows(conn, table, records, targetColumns, opts);
   }
-  if (table.kind === "view") throw new CrudError("Views are read-only", 405);
+  assertNotAborted(signal);
   const dialect = getDialect(conn.engine);
   const fqtn = dialect.supportsSchemas
     ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
     : dialect.quoteIdent(tableName);
+  const columnSql = targetColumns.map((c) => table.column(c)).join(", ");
+  const batchSize = Math.max(1, Math.min(IMPORT_BATCH_SIZE, Math.floor(MAX_BIND_PARAMS / targetColumns.length)));
 
   const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
-  let inserted = 0;
-  const errors: RowError[] = [];
-  try {
-    assertNotAborted(signal);
-    await client.beginTransaction();
-    for (let i = 0; i < rows.length; i++) {
-      const current = rows[i];
-      const cols = current ? writableColumns(table, current) : [];
-      if (!current || cols.length === 0) {
-        errors.push({ row: i, message: "No writable columns" });
-        continue;
-      }
-      const values = cols.map((c) => coerceValue(table, c, current[c], stringifyCols));
-      const placeholders = cols.map((_, j) => dialect.placeholder(j + 1));
-      await client.query("SAVEPOINT import_row", undefined, { signal });
-      try {
-        await client.query(
-          `INSERT INTO ${fqtn} (${cols.map((c) => table.column(c)).join(", ")}) VALUES (${placeholders.join(", ")})`,
-          values,
-          { signal },
-        );
-        await client.query("RELEASE SAVEPOINT import_row", undefined, { signal });
-        inserted++;
-      } catch (e) {
-        await client.query("ROLLBACK TO SAVEPOINT import_row", undefined, { signal });
-        errors.push({ row: i, message: friendlyDbError(e, dialect).message });
-      }
-    }
-    await client.commit();
-    logAudit({
-      ...(actor !== undefined && { actor }),
-      action: "import",
-      sql: `INSERT INTO ${table.schema}.${tableName} (bulk, ${inserted} rows)`,
-      connections: [conn.id],
-      rowCount: inserted,
+  const tally = new ImportTally();
+
+  async function insert(rows: ImportRow[]): Promise<void> {
+    const values: unknown[] = [];
+    const tuples = rows.map(({ data }) => {
+      const cells = targetColumns.map((c) => {
+        if (!Object.hasOwn(data, c)) return "DEFAULT";
+        const value = data[c];
+        values.push(value === "" ? value : coerceValue(table, c, value, stringifyCols));
+        return dialect.placeholder(values.length);
+      });
+      return `(${cells.join(", ")})`;
     });
-    if (inserted > 0) {
-      publishRowEvent(conn.id, table.schema, tableName, { type: "row", action: "bulk", pk: null });
+    await client.query(`INSERT INTO ${fqtn} (${columnSql}) VALUES ${tuples.join(", ")}`, values, { signal });
+  }
+
+  async function insertRowByRow(batch: ImportRow[]): Promise<void> {
+    let inserted = 0;
+    await client.beginTransaction();
+    try {
+      for (const row of batch) {
+        if (tally.overLimit) break;
+        await client.query("SAVEPOINT import_row", undefined, { signal });
+        try {
+          await insert([row]);
+          await client.query("RELEASE SAVEPOINT import_row", undefined, { signal });
+          inserted++;
+        } catch (e) {
+          if (signal.aborted) throw e;
+          await client.query("ROLLBACK TO SAVEPOINT import_row", undefined, { signal });
+          tally.addError(row.index, friendlyDbError(e, dialect).message);
+        }
+      }
+      await client.commit();
+      tally.inserted += inserted;
+    } catch (e) {
+      await client.rollback().catch(() => {});
+      throw e;
     }
-    return { inserted, errors };
+  }
+
+  async function flush(batch: ImportRow[]): Promise<void> {
+    await client.beginTransaction();
+    try {
+      await insert(batch);
+      await client.commit();
+      tally.inserted += batch.length;
+      return;
+    } catch (e) {
+      await client.rollback().catch(() => {});
+      if (signal.aborted) throw e;
+    }
+    await insertRowByRow(batch);
+  }
+
+  try {
+    await batchImportRecords(records, targetColumns, batchSize, tally, flush, { signal });
+    return tally.result();
   } catch (e) {
-    await client.rollback().catch(() => {});
     throw friendlyDbError(e, dialect);
   } finally {
     client.release();
+    if (tally.inserted > 0) {
+      logAudit({
+        ...(actor !== undefined && { actor }),
+        action: "import",
+        sql: `INSERT INTO ${table.schema}.${tableName} (bulk, ${tally.inserted} rows)`,
+        connections: [conn.id],
+        rowCount: tally.inserted,
+      });
+      publishRowEvent(conn.id, table.schema, tableName, { type: "row", action: "bulk", pk: null });
+    }
   }
 }
 

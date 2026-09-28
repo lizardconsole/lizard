@@ -40,6 +40,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { request } from "@/lib/request";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ExportDialog } from "@/components/export-dialog";
+import { Content } from "@/components/content";
 import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/copy";
@@ -282,6 +283,9 @@ function FieldValue({
     );
   }
 
+  if (wide && !f.icon && cm.widget === "textarea") {
+    return <Content className="text-[13px] rounded-md px-2.5 py-1.5">{fullText}</Content>;
+  }
   if (wide && !f.icon) {
     return <div className="text-[13px] whitespace-pre-wrap wrap-break-word rounded-md px-2.5 py-1.5">{fullText}</div>;
   }
@@ -330,6 +334,8 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
         return (
           <div
             key={cm.col.name}
+            data-name={cm.col.name}
+            data-type={cm.col.udtName}
             className={`group min-w-0 border-b py-2.5 ${wide ? "sm:col-span-2" : ""}`}
             style={{ borderColor: "var(--border)" }}
           >
