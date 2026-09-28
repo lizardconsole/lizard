@@ -491,6 +491,7 @@ export default function TablePage() {
               variant="secondary"
               size="icon-sm"
               aria-label="Refresh"
+              title="Refresh"
               onClick={() => (viewType === "kanban" || viewType === "calendar" ? refetchGrouped() : refetch())}
             >
               <RefreshCw

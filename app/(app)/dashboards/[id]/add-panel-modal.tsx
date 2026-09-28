@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
@@ -231,7 +232,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         {
           target: spec.query.target,
           connections: spec.query.connections,
-          sql: substituteVariables(spec.query.sql, variables),
+          sql: substituteVariables(spec.query.sql, variables, spec.query.dialect),
           dialect: spec.query.dialect,
         },
         { signal: runSqlSignal() },
@@ -264,12 +265,17 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     });
   }
 
-  const save = async () => {
+  async function save() {
     const spec = tab === "sql" ? currentSqlSpec() : preview?.spec;
     if (!spec) return;
-    await onAdd(spec);
+    try {
+      await onAdd(spec);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't add the panel");
+      return;
+    }
     onClose();
-  };
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

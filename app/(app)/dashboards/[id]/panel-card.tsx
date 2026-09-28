@@ -68,7 +68,7 @@ export function PanelCard({
         {
           target: spec.query.target,
           connections: spec.query.connections,
-          sql: substituteVariables(spec.query.sql, variables),
+          sql: substituteVariables(spec.query.sql, variables, spec.query.dialect),
           dialect: spec.query.dialect,
           cacheSeconds: spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
         },

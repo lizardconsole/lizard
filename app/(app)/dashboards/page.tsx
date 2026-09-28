@@ -1,7 +1,8 @@
 "use client";
 
 import { request } from "@/lib/request";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,6 +66,10 @@ export default function DashboardsPage() {
   };
 
   const deleteDashboard = useAction((id: string) => request.del(`/api/dashboards/${id}`));
+
+  useEffect(() => {
+    if (dashboardsPage && total > 0 && visible.length === 0 && page > pageCount) setParams({ page: pageCount });
+  }, [dashboardsPage, total, visible.length, page, pageCount, setParams]);
 
   return (
     <div className="container mx-auto">
@@ -186,7 +191,11 @@ export default function DashboardsPage() {
                           }))
                         )
                           return;
-                        await deleteDashboard(d.id);
+                        try {
+                          await deleteDashboard(d.id);
+                        } catch (e) {
+                          toast(e instanceof Error ? e.message : `Couldn't delete "${d.name}"`);
+                        }
                         useDashboards.invalidate(qc);
                       }}
                     >

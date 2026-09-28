@@ -231,7 +231,7 @@ function fetchAutocompleteOptions(
   signal: AbortSignal,
 ): Promise<VariableOption[]> {
   const limit = variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT;
-  const sql = `SELECT * FROM (${autocompleteSuggestSql(variable.sql, q)}) AS _lizard_ac LIMIT ${limit}`;
+  const sql = `SELECT * FROM (${autocompleteSuggestSql(variable.sql, q, variable.dialect)}) AS _lizard_ac LIMIT ${limit}`;
   return request
     .post<QueryResult>(
       "/api/query",
@@ -327,14 +327,18 @@ function QueryBackedSelect({ source, variable, onChange, className }: QueryBacke
   const value = variable.value;
   const { data, isLoading, error } = useQuery<QueryResult>({
     queryKey: ["dashboard-var-options", source.sql, source.connections, source.dialect, source.target],
-    queryFn: () =>
-      request.post<QueryResult>("/api/query", {
-        target: source.target,
-        connections: source.connections,
-        sql: source.sql,
-        dialect: source.dialect,
-        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-      }),
+    queryFn: ({ signal }) =>
+      request.post<QueryResult>(
+        "/api/query",
+        {
+          target: source.target,
+          connections: source.connections,
+          sql: source.sql,
+          dialect: source.dialect,
+          cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+        },
+        { signal },
+      ),
     enabled: source.connections.length > 0 && !!source.sql.trim(),
     staleTime: 5 * 60_000,
   });
@@ -342,7 +346,7 @@ function QueryBackedSelect({ source, variable, onChange, className }: QueryBacke
 
   useEffect(() => {
     const firstOption = options[0];
-    if (!variable.multi && !value && firstOption) onChange({ value: firstOption.value });
+    if (!variable.multi && !variable.allowEmpty && !value && firstOption) onChange({ value: firstOption.value });
   }, [options.map((o) => o.value).join(" ")]);
 
   if (variable.multi) {

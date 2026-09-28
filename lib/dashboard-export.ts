@@ -1,7 +1,18 @@
 import { z } from "zod";
-import type { Dashboard, DashboardVariable, PanelWithSpec } from "@/lib/types";
+import type { Dashboard, DashboardRow, DashboardVariable, PanelWithSpec } from "@/lib/types";
 import type { TimeRange } from "@/lib/date-presets";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
+import { v7 } from "@/lib/uuid";
+
+export interface RowExport {
+  title: string;
+  y: number;
+  collapsed: boolean;
+}
+
+export interface PanelExport extends PanelWithSpec {
+  row?: number | undefined;
+}
 
 export interface DashboardExport {
   version: 1;
@@ -10,7 +21,8 @@ export interface DashboardExport {
   showDatetime?: boolean;
   datetimeDefault?: TimeRange | null;
   variables: DashboardVariable[];
-  panels: PanelWithSpec[];
+  rows?: RowExport[];
+  panels: PanelExport[];
 }
 
 export function toPanelExport(panel: PanelWithSpec): PanelWithSpec {
@@ -24,13 +36,24 @@ export namespace toPanelExport {
 }
 
 export function toDashboardExport(dash: Dashboard): DashboardExport {
+  const rows = dash.options.rows ?? [];
+  const rowOfPanel = new Map<string, number>();
+  rows.forEach((row, index) => row.panelIds.forEach((panelId) => rowOfPanel.set(panelId, index)));
   const exp: DashboardExport = {
     version: 1,
     name: dash.name,
     refreshSeconds: dash.refreshSeconds,
     variables: dash.variables,
-    panels: dash.panels.map(toPanelExport),
+    panels: dash.panels.map((panel) => {
+      const exported: PanelExport = toPanelExport(panel);
+      const row = rowOfPanel.get(panel.id);
+      if (row !== undefined) exported.row = row;
+      return exported;
+    }),
   };
+  if (rows.length > 0) {
+    exp.rows = rows.map(({ title, y, collapsed }) => ({ title, y, collapsed }));
+  }
   if (dash.options.showDatetime !== undefined) {
     exp.showDatetime = dash.options.showDatetime;
   }
@@ -46,12 +69,19 @@ export namespace toDashboardExport {
   }
 }
 
+export const rowExportSchema = z.object({
+  title: z.string(),
+  y: z.number(),
+  collapsed: z.boolean(),
+});
+
 const panelExportSchema = z.object({
   spec: z.record(z.string(), z.unknown()),
   x: z.number(),
   y: z.number(),
   w: z.number(),
   h: z.number(),
+  row: z.number().int().min(0).optional(),
 });
 
 const dashboardExportSchema = z.object({
@@ -61,6 +91,7 @@ const dashboardExportSchema = z.object({
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: z.array(z.record(z.string(), z.unknown())),
+  rows: z.array(rowExportSchema).optional(),
   panels: z.array(panelExportSchema),
 });
 
@@ -95,4 +126,22 @@ export function readDashboardExport(json: string): DashboardExportRead {
   const result = dashboardExportSchema.safeParse(data);
   if (!result.success) return { parsed: null, error: z.prettifyError(result.error) };
   return { parsed: result.data as unknown as DashboardExport, error: null };
+}
+
+export interface RowsExportSource {
+  rows?: RowExport[] | undefined;
+  panels: Pick<PanelExport, "row">[];
+}
+
+export function rowsFromExport({ rows = [], panels }: RowsExportSource, panelIds: (string | null)[]): DashboardRow[] {
+  return rows.map((row, index) => ({
+    id: v7(),
+    title: row.title,
+    y: row.y,
+    collapsed: row.collapsed,
+    panelIds: panels.flatMap((panel, i) => {
+      const panelId = panelIds[i];
+      return panel.row === index && panelId ? [panelId] : [];
+    }),
+  }));
 }

@@ -21,6 +21,7 @@ export async function createDashboardFromExport(parsed: DashboardExport, overrid
     showDatetime: overrides?.showDatetime ?? parsed.showDatetime,
     datetimeDefault: parsed.datetimeDefault,
     variables: parsed.variables,
+    rows: parsed.rows,
     panels: parsed.panels,
   });
   return dash.id;

@@ -20,12 +20,11 @@ import type {
   Panel,
   PanelPosition,
   PanelLayoutItem,
-  PanelWithSpec,
   BlockSpec,
   DashboardOptions,
   AuditRow,
 } from "@/lib/types";
-import type { DashboardExport } from "@/lib/dashboard-export";
+import { rowsFromExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
   AUDIT_READ_RETENTION_DAYS,
@@ -1213,20 +1212,25 @@ export function restoreDashboardVersion(dashboardId: string, versionId: number):
   const version = getDashboardVersion(dashboardId, versionId);
   if (!version) return false;
   const { snapshot } = version;
+  const existing = getDashboard(dashboardId);
+  if (!existing) return false;
+  const panelIds = snapshot.panels.map(() => v7());
+  const options: DashboardOptions = { ...existing.options, rows: rowsFromExport(snapshot, panelIds) };
+  if (snapshot.showDatetime !== undefined) options.showDatetime = snapshot.showDatetime;
+  if (snapshot.datetimeDefault !== undefined) options.datetimeDefault = snapshot.datetimeDefault;
   const db = getDb();
   db.exec("BEGIN");
   try {
-    db.prepare("UPDATE dashboards SET name=?, refresh_seconds=?, variables=? WHERE id=?").run(
+    db.prepare("UPDATE dashboards SET name=?, refresh_seconds=?, variables=?, options=? WHERE id=?").run(
       snapshot.name,
       snapshot.refreshSeconds,
       JSON.stringify(snapshot.variables),
+      JSON.stringify(options),
       dashboardId,
     );
     db.prepare("DELETE FROM panels WHERE dashboard_id=?").run(dashboardId);
     const insertPanel = db.prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    for (const p of snapshot.panels) {
-      insertPanel.run(v7(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
-    }
+    snapshot.panels.forEach((p, i) => insertPanel.run(panelIds[i] ?? v7(), dashboardId, JSON.stringify(p.spec), p.x, p.y, p.w, p.h));
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
@@ -1244,7 +1248,8 @@ export interface ImportDashboardInput {
   teamIds: string[] | undefined;
   options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
-  panels: PanelWithSpec[];
+  rows?: RowExport[] | undefined;
+  panels: PanelExport[];
 }
 
 export function importDashboard(input: ImportDashboardInput): Dashboard {
@@ -1252,13 +1257,15 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
   const db = getDb();
   db.exec("BEGIN");
   try {
+    const panelIds = input.panels.map(() => v7());
+    const rows = rowsFromExport(input, panelIds);
     db.prepare("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       id,
       input.name,
       input.refreshSeconds ?? null,
       input.ownerId,
       input.shared === false ? 0 : 1,
-      JSON.stringify(input.options ?? {}),
+      JSON.stringify({ ...input.options, ...(rows.length > 0 && { rows }) }),
       JSON.stringify(input.variables),
     );
     setTags(DASHBOARD_TAGS, id, input.tags ?? []);
@@ -1266,9 +1273,7 @@ export function importDashboard(input: ImportDashboardInput): Dashboard {
       db.prepare("INSERT INTO dashboard_teams (dashboard_id, team_id) VALUES (?, ?)").run(id, teamId);
     }
     const insertPanel = db.prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    for (const p of input.panels) {
-      insertPanel.run(v7(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h);
-    }
+    input.panels.forEach((p, i) => insertPanel.run(panelIds[i] ?? v7(), id, JSON.stringify(p.spec), p.x, p.y, p.w, p.h));
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");

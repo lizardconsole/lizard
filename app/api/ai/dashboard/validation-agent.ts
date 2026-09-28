@@ -89,7 +89,7 @@ async function tryExecute(
   signal: AbortSignal,
   requiredColumns: string[] = [],
 ): Promise<Verification> {
-  const substituted = substituteVariables(query.sql, variables);
+  const substituted = substituteVariables(query.sql, variables, query.dialect);
   try {
     const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 1 }, { actor, signal });
     if (requiredColumns.length > 0) {
@@ -148,7 +148,7 @@ async function fetchSampleValues(
   signal: AbortSignal,
   limit: number,
 ): Promise<string[]> {
-  const substituted = substituteVariables(query.sql, withAiValidationProbes(variables));
+  const substituted = substituteVariables(query.sql, withAiValidationProbes(variables), query.dialect);
   try {
     const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: limit }, { actor, signal });
     return result.rows

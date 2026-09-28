@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { importDashboard } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
+import { rowExportSchema } from "@/lib/dashboard-export";
 import { dashboardVariableSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { requireAnyTeamEditor, assertOwnTeams, requireAllReadable } from "@/lib/auth/session";
 import { variableConnections } from "@/lib/dashboard-variables";
@@ -16,6 +17,7 @@ const bodySchema = z.object({
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: z.array(dashboardVariableSchema),
+  rows: z.array(rowExportSchema).optional(),
   panels: z.array(
     z.object({
       spec: blockSpecSchema,
@@ -23,6 +25,7 @@ const bodySchema = z.object({
       y: z.number(),
       w: z.number(),
       h: z.number(),
+      row: z.number().int().min(0).optional(),
     }),
   ),
 });
@@ -50,6 +53,7 @@ export async function POST(req: Request) {
         ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
       },
       variables: body.variables,
+      rows: body.rows,
       panels: body.panels,
     });
     return ok(dashboard, { status: 201 });

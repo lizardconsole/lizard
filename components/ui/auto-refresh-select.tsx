@@ -44,7 +44,10 @@ export function AutoRefreshSelect({
         )
       }
       size={size}
-      className={cn("border-input bg-card dark:border-input dark:bg-secondary py-0 text-[0.8rem]", className)}
+      className={cn(
+        "border-border bg-card py-0 text-[0.8rem] hover:bg-muted dark:border-transparent dark:bg-secondary dark:hover:bg-secondary/70",
+        className,
+      )}
     />
   );
 }

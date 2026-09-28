@@ -1,5 +1,5 @@
 import { format, subDays } from "date-fns";
-import type { DashboardVariable } from "@/lib/types";
+import type { DashboardVariable, SqlDialect } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
 import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault } from "@/lib/date-presets";
 
@@ -155,8 +155,8 @@ function skipNonCode(sql: string, i: number): number {
   return i;
 }
 
-export function autocompleteSuggestSql(sql: string, q: string): string {
-  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }]);
+export function autocompleteSuggestSql(sql: string, q: string, dialect: SqlDialect = "postgres"): string {
+  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }], dialect);
 }
 export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
   const today = new Date();
@@ -196,7 +196,12 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
   ];
 }
 
-export function substituteVariables(sql: string, variables: DashboardVariable[]): string {
+function escapeSqlString(value: string, dialect: SqlDialect): string {
+  const escaped = dialect === "mysql" ? value.replace(/\\/g, "\\\\") : value;
+  return escaped.replace(/'/g, "''");
+}
+
+export function substituteVariables(sql: string, variables: DashboardVariable[], dialect: SqlDialect = "postgres"): string {
   const index = indexVariables(variables);
   return stripOptionalBlocks(sql, index).replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
     const v = index.get(name);
@@ -205,9 +210,9 @@ export function substituteVariables(sql: string, variables: DashboardVariable[])
       const range = resolveTimeRange(v);
       return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
     }
-    if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE));
+    if (v.type === "select" && v.multi) return sqlList(selectedValues(v).filter((x) => x !== ALL_VALUE), dialect);
     if (isEmptyVariable(v)) return "NULL";
-    return v.value.replace(/'/g, "''");
+    return escapeSqlString(v.value, dialect);
   });
 }
 
@@ -224,9 +229,9 @@ export function withSelection(
   return { ...v, values: next, value: next[0] ?? "" };
 }
 
-function sqlList(values: string[]): string {
+function sqlList(values: string[], dialect: SqlDialect): string {
   if (values.length === 0) return "NULL";
-  return values.map((value) => `'${value.replace(/'/g, "''")}'`).join(", ");
+  return values.map((value) => `'${escapeSqlString(value, dialect)}'`).join(", ");
 }
 
 function rangeLowerBound(value: string): string {
@@ -257,7 +262,7 @@ export function applySearchParamsToVariables(variables: DashboardVariable[], par
     if (v.type === "daterange") return withDaterangeParams(v, params);
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
-    if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key));
+    if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key).filter(Boolean));
     return { ...v, value: params.get(key) ?? "" };
   });
 }
@@ -276,8 +281,10 @@ export function withVariablesInSearchParams(base: URLSearchParams, variables: Da
     }
     const key = `${VAR_PREFIX}${v.name}`;
     if (v.type === "select" && v.multi) {
-      for (const value of selectedValues(v)) params.append(key, value);
-    } else if (v.value) {
+      const values = selectedValues(v);
+      if (values.length === 0) params.set(key, "");
+      for (const value of values) params.append(key, value);
+    } else {
       params.set(key, v.value);
     }
   }

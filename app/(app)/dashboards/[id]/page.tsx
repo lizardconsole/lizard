@@ -39,7 +39,7 @@ export default function DashboardPage() {
 
   const { data: dash, error } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
-    queryFn: () => request<Dashboard>(`/api/dashboards/${id}`),
+    queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
   });
 
   const sortedPanels = useMemo(() => {

@@ -73,7 +73,7 @@ async function* runChart(
     try {
       await requireAllReadable(spec.query.connections);
       const { target, connections, sql, dialect } = spec.query;
-      const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[]);
+      const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[], dialect);
       const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor: actorId, signal });
       yield { type: "result", result };
       return;

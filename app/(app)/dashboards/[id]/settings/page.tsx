@@ -32,7 +32,7 @@ import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DatetimeRangePicker } from "@/components/range-pickers";
 import { downloadBlob } from "@/lib/csv";
-import { toDashboardExport, parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
+import { toDashboardExport, parseDashboardExport, rowsFromExport, type DashboardExport } from "@/lib/dashboard-export";
 import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toTimeRange } from "@/lib/date-presets";
 import { copyText } from "@/lib/clipboard";
@@ -158,12 +158,12 @@ export default function DashboardSettingsPage() {
 
   const { data: dash } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
-    queryFn: () => request<Dashboard>(`/api/dashboards/${id}`),
+    queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
   });
 
   const { data: versions } = useQuery<DashboardVersionSummary[]>({
     queryKey: ["dashboard-versions", id],
-    queryFn: () => request<DashboardVersionSummary[]>(`/api/dashboards/${id}/versions`),
+    queryFn: ({ signal }) => request<DashboardVersionSummary[]>(`/api/dashboards/${id}/versions`, { signal }),
     enabled: tab === "history",
   });
   const [restoring, setRestoring] = useState(false);
@@ -289,18 +289,23 @@ export default function DashboardSettingsPage() {
         options: {
           showDatetime: pendingImport.showDatetime ?? false,
           datetimeDefault: pendingImport.datetimeDefault ?? null,
+          rows: [],
         },
       });
       await Promise.all(dash.panels.map((p) => request.del(`/api/panels/${p.id}`)));
+      const panelIds = pendingImport.panels.map(() => v7());
       const results = await Promise.allSettled(
-        pendingImport.panels.map((p) =>
+        pendingImport.panels.map((p, i) =>
           request.post(`/api/dashboards/${id}/panels`, {
-            id: v7(),
+            id: panelIds[i],
             spec: p.spec,
             pos: { x: p.x, y: p.y, w: p.w, h: p.h },
           }),
         ),
       );
+      const createdIds = results.map((r, i) => (r.status === "fulfilled" ? (panelIds[i] ?? null) : null));
+      const rows = rowsFromExport(pendingImport, createdIds);
+      if (rows.length > 0) await patch({ options: { rows } });
       const failed = results.filter((r) => r.status === "rejected").length;
       qc.invalidateQueries({ queryKey: ["dashboard", id] });
       useDashboards.invalidate(qc);

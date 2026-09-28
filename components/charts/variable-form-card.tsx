@@ -275,7 +275,7 @@ export function VariableFormCard({
     if (!activeFields) return;
     setPreview(null);
     try {
-      const innerSql = draft.type === "autocomplete" ? autocompleteSuggestSql(activeFields.sql, "") : activeFields.sql;
+      const innerSql = draft.type === "autocomplete" ? autocompleteSuggestSql(activeFields.sql, "", activeFields.dialect) : activeFields.sql;
       const sql = `SELECT * FROM (${innerSql}) AS _lizard_preview LIMIT ${PREVIEW_ROW_LIMIT}`;
       const result = await request.post<QueryResult>(
         "/api/query",
