@@ -211,7 +211,7 @@ export default function DashboardSettingsPage() {
       teamIds.join(" ") !== dash.teamIds.join(" ") ||
       (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
 
-  const exportedJson = useMemo(() => (dash ? JSON.stringify(toDashboardExport(dash), null, 2) : ""), [dash]);
+  const exportedJson = useMemo(() => (dash ? toDashboardExport.json(dash) : ""), [dash]);
 
   const datetimeDefault = dash?.options.datetimeDefault ?? toTimeRange(DEFAULT_RANGE);
   const usesDatetimeToken = dash?.panels.some((panel) => referencesVariable(panel.spec.query.sql, DATETIME_VARIABLE_NAME)) ?? false;
@@ -258,7 +258,7 @@ export default function DashboardSettingsPage() {
 
   const exportJson = () => {
     if (!dash) return;
-    const json = JSON.stringify(toDashboardExport(dash), null, 2);
+    const json = toDashboardExport.json(dash);
     const filename = `${
       dash.name
         .trim()

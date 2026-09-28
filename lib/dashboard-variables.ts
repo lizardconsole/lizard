@@ -40,6 +40,10 @@ export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
 }
 
+export function referencedVariableNames(sql: string): string[] {
+  return [...new Set([...sql.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1] as string))];
+}
+
 export function variableConnections(v: DashboardVariable): string[] {
   if (v.type === "autocomplete") return v.connections;
   if (v.type === "select" && v.source.kind === "query") return v.source.connections;

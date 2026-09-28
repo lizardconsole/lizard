@@ -1014,6 +1014,9 @@ function writableColumns(table: TableInfo, data: Record<string, unknown>): strin
 function coerceValue(table: TableInfo, column: string, value: unknown, jsonOverrideColumns: Set<string>): unknown {
   if (value === "" || value === undefined) return null;
   const col = table.columns.find((c) => c.name === column);
+  if (col && ["_json", "_jsonb"].includes(col.udtName) && Array.isArray(value)) {
+    return value.map((element) => (element === null ? null : JSON.stringify(element)));
+  }
   if (col && (["json", "jsonb"].includes(col.udtName) || jsonOverrideColumns.has(column)) && typeof value === "object" && value !== null) {
     return JSON.stringify(value);
   }

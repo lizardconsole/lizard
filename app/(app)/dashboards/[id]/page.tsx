@@ -73,8 +73,6 @@ export default function DashboardPage() {
     setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
   }, [dash, searchParams]);
 
-  const { data: dashboardsPage } = useDashboards();
-  const otherDashboards = (dashboardsPage?.rows ?? []).filter((d) => d.id !== id && d.options?.layout !== "solo");
 
   const updateVar = (name: string, patch: any) => {
     const next = varValues.map((v) => (v.name === name ? { ...v, ...patch } : v));
@@ -140,7 +138,6 @@ export default function DashboardPage() {
           onCrossFilter={crossFilter}
           onTimeRangeSelect={handleTimeRangeSelect}
           onPatch={patch}
-          otherDashboards={otherDashboards}
         />
       )}
 

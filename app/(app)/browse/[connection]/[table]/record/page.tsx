@@ -6,7 +6,7 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTableMeta, formatCell, type TableMeta } from "@/components/browse/use-table-meta";
+import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
 import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
 import { supportsSchemas } from "@/lib/types";
@@ -47,6 +47,14 @@ import { useCopy } from "@/hooks/copy";
 
 const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default(null) });
 
+interface RelatedMenuItem {
+  label: string;
+  icon?: React.ReactNode;
+  onClick?: () => void;
+  href?: string;
+  danger?: boolean;
+}
+
 function RelatedCard({
   title,
   subtitle,
@@ -56,13 +64,7 @@ function RelatedCard({
 }: {
   title: string;
   subtitle?: string;
-  menu?: {
-    label: string;
-    icon?: React.ReactNode;
-    onClick?: () => void;
-    href?: string;
-    danger?: boolean;
-  }[];
+  menu?: RelatedMenuItem[];
   expandKey: string;
   children: React.ReactNode;
 }) {
@@ -108,8 +110,6 @@ function RelatedCard({
           resizable
           width="min(90vw, 1100px)"
           height="min(60vh, 640px)"
-          minWidth={360}
-          minHeight={200}
           className="flex flex-col gap-0 rounded-xl"
           style={{ background: "var(--card)" }}
         >
@@ -176,8 +176,6 @@ function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; val
           resizable
           width="min(90vw, 1100px)"
           height="min(60vh, 640px)"
-          minWidth={360}
-          minHeight={200}
           className="flex flex-col gap-0 rounded-xl"
           style={{ background: "var(--card)" }}
         >
@@ -315,52 +313,74 @@ function FieldValue({
   );
 }
 
+const MEDIA_WIDGETS = new Set<Widget>(["image", "video", "audio"]);
+const WIDE_TEXT_LENGTH = 64;
+
+function isMediaValue(cm: ColumnMeta, value: unknown): boolean {
+  return MEDIA_WIDGETS.has(cm.widget) && typeof value === "string" && value !== "";
+}
+
+function isWideField(cm: ColumnMeta, value: unknown): boolean {
+  if (WIDE_WIDGETS.has(cm.widget)) return true;
+  if (value == null || typeof value === "boolean") return false;
+  const f = formatCell(value, cm.widget, cm.optionLabels);
+  return !f.icon && f.text.length > WIDE_TEXT_LENGTH;
+}
+
+function copyTextOf(value: unknown): string {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function Field({ cm, row, fkLabels, isKey }: { cm: ColumnMeta; row: Record<string, unknown>; fkLabels: FkLabels; isKey: boolean }) {
+  const value = row[cm.col.name];
+  const label = cm.ref && value != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
+  const isMedia = isMediaValue(cm, value);
+  const wide = !label && !isMedia && isWideField(cm, value);
+  const Icon = cm.ref ? Link2 : widgetIcons[cm.widget];
+  const copyText = copyTextOf(value);
+
+  return (
+    <div
+      data-name={cm.col.name}
+      data-type={cm.col.udtName}
+      className={`group min-w-0 border-b py-2.5 ${wide ? "sm:col-span-2" : ""}`}
+      style={{ borderColor: "var(--border)" }}
+    >
+      <div
+        className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide mb-1"
+        style={{ color: isKey ? "var(--foreground)" : "var(--muted-foreground-faint)" }}
+      >
+        <Icon className="size-3 shrink-0" />
+        <span className="truncate">{cm.label}</span>
+        {isKey && (
+          <span className="tag code" style={{ fontSize: 9 }}>
+            key
+          </span>
+        )}
+        {(copyText || cm.widget === "json") && (
+          <span className="ml-auto flex items-center gap-0.5">
+            {cm.widget === "json" && value != null && <JsonExpandButton cm={cm} value={value} />}
+            {copyText && <CopyButton text={copyText} />}
+          </span>
+        )}
+      </div>
+      <FieldValue cm={cm} value={value} label={label} isMedia={isMedia} wide={wide} emphasize={isKey} />
+    </div>
+  );
+}
+
 function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<string, unknown>; fkLabels: FkLabels }) {
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-      {ordered.map((cm) => {
-        const v = row[cm.col.name];
-        const label = cm.ref && v != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
-        const isMedia = (cm.widget === "image" || cm.widget === "video" || cm.widget === "audio") && typeof v === "string" && v !== "";
-        const f = formatCell(v, cm.widget, cm.optionLabels);
-        const wide =
-          !label && !isMedia && (WIDE_WIDGETS.has(cm.widget) || (!f.icon && v != null && typeof v !== "boolean" && f.text.length > 64));
-        const isKey = keyNames.has(cm.col.name);
-        const Icon = cm.ref ? Link2 : widgetIcons[cm.widget];
-        const copyText = v == null ? "" : typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v) : String(v);
-        return (
-          <div
-            key={cm.col.name}
-            data-name={cm.col.name}
-            data-type={cm.col.udtName}
-            className={`group min-w-0 border-b py-2.5 ${wide ? "sm:col-span-2" : ""}`}
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div
-              className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide mb-1"
-              style={{ color: isKey ? "var(--foreground)" : "var(--muted-foreground-faint)" }}
-            >
-              <Icon className="size-3 shrink-0" />
-              <span className="truncate">{cm.label}</span>
-              {isKey && (
-                <span className="tag code" style={{ fontSize: 9 }}>
-                  key
-                </span>
-              )}
-              {(copyText || cm.widget === "json") && (
-                <span className="ml-auto flex items-center gap-0.5">
-                  {cm.widget === "json" && v != null && <JsonExpandButton cm={cm} value={v} />}
-                  {copyText && <CopyButton text={copyText} />}
-                </span>
-              )}
-            </div>
-            <FieldValue cm={cm} value={v} label={label} isMedia={isMedia} wide={wide} emphasize={isKey} />
-          </div>
-        );
-      })}
+      {ordered.map((cm) => (
+        <Field key={cm.col.name} cm={cm} row={row} fkLabels={fkLabels} isKey={keyNames.has(cm.col.name)} />
+      ))}
     </div>
   );
 }
@@ -492,39 +512,21 @@ function BelongsToCard({
     enabled: value != null && !!targetMeta,
   });
 
-  const href = recordHref({
-    connection: target.connection,
-    schema: target.schema,
-    table: target.table,
-    params: { pk },
-  });
+  const targetTable = { connection: target.connection, schema: target.schema, table: target.table };
+  const menu: RelatedMenuItem[] = [
+    { label: "Open record", icon: <ArrowUpRight className="size-3.5" />, href: recordHref({ ...targetTable, params: { pk } }) },
+    { label: "Open table", icon: <ArrowUpRight className="size-3.5" />, href: tableHref(targetTable) },
+  ];
+  if (data && targetMeta?.writable) {
+    menu.unshift({ label: "Edit record", icon: <Pencil className="size-3.5" />, href: recordEditHref({ ...targetTable, params: { pk, redirect } }) });
+  }
+
   return (
     <RelatedCard
       title={title}
       subtitle={[target.connection, target.schema, target.table].filter(Boolean).join(".")}
       expandKey={`ref:${target.table}.${target.column}`}
-      menu={[
-        ...(data && targetMeta && targetMeta.writable
-          ? [
-              {
-                label: "Edit record",
-                icon: <Pencil className="size-3.5" />,
-                href: recordEditHref({
-                  connection: target.connection,
-                  schema: target.schema,
-                  table: target.table,
-                  params: { pk, redirect },
-                }),
-              },
-            ]
-          : []),
-        { label: "Open record", icon: <ArrowUpRight className="size-3.5" />, href },
-        {
-          label: "Open table",
-          icon: <ArrowUpRight className="size-3.5" />,
-          href: tableHref({ connection: target.connection, schema: target.schema, table: target.table }),
-        },
-      ]}
+      menu={menu}
     >
       {value == null ? (
         <NullValue className="text-[13px]">∅ not linked</NullValue>
