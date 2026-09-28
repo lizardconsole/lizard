@@ -17,7 +17,3 @@ export function workingDir(path = "", options: WorkingDirOptions = {}): string {
 export function metadataPath(): string {
   return METADATA_PATH || join(/*turbopackIgnore: true*/ workingDir(), "lizard.sqlite");
 }
-
-export function exportFilePath(jobId: string, format: string): string {
-  return join(/*turbopackIgnore: true*/ workingDir("exports", { create: true }), `${jobId}.${format}`);
-}

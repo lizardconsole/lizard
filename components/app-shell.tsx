@@ -7,7 +7,7 @@ import { SIDEBAR_OPEN_PREF_KEY } from "@/components/sidebar/pref-keys";
 import { usePref } from "@/hooks/pref";
 import { CommandPaletteProvider, CommandPaletteTrigger } from "@/components/command-palette";
 import { AlertProvider } from "@/hooks/alert";
-import { ExportProgress } from "@/components/export-progress";
+import { ExportStreams } from "@/components/export-streams";
 import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -16,7 +16,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AlertProvider>
-      <ExportProgress />
+      <ExportStreams />
       <CommandPaletteProvider>
         <SidebarProvider
           open={sidebarOpen}

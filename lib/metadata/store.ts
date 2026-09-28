@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { v7 } from "@/lib/uuid";
 import { z } from "zod";
@@ -27,7 +26,6 @@ import type {
   AuditRow,
 } from "@/lib/types";
 import type { DashboardExport } from "@/lib/dashboard-export";
-import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { MIGRATIONS, runMigrations } from "@/migrations";
 import {
   AUDIT_READ_RETENTION_DAYS,
@@ -37,8 +35,6 @@ import {
   AUDIT_VACUUM_THRESHOLD,
   AUDIT_BATCH_SIZE,
   AUDIT_FLUSH_MS,
-  EXPORT_JOB_TTL_MINUTES,
-  EXPORT_JOB_STALE_MINUTES,
 } from "@/config";
 import { metadataPath } from "@/lib/runtime-paths";
 import { createBatcher } from "@/lib/batcher";
@@ -1482,174 +1478,6 @@ export function countAudit(filters: AuditFilters = {}): number {
   flushAudit();
   const { clause, params } = buildAuditWhere(filters);
   return (prepared(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`).get(...params) as unknown as CountRow).n;
-}
-
-export type ExportJobStatus = "queued" | "running" | "done" | "error" | "cancelled";
-
-export interface ExportJobRow {
-  id: string;
-  connectionId: string;
-  schema: string | undefined;
-  table: string;
-  format: "csv" | "json";
-  rowLimit: number;
-  columns: string[];
-  labelColumns: string[];
-  filters: FilterCondition[] | undefined;
-  combinator: Combinator | undefined;
-  sort: string | undefined;
-  sortDir: "asc" | "desc" | undefined;
-  search: string | undefined;
-  status: ExportJobStatus;
-  rowCount: number | null;
-  filePath: string | null;
-  error: string | null;
-  userId: string;
-  createdAt: string;
-  completedAt: string | null;
-}
-
-function rowToExportJob(r: Record<string, unknown>): ExportJobRow {
-  return {
-    id: r.id as string,
-    connectionId: r.connection_id as string,
-    schema: (r.schema as string | null) ?? undefined,
-    table: r.table_name as string,
-    format: r.format as "csv" | "json",
-    rowLimit: r.row_limit as number,
-    columns: JSON.parse(r.columns as string),
-    labelColumns: JSON.parse(r.label_columns as string),
-    filters: r.filters ? JSON.parse(r.filters as string) : undefined,
-    combinator: (r.combinator as Combinator | null) ?? undefined,
-    sort: (r.sort as string | null) ?? undefined,
-    sortDir: (r.sort_dir as "asc" | "desc" | null) ?? undefined,
-    search: (r.search as string | null) ?? undefined,
-    status: r.status as ExportJobStatus,
-    rowCount: (r.row_count as number | null) ?? null,
-    filePath: (r.file_path as string | null) ?? null,
-    error: (r.error as string | null) ?? null,
-    userId: r.user_id as string,
-    createdAt: r.created_at as string,
-    completedAt: (r.completed_at as string | null) ?? null,
-  };
-}
-
-export interface NewExportJob {
-  connectionId: string;
-  schema: string | undefined;
-  table: string;
-  format: "csv" | "json";
-  rowLimit: number;
-  columns: string[];
-  labelColumns: string[];
-  filters?: FilterCondition[];
-  combinator?: Combinator;
-  sort?: string;
-  sortDir?: "asc" | "desc";
-  search?: string;
-  userId: string;
-}
-
-export function createExportJob(job: NewExportJob): ExportJobRow {
-  const id = v7();
-  prepared(
-    `INSERT INTO export_jobs
-      (id, connection_id, schema, table_name, format, row_limit, columns, label_columns,
-       filters, combinator, sort, sort_dir, search, status, user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
-  ).run(
-    id,
-    job.connectionId,
-    job.schema ?? null,
-    job.table,
-    job.format,
-    job.rowLimit,
-    JSON.stringify(job.columns),
-    JSON.stringify(job.labelColumns),
-    job.filters ? JSON.stringify(job.filters) : null,
-    job.combinator ?? null,
-    job.sort ?? null,
-    job.sortDir ?? null,
-    job.search ?? null,
-    job.userId,
-  );
-  pruneExportJobs();
-  return getExportJob(id)!;
-}
-
-export function updateExportJob(
-  id: string,
-  patch: Partial<Pick<ExportJobRow, "status" | "rowCount" | "filePath" | "error">> & { completed?: boolean },
-): void {
-  const fields: string[] = [];
-  const values: (string | number | null)[] = [];
-  if (patch.status !== undefined) {
-    fields.push("status = ?");
-    values.push(patch.status);
-  }
-  if (patch.rowCount !== undefined) {
-    fields.push("row_count = ?");
-    values.push(patch.rowCount);
-  }
-  if (patch.filePath !== undefined) {
-    fields.push("file_path = ?");
-    values.push(patch.filePath);
-  }
-  if (patch.error !== undefined) {
-    fields.push("error = ?");
-    values.push(patch.error);
-  }
-  if (patch.completed) {
-    fields.push("completed_at = datetime('now')");
-  }
-  if (fields.length === 0) return;
-  values.push(id);
-  prepared(`UPDATE export_jobs SET ${fields.join(", ")} WHERE id = ?`).run(...values);
-}
-
-export function getExportJob(id: string): ExportJobRow | null {
-  const r = prepared("SELECT * FROM export_jobs WHERE id = ?").get(id) as Record<string, unknown> | undefined;
-  return r ? rowToExportJob(r) : null;
-}
-
-export function listExportJobsForUser(userId: string, limit = 50): ExportJobRow[] {
-  const rows = prepared("SELECT * FROM export_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(userId, limit) as Record<
-    string,
-    unknown
-  >[];
-  return rows.map(rowToExportJob);
-}
-
-export function deleteExportJob(id: string): void {
-  const job = getExportJob(id);
-  if (!job) return;
-  deleteExportJobFile(job.filePath);
-  prepared("DELETE FROM export_jobs WHERE id = ?").run(id);
-}
-
-function deleteExportJobFile(filePath: string | null): void {
-  if (!filePath) return;
-  unlink(filePath).catch(() => {});
-}
-
-export function pruneExportJobs(): number {
-  const finished = prepared(`SELECT id, file_path FROM export_jobs WHERE status IN ('done','error','cancelled') AND created_at < ?`).all(
-    cutoffMinutes(EXPORT_JOB_TTL_MINUTES),
-  ) as { id: string; file_path: string | null }[];
-  const stale = prepared(`SELECT id, file_path FROM export_jobs WHERE status IN ('queued','running') AND created_at < ?`).all(
-    cutoffMinutes(EXPORT_JOB_STALE_MINUTES),
-  ) as { id: string; file_path: string | null }[];
-
-  for (const row of [...finished, ...stale]) deleteExportJobFile(row.file_path);
-
-  const ids = [...finished, ...stale].map((r) => r.id);
-  if (ids.length === 0) return 0;
-  const placeholders = ids.map(() => "?").join(", ");
-  return prepared(`DELETE FROM export_jobs WHERE id IN (${placeholders})`).run(...ids).changes as number;
-}
-
-function cutoffMinutes(minutes: number): string {
-  return new Date(Date.now() - minutes * 60_000).toISOString().replace("T", " ").slice(0, 19);
 }
 
 export interface CleanupStats {

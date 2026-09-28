@@ -4,7 +4,7 @@ import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
+import { EXPORT_CHUNK_SIZE } from "@/config";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/timeout";
@@ -95,11 +95,6 @@ export async function resolveTable(connectionName: string, schema: string | unde
   const tbl = sch?.tables.find((t) => t.name === table);
   if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
   return { conn, table: createTable(conn, tbl, targetSchema, table) };
-}
-
-export async function estimateRowCount(connection: string, schema: string | undefined, table: string): Promise<number> {
-  const { table: t } = await resolveTable(connection, schema, table);
-  return t.rowEstimate;
 }
 
 function assertColumn(table: TableInfo, column: string): void {
@@ -453,7 +448,7 @@ export interface ExportSpec {
   schema: string | undefined;
   table: string;
   format: "csv" | "json";
-  rowLimit: number;
+  rowLimit?: number;
   columns: string[];
   labelColumns: string[];
   filters?: FilterCondition[];
@@ -467,7 +462,7 @@ export async function runExport(
   spec: ExportSpec,
   sink: NodeJS.WritableStream,
   { signal, onProgress }: QueryOptions & { onProgress?: (rowsWritten: number) => void },
-): Promise<{ rowCount: number; truncated: boolean }> {
+): Promise<{ rowCount: number }> {
   const { conn, table } = await resolveTable(spec.connection, spec.schema, spec.table);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
@@ -519,18 +514,14 @@ export async function runExport(
     );
     const selectSql = cols.map((c) => c.toSelect()).join(", ");
     const outputColumns = cols.map((c) => c.name).flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
-    const rowLimit = Math.min(spec.rowLimit, EXPORT_ROW_LIMIT);
+    const rowLimit = spec.rowLimit ?? Infinity;
     const writer = createRowWriter(spec.format, sink, outputColumns);
 
     let rowCount = 0;
-    let truncated = false;
     for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
       if (signal.aborted) throw new Error("Query cancelled");
       const remaining = rowLimit - rowCount;
-      if (remaining <= 0) {
-        truncated = true;
-        break;
-      }
+      if (remaining <= 0) break;
       const pageSize = Math.min(EXPORT_CHUNK_SIZE, remaining);
       const res = await client.query(
         `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`,
@@ -558,7 +549,7 @@ export async function runExport(
       if (!hasMore) break;
     }
     writer.close();
-    return { rowCount, truncated };
+    return { rowCount };
   } finally {
     client.release();
   }

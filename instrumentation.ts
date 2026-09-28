@@ -9,7 +9,7 @@ export async function register() {
       );
     }
 
-    const { initMetadataDb, pruneAudit, pruneExportJobs } = await import("@/lib/metadata/store");
+    const { initMetadataDb, pruneAudit } = await import("@/lib/metadata/store");
     initMetadataDb();
 
     const { env } = await import("@/config");
@@ -24,10 +24,6 @@ export async function register() {
 
     try {
       pruneAudit();
-    } catch {}
-
-    try {
-      pruneExportJobs();
     } catch {}
   }
 }

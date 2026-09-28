@@ -8,7 +8,7 @@ import type { ListParams, GroupedListParams, ExportSpec, WriteOptions } from "@/
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_ROW_LIMIT, EXPORT_CHUNK_SIZE } from "@/config";
+import { EXPORT_CHUNK_SIZE } from "@/config";
 import { effectiveKey, findColumn, findUpdatedAtColumn, guessDisplayColumn, hasColumn } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@/lib/metadata/store";
@@ -215,7 +215,7 @@ export async function runMongoExport(
   sink: NodeJS.WritableStream,
   signal: AbortSignal,
   onProgress?: (rowsWritten: number) => void,
-): Promise<{ rowCount: number; truncated: boolean }> {
+): Promise<{ rowCount: number }> {
   const timezone = await requestTimezone();
   const overrides = getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
@@ -227,18 +227,14 @@ export async function runMongoExport(
   const requested = spec.columns.filter((c) => validNames.has(c));
   const baseColumns = requested.length > 0 ? requested : table.columns.map((c) => c.name);
   const outputColumns = baseColumns.flatMap((c) => (spec.labelColumns.includes(c) ? [c, `${c} (label)`] : [c]));
-  const rowLimit = Math.min(spec.rowLimit, EXPORT_ROW_LIMIT);
+  const rowLimit = spec.rowLimit ?? Infinity;
   const writer = createRowWriter(spec.format, sink, outputColumns);
 
   let rowCount = 0;
-  let truncated = false;
   for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
     if (signal.aborted) throw new Error("Query cancelled");
     const remaining = rowLimit - rowCount;
-    if (remaining <= 0) {
-      truncated = true;
-      break;
-    }
+    if (remaining <= 0) break;
     const pageSize = Math.min(EXPORT_CHUNK_SIZE, remaining);
     const docs = await coll
       .find(where, { maxTimeMS: READ_MAX_TIME_MS, signal })
@@ -274,7 +270,7 @@ export async function runMongoExport(
     if (!hasMore) break;
   }
   writer.close();
-  return { rowCount, truncated };
+  return { rowCount };
 }
 
 function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<string, unknown> {

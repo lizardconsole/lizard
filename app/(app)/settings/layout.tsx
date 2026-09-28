@@ -6,14 +6,13 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Database, Download, Eraser, ScrollText, User, Users } from "lucide-react";
+import { Database, Eraser, ScrollText, User, Users } from "lucide-react";
 import { useConnection } from "./use-connection";
 
 const TABS = [
   { value: "connections", label: "Connections", icon: Database, adminOnly: false, managerOnly: false },
   { value: "users", label: "Users", icon: User, adminOnly: true, managerOnly: false },
   { value: "teams", label: "Teams", icon: Users, adminOnly: false, managerOnly: false },
-  { value: "exports", label: "Exports", icon: Download, adminOnly: false, managerOnly: false },
   { value: "audit", label: "Audit log", icon: ScrollText, adminOnly: false, managerOnly: true },
   { value: "cleanup", label: "Cleanup", icon: Eraser, adminOnly: true, managerOnly: false },
 ] as const;
@@ -22,7 +21,6 @@ const SEGMENT_LABELS: Record<string, string> = {
   connections: "Connections",
   users: "Users",
   teams: "Teams",
-  exports: "Exports",
   audit: "Audit log",
   cleanup: "Cleanup",
   create: "New",
