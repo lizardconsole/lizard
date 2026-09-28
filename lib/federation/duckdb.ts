@@ -67,6 +67,7 @@ export async function runFederated(
   signal.addEventListener("abort", interrupt);
 
   try {
+    if (signal.aborted) throw new Error("Query cancelled");
     if (connections.some((c) => c.engine === "postgres")) {
       await db.run("INSTALL postgres; LOAD postgres;");
     }
@@ -101,6 +102,7 @@ export async function runFederated(
     await db.run("SET disabled_filesystems='LocalFileSystem'");
     await db.run("SET lock_configuration=true");
 
+    if (signal.aborted) throw new Error("Query cancelled");
     const reader = await db.runAndReadAll(wrappedSql, params as DuckDBValue[] | undefined);
     const columnNames = reader.columnNames();
     const columnTypes = reader.columnTypes().map((t) => String(t));

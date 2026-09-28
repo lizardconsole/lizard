@@ -43,7 +43,10 @@ export class SingleFlight<T> {
     } finally {
       signal.removeEventListener("abort", onAbort);
       joined.waiters--;
-      if (joined.waiters === 0 && !joined.settled) joined.controller.abort();
+      if (joined.waiters === 0 && !joined.settled) {
+        joined.controller.abort();
+        if (this.#flights.get(key) === joined) this.#flights.delete(key);
+      }
       abandoned.catch(() => {});
     }
   }

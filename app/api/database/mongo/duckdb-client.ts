@@ -31,6 +31,7 @@ export class MongoDuckdbClient implements DbClient {
     });
     try {
       await session.run(`USE ${quoteIdentifier(this.conn.name)}.${quoteIdentifier(schema)}`);
+      if (signal.aborted) throw new QueryCancelledError();
       const reader = await session.runAndReadAll(wrappedSql, params as DuckDBValue[] | undefined);
       const columnNames = reader.columnNames();
       const rawRows = reader.getRowObjectsJson() as Record<string, unknown>[];
