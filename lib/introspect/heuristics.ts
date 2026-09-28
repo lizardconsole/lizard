@@ -125,7 +125,7 @@ export function guessWidget(table: TableInfo, col: ColumnInfo): Widget {
   const check = table.checkConstraints.find((c) => c.inColumn === col.name && c.inValues);
   if (check) return "select";
 
-  if (isArrayColumn(col)) return "array";
+  if (isArrayColumn(col)) return ["json", "jsonb"].includes(arrayElementUdt(col)) ? "json" : "array";
   if (col.udtName === "bool") return "toggle";
   if (col.udtName === "date") return "date";
   if (col.udtName.startsWith("timestamp")) return "datetime";

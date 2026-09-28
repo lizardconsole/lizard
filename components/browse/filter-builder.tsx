@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ColumnMeta } from "./use-table-meta";
 import type { FilterCondition, FilterOp, FilterSet, Combinator } from "@/lib/data/filters";
 import { isComplete, NO_VALUE_OPS } from "@/lib/data/filters";
+import { isArrayColumn } from "@/lib/introspect/heuristics";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import { RefCombobox, RefMultiCombobox } from "./ref-combobox";
 import { TagInput } from "./tag-input";
@@ -30,7 +31,7 @@ export interface FilterTarget {
 function kindOf(cm: ColumnMeta): Kind {
   if (cm.ref) return "reference";
   if (cm.options && cm.options.length) return "enum";
-  if (cm.widget === "array" || cm.widget === "tag") return "array";
+  if (cm.widget === "array" || cm.widget === "tag" || isArrayColumn(cm.col)) return "array";
   if (cm.widget === "json") return "jsonb";
   if (cm.col.udtName === "bool") return "boolean";
   if (cm.col.udtName === "date") return "date";
