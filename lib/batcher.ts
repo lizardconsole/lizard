@@ -14,31 +14,40 @@ export interface BatcherOptions<T> {
 export function createBatcher<T>(opts: BatcherOptions<T>): Batcher<T> {
   const { size, intervalMs, flush: write, onError } = opts;
   const queue: T[] = [];
+  const inFlight = new Set<Promise<void>>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let hooksRegistered = false;
 
-  async function run(items: T[]): Promise<void> {
-    try {
-      await write(items);
-    } catch (e) {
-      onError?.(e, items);
-    }
+  function run(items: T[]): Promise<void> {
+    const done = (async () => {
+      try {
+        await write(items);
+      } catch (e) {
+        onError?.(e, items);
+      }
+    })();
+    inFlight.add(done);
+    void done.finally(() => inFlight.delete(done));
+    return done;
   }
 
-  function flush(): Promise<void> {
+  function clearTimer(): void {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
-    if (queue.length === 0) return Promise.resolve();
-    return run(queue.splice(0, queue.length));
+  }
+
+  function flush(): Promise<void> {
+    clearTimer();
+    if (queue.length > 0) run(queue.splice(0, queue.length));
+    return Promise.all(inFlight).then(() => undefined);
   }
 
   function registerExitHooks(): void {
     if (hooksRegistered) return;
     hooksRegistered = true;
-    process.on("beforeExit", flush);
-    process.on("exit", flush);
+    process.on("beforeExit", () => void flush());
   }
 
   return {
@@ -52,7 +61,7 @@ export function createBatcher<T>(opts: BatcherOptions<T>): Batcher<T> {
       if (queue.length >= size) {
         void flush();
       } else if (!timer) {
-        timer = setTimeout(flush, intervalMs);
+        timer = setTimeout(() => void flush(), intervalMs);
         timer.unref?.();
       }
     },

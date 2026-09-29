@@ -7,9 +7,24 @@ export interface Memo<T, A extends unknown[] = []> {
   invalidate(...args: [] | A): void;
 }
 
-const allMemos: { invalidate(): void }[] = [];
+interface RegisteredMemo {
+  owner: symbol;
+  clear(): void;
+}
 
-const instanceId = v7();
+interface SharedCache {
+  memos: RegisteredMemo[];
+  instanceId: string;
+  syncStarted: boolean;
+}
+
+const SHARED_KEY = Symbol.for("lizard.metadata.cache");
+const shared = ((globalThis as Record<symbol, unknown>)[SHARED_KEY] ??= {
+  memos: [],
+  instanceId: v7(),
+  syncStarted: false,
+}) as SharedCache;
+const owner = Symbol("metadata-cache-module");
 let broadcastQueued = false;
 
 function keyOf(args: unknown[]): string {
@@ -25,7 +40,7 @@ function broadcastInvalidation(): void {
     broadcastQueued = true;
     queueMicrotask(() => {
       broadcastQueued = false;
-      notify(CACHE_CHANNEL, instanceId).catch((err) =>
+      notify(CACHE_CHANNEL, shared.instanceId).catch((err) =>
         logger.warn({ err, component: "metadata-cache" }, "failed to broadcast cache invalidation"),
       );
     });
@@ -53,28 +68,40 @@ export function memo<T, A extends unknown[] = []>(load: (...args: A) => T): Memo
   };
   get.invalidate = (...args: unknown[]) => {
     invalidateLocal(args);
-    if (inTransaction()) afterCommit(() => invalidateLocal(args));
+    clearOtherModules();
+    if (inTransaction()) {
+      afterCommit(() => {
+        invalidateLocal(args);
+        clearOtherModules();
+      });
+    }
     broadcastInvalidation();
   };
-  allMemos.push({ invalidate: () => invalidateLocal([]) });
+  shared.memos.push({ owner, clear: () => values.clear() });
   return get;
 }
 
-function invalidateLocalMemos(): void {
-  for (const m of allMemos) m.invalidate();
+function clearOtherModules(): void {
+  for (const m of shared.memos) if (m.owner !== owner) m.clear();
+}
+
+function clearEveryMemo(): void {
+  for (const m of shared.memos) m.clear();
 }
 
 export function invalidateAllMemos(): void {
-  invalidateLocalMemos();
-  if (inTransaction()) afterCommit(invalidateLocalMemos);
+  clearEveryMemo();
+  if (inTransaction()) afterCommit(clearEveryMemo);
   broadcastInvalidation();
 }
 
 export async function startCacheSync(): Promise<void> {
+  if (shared.syncStarted) return;
+  shared.syncStarted = true;
   await listen(CACHE_CHANNEL, {
     onMessage(payload) {
-      if (payload !== instanceId) invalidateLocalMemos();
+      if (payload !== shared.instanceId) clearEveryMemo();
     },
-    onReconnect: invalidateLocalMemos,
+    onReconnect: clearEveryMemo,
   });
 }

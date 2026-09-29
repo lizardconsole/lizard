@@ -18,6 +18,7 @@ import {
 import { PoolRegistry } from "../pool/registry";
 import { cancelMysqlQuery } from "./cancel";
 import { toUtcOffset } from "@/lib/timezone";
+import { onConnectionChange } from "@/lib/metadata/store";
 
 const pools = new PoolRegistry<Pool>({
   idleMs: POOL_IDLE_TTL_MS,
@@ -30,6 +31,8 @@ export function closePools(connectionId: string): void {
     pools.delete(key);
   }
 }
+
+onConnectionChange(closePools);
 
 export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
   if (role === "write" && conn.readOnly) {

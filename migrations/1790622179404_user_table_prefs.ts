@@ -3,6 +3,7 @@ import type { Kysely } from "kysely";
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .createTable("user_table_prefs")
+    .ifNotExists()
     .addColumn("user_id", "text", (c) => c.notNull())
     .addColumn("connection_id", "text", (c) => c.notNull())
     .addColumn("schema_name", "text", (c) => c.notNull())

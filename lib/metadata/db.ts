@@ -62,13 +62,22 @@ interface TxContext {
   afterCommit: (() => void)[];
 }
 
-const txStorage = new AsyncLocalStorage<TxContext>();
+interface Shared {
+  kysely: Kysely<Schema> | null;
+  sqlite: Database.Database | null;
+  txStorage: AsyncLocalStorage<TxContext>;
+}
+
+const SHARED_KEY = Symbol.for("lizard.metadata.db");
+const shared = ((globalThis as Record<symbol, unknown>)[SHARED_KEY] ??= {
+  kysely: null,
+  sqlite: null,
+  txStorage: new AsyncLocalStorage<TxContext>(),
+}) as Shared;
+const { txStorage } = shared;
 const log = logger.child({ component: "metadata-db" });
 
 const INT8_OID = 20;
-
-let kysely: Kysely<Schema> | null = null;
-let sqlite: Database.Database | null = null;
 
 function createPool(): pg.Pool {
   const getTypeParser = ((oid: number, format?: "text" | "binary") =>
@@ -92,20 +101,20 @@ function openSqlite(path: string): Database.Database {
 }
 
 export function metaDb(): Kysely<Schema> {
-  if (kysely) return kysely;
+  if (shared.kysely) return shared.kysely;
   if (DIALECT === "postgres") {
-    kysely = new Kysely<Schema>({ dialect: new PostgresDialect({ pool: createPool() }) });
+    shared.kysely = new Kysely<Schema>({ dialect: new PostgresDialect({ pool: createPool() }) });
   } else {
-    sqlite = openSqlite(sqlitePath());
-    kysely = new Kysely<Schema>({ dialect: new SqliteDialect({ database: sqlite }) });
+    shared.sqlite = openSqlite(sqlitePath());
+    shared.kysely = new Kysely<Schema>({ dialect: new SqliteDialect({ database: shared.sqlite }) });
   }
-  return kysely;
+  return shared.kysely;
 }
 
 export async function closeMetaDb(): Promise<void> {
-  const db = kysely;
-  kysely = null;
-  sqlite = null;
+  const db = shared.kysely;
+  shared.kysely = null;
+  shared.sqlite = null;
   await db?.destroy();
 }
 
@@ -156,7 +165,7 @@ export function statement(text: string): Statement {
 export async function exec(text: string): Promise<void> {
   if (DIALECT === "sqlite") {
     metaDb();
-    sqlite!.exec(text);
+    shared.sqlite!.exec(text);
     return;
   }
   await sql.raw(text).execute(executor());
@@ -177,6 +186,14 @@ export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
     });
   for (const cb of afterCommit) cb();
   return result;
+}
+
+export async function lockKeys(...keys: string[]): Promise<void> {
+  if (!inTransaction()) throw new Error("lockKeys must be called inside transaction()");
+  if (DIALECT !== "postgres") return;
+  for (const key of [...new Set(keys)].sort()) {
+    await statement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").get(`${METADATA_SCHEMA}:${key}`);
+  }
 }
 
 export function afterCommit(cb: () => void): void {

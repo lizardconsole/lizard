@@ -4,6 +4,7 @@ import { createdAt, flag } from "./columns";
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .createTable("users")
+    .ifNotExists()
     .addColumn("id", "text", (c) => c.primaryKey())
     .addColumn("email", "text", (c) => c.notNull().unique())
     .addColumn("name", "text")

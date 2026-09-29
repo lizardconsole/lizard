@@ -4,6 +4,7 @@ import { poolKey, type Role } from "../pool/pools-helper";
 import { logPoolError } from "@/lib/logger";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMongo } from "@/lib/federation/dsn";
+import { onConnectionChange } from "@/lib/metadata/store";
 
 export const READ_MAX_TIME_MS = 10_000;
 export const WRITE_MAX_TIME_MS = 15_000;
@@ -20,6 +21,8 @@ export function closePools(connectionId: string): void {
     }
   }
 }
+
+onConnectionChange(closePools);
 
 interface MongoCredentials {
   host: string;

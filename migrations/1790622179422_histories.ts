@@ -4,6 +4,7 @@ import { createdAt } from "./columns";
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .createTable("histories")
+    .ifNotExists()
     .addColumn("id", "text", (c) => c.primaryKey())
     .addColumn("connection_id", "text", (c) => c.notNull())
     .addColumn("schema", "text", (c) => c.notNull())
@@ -15,7 +16,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("actor", "text")
     .addColumn("created_at", "text", createdAt)
     .execute();
-  await db.schema.createIndex("idx_histories_table").on("histories").columns(["connection_id", "schema", "table", "id"]).execute();
-  await db.schema.createIndex("idx_histories_row").on("histories").columns(["connection_id", "schema", "table", "pk", "revision"]).execute();
-  await db.schema.createIndex("idx_histories_actor").on("histories").columns(["actor", "id"]).execute();
+  await db.schema.createIndex("idx_histories_table").ifNotExists().on("histories").columns(["connection_id", "schema", "table", "id"]).execute();
+  await db.schema.createIndex("idx_histories_row").ifNotExists().on("histories").columns(["connection_id", "schema", "table", "pk", "revision"]).execute();
+  await db.schema.createIndex("idx_histories_actor").ifNotExists().on("histories").columns(["actor", "id"]).execute();
 }

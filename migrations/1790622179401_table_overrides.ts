@@ -4,6 +4,7 @@ import { flag } from "./columns";
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .createTable("table_overrides")
+    .ifNotExists()
     .addColumn("connection_id", "text", (c) => c.notNull())
     .addColumn("schema_name", "text", (c) => c.notNull())
     .addColumn("table_name", "text", (c) => c.notNull())

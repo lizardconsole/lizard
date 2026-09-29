@@ -4,6 +4,7 @@ import { bigSerialType, createdAt, serialKey } from "./columns";
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .createTable("audit_log")
+    .ifNotExists()
     .addColumn("id", bigSerialType, serialKey)
     .addColumn("actor", "text", (c) => c.notNull().defaultTo("admin"))
     .addColumn("action", "text", (c) => c.notNull())
@@ -14,8 +15,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("error", "text")
     .addColumn("created_at", "text", createdAt)
     .execute();
-  await db.schema.createIndex("idx_audit_log_created_at").on("audit_log").columns(["created_at", "action"]).execute();
-  await db.schema.createIndex("idx_audit_log_actor").on("audit_log").columns(["actor", "id"]).execute();
-  await db.schema.createIndex("idx_audit_log_error").on("audit_log").column("id").where(sql.ref("error"), "is not", null).execute();
-  await db.schema.createIndex("idx_audit_log_action").on("audit_log").columns(["action", "id"]).execute();
+  await db.schema.createIndex("idx_audit_log_created_at").ifNotExists().on("audit_log").columns(["created_at", "action"]).execute();
+  await db.schema.createIndex("idx_audit_log_actor").ifNotExists().on("audit_log").columns(["actor", "id"]).execute();
+  await db.schema.createIndex("idx_audit_log_error").ifNotExists().on("audit_log").column("id").where(sql.ref("error"), "is not", null).execute();
+  await db.schema.createIndex("idx_audit_log_action").ifNotExists().on("audit_log").columns(["action", "id"]).execute();
 }

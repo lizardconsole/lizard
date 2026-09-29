@@ -11,6 +11,7 @@ export async function runMigrations(): Promise<void> {
   const { error, results } = await migrator.migrateToLatest();
   if (error) {
     const failed = results?.find((r) => r.status === "Error")?.migrationName;
-    throw new Error(`Metadata migration ${failed ?? ""} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    const what = failed ? `migration ${failed}` : "migrations";
+    throw new Error(`Metadata ${what} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }

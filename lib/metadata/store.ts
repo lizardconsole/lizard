@@ -36,7 +36,8 @@ import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
-import { DIALECT, LIKE, jsonEach, placeholders, statement, transaction, type Param, type Row } from "./db";
+import { DIALECT, LIKE, jsonEach, lockKeys, placeholders, statement, transaction, type Param, type Row } from "./db";
+import { logger } from "@/lib/logger";
 
 export { statement, transaction } from "./db";
 
@@ -48,15 +49,10 @@ async function count(sql: string, ...params: Param[]): Promise<number> {
   return (await statement(sql).get<CountRow>(...params))?.n ?? 0;
 }
 
-let cacheSyncStarted = false;
-
 export async function initMetadataDb(): Promise<void> {
   await runMigrations();
   resetMetadataCaches();
-  if (!cacheSyncStarted) {
-    cacheSyncStarted = true;
-    await startCacheSync();
-  }
+  await startCacheSync();
 }
 
 export function resetMetadataCaches(): void {
@@ -105,6 +101,7 @@ async function tagIdFor(name: string): Promise<number | undefined> {
 
 export async function setTags(join: TagJoin, entityId: string, names: string[]): Promise<void> {
   await transaction(async () => {
+    await lockKeys(`${join.table}:${entityId}`);
     await statement(`DELETE FROM ${join.table} WHERE ${join.column} = ?`).run(entityId);
     for (const raw of names) {
       const name = raw.trim();
@@ -204,9 +201,45 @@ function rowToConnection(r: Row): ConnectionConfig {
   };
 }
 
+type ConnectionChangeListener = (connectionId: string) => void;
+
+interface ConnectionWatch {
+  fingerprints: Map<string, string> | null;
+  listeners: Set<ConnectionChangeListener>;
+}
+
+const CONNECTION_WATCH_KEY = Symbol.for("lizard.metadata.connectionWatch");
+const connectionWatch = ((globalThis as Record<symbol, unknown>)[CONNECTION_WATCH_KEY] ??= {
+  fingerprints: null,
+  listeners: new Set(),
+}) as ConnectionWatch;
+
+export function onConnectionChange(listener: ConnectionChangeListener): void {
+  connectionWatch.listeners.add(listener);
+}
+
+function noticeConnectionChanges(conns: ConnectionConfig[]): void {
+  const next = new Map(conns.map((c) => [c.id, JSON.stringify(c)]));
+  const prev = connectionWatch.fingerprints;
+  connectionWatch.fingerprints = next;
+  if (!prev) return;
+  for (const [id, fingerprint] of prev) {
+    if (next.get(id) === fingerprint) continue;
+    for (const listener of connectionWatch.listeners) {
+      try {
+        listener(id);
+      } catch (err) {
+        logger.warn({ err, connectionId: id }, "connection change listener failed");
+      }
+    }
+  }
+}
+
 const allConnections = memo<Promise<ConnectionConfig[]>>(async () => {
   const rows = await statement(`SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c ORDER BY c.created_at`).all();
-  return rows.map(rowToConnection);
+  const conns = rows.map(rowToConnection);
+  noticeConnectionChanges(conns);
+  return conns;
 });
 
 const connectionsByKey = memo<Promise<Map<string, ConnectionConfig>>>(async () => {
@@ -703,6 +736,7 @@ export async function setUserTablePref(
   value: unknown,
 ): Promise<void> {
   await transaction(async () => {
+    await lockKeys(`user_table_prefs:${JSON.stringify([userId, connectionId, schema, table])}`);
     const current = await getUserTablePrefs(userId, connectionId, schema, table);
     current[key] = value;
     await statement(
@@ -832,6 +866,7 @@ export async function addSavedView(v: Omit<SavedView, "id" | "createdAt">): Prom
 
 export async function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): Promise<SavedView | null> {
   return transaction(async () => {
+    await lockKeys(`saved_view:${id}`);
     const row = await statement("SELECT config FROM saved_views WHERE id=?").get<{ config: string }>(id);
     if (!row) return null;
     const merged = { ...JSON.parse(row.config || "{}"), ...patch };
@@ -1035,6 +1070,7 @@ export type UpdateDashboardFields = DashboardPatch;
 
 export async function updateDashboard(id: string, fields: UpdateDashboardFields): Promise<void> {
   await transaction(async () => {
+    await lockKeys(`dashboard:${id}`);
     const existing = await getDashboard(id);
     if (!existing) return;
     await statement("UPDATE dashboards SET name = ?, refresh_seconds = ?, variables = ?, shared = ?, options = ? WHERE id = ?").run(
@@ -1107,6 +1143,7 @@ export interface UpdatePanelFields {
 
 export async function updatePanel(id: string, fields: UpdatePanelFields): Promise<void> {
   await transaction(async () => {
+    await lockKeys(`panel:${id}`);
     const r = await statement("SELECT * FROM panels WHERE id = ?").get(id);
     if (!r) return;
     const cur = rowToPanel(r);
@@ -1155,6 +1192,7 @@ function rowToDashboardVersion(r: Row): DashboardVersionRow {
 
 export async function addDashboardVersion(dashboardId: string, createdBy: string | null, snapshot: DashboardExport): Promise<void> {
   await transaction(async () => {
+    await lockKeys(`dashboard_versions:${dashboardId}`);
     await statement("INSERT INTO dashboard_versions (dashboard_id, created_by, snapshot) VALUES (?, ?, ?)").run(
       dashboardId,
       createdBy,
@@ -1186,6 +1224,7 @@ async function insertPanels(dashboardId: string, panels: PanelExport[], panelIds
 
 export async function restoreDashboardVersion(dashboardId: string, versionId: number): Promise<boolean> {
   return transaction(async () => {
+    await lockKeys(`dashboard:${dashboardId}`);
     const version = await getDashboardVersion(dashboardId, versionId);
     if (!version) return false;
     const { snapshot } = version;
@@ -1256,15 +1295,22 @@ type AuditInsertRow = [
   error: string | null,
 ];
 
-const auditBatch = createBatcher<AuditInsertRow>({
+const AUDIT_INSERT_CHUNK = 500;
+
+const AUDIT_BATCH_KEY = Symbol.for("lizard.metadata.auditBatch");
+const auditBatch = ((globalThis as Record<symbol, unknown>)[AUDIT_BATCH_KEY] ??= createBatcher<AuditInsertRow>({
   size: AUDIT_BATCH_SIZE,
   intervalMs: AUDIT_FLUSH_MS,
   flush: writeAuditRows,
-});
+  onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
+})) as ReturnType<typeof createBatcher<AuditInsertRow>>;
 
 async function writeAuditRows(rows: AuditInsertRow[]): Promise<void> {
-  const values = rows.map((r) => `(${placeholders(r.length)})`).join(", ");
-  await statement(`INSERT INTO audit_log ${AUDIT_COLUMNS} VALUES ${values}`).run(...rows.flat());
+  for (let i = 0; i < rows.length; i += AUDIT_INSERT_CHUNK) {
+    const chunk = rows.slice(i, i + AUDIT_INSERT_CHUNK);
+    const values = chunk.map((r) => `(${placeholders(r.length)})`).join(", ");
+    await statement(`INSERT INTO audit_log ${AUDIT_COLUMNS} VALUES ${values}`).run(...chunk.flat());
+  }
   await maybePruneAudit(rows.length);
 }
 

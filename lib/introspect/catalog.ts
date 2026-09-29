@@ -11,7 +11,7 @@ import type {
 import { LRUCache } from "lru-cache";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
-import { listConnections, listVirtualFks } from "@/lib/metadata/store";
+import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
@@ -96,6 +96,8 @@ export function invalidateCatalog(connectionId?: string): void {
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
 }
+
+onConnectionChange((connectionId) => invalidateCatalog(connectionId));
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   if (conn.engine !== "postgres") return [conn.database];

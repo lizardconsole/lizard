@@ -2,7 +2,7 @@ import type { HistoryRow, HistoryAction } from "@/lib/types";
 import { HISTORY_MAX_REVISIONS_PER_ROW } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
-import { statement, transaction, type Row } from "./db";
+import { lockKeys, statement, transaction, type Row } from "./db";
 
 function assertNotAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new CrudError("Request cancelled", 499);
@@ -69,6 +69,7 @@ export namespace history {
     if (!enabled()) return;
     const pkJson = JSON.stringify(entry.pk);
     await transaction(async () => {
+      await lockKeys(`history:${JSON.stringify([entry.connectionId, entry.schema, entry.table, pkJson])}`);
       const latest = await statement(
         `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
       ).get<{ m: number | null }>(entry.connectionId, entry.schema, entry.table, pkJson);
