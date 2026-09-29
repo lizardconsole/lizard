@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     await requireTeamManager(id);
-    return ok(listTeamMembers(id));
+    return ok(await listTeamMembers(id));
   } catch (e) {
     return fail(e);
   }
@@ -32,14 +32,14 @@ export async function POST(req: Request, { params }: Params) {
   try {
     const { id } = await params;
     const user = await requireTeamManager(id);
-    const team = getTeamById(id);
+    const team = await getTeamById(id);
     if (!team) return fail(new Error("Team not found"));
     const body = postSchema.parse(await req.json());
-    const target = getUserById(body.userId);
+    const target = await getUserById(body.userId);
     if (!target) return fail(new Error("User not found"));
-    addTeamMember(id, body.userId);
+    await addTeamMember(id, body.userId);
     logAudit({ actor: user.id, action: "team_member_added", sql: `${target.email} → ${team.name}` });
-    return ok(listTeamMembers(id));
+    return ok(await listTeamMembers(id));
   } catch (e) {
     return fail(e);
   }
@@ -50,12 +50,12 @@ export async function PATCH(req: Request, { params }: Params) {
     const { id } = await params;
     const user = await requireTeamManager(id);
     const body = patchSchema.parse(await req.json());
-    if (body.role !== "manager" && isTeamManager(id, body.userId) && countTeamManagers(id) <= 1) {
+    if (body.role !== "manager" && await isTeamManager(id, body.userId) && await countTeamManagers(id) <= 1) {
       return fail(new Error("This team needs at least one manager — promote someone else first"));
     }
-    setTeamMemberRole(id, body.userId, body.role);
+    await setTeamMemberRole(id, body.userId, body.role);
     logAudit({ actor: user.id, action: "team_member_role_changed", sql: `${body.userId} → ${body.role}` });
-    return ok(listTeamMembers(id));
+    return ok(await listTeamMembers(id));
   } catch (e) {
     return fail(e);
   }
@@ -67,12 +67,12 @@ export async function DELETE(req: Request, { params }: Params) {
     const user = await requireTeamManager(id);
     const userId = new URL(req.url).searchParams.get("userId");
     if (!userId) return fail(new Error("userId is required"));
-    if (isTeamManager(id, userId) && countTeamManagers(id) <= 1) {
+    if (await isTeamManager(id, userId) && await countTeamManagers(id) <= 1) {
       return fail(new Error("This team needs at least one manager — promote someone else before removing this one"));
     }
-    const team = getTeamById(id);
-    const target = getUserById(userId);
-    removeTeamMember(id, userId);
+    const team = await getTeamById(id);
+    const target = await getUserById(userId);
+    await removeTeamMember(id, userId);
     logAudit({
       actor: user.id,
       action: "team_member_removed",

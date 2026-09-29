@@ -1,28 +1,26 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { v7 } from "@/lib/uuid";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-cleanup-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("cleanup");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
 
 describe("metadata cleanup and reset", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("calculates cleanup stats and cleans user preferences in global scope", () => {
-    const user = auth.createUser({ email: "cleanuser@corp.com", password: "pw12345678", role: "admin" });
+  it("calculates cleanup stats and cleans user preferences in global scope", async () => {
+    const user = await auth.createUser({ email: "cleanuser@corp.com", password: "pw12345678", role: "admin" });
 
-    store.setUserPref(user.id, "theme", "dark");
-    store.setUserPref(user.id, "editor.fontSize", 14);
+    await store.setUserPref(user.id, "theme", "dark");
+    await store.setUserPref(user.id, "editor.fontSize", 14);
 
-    const statsBefore = store.getConnectionCleanupStats(undefined, user.id);
+    const statsBefore = await store.getConnectionCleanupStats(undefined, user.id);
     expect(statsBefore.userPrefsCount).toBeGreaterThanOrEqual(2);
 
-    const result = store.cleanMetadata({
+    const result = await store.cleanMetadata({
       scope: "global",
       userId: user.id,
       target: "currentUser",
@@ -30,16 +28,16 @@ describe("metadata cleanup and reset", () => {
     });
 
     expect(result.cleaned.userPrefs).toBeGreaterThanOrEqual(2);
-    expect(store.getUserPref(user.id, "theme")).toBeNull();
+    expect(await store.getUserPref(user.id, "theme")).toBeNull();
 
-    const statsAfter = store.getConnectionCleanupStats(undefined, user.id);
+    const statsAfter = await store.getConnectionCleanupStats(undefined, user.id);
     expect(statsAfter.userPrefsCount).toBe(0);
   });
 
-  it("resets a connection with labels, tags, overrides, preferences, and virtual FKs", () => {
-    const user = auth.createUser({ email: "admin2@corp.com", password: "pw12345678", role: "admin" });
+  it("resets a connection with labels, tags, overrides, preferences, and virtual FKs", async () => {
+    const user = await auth.createUser({ email: "admin2@corp.com", password: "pw12345678", role: "admin" });
 
-    const c1 = store.addConnection({
+    const c1 = await store.addConnection({
       name: "reset_db",
       label: "Custom DB Label",
       description: "A customized database connection",
@@ -58,7 +56,7 @@ describe("metadata cleanup and reset", () => {
     });
 
     // Add table and column overrides
-    store.setTableOverride({
+    await store.setTableOverride({
       connectionId: c1.id,
       schema: "public",
       table: "users",
@@ -67,7 +65,7 @@ describe("metadata cleanup and reset", () => {
       note: "Internal accounts",
     } as unknown as import("@/lib/types").TableOverride);
 
-    store.setColumnOverride({
+    await store.setColumnOverride({
       id: v7(),
       connectionId: c1.id,
       schema: "public",
@@ -78,7 +76,7 @@ describe("metadata cleanup and reset", () => {
     } as unknown as import("@/lib/types").ColumnOverride);
 
     // Add virtual FK
-    store.addVirtualFk({
+    await store.addVirtualFk({
       fromConnection: c1.id,
       fromSchema: "public",
       fromTable: "orders",
@@ -92,12 +90,12 @@ describe("metadata cleanup and reset", () => {
     });
 
     // Add user connection prefs
-    store.setUserConnPref(user.id, c1.id, "lastTable", "users");
-    store.setUserTablePref(user.id, c1.id, "public", "users", "sort", { sort: "email", sortDir: "asc" });
-    store.setUserColumnPref(user.id, c1.id, "public", "users", "email", true);
+    await store.setUserConnPref(user.id, c1.id, "lastTable", "users");
+    await store.setUserTablePref(user.id, c1.id, "public", "users", "sort", { sort: "email", sortDir: "asc" });
+    await store.setUserColumnPref(user.id, c1.id, "public", "users", "email", true);
 
     // Add saved view and comment
-    store.addSavedView({
+    await store.addSavedView({
       ownerId: user.id,
       shared: true,
       connectionId: c1.id,
@@ -107,7 +105,7 @@ describe("metadata cleanup and reset", () => {
       config: { filterSet: { combinator: "and", conditions: [] } },
     });
 
-    store.addRecordComment({
+    await store.addRecordComment({
       authorId: user.id,
       authorName: "Admin",
       connectionId: c1.id,
@@ -118,7 +116,7 @@ describe("metadata cleanup and reset", () => {
     });
 
     // Verify stats show customizations
-    const statsBefore = store.getConnectionCleanupStats(c1.id, user.id);
+    const statsBefore = await store.getConnectionCleanupStats(c1.id, user.id);
     expect(statsBefore.hasLabel).toBe(true);
     expect(statsBefore.hasDescription).toBe(true);
     expect(statsBefore.connectionTagsCount).toBe(2);
@@ -130,7 +128,7 @@ describe("metadata cleanup and reset", () => {
     expect(statsBefore.userConnPrefsCount + statsBefore.userTablePrefsCount + statsBefore.userColumnPrefsCount).toBe(3);
 
     // Execute cleanup
-    const result = store.cleanMetadata({
+    const result = await store.cleanMetadata({
       scope: "connection",
       connectionId: c1.id,
       userId: user.id,
@@ -147,18 +145,18 @@ describe("metadata cleanup and reset", () => {
     expect(result.totalCount).toBeGreaterThanOrEqual(10);
 
     // Verify connection is returned to brand new state
-    const connAfter = store.getConnection(c1.id);
+    const connAfter = await store.getConnection(c1.id);
     expect(connAfter?.label).toBe("reset_db");
     expect(connAfter?.description).toBeNull();
     expect(connAfter?.tags).toEqual([]);
 
-    expect(store.getTableOverride(c1.id, "public", "users")).toBeNull();
-    expect(store.getColumnOverrides(c1.id, "public", "users")).toEqual([]);
-    expect(store.listVirtualFksForConnection(c1.id)).toEqual([]);
-    expect(store.listSavedViews(user.id, c1.id, "public", "users")).toEqual([]);
-    expect(store.listRecordComments(c1.id, "public", "users", "id=1")).toEqual([]);
+    expect(await store.getTableOverride(c1.id, "public", "users")).toBeNull();
+    expect(await store.getColumnOverrides(c1.id, "public", "users")).toEqual([]);
+    expect(await store.listVirtualFksForConnection(c1.id)).toEqual([]);
+    expect(await store.listSavedViews(user.id, c1.id, "public", "users")).toEqual([]);
+    expect(await store.listRecordComments(c1.id, "public", "users", "id=1")).toEqual([]);
 
-    const statsAfter = store.getConnectionCleanupStats(c1.id, user.id);
+    const statsAfter = await store.getConnectionCleanupStats(c1.id, user.id);
     expect(statsAfter.hasLabel).toBe(false);
     expect(statsAfter.hasDescription).toBe(false);
     expect(statsAfter.connectionTagsCount).toBe(0);
@@ -169,8 +167,8 @@ describe("metadata cleanup and reset", () => {
     expect(statsAfter.commentsCount).toBe(0);
   });
 
-  it("cleans multiple connections at once", () => {
-    const cA = store.addConnection({
+  it("cleans multiple connections at once", async () => {
+    const cA = await store.addConnection({
       name: "conn_a",
       label: "Label A",
       engine: "postgres",
@@ -187,7 +185,7 @@ describe("metadata cleanup and reset", () => {
       tags: ["multi-tag"],
     });
 
-    const cB = store.addConnection({
+    const cB = await store.addConnection({
       name: "conn_b",
       label: "Label B",
       engine: "postgres",
@@ -204,11 +202,11 @@ describe("metadata cleanup and reset", () => {
       tags: ["multi-tag"],
     });
 
-    const stats = store.getConnectionCleanupStats([cA.id, cB.id]);
+    const stats = await store.getConnectionCleanupStats([cA.id, cB.id]);
     expect(stats.connectionTagsCount).toBe(2);
     expect(stats.hasLabel).toBe(true);
 
-    const result = store.cleanMetadata({
+    const result = await store.cleanMetadata({
       scope: "connection",
       connectionIds: [cA.id, cB.id],
       labels: true,
@@ -216,16 +214,16 @@ describe("metadata cleanup and reset", () => {
     });
 
     expect(result.totalCount).toBeGreaterThanOrEqual(4);
-    expect(store.getConnection(cA.id)?.label).toBe("conn_a");
-    expect(store.getConnection(cB.id)?.label).toBe("conn_b");
+    expect((await store.getConnection(cA.id))?.label).toBe("conn_a");
+    expect((await store.getConnection(cB.id))?.label).toBe("conn_b");
   });
 
-  it("validates input options using Zod schema", () => {
-    expect(() => {
+  it("validates input options using Zod schema", async () => {
+    await expect(
       store.cleanMetadata({
         // @ts-expect-error invalid scope
         scope: "invalid-scope",
-      });
-    }).toThrow();
+      }),
+    ).rejects.toThrow();
   });
 });

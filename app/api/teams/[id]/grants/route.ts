@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     await requireTeamManager(id);
-    return ok(listTeamGrants(id));
+    return ok(await listTeamGrants(id));
   } catch (e) {
     return fail(e);
   }
@@ -25,18 +25,18 @@ export async function POST(req: Request, { params }: Params) {
   try {
     const { id } = await params;
     const user = await requireTeamManager(id);
-    const team = getTeamById(id);
+    const team = await getTeamById(id);
     if (!team) return fail(new Error("Team not found"));
     const body = schema.parse(await req.json());
-    assertGrantable(user, body.connectionId, body.access);
-    setTeamGrant(id, body.connectionId, body.access);
-    const connName = getConnection(body.connectionId)?.name ?? body.connectionId;
+    await assertGrantable(user, body.connectionId, body.access);
+    await setTeamGrant(id, body.connectionId, body.access);
+    const connName = (await getConnection(body.connectionId))?.name ?? body.connectionId;
     logAudit({
       actor: user.id,
       action: "team_grant_changed",
       sql: `${team.name}: ${connName} → ${body.access ?? "revoked"}`,
     });
-    return ok(listTeamGrants(id));
+    return ok(await listTeamGrants(id));
   } catch (e) {
     return fail(e);
   }

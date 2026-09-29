@@ -66,11 +66,11 @@ export const POST = handler(async function POST(req) {
   const body = bodySchema.parse(await req.json());
   const user = await requireConnectionAccess(body.connectionId, "write");
 
-  const relationships = transaction(() => {
-    const storedOverrides = listTableOverridesForConnection(body.connectionId);
+  const relationships = await transaction(async () => {
+    const storedOverrides = await listTableOverridesForConnection(body.connectionId);
     for (const t of body.tables) {
       const existing = resolveTableOverride(storedOverrides, body.connectionId, t.schema, t.table);
-      setTableOverride({
+      await setTableOverride({
         connectionId: body.connectionId,
         schema: t.schema,
         table: t.table,
@@ -86,13 +86,13 @@ export const POST = handler(async function POST(req) {
       });
     }
 
-    const seen = new Set(listVirtualFksForConnection(body.connectionId).map(virtualFkKey));
+    const seen = new Set((await listVirtualFksForConnection(body.connectionId)).map(virtualFkKey));
     let added = 0;
     for (const r of body.relationships) {
       const key = virtualFkKey({ ...r, fromConnection: body.connectionId, toConnection: body.connectionId });
       if (seen.has(key)) continue;
       seen.add(key);
-      addVirtualFk({
+      await addVirtualFk({
         fromConnection: body.connectionId,
         fromSchema: r.fromSchema,
         fromTable: r.fromTable,

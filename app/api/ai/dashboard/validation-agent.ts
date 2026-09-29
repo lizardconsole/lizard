@@ -250,7 +250,7 @@ export async function* runFixAgent(
         type: "tool_call",
         id: call.toolCallId,
         name: call.toolName,
-        label: explorationToolLabel(call.toolName, call.input),
+        label: await explorationToolLabel(call.toolName, call.input),
       };
     }
     for (const res of s.toolResults) {
@@ -290,7 +290,7 @@ export async function* runFixAgent(
           connections: forced ? [forced.name] : f.connections,
         };
         try {
-          canonicalizeAndValidateScope(candidate, onDemandCatalog, scope, expandScope);
+          await canonicalizeAndValidateScope(candidate, onDemandCatalog, scope, expandScope);
         } catch (e) {
           logAiError(e);
           continue;

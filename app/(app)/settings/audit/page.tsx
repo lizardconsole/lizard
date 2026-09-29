@@ -22,14 +22,14 @@ export default async function Page({ searchParams }: Params) {
     const connectionId = typeof sp.connection === "string" ? sp.connection : undefined;
 
     if (actorId) {
-      const allowed = user.role === "admin" || listManagedTeams(user.id).length > 0;
-      const target = allowed ? getUserById(actorId) : null;
+      const allowed = user.role === "admin" || (await listManagedTeams(user.id)).length > 0;
+      const target = allowed ? await getUserById(actorId) : null;
       qc.setQueryData(["users", "byId", actorId], target ? { id: target.id, email: target.email, name: target.name } : null);
     }
 
     if (connectionId) {
-      const conn = getConnectionOption(connectionId);
-      const value = conn && canRead(user, conn.id) ? toConnectionOption(conn, canWrite(user, conn.id)) : null;
+      const conn = await getConnectionOption(connectionId);
+      const value = conn && await canRead(user, conn.id) ? toConnectionOption(conn, await canWrite(user, conn.id)) : null;
       qc.setQueryData(connectionByNameKey(connectionId), value);
     }
   } catch {}

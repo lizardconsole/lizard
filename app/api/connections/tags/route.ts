@@ -4,5 +4,5 @@ import { listConnectionTags } from "@/lib/metadata/store";
 
 export const GET = handler(async function GET() {
   await requireUser();
-  return listConnectionTags();
+  return await listConnectionTags();
 });

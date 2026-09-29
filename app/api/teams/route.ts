@@ -29,8 +29,8 @@ export async function GET(req: Request) {
     const query = getQuery(req);
     if (query.mine) {
       const user = await requireUser();
-      const teams = listTeamsForUser(user.id);
-      const membersByTeam = listTeamMembersFor(teams.map((t) => t.id));
+      const teams = await listTeamsForUser(user.id);
+      const membersByTeam = await listTeamMembersFor(teams.map((t) => t.id));
       return ok(
         teams.map((t) => {
           const members = membersByTeam.get(t.id) ?? [];
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
       );
     }
     const user = await requireUser();
-    const connectionId = query.connection ? (getConnection(query.connection)?.id ?? "__none__") : undefined;
+    const connectionId = query.connection ? ((await getConnection(query.connection))?.id ?? "__none__") : undefined;
     const pageOptions: ListTeamsPageOptions = {
       q: query.q,
       managerUserId: user.role === "admin" ? undefined : user.id,
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
       limit: query.pageSize,
       offset: (query.page - 1) * query.pageSize,
     };
-    const { rows: teams, total } = listTeamsPage(pageOptions);
+    const { rows: teams, total } = await listTeamsPage(pageOptions);
     return ok(teams, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
   try {
     const user = await requireAdmin();
     const body = createSchema.parse(await req.json());
-    const team = createTeam({ name: body.name, tags: body.tags ?? [] }, user.id, body.managerIds);
+    const team = await createTeam({ name: body.name, tags: body.tags ?? [] }, user.id, body.managerIds);
     logAudit({ actor: user.id, action: "team_created" });
     return ok(team, { status: 201 });
   } catch (e) {

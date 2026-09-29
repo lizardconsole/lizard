@@ -1,7 +1,7 @@
 // The cross-engine domain: orders/tickets/page_views all reference
 // users_service.public.customers by the same fixed 1..1000 id range each
 // dataset module seeds — see seed/src/datasets/*.
-import { getDb, newId } from "../lib/sqlite.js";
+import { newId, type MetadataDb } from "../lib/metadata-db.js";
 
 interface VirtualFkRow {
   fromKey: string;
@@ -29,29 +29,29 @@ const VIRTUAL_FKS: VirtualFkRow[] = [
   },
 ];
 
-export function seedVirtualFks(byName: Map<string, string>): void {
+export async function seedVirtualFks(db: MetadataDb, byName: Map<string, string>): Promise<void> {
   const usersServiceId = byName.get("users_service");
   if (!usersServiceId) return;
 
-  const db = getDb();
-  const findExisting = db.prepare(`
+  const findExisting = `
     SELECT id FROM virtual_fks
     WHERE from_connection = ? AND from_table = ? AND to_connection = ? AND to_table = ?
-  `);
-  const insert = db.prepare(`
+  `;
+  const insert = `
     INSERT INTO virtual_fks (id, from_connection, from_schema, from_table, to_connection, to_schema, to_table, pairs, constants, label)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  `;
 
   for (const fk of VIRTUAL_FKS) {
     const fromId = byName.get(fk.fromKey);
     if (!fromId) continue;
-    const existing = findExisting.get(fromId, fk.fromTable, usersServiceId, fk.toTable);
+    const existing = await db.get(findExisting, fromId, fk.fromTable, usersServiceId, fk.toTable);
     if (existing) {
       console.log(`[seed] virtual fk ${fk.fromTable} -> ${fk.toTable}: already registered, skipping`);
       continue;
     }
-    insert.run(
+    await db.run(
+      insert,
       newId(),
       fromId,
       fk.fromSchema,

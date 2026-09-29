@@ -1,4 +1,4 @@
-import { getDb } from "./lib/sqlite.js";
+import { waitForMetadataDb } from "./lib/metadata-db.js";
 import { seedUsersService } from "./datasets/users-service.js";
 import { seedOrdersService } from "./datasets/orders-service.js";
 import { seedSupportService } from "./datasets/support-service.js";
@@ -69,25 +69,30 @@ async function main() {
   }
   const { users_service: usersOk, orders_service: ordersOk, support_service: supportOk, events_service: eventsOk } = outcomes;
 
-  getDb();
+  const db = await waitForMetadataDb();
+  if (!db) {
+    console.warn("[seed] WARNING: Lizard's metadata schema never appeared — connections, virtual FKs and the demo dashboard were not registered. Start Lizard, then rerun the seeder.");
+    return;
+  }
 
   const registerNames = new Set(
     Object.entries(enabled)
       .filter(([, on]) => on)
       .map(([name]) => name),
   );
-  const byName = seedConnections(registerNames);
+  const byName = await seedConnections(db, registerNames);
 
   if (usersOk && ordersOk && supportOk && eventsOk) {
-    seedVirtualFks(byName);
+    await seedVirtualFks(db, byName);
   } else {
     console.log("[seed] virtual fks: skipping — not every custom-domain dataset seeded successfully");
   }
 
   if (seedDemoDashboardEnabled && usersOk) {
-    seedDemoDashboard(byName);
+    await seedDemoDashboard(db, byName);
   }
 
+  await db.close();
   console.log("[seed] done.");
 }
 

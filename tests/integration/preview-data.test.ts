@@ -1,11 +1,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Papa from "papaparse";
 import { NEVER_ABORTED } from "@/lib/timeout";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("test");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection } = await import("@/lib/metadata/store");
@@ -21,9 +19,9 @@ function rowsFrom(output: string): Record<string, string>[] {
   return Papa.parse<Record<string, string>>(csv.trim(), { header: true }).data;
 }
 
-beforeAll(() => {
-  initMetadataDb();
-  addConnection({
+beforeAll(async () => {
+  await initMetadataDb();
+  await addConnection({
     name: "users_service",
     engine: "postgres",
     host: "localhost",
@@ -37,7 +35,7 @@ beforeAll(() => {
     allowedSchemas: null,
     options: null,
   });
-  addConnection({
+  await addConnection({
     name: "support_service",
     engine: "mysql",
     host: "localhost",
@@ -51,7 +49,7 @@ beforeAll(() => {
     allowedSchemas: null,
     options: null,
   });
-  addConnection({
+  await addConnection({
     name: "events_service",
     engine: "mongo",
     host: "localhost",

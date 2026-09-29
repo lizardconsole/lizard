@@ -1,13 +1,13 @@
 export interface Batcher<T> {
   add(item: T): void;
-  flush(): void;
+  flush(): Promise<void>;
   readonly pending: number;
 }
 
 export interface BatcherOptions<T> {
   size: number;
   intervalMs: number;
-  flush: (items: T[]) => void;
+  flush: (items: T[]) => unknown;
   onError?: (error: unknown, items: T[]) => void;
 }
 
@@ -17,21 +17,21 @@ export function createBatcher<T>(opts: BatcherOptions<T>): Batcher<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let hooksRegistered = false;
 
-  function run(items: T[]): void {
+  async function run(items: T[]): Promise<void> {
     try {
-      write(items);
+      await write(items);
     } catch (e) {
       onError?.(e, items);
     }
   }
 
-  function flush(): void {
+  function flush(): Promise<void> {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
-    if (queue.length === 0) return;
-    run(queue.splice(0, queue.length));
+    if (queue.length === 0) return Promise.resolve();
+    return run(queue.splice(0, queue.length));
   }
 
   function registerExitHooks(): void {
@@ -44,13 +44,13 @@ export function createBatcher<T>(opts: BatcherOptions<T>): Batcher<T> {
   return {
     add(item: T): void {
       if (size <= 1) {
-        run([item]);
+        void run([item]);
         return;
       }
       queue.push(item);
       registerExitHooks();
       if (queue.length >= size) {
-        flush();
+        void flush();
       } else if (!timer) {
         timer = setTimeout(flush, intervalMs);
         timer.unref?.();

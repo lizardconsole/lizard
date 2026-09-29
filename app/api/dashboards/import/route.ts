@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     ];
     if (connections.length > 0) await requireAllReadable(connections);
 
-    const dashboard = importDashboard({
+    const dashboard = await importDashboard({
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,

@@ -10,12 +10,12 @@ const schema = z.object({ email: z.string().email(), password: z.string().min(1)
 export async function POST(req: Request) {
   try {
     const body = schema.parse(await req.json());
-    const user = getUserByEmail(body.email);
+    const user = await getUserByEmail(body.email);
     if (!user || user.disabled || !verifyPassword(body.password, user.passwordHash)) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
-    const { token } = createSession(user.id);
-    const res = NextResponse.json({ user: publicUser(user, listTeamRolesForUser(user.id)) });
+    const { token } = await createSession(user.id);
+    const res = NextResponse.json({ user: publicUser(user, await listTeamRolesForUser(user.id)) });
     setSessionCookie(res, token);
     return res;
   } catch (e) {

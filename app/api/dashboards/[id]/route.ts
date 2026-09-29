@@ -17,11 +17,11 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const user = await requireUser();
     const { id } = await params;
-    const d = getDashboard(id);
+    const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
-    if (!canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
-    assertDashboardHasReadablePanel(user, d);
-    return ok({ ...filterReadablePanels(user, d), pinned: listPinnedDashboardIds(user.id).has(id) });
+    if (!await canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
+    await assertDashboardHasReadablePanel(user, d);
+    return ok({ ...(await filterReadablePanels(user, d)), pinned: (await listPinnedDashboardIds(user.id)).has(id) });
   } catch (e) {
     return fail(e);
   }
@@ -31,13 +31,13 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     const user = await requireUser();
     const { id } = await params;
-    const existing = getDashboard(id);
+    const existing = await getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
-    assertDashboardEditAccess(user, existing);
+    await assertDashboardEditAccess(user, existing);
     const body = dashboardPatchSchema.parse(await req.json());
     if (body.teamIds !== undefined) await assertOwnTeams(user, body.teamIds);
-    updateDashboard(id, body);
-    return ok(getDashboard(id));
+    await updateDashboard(id, body);
+    return ok(await getDashboard(id));
   } catch (e) {
     return fail(e);
   }
@@ -47,10 +47,10 @@ export async function DELETE(_req: Request, { params }: Params) {
   try {
     const user = await requireUser();
     const { id } = await params;
-    const existing = getDashboard(id);
+    const existing = await getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
-    assertDashboardEditAccess(user, existing);
-    deleteDashboard(id);
+    await assertDashboardEditAccess(user, existing);
+    await deleteDashboard(id);
     return ok({ deleted: true });
   } catch (e) {
     return fail(e);

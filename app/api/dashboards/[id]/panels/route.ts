@@ -8,9 +8,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const user = await requireUser();
     const { id } = await params;
-    const dash = getDashboard(id);
+    const dash = await getDashboard(id);
     if (!dash) return fail(new Error("Dashboard not found"));
-    assertDashboardEditAccess(user, dash);
+    await assertDashboardEditAccess(user, dash);
     const body = z
       .object({
         id: z.uuid(),
@@ -20,9 +20,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .parse(await req.json());
     await requireAllReadable(body.spec.query.connections);
     const maxY = dash.panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
-    const panel = addPanel(body.id, id, body.spec, body.pos ?? { x: 0, y: maxY, w: 6, h: 8 });
+    const panel = await addPanel(body.id, id, body.spec, body.pos ?? { x: 0, y: maxY, w: 6, h: 8 });
     if (dash.options.layout === "solo" && dash.panels.length > 0) {
-      updateDashboard(id, { options: { layout: "grid" } });
+      await updateDashboard(id, { options: { layout: "grid" } });
     }
     return ok(panel, { status: 201 });
   } catch (e) {

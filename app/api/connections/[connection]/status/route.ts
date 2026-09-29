@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: Params) {
       return fail.closed("Request cancelled");
     }
     await requireConnectionAccess(connection, "read");
-    const conn = getConnection(connection);
+    const conn = await getConnection(connection);
     if (!conn) return fail(new Error("Connection not found"));
     if (req.signal.aborted) {
       return fail.closed("Request cancelled");

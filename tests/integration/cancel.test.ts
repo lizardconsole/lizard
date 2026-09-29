@@ -1,9 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-cancel-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("cancel");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection } = await import("@/lib/metadata/store");
@@ -11,14 +8,15 @@ const { getPostgresClient, getPool } = await import("@/app/api/database/postgres
 const { getMysqlClient, getMysqlPool } = await import("@/app/api/database/mysql/pool");
 const { QueryCancelledError } = await import("@/app/api/database/pool/pools-helper");
 import type { ConnectionConfig } from "@/lib/types";
+import { testMetadataUrl } from "../support/metadata-url";
 
 let pg: ConnectionConfig;
 let my: ConnectionConfig;
 const noAbort = { signal: new AbortController().signal };
 
-beforeAll(() => {
-  initMetadataDb();
-  pg = addConnection({
+beforeAll(async () => {
+  await initMetadataDb();
+  pg = await addConnection({
     name: "users_service",
     engine: "postgres",
     host: "localhost",
@@ -32,7 +30,7 @@ beforeAll(() => {
     allowedSchemas: null,
     options: null,
   });
-  my = addConnection({
+  my = await addConnection({
     name: "support_service",
     engine: "mysql",
     host: "localhost",

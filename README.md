@@ -42,7 +42,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 
 MySQL and MongoDB follow the same shape — a read-only user/role for `lizard_read`, and (optionally) a read-write one for `lizard_write`; grant only what each needs.
 
-Lizard **never issues DDL against your databases** and never stores anything in them — all Lizard state (connections, overrides, virtual relationships, saved queries, dashboards, audit log) lives in its own local SQLite file (`./data/lizard.sqlite`, configurable via `LIZARD_METADATA_PATH`).
+Lizard **never issues DDL against your databases** and never stores anything in them — all Lizard state (connections, overrides, virtual relationships, saved queries, dashboards, audit log) lives in its own metadata database: a local SQLite file by default (`./data/lizard.sqlite`), or a Postgres database of your own when `LIZARD_METADATA_URL` points at one — the option to use when running more than one Lizard instance.
 
 ## How AI querying works
 
@@ -95,7 +95,8 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `LIZARD_AI_OPENAI_API`              | optional, `openai` only — `responses` \| `chat` (default `responses`). Some OpenAI-compatible gateways mis-serialize tool-only turns on the Responses API; set `chat` to use Chat Completions instead if you see AI queries fail with "Invalid JSON response" |
 | `GOOGLE_GENERATIVE_AI_API_KEY`      | required when `LIZARD_AI_PROVIDER=google`                                                                                                                                                                                                                     |
 | `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it                                                                                                               |
-| `LIZARD_METADATA_PATH`              | metadata SQLite location (default `./data/lizard.sqlite`)                                                                                                                                                                                                     |
+| `LIZARD_METADATA_URL`               | metadata store: `postgres://…`, `sqlite://relative/path.sqlite` or `sqlite:///absolute/path.sqlite` (default SQLite at `./data/lizard.sqlite`)                                                                                                                |
+| `LIZARD_METADATA_POOL_MAX`          | max Postgres connections for the metadata store (default `10`)                                                                                                                                                                                                |
 | `LIZARD_ADMIN_PASSWORD`             | optional single admin password; if set, the UI requires it to log in                                                                                                                                                                                          |
 | `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)                                                                                                                                                                                           |
 | `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                                                                                                                                         |
@@ -110,9 +111,27 @@ Since microservice databases have no real foreign keys between them, you can dec
 
 Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's exploration step limit, catalog cache TTL) lives in `config/` — see `config/database.ts`, `config/ai.ts` and `config/audit.ts`.
 
+### Metadata database
+
+Lizard's own state — connections, users and sessions, teams, overrides, virtual relationships, dashboards, audit log — lives in one metadata database, picked by `LIZARD_METADATA_URL`:
+
+| Value                                    | Store                                                    |
+| ---------------------------------------- | -------------------------------------------------------- |
+| _(unset)_                                | SQLite at `./data/lizard.sqlite`                         |
+| `sqlite://data/lizard.sqlite`            | SQLite, path relative to the working directory           |
+| `sqlite:///var/lib/lizard/lizard.sqlite` | SQLite, absolute path                                    |
+| `postgres://user:pass@host:5432/lizard`  | Postgres (`postgresql://` works too; `?sslmode=` honored) |
+| `postgres://…/app?schema=lizard`         | Postgres, in schema `lizard` instead of `public`          |
+
+**SQLite** is the zero-setup default and is right for a single Lizard process. **Postgres** is for running several instances behind a load balancer: every instance shares the same state, and the small in-memory caches Lizard keeps (connections, overrides, tags) stay in step across instances through Postgres `LISTEN`/`NOTIFY` — a change saved on one instance invalidates the caches on all of them. Point it at a database whose user can create tables; `LIZARD_METADATA_POOL_MAX` caps how many connections each instance opens (default `10`).
+
+On Postgres the tables go in the `public` schema unless the URL names another with `?schema=` (lowercase letters, digits and underscores). Lizard creates the schema if it's missing (the user then needs `CREATE` on the database) and pins every connection's `search_path` to it via the `options` startup parameter — so Lizard can share a database with an application, or two Lizard deployments can share one database in separate schemas without seeing each other's data. If you connect through a pooler such as PgBouncer, make sure it forwards the `options` startup parameter.
+
+The tables are created and upgraded automatically at startup by [Kysely migrations](migrations/) — one file per table, written once with Kysely's schema builder and run on either backend. Replicas starting together are safe: on Postgres the migrator holds an advisory lock while it runs. To change the tables, add `migrations/<Date.now()>_<name>.ts` exporting `up(db)` and register it in `migrations/list.ts`. There is no built-in copy between backends, so pick one before the data matters.
+
 ### Audit log retention
 
-Every query and every write goes into the audit log, so it grows with **usage, not data size** — a dashboard with auto-refresh on keeps writing entries with nobody watching (ten panels at 30s is roughly 28,800 rows/day, ~18MB, from one browser tab). Left unbounded that's hundreds of MB a month in the same SQLite file as the rest of Lizard's state.
+Every query and every write goes into the audit log, so it grows with **usage, not data size** — a dashboard with auto-refresh on keeps writing entries with nobody watching (ten panels at 30s is roughly 28,800 rows/day, ~18MB, from one browser tab). Left unbounded that's hundreds of MB a month in the same metadata database as the rest of Lizard's state.
 
 Retention is therefore tiered, because the log holds two different things:
 
@@ -121,7 +140,7 @@ Retention is therefore tiered, because the log holds two different things:
 
 A row cap (`LIZARD_AUDIT_MAX_ROWS`) applies on top, since age alone doesn't bound disk if traffic spikes inside the window; whichever limit is stricter wins. Pruning runs opportunistically as entries are written and once at startup — there's no scheduler to configure, and no separate maintenance command to remember.
 
-Audit rows are **buffered and written in batches**, because `node:sqlite` is synchronous and every unbatched insert blocks the event loop for the whole request — measured at 40µs each versus 3µs batched 50 to a transaction. Reads of the log flush first, so the audit tab never misses an action that just happened, and graceful shutdowns flush too. The trade-off is that entries still in the buffer are lost if the process is killed uncleanly; that window is bounded by `LIZARD_AUDIT_FLUSH_MS`, and `LIZARD_AUDIT_BATCH_SIZE=1` disables buffering entirely.
+Audit rows are **buffered and written in batches** — one multi-row `INSERT` per batch instead of a write inside every query request, which keeps metadata writes off the hot query path on either backend. Reads of the log flush first, so the audit tab never misses an action that just happened, and graceful shutdowns flush too. The trade-off is that entries still in the buffer are lost if the process is killed uncleanly; that window is bounded by `LIZARD_AUDIT_FLUSH_MS`, and `LIZARD_AUDIT_BATCH_SIZE=1` disables buffering entirely.
 
 Every entry records **who** performed the action as the acting user's id, which the audit view joins back to their email for display. Filtering by a person is therefore an exact, indexed match rather than a text search, and stays correct if their email ever changes. An entry whose user has since been deleted falls back to showing the raw id — an audit trail should still say _something_ about who acted.
 
@@ -131,7 +150,10 @@ Retention is a security control here, not just disk hygiene: entries store the f
 
 ```bash
 npm run dev              # dev server on :3111
-npm test                 # guard adversarial suite + database unit tests
+npm test                 # guard adversarial suite + database unit tests (metadata on SQLite)
+LIZARD_TEST_POSTGRES_URL=postgres://postgres:postgres@localhost:54321/postgres \
+  npm run test:pg        # database unit tests with the metadata store on Postgres —
+                          # one throwaway lizard_test_* database per test file on that server
 npm run test:integration # end-to-end test — needs two reachable Postgres databases
                           # matching tests/integration/core.test.ts's connection details
 npm run build             # production build

@@ -44,13 +44,13 @@ export function invalidateSearchTargets(): void {
   sessions.clear();
 }
 
-function resolveSearchTargets(connections: ConnectionCatalog[]): SearchTarget[] {
+async function resolveSearchTargets(connections: ConnectionCatalog[]): Promise<SearchTarget[]> {
   const targets: SearchTarget[] = [];
   for (const cc of connections) {
     if (cc.error) continue;
-    const conn = getConnection(cc.connectionId);
+    const conn = await getConnection(cc.connectionId);
     if (!conn) continue;
-    const overrides = listTableOverridesForConnection(cc.connectionId);
+    const overrides = await listTableOverridesForConnection(cc.connectionId);
     const hasSchemas = supportsSchemas(cc.engine);
     for (const schema of cc.schemas) {
       for (const table of schema.tables) {
@@ -63,8 +63,8 @@ function resolveSearchTargets(connections: ConnectionCatalog[]): SearchTarget[] 
   return targets;
 }
 
-export function createSearchSession(connections: ConnectionCatalog[]): { sessionId: string; scannedTables: number } {
-  const targets = resolveSearchTargets(connections);
+export async function createSearchSession(connections: ConnectionCatalog[]): Promise<{ sessionId: string; scannedTables: number }> {
+  const targets = await resolveSearchTargets(connections);
   const sessionId = randomUUID();
   sessions.set(sessionId, targets);
   return { sessionId, scannedTables: targets.length };
@@ -81,7 +81,7 @@ async function searchOneTable(
   const key = effectiveKey(table);
   if (key.length === 0) return [];
 
-  const target = matchTargetFor(table, term, primaryKeyColumnsFor(conn, table), enumSets);
+  const target = matchTargetFor(table, term, await primaryKeyColumnsFor(conn, table), enumSets);
   if (target.columns.length === 0) return [];
 
   if (conn.engine === "mongo") {
@@ -157,7 +157,7 @@ export async function runGlobalSearch(
   signal: AbortSignal,
 ): Promise<GlobalSearchResult> {
   const deadline = Date.now() + budgetMs;
-  const targets = (sessionId ? sessions.get(sessionId) : undefined) ?? resolveSearchTargets(connections);
+  const targets = (sessionId ? sessions.get(sessionId) : undefined) ?? await resolveSearchTargets(connections);
   const tasks = targets.map((t) => () => searchOneTable(t.conn, t.schemaName, t.table, term, t.enumSets, { signal }));
 
   const { results, skipped } = await runWithBudget(tasks, CONCURRENCY, deadline, signal);

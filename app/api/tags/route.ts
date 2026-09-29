@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   try {
     await requireUser();
     const { q, limit } = getQuery(req);
-    return ok(searchTags(q, limit));
+    return ok(await searchTags(q, limit));
   } catch (e) {
     return fail(e);
   }

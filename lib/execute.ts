@@ -123,16 +123,22 @@ function withConnectionPermit<T>(conn: { id: string }, signal: AbortSignal, work
   });
 }
 
+async function resolveConnections(names: string[]): Promise<ConnectionConfig[]> {
+  const conns: ConnectionConfig[] = [];
+  for (const name of names) {
+    const c = await getConnection(name);
+    if (!c) throw new GuardError(`Unknown connection: ${name}`);
+    conns.push(c);
+  }
+  return conns;
+}
+
 export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { actor?: string; signal: AbortSignal }): Promise<QueryResult> {
   const timezone = await requestTimezone();
   if (!Array.isArray(req.connections) || req.connections.length === 0) {
     throw new GuardError("At least one connection is required");
   }
-  const conns = req.connections.map((name) => {
-    const c = getConnection(name);
-    if (!c) throw new GuardError(`Unknown connection: ${name}`);
-    return c;
-  });
+  const conns = await resolveConnections(req.connections);
   let dialect: SqlDialect;
   try {
     dialect = dialectForEngines(
@@ -197,7 +203,7 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
 }
 
 async function runSingle(
-  conn: NonNullable<ReturnType<typeof getConnection>>,
+  conn: ConnectionConfig,
   wrappedSql: string,
   originalSql: string,
   signal: AbortSignal,
@@ -249,7 +255,7 @@ export interface BatchResultItem {
 
 interface PreparedBatchQuery {
   spec: BatchQuerySpec;
-  conns: NonNullable<ReturnType<typeof getConnection>>[];
+  conns: ConnectionConfig[];
   cacheKey: string | null;
   guarded: GuardedSql;
 }
@@ -276,11 +282,7 @@ export async function runGuardedQueryBatch(
       if (!Array.isArray(spec.connections) || spec.connections.length === 0) {
         throw new GuardError("At least one connection is required");
       }
-      const conns = spec.connections.map((name) => {
-        const c = getConnection(name);
-        if (!c) throw new GuardError(`Unknown connection: ${name}`);
-        return c;
-      });
+      const conns = await resolveConnections(spec.connections);
       let dialect: SqlDialect;
       try {
         dialect = dialectForEngines(

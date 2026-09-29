@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DatabaseSync } from "node:sqlite";
-import { memo, createStatementCache, invalidateAllMemos } from "@/lib/metadata/cache";
+import { memo, invalidateAllMemos } from "@/lib/metadata/cache";
 
 describe("memo", () => {
   it("loads once and serves the cached value", () => {
@@ -76,38 +75,5 @@ describe("memo", () => {
     load();
     invalidateAllMemos();
     expect(load()).toBe(2);
-  });
-});
-
-describe("statement cache", () => {
-  it("reuses one compiled statement per SQL string, and re-runs it correctly", () => {
-    const db = new DatabaseSync(":memory:");
-    db.exec("CREATE TABLE t (id TEXT)");
-    const { prepared, clear } = createStatementCache(() => db);
-
-    prepared("INSERT INTO t VALUES (?)").run("a");
-    prepared("INSERT INTO t VALUES (?)").run("b");
-    expect(prepared("INSERT INTO t VALUES (?)")).toBe(prepared("INSERT INTO t VALUES (?)"));
-
-    const sel = "SELECT id FROM t ORDER BY id";
-    expect((prepared(sel).all() as { id: string }[]).map((r) => r.id)).toEqual(["a", "b"]);
-    prepared("INSERT INTO t VALUES (?)").run("c");
-    expect((prepared(sel).all() as { id: string }[]).map((r) => r.id)).toEqual(["a", "b", "c"]);
-
-    clear();
-    expect((prepared(sel).all() as { id: string }[]).map((r) => r.id)).toEqual(["a", "b", "c"]);
-  });
-
-  it("opens the database lazily, not at construction", () => {
-    let opened = false;
-    const { prepared } = createStatementCache(() => {
-      opened = true;
-      const db = new DatabaseSync(":memory:");
-      db.exec("CREATE TABLE t (id TEXT)");
-      return db;
-    });
-    expect(opened).toBe(false);
-    prepared("SELECT * FROM t");
-    expect(opened).toBe(true);
   });
 });

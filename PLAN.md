@@ -55,7 +55,7 @@ Chosen for fast "vibecoding," type-safety, and runtime-dynamic schema (the schem
 - **Charts:** **ECharts** (via `echarts-for-react`) or **Recharts**. Recommend ECharts for the Grafana-like breadth (time series, bar, pie, heatmap, big-number stat panels). Follow the `dataviz` design guidance when styling.
 - **Validation:** Zod for all boundaries (API inputs, AI tool outputs, config).
 - **Auth (v1):** Auth.js (NextAuth) with a single admin login, or basic env-based auth. Keep it minimal; RBAC is a later phase.
-- **State/config store:** a small Lizard-owned Postgres schema (`_lizard`) *or* a local SQLite/JSON file for metadata overrides, dashboards, and saved queries — so Lizard never has to write DDL to the user's schema. **Prefer a separate metadata store; never mutate the target DB's structure.**
+- **State/config store:** a Lizard-owned metadata database, reached through **Kysely** — SQLite (`better-sqlite3`) by default, or a dedicated Postgres database when `LIZARD_METADATA_URL=postgres://…` (required to run more than one instance). Holds connections, users, overrides, dashboards and the audit log, so Lizard never has to write DDL to the user's schema. **Keep it separate from every target database; never mutate a target DB's structure.**
 
 ---
 
@@ -201,7 +201,7 @@ The moment you let an LLM generate SQL against a live database, you own a seriou
 
 ## 7. Data model — Lizard metadata store
 
-Separate Postgres schema `_lizard` (or SQLite file for single-user). Tables:
+A separate database chosen by `LIZARD_METADATA_URL`: SQLite (`sqlite://path`, default `./data/lizard.sqlite`) for a single instance, or Postgres (`postgres://…`, optionally `?schema=<name>` to keep Lizard's tables out of `public` — pinned via `search_path`) for several instances sharing state. All access goes through Kysely (`lib/metadata/db.ts`), so one set of queries serves both; the few dialect differences (JSON aggregation, `ILIKE`, `VACUUM`) sit behind small helpers. The store API is async end to end, multi-statement writes run in transactions, and on Postgres the per-process caches stay coherent across instances via `LISTEN`/`NOTIFY`. The schema is owned by Kysely migrations (`migrations/`, one `<Date.now()>_<table>.ts` file per table, registered in `migrations/list.ts`) that run at startup on either backend. Tables:
 
 - `connections` — id, name/label, host/db, read secret ref, write secret ref (nullable → read-only), allowlisted schemas, created_at.
 - `virtual_fks` — id, from_connection, from_schema, from_table, from_column, to_connection, to_schema, to_table, to_column, label. (Stitches microservice boundaries; powers cross-DB reference pickers and informs the AI.)
@@ -288,12 +288,13 @@ grants; audit log. UI is on shadcn (Base UI) with a next-themes light/dark syste
 Postgres ×3, MySQL ×2, MongoDB ×1 — and seeds it in one pass via a fully
 self-contained subproject (`seed/`: its own `package.json`/`tsconfig.json`,
 `pg`/`mysql2`/`mongodb`/`@faker-js/faker` as real dependencies isolated from
-the main app's `package.json`). It writes directly to `data/lizard.sqlite`
-(`seed/src/lib/sqlite.ts`), **replicating, not importing**, the app's own
-AES-256-GCM encryption (`lib/crypto.ts`) and scrypt password hashing
-(`lib/auth/store.ts`) schemes — so it has zero coupling to internal app
-refactors, at the cost of that one schema snapshot needing to stay in sync
-by hand.
+the main app's `package.json`). It registers connections/virtual FKs/a demo
+dashboard directly into the metadata database named by `LIZARD_METADATA_URL`
+(SQLite or Postgres, `seed/src/lib/metadata-db.ts`), **replicating, not
+importing**, the app's own AES-256-GCM encryption (`lib/crypto.ts`) and
+scrypt password hashing (`lib/auth/store.ts`) schemes — so it has zero
+coupling to internal app refactors. It never creates tables: it waits for the
+app's migrations to create the schema, then inserts.
 
 Seeded by default: a custom cross-engine domain (`users_service`/
 `orders_service` on Postgres, `support_service` on MySQL, `events_service`
@@ -496,7 +497,7 @@ lizard/
 │        └─ drivers/       #      mongo.ts (document store — separate builder)
 ├─ lib/                    # shared kernel: types, utils, zod, auth  (no engine logic)
 ├─ components/             # shadcn/ui + shared UI
-├─ migrations/             # _lizard (SQLite) metadata-store migrations
+├─ migrations/             # Kysely metadata-store migrations (SQLite + Postgres), one file per table
 ├─ tests/
 │  └─ guard/               # adversarial SQL-injection / prompt-injection suite
 └─ docker-compose.yml

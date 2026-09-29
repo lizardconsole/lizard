@@ -6,7 +6,7 @@ import { clearSessionCookie } from "@/lib/auth/cookie";
 
 export async function POST() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (token) deleteSession(token);
+  if (token) await deleteSession(token);
   const res = NextResponse.json({ ok: true });
   clearSessionCookie(res);
   return res;

@@ -9,12 +9,12 @@ export async function DELETE(_req: Request, { params }: Params) {
   try {
     const user = await requireUser();
     const { id } = await params;
-    const comment = getRecordComment(id);
+    const comment = await getRecordComment(id);
     if (comment === null) return ok({ deleted: true });
     if (comment.authorId !== user.id && user.role !== "admin") {
       throw new AuthError("You can only delete your own comments", 403);
     }
-    deleteRecordComment(id);
+    await deleteRecordComment(id);
     publish(commentTopic(comment.connectionId, comment.schema, comment.table, comment.pkKey), {
       type: "comment",
       action: "delete",

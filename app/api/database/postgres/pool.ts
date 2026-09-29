@@ -173,8 +173,8 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
   );
 }
 
-export function getPoolByName(connectionName: string, role: Role): { conn: ConnectionConfig; pool: Pool } {
-  const conn = getConnection(connectionName);
+export async function getPoolByName(connectionName: string, role: Role): Promise<{ conn: ConnectionConfig; pool: Pool }> {
+  const conn = await getConnection(connectionName);
   if (!conn) throw new Error(`Unknown connection: ${connectionName}`);
   return { conn, pool: getPool(conn, role) };
 }

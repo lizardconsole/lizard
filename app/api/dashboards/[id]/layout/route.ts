@@ -21,11 +21,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   try {
     const user = await requireUser();
     const { id } = await params;
-    const dash = getDashboard(id);
+    const dash = await getDashboard(id);
     if (!dash) return fail(new Error("Dashboard not found"));
-    assertDashboardEditAccess(user, dash);
+    await assertDashboardEditAccess(user, dash);
     const { panels } = bodySchema.parse(await req.json());
-    updatePanelLayout(id, panels);
+    await updatePanelLayout(id, panels);
     return ok({ updated: true });
   } catch (e) {
     return fail(e);

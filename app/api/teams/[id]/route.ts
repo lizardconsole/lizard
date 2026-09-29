@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     await requireAdmin();
     const { id } = await params;
-    const team = getTeamById(id);
+    const team = await getTeamById(id);
     if (!team) return fail(new Error("Team not found"));
     return ok(team);
   } catch (e) {
@@ -27,9 +27,9 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     await requireAdmin();
     const { id } = await params;
-    if (!getTeamById(id)) return fail(new Error("Team not found"));
+    if (!await getTeamById(id)) return fail(new Error("Team not found"));
     const body = patchSchema.parse(await req.json());
-    const updated = updateTeam(id, { name: body.name, tags: body.tags });
+    const updated = await updateTeam(id, { name: body.name, tags: body.tags });
     return ok(updated);
   } catch (e) {
     return fail(e);
@@ -40,8 +40,8 @@ export async function DELETE(_req: Request, { params }: Params) {
   try {
     const user = await requireAdmin();
     const { id } = await params;
-    const team = getTeamById(id);
-    deleteTeam(id);
+    const team = await getTeamById(id);
+    await deleteTeam(id);
     logAudit({ actor: user.id, action: "team_deleted", sql: team?.name ?? id });
     return ok({ deleted: true });
   } catch (e) {

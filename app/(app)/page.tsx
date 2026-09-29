@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Home" };
 
 export default async function HomePage() {
   const qc = new QueryClient();
-  qc.setQueryData(CONNECTION_TAGS_QUERY_KEY, listConnectionTags());
+  qc.setQueryData(CONNECTION_TAGS_QUERY_KEY, await listConnectionTags());
   return (
     <HydrationBoundary state={dehydrate(qc)}>
       <HomeContent />

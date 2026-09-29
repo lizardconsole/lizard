@@ -7,7 +7,7 @@ const getQuery = createSearchParams({ key: z.string().min(1) });
 
 export const GET = handler.schema(getQuery, async function GET(_req, { key }) {
   const user = await requireUser();
-  return getUserPref(user.id, key);
+  return await getUserPref(user.id, key);
 });
 
 const getBody = createBody(
@@ -19,6 +19,6 @@ const getBody = createBody(
 
 export const POST = handler.schema(getBody, async function POST(_req, body) {
   const user = await requireUser();
-  setUserPref(user.id, body.key, body.value);
+  await setUserPref(user.id, body.key, body.value);
   return { saved: true };
 });

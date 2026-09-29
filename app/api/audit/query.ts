@@ -30,7 +30,7 @@ export interface AuditPageResult {
 }
 
 export async function getAuditPage(user: User, query: AuditQuery): Promise<AuditPageResult> {
-  const scope = auditScopeFor(user);
+  const scope = await auditScopeFor(user);
   if (scope && scope.actorIds.length === 0 && scope.connectionIds.length === 0) {
     throw new AuthError("Admins and team managers only", 403);
   }
@@ -43,11 +43,11 @@ export async function getAuditPage(user: User, query: AuditQuery): Promise<Audit
   if (scope) filters.scope = scope;
 
   const filtered = !!(query.actor || query.action || query.connection || query.errorsOnly || query.from || query.to);
-  const rows = listAudit(query.pageSize + 1, query.page * query.pageSize, filters);
+  const rows = await listAudit(query.pageSize + 1, query.page * query.pageSize, filters);
   const timezone = await requestTimezone();
   const page: AuditPageResult = {
     rows: rows.map((r) => ({ ...r, created_at: formatUtcInZone(r.created_at, timezone) })),
   };
-  if (filtered) page.total = countAudit(filters);
+  if (filtered) page.total = await countAudit(filters);
   return page;
 }

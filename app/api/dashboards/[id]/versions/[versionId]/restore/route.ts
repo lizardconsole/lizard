@@ -8,12 +8,12 @@ export async function POST(_req: Request, { params }: Params) {
   try {
     const user = await requireUser();
     const { id, versionId } = await params;
-    const d = getDashboard(id);
+    const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
-    assertDashboardEditAccess(user, d);
+    await assertDashboardEditAccess(user, d);
     const parsedId = Number(versionId);
     if (!Number.isInteger(parsedId)) return fail(new Error("Invalid version id"));
-    const restored = restoreDashboardVersion(id, parsedId);
+    const restored = await restoreDashboardVersion(id, parsedId);
     if (!restored) return fail(new Error("Version not found"));
     return ok({ restored: true });
   } catch (e) {

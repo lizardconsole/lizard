@@ -17,11 +17,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
     const user = await requireUser();
     const { connection } = await params;
     const schema = new URL(req.url).searchParams.get("schema");
-    const connConfig = getConnection(connection);
+    const connConfig = await getConnection(connection);
     if (!connConfig || connConfig.disabled) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     }
-    const readable = readableConnectionIds(user);
+    const readable = await readableConnectionIds(user);
     if (readable !== "all" && !readable.has(connConfig.id)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
@@ -38,11 +38,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
 
     const response: SchemaDetail = {
       ...schemaObj,
-      virtualFks: listVirtualFksForConnection(conn.connectionId)
-        .filter(bothEndsReadable(readable))
-        .flatMap((v) => {
-          const from = getConnection(v.fromConnection);
-          const to = getConnection(v.toConnection);
+      virtualFks: (
+        await Promise.all(
+          (await listVirtualFksForConnection(conn.connectionId)).filter(bothEndsReadable(readable)).map(async (v) => {
+          const from = await getConnection(v.fromConnection);
+          const to = await getConnection(v.toConnection);
           if (!from || !to) return [];
           return [
             {
@@ -53,9 +53,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
               toConnectionEngine: to.engine,
             },
           ];
-        }),
-      tableOverrides: listTableOverridesForConnection(conn.connectionId),
-      columnOverrides: listColumnOverridesForConnection(conn.connectionId),
+          }),
+        )
+      ).flat(),
+      tableOverrides: await listTableOverridesForConnection(conn.connectionId),
+      columnOverrides: await listColumnOverridesForConnection(conn.connectionId),
     };
     return ok(response);
   } catch (e) {

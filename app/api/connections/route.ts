@@ -8,15 +8,15 @@ import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const readable = readableConnectionIds(user);
+    const readable = await readableConnectionIds(user);
     const url = new URL(req.url);
 
     const q = url.searchParams.get("q") ?? undefined;
     const tags = url.searchParams.getAll("tags").filter(Boolean);
     const limit = Math.min(PAGE_MAX_SIZE, Math.max(1, Number(url.searchParams.get("limit")) || DEFAULT_PAGE_SIZE));
 
-    const { rows, total } = listConnectionOptions({ q, tags, readable, limit });
-    const page = rows.map((c) => toConnectionOption(c, canWrite(user, c.id)));
+    const { rows, total } = await listConnectionOptions({ q, tags, readable, limit });
+    const page = await Promise.all(rows.map(async (c) => toConnectionOption(c, await canWrite(user, c.id))));
     return ok(page, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);

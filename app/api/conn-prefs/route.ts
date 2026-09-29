@@ -12,7 +12,7 @@ export const GET = handler.schema(getQuery, async function GET(_, qs) {
   const { connection: connectionId, key } = qs;
   const user = await requireUser();
   await requireAllReadable([connectionId]);
-  return getUserConnPref(user.id, connectionId, key);
+  return await getUserConnPref(user.id, connectionId, key);
 });
 
 const getBody = createBody(
@@ -26,6 +26,6 @@ const getBody = createBody(
 export const POST = handler.schema(getBody, async function POST(_, body) {
   const user = await requireUser();
   await requireAllReadable([body.connectionId]);
-  setUserConnPref(user.id, body.connectionId, body.key, body.value);
+  await setUserConnPref(user.id, body.connectionId, body.key, body.value);
   return { saved: true };
 });

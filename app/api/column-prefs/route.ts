@@ -11,7 +11,7 @@ const getQuery = createSearchParams({
 
 export const GET = handler.schema(getQuery, async function GET(_req, { connectionId, schema, table }) {
   const user = await requireUser();
-  return getUserColumnPrefs(user.id, connectionId, schema, table);
+  return await getUserColumnPrefs(user.id, connectionId, schema, table);
 });
 
 const getBody = createBody(
@@ -25,6 +25,6 @@ const getBody = createBody(
 
 export const POST = handler.schema(getBody, async function POST(_req, body) {
   const user = await requireUser();
-  setUserColumnPrefs(user.id, body.connectionId, body.schema, body.table, body.columns);
+  await setUserColumnPrefs(user.id, body.connectionId, body.schema, body.table, body.columns);
   return { saved: true };
 });

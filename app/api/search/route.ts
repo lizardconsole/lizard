@@ -19,8 +19,8 @@ export async function GET(req: Request) {
 
     if (q.length < 2 && !connectionPrefix) return ok({ hits: [], scannedConnections: 0 });
 
-    const readable = readableConnectionIds(user);
-    let conns = listConnections().filter((c) => !c.disabled);
+    const readable = await readableConnectionIds(user);
+    let conns = (await listConnections()).filter((c) => !c.disabled);
     if (readable !== "all") conns = conns.filter((c) => readable.has(c.id));
     if (connectionPrefix) conns = conns.filter((c) => c.name.toLowerCase().startsWith(connectionPrefix));
 

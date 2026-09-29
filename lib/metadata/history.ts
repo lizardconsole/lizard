@@ -1,7 +1,8 @@
 import type { HistoryRow, HistoryAction } from "@/lib/types";
 import { HISTORY_MAX_REVISIONS_PER_ROW } from "@/config";
 import { CrudError } from "@/lib/errors";
-import { prepared } from "./store";
+import { v7 } from "@/lib/uuid";
+import { statement, transaction, type Row } from "./db";
 
 function assertNotAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new CrudError("Request cancelled", 499);
@@ -33,7 +34,7 @@ export interface HistoryRevisionsQuery extends HistoryScope {
   pk: Record<string, unknown>;
 }
 
-function rowToHistory(r: Record<string, unknown>): HistoryRow {
+function rowToHistory(r: Row): HistoryRow {
   return {
     id: r.id as string,
     connectionId: r.connection_id as string,
@@ -48,8 +49,8 @@ function rowToHistory(r: Record<string, unknown>): HistoryRow {
   };
 }
 
-export function history(entry: HistoryEntryInput): void {
-  history.save(entry);
+export function history(entry: HistoryEntryInput): Promise<void> {
+  return history.save(entry);
 }
 
 export namespace history {
@@ -64,67 +65,59 @@ export namespace history {
     return fetchBefore();
   }
 
-  export function save(entry: HistoryEntryInput): void {
+  export async function save(entry: HistoryEntryInput): Promise<void> {
     if (!enabled()) return;
     const pkJson = JSON.stringify(entry.pk);
-    const nextRevision =
-      ((
-        prepared(`SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`).get(
-          entry.connectionId,
-          entry.schema,
-          entry.table,
-          pkJson,
-        ) as { m: number | null }
-      ).m ?? 0) + 1;
-    prepared(
-      `INSERT INTO histories (connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      entry.connectionId,
-      entry.schema,
-      entry.table,
-      pkJson,
-      nextRevision,
-      entry.action,
-      entry.data ? JSON.stringify(entry.data) : null,
-      entry.actor || SYSTEM_ACTOR,
-    );
-    prepared(`DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`).run(
-      entry.connectionId,
-      entry.schema,
-      entry.table,
-      pkJson,
-      nextRevision - HISTORY_MAX_REVISIONS_PER_ROW,
-    );
+    await transaction(async () => {
+      const latest = await statement(
+        `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
+      ).get<{ m: number | null }>(entry.connectionId, entry.schema, entry.table, pkJson);
+      const nextRevision = (latest?.m ?? 0) + 1;
+      await statement(
+        `INSERT INTO histories (id, connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        v7(),
+        entry.connectionId,
+        entry.schema,
+        entry.table,
+        pkJson,
+        nextRevision,
+        entry.action,
+        entry.data ? JSON.stringify(entry.data) : null,
+        entry.actor || SYSTEM_ACTOR,
+      );
+      await statement(`DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`).run(
+        entry.connectionId,
+        entry.schema,
+        entry.table,
+        pkJson,
+        nextRevision - HISTORY_MAX_REVISIONS_PER_ROW,
+      );
+    });
   }
 
-  export function list(
-    { connectionId, schema, table, limit = 500 }: HistoryListQuery,
-    signal?: AbortSignal,
-  ): HistoryRow[] {
+  export async function list({ connectionId, schema, table, limit = 500 }: HistoryListQuery, signal?: AbortSignal): Promise<HistoryRow[]> {
     assertNotAborted(signal);
-    const rows = prepared(`SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`).all(
+    const rows = await statement(`SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`).all(
       connectionId,
       schema,
       table,
       limit,
-    ) as Record<string, unknown>[];
+    );
     return rows.map(rowToHistory);
   }
 
-  export function entry(id: string, signal?: AbortSignal): HistoryRow | null {
+  export async function entry(id: string, signal?: AbortSignal): Promise<HistoryRow | null> {
     assertNotAborted(signal);
-    const r = prepared("SELECT * FROM histories WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+    const r = await statement("SELECT * FROM histories WHERE id = ?").get(id);
     return r ? rowToHistory(r) : null;
   }
 
-  export function revisions(
-    { connectionId, schema, table, pk }: HistoryRevisionsQuery,
-    signal?: AbortSignal,
-  ): HistoryRow[] {
+  export async function revisions({ connectionId, schema, table, pk }: HistoryRevisionsQuery, signal?: AbortSignal): Promise<HistoryRow[]> {
     assertNotAborted(signal);
-    const rows = prepared(
+    const rows = await statement(
       `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? ORDER BY revision DESC`,
-    ).all(connectionId, schema, table, JSON.stringify(pk)) as Record<string, unknown>[];
+    ).all(connectionId, schema, table, JSON.stringify(pk));
     return rows.map(rowToHistory);
   }
 }

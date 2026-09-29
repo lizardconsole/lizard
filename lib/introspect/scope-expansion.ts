@@ -30,15 +30,15 @@ export class OnDemandCatalog {
     this.maxDynamicConnections = options.maxDynamicConnections ?? AI_MAX_DYNAMIC_CROSS_DB_CONNECTIONS;
   }
 
-  get allInScopeConnections(): string[] {
+  async allInScopeConnections(): Promise<string[]> {
     const names = new Set<string>();
     for (const s of this.initialScope) {
-      const conn = getConnection(s);
+      const conn = await getConnection(s);
       if (conn) names.add(conn.name);
       names.add(s);
     }
     for (const d of this.dynamicConnections) {
-      const conn = getConnection(d);
+      const conn = await getConnection(d);
       if (conn) names.add(conn.name);
       names.add(d);
     }
@@ -54,7 +54,7 @@ export class OnDemandCatalog {
     );
   }
 
-  canAccessConnection(connectionName: string): boolean {
+  async canAccessConnection(connectionName: string): Promise<boolean> {
     const existing = this.getConnectionCatalog(connectionName);
     if (existing) return true;
 
@@ -66,7 +66,7 @@ export class OnDemandCatalog {
       return false;
     }
 
-    const conn = getConnection(connectionName);
+    const conn = await getConnection(connectionName);
     if (!conn || conn.disabled) return false;
 
     const loadedConnectionIds = new Set([
@@ -75,28 +75,29 @@ export class OnDemandCatalog {
       ...this.catalog.connections.map((c) => c.connectionName.toLowerCase()),
     ]);
     const targetIds = new Set([conn.id, conn.name, conn.name.toLowerCase()]);
-    return this.catalog.virtualFks.some((v) => {
-      const vFromConn = getConnection(v.fromConnection);
-      const vToConn = getConnection(v.toConnection);
+    for (const v of this.catalog.virtualFks) {
+      const vFromConn = await getConnection(v.fromConnection);
+      const vToConn = await getConnection(v.toConnection);
       const fromIds = [v.fromConnection, vFromConn?.id, vFromConn?.name, vFromConn?.name.toLowerCase()].filter(Boolean) as string[];
       const toIds = [v.toConnection, vToConn?.id, vToConn?.name, vToConn?.name.toLowerCase()].filter(Boolean) as string[];
       const fromLoaded = fromIds.some((id) => loadedConnectionIds.has(id));
       const toLoaded = toIds.some((id) => loadedConnectionIds.has(id));
       const fromTarget = fromIds.some((id) => targetIds.has(id));
       const toTarget = toIds.some((id) => targetIds.has(id));
-      return (fromLoaded && toTarget) || (toLoaded && fromTarget);
-    });
+      if ((fromLoaded && toTarget) || (toLoaded && fromTarget)) return true;
+    }
+    return false;
   }
 
   async ensureConnection(connectionName: string): Promise<ConnectionCatalog | null> {
     const existing = this.getConnectionCatalog(connectionName);
     if (existing) return existing;
 
-    if (!this.canAccessConnection(connectionName)) {
+    if (!(await this.canAccessConnection(connectionName))) {
       return null;
     }
 
-    const conn = getConnection(connectionName);
+    const conn = await getConnection(connectionName);
     if (!conn || conn.disabled) return null;
 
     const connCatalog = await getConnectionCatalog(conn);
@@ -124,8 +125,8 @@ export class OnDemandCatalog {
     return t ? { conn, table: t } : null;
   }
 
-  resolveScopedConnection(connectionName: string): ConnectionConfig {
-    const conn = getConnection(connectionName);
+  async resolveScopedConnection(connectionName: string): Promise<ConnectionConfig> {
+    const conn = await getConnection(connectionName);
     if (!conn || conn.disabled) {
       throw new Error(`Connection "${connectionName}" is disabled or not found.`);
     }

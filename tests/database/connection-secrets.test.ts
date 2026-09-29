@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { ConnectionInput } from "@/lib/types";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-secrets-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("secrets");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
@@ -28,64 +26,63 @@ function connection(name: string, over: Partial<ConnectionInput> = {}): Connecti
   };
 }
 
-function stored(id: string): { read_password: string; write_password: string | null } {
-  return store.getMetaDb().prepare("SELECT read_password, write_password FROM connections WHERE id = ?").get(id) as {
-    read_password: string;
-    write_password: string | null;
-  };
+async function stored(id: string): Promise<{ read_password: string; write_password: string | null }> {
+  return (await store
+    .statement("SELECT read_password, write_password FROM connections WHERE id = ?")
+    .get<{ read_password: string; write_password: string | null }>(id))!;
 }
 
 describe("connection passwords at rest", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("writes ciphertext but hands back the password", () => {
-    const c = store.addConnection(connection("enc-a"));
-    const raw = stored(c.id);
+  it("writes ciphertext but hands back the password", async () => {
+    const c = await store.addConnection(connection("enc-a"));
+    const raw = await stored(c.id);
     expect(raw.read_password).not.toContain("read-secret");
     expect(raw.read_password.startsWith("enc:v1:")).toBe(true);
     expect(raw.write_password?.startsWith("enc:v1:")).toBe(true);
 
-    expect(store.getConnection(c.id)?.readPassword).toBe("read-secret");
-    expect(store.getConnection("enc-a")?.writePassword).toBe("write-secret");
-    expect(store.listConnections().find((x) => x.id === c.id)?.readPassword).toBe("read-secret");
-    store.deleteConnection(c.id);
+    expect((await store.getConnection(c.id))?.readPassword).toBe("read-secret");
+    expect((await store.getConnection("enc-a"))?.writePassword).toBe("write-secret");
+    expect((await store.listConnections()).find((x) => x.id === c.id)?.readPassword).toBe("read-secret");
+    await store.deleteConnection(c.id);
   });
 
-  it("keeps a passwordless database working", () => {
-    const c = store.addConnection(connection("enc-trust", { readPassword: "", writePassword: null }));
-    const raw = stored(c.id);
+  it("keeps a passwordless database working", async () => {
+    const c = await store.addConnection(connection("enc-trust", { readPassword: "", writePassword: null }));
+    const raw = await stored(c.id);
     expect(raw.read_password).toBe("");
     expect(raw.write_password).toBeNull();
-    expect(store.getConnection(c.id)?.readPassword).toBe("");
-    expect(store.getConnection(c.id)?.writePassword).toBeNull();
-    store.deleteConnection(c.id);
+    expect((await store.getConnection(c.id))?.readPassword).toBe("");
+    expect((await store.getConnection(c.id))?.writePassword).toBeNull();
+    await store.deleteConnection(c.id);
   });
 
-  it("re-encrypts on update, and leaves an untouched password intact", () => {
-    const c = store.addConnection(connection("enc-b"));
-    const before = stored(c.id).read_password;
+  it("re-encrypts on update, and leaves an untouched password intact", async () => {
+    const c = await store.addConnection(connection("enc-b"));
+    const before = (await stored(c.id)).read_password;
 
-    store.updateConnection(c.id, { name: "enc-b2" });
-    const after = stored(c.id).read_password;
+    await store.updateConnection(c.id, { name: "enc-b2" });
+    const after = (await stored(c.id)).read_password;
     expect(after).not.toBe(before);
-    expect(store.getConnection(c.id)?.readPassword).toBe("read-secret");
+    expect((await store.getConnection(c.id))?.readPassword).toBe("read-secret");
 
-    store.updateConnection(c.id, { readPassword: "rotated" });
-    expect(stored(c.id).read_password.startsWith("enc:v1:")).toBe(true);
-    expect(store.getConnection(c.id)?.readPassword).toBe("rotated");
-    store.deleteConnection(c.id);
+    await store.updateConnection(c.id, { readPassword: "rotated" });
+    expect((await stored(c.id)).read_password.startsWith("enc:v1:")).toBe(true);
+    expect((await store.getConnection(c.id))?.readPassword).toBe("rotated");
+    await store.deleteConnection(c.id);
   });
 
-  it("reads a row written before encryption, and upgrades it on the next save", () => {
-    const c = store.addConnection(connection("enc-legacy"));
-    store.getMetaDb().prepare("UPDATE connections SET read_password = ? WHERE id = ?").run("old-plaintext", c.id);
+  it("reads a row written before encryption, and upgrades it on the next save", async () => {
+    const c = await store.addConnection(connection("enc-legacy"));
+    await store.statement("UPDATE connections SET read_password = ? WHERE id = ?").run("old-plaintext", c.id);
     store.resetMetadataCaches();
 
-    expect(store.getConnection(c.id)?.readPassword).toBe("old-plaintext");
+    expect((await store.getConnection(c.id))?.readPassword).toBe("old-plaintext");
 
-    store.updateConnection(c.id, { name: "enc-legacy2" });
-    expect(stored(c.id).read_password.startsWith("enc:v1:")).toBe(true);
-    expect(store.getConnection(c.id)?.readPassword).toBe("old-plaintext");
-    store.deleteConnection(c.id);
+    await store.updateConnection(c.id, { name: "enc-legacy2" });
+    expect((await stored(c.id)).read_password.startsWith("enc:v1:")).toBe(true);
+    expect((await store.getConnection(c.id))?.readPassword).toBe("old-plaintext");
+    await store.deleteConnection(c.id);
   });
 });

@@ -69,8 +69,8 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
   });
 }
 
-export function testRelationLabel(input: any): string {
-  const conn = getConnection(input.connection);
+export async function testRelationLabel(input: any): Promise<string> {
+  const conn = await getConnection(input.connection);
   const defaultSchema = conn ? getDriver(conn.engine).defaultSchema(conn) : "public";
   const s1 = input.schema1 || defaultSchema;
   const s2 = input.schema2 || defaultSchema;

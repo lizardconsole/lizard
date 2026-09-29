@@ -23,11 +23,16 @@ function vfkTouchesTable(v: VirtualFk, connId: string, connName: string, schema:
   return matchesGlob(v.toTable, table);
 }
 
-function getRelationsForOne(catalog: Catalog, connection: string, schema: string, table: string): string {
+function getRelationsForOne(
+  catalog: Catalog,
+  connection: string,
+  schema: string,
+  table: string,
+  resolveConnectionName: (id: string) => string,
+): string {
   const found = findTable(catalog, connection, schema, table);
   if (!found) return `// no such table: ${connection}.${schema}.${table}`;
 
-  const resolveConnectionName = connectionNameResolver(catalog);
   const hits: string[] = [];
   for (const fk of found.table.foreignKeys) {
     hits.push(ref(schema, table, fk.columns, fk.referencedSchema, fk.referencedTable, fk.referencedColumns));
@@ -46,11 +51,12 @@ function getRelationsForOne(catalog: Catalog, connection: string, schema: string
   return hits.length ? hits.join("\n") : "// no relations found";
 }
 
-export function getRelations(catalog: Catalog, tables: TableRef[]): string {
+export async function getRelations(catalog: Catalog, tables: TableRef[]): Promise<string> {
+  const resolveConnectionName = await connectionNameResolver(catalog);
   return tables
     .map(
       ({ connection, schema, table }) =>
-        `// relations for ${connection}.${schema}.${table}\n${getRelationsForOne(catalog, connection, schema, table)}`,
+        `// relations for ${connection}.${schema}.${table}\n${getRelationsForOne(catalog, connection, schema, table, resolveConnectionName)}`,
     )
     .join("\n\n");
 }

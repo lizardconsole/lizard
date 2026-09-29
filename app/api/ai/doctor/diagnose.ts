@@ -110,9 +110,9 @@ function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema:
   return schema.parse(toolInputObject(call.input, name));
 }
 
-function labelNotes(connectionId: string): Map<string, string> {
+async function labelNotes(connectionId: string): Promise<Map<string, string>> {
   const notes = new Map<string, string>();
-  for (const o of listTableOverridesForConnection(connectionId)) {
+  for (const o of await listTableOverridesForConnection(connectionId)) {
     const bits = [o.label ? `label: "${o.label}"` : null, o.tags.length ? `tags: ${o.tags.join(", ")}` : null].filter(Boolean).join(" — ");
     if (bits) notes.set(dbmlTableKey(o.schema, o.table), bits);
   }
@@ -199,7 +199,7 @@ async function runRelationships(
 }
 
 export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator<AiDoctorEvent> {
-  const conn = getConnection(opts.connectionId);
+  const conn = await getConnection(opts.connectionId);
   if (!conn) throw new Error("Connection not found");
   if (conn.disabled) throw new Error(`"${conn.name}" is disabled — enable it before running the doctor.`);
 
@@ -208,7 +208,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   const catalog: ConnectionCatalog = { ...introspected, description: conn.description, tags: conn.tags };
 
   const tables: TableInfo[] = allTables(catalog).filter((t) => t.columns.length > 0);
-  const overrides = listTableOverridesForConnection(conn.id);
+  const overrides = await listTableOverridesForConnection(conn.id);
   const phases = opts.phases.length ? opts.phases : DOCTOR_PHASES;
   const labelTargets = opts.relabelAll ? tables : unlabelledTables(tables, overrides, conn.id);
 
@@ -235,19 +235,19 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   if (labelJobs.length === 0 && relationshipBatches.length === 0) return;
 
   const index = new TableIndex(tables);
-  const virtualFks = listVirtualFksForConnection(conn.id);
+  const virtualFks = await listVirtualFksForConnection(conn.id);
   const findings = new DoctorFindings(index, {
     connectionId: conn.id,
     overrides,
     virtualFks,
     maxTagsPerTable: AI_DOCTOR_MAX_TAGS_PER_TABLE,
   });
-  const tableNotes = labelNotes(conn.id);
+  const tableNotes = await labelNotes(conn.id);
   const columnNotes = virtualFkColumnNotes(virtualFks, conn.id, {
     resolveConnectionName: () => conn.name,
     inScope: () => true,
   });
-  const knownTags = searchTags();
+  const knownTags = await searchTags();
   const verifier = new RelationshipVerifier(conn, {
     sampleRows: opts.sampleRows,
     minMatchRatio: opts.minMatchRatio,

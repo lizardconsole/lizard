@@ -5,6 +5,7 @@
     "duckdb",
     "fqtn",
     "hoverable",
+    "Kysely",
     "lezer",
     "pagila",
     "papaparse",

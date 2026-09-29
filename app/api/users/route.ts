@@ -36,7 +36,7 @@ export async function GET(req: Request) {
   try {
     await requireAdmin();
     const query = getQuery(req);
-    const { rows, total } = listUsersPage({
+    const { rows, total } = await listUsersPage({
       q: query.q,
       role: query.role,
       teamId: query.teamId,
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
       limit: query.pageSize,
       offset: (query.page - 1) * query.pageSize,
     });
-    const users = rows.map((u) => ({ ...u, teams: listTeamsWithRoleForUser(u.id) }));
+    const users = await Promise.all(rows.map(async (u) => ({ ...u, teams: await listTeamsWithRoleForUser(u.id) })));
     return ok(users, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
   try {
     const actor = await requireUser();
     const isAdmin = actor.role === "admin";
-    const managedTeamIds = isAdmin ? null : new Set(listManagedTeams(actor.id).map((t) => t.id));
+    const managedTeamIds = isAdmin ? null : new Set((await listManagedTeams(actor.id)).map((t) => t.id));
     if (!isAdmin && managedTeamIds!.size === 0) {
       throw new AuthError("Admins and team managers only", 403);
     }
@@ -67,12 +67,12 @@ export async function POST(req: Request) {
         throw new AuthError("You can only add this user to a team you manage", 403);
       }
     }
-    if (getUserByEmail(body.email)) return fail(new Error("A user with that email already exists"));
-    const user = createUser({ email: body.email, password: body.password, name: body.name ?? null, role: body.role });
+    if (await getUserByEmail(body.email)) return fail(new Error("A user with that email already exists"));
+    const user = await createUser({ email: body.email, password: body.password, name: body.name ?? null, role: body.role });
     for (const t of body.teams ?? []) {
-      if (!getTeamById(t.id)) continue;
-      addTeamMember(t.id, user.id);
-      if (t.role !== "reader") setTeamMemberRole(t.id, user.id, t.role);
+      if (!await getTeamById(t.id)) continue;
+      await addTeamMember(t.id, user.id);
+      if (t.role !== "reader") await setTeamMemberRole(t.id, user.id, t.role);
     }
     logAudit({ actor: actor.id, action: "user_created", sql: user.email });
     return ok(user, { status: 201 });

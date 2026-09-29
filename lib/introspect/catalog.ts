@@ -61,7 +61,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
     throw new Error("getCatalog requires a non-empty connection scope");
   }
   assertNotAborted(signal);
-  const conns = listConnections(scope).filter((c) => !c.disabled);
+  const conns = (await listConnections(scope)).filter((c) => !c.disabled);
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) => getConnectionCatalog(c, refresh));
   assertNotAborted(signal);
   const byId = new Map(conns.map((c) => [c.id, c]));
@@ -70,7 +70,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
       const conn = byId.get(r.connectionId);
       return { ...r, tags: conn?.tags ?? [], description: conn?.description ?? null };
     }),
-    virtualFks: listVirtualFks(),
+    virtualFks: await listVirtualFks(),
   };
 }
 

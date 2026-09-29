@@ -19,7 +19,7 @@ export async function GET(req: Request) {
       return fail(new Error("connectionId, schema and table are required"));
     }
     await requireConnectionAccess(query.connectionId, "read");
-    return ok(listSavedViews(user.id, query.connectionId, query.schema, query.table));
+    return ok(await listSavedViews(user.id, query.connectionId, query.schema, query.table));
   } catch (e) {
     return fail(e);
   }
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     const b = postSchema.parse(await req.json());
     const user = await requireUser();
     await requireConnectionAccess(b.connectionId, b.config.builtIn || b.shared ? "write" : "read");
-    const created = addSavedView({
+    const created = await addSavedView({
       ownerId: user.id,
       shared: b.shared,
       connectionId: b.connectionId,

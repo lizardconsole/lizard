@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Catalog } from "@/lib/types";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-scope-test-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("scope-test");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { OnDemandCatalog } = await import("@/lib/introspect/scope-expansion");
@@ -13,9 +11,9 @@ const store = await import("@/lib/metadata/store");
 describe("OnDemandCatalog with limits", () => {
   let mockCatalog: Catalog;
 
-  beforeAll(() => {
-    store.initMetadataDb();
-    const c1 = store.addConnection({
+  beforeAll(async () => {
+    await store.initMetadataDb();
+    const c1 = await store.addConnection({
       name: "shop",
       engine: "postgres",
       database: "shop_db",
@@ -30,7 +28,7 @@ describe("OnDemandCatalog with limits", () => {
       allowedSchemas: null,
       options: null,
     });
-    const c2 = store.addConnection({
+    const c2 = await store.addConnection({
       name: "billing",
       engine: "postgres",
       database: "billing_db",
@@ -45,7 +43,7 @@ describe("OnDemandCatalog with limits", () => {
       allowedSchemas: null,
       options: null,
     });
-    store.addConnection({
+    await store.addConnection({
       name: "inventory",
       engine: "postgres",
       database: "inventory_db",
@@ -60,7 +58,7 @@ describe("OnDemandCatalog with limits", () => {
       allowedSchemas: null,
       options: null,
     });
-    const cDisabled = store.addConnection({
+    const cDisabled = await store.addConnection({
       name: "disabled_conn",
       engine: "postgres",
       database: "disabled_db",
@@ -77,7 +75,7 @@ describe("OnDemandCatalog with limits", () => {
       options: null,
     });
 
-    const vfk1 = store.addVirtualFk({
+    const vfk1 = await store.addVirtualFk({
       fromConnection: c1.id,
       fromSchema: "public",
       fromTable: "invoices",
@@ -90,7 +88,7 @@ describe("OnDemandCatalog with limits", () => {
       label: null,
     });
 
-    store.addVirtualFk({
+    await store.addVirtualFk({
       fromConnection: c2.id,
       fromSchema: "public",
       fromTable: "orders",
@@ -185,65 +183,65 @@ describe("OnDemandCatalog with limits", () => {
     };
   });
 
-  it("starts strictly with initial scope and does not load external connections upfront", () => {
+  it("starts strictly with initial scope and does not load external connections upfront", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: true,
       autoDetectRelations: false,
     });
     expect(onDemand.initialScope).toEqual(["shop"]);
     expect(onDemand.dynamicConnections.size).toBe(0);
-    expect(onDemand.allInScopeConnections).toEqual(["shop"]);
+    expect(await onDemand.allInScopeConnections()).toEqual(["shop"]);
   });
 
-  it("permits accessing external connection linked via virtual FK when expandScope is true", () => {
+  it("permits accessing external connection linked via virtual FK when expandScope is true", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: true,
       autoDetectRelations: false,
     });
-    expect(onDemand.canAccessConnection("billing")).toBe(true);
+    expect(await onDemand.canAccessConnection("billing")).toBe(true);
   });
 
-  it("rejects accessing external connection when expandScope is false", () => {
+  it("rejects accessing external connection when expandScope is false", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: false,
       autoDetectRelations: false,
     });
-    expect(onDemand.canAccessConnection("billing")).toBe(false);
+    expect(await onDemand.canAccessConnection("billing")).toBe(false);
   });
 
-  it("rejects accessing external connection when autoDetectRelations is true (guess relations on)", () => {
+  it("rejects accessing external connection when autoDetectRelations is true (guess relations on)", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: true,
       autoDetectRelations: true,
     });
-    expect(onDemand.canAccessConnection("billing")).toBe(false);
+    expect(await onDemand.canAccessConnection("billing")).toBe(false);
   });
 
-  it("rejects unlinked external connections", () => {
+  it("rejects unlinked external connections", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: true,
       autoDetectRelations: false,
     });
-    expect(onDemand.canAccessConnection("inventory")).toBe(false);
+    expect(await onDemand.canAccessConnection("inventory")).toBe(false);
   });
 
-  it("rejects disabled connections", () => {
+  it("rejects disabled connections", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: true,
       autoDetectRelations: false,
     });
-    expect(onDemand.canAccessConnection("disabled_conn")).toBe(false);
+    expect(await onDemand.canAccessConnection("disabled_conn")).toBe(false);
   });
 
-  it("enforces maxDynamicConnections limit", () => {
+  it("enforces maxDynamicConnections limit", async () => {
     const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
       expandScope: true,
       autoDetectRelations: false,
       maxDynamicConnections: 1,
     });
-    expect(onDemand.canAccessConnection("billing")).toBe(true);
+    expect(await onDemand.canAccessConnection("billing")).toBe(true);
     onDemand.dynamicConnections.add("billing");
-    expect(onDemand.canAccessConnection("other_conn")).toBe(false);
+    expect(await onDemand.canAccessConnection("other_conn")).toBe(false);
   });
 
   it("describes existing in-scope tables in DBML format", async () => {
