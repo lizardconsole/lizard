@@ -1,57 +1,70 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import Database from "better-sqlite3";
 import pg from "pg";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Transaction } from "kysely";
-import { env, METADATA_URL, METADATA_POOL_MAX } from "@/config";
+import { METADATA_URL, METADATA_POOL_MAX } from "@/config";
 import { logger } from "@/lib/logger";
+import { limit } from "@/lib/str";
+
+const POSTGRES_IDENTIFIER_MAX_LENGTH = 63;
 
 export type MetaDialect = "sqlite" | "postgres";
+export type Param = string | number | bigint | null;
+export type Row = Record<string, unknown>;
 
-const DEFAULT_SQLITE_PATH = join(/*turbopackIgnore: true*/ process.cwd(), "data", "lizard.sqlite");
-
-function dialectOf(url: string | undefined): MetaDialect {
-  if (!url || /^sqlite:\/\//i.test(url)) return "sqlite";
-  if (/^postgres(ql)?:\/\//i.test(url)) return "postgres";
-  throw new Error(`Unsupported LIZARD_METADATA_URL "${url}" — use postgres:// or sqlite://`);
+function parseMetadataUrl(raw: string): URL {
+  try {
+    return new URL(raw);
+  } catch (err) {
+    throw new Error("Invalid LIZARD_METADATA_URL — percent-encode special characters (@ # / ?) in the username and password", {
+      cause: err,
+    });
+  }
 }
 
-export const DIALECT: MetaDialect = dialectOf(METADATA_URL);
+function dialectOf(url: URL): MetaDialect {
+  if (url.protocol === "sqlite:") return "sqlite";
+  if (url.protocol === "postgres:" || url.protocol === "postgresql:") return "postgres";
+  throw new Error(`Unsupported LIZARD_METADATA_URL protocol "${url.protocol}" — use postgres:// or sqlite://`);
+}
+
+const METADATA = parseMetadataUrl(METADATA_URL);
+
+export const DIALECT: MetaDialect = dialectOf(METADATA);
 
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]*$/;
 
-interface PostgresTarget {
-  connectionString: string;
-  schema: string;
-}
-
-function postgresTarget(url: string): PostgresTarget {
-  const at = url.indexOf("?");
-  const base = at === -1 ? url : url.slice(0, at);
-  const params = new URLSearchParams(at === -1 ? "" : url.slice(at + 1));
-  const schema = params.get("schema") || "public";
+function parseSchema(schema: string): string {
   if (!SCHEMA_NAME.test(schema)) {
     throw new Error(`Invalid schema "${schema}" in LIZARD_METADATA_URL — use lowercase letters, digits and underscores`);
   }
-  params.delete("schema");
-  params.set("options", [params.get("options"), `-c search_path=${schema}`].filter(Boolean).join(" "));
-  return { connectionString: `${base}?${params}`, schema };
+  return schema;
 }
 
-const POSTGRES = DIALECT === "postgres" ? postgresTarget(METADATA_URL!) : null;
+const RAW_SCHEMA = DIALECT === "postgres" ? METADATA.searchParams.get("schema") : null;
 
-export const METADATA_SCHEMA = POSTGRES?.schema;
+export const METADATA_SCHEMA = RAW_SCHEMA ? parseSchema(RAW_SCHEMA) : undefined;
 
-export const CACHE_CHANNEL = `lizard_cache_${METADATA_SCHEMA ?? "sqlite"}`.slice(0, 63);
-
-function sqlitePath(url: string | undefined = METADATA_URL): string {
-  if (!url) return env("LIZARD_METADATA_PATH") || DEFAULT_SQLITE_PATH;
-  return decodeURIComponent(url.replace(/^sqlite:\/\//i, ""));
+function postgresConnectionString(source: URL): string {
+  const url = new URL(source);
+  url.searchParams.delete("schema");
+  if (METADATA_SCHEMA) {
+    url.searchParams.set("options", [url.searchParams.get("options"), `-c search_path=${METADATA_SCHEMA}`].filter(Boolean).join(" "));
+  }
+  return url.href;
 }
 
-export type Param = string | number | bigint | null;
-export type Row = Record<string, unknown>;
+const POSTGRES_URL = DIALECT === "postgres" ? postgresConnectionString(METADATA) : null;
+
+const METADATA_SCOPE = DIALECT === "postgres" ? (METADATA_SCHEMA ?? "public") : "sqlite";
+
+export const CACHE_CHANNEL = limit(`lizard_cache_${METADATA_SCOPE}`, POSTGRES_IDENTIFIER_MAX_LENGTH);
+
+function sqlitePath(url: URL = METADATA): string {
+  return decodeURIComponent(url.host + url.pathname);
+}
 
 type Schema = Record<string, Record<string, unknown>>;
 type Executor = Kysely<Schema> | Transaction<Schema>;
@@ -84,7 +97,7 @@ function createPool(): pg.Pool {
     oid === INT8_OID && format !== "binary"
       ? (v: string) => Number(v)
       : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser;
-  return new pg.Pool({ connectionString: POSTGRES!.connectionString, max: METADATA_POOL_MAX, types: { getTypeParser } });
+  return new pg.Pool({ connectionString: POSTGRES_URL!, max: METADATA_POOL_MAX, types: { getTypeParser } });
 }
 
 function openSqlite(path: string): Database.Database {
@@ -227,7 +240,7 @@ export async function lockKeys(...keys: string[]): Promise<void> {
   if (!inTransaction()) throw new Error("lockKeys must be called inside transaction()");
   if (DIALECT !== "postgres") return;
   for (const key of [...new Set(keys)].sort()) {
-    await statement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").get(`${METADATA_SCHEMA}:${key}`);
+    await statement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").get(`${METADATA_SCOPE}:${key}`);
   }
 }
 
@@ -276,7 +289,7 @@ export async function listen(channel: string, opts: ListenOptions): Promise<void
   };
 
   const connect = async () => {
-    const client = new pg.Client({ connectionString: POSTGRES!.connectionString });
+    const client = new pg.Client({ connectionString: POSTGRES_URL! });
     current = client;
     client.on("notification", (msg) => {
       if (msg.channel === channel) opts.onMessage(msg.payload ?? "");

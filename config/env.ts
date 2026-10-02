@@ -1,15 +1,15 @@
 import "server-only";
 
-export function env(name: string): string | undefined {
-  const v = process.env[name];
-  if (v === undefined) return undefined;
-  const trimmed = v.trim();
-  return trimmed === "" ? undefined : trimmed;
+export function env(name: string): string | undefined;
+export function env(name: string, fallback: string): string;
+export function env(name: string, fallback?: string): string | undefined {
+  const trimmed = process.env[name]?.trim();
+  return trimmed ? trimmed : fallback;
 }
 
 export namespace env {
   export function str(name: string, fallback: string): string {
-    return env(name) ?? fallback;
+    return env(name, fallback);
   }
 
   export function int(name: string, fallback: number, opts: { min?: number; max?: number } = {}): number {

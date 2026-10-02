@@ -1,6 +1,9 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { env } from "./env";
 
-export const METADATA_URL = env("LIZARD_METADATA_URL");
+export const DEFAULT_METADATA_URL = `sqlite://${pathToFileURL(join(/*turbopackIgnore: true*/ process.cwd(), "data", "lizard.sqlite")).pathname}`;
+export const METADATA_URL = env("LIZARD_METADATA_URL", DEFAULT_METADATA_URL);
 export const METADATA_POOL_MAX = env.int("LIZARD_METADATA_POOL_MAX", 10, { min: 1 });
 
 export const POSTGRES_READ_STATEMENT_TIMEOUT_MS = env.int("LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT_MS", 30_000);
