@@ -140,9 +140,19 @@ function splitPlaceholders(text: string): string[] {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote) {
-      if (ch === quote) quote = null;
+      if (text.startsWith(quote, i)) {
+        i += quote.length - 1;
+        quote = null;
+      }
     } else if (ch === "'" || ch === '"') {
       quote = ch;
+    } else if (text.startsWith("--", i)) {
+      quote = "\n";
+    } else if (text.startsWith("/*", i)) {
+      quote = "*/";
+    } else if (text.startsWith("$$", i)) {
+      quote = "$$";
+      i += 1;
     } else if (ch === "?") {
       fragments.push(text.slice(start, i));
       start = i + 1;

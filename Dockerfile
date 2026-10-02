@@ -19,6 +19,7 @@ LABEL org.opencontainers.image.licenses="LicenseRef-Proprietary" \
   org.opencontainers.image.vendor="Lizard Console"
 WORKDIR /app
 ENV NODE_ENV=production \
+  NEXT_MANUAL_SIG_HANDLE=1 \
   PORT=3111 \
   HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./

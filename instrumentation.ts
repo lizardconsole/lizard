@@ -9,7 +9,9 @@ export async function register() {
       );
     }
 
-    const { initMetadataDb, pruneAudit } = await import("@/lib/metadata/store");
+    const { initMetadataDb, pruneAudit, flushAudit } = await import("@/lib/metadata/store");
+    const { onShutdown } = await import("@/lib/shutdown");
+    onShutdown(flushAudit);
     await initMetadataDb();
 
     const { env } = await import("@/config");
