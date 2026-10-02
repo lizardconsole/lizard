@@ -36,7 +36,7 @@ import { createBatcher } from "@/lib/batcher";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
-import { DIALECT, LIKE, jsonEach, lockKeys, placeholders, statement, transaction, type Param, type Row } from "./db";
+import { DIALECT, LIKE, jsonEach, lockKeys, outsideTransaction, placeholders, statement, transaction, type Param, type Row } from "./db";
 import { logger } from "@/lib/logger";
 
 export { statement, transaction } from "./db";
@@ -352,9 +352,9 @@ export function listConnectionTags(): Promise<string[]> {
 export async function listConnectionsByTags(tags: string[]): Promise<ConnectionConfig[]> {
   if (tags.length === 0) return allConnections();
   const where = tags.map(() => tagFilterClause(CONNECTION_TAGS, "c")).join(" AND ");
-  const rows = await statement(`SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c WHERE ${where} ORDER BY c.created_at`).all(
-    ...tags,
-  );
+  const rows = await statement(
+    `SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c WHERE ${where} ORDER BY c.created_at`,
+  ).all(...tags);
   return rows.map(rowToConnection);
 }
 
@@ -674,7 +674,12 @@ export async function deleteColumnOverride(ids: string[]): Promise<void> {
   for (const r of rows) listColumnOverridesForConnection.invalidate(r.connection_id);
 }
 
-export async function getUserColumnPrefs(userId: string, connectionId: string, schema: string, table: string): Promise<Record<string, boolean>> {
+export async function getUserColumnPrefs(
+  userId: string,
+  connectionId: string,
+  schema: string,
+  table: string,
+): Promise<Record<string, boolean>> {
   const rows = await statement(
     `SELECT column_name, hidden FROM user_column_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
@@ -714,7 +719,12 @@ export async function setUserColumnPrefs(
   });
 }
 
-export async function getUserTablePrefs(userId: string, connectionId: string, schema: string, table: string): Promise<Record<string, unknown>> {
+export async function getUserTablePrefs(
+  userId: string,
+  connectionId: string,
+  schema: string,
+  table: string,
+): Promise<Record<string, unknown>> {
   const row = await statement(
     `SELECT prefs FROM user_table_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
@@ -925,7 +935,9 @@ async function panelsByDashboard(ids: string[]): Promise<Map<string, Panel[]>> {
 
 async function dashboardTeamsByDashboard(ids: string[]): Promise<Map<string, string[]>> {
   if (ids.length === 0) return new Map();
-  const rows = await statement(`SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders(ids.length)})`).all<{
+  const rows = await statement(
+    `SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders(ids.length)})`,
+  ).all<{
     dashboard_id: string;
     team_id: string;
   }>(...ids);
@@ -1051,7 +1063,9 @@ async function insertDashboardTeams(dashboardId: string, teamIds: string[]): Pro
 export async function addDashboard(input: AddDashboardInput): Promise<Dashboard> {
   const id = v7();
   await transaction(async () => {
-    await statement("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    await statement(
+      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, variables, options) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(
       id,
       input.name,
       input.refreshSeconds ?? null,
@@ -1198,8 +1212,9 @@ export async function addDashboardVersion(dashboardId: string, createdBy: string
       createdBy,
       JSON.stringify(snapshot),
     );
-    const maxId = (await statement("SELECT MAX(id) AS m FROM dashboard_versions WHERE dashboard_id = ?").get<{ m: number | null }>(dashboardId))
-      ?.m;
+    const maxId = (
+      await statement("SELECT MAX(id) AS m FROM dashboard_versions WHERE dashboard_id = ?").get<{ m: number | null }>(dashboardId)
+    )?.m;
     if (maxId != null) {
       await statement("DELETE FROM dashboard_versions WHERE dashboard_id = ? AND id <= ?").run(dashboardId, maxId - DASHBOARD_VERSION_CAP);
     }
@@ -1265,7 +1280,9 @@ export async function importDashboard(input: ImportDashboardInput): Promise<Dash
   await transaction(async () => {
     const panelIds = input.panels.map(() => v7());
     const rows = rowsFromExport(input, panelIds);
-    await statement("INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    await statement(
+      "INSERT INTO dashboards (id, name, refresh_seconds, owner_id, shared, options, variables) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(
       id,
       input.name,
       input.refreshSeconds ?? null,
@@ -1305,13 +1322,15 @@ const auditBatch = ((globalThis as Record<symbol, unknown>)[AUDIT_BATCH_KEY] ??=
   onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
 })) as ReturnType<typeof createBatcher<AuditInsertRow>>;
 
-async function writeAuditRows(rows: AuditInsertRow[]): Promise<void> {
-  for (let i = 0; i < rows.length; i += AUDIT_INSERT_CHUNK) {
-    const chunk = rows.slice(i, i + AUDIT_INSERT_CHUNK);
-    const values = chunk.map((r) => `(${placeholders(r.length)})`).join(", ");
-    await statement(`INSERT INTO audit_log ${AUDIT_COLUMNS} VALUES ${values}`).run(...chunk.flat());
-  }
-  await maybePruneAudit(rows.length);
+function writeAuditRows(rows: AuditInsertRow[]): Promise<void> {
+  return outsideTransaction(async () => {
+    for (let i = 0; i < rows.length; i += AUDIT_INSERT_CHUNK) {
+      const chunk = rows.slice(i, i + AUDIT_INSERT_CHUNK);
+      const values = chunk.map((r) => `(${placeholders(r.length)})`).join(", ");
+      await statement(`INSERT INTO audit_log ${AUDIT_COLUMNS} VALUES ${values}`).run(...chunk.flat());
+    }
+    await maybePruneAudit(rows.length);
+  });
 }
 
 export interface AuditEntry {
@@ -1436,7 +1455,7 @@ async function maybePruneAudit(writes: number): Promise<void> {
   if (writesSincePrune < AUDIT_PRUNE_EVERY_N_WRITES) return;
   writesSincePrune = 0;
   try {
-    await pruneAudit();
+    await pruneAuditRows();
   } catch {}
 }
 
@@ -1446,7 +1465,11 @@ function cutoff(days: number): string {
 
 export async function pruneAudit(): Promise<number> {
   await flushAudit();
-  const before = await countAudit();
+  return pruneAuditRows();
+}
+
+async function pruneAuditRows(): Promise<number> {
+  const before = await countAuditRows();
   if (before === 0) return 0;
   const reads = placeholders(AUDIT_READ_ACTIONS.length);
 
@@ -1484,10 +1507,14 @@ export async function pruneAudit(): Promise<number> {
   return removed;
 }
 
-export async function countAudit(filters: AuditFilters = {}): Promise<number> {
-  await flushAudit();
+function countAuditRows(filters: AuditFilters = {}): Promise<number> {
   const { clause, params } = buildAuditWhere(filters);
   return count(`SELECT COUNT(*) AS n FROM audit_log a ${clause}`, ...params);
+}
+
+export async function countAudit(filters: AuditFilters = {}): Promise<number> {
+  await flushAudit();
+  return countAuditRows(filters);
 }
 
 export interface CleanupStats {

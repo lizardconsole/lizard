@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import pg from "pg";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Transaction } from "kysely";
-import { METADATA_URL, METADATA_POOL_MAX } from "@/config";
+import { env, METADATA_URL, METADATA_POOL_MAX } from "@/config";
 import { logger } from "@/lib/logger";
 
 export type MetaDialect = "sqlite" | "postgres";
@@ -46,7 +46,7 @@ export const METADATA_SCHEMA = POSTGRES?.schema;
 export const CACHE_CHANNEL = `lizard_cache_${METADATA_SCHEMA ?? "sqlite"}`.slice(0, 63);
 
 function sqlitePath(url: string | undefined = METADATA_URL): string {
-  if (!url) return DEFAULT_SQLITE_PATH;
+  if (!url) return env("LIZARD_METADATA_PATH") || DEFAULT_SQLITE_PATH;
   return decodeURIComponent(url.replace(/^sqlite:\/\//i, ""));
 }
 
@@ -81,7 +81,9 @@ const INT8_OID = 20;
 
 function createPool(): pg.Pool {
   const getTypeParser = ((oid: number, format?: "text" | "binary") =>
-    oid === INT8_OID && format !== "binary" ? (v: string) => Number(v) : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser;
+    oid === INT8_OID && format !== "binary"
+      ? (v: string) => Number(v)
+      : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser;
   return new pg.Pool({ connectionString: POSTGRES!.connectionString, max: METADATA_POOL_MAX, types: { getTypeParser } });
 }
 
@@ -123,12 +125,35 @@ function executor(): Executor {
   return tx?.open ? tx.trx : metaDb();
 }
 
+export function outsideTransaction<T>(fn: () => Promise<T>): Promise<T> {
+  return txStorage.exit(fn);
+}
+
 export function inTransaction(): boolean {
   return !!txStorage.getStore()?.open;
 }
 
+function splitPlaceholders(text: string): string[] {
+  const fragments: string[] = [];
+  let start = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "?") {
+      fragments.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  fragments.push(text.slice(start));
+  return fragments;
+}
+
 function compile(text: string, params: Param[]) {
-  const fragments = text.split("?");
+  const fragments = splitPlaceholders(text);
   if (fragments.length !== params.length + 1) {
     throw new Error(`Metadata query expects ${fragments.length - 1} parameters but got ${params.length}: ${text}`);
   }

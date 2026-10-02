@@ -1,3 +1,5 @@
+import { onShutdown } from "@/lib/shutdown";
+
 export interface Batcher<T> {
   add(item: T): void;
   flush(): Promise<void>;
@@ -47,7 +49,7 @@ export function createBatcher<T>(opts: BatcherOptions<T>): Batcher<T> {
   function registerExitHooks(): void {
     if (hooksRegistered) return;
     hooksRegistered = true;
-    process.on("beforeExit", () => void flush());
+    onShutdown(flush);
   }
 
   return {
