@@ -1,9 +1,9 @@
-FROM node:26.8.2-slim AS node
+FROM node:26.10.0-slim AS node
 
 FROM node AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 FROM node AS build
 WORKDIR /app
@@ -15,6 +15,8 @@ RUN npm run build \
   && rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img .next/standalone/data
 
 FROM node
+LABEL org.opencontainers.image.licenses="LicenseRef-Proprietary" \
+  org.opencontainers.image.vendor="Lizard Console"
 WORKDIR /app
 ENV NODE_ENV=production \
   PORT=3111 \
@@ -22,6 +24,7 @@ ENV NODE_ENV=production \
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
+COPY --chown=node:node LICENSE ./LICENSE
 RUN mkdir -p /app/data && chown node:node /app/data
 VOLUME /app/data
 USER node
