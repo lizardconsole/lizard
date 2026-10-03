@@ -25,6 +25,10 @@ interface PendingItem {
   reject: (e: unknown) => void;
 }
 
+export interface LoadQueryOptions {
+  signal?: AbortSignal;
+}
+
 const BATCH_WINDOW_MS = 10;
 
 let pending: PendingItem[] = [];
@@ -42,13 +46,9 @@ function flush() {
   scheduled = false;
   if (batch.length === 0) return;
 
-  const groups = new Map<string, PendingItem[]>();
-  batch.forEach((item, i) => {
-    const key = item.spec.target === "federated" ? `federated:${i}` : `single:${item.spec.connections[0]}`;
-    const group = groups.get(key) ?? [];
-    group.push(item);
-    groups.set(key, group);
-  });
+  const groups = Map.groupBy(batch, (item, i) =>
+    item.spec.target === "federated" ? `federated:${i}` : `single:${item.spec.connections[0]}`,
+  );
   const maxPerBatch = Math.max(1, config.QUERY_BATCH_MAX);
   for (const group of groups.values()) {
     for (let i = 0; i < group.length; i += maxPerBatch) {
@@ -84,7 +84,7 @@ async function runGroup(group: PendingItem[]) {
   }
 }
 
-export function loadQuery(spec: QuerySpec, { signal }: { signal?: AbortSignal }): Promise<QueryResult> {
+export function loadQuery(spec: QuerySpec, { signal }: LoadQueryOptions): Promise<QueryResult> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason);

@@ -1,4 +1,5 @@
 import { v7 } from "@/lib/uuid";
+import { createGlobal } from "@/lib/global";
 import { z } from "zod";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
 import type { ConnectionPatch } from "@/lib/connections-shared";
@@ -208,11 +209,10 @@ interface ConnectionWatch {
   listeners: Set<ConnectionChangeListener>;
 }
 
-const CONNECTION_WATCH_KEY = Symbol.for("lizard.metadata.connectionWatch");
-const connectionWatch = ((globalThis as Record<symbol, unknown>)[CONNECTION_WATCH_KEY] ??= {
+const connectionWatch = createGlobal<ConnectionWatch>("metadata.connection.watch", () => ({
   fingerprints: null,
   listeners: new Set(),
-}) as ConnectionWatch;
+}));
 
 export function onConnectionChange(listener: ConnectionChangeListener): void {
   connectionWatch.listeners.add(listener);
@@ -1314,13 +1314,14 @@ type AuditInsertRow = [
 
 const AUDIT_INSERT_CHUNK = 500;
 
-const AUDIT_BATCH_KEY = Symbol.for("lizard.metadata.auditBatch");
-const auditBatch = ((globalThis as Record<symbol, unknown>)[AUDIT_BATCH_KEY] ??= createBatcher<AuditInsertRow>({
-  size: AUDIT_BATCH_SIZE,
-  intervalMs: AUDIT_FLUSH_MS,
-  flush: writeAuditRows,
-  onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
-})) as ReturnType<typeof createBatcher<AuditInsertRow>>;
+const auditBatch = createGlobal("metadata.audit.batch", () =>
+  createBatcher<AuditInsertRow>({
+    size: AUDIT_BATCH_SIZE,
+    intervalMs: AUDIT_FLUSH_MS,
+    flush: writeAuditRows,
+    onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
+  }),
+);
 
 function writeAuditRows(rows: AuditInsertRow[]): Promise<void> {
   return outsideTransaction(async () => {

@@ -486,23 +486,22 @@ export async function listTeamGrants(teamId: string): Promise<TeamGrant[]> {
 }
 
 export async function listTeamGrantsFor(teamIds: string[]): Promise<Map<string, TeamGrant[]>> {
-  const byTeam = new Map<string, TeamGrant[]>();
-  if (teamIds.length === 0) return byTeam;
+  if (teamIds.length === 0) return new Map();
   const rows = await statement(
     `SELECT tc.team_id, tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id IN (${placeholders(teamIds.length)})`,
   ).all<{ team_id: string; connection_id: string; access: Access; connection_name: string | null }>(...teamIds);
-  for (const r of rows) {
-    const grant = {
-      connectionId: r.connection_id,
-      connectionName: r.connection_name ?? r.connection_id,
-      access: r.access,
-    };
-    const bucket = byTeam.get(r.team_id);
-    if (bucket) bucket.push(grant);
-    else byTeam.set(r.team_id, [grant]);
-  }
-  return byTeam;
+  const grantsByTeam = Map.groupBy(rows, (r) => r.team_id);
+  return new Map(
+    grantsByTeam.entries().map(([teamId, grants]) => [
+      teamId,
+      grants.map((r) => ({
+        connectionId: r.connection_id,
+        connectionName: r.connection_name ?? r.connection_id,
+        access: r.access,
+      })),
+    ]),
+  );
 }
 
 export async function listTeamsForConnection(connectionId: string): Promise<ConnectionTeamGrant[]> {

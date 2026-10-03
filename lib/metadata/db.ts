@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import pg from "pg";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Transaction } from "kysely";
 import { METADATA_URL, METADATA_POOL_MAX } from "@/config";
+import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { limit } from "@/lib/str";
 
@@ -81,12 +82,11 @@ interface Shared {
   txStorage: AsyncLocalStorage<TxContext>;
 }
 
-const SHARED_KEY = Symbol.for("lizard.metadata.db");
-const shared = ((globalThis as Record<symbol, unknown>)[SHARED_KEY] ??= {
+const shared = createGlobal<Shared>("metadata.db", () => ({
   kysely: null,
   sqlite: null,
   txStorage: new AsyncLocalStorage<TxContext>(),
-}) as Shared;
+}));
 const { txStorage } = shared;
 const log = logger.child({ component: "metadata-db" });
 

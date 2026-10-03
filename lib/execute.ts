@@ -321,19 +321,18 @@ export async function runGuardedQueryBatch(
     }
   }
 
-  const byDedupKey = new Map<string, PreparedBatchQuery[]>();
-  for (const p of prepared) {
-    const key = JSON.stringify({
+  const byDedupKey = Map.groupBy(prepared, (p) =>
+    JSON.stringify({
       target: p.spec.target,
       connections: p.conns.map((c) => c.id),
       sql: p.guarded.cleanSql,
       dialect: p.spec.dialect,
-    });
-    const group = byDedupKey.get(key) ?? [];
-    group.push(p);
-    byDedupKey.set(key, group);
-  }
-  const unique = [...byDedupKey.values()].flatMap((group) => group.slice(0, 1));
+    }),
+  );
+  const unique = byDedupKey
+    .values()
+    .flatMap((group) => group.slice(0, 1))
+    .toArray();
 
   const federated = unique.filter((p) => p.spec.target === "federated");
   const single = unique.filter((p) => p.spec.target === "single");

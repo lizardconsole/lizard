@@ -7,6 +7,11 @@ import { AI_MAX_DYNAMIC_CROSS_DB_CONNECTIONS, AI_MAX_SCOPE_CONNECTIONS } from "@
 import type { FoundTable } from "@/app/api/ai/catalog-text";
 import type { TableRef } from "@/app/api/ai/tools/describe-table";
 
+interface ResolvedTable {
+  connection: string;
+  table: TableInfo;
+}
+
 export interface ScopeExpansionOptions {
   expandScope?: boolean;
   autoDetectRelations?: boolean;
@@ -138,7 +143,7 @@ export class OnDemandCatalog {
   }
 
   async describeTable(tables: TableRef[]): Promise<string> {
-    const byConnection = new Map<string, TableInfo[]>();
+    const resolved: ResolvedTable[] = [];
     const missing: string[] = [];
 
     for (const { connection, schema, table } of tables) {
@@ -151,15 +156,18 @@ export class OnDemandCatalog {
         }
         continue;
       }
-      const list = byConnection.get(found.conn.connectionName);
-      if (list) list.push(found.table);
-      else byConnection.set(found.conn.connectionName, [found.table]);
+      resolved.push({ connection: found.conn.connectionName, table: found.table });
     }
 
-    const blocks = [...byConnection.entries()].map(([connection, found]) => {
-      const conn = this.getConnectionCatalog(connection)!;
-      return connectionToDbml(conn, found);
-    });
+    const blocks = Map.groupBy(resolved, (r) => r.connection)
+      .entries()
+      .map(([connection, group]) =>
+        connectionToDbml(
+          this.getConnectionCatalog(connection)!,
+          group.map((r) => r.table),
+        ),
+      )
+      .toArray();
 
     return [...blocks, ...missing].join("\n\n");
   }
