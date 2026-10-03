@@ -53,6 +53,11 @@ interface ForeignKeyListsProps {
 
 type IncomingEntry = { kind: "real"; fk: ForeignKeyInfo } | { kind: "virtual"; vfk: VirtualFk };
 
+interface IncomingItem {
+  fromTable: string;
+  entry: IncomingEntry;
+}
+
 export function ForeignKeyLists({
   table,
   schemaTables,
@@ -78,17 +83,15 @@ export function ForeignKeyLists({
   const incomingCount = incomingFks.length + incomingVfks.length;
 
   const incomingGroups = useMemo(() => {
-    const byTable = new Map<string, IncomingEntry[]>();
-    const add = (fromTable: string, entry: IncomingEntry) => {
-      const list = byTable.get(fromTable);
-      if (list) list.push(entry);
-      else byTable.set(fromTable, [entry]);
-    };
-    for (const { fromTable, fk } of incomingFks) add(fromTable, { kind: "real", fk });
-    for (const { fromTable, vfk } of incomingVfks) add(fromTable, { kind: "virtual", vfk });
-    return [...byTable.entries()]
-      .map(([fromTable, entries]) => ({ fromTable, entries }))
-      .sort((a, b) => a.fromTable.localeCompare(b.fromTable));
+    const incoming: IncomingItem[] = [
+      ...incomingFks.map(({ fromTable, fk }) => ({ fromTable, entry: { kind: "real" as const, fk } })),
+      ...incomingVfks.map(({ fromTable, vfk }) => ({ fromTable, entry: { kind: "virtual" as const, vfk } })),
+    ];
+    return Map.groupBy(incoming, (i) => i.fromTable)
+      .entries()
+      .map(([fromTable, items]) => ({ fromTable, entries: items.map((i) => i.entry) }))
+      .toArray()
+      .toSorted((a, b) => a.fromTable.localeCompare(b.fromTable));
   }, [incomingFks, incomingVfks]);
 
   const visibleGroups = incomingGroups.filter(

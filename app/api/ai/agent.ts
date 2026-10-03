@@ -488,7 +488,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   });
 
   if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
-    const namePattern = forcedConnection.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const namePattern = RegExp.escape(forcedConnection.name);
     const federatedQualification = new RegExp(`\\b${namePattern}\\.[\\w"\`]+\\.[\\w"\`]+`, "i");
     if (forcedConnection.target === "single" && federatedQualification.test(plan.sql)) {
       throw new Error(

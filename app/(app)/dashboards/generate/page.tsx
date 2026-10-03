@@ -65,7 +65,7 @@ export default function GenerateDashboardPage() {
   const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
   const [settings, setSettings] = useState<DashboardAiSettings>();
 
-  const planKey = [prompt, ...[...scope].sort(), NUL, ...[...schemaScope].sort()].join(NUL);
+  const planKey = [prompt, ...scope.toSorted(), NUL, ...schemaScope.toSorted()].join(NUL);
   const [planInputs, setPlanInputs] = useState<string | null>(null);
   useEffect(() => {
     if (planInputs !== null && planInputs !== planKey) {

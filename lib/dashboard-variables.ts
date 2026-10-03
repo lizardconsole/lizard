@@ -197,8 +197,8 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
 }
 
 function escapeSqlString(value: string, dialect: SqlDialect): string {
-  const escaped = dialect === "mysql" ? value.replace(/\\/g, "\\\\") : value;
-  return escaped.replace(/'/g, "''");
+  const escaped = dialect === "mysql" ? value.replaceAll("\\", "\\\\") : value;
+  return escaped.replaceAll("'", "''");
 }
 
 export function substituteVariables(sql: string, variables: DashboardVariable[], dialect: SqlDialect = "postgres"): string {

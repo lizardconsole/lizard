@@ -83,8 +83,14 @@ async function resolvePgProvenance(
     if (f.tableID && f.columnID) pairs.set(`${f.tableID}:${f.columnID}`, [f.tableID, f.columnID]);
   }
   if (pairs.size === 0) return new Map();
-  const tableIds = [...pairs.values()].map(([t]) => t);
-  const colNums = [...pairs.values()].map(([, c]) => c);
+  const tableIds = pairs
+    .values()
+    .map(([t]) => t)
+    .toArray();
+  const colNums = pairs
+    .values()
+    .map(([, c]) => c)
+    .toArray();
   const sql = `
     SELECT a.attrelid AS table_oid, a.attnum AS col_num, n.nspname AS schema_name, c.relname AS table_name, a.attname AS column_name
     FROM unnest($1::oid[], $2::int2[]) AS t(attrelid, attnum)
@@ -332,16 +338,15 @@ export async function runGuardedQueryBatch(
   const federated = unique.filter((p) => p.spec.target === "federated");
   const single = unique.filter((p) => p.spec.target === "single");
 
-  const singleByConnection = new Map<string, PreparedBatchQuery[]>();
-  for (const p of single) {
-    const id = p.conns[0]?.id;
-    if (!id) continue;
-    const group = singleByConnection.get(id) ?? [];
-    group.push(p);
-    singleByConnection.set(id, group);
-  }
+  const singleByConnection = Map.groupBy(
+    single.filter((p) => p.conns[0]?.id),
+    (p) => p.conns[0]!.id,
+  );
 
-  const lanesByConnection = [...singleByConnection.values()].map((group) => splitIntoLanes(group, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION));
+  const lanesByConnection = singleByConnection
+    .values()
+    .map((group) => splitIntoLanes(group, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION))
+    .toArray();
   const groupWork = lanesByConnection.flatMap((lanes) =>
     lanes.flatMap((lane) => {
       const conn = lane[0]?.conns[0];

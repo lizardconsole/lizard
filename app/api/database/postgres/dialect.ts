@@ -4,7 +4,7 @@ export const postgresDialect: Dialect = {
   engine: "postgres",
 
   quoteIdent(name) {
-    return `"${name.replace(/"/g, '""')}"`;
+    return `"${name.replaceAll('"', '""')}"`;
   },
 
   placeholder(i) {

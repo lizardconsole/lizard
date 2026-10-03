@@ -72,7 +72,7 @@ export namespace handler {
   export function schema<Parsers extends AnyParser[]>(
     ...parsersAndFn: [...parsers: Parsers, fn: (req: Request, ...data: UnwrapParsers<Parsers>) => Promise<unknown>]
   ): (req: Request, ctx: RouteContext) => Promise<NextResponse> {
-    const fn = parsersAndFn[parsersAndFn.length - 1] as (req: Request, ...data: unknown[]) => Promise<unknown>;
+    const fn = parsersAndFn.at(-1) as (req: Request, ...data: unknown[]) => Promise<unknown>;
     const parsers = parsersAndFn.slice(0, -1) as AnyParser[];
     return handler(async (req: Request, ctx: RouteContext) => {
       const data = await Promise.all(parsers.map((parser) => (isParamsParser(parser) ? parser(ctx) : parser(req))));
