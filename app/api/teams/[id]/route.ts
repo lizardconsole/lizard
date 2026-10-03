@@ -27,7 +27,7 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     await requireAdmin();
     const { id } = await params;
-    if (!await getTeamById(id)) return fail(new Error("Team not found"));
+    if (!(await getTeamById(id))) return fail(new Error("Team not found"));
     const body = patchSchema.parse(await req.json());
     const updated = await updateTeam(id, { name: body.name, tags: body.tags });
     return ok(updated);

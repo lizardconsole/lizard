@@ -27,7 +27,7 @@ export async function resolveSidebarConnectionSeed(
 export async function hydrateAppShell(qc: QueryClient, user: User): Promise<void> {
   const readable = await readableConnectionIds(user);
   const { rows } = await listConnectionOptions({ q: undefined, tags: [], readable, limit: DEFAULT_PAGE_SIZE });
-  const savedConnectionName = await getUserPref(user.id, SIDEBAR_CONNECTION_PREF_KEY) as string | null;
+  const savedConnectionName = (await getUserPref(user.id, SIDEBAR_CONNECTION_PREF_KEY)) as string | null;
   const seedSavedConnection = await resolveSidebarConnectionSeed(rows, readable, savedConnectionName);
 
   qc.setQueryData(ME_QUERY_KEY, { user: publicUser(user, await listTeamRolesForUser(user.id)) });

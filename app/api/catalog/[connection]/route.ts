@@ -41,18 +41,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ connecti
       virtualFks: (
         await Promise.all(
           (await listVirtualFksForConnection(conn.connectionId)).filter(bothEndsReadable(readable)).map(async (v) => {
-          const from = await getConnection(v.fromConnection);
-          const to = await getConnection(v.toConnection);
-          if (!from || !to) return [];
-          return [
-            {
-              ...v,
-              fromConnectionName: from.name,
-              fromConnectionEngine: from.engine,
-              toConnectionName: to.name,
-              toConnectionEngine: to.engine,
-            },
-          ];
+            const from = await getConnection(v.fromConnection);
+            const to = await getConnection(v.toConnection);
+            if (!from || !to) return [];
+            return [
+              {
+                ...v,
+                fromConnectionName: from.name,
+                fromConnectionEngine: from.engine,
+                toConnectionName: to.name,
+                toConnectionEngine: to.engine,
+              },
+            ];
           }),
         )
       ).flat(),

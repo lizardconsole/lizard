@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: Params) {
     const { id } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
-    if (!await canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
+    if (!(await canAccessDashboard(user, d))) throw new AuthError("You do not have access to this dashboard", 403);
     const timezone = await requestTimezone();
     const versions = await Promise.all(
       (await listDashboardVersions(id)).map(async (v) => {

@@ -66,7 +66,13 @@ function collectTableKeys(tables: { connectionName: string; schema: string; name
   return keys;
 }
 
-function buildPrunedDbml(catalog: Catalog, scope: string[] | undefined, question: string, budget: number, resolve: NameResolver): Skeleton | null {
+function buildPrunedDbml(
+  catalog: Catalog,
+  scope: string[] | undefined,
+  question: string,
+  budget: number,
+  resolve: NameResolver,
+): Skeleton | null {
   const subgraph = findRelevantTableSubgraph(catalog, question, scope);
   if (!subgraph.isPruned || subgraph.subgraphTables.length === 0) return null;
 
@@ -163,7 +169,12 @@ function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: numbe
   return text.length > budget ? null : text;
 }
 
-function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined, resolveConnectionName: NameResolver): Generator<string> {
+function* skeletonLines(
+  catalog: Catalog,
+  detail: SkeletonDetail,
+  scope: string[] | undefined,
+  resolveConnectionName: NameResolver,
+): Generator<string> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
     const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);

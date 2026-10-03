@@ -9,7 +9,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const { id } = await params;
     const dash = await getDashboard(id);
     if (!dash) return fail(new Error("Dashboard not found"));
-    if (!await canAccessDashboard(user, dash)) throw new AuthError("You do not have access to this dashboard", 403);
+    if (!(await canAccessDashboard(user, dash))) throw new AuthError("You do not have access to this dashboard", 403);
     const { pinned } = z.object({ pinned: z.boolean() }).parse(await req.json());
     await setDashboardPinned(user.id, id, pinned);
     return ok({ pinned });

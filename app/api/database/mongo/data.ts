@@ -58,7 +58,11 @@ export async function mongoDisplayColumn(conn: ConnectionConfig, table: TableInf
   return guessDisplayColumn(table);
 }
 
-async function gridProjection(conn: ConnectionConfig, table: TableInfo, keep: (string | null)[]): Promise<Record<string, 0 | 1> | undefined> {
+async function gridProjection(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  keep: (string | null)[],
+): Promise<Record<string, 0 | 1> | undefined> {
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column);
   if (prunable.length === 0) return undefined;
@@ -91,7 +95,11 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   const where = await whereFor(conn, table, params.filters, params.combinator, params.search);
   const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
   const skip = Math.max(params.page, 0) * pageSize;
-  const projection = await gridProjection(conn, table, [...effectiveKey(table), await mongoDisplayColumn(conn, table), params.sort ?? null]);
+  const projection = await gridProjection(conn, table, [
+    ...effectiveKey(table),
+    await mongoDisplayColumn(conn, table),
+    params.sort ?? null,
+  ]);
 
   const docs = await coll
     .find(where, { ...(projection && { projection }), maxTimeMS: READ_MAX_TIME_MS, signal })

@@ -12,12 +12,12 @@ const schema = z.object({
 });
 
 export async function GET() {
-  return NextResponse.json({ needsSetup: await userCount() === 0 });
+  return NextResponse.json({ needsSetup: (await userCount()) === 0 });
 }
 
 export async function POST(req: Request) {
   try {
-    if (await userCount() > 0) return fail(new Error("Setup already completed"));
+    if ((await userCount()) > 0) return fail(new Error("Setup already completed"));
     const body = schema.parse(await req.json());
     const user = await createUser({ email: body.email, password: body.password, name: body.name ?? null, role: "admin" });
     const { token } = await createSession(user.id);

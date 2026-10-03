@@ -115,11 +115,11 @@ Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's 
 
 Lizard's own state — connections, users and sessions, teams, overrides, virtual relationships, dashboards, audit log — lives in one metadata database, picked by `LIZARD_METADATA_URL`:
 
-| Value                                    | Store                                                    |
-| ---------------------------------------- | -------------------------------------------------------- |
-| _(unset)_                                | SQLite at `./data/lizard.sqlite`                         |
-| `sqlite://data/lizard.sqlite`            | SQLite, path relative to the working directory           |
-| `sqlite:///var/lib/lizard/lizard.sqlite` | SQLite, absolute path                                    |
+| Value                                    | Store                                                     |
+| ---------------------------------------- | --------------------------------------------------------- |
+| _(unset)_                                | SQLite at `./data/lizard.sqlite`                          |
+| `sqlite://data/lizard.sqlite`            | SQLite, path relative to the working directory            |
+| `sqlite:///var/lib/lizard/lizard.sqlite` | SQLite, absolute path                                     |
 | `postgres://user:pass@host:5432/lizard`  | Postgres (`postgresql://` works too; `?sslmode=` honored) |
 | `postgres://…/app?schema=lizard`         | Postgres, in schema `lizard` instead of `public`          |
 

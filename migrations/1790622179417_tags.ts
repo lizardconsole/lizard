@@ -8,5 +8,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("id", "integer", serialKey)
     .addColumn("name", "text", (c) => c.notNull())
     .execute();
-  await db.schema.createIndex("idx_tags_name").ifNotExists().on("tags").unique().column(sql`lower(name)`).execute();
+  await db.schema
+    .createIndex("idx_tags_name")
+    .ifNotExists()
+    .on("tags")
+    .unique()
+    .column(sql`lower(name)`)
+    .execute();
 }

@@ -18,7 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     const raw = await getDashboard(id);
     if (!raw) return fail(new Error("Page not found"));
-    if (!await canAccessDashboard(user, raw)) throw new AuthError("You do not have access to this dashboard", 403);
+    if (!(await canAccessDashboard(user, raw))) throw new AuthError("You do not have access to this dashboard", 403);
     const source = await filterReadablePanels(user, raw);
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));

@@ -11,5 +11,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("created_by", "text")
     .addColumn("snapshot", "text", (c) => c.notNull())
     .execute();
-  await db.schema.createIndex("idx_dashboard_versions_dashboard").ifNotExists().on("dashboard_versions").columns(["dashboard_id", "id"]).execute();
+  await db.schema
+    .createIndex("idx_dashboard_versions_dashboard")
+    .ifNotExists()
+    .on("dashboard_versions")
+    .columns(["dashboard_id", "id"])
+    .execute();
 }

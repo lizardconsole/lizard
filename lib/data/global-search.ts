@@ -157,7 +157,7 @@ export async function runGlobalSearch(
   signal: AbortSignal,
 ): Promise<GlobalSearchResult> {
   const deadline = Date.now() + budgetMs;
-  const targets = (sessionId ? sessions.get(sessionId) : undefined) ?? await resolveSearchTargets(connections);
+  const targets = (sessionId ? sessions.get(sessionId) : undefined) ?? (await resolveSearchTargets(connections));
   const tasks = targets.map((t) => () => searchOneTable(t.conn, t.schemaName, t.table, term, t.enumSets, { signal }));
 
   const { results, skipped } = await runWithBudget(tasks, CONCURRENCY, deadline, signal);

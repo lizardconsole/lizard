@@ -71,7 +71,9 @@ async function main() {
 
   const db = await waitForMetadataDb();
   if (!db) {
-    console.warn("[seed] WARNING: Lizard's metadata schema never appeared — connections, virtual FKs and the demo dashboard were not registered. Start Lizard, then rerun the seeder.");
+    console.warn(
+      "[seed] WARNING: Lizard's metadata schema never appeared — connections, virtual FKs and the demo dashboard were not registered. Start Lizard, then rerun the seeder.",
+    );
     return;
   }
 

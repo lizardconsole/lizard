@@ -98,7 +98,9 @@ export async function waitForMetadataDb(): Promise<MetadataDb | null> {
     await db?.close();
     if (Date.now() >= deadline) return null;
     if (!announced) {
-      console.log(`[seed] waiting up to ${WAIT_SECONDS}s for Lizard to create its metadata schema — start the app (npm run dev) if it isn't running`);
+      console.log(
+        `[seed] waiting up to ${WAIT_SECONDS}s for Lizard to create its metadata schema — start the app (npm run dev) if it isn't running`,
+      );
       announced = true;
     }
     await sleep(3000);

@@ -99,12 +99,9 @@ export namespace history {
 
   export async function list({ connectionId, schema, table, limit = 500 }: HistoryListQuery, signal?: AbortSignal): Promise<HistoryRow[]> {
     assertNotAborted(signal);
-    const rows = await statement(`SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`).all(
-      connectionId,
-      schema,
-      table,
-      limit,
-    );
+    const rows = await statement(
+      `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`,
+    ).all(connectionId, schema, table, limit);
     return rows.map(rowToHistory);
   }
 

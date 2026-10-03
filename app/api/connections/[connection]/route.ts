@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ connect
     const user = await requireUser();
     const { connection } = await params;
     const conn = await getConnectionOption(decodeURIComponent(connection));
-    if (!conn || !await canRead(user, conn.id)) {
+    if (!conn || !(await canRead(user, conn.id))) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     }
     return ok(toConnectionOption(conn, await canWrite(user, conn.id)));

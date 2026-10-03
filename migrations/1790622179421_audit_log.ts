@@ -17,6 +17,12 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .execute();
   await db.schema.createIndex("idx_audit_log_created_at").ifNotExists().on("audit_log").columns(["created_at", "action"]).execute();
   await db.schema.createIndex("idx_audit_log_actor").ifNotExists().on("audit_log").columns(["actor", "id"]).execute();
-  await db.schema.createIndex("idx_audit_log_error").ifNotExists().on("audit_log").column("id").where(sql.ref("error"), "is not", null).execute();
+  await db.schema
+    .createIndex("idx_audit_log_error")
+    .ifNotExists()
+    .on("audit_log")
+    .column("id")
+    .where(sql.ref("error"), "is not", null)
+    .execute();
   await db.schema.createIndex("idx_audit_log_action").ifNotExists().on("audit_log").columns(["action", "id"]).execute();
 }

@@ -261,16 +261,17 @@ export async function searchTableOrColumn(
 
   const tables = [...scopedTables(catalog, scope)];
   const tableByKey = new Map(tables.map((found) => [`${found.conn.connectionName}.${found.table.schema}.${found.table.name}`, found]));
-  const meta = await loadMetadata(catalog, catalog.connections.map((c) => c.connectionId));
+  const meta = await loadMetadata(
+    catalog,
+    catalog.connections.map((c) => c.connectionId),
+  );
 
   const tagsByConnection = new Map<string, Map<string, string[]>>();
   const tableTagsFor = (conn: ConnectionCatalog, schema: string, table: string): string[] => {
     let byTable = tagsByConnection.get(conn.connectionId);
     if (!byTable) {
       byTable = new Map(
-        (meta.tableOverrides.get(conn.connectionId) ?? [])
-          .filter((o) => o.tags.length > 0)
-          .map((o) => [`${o.schema} ${o.table}`, o.tags]),
+        (meta.tableOverrides.get(conn.connectionId) ?? []).filter((o) => o.tags.length > 0).map((o) => [`${o.schema} ${o.table}`, o.tags]),
       );
       tagsByConnection.set(conn.connectionId, byTable);
     }

@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     if (await getUserByEmail(body.email)) return fail(new Error("A user with that email already exists"));
     const user = await createUser({ email: body.email, password: body.password, name: body.name ?? null, role: body.role });
     for (const t of body.teams ?? []) {
-      if (!await getTeamById(t.id)) continue;
+      if (!(await getTeamById(t.id))) continue;
       await addTeamMember(t.id, user.id);
       if (t.role !== "reader") await setTeamMemberRole(t.id, user.id, t.role);
     }

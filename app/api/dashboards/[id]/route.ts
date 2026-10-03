@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: Params) {
     const { id } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
-    if (!await canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
+    if (!(await canAccessDashboard(user, d))) throw new AuthError("You do not have access to this dashboard", 403);
     await assertDashboardHasReadablePanel(user, d);
     return ok({ ...(await filterReadablePanels(user, d)), pinned: (await listPinnedDashboardIds(user.id)).has(id) });
   } catch (e) {

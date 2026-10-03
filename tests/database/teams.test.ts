@@ -103,11 +103,7 @@ describe("teams", () => {
     expect(await auth.isTeamMember(team.id, user.id)).toBe(true);
     expect(await auth.isTeamManager(team.id, user.id)).toBe(false);
     expect((await auth.listTeamMembers(team.id)).find((m) => m.id === user.id)?.teamRole).toBe("reader");
-    expect(
-      (await auth.listTeamMembers(team.id))
-        .map((u) => u.id)
-        .sort(),
-    ).toEqual([owner.id, user.id].sort());
+    expect((await auth.listTeamMembers(team.id)).map((u) => u.id).sort()).toEqual([owner.id, user.id].sort());
     expect((await auth.listTeamsForUser(user.id)).map((t) => t.id)).toEqual([team.id]);
 
     await auth.removeTeamMember(team.id, user.id);

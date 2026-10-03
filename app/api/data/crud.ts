@@ -65,7 +65,13 @@ export interface ListParams {
   columns?: string[];
 }
 
-async function searchClauseFor(conn: ConnectionConfig, table: TableInfo, term: string, values: unknown[], dialect: Dialect): Promise<string> {
+async function searchClauseFor(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  term: string,
+  values: unknown[],
+  dialect: Dialect,
+): Promise<string> {
   const target = matchTargetFor(table, term, await primaryKeyColumnsFor(conn, table));
   if (target.columns.length === 0) return "1 = 0";
   return buildMatchClause(target, term, values, dialect);
@@ -141,7 +147,12 @@ async function defaultSortFor(conn: ConnectionConfig, table: TableInfo): Promise
   return lastDateCol ? { column: lastDateCol.name, dir: "desc" } : null;
 }
 
-async function selectColumnsFor(conn: ConnectionConfig, table: Table, alwaysInclude: (string | null)[], requested?: string[]): Promise<Column[]> {
+async function selectColumnsFor(
+  conn: ConnectionConfig,
+  table: Table,
+  alwaysInclude: (string | null)[],
+  requested?: string[],
+): Promise<Column[]> {
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = new Set(overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column));
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
@@ -205,7 +216,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
         await displayColumnFor(conn, table),
         params.sort ?? null,
         fallbackSort?.column ?? null,
-        ...await labelInputColumns(conn, table),
+        ...(await labelInputColumns(conn, table)),
       ],
       params.columns,
     );
@@ -497,7 +508,7 @@ export async function runExport(
     const cols = await selectColumnsFor(
       conn,
       table,
-      [...effectiveKey(table), ...await labelInputColumns(conn, table)],
+      [...effectiveKey(table), ...(await labelInputColumns(conn, table))],
       spec.columns.length > 0 ? spec.columns : undefined,
     );
 
@@ -580,7 +591,7 @@ export async function listLinkedRows(
   const otherTable = await createTable(conn, rawOtherTable, resolvedOtherSchema, otherTableName);
   const otherPk = effectiveKey(otherTable)[0];
   if (!otherPk) throw new CrudError("Target table has no primary key or unique constraint", 400);
-  const display = await displayColumnFor(conn, otherTable) ?? otherPk;
+  const display = (await displayColumnFor(conn, otherTable)) ?? otherPk;
 
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
@@ -907,7 +918,7 @@ export async function referenceOptions(
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") return [] as IdLabelOption[];
   const refCol = table.column(refColumn);
-  const display = await displayColumnFor(conn, table) ?? refColumn;
+  const display = (await displayColumnFor(conn, table)) ?? refColumn;
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {

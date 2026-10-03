@@ -15,5 +15,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("body", "text", (c) => c.notNull())
     .addColumn("created_at", "text", createdAt)
     .execute();
-  await db.schema.createIndex("idx_record_comments_target").ifNotExists().on("record_comments").columns(["connection_id", "schema_name", "table_name", "pk_key"]).execute();
+  await db.schema
+    .createIndex("idx_record_comments_target")
+    .ifNotExists()
+    .on("record_comments")
+    .columns(["connection_id", "schema_name", "table_name", "pk_key"])
+    .execute();
 }
