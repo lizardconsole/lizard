@@ -42,7 +42,7 @@ export async function GET(req: Request) {
         : query.connectionId
           ? [query.connectionId]
           : undefined;
-    const stats = getConnectionCleanupStats(connectionIds, user.id);
+    const stats = await getConnectionCleanupStats(connectionIds, user.id);
     return ok(stats);
   } catch (e) {
     return fail(e);
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       return fail(new Error("At least one connection is required when scope is connection"));
     }
 
-    const result = cleanMetadata({
+    const result = await cleanMetadata({
       ...body,
       connectionIds: targetIds,
       userId: user.id,

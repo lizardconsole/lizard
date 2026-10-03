@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     let options: string | null = null;
 
     if (b.connectionId) {
-      const conn = getConnection(b.connectionId);
+      const conn = await getConnection(b.connectionId);
       if (!conn) return fail(new Error("Connection not found"));
       engine = conn.engine;
       host = conn.host;

@@ -4,7 +4,7 @@
 // not the in-container ones the other seed/src/** modules connect through —
 // the actual Lizard app that reads these back runs on the HOST via
 // `npm run dev`, not inside Docker.
-import { encrypt, getDb, newId } from "../lib/sqlite.js";
+import { encrypt, newId, type MetadataDb } from "../lib/metadata-db.js";
 
 interface ConnectionRow {
   name: string;
@@ -95,26 +95,25 @@ const CONNECTIONS: ConnectionRow[] = [
 ];
 
 /** Registers all 6 connections, skipping any that already exist. Returns name -> id. */
-export function seedConnections(enabled: Set<string>): Map<string, string> {
-  const db = getDb();
-  const getByName = db.prepare("SELECT id FROM connections WHERE name = ?");
-  const insert = db.prepare(`
+export async function seedConnections(db: MetadataDb, enabled: Set<string>): Promise<Map<string, string>> {
+  const insert = `
     INSERT INTO connections
       (id, name, host, port, database, read_user, read_password, write_user, write_password, ssl, engine, read_only)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-  `);
+  `;
 
   const byName = new Map<string, string>();
   for (const conn of CONNECTIONS) {
     if (!enabled.has(conn.name)) continue;
-    const existing = getByName.get(conn.name) as { id: string } | undefined;
+    const existing = await db.get<{ id: string }>("SELECT id FROM connections WHERE name = ?", conn.name);
     if (existing) {
       console.log(`[seed] connection ${conn.name}: already registered, skipping`);
       byName.set(conn.name, existing.id);
       continue;
     }
     const id = newId();
-    insert.run(
+    await db.run(
+      insert,
       id,
       conn.name,
       conn.host,

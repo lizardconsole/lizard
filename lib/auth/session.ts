@@ -46,7 +46,7 @@ export async function requireAdmin(): Promise<User> {
 export async function requireAnyTeamEditor(): Promise<User> {
   const user = await requireUser();
   if (user.role === "admin") return user;
-  if (!listTeamRolesForUser(user.id).some((t) => t.role === "editor" || t.role === "manager")) {
+  if (!(await listTeamRolesForUser(user.id)).some((t) => t.role === "editor" || t.role === "manager")) {
     throw new AuthError("Editor access required", 403);
   }
   return user;
@@ -54,7 +54,7 @@ export async function requireAnyTeamEditor(): Promise<User> {
 
 export async function requireTeamManager(teamId: string): Promise<User> {
   const user = await requireUser();
-  if (user.role !== "admin" && !isTeamManager(teamId, user.id)) {
+  if (user.role !== "admin" && !(await isTeamManager(teamId, user.id))) {
     throw new AuthError("You do not manage this team", 403);
   }
   return user;
@@ -62,72 +62,83 @@ export async function requireTeamManager(teamId: string): Promise<User> {
 
 export async function requireConnectionAccess(idOrName: string, level: Access = "read"): Promise<User> {
   const user = await requireUser();
-  const conn = getConnection(idOrName);
+  const conn = await getConnection(idOrName);
   if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
-  const ok = level === "write" ? canWrite(user, conn.id) : canRead(user, conn.id);
+  const ok = level === "write" ? await canWrite(user, conn.id) : await canRead(user, conn.id);
   if (!ok) throw new AuthError(`You do not have ${level} access to "${idOrName}"`, 403);
   return user;
 }
 
-export function assertGrantable(user: User, connectionId: string, access: Access | null): void {
+export async function assertGrantable(user: User, connectionId: string, access: Access | null): Promise<void> {
   if (user.role === "admin" || access === null) return;
-  const ok = access === "write" ? canWrite(user, connectionId) : canRead(user, connectionId);
+  const ok = access === "write" ? await canWrite(user, connectionId) : await canRead(user, connectionId);
   if (!ok) throw new AuthError(`You cannot grant ${access} access that you do not have yourself`, 403);
 }
 
 export async function requireAllReadable(connectionNames: string[]): Promise<User> {
   const user = await requireUser();
   for (const name of connectionNames) {
-    const conn = getConnection(name);
+    const conn = await getConnection(name);
     if (!conn) throw new AuthError(`Unknown connection: ${name}`, 404);
-    if (!canRead(user, conn.id)) throw new AuthError(`You do not have read access to "${name}"`, 403);
+    if (!(await canRead(user, conn.id))) throw new AuthError(`You do not have read access to "${name}"`, 403);
   }
   return user;
 }
 
 export async function assertOwnTeams(user: User, teamIds: string[]): Promise<void> {
   if (user.role === "admin" || teamIds.length === 0) return;
-  const mine = new Set(listTeamsForUser(user.id).map((t) => t.id));
+  const mine = new Set((await listTeamsForUser(user.id)).map((t) => t.id));
   for (const id of teamIds) {
     if (!mine.has(id)) throw new AuthError(`You are not a member of team ${id}`, 403);
   }
 }
 
-export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared" | "teamIds">): boolean {
-  if (dashboard.shared || dashboard.ownerId === user.id || user.role === "admin") return true;
-  return dashboard.teamIds.some((teamId) => isTeamMember(teamId, user.id));
+async function anyTeam(teamIds: string[], check: (teamId: string) => Promise<boolean>): Promise<boolean> {
+  for (const teamId of teamIds) {
+    if (await check(teamId)) return true;
+  }
+  return false;
 }
 
-export function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId" | "teamIds">): void {
+export async function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared" | "teamIds">): Promise<boolean> {
+  if (dashboard.shared || dashboard.ownerId === user.id || user.role === "admin") return true;
+  return anyTeam(dashboard.teamIds, (teamId) => isTeamMember(teamId, user.id));
+}
+
+export async function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId" | "teamIds">): Promise<void> {
   if (user.role === "admin" || dashboard.ownerId === user.id) return;
-  if (!dashboard.teamIds.some((teamId) => isTeamEditor(teamId, user.id))) {
+  if (!(await anyTeam(dashboard.teamIds, (teamId) => isTeamEditor(teamId, user.id)))) {
     throw new AuthError("You do not have edit access to this dashboard", 403);
   }
 }
 
-function canReadPanel(user: User): (panel: { spec: { query: { connections: string[] } } }) => boolean {
-  const readable = readableConnectionIds(user);
+type PanelLike = { spec: { query: { connections: string[] } } };
+
+async function canReadPanel(user: User, panels: PanelLike[]): Promise<(panel: PanelLike) => boolean> {
+  const readable = await readableConnectionIds(user);
   if (readable === "all") return () => true;
+  const names = [...new Set(panels.flatMap((p) => p.spec.query.connections))];
+  const idByName = new Map(await Promise.all(names.map(async (name) => [name, (await getConnection(name))?.id] as const)));
   return (panel) =>
     panel.spec.query.connections.every((name) => {
-      const conn = getConnection(name);
-      return !!conn && readable.has(conn.id);
+      const id = idByName.get(name);
+      return !!id && readable.has(id);
     });
 }
 
-export function filterReadablePanels(user: User, dashboard: Dashboard): Dashboard {
-  return { ...dashboard, panels: dashboard.panels.filter(canReadPanel(user)) };
+export async function filterReadablePanels(user: User, dashboard: Dashboard): Promise<Dashboard> {
+  return { ...dashboard, panels: dashboard.panels.filter(await canReadPanel(user, dashboard.panels)) };
 }
 
-export function assertDashboardHasReadablePanel(user: User, dashboard: Dashboard): void {
+export async function assertDashboardHasReadablePanel(user: User, dashboard: Dashboard): Promise<void> {
   if (user.role === "admin" || dashboard.ownerId === user.id || dashboard.panels.length === 0) return;
-  if (!dashboard.panels.some(canReadPanel(user))) {
+  if (!dashboard.panels.some(await canReadPanel(user, dashboard.panels))) {
     throw new AuthError("You do not have access to this dashboard", 403);
   }
 }
 
-export function filterReadableExport<T extends { panels: { spec: { query: { connections: string[] } } }[] }>(user: User, snapshot: T): T {
-  return { ...snapshot, panels: snapshot.panels.filter(canReadPanel(user)) };
+export async function filterReadableExport<T extends { panels: PanelLike[] }>(user: User, snapshot: T): Promise<T> {
+  return { ...snapshot, panels: snapshot.panels.filter(await canReadPanel(user, snapshot.panels)) };
 }
 
 export { getUserById };

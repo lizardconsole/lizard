@@ -9,7 +9,7 @@ export default async function AiLayout({ children }: { children: React.ReactNode
   const user = await currentUser();
   const qc = new QueryClient();
   if (user) {
-    qc.setQueryData(userPrefKey(SCOPE_PREF_KEY), (getUserPref(user.id, SCOPE_PREF_KEY) as string[] | null) ?? []);
+    qc.setQueryData(userPrefKey(SCOPE_PREF_KEY), ((await getUserPref(user.id, SCOPE_PREF_KEY)) as string[] | null) ?? []);
   }
   return (
     <HydrationBoundary state={dehydrate(qc)}>

@@ -150,7 +150,7 @@ services:
       SEED_PAGILA: ${SEED_PAGILA:-false}
       SEED_SAKILA: ${SEED_SAKILA:-false}
       SEED_DEMO_DASHBOARD: ${SEED_DEMO_DASHBOARD:-true}
-      LIZARD_METADATA_PATH: /app/data/lizard.sqlite
+      LIZARD_METADATA_URL: sqlite:///app/data/lizard.sqlite
     volumes:
       - ./data:/app/data
     depends_on:

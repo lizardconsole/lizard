@@ -2,7 +2,7 @@ import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/ty
 import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
-import { getConnection } from "@/lib/metadata/store";
+import { listConnections } from "@/lib/metadata/store";
 
 export function inScope(name: string, scope?: string[]): boolean {
   return !scope || scope.length === 0 || scope.includes(name);
@@ -45,9 +45,15 @@ export function findTable(catalog: Catalog, connection: string, schema: string, 
   return t ? { conn, table: t } : null;
 }
 
-export function connectionNameResolver(catalog: Catalog): (id: string) => string {
+export function catalogConnectionNameResolver(catalog: Catalog): (id: string) => string {
   const { nameById } = catalogIndex(catalog);
-  return (id) => nameById.get(id) ?? getConnection(id)?.name ?? id;
+  return (id) => nameById.get(id) ?? id;
+}
+
+export async function connectionNameResolver(catalog: Catalog): Promise<(id: string) => string> {
+  const { nameById } = catalogIndex(catalog);
+  const allById = new Map((await listConnections()).map((c) => [c.id, c.name]));
+  return (id) => nameById.get(id) ?? allById.get(id) ?? id;
 }
 
 export function tableHeader(t: TableInfo, qualifier = ""): string {

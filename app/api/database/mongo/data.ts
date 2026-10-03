@@ -50,16 +50,20 @@ function assertColumn(table: TableInfo, column: string): void {
   }
 }
 
-export function mongoDisplayColumn(conn: ConnectionConfig, table: TableInfo): string | null {
-  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
+export async function mongoDisplayColumn(conn: ConnectionConfig, table: TableInfo): Promise<string | null> {
+  const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
     return override.displayColumn;
   }
   return guessDisplayColumn(table);
 }
 
-function gridProjection(conn: ConnectionConfig, table: TableInfo, keep: (string | null)[]): Record<string, 0 | 1> | undefined {
-  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+async function gridProjection(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  keep: (string | null)[],
+): Promise<Record<string, 0 | 1> | undefined> {
+  const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column);
   if (prunable.length === 0) return undefined;
   const keepSet = new Set(keep.filter((c): c is string => !!c));
@@ -77,21 +81,25 @@ function sortSpec(table: TableInfo, sort?: string, sortDir?: "asc" | "desc"): Re
   return { _id: -1 };
 }
 
-function whereFor(conn: ConnectionConfig, table: TableInfo, filters?: FilterCondition[], combinator?: Combinator, search?: string) {
+async function whereFor(conn: ConnectionConfig, table: TableInfo, filters?: FilterCondition[], combinator?: Combinator, search?: string) {
   const filter = buildMongoFilter(table, filters ?? [], combinator ?? "and");
-  const searchFilter = search ? buildMongoSearchFilter(conn, table, search) : null;
+  const searchFilter = search ? await buildMongoSearchFilter(conn, table, search) : null;
   return andFilters(filter, searchFilter);
 }
 
 export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, params: ListParams, signal: AbortSignal) {
   const timezone = await requestTimezone();
-  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+  const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
-  const where = whereFor(conn, table, params.filters, params.combinator, params.search);
+  const where = await whereFor(conn, table, params.filters, params.combinator, params.search);
   const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
   const skip = Math.max(params.page, 0) * pageSize;
-  const projection = gridProjection(conn, table, [...effectiveKey(table), mongoDisplayColumn(conn, table), params.sort ?? null]);
+  const projection = await gridProjection(conn, table, [
+    ...effectiveKey(table),
+    await mongoDisplayColumn(conn, table),
+    params.sort ?? null,
+  ]);
 
   const docs = await coll
     .find(where, { ...(projection && { projection }), maxTimeMS: READ_MAX_TIME_MS, signal })
@@ -124,10 +132,10 @@ interface DayGroup {
 export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams, signal: AbortSignal) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
-  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+  const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
-  const where = whereFor(conn, table, params.filters, params.combinator, params.search);
+  const where = await whereFor(conn, table, params.filters, params.combinator, params.search);
   const perGroup = Math.min(Math.max(params.perGroup, 1), 200);
   const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
   const sort = sortSpec(table, params.sort, params.sortDir);
@@ -218,10 +226,10 @@ export async function runMongoExport(
   onProgress?: (rowsWritten: number) => void,
 ): Promise<{ rowCount: number }> {
   const timezone = await requestTimezone();
-  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+  const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
-  const where = whereFor(conn, table, spec.filters, spec.combinator, spec.search);
+  const where = await whereFor(conn, table, spec.filters, spec.combinator, spec.search);
   const baseSort = sortSpec(table, spec.sort, spec.sortDir);
   const sort: Record<string, 1 | -1> = "_id" in baseSort ? baseSort : { ...baseSort, _id: 1 };
 
@@ -291,7 +299,7 @@ export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key:
   const coll = db.collection(table.name);
   const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS, signal });
   if (!doc) throw new CrudError("Row not found", 404);
-  flattenPromotedColumns(doc, getColumnOverrides(conn.id, table.schema, table.name));
+  flattenPromotedColumns(doc, await getColumnOverrides(conn.id, table.schema, table.name));
   const row = serializeDoc(doc, await requestTimezone());
   const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
   return { row, fkLabels };
@@ -404,11 +412,11 @@ export async function mongoCreateRow(
     });
     const inserted = await coll.findOne({ _id: res.insertedId }, { maxTimeMS: READ_MAX_TIME_MS, signal });
     const timezone = await requestTimezone();
-    const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+    const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
     const result = inserted ?? { ...doc, _id: res.insertedId };
     flattenPromotedColumns(result, overrides);
     const serialized = serializeDoc(result, timezone);
-    history.save({
+    await history.save({
       connectionId: conn.id,
       schema: table.schema,
       table: table.name,
@@ -501,7 +509,7 @@ export async function mongoUpdateRow(
   const db = await getMongoDb(conn, "write");
   const coll = db.collection(table.name);
   try {
-    const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+    const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
     const timezone = await requestTimezone();
     const before = await history.before(() => coll.findOne(keyOnly, { maxTimeMS: READ_MAX_TIME_MS, signal }), signal);
     if (before) flattenPromotedColumns(before, overrides);
@@ -524,7 +532,7 @@ export async function mongoUpdateRow(
     if (!updated) throw new CrudError("Row not found", 404);
     flattenPromotedColumns(updated, overrides);
     const serialized = serializeDoc(updated, timezone);
-    history.save({
+    await history.save({
       connectionId: conn.id,
       schema: table.schema,
       table: table.name,
@@ -559,7 +567,7 @@ export async function mongoDeleteRow(
   const coll = db.collection(table.name);
   try {
     const before = await history.before(() => coll.findOne(filter, { maxTimeMS: READ_MAX_TIME_MS, signal }), signal);
-    if (before) flattenPromotedColumns(before, getColumnOverrides(conn.id, table.schema, table.name));
+    if (before) flattenPromotedColumns(before, await getColumnOverrides(conn.id, table.schema, table.name));
     const beforeSerialized = before ? serializeDoc(before, await requestTimezone()) : null;
     const res = await coll.deleteOne(filter, { maxTimeMS: WRITE_MAX_TIME_MS });
     if (res.deletedCount === 0) throw new CrudError("Row not found", 404);
@@ -570,7 +578,7 @@ export async function mongoDeleteRow(
       connections: [conn.id],
       rowCount: res.deletedCount,
     });
-    history.save({
+    await history.save({
       connectionId: conn.id,
       schema: table.schema,
       table: table.name,

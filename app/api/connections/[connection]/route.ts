@@ -9,11 +9,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ connect
   try {
     const user = await requireUser();
     const { connection } = await params;
-    const conn = getConnectionOption(decodeURIComponent(connection));
-    if (!conn || !canRead(user, conn.id)) {
+    const conn = await getConnectionOption(decodeURIComponent(connection));
+    if (!conn || !(await canRead(user, conn.id))) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     }
-    return ok(toConnectionOption(conn, canWrite(user, conn.id)));
+    return ok(toConnectionOption(conn, await canWrite(user, conn.id)));
   } catch (e) {
     return fail(e);
   }

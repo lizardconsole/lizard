@@ -5,13 +5,13 @@ import { searchUsers, listManagedTeams } from "@/lib/auth/store";
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    if (user.role !== "admin" && listManagedTeams(user.id).length === 0) {
+    if (user.role !== "admin" && (await listManagedTeams(user.id)).length === 0) {
       throw new AuthError("You do not manage any team", 403);
     }
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? "";
     const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
-    const found = searchUsers(q, limit);
+    const found = await searchUsers(q, limit);
     return ok(found.map((u) => ({ id: u.id, email: u.email, name: u.name })));
   } catch (e) {
     return fail(e);

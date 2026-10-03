@@ -11,7 +11,7 @@ import type {
 import { LRUCache } from "lru-cache";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
-import { listConnections, listVirtualFks } from "@/lib/metadata/store";
+import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
@@ -61,7 +61,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
     throw new Error("getCatalog requires a non-empty connection scope");
   }
   assertNotAborted(signal);
-  const conns = listConnections(scope).filter((c) => !c.disabled);
+  const conns = (await listConnections(scope)).filter((c) => !c.disabled);
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) => getConnectionCatalog(c, refresh));
   assertNotAborted(signal);
   const byId = new Map(conns.map((c) => [c.id, c]));
@@ -70,7 +70,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
       const conn = byId.get(r.connectionId);
       return { ...r, tags: conn?.tags ?? [], description: conn?.description ?? null };
     }),
-    virtualFks: listVirtualFks(),
+    virtualFks: await listVirtualFks(),
   };
 }
 
@@ -96,6 +96,8 @@ export function invalidateCatalog(connectionId?: string): void {
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
 }
+
+onConnectionChange((connectionId) => invalidateCatalog(connectionId));
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   if (conn.engine !== "postgres") return [conn.database];

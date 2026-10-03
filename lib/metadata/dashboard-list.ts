@@ -32,12 +32,12 @@ function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
   };
 }
 
-export function listDashboardsFor(
+export async function listDashboardsFor(
   user: User,
   { q = "", tags = [], limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
-): DashboardListPage {
-  const pinned = listPinnedDashboardIds(user.id);
-  const page = listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, tags, pinnedOnly, limit, offset });
-  const rows = page.rows.map((d) => toDashboardSummary(filterReadablePanels(user, d), pinned.has(d.id)));
+): Promise<DashboardListPage> {
+  const pinned = await listPinnedDashboardIds(user.id);
+  const page = await listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, tags, pinnedOnly, limit, offset });
+  const rows = await Promise.all(page.rows.map(async (d) => toDashboardSummary(await filterReadablePanels(user, d), pinned.has(d.id))));
   return { rows, total: page.total };
 }

@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     await requireAllReadable(body.spec.query.connections);
     await assertOwnTeams(user, body.teamIds ?? []);
 
-    const dashboard = addDashboard({
+    const dashboard = await addDashboard({
       name: body.name,
       ownerId: user.id,
       shared: body.shared ?? true,
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       teamIds: body.teamIds ?? [],
       options: { layout: body.layout ?? "solo" },
     });
-    addPanel(v7(), dashboard.id, body.spec, {
+    await addPanel(v7(), dashboard.id, body.spec, {
       x: 0,
       y: 0,
       w: SAVED_RESULT_PANEL_WIDTH,

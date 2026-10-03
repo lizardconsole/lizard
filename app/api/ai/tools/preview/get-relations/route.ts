@@ -14,5 +14,5 @@ export const GET = handler.schema(querySchema, async function GET(req, qs) {
   const { schema, table } = qs;
   await requireAllReadable(qs.connection);
   const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
-  return { result: getRelations(catalog, [{ connection: qs.connection[0] ?? "", schema, table }]).split("\n") };
+  return { result: (await getRelations(catalog, [{ connection: qs.connection[0] ?? "", schema, table }])).split("\n") };
 });

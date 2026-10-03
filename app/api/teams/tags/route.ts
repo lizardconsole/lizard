@@ -4,5 +4,5 @@ import { listTeamTags } from "@/lib/auth/store";
 
 export const GET = handler(async function GET() {
   await requireAdmin();
-  return listTeamTags();
+  return await listTeamTags();
 });

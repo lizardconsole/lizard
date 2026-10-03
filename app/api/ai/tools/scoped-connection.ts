@@ -12,7 +12,7 @@ export async function resolveScopedConnection(catalog: Catalog | OnDemandCatalog
   if (!catalogIndex(catalog).byName.has(connection)) {
     throw new Error(`Connection "${connection}" is not in scope for this query.`);
   }
-  const conn = getConnection(connection);
+  const conn = await getConnection(connection);
   if (!conn || conn.disabled) {
     throw new Error(`Connection "${connection}" is disabled or not found.`);
   }

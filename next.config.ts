@@ -6,10 +6,11 @@ const duckdbArch = process.env.DUCKDB_TARGET_ARCH === "amd64" ? "x64" : "arm64";
 const nextConfig: NextConfig = {
   output: "standalone",
   images: { unoptimized: true },
-  serverExternalPackages: ["@duckdb/node-api", "pg", "pino", "pino-pretty"],
+  serverExternalPackages: ["@duckdb/node-api", "better-sqlite3", "pg", "pino", "pino-pretty"],
   outputFileTracingIncludes: {
     "/**": [
       `./node_modules/@duckdb/node-bindings-linux-${duckdbArch}/**`,
+      "./node_modules/better-sqlite3/prebuilds/**",
       "./node_modules/pino-pretty/**",
       "./node_modules/colorette/**",
       "./node_modules/dateformat/**",

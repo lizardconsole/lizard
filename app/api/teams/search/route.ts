@@ -8,7 +8,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? "";
     const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
-    const found = searchTeams(q, limit);
+    const found = await searchTeams(q, limit);
     return ok(found.map((t) => ({ id: t.id, name: t.name })));
   } catch (e) {
     return fail(e);

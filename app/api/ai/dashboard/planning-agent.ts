@@ -106,7 +106,8 @@ export async function* runDashboardPlanningAgent(
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
-  const skeleton = buildSkeleton({ catalog, scope: rawScope });
+  const resolveConnectionName = await connectionNameResolver(catalog);
+  const skeleton = buildSkeleton({ catalog, scope: rawScope, resolveConnectionName });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
   const extraSystemRules = `${sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
@@ -124,7 +125,7 @@ export async function* runDashboardPlanningAgent(
 
   const initialDbml = catalogToDbml(catalog, {
     scope: rawScope,
-    resolveConnectionName: connectionNameResolver(catalog),
+    resolveConnectionName,
   });
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
@@ -179,7 +180,7 @@ export async function* runDashboardPlanningAgent(
         type: "tool_call",
         id: call.toolCallId,
         name: call.toolName,
-        label: explorationToolLabel(call.toolName, call.input),
+        label: await explorationToolLabel(call.toolName, call.input),
         input: call.input,
       };
     }
@@ -246,7 +247,7 @@ export async function* runDashboardPlanningAgent(
     }
   }
 
-  const known = new Set(onDemandCatalog.allInScopeConnections);
+  const known = new Set(await onDemandCatalog.allInScopeConnections());
   const unknownIn = (connections: string[]) => connections.filter((c) => !known.has(c));
   const panels = rawPlan.panels.filter((p) => {
     const unknown = unknownIn(p.connections);

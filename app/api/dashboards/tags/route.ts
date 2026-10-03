@@ -4,5 +4,5 @@ import { requireUser } from "@/lib/auth/session";
 
 export const GET = handler(async function GET() {
   await requireUser();
-  return listDashboardTags();
+  return await listDashboardTags();
 });

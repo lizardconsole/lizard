@@ -1,6 +1,6 @@
 import { Pool, types, type PoolClient } from "pg";
 import type { ConnectionConfig, DbEngine, AbortOptions } from "@/lib/types";
-import { getConnection } from "@/lib/metadata/store";
+import { onConnectionChange, getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
   POSTGRES_READ_STATEMENT_TIMEOUT_MS,
@@ -69,6 +69,8 @@ export function closePools(connectionId: string): void {
     pools.delete(poolKey(connectionId, role));
   }
 }
+
+onConnectionChange(closePools);
 
 async function ensureSessionTimezone(client: PoolClient, timezone: string): Promise<void> {
   const stamped = client as unknown as TimezoneStamped;
@@ -173,8 +175,8 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
   );
 }
 
-export function getPoolByName(connectionName: string, role: Role): { conn: ConnectionConfig; pool: Pool } {
-  const conn = getConnection(connectionName);
+export async function getPoolByName(connectionName: string, role: Role): Promise<{ conn: ConnectionConfig; pool: Pool }> {
+  const conn = await getConnection(connectionName);
   if (!conn) throw new Error(`Unknown connection: ${connectionName}`);
   return { conn, pool: getPool(conn, role) };
 }

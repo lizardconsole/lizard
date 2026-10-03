@@ -16,7 +16,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   }
 
   const qc = new QueryClient();
-  hydrateAppShell(qc, user);
+  await hydrateAppShell(qc, user);
 
   return (
     <HydrationBoundary state={dehydrate(qc)}>

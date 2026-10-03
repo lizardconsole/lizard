@@ -23,10 +23,10 @@ export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, ter
   return ors.length === 1 && ors[0] ? ors[0] : { $or: ors };
 }
 
-export function buildMongoSearchFilter(conn: ConnectionConfig, table: TableInfo, term: string): MongoFilter | null {
+export async function buildMongoSearchFilter(conn: ConnectionConfig, table: TableInfo, term: string): Promise<MongoFilter | null> {
   const t = term.trim();
   if (!t) return null;
-  const target = matchTargetFor(table, t, primaryKeyColumnsFor(conn, table));
+  const target = matchTargetFor(table, t, await primaryKeyColumnsFor(conn, table));
   return buildMongoMatchFilter(table, target, t);
 }
 

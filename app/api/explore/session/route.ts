@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const { connection } = bodySchema.parse(await req.json());
     await requireAllReadable([connection]);
     const catalog = await getCatalog({ scope: [connection], signal: req.signal });
-    return ok(createSearchSession(catalog.connections));
+    return ok(await createSearchSession(catalog.connections));
   } catch (e) {
     return fail(e);
   }

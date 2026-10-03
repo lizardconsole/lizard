@@ -81,8 +81,8 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
   });
 }
 
-export function previewDataLabel(input: any): string {
-  const conn = getConnection(input.connection);
+export async function previewDataLabel(input: any): Promise<string> {
+  const conn = await getConnection(input.connection);
   const s = input.schema || (conn ? getDriver(conn.engine).defaultSchema(conn) : "public");
   const offset = input.offset ?? 0;
   return offset > 0 ? `Previewing ${s}.${input.table} (offset ${offset})` : `Previewing sample data from ${s}.${input.table}`;

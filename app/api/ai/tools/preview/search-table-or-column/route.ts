@@ -13,6 +13,6 @@ const queries = createSearchParams({
 export const GET = handler.schema(queries, async function GET(req, qs) {
   await requireAllReadable(qs.connection);
   const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
-  const { format, text } = searchTableOrColumn(catalog, qs.query, qs.connection);
+  const { format, text } = await searchTableOrColumn(catalog, qs.query, qs.connection);
   return { format, mediaType: format === "dbml" ? DBML_MEDIA_TYPE : "text/csv", result: text.split("\n") };
 });

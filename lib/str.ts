@@ -4,6 +4,10 @@ function flattenLines(parts: LinesInput[]): string[] {
   return parts.flatMap((p) => (Array.isArray(p) ? flattenLines(p) : p ? [p] : []));
 }
 
+export function limit(text: string, max: number): string {
+  return text.slice(0, Math.max(0, max));
+}
+
 export function lines(...parts: LinesInput[]): string {
   return flattenLines(parts).join("\n");
 }

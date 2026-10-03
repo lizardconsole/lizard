@@ -16,10 +16,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const user = await requireAnyTeamEditor();
     const { id } = await params;
-    const raw = getDashboard(id);
+    const raw = await getDashboard(id);
     if (!raw) return fail(new Error("Page not found"));
-    if (!canAccessDashboard(user, raw)) throw new AuthError("You do not have access to this dashboard", 403);
-    const source = filterReadablePanels(user, raw);
+    if (!(await canAccessDashboard(user, raw))) throw new AuthError("You do not have access to this dashboard", 403);
+    const source = await filterReadablePanels(user, raw);
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));
     const teamIds = body.teamIds ?? source.teamIds;
@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       id: v7(),
       panelIds: row.panelIds.flatMap((panelId) => panelIdMap.get(panelId) ?? []),
     }));
-    const copy = addDashboard({
+    const copy = await addDashboard({
       name: body.name?.trim() || `${source.name} (copy)`,
       ownerId: user.id,
       refreshSeconds: source.refreshSeconds,
@@ -41,7 +41,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       options: { ...source.options, rows, layout: body.layout ?? source.options.layout ?? "grid" },
     });
     for (const panel of source.panels) {
-      addPanel(panelIdMap.get(panel.id) ?? v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
+      await addPanel(panelIdMap.get(panel.id) ?? v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
     }
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {

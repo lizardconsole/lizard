@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     }
     await requireConnectionAccess(query.connectionId, "read");
     const pkKey = canonicalPkKey(JSON.parse(query.pk));
-    return ok(listRecordComments(query.connectionId, query.schema, query.table, pkKey));
+    return ok(await listRecordComments(query.connectionId, query.schema, query.table, pkKey));
   } catch (e) {
     return fail(e);
   }
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   try {
     const b = postSchema.parse(await req.json());
     const user = await requireConnectionAccess(b.connectionId, "read");
-    const created = addRecordComment({
+    const created = await addRecordComment({
       authorId: user.id,
       authorName: user.name ?? user.email,
       connectionId: b.connectionId,

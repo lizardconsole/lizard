@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { v7 } from "@/lib/uuid";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-computed-col-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("computed-col");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection, setColumnOverride } = await import("@/lib/metadata/store");
@@ -19,9 +17,9 @@ const EXPR = "(id * 2)";
 
 let connectionId: string;
 
-beforeAll(() => {
-  initMetadataDb();
-  const orders = addConnection({
+beforeAll(async () => {
+  await initMetadataDb();
+  const orders = await addConnection({
     name: "orders_service",
     engine: "postgres",
     host: "localhost",
@@ -36,7 +34,7 @@ beforeAll(() => {
     options: null,
   });
   connectionId = orders.id;
-  setColumnOverride({
+  await setColumnOverride({
     id: v7(),
     connectionId,
     schema: "public",

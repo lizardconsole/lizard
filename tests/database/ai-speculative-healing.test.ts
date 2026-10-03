@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 import { aiQueryPlanSchema } from "@/lib/schemas/ai-plan";
+import { testMetadataUrl } from "../support/metadata-url";
+
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("healing");
 
 vi.mock("@/lib/execute", () => ({
   runGuardedQuery: vi.fn().mockRejectedValue(new Error("syntax error near FROM")),
@@ -62,6 +65,8 @@ describe("AI Speculative Healing & Structured Plan", () => {
 
 describe("healPlan auto-healing repair prompt", () => {
   it("includes the original question messages, not just the exploration trace", async () => {
+    const { initMetadataDb } = await import("@/lib/metadata/store");
+    await initMetadataDb();
     const { healPlan } = await import("@/app/api/ai/agent");
     const { OnDemandCatalog } = await import("@/lib/introspect/scope-expansion");
 

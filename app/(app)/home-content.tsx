@@ -35,7 +35,7 @@ interface QuickLink {
 }
 
 const QUICK_LINKS: QuickLink[] = [
-  { href: "/explore/ai", icon: Sparkles, label: "Ask AI", desc: "Query in plain English" },
+  { href: "/ai", icon: Sparkles, label: "Ask AI", desc: "Query in plain English" },
   {
     href: "/dashboards",
     icon: LayoutDashboard,
@@ -69,7 +69,7 @@ export function HomeContent() {
   }, [search, isFetching, visible]);
   const truncated = search === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
   const allTags = useConnectionTags();
-  const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/explore/ai");
+  const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/ai");
 
   const handleTagClick = (tag: string) => {
     const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];

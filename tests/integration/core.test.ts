@@ -1,9 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("test");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { initMetadataDb, addConnection, addVirtualFk } = await import("@/lib/metadata/store");
@@ -13,9 +11,9 @@ const { runGuardedQuery } = await import("@/lib/execute");
 
 const noAbort = { signal: new AbortController().signal };
 
-beforeAll(() => {
-  initMetadataDb();
-  const users = addConnection({
+beforeAll(async () => {
+  await initMetadataDb();
+  const users = await addConnection({
     name: "users_service",
     engine: "postgres",
     host: "localhost",
@@ -29,7 +27,7 @@ beforeAll(() => {
     allowedSchemas: null,
     options: null,
   });
-  const orders = addConnection({
+  const orders = await addConnection({
     name: "orders_service",
     engine: "postgres",
     host: "localhost",
@@ -43,7 +41,7 @@ beforeAll(() => {
     allowedSchemas: null,
     options: null,
   });
-  addVirtualFk({
+  await addVirtualFk({
     fromConnection: orders.id,
     fromSchema: "public",
     fromTable: "orders",

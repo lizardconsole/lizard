@@ -8,7 +8,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     await requireConnectionAccess(id, "read");
-    return ok(listTeamsForConnection(id));
+    return ok(await listTeamsForConnection(id));
   } catch (e) {
     return fail(e);
   }

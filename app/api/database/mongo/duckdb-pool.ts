@@ -4,6 +4,7 @@ import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { POOL_IDLE_TTL_MS } from "@/config";
 import { PoolRegistry } from "../pool/registry";
+import { onConnectionChange } from "@/lib/metadata/store";
 
 const instances = new PoolRegistry<Promise<DuckDBInstance>>({
   idleMs: POOL_IDLE_TTL_MS,
@@ -46,3 +47,5 @@ export function getPooledMongoDuckDBInstance(conn: ConnectionConfig): Promise<Du
 export function closePools(connectionId: string): void {
   instances.delete(connectionId);
 }
+
+onConnectionChange(closePools);

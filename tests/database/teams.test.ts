@@ -1,11 +1,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { BlockSpec, ConnectionInput } from "@/lib/types";
 import { v7 } from "@/lib/uuid";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-teams-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("teams");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
@@ -44,229 +42,224 @@ function panelSpec(...connections: string[]): BlockSpec {
 }
 
 describe("teams", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("creates, renames, and deletes a team", () => {
-    const owner = auth.createUser({ email: "owner1@corp.com", password: "pw12345678", role: "user" });
-    const t = auth.createTeam({ name: "Platform" }, owner.id);
-    expect(auth.getTeamById(t.id)?.name).toBe("Platform");
+  it("creates, renames, and deletes a team", async () => {
+    const owner = await auth.createUser({ email: "owner1@corp.com", password: "pw12345678", role: "user" });
+    const t = await auth.createTeam({ name: "Platform" }, owner.id);
+    expect((await auth.getTeamById(t.id))?.name).toBe("Platform");
 
-    auth.updateTeam(t.id, { name: "Platform Eng", tags: undefined });
-    expect(auth.getTeamById(t.id)?.name).toBe("Platform Eng");
+    await auth.updateTeam(t.id, { name: "Platform Eng", tags: undefined });
+    expect((await auth.getTeamById(t.id))?.name).toBe("Platform Eng");
 
-    auth.deleteTeam(t.id);
-    expect(auth.getTeamById(t.id)).toBeNull();
+    await auth.deleteTeam(t.id);
+    expect(await auth.getTeamById(t.id)).toBeNull();
   });
 
-  it("treats updating or deleting an unknown team as a no-op", () => {
-    expect(auth.updateTeam("nope", { name: "x", tags: undefined })).toBeNull();
-    expect(() => auth.deleteTeam("nope")).not.toThrow();
+  it("treats updating or deleting an unknown team as a no-op", async () => {
+    expect(await auth.updateTeam("nope", { name: "x", tags: undefined })).toBeNull();
+    await expect(auth.deleteTeam("nope")).resolves.not.toThrow();
   });
 
-  it("supports tags, same shape as connections/dashboards", () => {
-    const owner = auth.createUser({ email: "owner2@corp.com", password: "pw12345678", role: "user" });
-    const t = auth.createTeam({ name: "Growth", tags: ["revenue"] }, owner.id);
+  it("supports tags, same shape as connections/dashboards", async () => {
+    const owner = await auth.createUser({ email: "owner2@corp.com", password: "pw12345678", role: "user" });
+    const t = await auth.createTeam({ name: "Growth", tags: ["revenue"] }, owner.id);
     expect(t.tags).toEqual(["revenue"]);
-    auth.updateTeam(t.id, { name: undefined, tags: ["revenue", "on-call"] });
-    expect(auth.getTeamById(t.id)?.tags).toEqual(["on-call", "revenue"]);
-    expect(auth.listTeamTags()).toContain("on-call");
+    await auth.updateTeam(t.id, { name: undefined, tags: ["revenue", "on-call"] });
+    expect((await auth.getTeamById(t.id))?.tags).toEqual(["on-call", "revenue"]);
+    expect(await auth.listTeamTags()).toContain("on-call");
   });
 
-  it("uses explicit managerIds instead of the creator when given", () => {
-    const admin = auth.createUser({ email: "admin-creator@corp.com", password: "pw12345678", role: "admin" });
-    const managerA = auth.createUser({ email: "managerA@corp.com", password: "pw12345678", role: "user" });
-    const managerB = auth.createUser({ email: "managerB@corp.com", password: "pw12345678", role: "user" });
-    const t = auth.createTeam({ name: "Explicit" }, admin.id, [managerA.id, managerB.id]);
+  it("uses explicit managerIds instead of the creator when given", async () => {
+    const admin = await auth.createUser({ email: "admin-creator@corp.com", password: "pw12345678", role: "admin" });
+    const managerA = await auth.createUser({ email: "managerA@corp.com", password: "pw12345678", role: "user" });
+    const managerB = await auth.createUser({ email: "managerB@corp.com", password: "pw12345678", role: "user" });
+    const t = await auth.createTeam({ name: "Explicit" }, admin.id, [managerA.id, managerB.id]);
 
-    expect(auth.isTeamManager(t.id, managerA.id)).toBe(true);
-    expect(auth.isTeamManager(t.id, managerB.id)).toBe(true);
-    expect(auth.isTeamMember(t.id, admin.id)).toBe(false);
-    expect(auth.countTeamManagers(t.id)).toBe(2);
+    expect(await auth.isTeamManager(t.id, managerA.id)).toBe(true);
+    expect(await auth.isTeamManager(t.id, managerB.id)).toBe(true);
+    expect(await auth.isTeamMember(t.id, admin.id)).toBe(false);
+    expect(await auth.countTeamManagers(t.id)).toBe(2);
   });
 
-  it("auto-adds the creator as the team's first manager", () => {
-    const owner = auth.createUser({ email: "creator@corp.com", password: "pw12345678", role: "user" });
-    const t = auth.createTeam({ name: "Checkout" }, owner.id);
-    expect(auth.isTeamManager(t.id, owner.id)).toBe(true);
-    expect(auth.countTeamManagers(t.id)).toBe(1);
-    const members = auth.listTeamMembers(t.id);
+  it("auto-adds the creator as the team's first manager", async () => {
+    const owner = await auth.createUser({ email: "creator@corp.com", password: "pw12345678", role: "user" });
+    const t = await auth.createTeam({ name: "Checkout" }, owner.id);
+    expect(await auth.isTeamManager(t.id, owner.id)).toBe(true);
+    expect(await auth.countTeamManagers(t.id)).toBe(1);
+    const members = await auth.listTeamMembers(t.id);
     expect(members).toHaveLength(1);
     expect(members[0]!.teamRole).toBe("manager");
   });
 
-  it("manages membership, idempotently, defaulting new members to 'reader'", () => {
-    const owner = auth.createUser({ email: "owner3@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "Checkout2" }, owner.id);
-    const user = auth.createUser({ email: "mem@corp.com", password: "pw12345678", role: "user" });
+  it("manages membership, idempotently, defaulting new members to 'reader'", async () => {
+    const owner = await auth.createUser({ email: "owner3@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "Checkout2" }, owner.id);
+    const user = await auth.createUser({ email: "mem@corp.com", password: "pw12345678", role: "user" });
 
-    expect(auth.isTeamMember(team.id, user.id)).toBe(false);
-    auth.addTeamMember(team.id, user.id);
-    auth.addTeamMember(team.id, user.id);
-    expect(auth.isTeamMember(team.id, user.id)).toBe(true);
-    expect(auth.isTeamManager(team.id, user.id)).toBe(false);
-    expect(auth.listTeamMembers(team.id).find((m) => m.id === user.id)?.teamRole).toBe("reader");
-    expect(
-      auth
-        .listTeamMembers(team.id)
-        .map((u) => u.id)
-        .sort(),
-    ).toEqual([owner.id, user.id].sort());
-    expect(auth.listTeamsForUser(user.id).map((t) => t.id)).toEqual([team.id]);
+    expect(await auth.isTeamMember(team.id, user.id)).toBe(false);
+    await auth.addTeamMember(team.id, user.id);
+    await auth.addTeamMember(team.id, user.id);
+    expect(await auth.isTeamMember(team.id, user.id)).toBe(true);
+    expect(await auth.isTeamManager(team.id, user.id)).toBe(false);
+    expect((await auth.listTeamMembers(team.id)).find((m) => m.id === user.id)?.teamRole).toBe("reader");
+    expect((await auth.listTeamMembers(team.id)).map((u) => u.id).sort()).toEqual([owner.id, user.id].sort());
+    expect((await auth.listTeamsForUser(user.id)).map((t) => t.id)).toEqual([team.id]);
 
-    auth.removeTeamMember(team.id, user.id);
-    expect(auth.isTeamMember(team.id, user.id)).toBe(false);
+    await auth.removeTeamMember(team.id, user.id);
+    expect(await auth.isTeamMember(team.id, user.id)).toBe(false);
   });
 
-  it("promotes and demotes a member's role", () => {
-    const owner = auth.createUser({ email: "owner4@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "Data2" }, owner.id);
-    const user = auth.createUser({ email: "promotee@corp.com", password: "pw12345678", role: "user" });
-    auth.addTeamMember(team.id, user.id);
+  it("promotes and demotes a member's role", async () => {
+    const owner = await auth.createUser({ email: "owner4@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "Data2" }, owner.id);
+    const user = await auth.createUser({ email: "promotee@corp.com", password: "pw12345678", role: "user" });
+    await auth.addTeamMember(team.id, user.id);
 
-    expect(auth.countTeamManagers(team.id)).toBe(1);
-    auth.setTeamMemberRole(team.id, user.id, "manager");
-    expect(auth.isTeamManager(team.id, user.id)).toBe(true);
-    expect(auth.countTeamManagers(team.id)).toBe(2);
-    auth.setTeamMemberRole(team.id, user.id, "reader");
-    expect(auth.isTeamManager(team.id, user.id)).toBe(false);
-    expect(auth.countTeamManagers(team.id)).toBe(1);
+    expect(await auth.countTeamManagers(team.id)).toBe(1);
+    await auth.setTeamMemberRole(team.id, user.id, "manager");
+    expect(await auth.isTeamManager(team.id, user.id)).toBe(true);
+    expect(await auth.countTeamManagers(team.id)).toBe(2);
+    await auth.setTeamMemberRole(team.id, user.id, "reader");
+    expect(await auth.isTeamManager(team.id, user.id)).toBe(false);
+    expect(await auth.countTeamManagers(team.id)).toBe(1);
   });
 
-  it("only lists teams the user manages via listManagedTeams", () => {
-    const manager = auth.createUser({ email: "onlymanager@corp.com", password: "pw12345678", role: "user" });
-    const plainMember = auth.createUser({ email: "onlymember@corp.com", password: "pw12345678", role: "user" });
-    const managed = auth.createTeam({ name: "Managed" }, manager.id);
-    const unmanaged = auth.createTeam({ name: "Unmanaged" }, plainMember.id);
-    auth.addTeamMember(unmanaged.id, manager.id);
+  it("only lists teams the user manages via listManagedTeams", async () => {
+    const manager = await auth.createUser({ email: "onlymanager@corp.com", password: "pw12345678", role: "user" });
+    const plainMember = await auth.createUser({ email: "onlymember@corp.com", password: "pw12345678", role: "user" });
+    const managed = await auth.createTeam({ name: "Managed" }, manager.id);
+    const unmanaged = await auth.createTeam({ name: "Unmanaged" }, plainMember.id);
+    await auth.addTeamMember(unmanaged.id, manager.id);
 
-    const managedByManager = auth.listManagedTeams(manager.id).map((t) => t.id);
+    const managedByManager = (await auth.listManagedTeams(manager.id)).map((t) => t.id);
     expect(managedByManager).toContain(managed.id);
     expect(managedByManager).not.toContain(unmanaged.id);
   });
 
-  it("sets, upgrades, and revokes a team's connection grant, with the connection name embedded", () => {
-    const owner = auth.createUser({ email: "owner5@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "Data" }, owner.id);
-    const conn = store.addConnection(connection("data_db"));
+  it("sets, upgrades, and revokes a team's connection grant, with the connection name embedded", async () => {
+    const owner = await auth.createUser({ email: "owner5@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "Data" }, owner.id);
+    const conn = await store.addConnection(connection("data_db"));
 
-    expect(auth.listTeamGrants(team.id)).toEqual([]);
-    auth.setTeamGrant(team.id, conn.id, "read");
-    expect(auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "read" }]);
-    auth.setTeamGrant(team.id, conn.id, "write");
-    expect(auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "write" }]);
-    auth.setTeamGrant(team.id, conn.id, null);
-    expect(auth.listTeamGrants(team.id)).toEqual([]);
+    expect(await auth.listTeamGrants(team.id)).toEqual([]);
+    await auth.setTeamGrant(team.id, conn.id, "read");
+    expect(await auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "read" }]);
+    await auth.setTeamGrant(team.id, conn.id, "write");
+    expect(await auth.listTeamGrants(team.id)).toEqual([{ connectionId: conn.id, connectionName: "data_db", access: "write" }]);
+    await auth.setTeamGrant(team.id, conn.id, null);
+    expect(await auth.listTeamGrants(team.id)).toEqual([]);
   });
 
-  it("unions grants across every team a user belongs to", () => {
-    const owner = auth.createUser({ email: "owner6@corp.com", password: "pw12345678", role: "user" });
-    const teamA = auth.createTeam({ name: "A" }, owner.id);
-    const teamB = auth.createTeam({ name: "B" }, owner.id);
-    const connA = store.addConnection(connection("svc_a"));
-    const connB = store.addConnection(connection("svc_b"));
-    const user = auth.createUser({ email: "multi@corp.com", password: "pw12345678", role: "user" });
-    auth.addTeamMember(teamA.id, user.id, "editor");
-    auth.addTeamMember(teamB.id, user.id, "editor");
-    auth.setTeamGrant(teamA.id, connA.id, "read");
-    auth.setTeamGrant(teamB.id, connB.id, "write");
+  it("unions grants across every team a user belongs to", async () => {
+    const owner = await auth.createUser({ email: "owner6@corp.com", password: "pw12345678", role: "user" });
+    const teamA = await auth.createTeam({ name: "A" }, owner.id);
+    const teamB = await auth.createTeam({ name: "B" }, owner.id);
+    const connA = await store.addConnection(connection("svc_a"));
+    const connB = await store.addConnection(connection("svc_b"));
+    const user = await auth.createUser({ email: "multi@corp.com", password: "pw12345678", role: "user" });
+    await auth.addTeamMember(teamA.id, user.id, "editor");
+    await auth.addTeamMember(teamB.id, user.id, "editor");
+    await auth.setTeamGrant(teamA.id, connA.id, "read");
+    await auth.setTeamGrant(teamB.id, connB.id, "write");
 
-    const readable = auth.readableConnectionIds(user);
+    const readable = await auth.readableConnectionIds(user);
     expect(readable).not.toBe("all");
     expect([...(readable as Set<string>)].sort()).toEqual([connA.id, connB.id].sort());
-    expect(auth.canRead(user, connA.id)).toBe(true);
-    expect(auth.canWrite(user, connA.id)).toBe(false);
-    expect(auth.canWrite(user, connB.id)).toBe(true);
+    expect(await auth.canRead(user, connA.id)).toBe(true);
+    expect(await auth.canWrite(user, connA.id)).toBe(false);
+    expect(await auth.canWrite(user, connB.id)).toBe(true);
   });
 
-  it("gives a user on no team an empty set, never 'all'", () => {
-    const user = auth.createUser({ email: "lonely@corp.com", password: "pw12345678", role: "user" });
-    const readable = auth.readableConnectionIds(user);
+  it("gives a user on no team an empty set, never 'all'", async () => {
+    const user = await auth.createUser({ email: "lonely@corp.com", password: "pw12345678", role: "user" });
+    const readable = await auth.readableConnectionIds(user);
     expect(readable).not.toBe("all");
     expect((readable as Set<string>).size).toBe(0);
-    const conn = store.addConnection(connection("untouched_db"));
-    expect(auth.canRead(user, conn.id)).toBe(false);
-    expect(auth.canWrite(user, conn.id)).toBe(false);
+    const conn = await store.addConnection(connection("untouched_db"));
+    expect(await auth.canRead(user, conn.id)).toBe(false);
+    expect(await auth.canWrite(user, conn.id)).toBe(false);
   });
 
-  it("always gives an admin 'all', regardless of team state", () => {
-    const admin = auth.createUser({ email: "admin@corp.com", password: "pw12345678", role: "admin" });
-    expect(auth.readableConnectionIds(admin)).toBe("all");
-    const conn = store.addConnection(connection("admin_probe_db"));
-    expect(auth.canRead(admin, conn.id)).toBe(true);
-    expect(auth.canWrite(admin, conn.id)).toBe(true);
+  it("always gives an admin 'all', regardless of team state", async () => {
+    const admin = await auth.createUser({ email: "admin@corp.com", password: "pw12345678", role: "admin" });
+    expect(await auth.readableConnectionIds(admin)).toBe("all");
+    const conn = await store.addConnection(connection("admin_probe_db"));
+    expect(await auth.canRead(admin, conn.id)).toBe(true);
+    expect(await auth.canWrite(admin, conn.id)).toBe(true);
   });
 
-  it("a reader can never write, even with a write grant — role is a second, independent gate", () => {
-    const owner = auth.createUser({ email: "owner7@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "ReadersOnly" }, owner.id);
-    const conn = store.addConnection(connection("reader_probe_db"));
-    const reader = auth.createUser({ email: "reader@corp.com", password: "pw12345678", role: "user" });
-    auth.addTeamMember(team.id, reader.id, "reader");
-    auth.setTeamGrant(team.id, conn.id, "write");
-    expect(auth.canRead(reader, conn.id)).toBe(true);
-    expect(auth.canWrite(reader, conn.id)).toBe(false);
+  it("a reader can never write, even with a write grant — role is a second, independent gate", async () => {
+    const owner = await auth.createUser({ email: "owner7@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "ReadersOnly" }, owner.id);
+    const conn = await store.addConnection(connection("reader_probe_db"));
+    const reader = await auth.createUser({ email: "reader@corp.com", password: "pw12345678", role: "user" });
+    await auth.addTeamMember(team.id, reader.id, "reader");
+    await auth.setTeamGrant(team.id, conn.id, "write");
+    expect(await auth.canRead(reader, conn.id)).toBe(true);
+    expect(await auth.canWrite(reader, conn.id)).toBe(false);
   });
 
-  it("deleteTeam cascades: grant, membership, and dashboard shares are all removed", () => {
-    const owner = auth.createUser({ email: "owner8@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "Doomed" }, owner.id);
-    const conn = store.addConnection(connection("doomed_db"));
-    const user = auth.createUser({ email: "doomed@corp.com", password: "pw12345678", role: "user" });
-    auth.addTeamMember(team.id, user.id);
-    auth.setTeamGrant(team.id, conn.id, "read");
-    const dashboard = store.addDashboard({ name: "Doomed dash", ownerId: user.id, shared: false, teamIds: [team.id] });
+  it("deleteTeam cascades: grant, membership, and dashboard shares are all removed", async () => {
+    const owner = await auth.createUser({ email: "owner8@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "Doomed" }, owner.id);
+    const conn = await store.addConnection(connection("doomed_db"));
+    const user = await auth.createUser({ email: "doomed@corp.com", password: "pw12345678", role: "user" });
+    await auth.addTeamMember(team.id, user.id);
+    await auth.setTeamGrant(team.id, conn.id, "read");
+    const dashboard = await store.addDashboard({ name: "Doomed dash", ownerId: user.id, shared: false, teamIds: [team.id] });
 
-    expect(auth.canRead(user, conn.id)).toBe(true);
-    expect(store.getDashboard(dashboard.id)?.teamIds).toEqual([team.id]);
+    expect(await auth.canRead(user, conn.id)).toBe(true);
+    expect((await store.getDashboard(dashboard.id))?.teamIds).toEqual([team.id]);
 
-    auth.deleteTeam(team.id);
+    await auth.deleteTeam(team.id);
 
-    expect(auth.canRead(user, conn.id)).toBe(false);
-    expect(auth.listTeamMembers(team.id)).toEqual([]);
-    expect(auth.listTeamGrants(team.id)).toEqual([]);
-    const after = store.getDashboard(dashboard.id);
+    expect(await auth.canRead(user, conn.id)).toBe(false);
+    expect(await auth.listTeamMembers(team.id)).toEqual([]);
+    expect(await auth.listTeamGrants(team.id)).toEqual([]);
+    const after = await store.getDashboard(dashboard.id);
     expect(after).not.toBeNull();
     expect(after!.teamIds).toEqual([]);
     expect(after!.shared).toBe(false);
   });
 
-  it("deleteUser cascades team membership", () => {
-    const creator = auth.createUser({ email: "creator2@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "Ephemeral" }, creator.id);
-    const user = auth.createUser({ email: "ephemeral@corp.com", password: "pw12345678", role: "user" });
-    auth.addTeamMember(team.id, user.id);
-    expect(auth.listTeamMembers(team.id)).toHaveLength(2);
+  it("deleteUser cascades team membership", async () => {
+    const creator = await auth.createUser({ email: "creator2@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "Ephemeral" }, creator.id);
+    const user = await auth.createUser({ email: "ephemeral@corp.com", password: "pw12345678", role: "user" });
+    await auth.addTeamMember(team.id, user.id);
+    expect(await auth.listTeamMembers(team.id)).toHaveLength(2);
 
-    auth.deleteUser(user.id);
-    expect(auth.listTeamMembers(team.id).map((m) => m.id)).toEqual([creator.id]);
+    await auth.deleteUser(user.id);
+    expect((await auth.listTeamMembers(team.id)).map((m) => m.id)).toEqual([creator.id]);
   });
 
-  it("deleteConnection cleans up any team grants pointing at it", () => {
-    const owner = auth.createUser({ email: "owner9@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "ConnCleanup" }, owner.id);
-    const conn = store.addConnection(connection("to_be_deleted_db"));
-    auth.setTeamGrant(team.id, conn.id, "read");
-    expect(auth.listTeamGrants(team.id)).toHaveLength(1);
+  it("deleteConnection cleans up any team grants pointing at it", async () => {
+    const owner = await auth.createUser({ email: "owner9@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "ConnCleanup" }, owner.id);
+    const conn = await store.addConnection(connection("to_be_deleted_db"));
+    await auth.setTeamGrant(team.id, conn.id, "read");
+    expect(await auth.listTeamGrants(team.id)).toHaveLength(1);
 
-    store.deleteConnection(conn.id);
-    expect(auth.listTeamGrants(team.id)).toEqual([]);
+    await store.deleteConnection(conn.id);
+    expect(await auth.listTeamGrants(team.id)).toEqual([]);
   });
 });
 
 describe("dashboards: team visibility", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("a dashboard shared with two teams is visible to a member of either", () => {
-    const owner = auth.createUser({ email: "owner@corp.com", password: "pw12345678", role: "user" });
-    const teamA = auth.createTeam({ name: "VisA" }, owner.id);
-    const teamB = auth.createTeam({ name: "VisB" }, owner.id);
-    const memberA = auth.createUser({ email: "membera@corp.com", password: "pw12345678", role: "user" });
-    const memberB = auth.createUser({ email: "memberb@corp.com", password: "pw12345678", role: "user" });
-    const outsider = auth.createUser({ email: "outsider@corp.com", password: "pw12345678", role: "user" });
-    auth.addTeamMember(teamA.id, memberA.id);
-    auth.addTeamMember(teamB.id, memberB.id);
+  it("a dashboard shared with two teams is visible to a member of either", async () => {
+    const owner = await auth.createUser({ email: "owner@corp.com", password: "pw12345678", role: "user" });
+    const teamA = await auth.createTeam({ name: "VisA" }, owner.id);
+    const teamB = await auth.createTeam({ name: "VisB" }, owner.id);
+    const memberA = await auth.createUser({ email: "membera@corp.com", password: "pw12345678", role: "user" });
+    const memberB = await auth.createUser({ email: "memberb@corp.com", password: "pw12345678", role: "user" });
+    const outsider = await auth.createUser({ email: "outsider@corp.com", password: "pw12345678", role: "user" });
+    await auth.addTeamMember(teamA.id, memberA.id);
+    await auth.addTeamMember(teamB.id, memberB.id);
 
-    const dash = store.addDashboard({
+    const dash = await store.addDashboard({
       name: "Federated revenue",
       ownerId: owner.id,
       shared: false,
@@ -274,126 +267,126 @@ describe("dashboards: team visibility", () => {
     });
 
     for (const viewer of [memberA, memberB]) {
-      const page = store.listDashboards({ userId: viewer.id });
+      const page = await store.listDashboards({ userId: viewer.id });
       expect(page.rows.map((d) => d.id)).toContain(dash.id);
     }
-    const outsiderPage = store.listDashboards({ userId: outsider.id });
+    const outsiderPage = await store.listDashboards({ userId: outsider.id });
     expect(outsiderPage.rows.map((d) => d.id)).not.toContain(dash.id);
   });
 
-  it("hides a shared dashboard whose every panel queries a connection the viewer cannot read", () => {
-    const owner = auth.createUser({ email: "panel-owner@corp.com", password: "pw12345678", role: "user" });
-    const insider = auth.createUser({ email: "panel-insider@corp.com", password: "pw12345678", role: "user" });
-    const outsider = auth.createUser({ email: "panel-outsider@corp.com", password: "pw12345678", role: "user" });
-    const granted = auth.createTeam({ name: "PanelGranted" }, owner.id);
-    const ungranted = auth.createTeam({ name: "PanelUngranted" }, owner.id);
-    auth.addTeamMember(granted.id, insider.id);
-    auth.addTeamMember(ungranted.id, outsider.id);
+  it("hides a shared dashboard whose every panel queries a connection the viewer cannot read", async () => {
+    const owner = await auth.createUser({ email: "panel-owner@corp.com", password: "pw12345678", role: "user" });
+    const insider = await auth.createUser({ email: "panel-insider@corp.com", password: "pw12345678", role: "user" });
+    const outsider = await auth.createUser({ email: "panel-outsider@corp.com", password: "pw12345678", role: "user" });
+    const granted = await auth.createTeam({ name: "PanelGranted" }, owner.id);
+    const ungranted = await auth.createTeam({ name: "PanelUngranted" }, owner.id);
+    await auth.addTeamMember(granted.id, insider.id);
+    await auth.addTeamMember(ungranted.id, outsider.id);
 
-    const conn = store.addConnection(connection("billing_db"));
-    auth.setTeamGrant(granted.id, conn.id, "read");
+    const conn = await store.addConnection(connection("billing_db"));
+    await auth.setTeamGrant(granted.id, conn.id, "read");
 
-    const dash = store.addDashboard({ name: "Billing", ownerId: owner.id, shared: true });
-    store.addPanel(v7(), dash.id, panelSpec("billing_db"));
+    const dash = await store.addDashboard({ name: "Billing", ownerId: owner.id, shared: true });
+    await store.addPanel(v7(), dash.id, panelSpec("billing_db"));
 
-    expect(store.listDashboards({ userId: insider.id }).rows.map((d) => d.id)).toContain(dash.id);
-    expect(store.listDashboards({ userId: outsider.id }).rows.map((d) => d.id)).not.toContain(dash.id);
-    expect(store.listDashboards({ userId: owner.id }).rows.map((d) => d.id)).toContain(dash.id);
-    expect(store.listDashboards({ userId: outsider.id, isAdmin: true }).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await store.listDashboards({ userId: insider.id })).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await store.listDashboards({ userId: outsider.id })).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect((await store.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await store.listDashboards({ userId: outsider.id, isAdmin: true })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
-  it("keeps a panel-less dashboard visible — there is nothing to be denied yet", () => {
-    const owner = auth.createUser({ email: "empty-owner@corp.com", password: "pw12345678", role: "user" });
-    const viewer = auth.createUser({ email: "empty-viewer@corp.com", password: "pw12345678", role: "user" });
-    const dash = store.addDashboard({ name: "Blank slate", ownerId: owner.id, shared: true });
-    expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).toContain(dash.id);
+  it("keeps a panel-less dashboard visible — there is nothing to be denied yet", async () => {
+    const owner = await auth.createUser({ email: "empty-owner@corp.com", password: "pw12345678", role: "user" });
+    const viewer = await auth.createUser({ email: "empty-viewer@corp.com", password: "pw12345678", role: "user" });
+    const dash = await store.addDashboard({ name: "Blank slate", ownerId: owner.id, shared: true });
+    expect((await store.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
-  it("shows a dashboard when at least one of its panels is readable", () => {
-    const owner = auth.createUser({ email: "mixed-owner@corp.com", password: "pw12345678", role: "user" });
-    const viewer = auth.createUser({ email: "mixed-viewer@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "MixedTeam" }, owner.id);
-    auth.addTeamMember(team.id, viewer.id);
-    const readable = store.addConnection(connection("mixed_readable"));
-    store.addConnection(connection("mixed_secret"));
-    auth.setTeamGrant(team.id, readable.id, "read");
+  it("shows a dashboard when at least one of its panels is readable", async () => {
+    const owner = await auth.createUser({ email: "mixed-owner@corp.com", password: "pw12345678", role: "user" });
+    const viewer = await auth.createUser({ email: "mixed-viewer@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "MixedTeam" }, owner.id);
+    await auth.addTeamMember(team.id, viewer.id);
+    const readable = await store.addConnection(connection("mixed_readable"));
+    await store.addConnection(connection("mixed_secret"));
+    await auth.setTeamGrant(team.id, readable.id, "read");
 
-    const dash = store.addDashboard({ name: "Mixed", ownerId: owner.id, shared: true });
-    store.addPanel(v7(), dash.id, panelSpec("mixed_secret"));
-    store.addPanel(v7(), dash.id, panelSpec("mixed_readable"));
+    const dash = await store.addDashboard({ name: "Mixed", ownerId: owner.id, shared: true });
+    await store.addPanel(v7(), dash.id, panelSpec("mixed_secret"));
+    await store.addPanel(v7(), dash.id, panelSpec("mixed_readable"));
 
-    expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await store.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
-  it("hides a multi-connection panel unless every connection is readable", () => {
-    const owner = auth.createUser({ email: "fed-owner@corp.com", password: "pw12345678", role: "user" });
-    const viewer = auth.createUser({ email: "fed-viewer@corp.com", password: "pw12345678", role: "user" });
-    const team = auth.createTeam({ name: "FedTeam" }, owner.id);
-    auth.addTeamMember(team.id, viewer.id);
-    const half = store.addConnection(connection("fed_half"));
-    store.addConnection(connection("fed_other"));
-    auth.setTeamGrant(team.id, half.id, "read");
+  it("hides a multi-connection panel unless every connection is readable", async () => {
+    const owner = await auth.createUser({ email: "fed-owner@corp.com", password: "pw12345678", role: "user" });
+    const viewer = await auth.createUser({ email: "fed-viewer@corp.com", password: "pw12345678", role: "user" });
+    const team = await auth.createTeam({ name: "FedTeam" }, owner.id);
+    await auth.addTeamMember(team.id, viewer.id);
+    const half = await store.addConnection(connection("fed_half"));
+    await store.addConnection(connection("fed_other"));
+    await auth.setTeamGrant(team.id, half.id, "read");
 
-    const dash = store.addDashboard({ name: "Federated", ownerId: owner.id, shared: true });
-    store.addPanel(v7(), dash.id, panelSpec("fed_half", "fed_other"));
+    const dash = await store.addDashboard({ name: "Federated", ownerId: owner.id, shared: true });
+    await store.addPanel(v7(), dash.id, panelSpec("fed_half", "fed_other"));
 
-    expect(store.listDashboards({ userId: viewer.id }).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect((await store.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).not.toContain(dash.id);
   });
 
-  it("a dashboard with no team share and shared=false is invisible to a non-owner", () => {
-    const owner = auth.createUser({ email: "solo-owner@corp.com", password: "pw12345678", role: "user" });
-    const other = auth.createUser({ email: "solo-other@corp.com", password: "pw12345678", role: "user" });
-    const dash = store.addDashboard({ name: "Solo private", ownerId: owner.id, shared: false });
-    expect(store.listDashboards({ userId: other.id }).rows.map((d) => d.id)).not.toContain(dash.id);
-    expect(store.listDashboards({ userId: owner.id }).rows.map((d) => d.id)).toContain(dash.id);
+  it("a dashboard with no team share and shared=false is invisible to a non-owner", async () => {
+    const owner = await auth.createUser({ email: "solo-owner@corp.com", password: "pw12345678", role: "user" });
+    const other = await auth.createUser({ email: "solo-other@corp.com", password: "pw12345678", role: "user" });
+    const dash = await store.addDashboard({ name: "Solo private", ownerId: owner.id, shared: false });
+    expect((await store.listDashboards({ userId: other.id })).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect((await store.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
 });
 
 describe("ownership integrity", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("countOwnedResources reflects dashboards owned by a user", () => {
-    const user = auth.createUser({ email: "owner-count@corp.com", password: "pw12345678", role: "user" });
-    expect(store.countOwnedResources(user.id)).toEqual({ dashboards: 0, savedViews: 0 });
-    store.addDashboard({ name: "Mine", ownerId: user.id, shared: false });
-    expect(store.countOwnedResources(user.id)).toEqual({ dashboards: 1, savedViews: 0 });
+  it("countOwnedResources reflects dashboards owned by a user", async () => {
+    const user = await auth.createUser({ email: "owner-count@corp.com", password: "pw12345678", role: "user" });
+    expect(await store.countOwnedResources(user.id)).toEqual({ dashboards: 0, savedViews: 0 });
+    await store.addDashboard({ name: "Mine", ownerId: user.id, shared: false });
+    expect(await store.countOwnedResources(user.id)).toEqual({ dashboards: 1, savedViews: 0 });
   });
 });
 
 describe("grant delegation", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("refuses to grant access the actor does not have", () => {
-    const manager = auth.createUser({ email: "grant-mgr@corp.com", password: "pw12345678", role: "user" });
-    const conn = store.addConnection(connection("grant-unreachable"));
-    expect(() => session.assertGrantable(manager, conn.id, "read")).toThrow(/do not have yourself/);
-    expect(() => session.assertGrantable(manager, conn.id, "write")).toThrow(/do not have yourself/);
+  it("refuses to grant access the actor does not have", async () => {
+    const manager = await auth.createUser({ email: "grant-mgr@corp.com", password: "pw12345678", role: "user" });
+    const conn = await store.addConnection(connection("grant-unreachable"));
+    await expect(session.assertGrantable(manager, conn.id, "read")).rejects.toThrow(/do not have yourself/);
+    await expect(session.assertGrantable(manager, conn.id, "write")).rejects.toThrow(/do not have yourself/);
   });
 
-  it("refuses to escalate read access into a write grant", () => {
-    const manager = auth.createUser({ email: "grant-reader@corp.com", password: "pw12345678", role: "user" });
-    const conn = store.addConnection(connection("grant-readonly"));
-    const team = auth.createTeam({ name: "readers" }, manager.id);
-    auth.setTeamGrant(team.id, conn.id, "read");
+  it("refuses to escalate read access into a write grant", async () => {
+    const manager = await auth.createUser({ email: "grant-reader@corp.com", password: "pw12345678", role: "user" });
+    const conn = await store.addConnection(connection("grant-readonly"));
+    const team = await auth.createTeam({ name: "readers" }, manager.id);
+    await auth.setTeamGrant(team.id, conn.id, "read");
 
-    expect(() => session.assertGrantable(manager, conn.id, "read")).not.toThrow();
-    expect(() => session.assertGrantable(manager, conn.id, "write")).toThrow(/do not have yourself/);
+    await expect(session.assertGrantable(manager, conn.id, "read")).resolves.not.toThrow();
+    await expect(session.assertGrantable(manager, conn.id, "write")).rejects.toThrow(/do not have yourself/);
   });
 
-  it("allows passing on access the actor holds, and always allows revoking", () => {
-    const manager = auth.createUser({ email: "grant-writer@corp.com", password: "pw12345678", role: "user" });
-    const conn = store.addConnection(connection("grant-writable"));
-    const team = auth.createTeam({ name: "writers" }, manager.id);
-    auth.setTeamGrant(team.id, conn.id, "write");
+  it("allows passing on access the actor holds, and always allows revoking", async () => {
+    const manager = await auth.createUser({ email: "grant-writer@corp.com", password: "pw12345678", role: "user" });
+    const conn = await store.addConnection(connection("grant-writable"));
+    const team = await auth.createTeam({ name: "writers" }, manager.id);
+    await auth.setTeamGrant(team.id, conn.id, "write");
 
-    expect(() => session.assertGrantable(manager, conn.id, "write")).not.toThrow();
-    const stranger = auth.createUser({ email: "grant-revoker@corp.com", password: "pw12345678", role: "user" });
-    expect(() => session.assertGrantable(stranger, conn.id, null)).not.toThrow();
+    await expect(session.assertGrantable(manager, conn.id, "write")).resolves.not.toThrow();
+    const stranger = await auth.createUser({ email: "grant-revoker@corp.com", password: "pw12345678", role: "user" });
+    await expect(session.assertGrantable(stranger, conn.id, null)).resolves.not.toThrow();
   });
 
-  it("leaves admins unconstrained", () => {
-    const admin = auth.createUser({ email: "grant-admin@corp.com", password: "pw12345678", role: "admin" });
-    const conn = store.addConnection(connection("grant-admin-target"));
-    expect(() => session.assertGrantable(admin, conn.id, "write")).not.toThrow();
+  it("leaves admins unconstrained", async () => {
+    const admin = await auth.createUser({ email: "grant-admin@corp.com", password: "pw12345678", role: "admin" });
+    const conn = await store.addConnection(connection("grant-admin-target"));
+    await expect(session.assertGrantable(admin, conn.id, "write")).resolves.not.toThrow();
   });
 });

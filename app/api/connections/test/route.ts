@@ -43,7 +43,7 @@ export async function POST(req: Request) {
 
     const connId = b.connectionId || b.cloneFrom;
     if (connId) {
-      const source = getConnection(connId);
+      const source = await getConnection(connId);
       if (source) {
         engine = b.engine ?? source.engine;
         host = b.host ?? source.host;

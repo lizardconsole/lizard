@@ -47,7 +47,7 @@ export async function runTableSearch(connections: ConnectionConfig[], params: Pa
     connections.map(async (conn) => {
       const entries = await listTableNames(conn);
       if (entries.length === 0) return;
-      const overrides = listTableOverridesForConnection(conn.id);
+      const overrides = await listTableOverridesForConnection(conn.id);
       const hasSchema = supportsSchemas(conn.engine);
       for (const e of entries) {
         if (schemaFilter && !e.schema.toLowerCase().startsWith(schemaFilter)) continue;

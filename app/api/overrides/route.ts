@@ -55,9 +55,9 @@ const columnOverrideSchema = z.object({
 export async function GET() {
   try {
     const user = await requireUser();
-    const readable = readableConnectionIds(user);
-    const tables = listTableOverrides();
-    const columns = listColumnOverrides();
+    const readable = await readableConnectionIds(user);
+    const tables = await listTableOverrides();
+    const columns = await listColumnOverrides();
     if (readable === "all") return ok({ tables, columns });
     return ok({
       tables: tables.filter((t) => readable.has(t.connectionId)),
@@ -73,10 +73,10 @@ export async function POST(req: Request) {
     const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
     await requireConnectionAccess(body.connectionId, "write");
     if (body.kind === "table") {
-      setTableOverride(body);
+      await setTableOverride(body);
       invalidateSearchTargets();
     } else {
-      setColumnOverride(body);
+      await setColumnOverride(body);
     }
     return ok({ saved: true });
   } catch (e) {
@@ -92,10 +92,10 @@ export async function DELETE(req: Request) {
   try {
     const { ids } = deleteQuery(req);
     if (ids.length === 0) return fail(new Error("ids is required"));
-    const rows = ids.flatMap((id) => getColumnOverrideById(id) ?? []);
+    const rows = (await Promise.all(ids.map((id) => getColumnOverrideById(id)))).filter((r) => r !== undefined);
     const connectionIds = new Set(rows.map((r) => r.connectionId));
     for (const connectionId of connectionIds) await requireConnectionAccess(connectionId, "write");
-    deleteColumnOverride(ids);
+    await deleteColumnOverride(ids);
     return ok({ deleted: true });
   } catch (e) {
     return fail(e);

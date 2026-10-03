@@ -9,11 +9,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ connect
   try {
     const user = await requireUser();
     const { connection } = await params;
-    const conn = getConnection(connection);
+    const conn = await getConnection(connection);
     if (!conn || conn.disabled) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     }
-    const readable = readableConnectionIds(user);
+    const readable = await readableConnectionIds(user);
     if (readable !== "all" && !readable.has(conn.id)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }

@@ -30,7 +30,7 @@ export async function GET(req: Request) {
       offset: query.offset,
       pinnedOnly: query.pinned,
     };
-    const { rows, total } = listDashboardsFor(user, listQuery);
+    const { rows, total } = await listDashboardsFor(user, listQuery);
     return ok(rows, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       })
       .parse(await req.json());
     await assertOwnTeams(user, body.teamIds ?? []);
-    const dashboard = addDashboard({
+    const dashboard = await addDashboard({
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,

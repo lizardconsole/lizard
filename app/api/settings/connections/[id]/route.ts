@@ -12,7 +12,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     await requireConnectionAccess(id, "read");
-    const conn = getConnection(id);
+    const conn = await getConnection(id);
     if (!conn) return fail(new Error("Connection not found"));
     return ok(redact(conn));
   } catch (e) {
@@ -24,10 +24,10 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     await requireAdmin();
     const { id } = await params;
-    const existing = getConnection(id);
+    const existing = await getConnection(id);
     if (!existing) return fail(new Error("Connection not found"));
     const body = connectionBaseSchema.partial().parse(await req.json());
-    const updated = updateConnection(id, {
+    const updated = await updateConnection(id, {
       ...body,
       writeUser: body.writeUser === undefined ? undefined : body.writeUser,
       writePassword: body.writePassword === undefined ? undefined : body.writePassword,
@@ -46,7 +46,7 @@ export async function DELETE(_req: Request, { params }: Params) {
   try {
     await requireAdmin();
     const { id } = await params;
-    deleteConnection(id);
+    await deleteConnection(id);
     invalidateCatalog(id);
     closePools(id);
     return ok({ deleted: true });

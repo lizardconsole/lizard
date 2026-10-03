@@ -14,7 +14,7 @@ export const GET = handler.schema(getQuery, async function GET(_req, query) {
   if (!query.connectionId || !query.schema || !query.table) {
     abort.badRequest("connectionId, schema and table are required");
   }
-  return getUserTablePrefs(user.id, query.connectionId, query.schema, query.table);
+  return await getUserTablePrefs(user.id, query.connectionId, query.schema, query.table);
 });
 
 const getBody = createBody(
@@ -29,6 +29,6 @@ const getBody = createBody(
 
 export const POST = handler.schema(getBody, async function POST(_req, body) {
   const user = await requireUser();
-  setUserTablePref(user.id, body.connectionId, body.schema, body.table, body.key, body.value);
+  await setUserTablePref(user.id, body.connectionId, body.schema, body.table, body.key, body.value);
   return { saved: true };
 });

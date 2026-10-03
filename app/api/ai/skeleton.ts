@@ -2,7 +2,7 @@ import type { Catalog } from "@/lib/types";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
 import { catalogToDbml, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
 import { AI_SKELETON_CHAR_BUDGET } from "@/config";
-import { connectionNameResolver, formatColumn, inScope, tableHeader } from "./catalog-text";
+import { catalogConnectionNameResolver, formatColumn, inScope, tableHeader } from "./catalog-text";
 import type { OverviewCovers } from "./tools/describe-table";
 import { findRelevantTableSubgraph } from "@/lib/introspect/relevance";
 
@@ -20,7 +20,10 @@ export interface BuildSkeletonArgs {
   scope?: string[] | undefined;
   budget?: number | undefined;
   question?: string | undefined;
+  resolveConnectionName?: ((id: string) => string) | undefined;
 }
+
+type NameResolver = (id: string) => string;
 
 export interface SkeletonCoversArgs {
   skeleton: Skeleton;
@@ -43,13 +46,14 @@ export function skeletonCovers(args: SkeletonCoversArgs): OverviewCovers | undef
 
 export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
   const { catalog, scope, budget = AI_SKELETON_CHAR_BUDGET, question } = args;
+  const resolve = args.resolveConnectionName ?? catalogConnectionNameResolver(catalog);
 
   if (question?.trim()) {
-    const pruned = buildPrunedDbml(catalog, scope, question, budget);
+    const pruned = buildPrunedDbml(catalog, scope, question, budget, resolve);
     if (pruned) return pruned;
   }
 
-  return buildTieredSkeleton(catalog, scope, budget);
+  return buildTieredSkeleton(catalog, scope, budget, resolve);
 }
 
 function collectTableKeys(tables: { connectionName: string; schema: string; name: string }[]): Set<string> {
@@ -62,7 +66,13 @@ function collectTableKeys(tables: { connectionName: string; schema: string; name
   return keys;
 }
 
-function buildPrunedDbml(catalog: Catalog, scope: string[] | undefined, question: string, budget: number): Skeleton | null {
+function buildPrunedDbml(
+  catalog: Catalog,
+  scope: string[] | undefined,
+  question: string,
+  budget: number,
+  resolve: NameResolver,
+): Skeleton | null {
   const subgraph = findRelevantTableSubgraph(catalog, question, scope);
   if (!subgraph.isPruned || subgraph.subgraphTables.length === 0) return null;
 
@@ -75,7 +85,7 @@ function buildPrunedDbml(catalog: Catalog, scope: string[] | undefined, question
 
   const text = subgraphToDbml(catalog, {
     scope,
-    resolveConnectionName: connectionNameResolver(catalog),
+    resolveConnectionName: resolve,
     subgraphTableKeys: subgraph.subgraphTableKeys,
     otherTableNames,
   });
@@ -106,9 +116,9 @@ function collectScopeTables(catalog: Catalog, scope?: string[]) {
   return tables;
 }
 
-function buildTieredSkeleton(catalog: Catalog, scope: string[] | undefined, budget: number): Skeleton {
+function buildTieredSkeleton(catalog: Catalog, scope: string[] | undefined, budget: number, resolve: NameResolver): Skeleton {
   for (const detail of TIERS) {
-    const text = render(catalog, detail, scope, budget);
+    const text = render(catalog, detail, scope, budget, resolve);
     if (text === null) continue;
 
     if (detail !== "dbml") {
@@ -119,15 +129,22 @@ function buildTieredSkeleton(catalog: Catalog, scope: string[] | undefined, budg
     return { text, detail: "dbml", truncated: false, coveredTables };
   }
 
-  const text = render(catalog, "tables", scope, budget, true) as string;
+  const text = render(catalog, "tables", scope, budget, resolve, true) as string;
   return { text, detail: "tables", truncated: true };
 }
 
-function render(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined, budget: number, truncate = false): string | null {
-  if (detail === "dbml") return renderDbml(catalog, scope, budget);
+function render(
+  catalog: Catalog,
+  detail: SkeletonDetail,
+  scope: string[] | undefined,
+  budget: number,
+  resolve: NameResolver,
+  truncate = false,
+): string | null {
+  if (detail === "dbml") return renderDbml(catalog, scope, budget, resolve);
   const parts: string[] = [];
   let size = 0;
-  for (const line of skeletonLines(catalog, detail, scope)) {
+  for (const line of skeletonLines(catalog, detail, scope, resolve)) {
     size += line.length + 1;
     if (size > budget) {
       if (!truncate) return null;
@@ -139,7 +156,7 @@ function render(catalog: Catalog, detail: SkeletonDetail, scope: string[] | unde
   return parts.join("\n");
 }
 
-function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: number): string | null {
+function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: number, resolve: NameResolver): string | null {
   let estimate = 0;
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
@@ -148,11 +165,16 @@ function renderDbml(catalog: Catalog, scope: string[] | undefined, budget: numbe
       if (estimate > budget) return null;
     }
   }
-  const text = catalogToDbml(catalog, { scope, resolveConnectionName: connectionNameResolver(catalog) });
+  const text = catalogToDbml(catalog, { scope, resolveConnectionName: resolve });
   return text.length > budget ? null : text;
 }
 
-function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[] | undefined): Generator<string> {
+function* skeletonLines(
+  catalog: Catalog,
+  detail: SkeletonDetail,
+  scope: string[] | undefined,
+  resolveConnectionName: NameResolver,
+): Generator<string> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
     const extras = [conn.description || null, conn.tags?.length ? `tags: ${conn.tags.join(", ")}` : null].filter(Boolean);
@@ -171,7 +193,6 @@ function* skeletonLines(catalog: Catalog, detail: SkeletonDetail, scope: string[
     }
   }
 
-  const resolveConnectionName = connectionNameResolver(catalog);
   for (const v of catalog.virtualFks) {
     const from = resolveConnectionName(v.fromConnection);
     const to = resolveConnectionName(v.toConnection);

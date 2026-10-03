@@ -65,14 +65,20 @@ export interface ListParams {
   columns?: string[];
 }
 
-function searchClauseFor(conn: ConnectionConfig, table: TableInfo, term: string, values: unknown[], dialect: Dialect): string {
-  const target = matchTargetFor(table, term, primaryKeyColumnsFor(conn, table));
+async function searchClauseFor(
+  conn: ConnectionConfig,
+  table: TableInfo,
+  term: string,
+  values: unknown[],
+  dialect: Dialect,
+): Promise<string> {
+  const target = matchTargetFor(table, term, await primaryKeyColumnsFor(conn, table));
   if (target.columns.length === 0) return "1 = 0";
   return buildMatchClause(target, term, values, dialect);
 }
 
-function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tableName: string): Table {
-  const overrides = getColumnOverrides(conn.id, schema, tableName);
+async function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tableName: string): Promise<Table> {
+  const overrides = await getColumnOverrides(conn.id, schema, tableName);
   return new Table(promoteColumns(raw, overrides), getDriver(conn.engine).dialect);
 }
 
@@ -85,7 +91,7 @@ function historySchema(conn: ConnectionConfig, table: Table): string {
 }
 
 export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
-  const conn = getConnection(connectionName);
+  const conn = await getConnection(connectionName);
   if (!conn) throw new CrudError(`Unknown connection: ${connectionName}`, 404);
   if (conn.disabled) throw new CrudError(`Connection "${connectionName}" is disabled`, 403);
   const catalog = await getConnectionCatalog(conn);
@@ -95,7 +101,7 @@ export async function resolveTable(connectionName: string, schema: string | unde
   const sch = catalog.schemas.find((s) => s.name === targetSchema);
   const tbl = sch?.tables.find((t) => t.name === table);
   if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
-  return { conn, table: createTable(conn, tbl, targetSchema, table) };
+  return { conn, table: await createTable(conn, tbl, targetSchema, table) };
 }
 
 function assertColumn(table: TableInfo, column: string): void {
@@ -104,17 +110,17 @@ function assertColumn(table: TableInfo, column: string): void {
   }
 }
 
-export function displayColumnFor(conn: ConnectionConfig, table: TableInfo): string | null {
-  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
+export async function displayColumnFor(conn: ConnectionConfig, table: TableInfo): Promise<string | null> {
+  const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
     return override.displayColumn;
   }
   return guessDisplayColumn(table);
 }
 
-export function primaryKeyColumnsFor(conn: ConnectionConfig, table: TableInfo): string[] {
+export async function primaryKeyColumnsFor(conn: ConnectionConfig, table: TableInfo): Promise<string[]> {
   if (table.primaryKey.length > 0) return table.primaryKey;
-  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
+  const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   return override?.primaryKey ?? [];
 }
 
@@ -131,8 +137,8 @@ interface DefaultSort {
   dir: "asc" | "desc";
 }
 
-function defaultSortFor(conn: ConnectionConfig, table: TableInfo): DefaultSort | null {
-  const override = resolveTableOverride(listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
+async function defaultSortFor(conn: ConnectionConfig, table: TableInfo): Promise<DefaultSort | null> {
+  const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.defaultSort && table.columns.some((c) => c.name === override.defaultSort)) {
     return { column: override.defaultSort, dir: override.defaultSortDir ?? "asc" };
   }
@@ -141,8 +147,13 @@ function defaultSortFor(conn: ConnectionConfig, table: TableInfo): DefaultSort |
   return lastDateCol ? { column: lastDateCol.name, dir: "desc" } : null;
 }
 
-function selectColumnsFor(conn: ConnectionConfig, table: Table, alwaysInclude: (string | null)[], requested?: string[]): Column[] {
-  const overrides = getColumnOverrides(conn.id, table.schema, table.name);
+async function selectColumnsFor(
+  conn: ConnectionConfig,
+  table: Table,
+  alwaysInclude: (string | null)[],
+  requested?: string[],
+): Promise<Column[]> {
+  const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const prunable = new Set(overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column));
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
   const wanted = requested?.length ? new Set(requested) : null;
@@ -162,7 +173,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
   const client = await getClient(conn, "read", timezone, { signal });
 
   try {
-    const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       params.filters ?? [],
@@ -173,13 +184,13 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     );
     const allValues: unknown[] = [...filterValues];
 
-    const searchClause = params.search ? searchClauseFor(conn, table, params.search, allValues, dialect) : "";
+    const searchClause = params.search ? await searchClauseFor(conn, table, params.search, allValues, dialect) : "";
 
     const clauses = [filterClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
     let orderSql = "";
-    const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
+    const fallbackSort = params.sort ? null : await defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
       orderSql = `ORDER BY ${table.column(params.sort).ref()} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
@@ -197,15 +208,15 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
       : dialect.quoteIdent(table.name);
 
-    const selectCols = selectColumnsFor(
+    const selectCols = await selectColumnsFor(
       conn,
       table,
       [
         ...effectiveKey(table),
-        displayColumnFor(conn, table),
+        await displayColumnFor(conn, table),
         params.sort ?? null,
         fallbackSort?.column ?? null,
-        ...labelInputColumns(conn, table),
+        ...(await labelInputColumns(conn, table)),
       ],
       params.columns,
     );
@@ -291,7 +302,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
   try {
     assertColumn(table, params.groupBy);
-    const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       params.filters ?? [],
@@ -318,13 +329,13 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       allValues.push(...values);
     }
 
-    const searchClause = params.search ? searchClauseFor(conn, table, params.search, allValues, dialect) : "";
+    const searchClause = params.search ? await searchClauseFor(conn, table, params.search, allValues, dialect) : "";
 
     const clauses = [filterClause, dateRangeClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
     let orderSql = "";
-    const fallbackSort = params.sort ? null : defaultSortFor(conn, table);
+    const fallbackSort = params.sort ? null : await defaultSortFor(conn, table);
     if (params.sort) {
       assertColumn(table, params.sort);
       orderSql = `${table.column(params.sort)} ${params.sortDir === "desc" ? "DESC" : "ASC"}`;
@@ -356,7 +367,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       if (dayRows.length === 0) return { rows: [], groupCounts: {}, fkLabels: {} };
 
       const selectCols = [
-        ...new Set([...effectiveKey(table), displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c)),
+        ...new Set([...effectiveKey(table), await displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c)),
       ];
       const selectColsSql = selectCols.map((c) => table.column(c).toSelect("t")).join(", ");
       const dateCol = table.column(params.groupBy).ref("t");
@@ -373,7 +384,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
           tagCols,
         );
         fetchParams.push(...fv);
-        const sc = params.search ? searchClauseFor(conn, table, params.search, fetchParams, dialect) : "";
+        const sc = params.search ? await searchClauseFor(conn, table, params.search, fetchParams, dialect) : "";
         const { lower, upper } = dayBounds(dr.__gk);
         fetchParams.push(lower);
         const lo = dialect.placeholder(fetchParams.length);
@@ -408,9 +419,9 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const scopedWhereSql = whereSql ? `${whereSql} AND ${groupFilterClause}` : `WHERE ${groupFilterClause}`;
     const scopedValues = [...allValues, ...nonNullKeys];
 
-    const selectCols = selectColumnsFor(conn, table, [
+    const selectCols = await selectColumnsFor(conn, table, [
       ...effectiveKey(table),
-      displayColumnFor(conn, table),
+      await displayColumnFor(conn, table),
       params.sort ?? null,
       fallbackSort?.column ?? null,
       params.groupBy,
@@ -474,7 +485,7 @@ export async function runExport(
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
 
   try {
-    const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       spec.filters ?? [],
@@ -485,7 +496,7 @@ export async function runExport(
     );
     const allValues: unknown[] = [...filterValues];
 
-    const searchClause = spec.search ? searchClauseFor(conn, table, spec.search, allValues, dialect) : "";
+    const searchClause = spec.search ? await searchClauseFor(conn, table, spec.search, allValues, dialect) : "";
 
     const clauses = [filterClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
@@ -494,10 +505,10 @@ export async function runExport(
       ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
       : dialect.quoteIdent(table.name);
 
-    const cols = selectColumnsFor(
+    const cols = await selectColumnsFor(
       conn,
       table,
-      [...effectiveKey(table), ...labelInputColumns(conn, table)],
+      [...effectiveKey(table), ...(await labelInputColumns(conn, table))],
       spec.columns.length > 0 ? spec.columns : undefined,
     );
 
@@ -577,10 +588,10 @@ export async function listLinkedRows(
   const resolvedOtherSchema = otherSchema || (supportsSchemas(conn.engine) ? "public" : conn.database);
   const rawOtherTable = catalog.schemas.find((s) => s.name === resolvedOtherSchema)?.tables.find((t) => t.name === otherTableName);
   if (!rawOtherTable) throw new CrudError("Unknown target table", 404);
-  const otherTable = createTable(conn, rawOtherTable, resolvedOtherSchema, otherTableName);
+  const otherTable = await createTable(conn, rawOtherTable, resolvedOtherSchema, otherTableName);
   const otherPk = effectiveKey(otherTable)[0];
   if (!otherPk) throw new CrudError("Target table has no primary key or unique constraint", 400);
-  const display = displayColumnFor(conn, otherTable) ?? otherPk;
+  const display = (await displayColumnFor(conn, otherTable)) ?? otherPk;
 
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
@@ -644,7 +655,7 @@ interface LabelJob {
   constants: LabelConstant[];
 }
 
-function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
+async function labelJobsFor(conn: ConnectionConfig, table: TableInfo): Promise<LabelJob[]> {
   const jobs: LabelJob[] = [];
 
   for (const fk of table.foreignKeys) {
@@ -660,10 +671,10 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
       constants: [],
     });
   }
-  const vfks = listVirtualFksForConnection(conn.id).filter((v) => vfkMatchesSource(v, conn.id, table.schema, table.name));
+  const vfks = (await listVirtualFksForConnection(conn.id)).filter((v) => vfkMatchesSource(v, conn.id, table.schema, table.name));
   for (const v of vfks) {
     if (v.pairs.length === 0) continue;
-    const target = getConnection(v.toConnection);
+    const target = await getConnection(v.toConnection);
     if (!target) continue;
     jobs.push({
       displayColumn: v.pairs[0]?.from ?? "",
@@ -678,8 +689,8 @@ function labelJobsFor(conn: ConnectionConfig, table: TableInfo): LabelJob[] {
   return jobs;
 }
 
-function labelInputColumns(conn: ConnectionConfig, table: TableInfo): string[] {
-  return labelJobsFor(conn, table).flatMap((job) => [
+async function labelInputColumns(conn: ConnectionConfig, table: TableInfo): Promise<string[]> {
+  return (await labelJobsFor(conn, table)).flatMap((job) => [
     ...job.pairs.map((p) => p.from),
     ...job.constants.filter((c) => c.side === "source").map((c) => c.toColumn),
   ]);
@@ -696,7 +707,7 @@ export async function fetchFkLabels(
 
   const timezone = await requestTimezone();
 
-  const jobs = labelJobsFor(conn, table);
+  const jobs = await labelJobsFor(conn, table);
 
   const keyColumnsFor = new Map<string, string[]>();
   for (const job of jobs) {
@@ -741,7 +752,7 @@ export async function fetchFkLabels(
         const targetCatalog = await getConnectionCatalog(job.targetConn);
         const rawTargetTable = targetCatalog.schemas.find((s) => s.name === job.schema)?.tables.find((t) => t.name === job.table);
         if (!rawTargetTable) return;
-        const targetTable = promoteColumns(rawTargetTable, getColumnOverrides(job.targetConn.id, job.schema, job.table));
+        const targetTable = promoteColumns(rawTargetTable, await getColumnOverrides(job.targetConn.id, job.schema, job.table));
         for (const p of job.pairs) if (!hasColumn(targetTable, p.to)) return;
         for (const c of job.constants) {
           if (c.side === "source") {
@@ -751,7 +762,7 @@ export async function fetchFkLabels(
           }
         }
 
-        const display = displayColumnFor(job.targetConn, targetTable);
+        const display = await displayColumnFor(job.targetConn, targetTable);
         if (!display) return;
         if (job.pairs.length === 1 && display === job.pairs[0]?.to) return;
 
@@ -882,7 +893,7 @@ export async function getRow(
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
     if (!row) return { row: undefined, fkLabels: {} };
-    const { tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
+    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
     normalizeTagColumns([row], tagCols);
     const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
     return { row, fkLabels };
@@ -907,7 +918,7 @@ export async function referenceOptions(
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") return [] as IdLabelOption[];
   const refCol = table.column(refColumn);
-  const display = displayColumnFor(conn, table) ?? refColumn;
+  const display = (await displayColumnFor(conn, table)) ?? refColumn;
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
@@ -1028,8 +1039,8 @@ interface WidgetOverrideColumns {
   tag: Set<string>;
 }
 
-function widgetOverrideColumns(connectionId: string, schema: string, tableName: string): WidgetOverrideColumns {
-  const overrides = getColumnOverrides(connectionId, schema, tableName);
+async function widgetOverrideColumns(connectionId: string, schema: string, tableName: string): Promise<WidgetOverrideColumns> {
+  const overrides = await getColumnOverrides(connectionId, schema, tableName);
   const json = new Set<string>();
   const tag = new Set<string>();
   for (const o of overrides) {
@@ -1083,7 +1094,7 @@ export async function createRow(
   const dialect = getDialect(conn.engine);
   const cols = writableColumns(table, data);
   if (cols.length === 0) throw new CrudError("No writable columns in payload");
-  const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
+  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const placeholders = cols.map((_, i) => dialect.placeholder(i + 1));
@@ -1127,7 +1138,7 @@ export async function createRow(
       }
       row = (await getRow(connection, schema, tableName, pkObj, { signal: NEVER_ABORTED })).row!;
     }
-    history.save({
+    await history.save({
       connectionId: conn.id,
       schema: historySchema(conn, table),
       table: tableName,
@@ -1184,7 +1195,7 @@ export async function importRows(
   const columnSql = targetColumns.map((c) => table.column(c)).join(", ");
   const batchSize = Math.max(1, Math.min(IMPORT_BATCH_SIZE, Math.floor(MAX_BIND_PARAMS / targetColumns.length)));
 
-  const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
+  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   const tally = new ImportTally();
@@ -1282,7 +1293,7 @@ export async function updateRow(
   const key = effectiveKey(table);
   const cols = writableColumns(table, data).filter((c) => !key.includes(c));
   if (cols.length === 0) throw new CrudError("No writable columns in payload");
-  const { json: jsonCols, tag: tagCols } = widgetOverrideColumns(conn.id, table.schema, tableName);
+  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values: unknown[] = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const sets = cols.map((c, i) => `${table.column(c)} = ${dialect.placeholder(i + 1)}`);
@@ -1345,7 +1356,7 @@ export async function updateRow(
       connections: [conn.id],
       rowCount: 1,
     });
-    history.save({
+    await history.save({
       connectionId: conn.id,
       schema: historySchema(conn, table),
       table: tableName,
@@ -1413,7 +1424,7 @@ export async function deleteRow(
       connections: [conn.id],
       rowCount: res.rowCount,
     });
-    history.save({
+    await history.save({
       connectionId: conn.id,
       schema: historySchema(conn, table),
       table: tableName,
@@ -1455,7 +1466,7 @@ async function rowExists(
 }
 
 export async function restoreRowRevision(revisionId: string, { signal, actor }: WriteOptions): Promise<Record<string, unknown>> {
-  const entry = history.entry(revisionId, signal);
+  const entry = await history.entry(revisionId, signal);
   if (!entry || !entry.data) throw new CrudError("Nothing to restore", 404);
   const opts: WriteOptions = { signal };
   if (actor !== undefined) opts.actor = actor;

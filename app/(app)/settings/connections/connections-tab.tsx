@@ -101,7 +101,7 @@ function StatusBadge({ role, error }: StatusBadgeProps) {
       <Check /> {role}
     </Badge>
   ) : (
-    <Badge variant="destructive" className="shrink-0" title={error}>
+    <Badge variant="destructive" className="pointer-events-auto shrink-0" title={error}>
       <TriangleAlert /> {role} failed
     </Badge>
   );
@@ -141,10 +141,10 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
   return (
     <Card
       ref={ref}
-      className="group relative h-full px-5 py-4 gap-3 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary"
+      className="group relative h-full px-5 pt-4 pb-11 gap-3 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary"
     >
       <Link href={`/settings/connections/${c.id}`} aria-label={c.label} className="absolute inset-0" />
-      <div className="relative flex items-start gap-3">
+      <div className="pointer-events-none relative flex items-start gap-3">
         <div
           className="shrink-0 grid place-items-center size-10 rounded-lg border"
           style={{ borderColor: "var(--border)", background: "var(--muted)" }}
@@ -192,7 +192,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
                 <Badge
                   key={tag}
                   variant="secondary"
-                  className="shrink-0 cursor-pointer hover:opacity-80"
+                  className="pointer-events-auto shrink-0 cursor-pointer hover:opacity-80"
                   style={tagChipStyle(tag)}
                   onClick={(e) => {
                     e.preventDefault();
@@ -209,7 +209,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
         </div>
       </div>
       <label
-        className="relative mt-auto flex items-center gap-2 text-[13px] select-none cursor-pointer w-fit self-end"
+        className="absolute right-4 bottom-3 z-10 flex items-center gap-2 text-[13px] select-none cursor-pointer"
         style={{ color: "var(--muted-foreground)" }}
       >
         <Switch size="sm" checked={!c.disabled} disabled={isToggling} onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)} />

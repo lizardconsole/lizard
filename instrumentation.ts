@@ -9,21 +9,23 @@ export async function register() {
       );
     }
 
-    const { initMetadataDb, pruneAudit } = await import("@/lib/metadata/store");
-    initMetadataDb();
+    const { initMetadataDb, pruneAudit, flushAudit } = await import("@/lib/metadata/store");
+    const { onShutdown } = await import("@/lib/shutdown");
+    onShutdown(flushAudit);
+    await initMetadataDb();
 
     const { env } = await import("@/config");
     const adminPassword = env("LIZARD_ADMIN_PASSWORD");
     if (adminPassword) {
       const { userCount, createUser } = await import("@/lib/auth/store");
-      if (userCount() === 0) {
+      if ((await userCount()) === 0) {
         const email = env.str("LIZARD_ADMIN_EMAIL", "admin@lizard.local");
-        createUser({ email, password: adminPassword, name: "Admin", role: "admin" });
+        await createUser({ email, password: adminPassword, name: "Admin", role: "admin" });
       }
     }
 
     try {
-      pruneAudit();
+      await pruneAudit();
     } catch {}
   }
 }

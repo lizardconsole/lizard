@@ -29,7 +29,7 @@ export function createExplorationTools(
   };
 }
 
-export function explorationToolLabel(name: string, input: any): string {
+export async function explorationToolLabel(name: string, input: any): Promise<string> {
   switch (name) {
     case "search_table_or_column":
       return searchTableOrColumnLabel(input);

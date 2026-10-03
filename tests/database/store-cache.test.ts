@@ -1,11 +1,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { ConnectionInput } from "@/lib/types";
 import { v7 } from "@/lib/uuid";
+import { testMetadataUrl } from "../support/metadata-url";
 
-process.env.LIZARD_METADATA_PATH = join(mkdtempSync(join(tmpdir(), "lizard-test-")), "meta.sqlite");
+process.env.LIZARD_METADATA_URL = await testMetadataUrl("test");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
@@ -29,43 +27,43 @@ function connection(name: string): ConnectionInput {
 }
 
 describe("connection registry cache", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("sees an added connection by both id and name", () => {
-    const c = store.addConnection(connection("probe"));
-    expect(store.getConnection("probe")?.id).toBe(c.id);
-    expect(store.getConnection(c.id)?.name).toBe("probe");
-    expect(store.listConnections(["probe"]).map((x) => x.id)).toEqual([c.id]);
-    store.deleteConnection(c.id);
+  it("sees an added connection by both id and name", async () => {
+    const c = await store.addConnection(connection("probe"));
+    expect((await store.getConnection("probe"))?.id).toBe(c.id);
+    expect((await store.getConnection(c.id))?.name).toBe("probe");
+    expect((await store.listConnections(["probe"])).map((x) => x.id)).toEqual([c.id]);
+    await store.deleteConnection(c.id);
   });
 
-  it("sees a rename, and forgets the old name", () => {
-    const c = store.addConnection(connection("before"));
-    store.updateConnection(c.id, { name: "after" });
-    expect(store.getConnection("after")?.id).toBe(c.id);
-    expect(store.getConnection("before")).toBeNull();
-    store.deleteConnection(c.id);
+  it("sees a rename, and forgets the old name", async () => {
+    const c = await store.addConnection(connection("before"));
+    await store.updateConnection(c.id, { name: "after" });
+    expect((await store.getConnection("after"))?.id).toBe(c.id);
+    expect(await store.getConnection("before")).toBeNull();
+    await store.deleteConnection(c.id);
   });
 
-  it("forgets a deleted connection", () => {
-    const c = store.addConnection(connection("gone"));
-    store.deleteConnection(c.id);
-    expect(store.getConnection("gone")).toBeNull();
-    expect(store.getConnection(c.id)).toBeNull();
+  it("forgets a deleted connection", async () => {
+    const c = await store.addConnection(connection("gone"));
+    await store.deleteConnection(c.id);
+    expect(await store.getConnection("gone")).toBeNull();
+    expect(await store.getConnection(c.id)).toBeNull();
   });
 });
 
 describe("override caches", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("reflects writes immediately, scoped to the connection they belong to", () => {
-    const a = store.addConnection(connection("ov-a"));
-    const b = store.addConnection(connection("ov-b"));
+  it("reflects writes immediately, scoped to the connection they belong to", async () => {
+    const a = await store.addConnection(connection("ov-a"));
+    const b = await store.addConnection(connection("ov-b"));
 
-    expect(store.listTableOverridesForConnection(a.id)).toEqual([]);
-    expect(store.listTableOverridesForConnection(b.id)).toEqual([]);
+    expect(await store.listTableOverridesForConnection(a.id)).toEqual([]);
+    expect(await store.listTableOverridesForConnection(b.id)).toEqual([]);
 
-    store.setTableOverride({
+    await store.setTableOverride({
       connectionId: a.id,
       schema: "public",
       table: "users",
@@ -80,10 +78,10 @@ describe("override caches", () => {
       tags: [],
     });
 
-    expect(store.listTableOverridesForConnection(a.id).map((o) => o.label)).toEqual(["Users"]);
-    expect(store.listTableOverridesForConnection(b.id)).toEqual([]);
+    expect((await store.listTableOverridesForConnection(a.id)).map((o) => o.label)).toEqual(["Users"]);
+    expect(await store.listTableOverridesForConnection(b.id)).toEqual([]);
 
-    store.setTableOverride({
+    await store.setTableOverride({
       connectionId: a.id,
       schema: "public",
       table: "users",
@@ -97,9 +95,9 @@ describe("override caches", () => {
       defaultSortDir: null,
       tags: [],
     });
-    expect(store.listTableOverridesForConnection(a.id).map((o) => o.label)).toEqual(["People"]);
+    expect((await store.listTableOverridesForConnection(a.id)).map((o) => o.label)).toEqual(["People"]);
 
-    store.setColumnOverride({
+    await store.setColumnOverride({
       id: v7(),
       connectionId: b.id,
       schema: "public",
@@ -117,49 +115,49 @@ describe("override caches", () => {
       options: null,
       extra: { virtual: false },
     });
-    expect(store.getColumnOverrides(b.id, "public", "t").map((o) => o.label)).toEqual(["C"]);
-    expect(store.getColumnOverrides(a.id, "public", "t")).toEqual([]);
+    expect((await store.getColumnOverrides(b.id, "public", "t")).map((o) => o.label)).toEqual(["C"]);
+    expect(await store.getColumnOverrides(a.id, "public", "t")).toEqual([]);
 
-    store.deleteConnection(a.id);
-    store.deleteConnection(b.id);
+    await store.deleteConnection(a.id);
+    await store.deleteConnection(b.id);
   });
 });
 
 describe("connection tag index", () => {
-  beforeAll(() => store.initMetadataDb());
+  beforeAll(async () => await store.initMetadataDb());
 
-  it("filters by tag, narrowing as more are added", () => {
-    const a = store.addConnection({ ...connection("tag-a"), tags: ["billing", "prod"] });
-    const b = store.addConnection({ ...connection("tag-b"), tags: ["billing"] });
-    const c = store.addConnection({ ...connection("tag-c"), tags: [] });
+  it("filters by tag, narrowing as more are added", async () => {
+    const a = await store.addConnection({ ...connection("tag-a"), tags: ["billing", "prod"] });
+    const b = await store.addConnection({ ...connection("tag-b"), tags: ["billing"] });
+    const c = await store.addConnection({ ...connection("tag-c"), tags: [] });
 
     const names = (conns: { name: string }[]) => conns.map((x) => x.name).sort();
-    expect(names(store.listConnectionsByTags(["billing"]))).toEqual(["tag-a", "tag-b"]);
-    expect(names(store.listConnectionsByTags(["billing", "prod"]))).toEqual(["tag-a"]);
-    expect(store.listConnectionsByTags(["nope"])).toEqual([]);
-    expect(names(store.listConnectionsByTags([]))).toEqual(expect.arrayContaining(["tag-a", "tag-b", "tag-c"]));
+    expect(names(await store.listConnectionsByTags(["billing"]))).toEqual(["tag-a", "tag-b"]);
+    expect(names(await store.listConnectionsByTags(["billing", "prod"]))).toEqual(["tag-a"]);
+    expect(await store.listConnectionsByTags(["nope"])).toEqual([]);
+    expect(names(await store.listConnectionsByTags([]))).toEqual(expect.arrayContaining(["tag-a", "tag-b", "tag-c"]));
 
-    expect(store.listConnectionTags()).toEqual(["billing", "prod"]);
+    expect(await store.listConnectionTags()).toEqual(["billing", "prod"]);
 
-    for (const x of [a, b, c]) store.deleteConnection(x.id);
+    for (const x of [a, b, c]) await store.deleteConnection(x.id);
   });
 
-  it("reflects tag edits and deletions immediately", () => {
-    const a = store.addConnection({ ...connection("tag-edit"), tags: ["old"] });
-    expect(store.listConnectionTags()).toContain("old");
+  it("reflects tag edits and deletions immediately", async () => {
+    const a = await store.addConnection({ ...connection("tag-edit"), tags: ["old"] });
+    expect(await store.listConnectionTags()).toContain("old");
 
-    store.updateConnection(a.id, { tags: ["new"] });
-    expect(store.listConnectionsByTags(["old"])).toEqual([]);
-    expect(store.listConnectionsByTags(["new"]).map((x) => x.name)).toEqual(["tag-edit"]);
+    await store.updateConnection(a.id, { tags: ["new"] });
+    expect(await store.listConnectionsByTags(["old"])).toEqual([]);
+    expect((await store.listConnectionsByTags(["new"])).map((x) => x.name)).toEqual(["tag-edit"]);
 
-    store.deleteConnection(a.id);
-    expect(store.listConnectionTags()).not.toContain("new");
+    await store.deleteConnection(a.id);
+    expect(await store.listConnectionTags()).not.toContain("new");
   });
 
-  it("leaves tags alone on an update that does not mention them", () => {
-    const a = store.addConnection({ ...connection("tag-keep"), tags: ["keep"] });
-    store.updateConnection(a.id, { name: "tag-keep2" });
-    expect(store.getConnection(a.id)?.tags).toEqual(["keep"]);
-    store.deleteConnection(a.id);
+  it("leaves tags alone on an update that does not mention them", async () => {
+    const a = await store.addConnection({ ...connection("tag-keep"), tags: ["keep"] });
+    await store.updateConnection(a.id, { name: "tag-keep2" });
+    expect((await store.getConnection(a.id))?.tags).toEqual(["keep"]);
+    await store.deleteConnection(a.id);
   });
 });

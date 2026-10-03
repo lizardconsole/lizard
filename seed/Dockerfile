@@ -1,4 +1,4 @@
-FROM node:26.8.2-slim
+FROM node:26.10.0-slim
 
 RUN apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends postgresql-client default-mysql-client \
@@ -6,7 +6,7 @@ RUN apt-get update -qq \
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build \

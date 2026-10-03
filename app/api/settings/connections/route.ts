@@ -18,9 +18,9 @@ const getQuery = createSearchParams({
 
 export const GET = handler.schema(getQuery, async function GET(_req, { q, limit, offset, tags }) {
   const user = await requireUser();
-  const readable = readableConnectionIds(user);
+  const readable = await readableConnectionIds(user);
 
-  let conns = listConnectionsByTags(tags).filter((c) => readable === "all" || readable.has(c.id));
+  let conns = (await listConnectionsByTags(tags)).filter((c) => readable === "all" || readable.has(c.id));
 
   if (q) {
     const term = q.trim().toLowerCase();
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     await requireAdmin();
     const rawBody = await req.json();
     const body = connectionSchema.parse(rawBody);
-    if (listConnections().some((c) => c.name === body.name)) {
+    if ((await listConnections()).some((c) => c.name === body.name)) {
       return fail(new Error(`A connection named "${body.name}" already exists`));
     }
 
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     let writePassword = body.writePassword;
 
     if (rawBody.cloneFrom) {
-      const source = getConnection(rawBody.cloneFrom);
+      const source = await getConnection(rawBody.cloneFrom);
       if (source) {
         if (!readPassword) {
           readPassword = source.readPassword;
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const conn = addConnection({
+    const conn = await addConnection({
       name: body.name,
       label: body.label ?? null,
       engine: body.engine,

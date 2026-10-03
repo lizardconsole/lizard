@@ -18,7 +18,7 @@
 // (`<connection name>.<database name>.<table>` for every non-Postgres
 // engine, matching the synthetic-schema convention virtual-fks.ts already
 // uses) — none of this is guesswork.
-import { getDb, hashPassword, newId } from "../lib/sqlite.js";
+import { hashPassword, newId, type MetadataDb } from "../lib/metadata-db.js";
 
 const DEMO_EMAIL = "demo@lizard.local";
 const DEMO_PASSWORD = "lizard-demo";
@@ -323,22 +323,21 @@ const FEDERATED_DASHBOARDS: {
   },
 ];
 
-export function seedDemoDashboard(byName: Map<string, string>): void {
+export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, string>): Promise<void> {
   if (!byName.has("users_service")) {
     console.log("[seed] dashboards: users_service not seeded, skipping (every dashboard here needs it)");
     return;
   }
 
-  const db = getDb();
-
-  const existingUser = db.prepare("SELECT id FROM users WHERE email = ?").get(DEMO_EMAIL) as { id: string } | undefined;
+  const existingUser = await db.get<{ id: string }>("SELECT id FROM users WHERE email = ?", DEMO_EMAIL);
   let userId: string;
   if (existingUser) {
     userId = existingUser.id;
     console.log(`[seed] demo user ${DEMO_EMAIL}: already exists, skipping`);
   } else {
     userId = newId();
-    db.prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, 'admin')").run(
+    await db.run(
+      "INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, 'admin')",
       userId,
       DEMO_EMAIL,
       "Demo Admin",
@@ -347,19 +346,16 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
     console.log(`[seed] demo user ${DEMO_EMAIL}: created`);
   }
 
-  const insertDashboard = db.prepare(
-    "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')",
-  );
-  const insertPanel = db.prepare("INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)");
-  const findDashboard = db.prepare("SELECT id FROM dashboards WHERE name = ?");
+  const insertDashboard = "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')";
+  const insertPanel = "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-  function createDashboard(def: DashboardDef): void {
-    if (findDashboard.get(def.name)) {
+  async function createDashboard(def: DashboardDef): Promise<void> {
+    if (await db.get("SELECT id FROM dashboards WHERE name = ?", def.name)) {
       console.log(`[seed] dashboard "${def.name}": already exists, skipping`);
       return;
     }
     const dashboardId = newId();
-    insertDashboard.run(dashboardId, def.name, userId);
+    await db.run(insertDashboard, dashboardId, def.name, userId);
 
     // Simple row-packing left-to-right in a 12-column grid: a stat tile is
     // small (no axes to draw) at 1/3 width, everything else half-width — so
@@ -369,7 +365,7 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
     let x = 0;
     let y = 0;
     let rowHeight = 0;
-    def.panels.forEach((panel) => {
+    for (const panel of def.panels) {
       const spec: BlockSpec = {
         title: panel.title,
         query: { target: def.target, connections: def.connections, sql: panel.sql, dialect: panel.dialect },
@@ -385,10 +381,10 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
         y += rowHeight;
         rowHeight = 0;
       }
-      insertPanel.run(newId(), dashboardId, JSON.stringify(spec), x, y, w, h);
+      await db.run(insertPanel, newId(), dashboardId, JSON.stringify(spec), x, y, w, h);
       x += w;
       rowHeight = Math.max(rowHeight, h);
-    });
+    }
     console.log(`[seed] dashboard "${def.name}": created with ${def.panels.length} panels`);
   }
 
@@ -396,7 +392,7 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
   for (const [connName, group] of Object.entries(SINGLE_CONNECTION_DASHBOARDS)) {
     if (!byName.has(connName)) continue;
     for (const dashboard of group.dashboards) {
-      createDashboard({ name: dashboard.name, target: "single", connections: [connName], panels: dashboard.panels });
+      await createDashboard({ name: dashboard.name, target: "single", connections: [connName], panels: dashboard.panels });
     }
   }
 
@@ -409,7 +405,7 @@ export function seedDemoDashboard(byName: Map<string, string>): void {
       JOIN users_service.public.customers c ON c.id = f.customer_id
       GROUP BY c.country ORDER BY ${fed.yField} DESC`;
     const second = fed.secondPanel(fed.fromConn, fed.fromSchema, fed.fromTable);
-    createDashboard({
+    await createDashboard({
       name: fed.name,
       target: "federated",
       connections: [fed.fromConn, "users_service"],

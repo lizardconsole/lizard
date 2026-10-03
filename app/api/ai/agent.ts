@@ -137,12 +137,12 @@ async function speculativelyValidate(plan: BasePlan, { signal, actor }: Speculat
   }
 }
 
-export function canonicalizeAndValidateScope(
+export async function canonicalizeAndValidateScope(
   plan: BasePlan,
   onDemandCatalog: OnDemandCatalog,
   rawScope: string[],
   expandScope: boolean,
-): void {
+): Promise<void> {
   const nameToCanonical = new Map<string, string>();
   for (const c of onDemandCatalog.catalog.connections) {
     nameToCanonical.set(c.connectionId, c.connectionName);
@@ -151,7 +151,7 @@ export function canonicalizeAndValidateScope(
   }
   plan.connections = plan.connections.map((c) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
 
-  const validConnections = new Set(onDemandCatalog.allInScopeConnections);
+  const validConnections = new Set(await onDemandCatalog.allInScopeConnections());
   for (const conn of plan.connections) {
     if (!validConnections.has(conn)) {
       throw new Error(`Connection "${conn}" is not in scope for this query.`);
@@ -208,7 +208,7 @@ export async function* healPlan<TPlan extends BasePlan>(
 
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {
-    canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
+    await canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
 
     const validation = await speculativelyValidate(plan, { signal, actor });
     if (validation.ok) {
@@ -288,7 +288,7 @@ export async function* healPlan<TPlan extends BasePlan>(
           type: "tool_call",
           id: call.toolCallId,
           name: call.toolName,
-          label: explorationToolLabel(call.toolName, call.input),
+          label: await explorationToolLabel(call.toolName, call.input),
           input: call.input,
         };
       }
@@ -350,7 +350,8 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     .filter(Boolean);
   const combinedQuestionContext = [...historyTexts, question].join(" ");
 
-  const skeleton = buildSkeleton({ catalog, scope: rawScope, question: combinedQuestionContext });
+  const resolveConnectionName = await connectionNameResolver(catalog);
+  const skeleton = buildSkeleton({ catalog, scope: rawScope, question: combinedQuestionContext, resolveConnectionName });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const extraSystemRules = buildExtraRules(expandScope ? null : forcedConnection);
 
@@ -369,7 +370,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
       ? skeleton.text
       : catalogToDbml(catalog, {
           scope: rawScope,
-          resolveConnectionName: connectionNameResolver(catalog),
+          resolveConnectionName,
         });
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
@@ -424,7 +425,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
         type: "tool_call",
         id: call.toolCallId,
         name: call.toolName,
-        label: explorationToolLabel(call.toolName, call.input),
+        label: await explorationToolLabel(call.toolName, call.input),
         input: call.input,
       };
     }
@@ -496,7 +497,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }
   }
 
-  canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
+  await canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
 
   const planExtras = plan as PlanExtras;
   yield {

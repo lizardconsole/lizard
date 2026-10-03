@@ -5,7 +5,8 @@ developing and testing Lizard against real target databases. `docker compose up`
 starts 6 plain db containers, then a one-shot `seeder` container seeds
 _everything_ once they're healthy: schema + data for each target database,
 **and** connections/virtual FKs/a demo dashboard registered directly into
-Lizard's own `data/lizard.sqlite` — no manual step afterward.
+Lizard's own metadata database (`LIZARD_METADATA_URL`, `data/lizard.sqlite`
+by default) once Lizard has created its schema — start the app alongside.
 
 Two kinds of data:
 
@@ -126,16 +127,18 @@ cross-connection/cross-engine joins:
 (`pg`/`mysql2`/`mongodb`/`@faker-js/faker` as real dependencies, isolated
 from the main app's `package.json`) and its own `tsconfig.json`, compiled
 with `tsc` and run as plain `node dist/index.js`. It does **not** import any
-of the main app's code; it writes directly to `data/lizard.sqlite`
-(`seed/src/lib/sqlite.ts`), replicating — not reusing — the exact schema for
-the 5 tables it touches (`connections`/`virtual_fks`/`users`/`dashboards`/`panels`)
-and the exact AES-256-GCM encryption (`lib/crypto.ts`) and scrypt password
-hashing (`lib/auth/store.ts`) schemes, keyed from the same
-`LIZARD_ENCRYPTION_KEY` env var, so passwords/hashes it writes are read back
-correctly by the real app. If the app's own migrations haven't run yet, its
-`CREATE TABLE IF NOT EXISTS` brings those 5 tables far enough along to
-insert into; migrations later create every other table this seeder never
-touches, unaffected either way.
+of the main app's code; it writes directly to the metadata database named by
+`LIZARD_METADATA_URL` (`sqlite://…` or `postgres://…`, see
+`seed/src/lib/metadata-db.ts`), replicating — not reusing — the exact
+AES-256-GCM encryption (`lib/crypto.ts`) and scrypt password hashing
+(`lib/auth/store.ts`) schemes, keyed from the same `LIZARD_ENCRYPTION_KEY`
+env var, so passwords/hashes it writes are read back correctly by the real
+app. It never creates tables: the schema belongs to the app's migrations, so
+after seeding the target databases the seeder waits (up to
+`SEED_METADATA_WAIT_SECONDS`, default 600) for the 5 tables it writes
+(`connections`/`virtual_fks`/`users`/`dashboards`/`panels`) to exist, then
+registers into them. If Lizard never starts within that window it logs a
+warning and skips registration — start Lizard and rerun the seeder.
 
 `seed/src/`:
 
