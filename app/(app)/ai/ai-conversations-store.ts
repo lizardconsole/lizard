@@ -3,7 +3,7 @@
 import type { ModelMessage } from "ai";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import type { TraceStep } from "@/components/ai/agent-trace";
-import { randomId } from "@/lib/id";
+import { v7 } from "@/lib/uuid";
 import { capped } from "@/lib/utils";
 
 export interface ConversationTurn {
@@ -61,7 +61,7 @@ function removeKey(key: string): void {
 }
 
 export function newConversationId(): string {
-  return randomId();
+  return v7();
 }
 
 export function listConversations(): ConversationSummary[] {

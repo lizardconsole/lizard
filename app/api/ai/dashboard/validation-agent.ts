@@ -16,7 +16,7 @@ import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES, AI_DASHBOARD_VALI
 import { generateText } from "../generate-text";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { VERIFIED_OK, verificationFor, warningFor, type BrokenVerification, type Verification } from "./verification";
-import { idfy, randomId } from "@/lib/id";
+import { v7 } from "@/lib/uuid";
 
 export type QueryItemQuery = z.infer<typeof querySpecSchema>;
 
@@ -161,18 +161,22 @@ async function fetchSampleValues(
   }
 }
 
+function withIds<T extends object>(items: T[]): (T & { id: string })[] {
+  return items.map((item) => ({ ...item, id: v7() }));
+}
+
 function multiTestValues(samples: string[]): { values: string[]; value: string } {
-  const values = samples.length ? samples : [randomId()];
+  const values = samples.length ? samples : [v7()];
   return { values, value: values[0] ?? "" };
 }
 
 async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, AI_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
-    if (v.type === "text") return v.value ? v : { ...v, value: randomId() };
+    if (v.type === "text") return v.value ? v : { ...v, value: v7() };
     if (v.type === "select" && v.source.kind === "static") {
       const options = v.source.options;
       if (v.multi) return { ...v, ...multiTestValues(options.slice(0, 2).map((o) => o.value)) };
-      return { ...v, value: options[0]?.value || randomId() };
+      return { ...v, value: options[0]?.value || v7() };
     }
     if (v.type === "select" || v.type === "autocomplete") {
       const query = variableQuery(v);
@@ -182,7 +186,7 @@ async function resolveRealisticVariables(variables: DashboardVariable[], actor: 
         return { ...v, ...multiTestValues(samples) };
       }
       const [sample] = await fetchSampleValues(query, variables, actor, signal, 1);
-      return { ...v, value: sample ?? randomId() };
+      return { ...v, value: sample ?? v7() };
     }
     return v;
   });
@@ -323,7 +327,7 @@ export async function* validateAndFixDashboard(
   const variableEntries = variables
     .map((v, i) => ({ i, title: v.label, query: variableQuery(v), requiredColumns: variableRequiredColumns(v) }))
     .filter((e): e is { i: number; title: string; query: QueryItemQuery; requiredColumns: string[] } => e.query !== null);
-  const variableItems = idfy(variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })));
+  const variableItems = withIds(variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })));
   const variableItemIds = new Map(
     variableEntries.flatMap((e, idx) => {
       const item = variableItems[idx];
@@ -331,7 +335,9 @@ export async function* validateAndFixDashboard(
     }),
   );
 
-  const panelItems = idfy(rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })));
+  const panelItems = withIds(
+    rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
+  );
   const panelItemIds = panelItems.map((it) => it.id);
 
   const testVariables = await resolveRealisticVariables(variables, actor, signal);
