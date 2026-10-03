@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from "react";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
@@ -34,7 +34,7 @@ import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/hooks/alert";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
-import { Check, CalendarDays, Link2, Copy, Maximize2, MoreVertical, Pencil, Download, ArrowUpRight } from "lucide-react";
+import { Check, CalendarDays, Link2, Copy, Maximize2, MoreVertical, Pencil, Plus, Download, ArrowUpRight } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { request } from "@/lib/request";
@@ -637,7 +637,7 @@ function HasManyCard({
         ) : (
           <>
             <DataGrid
-              onEdit={undefined}
+              editHref={undefined}
               viewHref={undefined}
               onSelectionChange={undefined}
               columns={cols}
@@ -731,28 +731,27 @@ function RecordView() {
     enabled: !!meta && Object.keys(pk).length > 0,
   });
 
+  const editHrefFor = (m: TableMeta) =>
+    recordEditHref({
+      connection: params.connection,
+      schema: m.schema,
+      table: params.table,
+      params: { pk: JSON.stringify(pk), redirect },
+    });
+  const newHrefFor = (m: TableMeta) => recordNewHref({ connection: params.connection, schema: m.schema, table: params.table, redirect });
+  const duplicateHrefFor = (m: TableMeta) =>
+    recordNewHref({
+      connection: params.connection,
+      schema: m.schema,
+      table: params.table,
+      duplicateFromPk: pk,
+      redirect,
+    });
   const editHere = () => {
-    if (!meta) return;
-    router.push(
-      recordEditHref({
-        connection: params.connection,
-        schema: meta.schema,
-        table: params.table,
-        params: { pk: JSON.stringify(pk), redirect },
-      }),
-    );
+    if (meta) router.push(editHrefFor(meta));
   };
   const duplicateHere = () => {
-    if (!meta) return;
-    router.push(
-      recordNewHref({
-        connection: params.connection,
-        schema: meta.schema,
-        table: params.table,
-        duplicateFromPk: pk,
-        redirect,
-      }),
-    );
+    if (meta) router.push(duplicateHrefFor(meta));
   };
   const { data, error } = useQuery<{
     row: Record<string, unknown>;
@@ -919,12 +918,15 @@ function RecordView() {
       {meta.writable && (
         <div className="flex items-center justify-end gap-2 mb-5 overflow-x-auto scrollbar-thin">
           <ButtonGroup className="shrink-0">
-            <Button size="sm" variant="secondary" onClick={editHere}>
-              <Pencil className="size-3.5" /> Edit
-            </Button>
-            <Button size="sm" variant="secondary" onClick={duplicateHere}>
-              <Copy className="size-3.5" /> Duplicate
-            </Button>
+            <Link href={editHrefFor(meta)} render={<Button size="sm" variant="secondary" icon={Pencil} />}>
+              Edit
+            </Link>
+            <Link href={duplicateHrefFor(meta)} render={<Button size="sm" variant="secondary" icon={Copy} />}>
+              Duplicate
+            </Link>
+            <Link href={newHrefFor(meta)} render={<Button size="sm" variant="secondary" icon={Plus} />}>
+              New row
+            </Link>
           </ButtonGroup>
           <Button size="sm" variant="destructive" className="shrink-0" onClick={handleDelete}>
             Delete

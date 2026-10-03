@@ -296,16 +296,13 @@ export default function TablePage() {
     for (const k of rowKey) pkObj[k] = row[k];
     return pkObj;
   };
-  const editRow = (row: Record<string, unknown>) => {
-    router.push(
-      recordEditHref({
-        connection: params.connection,
-        schema: meta.schema,
-        table: params.table,
-        params: { pk: JSON.stringify(pkOf(row)), redirect },
-      }),
-    );
-  };
+  const editHrefFor = (row: Record<string, unknown>) =>
+    recordEditHref({
+      connection: params.connection,
+      schema: meta.schema,
+      table: params.table,
+      params: { pk: JSON.stringify(pkOf(row)), redirect },
+    });
   const canBulkDelete = meta.writable && rowKey.length > 0;
   const bulkDelete = async () => {
     if (!(await confirmBulkDelete(`Delete ${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"}?`))) return;
@@ -531,7 +528,7 @@ export default function TablePage() {
           columnSizing={columnSizing}
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
-          onEdit={rowKey.length > 0 && meta.writable ? editRow : undefined}
+          editHref={rowKey.length > 0 && meta.writable ? editHrefFor : undefined}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}

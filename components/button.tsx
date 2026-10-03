@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, type LucideIcon } from "lucide-react";
 import { Button as BaseButton } from "@/components/ui/button";
 import { isAbortError } from "@/lib/errors";
 import { useControllableState } from "@/hooks/state";
@@ -17,9 +17,20 @@ interface ButtonProps extends Omit<BaseProps, "onClick"> {
   cancelLabel?: string;
 
   pending?: boolean;
+
+  icon?: LucideIcon;
 }
 
-export function Button({ onClick, onCancel, cancelLabel, disabled, children, pending: controlledPending, ...props }: ButtonProps) {
+export function Button({
+  onClick,
+  onCancel,
+  cancelLabel,
+  disabled,
+  children,
+  pending: controlledPending,
+  icon: Icon,
+  ...props
+}: ButtonProps) {
   const [pending, setPending] = useControllableState(controlledPending, false);
   const alive = useRef(true);
   useEffect(() => {
@@ -58,7 +69,7 @@ export function Button({ onClick, onCancel, cancelLabel, disabled, children, pen
       disabled={disabled || (pending && !onCancel)}
       onClick={handleClick as BaseProps["onClick"]}
     >
-      {pending && <Loader2 className="animate-spin" />}
+      {pending ? <Loader2 className="animate-spin" /> : Icon && <Icon />}
       {cancellable && cancelLabel ? cancelLabel : children}
     </BaseButton>
   );

@@ -6,11 +6,14 @@ import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
 import { RowEditorForm } from "@/components/browse/row-editor";
 import { useSchemaParam, tableHref } from "@/components/browse/use-schema-param";
-import { useRedirect } from "@/hooks/redirect";
+import { useRedirect, useRedirectTarget } from "@/hooks/redirect";
+import { Link } from "@/components/link";
+import { X } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 
 function NewRowView() {
   const params = useParams<{ connection: string; table: string }>();
@@ -32,10 +35,11 @@ function NewRowView() {
 
   const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
   const redirect = useRedirect();
+  const cancelHref = useRedirectTarget(backHref);
   const done = () => redirect(backHref);
 
   return (
-    <div className="container max-w-4xl">
+    <div className="container">
       <Breadcrumbs
         className="mb-4"
         items={[
@@ -81,7 +85,19 @@ function NewRowView() {
       ) : (
         <Card>
           <CardContent>
-            <RowEditorForm meta={meta} row={null} duplicateFrom={duplicateFrom ?? null} editorMode={editorMode} onDone={done} />
+            <RowEditorForm
+              meta={meta}
+              row={null}
+              duplicateFrom={duplicateFrom ?? null}
+              editorMode={editorMode}
+              onDone={done}
+              onCancel={() => redirect(backHref)}
+              cancel={
+                <Link href={cancelHref} render={<AsyncButton variant="secondary" icon={X} />}>
+                  Cancel
+                </Link>
+              }
+            />
           </CardContent>
         </Card>
       )}
