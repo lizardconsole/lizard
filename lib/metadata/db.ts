@@ -69,11 +69,12 @@ function sqlitePath(url: URL = METADATA): string {
 
 type Schema = Record<string, Record<string, unknown>>;
 type Executor = Kysely<Schema> | Transaction<Schema>;
+type AfterCommitCallback = () => void;
 
 interface TxContext {
   trx: Transaction<Schema>;
   open: boolean;
-  afterCommit: (() => void)[];
+  afterCommit: AfterCommitCallback[];
 }
 
 interface Shared {
@@ -210,29 +211,30 @@ export function statement(text: string): Statement {
   };
 }
 
-export async function exec(text: string): Promise<void> {
-  if (DIALECT === "sqlite") {
-    metaDb();
-    shared.sqlite!.exec(text);
-    return;
+function runAfterCommit(callbacks: AfterCommitCallback[]): void {
+  for (const callback of callbacks) {
+    try {
+      callback();
+    } catch (err) {
+      log.error({ err }, "metadata afterCommit callback failed");
+    }
   }
-  await sql.raw(text).execute(executor());
 }
 
 export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
   if (inTransaction()) return fn();
-  const afterCommit: (() => void)[] = [];
+  const commitCallbacks: AfterCommitCallback[] = [];
   const result = await metaDb()
     .transaction()
     .execute(async (trx) => {
-      const ctx: TxContext = { trx, open: true, afterCommit };
+      const ctx: TxContext = { trx, open: true, afterCommit: commitCallbacks };
       try {
         return await txStorage.run(ctx, fn);
       } finally {
         ctx.open = false;
       }
     });
-  for (const cb of afterCommit) cb();
+  runAfterCommit(commitCallbacks);
   return result;
 }
 
@@ -244,7 +246,7 @@ export async function lockKeys(...keys: string[]): Promise<void> {
   }
 }
 
-export function afterCommit(cb: () => void): void {
+export function afterCommit(cb: AfterCommitCallback): void {
   const tx = txStorage.getStore();
   if (tx?.open) tx.afterCommit.push(cb);
   else cb();
