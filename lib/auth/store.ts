@@ -1,6 +1,7 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
-import { LIKE, placeholders, statement, transaction, type Row } from "@/lib/metadata/db";
+import { LIKE, lockKeys, placeholders, statement, transaction, type Row } from "@/lib/metadata/db";
+import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
 
 export type Role = "admin" | "user";
@@ -199,10 +200,23 @@ export interface UpdateUserFields {
   password: string | undefined;
 }
 
+async function countEnabledAdmins(): Promise<number> {
+  return (await statement("SELECT count(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get<{ n: number }>())?.n ?? 0;
+}
+
+async function assertKeepsAdmin(user: User, fields: UpdateUserFields): Promise<void> {
+  const losesAdmin = (fields.role !== undefined && fields.role !== "admin") || fields.disabled === true;
+  if (!losesAdmin || user.role !== "admin" || user.disabled) return;
+  if ((await countEnabledAdmins()) <= 1) throw new CrudError("Cannot demote or disable the last admin", 409);
+}
+
 export async function updateUser(id: string, fields: UpdateUserFields): Promise<User | null> {
-  const u = await getUserById(id);
-  if (!u) return null;
+  if (!(await getUserById(id))) return null;
   await transaction(async () => {
+    await lockKeys("users:admins");
+    const u = await getUserById(id);
+    if (!u) return;
+    await assertKeepsAdmin(u, fields);
     if (fields.name !== undefined) await statement("UPDATE users SET name = ? WHERE id = ?").run(fields.name, id);
     if (fields.role !== undefined) await statement("UPDATE users SET role = ? WHERE id = ?").run(fields.role, id);
     if (fields.disabled !== undefined) await statement("UPDATE users SET disabled = ? WHERE id = ?").run(fields.disabled ? 1 : 0, id);
@@ -228,7 +242,9 @@ export async function createSession(userId: string): Promise<{ token: string; ex
 
 export async function getSessionUser(token: string | undefined): Promise<User | null> {
   if (!token) return null;
-  const row = await statement("SELECT user_id, expires_at FROM sessions WHERE token = ?").get<{ user_id: string; expires_at: string }>(token);
+  const row = await statement("SELECT user_id, expires_at FROM sessions WHERE token = ?").get<{ user_id: string; expires_at: string }>(
+    token,
+  );
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
     await deleteSession(token);
@@ -383,9 +399,9 @@ export async function listTeamMembersFor(teamIds: string[]): Promise<Map<string,
 }
 
 export async function listTeamsForUser(userId: string): Promise<Team[]> {
-  const rows = await statement(`SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id WHERE tm.user_id = ? ORDER BY t.name`).all(
-    userId,
-  );
+  const rows = await statement(
+    `SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id WHERE tm.user_id = ? ORDER BY t.name`,
+  ).all(userId);
   return rows.map(rowToTeam);
 }
 
@@ -412,8 +428,18 @@ export async function addTeamMember(teamId: string, userId: string, role: TeamRo
   );
 }
 
+async function assertKeepsManager(teamId: string, userId: string): Promise<void> {
+  if ((await isTeamManager(teamId, userId)) && (await countTeamManagers(teamId)) <= 1) {
+    throw new CrudError("This team needs at least one manager — promote someone else first", 409);
+  }
+}
+
 export async function removeTeamMember(teamId: string, userId: string): Promise<void> {
-  await statement("DELETE FROM team_members WHERE team_id = ? AND user_id = ?").run(teamId, userId);
+  await transaction(async () => {
+    await lockKeys(`team_managers:${teamId}`);
+    await assertKeepsManager(teamId, userId);
+    await statement("DELETE FROM team_members WHERE team_id = ? AND user_id = ?").run(teamId, userId);
+  });
 }
 
 export function isTeamMember(teamId: string, userId: string): Promise<boolean> {
@@ -429,11 +455,17 @@ export function isTeamEditor(teamId: string, userId: string): Promise<boolean> {
 }
 
 export async function countTeamManagers(teamId: string): Promise<number> {
-  return (await statement("SELECT count(*) AS n FROM team_members WHERE team_id = ? AND role = 'manager'").get<{ n: number }>(teamId))?.n ?? 0;
+  return (
+    (await statement("SELECT count(*) AS n FROM team_members WHERE team_id = ? AND role = 'manager'").get<{ n: number }>(teamId))?.n ?? 0
+  );
 }
 
 export async function setTeamMemberRole(teamId: string, userId: string, role: TeamRole): Promise<void> {
-  await statement("UPDATE team_members SET role = ? WHERE team_id = ? AND user_id = ?").run(role, teamId, userId);
+  await transaction(async () => {
+    await lockKeys(`team_managers:${teamId}`);
+    if (role !== "manager") await assertKeepsManager(teamId, userId);
+    await statement("UPDATE team_members SET role = ? WHERE team_id = ? AND user_id = ?").run(role, teamId, userId);
+  });
 }
 
 export async function listTeamRolesForUser(userId: string): Promise<{ id: string; role: TeamRole }[]> {

@@ -308,5 +308,5 @@ export async function listen(channel: string, opts: ListenOptions): Promise<void
     }
   };
 
-  await connect();
+  await connect().catch((err) => log.warn({ err }, "metadata cache listener failed to start, retrying"));
 }

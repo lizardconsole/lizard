@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireAdmin, requireUser, AuthError } from "@/lib/auth/session";
-import { updateUser, deleteUser, getUserById, listUsers, listManagedTeams, listTeamsWithRoleForUser } from "@/lib/auth/store";
+import { updateUser, deleteUser, getUserById, listManagedTeams, listTeamsWithRoleForUser } from "@/lib/auth/store";
 import { countOwnedResources, logAudit } from "@/lib/metadata/store";
 
 type Params = { params: Promise<{ id: string }> };
@@ -36,12 +36,6 @@ export async function PATCH(req: Request, { params }: Params) {
     const target = await getUserById(id);
     if (!target) return fail(new Error("User not found"));
     const body = patchSchema.parse(await req.json());
-    if ((body.role && body.role !== "admin") || body.disabled) {
-      const admins = (await listUsers()).filter((u) => u.role === "admin" && !u.disabled);
-      if (target.role === "admin" && admins.length <= 1) {
-        return fail(new Error("Cannot demote or disable the last admin"));
-      }
-    }
     const updated = await updateUser(id, {
       name: body.name,
       role: body.role,
