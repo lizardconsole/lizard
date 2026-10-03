@@ -147,30 +147,36 @@ export function inTransaction(): boolean {
   return !!txStorage.getStore()?.open;
 }
 
+interface QuotedSpan {
+  opener: string;
+  closer: string;
+}
+
+const QUOTED_SPANS: QuotedSpan[] = [
+  { opener: "'", closer: "'" },
+  { opener: '"', closer: '"' },
+  { opener: "--", closer: "\n" },
+  { opener: "/*", closer: "*/" },
+  { opener: "$$", closer: "$$" },
+];
+
 function splitPlaceholders(text: string): string[] {
   const fragments: string[] = [];
   let start = 0;
-  let quote: string | null = null;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (quote) {
-      if (text.startsWith(quote, i)) {
-        i += quote.length - 1;
-        quote = null;
-      }
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (text.startsWith("--", i)) {
-      quote = "\n";
-    } else if (text.startsWith("/*", i)) {
-      quote = "*/";
-    } else if (text.startsWith("$$", i)) {
-      quote = "$$";
-      i += 1;
-    } else if (ch === "?") {
+  let i = 0;
+  while (i < text.length) {
+    const span = QUOTED_SPANS.find(({ opener }) => text.startsWith(opener, i));
+    if (span) {
+      const end = text.indexOf(span.closer, i + span.opener.length);
+      if (end === -1) break;
+      i = end + span.closer.length;
+      continue;
+    }
+    if (text[i] === "?") {
       fragments.push(text.slice(start, i));
       start = i + 1;
     }
+    i++;
   }
   fragments.push(text.slice(start));
   return fragments;
