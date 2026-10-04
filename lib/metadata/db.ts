@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import pg from "pg";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Transaction } from "kysely";
 import { METADATA_URL, METADATA_POOL_MAX } from "@/config";
+import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { limit } from "@/lib/str";
 
@@ -68,11 +69,12 @@ function sqlitePath(url: URL = METADATA): string {
 
 type Schema = Record<string, Record<string, unknown>>;
 type Executor = Kysely<Schema> | Transaction<Schema>;
+type AfterCommitCallback = () => void;
 
 interface TxContext {
   trx: Transaction<Schema>;
   open: boolean;
-  afterCommit: (() => void)[];
+  afterCommit: AfterCommitCallback[];
 }
 
 interface Shared {
@@ -81,12 +83,11 @@ interface Shared {
   txStorage: AsyncLocalStorage<TxContext>;
 }
 
-const SHARED_KEY = Symbol.for("lizard.metadata.db");
-const shared = ((globalThis as Record<symbol, unknown>)[SHARED_KEY] ??= {
+const shared = createGlobal<Shared>("metadata.db", () => ({
   kysely: null,
   sqlite: null,
   txStorage: new AsyncLocalStorage<TxContext>(),
-}) as Shared;
+}));
 const { txStorage } = shared;
 const log = logger.child({ component: "metadata-db" });
 
@@ -146,30 +147,36 @@ export function inTransaction(): boolean {
   return !!txStorage.getStore()?.open;
 }
 
+interface QuotedSpan {
+  opener: string;
+  closer: string;
+}
+
+const QUOTED_SPANS: QuotedSpan[] = [
+  { opener: "'", closer: "'" },
+  { opener: '"', closer: '"' },
+  { opener: "--", closer: "\n" },
+  { opener: "/*", closer: "*/" },
+  { opener: "$$", closer: "$$" },
+];
+
 function splitPlaceholders(text: string): string[] {
   const fragments: string[] = [];
   let start = 0;
-  let quote: string | null = null;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (quote) {
-      if (text.startsWith(quote, i)) {
-        i += quote.length - 1;
-        quote = null;
-      }
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (text.startsWith("--", i)) {
-      quote = "\n";
-    } else if (text.startsWith("/*", i)) {
-      quote = "*/";
-    } else if (text.startsWith("$$", i)) {
-      quote = "$$";
-      i += 1;
-    } else if (ch === "?") {
+  let i = 0;
+  while (i < text.length) {
+    const span = QUOTED_SPANS.find(({ opener }) => text.startsWith(opener, i));
+    if (span) {
+      const end = text.indexOf(span.closer, i + span.opener.length);
+      if (end === -1) break;
+      i = end + span.closer.length;
+      continue;
+    }
+    if (text[i] === "?") {
       fragments.push(text.slice(start, i));
       start = i + 1;
     }
+    i++;
   }
   fragments.push(text.slice(start));
   return fragments;
@@ -210,29 +217,30 @@ export function statement(text: string): Statement {
   };
 }
 
-export async function exec(text: string): Promise<void> {
-  if (DIALECT === "sqlite") {
-    metaDb();
-    shared.sqlite!.exec(text);
-    return;
+function runAfterCommit(callbacks: AfterCommitCallback[]): void {
+  for (const callback of callbacks) {
+    try {
+      callback();
+    } catch (err) {
+      log.error({ err }, "metadata afterCommit callback failed");
+    }
   }
-  await sql.raw(text).execute(executor());
 }
 
 export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
   if (inTransaction()) return fn();
-  const afterCommit: (() => void)[] = [];
+  const commitCallbacks: AfterCommitCallback[] = [];
   const result = await metaDb()
     .transaction()
     .execute(async (trx) => {
-      const ctx: TxContext = { trx, open: true, afterCommit };
+      const ctx: TxContext = { trx, open: true, afterCommit: commitCallbacks };
       try {
         return await txStorage.run(ctx, fn);
       } finally {
         ctx.open = false;
       }
     });
-  for (const cb of afterCommit) cb();
+  runAfterCommit(commitCallbacks);
   return result;
 }
 
@@ -244,7 +252,7 @@ export async function lockKeys(...keys: string[]): Promise<void> {
   }
 }
 
-export function afterCommit(cb: () => void): void {
+export function afterCommit(cb: AfterCommitCallback): void {
   const tx = txStorage.getStore();
   if (tx?.open) tx.afterCommit.push(cb);
   else cb();

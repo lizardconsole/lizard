@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import type { FkLabels } from "@/lib/types";
 import { RefetchBar } from "./refetch-bar";
 import { fkLabelFor } from "@/lib/data/fk-labels";
@@ -27,6 +27,7 @@ import { formatCell } from "./use-table-meta";
 import { ReferenceHoverPreview } from "./reference-hover-preview";
 import { RedactedValue } from "./redacted-value";
 import { Button } from "@/components/ui/button";
+import { Button as AsyncButton } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,7 +58,7 @@ interface Props {
   onRowClick?: (row: Row) => void;
   rowClickable?: boolean;
   viewHref: ((row: Row) => string) | undefined;
-  onEdit: ((row: Row) => void) | undefined;
+  editHref: ((row: Row) => string) | undefined;
   maxHeight?: string;
   isLoading?: boolean;
   isFetching?: boolean;
@@ -99,7 +100,7 @@ function DataGridImpl({
   onRowClick,
   rowClickable,
   viewHref,
-  onEdit,
+  editHref,
   maxHeight = "calc(100vh - 240px)",
   isLoading = false,
   isFetching = false,
@@ -181,37 +182,28 @@ function DataGridImpl({
           },
         }),
       ),
-      ...(viewHref || onEdit
+      ...(viewHref || editHref
         ? [
             helper.display({
               id: "__actions",
-              size: viewHref && onEdit ? 96 : 64,
+              size: viewHref && editHref ? 96 : 64,
               header: () => null,
               cell: ({ row }) => (
                 <div className="flex items-center justify-end">
                   <ButtonGroup>
                     {viewHref && (
-                      <Button
-                        variant="secondary"
-                        title="View"
-                        nativeButton={false}
-                        render={<Link href={viewHref(row.original)} onClick={(e) => e.stopPropagation()} />}
-                      >
-                        <Eye />
-                      </Button>
+                      <Link
+                        href={viewHref(row.original)}
+                        onClick={(e) => e.stopPropagation()}
+                        render={<AsyncButton variant="secondary" title="View" icon={Eye} />}
+                      />
                     )}
-                    {onEdit && (
-                      <Button
-                        variant="secondary"
-                        title="Edit"
-                        className="cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEdit(row.original);
-                        }}
-                      >
-                        <Pencil />
-                      </Button>
+                    {editHref && (
+                      <Link
+                        href={editHref(row.original)}
+                        onClick={(e) => e.stopPropagation()}
+                        render={<AsyncButton variant="secondary" title="Edit" icon={Pencil} />}
+                      />
                     )}
                   </ButtonGroup>
                 </div>
@@ -220,7 +212,7 @@ function DataGridImpl({
           ]
         : []),
     ],
-    [columns, fkLabels, onSelectionChange, viewHref, onEdit],
+    [columns, fkLabels, onSelectionChange, viewHref, editHref],
   );
 
   const table = useTable({

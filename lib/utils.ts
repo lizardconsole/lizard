@@ -18,11 +18,11 @@ export function signature(...parts: unknown[]): string {
 }
 
 export function quoteIdentifier(str: string): string {
-  return `"${str.replace(/"/g, '""')}"`;
+  return `"${str.replaceAll('"', '""')}"`;
 }
 
 export function quoteLiteral(str: string): string {
-  return `'${str.replace(/'/g, "''")}'`;
+  return `'${str.replaceAll("'", "''")}'`;
 }
 
 export function omit<T, K>(items: T[], key: (item: T) => K, exclude: K[] | undefined): T[] {

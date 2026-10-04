@@ -376,7 +376,7 @@ export async function* validateAndFixDashboard(
   }
 
   const byId = new Map(
-    [...current.values()].map((item) => {
+    current.values().map((item) => {
       const problem = problems.get(item.id);
       return [item.id, { query: item.query, ok: !problem, error: problem && warningFor(problem) }] as const;
     }),

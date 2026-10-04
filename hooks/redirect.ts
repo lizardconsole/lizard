@@ -13,6 +13,10 @@ function safeRedirect(target: string | null | undefined, fallback: string): stri
   return target && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
 }
 
+export function useRedirectTarget(fallback: string, param = "redirect"): string {
+  return safeRedirect(useSearchParams().get(param), fallback);
+}
+
 export function useRedirect(param = "redirect") {
   const router = useRouter();
   const raw = useSearchParams().get(param);

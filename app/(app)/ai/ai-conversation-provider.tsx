@@ -74,7 +74,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
     schemas: schemaScope.length ? schemaScope : undefined,
   };
 
-  const questionHistory = [...turns].reverse().map((t) => t.question);
+  const questionHistory = turns.toReversed().map((t) => t.question);
 
   return (
     <AiConversationContext.Provider

@@ -1,3 +1,4 @@
+import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
 import { CACHE_CHANNEL, DIALECT, afterCommit, inTransaction, listen, notify } from "./db";
@@ -18,12 +19,11 @@ interface SharedCache {
   syncStarted: boolean;
 }
 
-const SHARED_KEY = Symbol.for("lizard.metadata.cache");
-const shared = ((globalThis as Record<symbol, unknown>)[SHARED_KEY] ??= {
+const shared = createGlobal<SharedCache>("metadata.cache", () => ({
   memos: [],
   instanceId: v7(),
   syncStarted: false,
-}) as SharedCache;
+}));
 const owner = Symbol("metadata-cache-module");
 let broadcastQueued = false;
 

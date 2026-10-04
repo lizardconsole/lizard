@@ -39,13 +39,11 @@ function stem(column: string): string {
 
 export class TableIndex {
   private readonly byKey = new Map<string, TableInfo>();
-  private readonly byName = new Map<string, TableInfo[]>();
+  private readonly byName: Map<string, TableInfo[]>;
 
   constructor(tables: TableInfo[]) {
-    for (const t of tables) {
-      this.byKey.set(dbmlTableKey(t.schema, t.name), t);
-      this.byName.set(t.name, [...(this.byName.get(t.name) ?? []), t]);
-    }
+    for (const t of tables) this.byKey.set(dbmlTableKey(t.schema, t.name), t);
+    this.byName = Map.groupBy(tables, (t) => t.name);
   }
 
   get size(): number {

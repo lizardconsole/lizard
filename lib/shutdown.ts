@@ -1,3 +1,6 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { createGlobal } from "@/lib/global";
+
 export type ShutdownHandler = () => unknown;
 export type OnShutdown = (handler: ShutdownHandler) => void;
 
@@ -10,9 +13,8 @@ export function createShutdownListener(): OnShutdown {
   let registered = false;
 
   function runAll(): Promise<unknown> {
-    const done = Promise.allSettled([...handlers].map(async (handler) => handler()));
-    const timeout = new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref());
-    return Promise.race([done, timeout]);
+    const done = Promise.allSettled([...handlers].map((handler) => Promise.try(handler)));
+    return Promise.race([done, sleep(SHUTDOWN_TIMEOUT_MS, undefined, { ref: false })]);
   }
 
   function register(): void {
@@ -30,6 +32,4 @@ export function createShutdownListener(): OnShutdown {
   };
 }
 
-const SHUTDOWN_KEY = Symbol.for("lizard.shutdownListener");
-
-export const onShutdown = ((globalThis as Record<symbol, unknown>)[SHUTDOWN_KEY] ??= createShutdownListener()) as OnShutdown;
+export const onShutdown = createGlobal("shutdown.listener", createShutdownListener);

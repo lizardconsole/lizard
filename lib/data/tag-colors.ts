@@ -12,7 +12,7 @@ function hashTag(tag: string): number {
 const cache = new Map<string, { bg: string; border: string }>();
 
 export function tagColorFor(tags: string[]): { bg: string; border: string } {
-  const key = [...tags].sort().join(NUL);
+  const key = tags.toSorted().join(NUL);
   let value = cache.get(key);
   if (!value) {
     const idx = (hashTag(key) % TAG_COLOR_COUNT) + 1;

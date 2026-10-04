@@ -11,25 +11,29 @@ export interface TableRef {
   table: string;
 }
 
+interface ResolvedTable {
+  connection: string;
+  table: TableInfo;
+}
+
 export function describeTable(catalog: Catalog, tables: TableRef[]): string {
-  const byConnection = new Map<string, TableInfo[]>();
   const missing: string[] = [];
+  const resolved: ResolvedTable[] = [];
   for (const { connection, schema, table } of tables) {
     const found = findTable(catalog, connection, schema, table);
-    if (!found) {
-      missing.push(`// no such table: ${connection}.${schema}.${table}`);
-      continue;
-    }
-    const list = byConnection.get(connection);
-    if (list) list.push(found.table);
-    else byConnection.set(connection, [found.table]);
+    if (found) resolved.push({ connection, table: found.table });
+    else missing.push(`// no such table: ${connection}.${schema}.${table}`);
   }
 
-  const blocks = [...byConnection.entries()].flatMap(([connection, found]) => {
-    const head = found[0];
-    const conn = head ? findTable(catalog, connection, head.schema, head.name)?.conn : undefined;
-    return conn ? [connectionToDbml(conn, found)] : [];
-  });
+  const blocks = Map.groupBy(resolved, (r) => r.connection)
+    .entries()
+    .flatMap(([connection, group]) => {
+      const found = group.map((r) => r.table);
+      const head = found[0];
+      const conn = head ? findTable(catalog, connection, head.schema, head.name)?.conn : undefined;
+      return conn ? [connectionToDbml(conn, found)] : [];
+    })
+    .toArray();
   return [...blocks, ...missing].join("\n\n");
 }
 

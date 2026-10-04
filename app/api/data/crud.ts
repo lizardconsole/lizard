@@ -34,7 +34,7 @@ import { CrudError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 
 export function quoteIdent(name: string): string {
-  return `"${name.replace(/"/g, '""')}"`;
+  return `"${name.replaceAll('"', '""')}"`;
 }
 
 export type Filter = FilterCondition;

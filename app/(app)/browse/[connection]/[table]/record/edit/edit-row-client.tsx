@@ -6,8 +6,8 @@ import { useTableMeta } from "@/components/browse/use-table-meta";
 import { useFreshRow } from "@/components/browse/use-fresh-row";
 import { RowEditorForm } from "@/components/browse/row-editor";
 import { useSchemaParam, tableHref, recordNewHref } from "@/components/browse/use-schema-param";
-import { useCurrentLocation, useRedirect } from "@/hooks/redirect";
-import Link from "next/link";
+import { useCurrentLocation, useRedirect, useRedirectTarget } from "@/hooks/redirect";
+import { Link } from "@/components/link";
 import { Copy, X } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,6 +36,7 @@ function EditRowView() {
   const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
   const currentLocation = useCurrentLocation();
   const redirect = useRedirect();
+  const cancelHref = useRedirectTarget(backHref);
   const done = () => redirect(backHref);
 
   return (
@@ -64,25 +65,18 @@ function EditRowView() {
             </Button>
           )}
           {meta.writable && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-[12px]"
-              nativeButton={false}
-              render={
-                <Link
-                  href={recordNewHref({
-                    connection: params.connection,
-                    schema: meta.schema,
-                    table: params.table,
-                    duplicateFromPk: pk,
-                    redirect: currentLocation,
-                  })}
-                />
-              }
+            <Link
+              href={recordNewHref({
+                connection: params.connection,
+                schema: meta.schema,
+                table: params.table,
+                duplicateFromPk: pk,
+                redirect: currentLocation,
+              })}
+              render={<Button variant="ghost" size="sm" className="h-7 px-2 text-[12px]" icon={Copy} />}
             >
-              <Copy className="size-3.5" /> Duplicate
-            </Button>
+              Duplicate
+            </Link>
           )}
         </div>
       )}
@@ -113,10 +107,9 @@ function EditRowView() {
               onDone={done}
               onCancel={() => redirect(backHref)}
               cancel={
-                <Button type="button" variant="secondary" onClick={() => redirect(backHref)}>
-                  <X className="size-3.5" />
+                <Link href={cancelHref} render={<Button variant="secondary" icon={X} />}>
                   Cancel
-                </Button>
+                </Link>
               }
             />
           </CardContent>

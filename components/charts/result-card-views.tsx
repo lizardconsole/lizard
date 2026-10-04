@@ -46,16 +46,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
   const title = titleField ?? result.columns[0]?.name ?? "";
   const cardFields = result.columns.map((c) => c.name).filter((name) => name !== title && name !== groupBy);
 
-  const groups = useMemo(() => {
-    const byValue = new Map<string, Record<string, unknown>[]>();
-    for (const row of result.rows) {
-      const key = text(row[groupBy]);
-      const bucket = byValue.get(key);
-      if (bucket) bucket.push(row);
-      else byValue.set(key, [row]);
-    }
-    return [...byValue.entries()];
-  }, [result.rows, groupBy]);
+  const groups = useMemo(() => [...Map.groupBy(result.rows, (row) => text(row[groupBy]))], [result.rows, groupBy]);
 
   if (!result.columns.some((c) => c.name === groupBy)) {
     return (
