@@ -17,6 +17,11 @@ import { omit } from "@/lib/utils";
 import { PreviewCard, PreviewCardTrigger, PreviewCardPortal, PreviewCardPositioner, PreviewCardPopup } from "@/components/ui/preview-card";
 import { PreviewSkeleton } from "./preview-skeleton";
 
+interface ImageField {
+  column: string;
+  url: string;
+}
+
 export type Row = Record<string, unknown>;
 
 export function rowPk(meta: TableMeta, row: Row): Record<string, unknown> {
@@ -37,7 +42,7 @@ export function displayValue(meta: TableMeta, row: Row): string {
 }
 
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i;
-function imageField(row: Row, meta: TableMeta): { column: string; url: string } | null {
+function imageField(row: Row, meta: TableMeta): ImageField | null {
   for (const cm of meta.columns) {
     if (cm.hidden || cm.hiddenInGrid) continue;
     const v = row[cm.col.name];

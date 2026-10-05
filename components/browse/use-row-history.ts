@@ -12,16 +12,19 @@ export interface RowHistoryParams {
   pk: Record<string, unknown>;
 }
 
+interface RevisionsResponse {
+  revisions: HistoryRow[];
+}
+
 export function rowHistoryKey({ connection, schema, table, pk }: RowHistoryParams) {
   return ["row-history", connection, schema, table, pk] as const;
 }
 
 export function fetchRowHistory(params: RowHistoryParams, { signal }: { signal: AbortSignal }): Promise<HistoryRow[]> {
   const { connection, schema, table, pk } = params;
-  return request<{ revisions: HistoryRow[] }>(
-    dataApiUrl({ connection, table, schema, path: "history", params: { pk: JSON.stringify(pk) } }),
-    { signal },
-  ).then((r) => r.revisions);
+  return request<RevisionsResponse>(dataApiUrl({ connection, table, schema, path: "history", params: { pk: JSON.stringify(pk) } }), {
+    signal,
+  }).then((r) => r.revisions);
 }
 
 export function useRowHistory(params: RowHistoryParams, enabled = true) {

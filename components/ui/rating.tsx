@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Star } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, range } from "@/lib/utils";
 
 export interface RatingProps {
   value?: number;
@@ -26,7 +26,7 @@ export function Rating({ value = 0, max = 5, onChange, disabled = false, classNa
 
   return (
     <div data-slot="rating" className={cn("flex items-center gap-1", disabled && "opacity-50 pointer-events-none", className)}>
-      {Array.from({ length: max }).map((_, idx) => {
+      {range(0, max).map((idx) => {
         const starValue = idx + 1;
         const active = hoverValue !== null ? starValue <= hoverValue : starValue <= value;
 

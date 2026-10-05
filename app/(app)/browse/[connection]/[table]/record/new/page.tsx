@@ -1,13 +1,16 @@
+import type { ConnectionTableParams, ParamsProps, SearchParamsProps } from "@/lib/types/route";
 import type { Metadata } from "next";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { getRow } from "@/app/api/data/crud";
 import { NewRowPageClient } from "./new-row-client";
 
-type Params = {
-  params: Promise<{ connection: string; table: string }>;
-  searchParams: Promise<{ from?: string; schema?: string }>;
-};
+type Params = ParamsProps<ConnectionTableParams> & SearchParamsProps<NewSearchParams>;
+
+interface NewSearchParams {
+  from?: string;
+  schema?: string;
+}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { table } = await params;

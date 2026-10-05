@@ -43,6 +43,16 @@ export interface FilterSet {
 
 export const NO_VALUE_OPS: FilterOp[] = ["empty", "nempty", "null", "notnull"];
 
+interface CastType {
+  type: string;
+  schema: string | null;
+}
+
+interface WhereClause {
+  clause: string;
+  values: unknown[];
+}
+
 function isEmptyValue(v: string | boolean | number | undefined): boolean {
   return v === undefined || v === "";
 }
@@ -54,7 +64,7 @@ export function isComplete(c: FilterCondition): boolean {
   return !isEmptyValue(c.value);
 }
 
-function castType(table: TableInfo, column: string): { type: string; schema: string | null } {
+function castType(table: TableInfo, column: string): CastType {
   const col = table.columns.find((c) => c.name === column);
   const type = (col?.udtName ?? "text").replace(/[^a-z0-9_ ]/gi, "") || "text";
   return { type, schema: col?.enumSchema ?? null };
@@ -79,14 +89,14 @@ export function buildFilterClause(
   dialect: Dialect,
   startIndex = 0,
   tagColumns: Set<string> = new Set(),
-): { clause: string; values: unknown[] } {
+): WhereClause {
   const parts: string[] = [];
   const values: unknown[] = [];
   const push = (v: unknown) => {
     values.push(v);
     return dialect.placeholder(startIndex + values.length);
   };
-  const bindOrCast = (cast: { type: string; schema: string | null }, raw: unknown) =>
+  const bindOrCast = (cast: CastType, raw: unknown) =>
     bindsNative(cast.type, raw) ? push(raw) : dialect.cast(push(String(raw)), cast.type, cast.schema);
 
   for (const f of conditions) {

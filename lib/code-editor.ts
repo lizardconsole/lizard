@@ -9,6 +9,10 @@ import { highlightTree, tagHighlighter, tags as t } from "@lezer/highlight";
 import type { SqlDialect } from "@/lib/types";
 import { columnCompletionSource } from "@/lib/sql-column-completion";
 
+interface JsonOptions {
+  allowEmpty?: boolean;
+}
+
 export type CodeLanguage = "sql" | "json";
 
 export interface CodeEditorOptions {
@@ -147,11 +151,7 @@ export function highlightSql(code: string): string {
   return html + escapeHtml(code.slice(pos));
 }
 
-export function codeEditorExtensions(
-  language: CodeLanguage,
-  options: CodeEditorOptions = {},
-  jsonOptions: { allowEmpty?: boolean } = {},
-): Extension[] {
+export function codeEditorExtensions(language: CodeLanguage, options: CodeEditorOptions = {}, jsonOptions: JsonOptions = {}): Extension[] {
   const shared = [theme, syntaxHighlighting(highlightStyle), EditorView.lineWrapping];
   if (language === "json") {
     const source = jsonOptions.allowEmpty ? jsonLintSourceAllowingEmpty : jsonParseLint;

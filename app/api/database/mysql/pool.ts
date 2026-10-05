@@ -25,6 +25,10 @@ const pools = new PoolRegistry<Pool>({
   dispose: (pool) => void pool.end().catch(() => {}),
 });
 
+interface InFlightQuery {
+  active: boolean;
+}
+
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {
     const key = poolKey(connectionId, role);
@@ -105,7 +109,7 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
 
   const dispose = once();
   let pendingCancel: Promise<void> | null = null;
-  let inFlight: { active: boolean } | null = null;
+  let inFlight: InFlightQuery | null = null;
 
   const cancel = () => {
     const current = inFlight;

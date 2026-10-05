@@ -1,5 +1,6 @@
 "use client";
 
+import type { IdParams } from "@/lib/types/route";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -15,8 +16,14 @@ import { request } from "@/lib/request";
 import { ROLE_OPTIONS, TeamMembershipsEditor, type Role, type TeamMembershipSummary, type UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
+interface UserEditFields {
+  name?: string | null;
+  password?: string;
+  role?: Role;
+}
+
 export default function EditUserPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const { isAdmin, loading } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
@@ -48,7 +55,7 @@ export default function EditUserPage() {
   function submit() {
     return run(async () => {
       if (!seeded) return;
-      const fields: { name?: string | null; password?: string; role?: Role } = {};
+      const fields: UserEditFields = {};
       if (name !== (seeded.name ?? "")) fields.name = name || null;
       if (password) fields.password = password;
       if (role !== seeded.role) fields.role = role;

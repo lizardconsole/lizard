@@ -1,10 +1,11 @@
+import type { ConnectionParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getConnection } from "@/lib/metadata/store";
 import { testConnection } from "@/app/api/database/postgres/pool";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { isAbortError } from "@/lib/errors";
 
-type Params = { params: Promise<{ connection: string }> };
+type Params = ParamsProps<ConnectionParams>;
 
 export async function GET(req: Request, { params }: Params) {
   try {

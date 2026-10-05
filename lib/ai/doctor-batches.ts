@@ -1,3 +1,4 @@
+import { range } from "@/lib/utils";
 import { search } from "fast-fuzzy";
 import type { ConnectionCatalog, TableInfo, TableOverride } from "@/lib/types";
 import { estimateDbmlChars, dbmlTableKey } from "@/lib/introspect/dbml";
@@ -12,13 +13,18 @@ const FK_SUFFIX_RE = /[_-]?[iI][dD]$/;
 const BARE_ID_RE = /^[_-]?[iI][dD]$/;
 const FUZZY_MIN_SCORE = 0.6;
 
+interface RelationshipScopeOptions {
+  charBudget: number;
+  perColumn: number;
+}
+
 export function allTables(catalog: ConnectionCatalog): TableInfo[] {
   return catalog.schemas.flatMap((s) => s.tables);
 }
 
 export function batchTables(tables: TableInfo[], size: number): DoctorBatch[] {
   const step = Math.max(1, size);
-  return Array.from({ length: Math.ceil(tables.length / step) }, (_, i) => ({
+  return range(0, Math.ceil(tables.length / step)).map((i) => ({
     id: `b${i + 1}`,
     tables: tables.slice(i * step, i * step + step),
   }));
@@ -77,7 +83,7 @@ export class TableIndex {
     return [...picked.values()];
   }
 
-  relationshipScope(batch: TableInfo[], opts: { charBudget: number; perColumn: number }): TableInfo[] {
+  relationshipScope(batch: TableInfo[], opts: RelationshipScopeOptions): TableInfo[] {
     const all = this.all();
     if (estimateDbmlChars(all) <= opts.charBudget) return all;
     return this.fuzzyTargets(batch, opts.perColumn);

@@ -1,3 +1,4 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { getDashboard, updatePanelLayout } from "@/lib/metadata/store";
@@ -17,7 +18,7 @@ const bodySchema = z.object({
     .min(1),
 });
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function PATCH(req: Request, { params }: ParamsProps<IdParams>) {
   try {
     const user = await requireUser();
     const { id } = await params;

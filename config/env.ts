@@ -1,3 +1,4 @@
+import type { NumberBounds } from "@/lib/types/options";
 import "server-only";
 
 export function env(name: string): string | undefined;
@@ -12,7 +13,7 @@ export namespace env {
     return env(name, fallback);
   }
 
-  export function int(name: string, fallback: number, opts: { min?: number; max?: number } = {}): number {
+  export function int(name: string, fallback: number, opts: NumberBounds = {}): number {
     const { min = 0, max = Number.MAX_SAFE_INTEGER } = opts;
     const v = env(name);
     if (v === undefined) return fallback;
@@ -21,7 +22,7 @@ export namespace env {
     return n;
   }
 
-  export function number(name: string, fallback: number, opts: { min?: number; max?: number } = {}): number {
+  export function number(name: string, fallback: number, opts: NumberBounds = {}): number {
     const { min = 0, max = Number.MAX_VALUE } = opts;
     const v = env(name);
     if (v === undefined) return fallback;

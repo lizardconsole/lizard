@@ -1,5 +1,6 @@
 "use client";
 
+import { range } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
@@ -282,7 +283,7 @@ export function ConnectionsTab() {
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
-          {Array.from({ length: 6 }, (_, i) => (
+          {range(0, 6).map((i) => (
             <Card key={i} className="px-5 py-4 gap-3">
               <div className="flex items-center gap-3">
                 <Skeleton className="size-10 shrink-0 rounded-lg" />

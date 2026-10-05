@@ -1,3 +1,4 @@
+import type { IdParams } from "@/lib/types/route";
 import { z } from "zod";
 import { ok } from "@/lib/api";
 import { handler, createBody, createParams, type RouteContext } from "@/lib/handler";
@@ -20,7 +21,7 @@ export const PUT = handler.schema(getBody, getRouteParams, async function PUT(_r
   return ok(await updateVirtualFk(id, body));
 });
 
-export const DELETE = handler(async function DELETE(_req, ctx: RouteContext<{ id: string }>) {
+export const DELETE = handler(async function DELETE(_req, ctx: RouteContext<IdParams>) {
   const { id } = await ctx.params;
   const existing = await getVirtualFk(id);
   if (existing) {

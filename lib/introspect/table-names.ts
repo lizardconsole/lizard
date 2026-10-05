@@ -16,6 +16,12 @@ interface TableNameCacheEntry {
 const CACHE_TTL_MS = 60_000;
 const cache = new Map<string, TableNameCacheEntry>();
 
+interface TableNameRow {
+  schema: string;
+  name: string;
+  kind: "table" | "view";
+}
+
 export function invalidateTableNames(connectionId?: string): void {
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
@@ -43,7 +49,7 @@ async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> 
   const schemaNames = await listSchemaNames(conn);
   if (schemaNames.length === 0) return [];
   const pool = getPool(conn, "read");
-  const res = await pool.query<{ schema: string; name: string; kind: "table" | "view" }>(
+  const res = await pool.query<TableNameRow>(
     `SELECT n.nspname AS schema, c.relname AS name,
             CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END AS kind
      FROM pg_class c

@@ -2,6 +2,15 @@ import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
 import { findTableIn, incomingFksFor, catalogIndex } from "./catalog-index";
 import { inScope } from "@/app/api/ai/catalog-text";
 
+interface ConnectionTable {
+  conn: ConnectionCatalog;
+  table: TableInfo;
+}
+
+interface ScopedTable extends ConnectionTable {
+  key: string;
+}
+
 export interface MatchedTableScore {
   connection: string;
   schema: string;
@@ -15,8 +24,8 @@ export interface SubgraphResult {
   isPruned: boolean;
   seedTables: MatchedTableScore[];
   subgraphTableKeys: Set<string>; // "connection.schema.table" or "schema.table"
-  subgraphTables: { conn: ConnectionCatalog; table: TableInfo }[];
-  otherTables: { conn: ConnectionCatalog; table: TableInfo }[];
+  subgraphTables: ConnectionTable[];
+  otherTables: ConnectionTable[];
 }
 
 const STOP_WORDS = new Set([
@@ -86,6 +95,11 @@ const STOP_WORDS = new Set([
   "would",
 ]);
 
+interface TableScore {
+  score: number;
+  reasons: string[];
+}
+
 export function tokenizeQuestion(text: string): string[] {
   const normalized = text
     .toLowerCase()
@@ -118,7 +132,7 @@ export function tableQualifiedKey(connectionName: string, schema: string, table:
   return `${connectionName}.${schema}.${table}`;
 }
 
-export function scoreTable(table: TableInfo, connection: ConnectionCatalog, tokens: string[]): { score: number; reasons: string[] } {
+export function scoreTable(table: TableInfo, connection: ConnectionCatalog, tokens: string[]): TableScore {
   if (tokens.length === 0) return { score: 0, reasons: [] };
 
   let score = 0;
@@ -222,7 +236,7 @@ export function findRelevantTableSubgraph(
   const tokens = tokenizeQuestion(question);
 
   // Collect all scoped tables
-  const allScopedTables: { conn: ConnectionCatalog; table: TableInfo; key: string }[] = [];
+  const allScopedTables: ScopedTable[] = [];
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
     for (const schema of conn.schemas) {
@@ -337,8 +351,8 @@ export function findRelevantTableSubgraph(
   }
 
   // Separate subgraph tables from other tables
-  const subgraphTables: { conn: ConnectionCatalog; table: TableInfo }[] = [];
-  const otherTables: { conn: ConnectionCatalog; table: TableInfo }[] = [];
+  const subgraphTables: ConnectionTable[] = [];
+  const otherTables: ConnectionTable[] = [];
 
   for (const item of allScopedTables) {
     if (includedKeys.has(item.key)) {

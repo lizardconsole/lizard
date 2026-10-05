@@ -1,3 +1,5 @@
+import type { PagedRows } from "@/lib/types/route";
+import type { RowCountResponse } from "@/lib/types/route";
 import { supportsSchemas, type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
@@ -32,6 +34,14 @@ import { nextDay } from "@/lib/date";
 import { getPath } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+
+interface ValueRow {
+  value: string;
+}
+
+interface UnknownValueRow {
+  value: unknown;
+}
 
 export function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
@@ -474,7 +484,7 @@ export async function runExport(
   spec: ExportSpec,
   sink: NodeJS.WritableStream,
   { signal, onProgress }: QueryOptions & { onProgress?: (rowsWritten: number) => void },
-): Promise<{ rowCount: number }> {
+): Promise<RowCountResponse> {
   const { conn, table } = await resolveTable(spec.connection, spec.schema, spec.table);
   if (conn.engine === "mongo") {
     const m = await import("@/app/api/database/mongo/data");
@@ -576,7 +586,7 @@ export async function listLinkedRows(
   otherTableName: string,
   selfValue: unknown,
   { signal }: QueryOptions,
-): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+): Promise<PagedRows<Record<string, unknown>>> {
   const { conn, table: junction } = await resolveTable(connection, junctionSchema, junctionTable);
   if (conn.engine === "mongo") {
     throw new CrudError("Linked-record (M2M) relationships are not supported for MongoDB connections", 501);
@@ -997,7 +1007,7 @@ export async function columnSuggestions(
     const res = await client.query(`SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`, params, {
       signal,
     });
-    return (res.rows as { value: string }[]).map((r) => r.value);
+    return (res.rows as ValueRow[]).map((r) => r.value);
   } finally {
     client.release();
   }
@@ -1525,7 +1535,7 @@ export async function distinctColumnValues(
       signal,
     });
     const seen = new Set<string>();
-    for (const row of res.rows as { value: unknown }[]) {
+    for (const row of res.rows as UnknownValueRow[]) {
       let arr: unknown;
       try {
         arr = typeof row.value === "string" ? JSON.parse(row.value) : row.value;

@@ -1,3 +1,4 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { resolveTable } from "@/app/api/data/crud";
@@ -9,7 +10,7 @@ import { requestTimezone } from "@/lib/timezone";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 import { GuardError } from "@/lib/guard/guard";
 
-type Params = { params: Promise<{ connection: string; table: string }> };
+type Params = ParamsProps<ConnectionTableParams>;
 
 export async function POST(req: Request, { params }: Params) {
   try {

@@ -10,6 +10,11 @@ export const CHART_TYPE_HINTS = [
   "table",
 ] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
+export interface VariableWarning {
+  name: string;
+  error: string;
+}
+
 export interface AiPromptVariable {
   name: string;
   label: string;
@@ -43,7 +48,7 @@ export interface AiDashboardPlan {
   wantsDateRange: boolean;
   datetimeDefault: DatetimeRange | null;
   planWarnings: string[];
-  variableWarnings: { name: string; error: string }[];
+  variableWarnings: VariableWarning[];
 }
 
 export interface PlanDashboardResult {

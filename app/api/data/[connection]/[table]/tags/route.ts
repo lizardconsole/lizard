@@ -1,8 +1,9 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { distinctColumnValues } from "@/app/api/data/crud";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ connection: string; table: string }> };
+type Params = ParamsProps<ConnectionTableParams>;
 
 export async function GET(req: Request, { params }: Params) {
   try {

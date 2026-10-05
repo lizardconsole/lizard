@@ -1,5 +1,6 @@
 "use client";
 
+import type { PagedRows } from "@/lib/types/route";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { z } from "zod";
@@ -109,7 +110,7 @@ export function TeamsTab() {
     queryFn: () => request("/api/teams/tags"),
   });
 
-  const { data, isLoading } = useQuery<{ rows: TeamRow[]; total: number }>({
+  const { data, isLoading } = useQuery<PagedRows<TeamRow>>({
     queryKey: [...TEAMS_QUERY_KEY, search, tagFilter, connectionFilter, memberFilter, page],
     queryFn: ({ signal }) =>
       request.page<TeamRow>("/api/teams", {

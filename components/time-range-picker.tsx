@@ -1,5 +1,6 @@
 "use client";
 
+import type { TimeRange } from "@/lib/date-presets";
 import { useState } from "react";
 import { Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ export interface TimeRangePickerProps {
   from: string;
   to: string;
   requireBothEnds?: boolean;
-  onChange(patch: { from: string; to: string }): void;
+  onChange(patch: TimeRange): void;
   triggerClassName?: string;
 }
 

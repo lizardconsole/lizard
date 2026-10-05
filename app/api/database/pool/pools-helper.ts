@@ -4,6 +4,11 @@ import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 
 export type Role = "read" | "write";
 
+interface DbCredentials {
+  user: string;
+  password: string;
+}
+
 export function poolKey(connectionId: string, role: Role): string {
   return `${connectionId}:${role}`;
 }
@@ -11,7 +16,7 @@ export function poolKey(connectionId: string, role: Role): string {
 export function roleCredentials(
   conn: Pick<ConnectionConfig, "readUser" | "readPassword" | "writeUser" | "writePassword">,
   role: Role,
-): { user: string; password: string } {
+): DbCredentials {
   if (role === "read") return { user: conn.readUser, password: conn.readPassword };
   return {
     user: conn.writeUser || conn.readUser,
@@ -42,6 +47,13 @@ export function once(): (fn: () => void) => void {
   };
 }
 
+interface PooledQueryResult {
+  rows: Record<string, any>[];
+  rowCount: number;
+  fields: QueryResultField[];
+  insertId?: number;
+}
+
 export interface QueryResultField {
   name: string;
   dataTypeID?: number;
@@ -53,16 +65,7 @@ export interface QueryResultField {
 }
 
 export interface DbClient {
-  query(
-    sql: string,
-    params: unknown[] | undefined,
-    opts: AbortOptions,
-  ): Promise<{
-    rows: Record<string, any>[];
-    rowCount: number;
-    fields: QueryResultField[];
-    insertId?: number;
-  }>;
+  query(sql: string, params: unknown[] | undefined, opts: AbortOptions): Promise<PooledQueryResult>;
   release(): void;
   [Symbol.dispose](): void;
   cancel(): void;

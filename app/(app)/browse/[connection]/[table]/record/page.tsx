@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectionTableParams } from "@/lib/types/route";
 import { Suspense, useMemo, useState } from "react";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -53,7 +54,39 @@ import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/copy";
 
+interface RecordResponse {
+  row: Record<string, unknown>;
+  fkLabels: FkLabels;
+}
+
+interface RelatedRowsResponse {
+  rows: Record<string, unknown>[];
+  total: number | null;
+  fkLabels: FkLabels;
+}
+
 const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default(null) });
+
+interface ManyToManyRelation {
+  connection: string;
+  junctionSchema: string | undefined;
+  junctionTable: string;
+  selfFkColumn: string;
+  otherFkColumn: string;
+  otherSchema: string | undefined;
+  otherTable: string;
+}
+
+interface RelationConstant {
+  toColumn: string;
+  side?: "source" | "target";
+  value: string;
+}
+
+interface HasManyRelation extends TableTarget {
+  fkColumn: string;
+  sourceConstants?: RelationConstant[];
+}
 
 interface RelatedMenuItem {
   label: string;
@@ -504,10 +537,7 @@ function BelongsToCard({ title, target, value }: BelongsToCardProps) {
   const { meta: targetMeta } = useTableMeta(target.connection, target.schema, target.table);
   const redirect = useCurrentLocation();
   const pk = JSON.stringify({ [target.column]: value });
-  const { data, error } = useQuery<{
-    row: Record<string, unknown>;
-    fkLabels: FkLabels;
-  }>({
+  const { data, error } = useQuery<RecordResponse>({
     queryKey: ["record", target.connection, target.schema, target.table, String(value)],
     queryFn: async () => {
       return request(
@@ -579,11 +609,7 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
   const [sort, setSort] = useState<string | undefined>();
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [exporting, setExporting] = useState(false);
-  const { data, error } = useQuery<{
-    rows: Record<string, unknown>[];
-    total: number | null;
-    fkLabels: FkLabels;
-  }>({
+  const { data, error } = useQuery<RelatedRowsResponse>({
     queryKey: [
       "related",
       source.connection,
@@ -710,10 +736,7 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
 }
 
 function RecordView() {
-  const params = useParams<{
-    connection: string;
-    table: string;
-  }>();
+  const params = useParams<ConnectionTableParams>();
   const search = useSearchParams();
   const router = useRouter();
   const qc = useQueryClient();
@@ -766,10 +789,7 @@ function RecordView() {
   const duplicateHere = () => {
     if (meta) router.push(duplicateHrefFor(meta));
   };
-  const { data, error } = useQuery<{
-    row: Record<string, unknown>;
-    fkLabels: FkLabels;
-  }>({
+  const { data, error } = useQuery<RecordResponse>({
     queryKey: recordQueryKey({ connection: params.connection, schema, table: params.table, pk }),
     queryFn: async () => {
       return request(
@@ -791,43 +811,15 @@ function RecordView() {
     if (!meta || !schemaMeta)
       return {
         belongsTo: [],
-        hasMany: [] as {
-          connection: string;
-          schema: string | undefined;
-          table: string;
-          fkColumn: string;
-          sourceConstants?: { toColumn: string; value: string }[];
-        }[],
-        manyToMany: [] as {
-          connection: string;
-          junctionSchema: string | undefined;
-          junctionTable: string;
-          selfFkColumn: string;
-          otherFkColumn: string;
-          otherSchema: string | undefined;
-          otherTable: string;
-        }[],
+        hasMany: [] as HasManyRelation[],
+        manyToMany: [] as ManyToManyRelation[],
       };
     const concreteSchema = meta.resolvedSchema;
     const currentSchema = meta.schema;
 
     const belongsTo = meta.columns.filter((c) => c.ref).map((c) => ({ title: c.label, column: c.col.name, target: c.ref! }));
-    const manyToMany: {
-      connection: string;
-      junctionSchema: string | undefined;
-      junctionTable: string;
-      selfFkColumn: string;
-      otherFkColumn: string;
-      otherSchema: string | undefined;
-      otherTable: string;
-    }[] = [];
-    const hasMany: {
-      connection: string;
-      schema: string | undefined;
-      table: string;
-      fkColumn: string;
-      sourceConstants?: { toColumn: string; side?: "source" | "target"; value: string }[];
-    }[] = [];
+    const manyToMany: ManyToManyRelation[] = [];
+    const hasMany: HasManyRelation[] = [];
     if (schemaMeta?.tables) {
       for (const t of schemaMeta.tables) {
         for (const fk of t.foreignKeys) {

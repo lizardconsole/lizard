@@ -28,6 +28,16 @@ const MAX_LIST_ROWS = 10;
 const EXTERNAL_H = 52;
 const DEFAULT_VISIBLE_CAP = 6;
 
+interface AnchorSets {
+  outgoing: Set<string>;
+  incoming: Set<string>;
+}
+
+interface EdgeDomIds {
+  fromDomId?: string;
+  toDomId?: string;
+}
+
 function columnInfo(node: GraphNode, edges: GraphEdge[], expanded: boolean) {
   if (!node.columns) {
     return { visible: [] as ColumnInfo[], canToggle: false, hiddenCount: 0, relevantAll: [] as ColumnInfo[] };
@@ -39,7 +49,7 @@ function columnInfo(node: GraphNode, edges: GraphEdge[], expanded: boolean) {
   return { visible, canToggle: hiddenCount > 0, hiddenCount, relevantAll: relevantCols };
 }
 
-function anchorSets(nodeId: string, edges: GraphEdge[]): { outgoing: Set<string>; incoming: Set<string> } {
+function anchorSets(nodeId: string, edges: GraphEdge[]): AnchorSets {
   const outgoing = new Set<string>();
   const incoming = new Set<string>();
   for (const e of edges) {
@@ -307,7 +317,7 @@ export function RelationshipDiagram({ graph, focusId, height, onNodeClick }: Rel
   );
 
   const onEdgeMouseEnter = useCallback((_: unknown, edge: Edge) => {
-    const data = edge.data as { fromDomId?: string; toDomId?: string } | undefined;
+    const data = edge.data as EdgeDomIds | undefined;
     const ids = [data?.fromDomId, data?.toDomId].filter((x): x is string => !!x);
     setHighlighted(new Set(ids));
     for (const id of ids) document.getElementById(id)?.scrollIntoView({ block: "nearest" });

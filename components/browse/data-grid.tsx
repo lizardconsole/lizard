@@ -1,5 +1,6 @@
 "use client";
 
+import { range } from "@/lib/utils";
 import { memo, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@/components/link";
@@ -386,7 +387,7 @@ function DataGridImpl({
             </TableHeader>
             <TableBody>
               {isLoading && rows.length === 0
-                ? Array.from({ length: 10 }, (_, ri) => (
+                ? range(0, 10).map((ri) => (
                     <TableRow key={`sk-${ri}`} className="hover:bg-transparent">
                       {leafColumns.map((col, ci) => {
                         const w = col.getSize();

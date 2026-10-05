@@ -8,8 +8,19 @@ export interface ValidateComputedColumnParams {
   expression: string;
 }
 
-export async function validateComputedColumn(params: ValidateComputedColumnParams): Promise<{ ok: true } | { ok: false; error: string }> {
-  return request.post<{ ok: true } | { ok: false; error: string }>(
+interface ValidationPassed {
+  ok: true;
+}
+
+interface ValidationFailed {
+  ok: false;
+  error: string;
+}
+
+type ComputedColumnValidation = ValidationPassed | ValidationFailed;
+
+export async function validateComputedColumn(params: ValidateComputedColumnParams): Promise<ComputedColumnValidation> {
+  return request.post<ComputedColumnValidation>(
     dataApiUrl({
       connection: params.connection,
       table: params.table,

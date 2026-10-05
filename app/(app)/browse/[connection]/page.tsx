@@ -1,5 +1,7 @@
 "use client";
 
+import { range } from "@/lib/utils";
+import type { ConnectionParams } from "@/lib/types/route";
 import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -80,7 +82,7 @@ function SchemaGrid({ connection, schemaName, search, includeSchemaInUrl }: Sche
   if (isLoading || !schemaData) {
     return (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" aria-hidden>
-        {Array.from({ length: 8 }, (_, i) => (
+        {range(0, 8).map((i) => (
           <div key={i} className="panel px-4 py-3">
             <Skeleton className="h-3.5" style={{ width: `${[70, 55, 82, 61][i % 4]}%` }} />
             <Skeleton className="h-2.5 mt-2" style={{ width: "40%" }} />
@@ -113,7 +115,7 @@ function SchemaGrid({ connection, schemaName, search, includeSchemaInUrl }: Sche
 }
 
 export default function ConnectionPage() {
-  const { connection } = useParams<{ connection: string }>();
+  const { connection } = useParams<ConnectionParams>();
   const { connection: conn, isLoading, error } = useConnection(connection);
   const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
@@ -194,7 +196,7 @@ export default function ConnectionPage() {
 
       {schemasLoading && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" aria-hidden>
-          {Array.from({ length: 8 }, (_, i) => (
+          {range(0, 8).map((i) => (
             <div key={i} className="panel px-4 py-3">
               <Skeleton className="h-3.5" style={{ width: `${[70, 55, 82, 61][i % 4]}%` }} />
               <Skeleton className="h-2.5 mt-2" style={{ width: "40%" }} />

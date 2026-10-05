@@ -28,6 +28,10 @@ interface ReferenceHoverPreviewProps extends ChildrenProps {
   value: unknown;
 }
 
+interface RowsResponse {
+  rows?: Record<string, unknown>[];
+}
+
 export function ReferenceHoverPreview({ target, value, children }: ReferenceHoverPreviewProps) {
   const [open, setOpen] = useState(false);
   const { meta } = useTableMeta(target.connection, target.schema, target.table);
@@ -35,7 +39,7 @@ export function ReferenceHoverPreview({ target, value, children }: ReferenceHove
   const { data, isLoading } = useQuery<Record<string, unknown> | null>({
     queryKey: ["ref-preview", target.connection, target.schema, target.table, target.column, String(value)],
     queryFn: async ({ signal }) => {
-      const body = await request<{ rows?: Record<string, unknown>[] }>(
+      const body = await request<RowsResponse>(
         dataApiUrl({
           connection: target.connection,
           table: target.table,

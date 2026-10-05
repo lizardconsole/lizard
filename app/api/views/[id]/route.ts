@@ -1,10 +1,11 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { getSavedView, getSavedViewOwner, deleteSavedView, patchSavedViewConfig } from "@/lib/metadata/store";
 import { requireUser, requireConnectionAccess, AuthError } from "@/lib/auth/session";
 import { savedViewConfigSchema } from "@/lib/schemas/saved-view";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {

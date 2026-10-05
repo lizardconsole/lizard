@@ -5,6 +5,7 @@ import { effectiveKey } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { getDialect } from "@/app/api/database/registry";
+import { range } from "@/lib/utils";
 import { getClient } from "@/app/api/database";
 import { matchTargetFor, buildMatchClause, matchesTerm, buildEnumSets, type EnumSets } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
@@ -40,6 +41,16 @@ interface SearchTarget {
 
 const sessions = new LRUCache<string, SearchTarget[]>({ max: 500, ttl: 10 * 60_000 });
 
+interface SearchSession {
+  sessionId: string;
+  scannedTables: number;
+}
+
+interface TaskResults<T> {
+  results: T[];
+  skipped: number;
+}
+
 export function invalidateSearchTargets(): void {
   sessions.clear();
 }
@@ -63,7 +74,7 @@ async function resolveSearchTargets(connections: ConnectionCatalog[]): Promise<S
   return targets;
 }
 
-export async function createSearchSession(connections: ConnectionCatalog[]): Promise<{ sessionId: string; scannedTables: number }> {
+export async function createSearchSession(connections: ConnectionCatalog[]): Promise<SearchSession> {
   const targets = await resolveSearchTargets(connections);
   const sessionId = randomUUID();
   sessions.set(sessionId, targets);
@@ -124,7 +135,7 @@ async function runWithBudget<T>(
   concurrency: number,
   deadline: number,
   signal: AbortSignal,
-): Promise<{ results: T[]; skipped: number }> {
+): Promise<TaskResults<T>> {
   const results: T[] = [];
   let skipped = 0;
   let i = 0;
@@ -145,7 +156,7 @@ async function runWithBudget<T>(
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
+  await Promise.all(range(0, Math.min(concurrency, tasks.length)).map(() => worker()));
   return { results, skipped };
 }
 

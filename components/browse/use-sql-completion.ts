@@ -15,6 +15,11 @@ export interface SqlCompletionSchema {
   tables?: Record<string, Completion[]>;
 }
 
+interface CompletionCache {
+  key: string;
+  value: SqlCompletionSchema;
+}
+
 function columnCompletions(table: TableInfo): Completion[] {
   return table.columns.map((col) => ({ label: col.name, type: "property", detail: col.dataType }));
 }
@@ -60,7 +65,7 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
   });
 
   const key = scoped.map((name, i) => `${name}:${results[i]?.dataUpdatedAt ?? 0}`).join("|");
-  const cache = useRef<{ key: string; value: SqlCompletionSchema }>({ key: "", value: {} });
+  const cache = useRef<CompletionCache>({ key: "", value: {} });
   if (cache.current.key !== key) {
     cache.current = {
       key,

@@ -1,3 +1,4 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { PassThrough, Readable } from "node:stream";
 import { ok, fail } from "@/lib/api";
@@ -6,9 +7,7 @@ import { AuthError, requireConnectionAccess } from "@/lib/auth/session";
 import type { FilterCondition } from "@/lib/data/filters";
 import { createExportStream, claimExportStream, reportExportProgress, finishExportStream } from "@/lib/exports/streams";
 
-type Params = {
-  params: Promise<{ connection: string; table: string }>;
-};
+type Params = ParamsProps<ConnectionTableParams>;
 
 const bodySchema = z.object({
   format: z.enum(["csv", "json"]),

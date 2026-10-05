@@ -1,10 +1,11 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addPanel, getDashboard, updateDashboard } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireUser, requireAllReadable, assertDashboardEditAccess } from "@/lib/auth/session";
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
   try {
     const user = await requireUser();
     const { id } = await params;

@@ -9,6 +9,11 @@ export const DATETIME_VARIABLE_LABEL = "Date range";
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
 
+interface DateRangeParamKeys {
+  fromKey: string;
+  toKey: string;
+}
+
 export function defaultDatetimeVariable(stored?: DatetimeDefault | null): Extract<DashboardVariable, { type: "daterange" }> {
   const range = toTimeRange(stored ?? DEFAULT_RANGE);
   return {
@@ -248,7 +253,7 @@ function rangeUpperBound(value: string): string {
 
 const VAR_PREFIX = "var-";
 
-function daterangeParamKeys(name: string): { fromKey: string; toKey: string } {
+function daterangeParamKeys(name: string): DateRangeParamKeys {
   return { fromKey: `${VAR_PREFIX}${name}-from`, toKey: `${VAR_PREFIX}${name}-to` };
 }
 

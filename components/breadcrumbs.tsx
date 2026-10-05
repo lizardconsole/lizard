@@ -11,8 +11,13 @@ import {
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
+export interface BreadcrumbItem {
+  label: string;
+  link?: string;
+}
+
 export interface BreadcrumbsProps {
-  items: { label: string; link?: string }[];
+  items: BreadcrumbItem[];
   className?: string;
 }
 

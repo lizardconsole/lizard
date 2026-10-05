@@ -1,5 +1,6 @@
 "use client";
 
+import type { ValueOption } from "@/lib/types/options";
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,8 +30,8 @@ export function DataSelect<T, V>({
   items,
   value,
   onChange,
-  getValue = (item: T) => (item as { value: V }).value,
-  getLabel = (item: T) => (item as { label: React.ReactNode }).label,
+  getValue = (item: T) => (item as ValueOption<V, React.ReactNode>).value,
+  getLabel = (item: T) => (item as ValueOption<V, React.ReactNode>).label,
   getTriggerLabel = getLabel,
   placeholder = "Select…",
   label,

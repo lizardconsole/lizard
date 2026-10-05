@@ -19,13 +19,19 @@ interface MyTeam {
   id: string;
   name: string;
   tags: string[];
-  managers: { id: string; name: string | null; email: string }[];
+  managers: ManagerSummary[];
   myRole: "reader" | "editor" | "manager";
 }
 
 interface SettingsRowProps extends ChildrenProps {
   label: string;
   description?: string;
+}
+
+interface ManagerSummary {
+  id: string;
+  name: string | null;
+  email: string;
 }
 
 function SettingsRow({ label, description, children }: SettingsRowProps) {

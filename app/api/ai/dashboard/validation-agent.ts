@@ -1,3 +1,4 @@
+import type { VariableWarning } from "@/lib/types/ai";
 import { tool, hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/lib/types";
@@ -25,6 +26,11 @@ export interface QueryItem {
   title: string;
   query: QueryItemQuery;
   requiredColumns: string[] | undefined;
+}
+
+interface MultiTestValues {
+  values: string[];
+  value: string;
 }
 
 function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
@@ -165,7 +171,7 @@ function withIds<T extends object>(items: T[]): (T & { id: string })[] {
   return items.map((item) => ({ ...item, id: v7() }));
 }
 
-function multiTestValues(samples: string[]): { values: string[]; value: string } {
+function multiTestValues(samples: string[]): MultiTestValues {
   const values = samples.length ? samples : [v7()];
   return { values, value: values[0] ?? "" };
 }
@@ -309,7 +315,7 @@ export async function* runFixAgent(
 export interface ValidateAndFixResult {
   panels: AiDashboardPanelPlan[];
   variables: DashboardVariable[];
-  variableWarnings: { name: string; error: string }[];
+  variableWarnings: VariableWarning[];
 }
 
 export interface ValidateAndFixOptions {
@@ -402,7 +408,7 @@ export async function* validateAndFixDashboard(
   const usedVariables = pruneUnusedVariables(fixedVariables, panels);
   const usedNames = new Set(usedVariables.map((v) => v.name));
 
-  const variableWarnings: { name: string; error: string }[] = [];
+  const variableWarnings: VariableWarning[] = [];
   variables.forEach((v, i) => {
     if (!usedNames.has(v.name)) return;
     const id = variableItemIds.get(i);

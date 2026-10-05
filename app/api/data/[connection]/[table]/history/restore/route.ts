@@ -1,3 +1,4 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { restoreRowRevision } from "@/app/api/data/crud";
 import { getConnection } from "@/lib/metadata/store";
@@ -5,7 +6,7 @@ import { history } from "@/lib/metadata/history";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { CrudError } from "@/lib/errors";
 
-type Params = { params: Promise<{ connection: string; table: string }> };
+type Params = ParamsProps<ConnectionTableParams>;
 
 export async function POST(req: Request, { params }: Params) {
   try {

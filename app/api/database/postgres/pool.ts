@@ -38,6 +38,28 @@ const pools = new PoolRegistry<Pool>({
   dispose: (pool) => void pool.end().catch(() => {}),
 });
 
+interface PoolHandle {
+  conn: ConnectionConfig;
+  pool: Pool;
+}
+
+interface ConnectionTestResult {
+  read: string | null;
+  write: string | null;
+}
+
+interface ClientWithPid {
+  processID?: number | null;
+}
+
+interface NameRow {
+  name: string;
+}
+
+interface InFlightQuery {
+  active: boolean;
+}
+
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
   if (role === "write" && conn.readOnly) {
     throw new Error(`Connection "${conn.name}" is read-only`);
@@ -91,7 +113,7 @@ async function ensureSessionTimezone(client: PoolClient, timezone: string): Prom
 }
 
 function backendPid(client: PoolClient): number | null {
-  return (client as unknown as { processID?: number | null }).processID ?? null;
+  return (client as unknown as ClientWithPid).processID ?? null;
 }
 
 export async function getPostgresClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
@@ -120,7 +142,7 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
 
   const dispose = once();
   let pendingCancel: Promise<void> | null = null;
-  let inFlight: { active: boolean } | null = null;
+  let inFlight: InFlightQuery | null = null;
 
   const cancel = () => {
     const current = inFlight;
@@ -175,7 +197,7 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
   );
 }
 
-export async function getPoolByName(connectionName: string, role: Role): Promise<{ conn: ConnectionConfig; pool: Pool }> {
+export async function getPoolByName(connectionName: string, role: Role): Promise<PoolHandle> {
   const conn = await getConnection(connectionName);
   if (!conn) throw new Error(`Unknown connection: ${connectionName}`);
   return { conn, pool: getPool(conn, role) };
@@ -317,7 +339,7 @@ async function probeMysql(cfg: ProbeConfig, signal?: AbortSignal): Promise<strin
   });
 }
 
-export async function testConnection(conn: ConnectionConfig, signal?: AbortSignal): Promise<{ read: string | null; write: string | null }> {
+export async function testConnection(conn: ConnectionConfig, signal?: AbortSignal): Promise<ConnectionTestResult> {
   if (signal?.aborted) throw signal.reason ?? new AbortError();
   const base = {
     engine: conn.engine,
@@ -375,7 +397,7 @@ export async function discoverDatabases(cfg: DiscoverDatabasesConfig): Promise<s
       const [rows] = await conn.query(
         "SELECT schema_name AS name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') ORDER BY 1",
       );
-      return (rows as { name: string }[]).map((r) => r.name);
+      return (rows as NameRow[]).map((r) => r.name);
     } catch {
       return [];
     } finally {

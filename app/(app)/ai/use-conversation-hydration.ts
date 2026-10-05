@@ -19,6 +19,11 @@ export interface UseConversationHydrationOptions {
   runQuery(id: number, plan: AiQueryPlan, sql: string): Promise<void>;
 }
 
+interface RestoredScope {
+  scope: string[];
+  schemaScope: string[];
+}
+
 export function useConversationHydration({
   conversationId,
   idRef,
@@ -30,7 +35,7 @@ export function useConversationHydration({
   runQuery,
 }: UseConversationHydrationOptions) {
   const hydratedForRef = useRef<string | null | typeof NOT_HYDRATED>(NOT_HYDRATED);
-  const [restoredScope, setRestoredScope] = useState<{ scope: string[]; schemaScope: string[] } | null>(null);
+  const [restoredScope, setRestoredScope] = useState<RestoredScope | null>(null);
 
   useEffect(() => {
     if (conversationId === hydratedForRef.current) return;

@@ -1,3 +1,4 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
 import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/store";
@@ -11,7 +12,7 @@ import {
   assertOwnTeams,
 } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {

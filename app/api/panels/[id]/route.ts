@@ -1,10 +1,11 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deletePanel, getDashboard, getPanelDashboardId, updatePanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { requireUser, requireAllReadable, assertDashboardEditAccess } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 async function requirePanelDashboardAccess(user: Awaited<ReturnType<typeof requireUser>>, panelId: string) {
   const dashboardId = await getPanelDashboardId(panelId);

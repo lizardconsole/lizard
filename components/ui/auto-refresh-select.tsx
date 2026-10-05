@@ -1,5 +1,6 @@
 "use client";
 
+import type { ValueOption } from "@/lib/types/options";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DataSelect } from "@/components/ui/data-select";
@@ -22,7 +23,7 @@ interface AutoRefreshSelectProps {
 }
 
 export function AutoRefreshSelect({ value, onChange, size = "sm", className, showIcon = true }: AutoRefreshSelectProps) {
-  const options = AUTO_REFRESH_OPTIONS as unknown as { value: number; label: string }[];
+  const options = AUTO_REFRESH_OPTIONS as unknown as ValueOption<number>[];
   const selected = options.find((o) => o.value === value) ?? options[0]!;
   return (
     <DataSelect

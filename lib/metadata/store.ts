@@ -1,3 +1,4 @@
+import type { PagedRows } from "@/lib/types/route";
 import { v7 } from "@/lib/uuid";
 import { createGlobal } from "@/lib/global";
 import { z } from "zod";
@@ -44,6 +45,57 @@ export { statement, transaction } from "./db";
 
 interface CountRow {
   n: number;
+}
+
+interface LabelRow {
+  label: string | null;
+}
+
+interface PrefsRow {
+  prefs: string;
+}
+
+interface ValueRow {
+  value: string;
+}
+
+interface ConfigRow {
+  config: string;
+}
+
+interface OwnerRow {
+  owner_id?: string;
+}
+
+interface DashboardIdRow {
+  dashboard_id: string;
+}
+
+interface PanelDashboardRow {
+  dashboard_id?: string;
+}
+
+interface MaxRow {
+  m: number | null;
+}
+
+interface ConnectionIdRow {
+  connection_id: string;
+}
+
+interface DashboardTeamRow {
+  dashboard_id: string;
+  team_id: string;
+}
+
+export interface OwnedResourceCounts {
+  dashboards: number;
+  savedViews: number;
+}
+
+interface ColumnHiddenPref {
+  column: string;
+  hidden: boolean;
 }
 
 async function count(sql: string, ...params: Param[]): Promise<number> {
@@ -292,10 +344,7 @@ export interface ConnectionOptionQuery {
   limit: number;
 }
 
-export async function listConnectionOptions(opts: ConnectionOptionQuery): Promise<{
-  rows: ConnectionPickerRow[];
-  total: number;
-}> {
+export async function listConnectionOptions(opts: ConnectionOptionQuery): Promise<PagedRows<ConnectionPickerRow>> {
   const term = opts.q?.trim();
   const tags = opts.tags?.filter(Boolean) ?? [];
   const clauses = ["c.disabled = 0"];
@@ -390,7 +439,7 @@ export async function addConnection(input: ConnectionInput): Promise<ConnectionC
 }
 
 async function rawConnectionLabel(id: string): Promise<string | null> {
-  const r = await statement("SELECT label FROM connections WHERE id = ?").get<{ label: string | null }>(id);
+  const r = await statement("SELECT label FROM connections WHERE id = ?").get<LabelRow>(id);
   return r?.label ?? null;
 }
 
@@ -667,9 +716,9 @@ export async function setColumnOverride(o: ColumnOverride): Promise<void> {
 
 export async function deleteColumnOverride(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const rows = await statement(`SELECT DISTINCT connection_id FROM column_overrides WHERE id IN (${placeholders(ids.length)})`).all<{
-    connection_id: string;
-  }>(...ids);
+  const rows = await statement(
+    `SELECT DISTINCT connection_id FROM column_overrides WHERE id IN (${placeholders(ids.length)})`,
+  ).all<ConnectionIdRow>(...ids);
   await statement(`DELETE FROM column_overrides WHERE id IN (${placeholders(ids.length)})`).run(...ids);
   for (const r of rows) listColumnOverridesForConnection.invalidate(r.connection_id);
 }
@@ -710,7 +759,7 @@ export async function setUserColumnPrefs(
   connectionId: string,
   schema: string,
   table: string,
-  columns: { column: string; hidden: boolean }[],
+  columns: ColumnHiddenPref[],
 ): Promise<void> {
   await transaction(async () => {
     for (const c of columns) {
@@ -728,7 +777,7 @@ export async function getUserTablePrefs(
   const row = await statement(
     `SELECT prefs FROM user_table_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
-  ).get<{ prefs: string }>(userId, connectionId, schema, table);
+  ).get<PrefsRow>(userId, connectionId, schema, table);
   if (!row) return {};
   try {
     return JSON.parse(row.prefs);
@@ -759,7 +808,7 @@ export async function setUserTablePref(
 }
 
 export async function getUserPref(userId: string, key: string): Promise<unknown> {
-  const row = await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<{ value: string }>(userId, key);
+  const row = await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, key);
   if (!row) return null;
   try {
     return JSON.parse(row.value);
@@ -778,7 +827,7 @@ export async function setUserPref(userId: string, key: string, value: unknown): 
 }
 
 export async function getUserConnPref(userId: string, connectionId: string, key: string): Promise<unknown> {
-  const row = await statement("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get<{ value: string }>(
+  const row = await statement("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get<ValueRow>(
     userId,
     connectionId,
     key,
@@ -877,7 +926,7 @@ export async function addSavedView(v: Omit<SavedView, "id" | "createdAt">): Prom
 export async function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): Promise<SavedView | null> {
   return transaction(async () => {
     await lockKeys(`saved_view:${id}`);
-    const row = await statement("SELECT config FROM saved_views WHERE id=?").get<{ config: string }>(id);
+    const row = await statement("SELECT config FROM saved_views WHERE id=?").get<ConfigRow>(id);
     if (!row) return null;
     const merged = { ...JSON.parse(row.config || "{}"), ...patch };
     await statement("UPDATE saved_views SET config=? WHERE id=?").run(JSON.stringify(merged), id);
@@ -891,7 +940,7 @@ export async function getSavedView(id: string): Promise<SavedView | null> {
 }
 
 export async function getSavedViewOwner(id: string): Promise<string | null> {
-  const r = await statement("SELECT owner_id FROM saved_views WHERE id=?").get<{ owner_id?: string }>(id);
+  const r = await statement("SELECT owner_id FROM saved_views WHERE id=?").get<OwnerRow>(id);
   return r?.owner_id ?? null;
 }
 
@@ -937,10 +986,7 @@ async function dashboardTeamsByDashboard(ids: string[]): Promise<Map<string, str
   if (ids.length === 0) return new Map();
   const rows = await statement(
     `SELECT dashboard_id, team_id FROM dashboard_teams WHERE dashboard_id IN (${placeholders(ids.length)})`,
-  ).all<{
-    dashboard_id: string;
-    team_id: string;
-  }>(...ids);
+  ).all<DashboardTeamRow>(...ids);
   return new Map(
     Map.groupBy(rows, (r) => r.dashboard_id)
       .entries()
@@ -1035,7 +1081,7 @@ export async function getDashboard(id: string): Promise<Dashboard | null> {
 }
 
 export async function getDashboardOwner(id: string): Promise<string | null> {
-  const r = await statement("SELECT owner_id FROM dashboards WHERE id = ?").get<{ owner_id?: string }>(id);
+  const r = await statement("SELECT owner_id FROM dashboards WHERE id = ?").get<OwnerRow>(id);
   return r?.owner_id ?? null;
 }
 
@@ -1103,7 +1149,7 @@ export async function updateDashboard(id: string, fields: UpdateDashboardFields)
   });
 }
 
-export async function countOwnedResources(userId: string): Promise<{ dashboards: number; savedViews: number }> {
+export async function countOwnedResources(userId: string): Promise<OwnedResourceCounts> {
   const [dashboards, savedViews] = await Promise.all([
     count("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?", userId),
     count("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?", userId),
@@ -1122,7 +1168,7 @@ export async function deleteDashboard(id: string): Promise<void> {
 }
 
 export async function listPinnedDashboardIds(userId: string): Promise<Set<string>> {
-  const rows = await statement("SELECT dashboard_id FROM dashboard_pins WHERE user_id = ?").all<{ dashboard_id: string }>(userId);
+  const rows = await statement("SELECT dashboard_id FROM dashboard_pins WHERE user_id = ?").all<DashboardIdRow>(userId);
   return new Set(rows.map((r) => r.dashboard_id));
 }
 
@@ -1143,7 +1189,7 @@ export async function addPanel(id: string, dashboardId: string, spec: BlockSpec,
 }
 
 export async function getPanelDashboardId(id: string): Promise<string | null> {
-  const r = await statement("SELECT dashboard_id FROM panels WHERE id = ?").get<{ dashboard_id?: string }>(id);
+  const r = await statement("SELECT dashboard_id FROM panels WHERE id = ?").get<PanelDashboardRow>(id);
   return r?.dashboard_id ?? null;
 }
 
@@ -1212,9 +1258,7 @@ export async function addDashboardVersion(dashboardId: string, createdBy: string
       createdBy,
       JSON.stringify(snapshot),
     );
-    const maxId = (
-      await statement("SELECT MAX(id) AS m FROM dashboard_versions WHERE dashboard_id = ?").get<{ m: number | null }>(dashboardId)
-    )?.m;
+    const maxId = (await statement("SELECT MAX(id) AS m FROM dashboard_versions WHERE dashboard_id = ?").get<MaxRow>(dashboardId))?.m;
     if (maxId != null) {
       await statement("DELETE FROM dashboard_versions WHERE dashboard_id = ? AND id <= ?").run(dashboardId, maxId - DASHBOARD_VERSION_CAP);
     }
@@ -1495,7 +1539,7 @@ async function pruneAuditRows(): Promise<number> {
   if (AUDIT_MAX_ROWS > 0) {
     const remaining = before - removed;
     if (remaining > AUDIT_MAX_ROWS) {
-      const maxId = (await statement("SELECT MAX(id) AS m FROM audit_log").get<{ m: number | null }>())?.m;
+      const maxId = (await statement("SELECT MAX(id) AS m FROM audit_log").get<MaxRow>())?.m;
       if (maxId != null) {
         removed += (await statement("DELETE FROM audit_log WHERE id <= ?").run(maxId - AUDIT_MAX_ROWS)).changes;
       }

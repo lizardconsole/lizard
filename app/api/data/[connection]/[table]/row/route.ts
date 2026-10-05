@@ -1,10 +1,11 @@
+import type { ConnectionTableParams } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { handler, createSearchParams, createBody, createParams, type RouteContext } from "@/lib/handler";
 import { getRow, updateRow, deleteRow, type UpdateRowOptions } from "@/app/api/data/crud";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
-type Params = RouteContext<{ connection: string; table: string }>;
+type Params = RouteContext<ConnectionTableParams>;
 
 export async function GET(req: Request, { params }: Params) {
   try {

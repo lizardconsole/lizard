@@ -31,6 +31,8 @@ interface AiConversationContextValue {
 
 const AiConversationContext = createContext<AiConversationContextValue | null>(null);
 
+type ConversationParams = { conversation?: string };
+
 export function useAiConversationContext(): AiConversationContextValue {
   const ctx = useContext(AiConversationContext);
   if (!ctx) throw new Error("useAiConversationContext must be used within the /ai layout");
@@ -39,7 +41,7 @@ export function useAiConversationContext(): AiConversationContextValue {
 
 export function AiConversationProvider({ children }: ChildrenProps) {
   const router = useRouter();
-  const params = useParams<{ conversation?: string }>();
+  const params = useParams<ConversationParams>();
   const conversationId = params.conversation ?? null;
 
   const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);

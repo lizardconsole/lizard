@@ -1,3 +1,4 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { importRows } from "@/app/api/data/crud";
@@ -7,9 +8,7 @@ import { readImportRecords, readImportMapping, jsonTooLarge, IMPORT_MAPPING_MAX_
 import { IMPORT_JSON_MAX_BYTES } from "@/config";
 import type { AbortOptions } from "@/lib/types";
 
-type Params = {
-  params: Promise<{ connection: string; table: string }>;
-};
+type Params = ParamsProps<ConnectionTableParams>;
 
 const querySchema = z.object({
   format: z.enum(["csv", "ndjson", "json"]),

@@ -110,7 +110,7 @@ function buildPrunedDbml(
 }
 
 function collectScopeTables(catalog: Catalog, scope?: string[]) {
-  const tables: { connectionName: string; schema: string; name: string }[] = [];
+  const tables: TableKeySource[] = [];
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
     for (const schema of conn.schemas) {

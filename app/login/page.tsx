@@ -9,10 +9,18 @@ import { request } from "@/lib/request";
 import type { AuthUser } from "@/components/auth-context";
 import { useRedirect } from "@/hooks/redirect";
 
+interface SetupStatus {
+  needsSetup: boolean;
+}
+
+interface AuthResponse {
+  user: AuthUser;
+}
+
 function LoginForm() {
   const qc = useQueryClient();
   const redirect = useRedirect();
-  const { data: setup } = useQuery<{ needsSetup: boolean }>({
+  const { data: setup } = useQuery<SetupStatus>({
     queryKey: ["needs-setup"],
     queryFn: () => request("/api/auth/setup"),
   });
@@ -30,7 +38,7 @@ function LoginForm() {
     setError(null);
     try {
       const endpoint = needsSetup ? "/api/auth/setup" : "/api/auth/login";
-      const { user } = await request.post<{ user: AuthUser }>(endpoint, needsSetup ? { email, password, name } : { email, password });
+      const { user } = await request.post<AuthResponse>(endpoint, needsSetup ? { email, password, name } : { email, password });
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       qc.setQueryData(["me"], { user });
       await redirect("/");

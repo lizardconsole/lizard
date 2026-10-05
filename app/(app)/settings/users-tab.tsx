@@ -1,5 +1,7 @@
 "use client";
 
+import type { ValueOption } from "@/lib/types/options";
+import type { PagedRows } from "@/lib/types/route";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -23,7 +25,7 @@ import { config } from "@/config/client";
 export type Role = "admin" | "user";
 export type TeamRole = "reader" | "editor" | "manager";
 
-export const ROLE_OPTIONS: { value: Role; label: string }[] = [
+export const ROLE_OPTIONS: ValueOption<Role>[] = [
   { value: "admin", label: "admin" },
   { value: "user", label: "user" },
 ];
@@ -52,6 +54,12 @@ export interface UserRow {
 
 interface RoleBadgeProps {
   role: Role;
+}
+
+interface UserPatch {
+  role: Role;
+  disabled: boolean;
+  password: string;
 }
 
 function RoleBadge({ role }: RoleBadgeProps) {
@@ -97,7 +105,7 @@ function TeamSummary({ role, teams }: TeamSummaryProps) {
   );
 }
 
-const TEAM_ROLE_OPTIONS: { value: TeamRole; label: React.ReactNode }[] = [
+const TEAM_ROLE_OPTIONS: ValueOption<TeamRole, React.ReactNode>[] = [
   { value: "reader", label: <span style={{ color: TEAM_ROLE_COLOR.reader }}>Reader</span> },
   {
     value: "editor",
@@ -220,7 +228,7 @@ function UserCard({ user, currentUserId }: UserCardProps) {
   });
 
   const patch = useMutation({
-    mutationFn: (fields: Partial<{ role: Role; disabled: boolean; password: string }>) => request.patch(`/api/users/${user.id}`, fields),
+    mutationFn: (fields: Partial<UserPatch>) => request.patch(`/api/users/${user.id}`, fields),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -337,7 +345,7 @@ export function UsersTab() {
     if (debouncedSearch !== urlQ) setParams({ q: debouncedSearch, page: null });
   }, [debouncedSearch]);
 
-  const { data, isLoading: usersLoading } = useQuery<{ rows: UserRow[]; total: number }>({
+  const { data, isLoading: usersLoading } = useQuery<PagedRows<UserRow>>({
     queryKey: ["users", urlQ, roleFilter, teamRoleFilter, teamFilter, page],
     queryFn: ({ signal }) =>
       request.page<UserRow>("/api/users", {

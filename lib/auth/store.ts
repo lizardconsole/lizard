@@ -1,6 +1,6 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
-import { LIKE, lockKeys, placeholders, statement, transaction, type Row } from "@/lib/metadata/db";
+import { LIKE, lockKeys, placeholders, statement, transaction, type CountRow, type Row } from "@/lib/metadata/db";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
 
@@ -61,6 +61,56 @@ export interface ConnectionTeamGrant {
 
 const SESSION_TTL_DAYS = 30;
 
+interface PasswordHashRow {
+  password_hash: string;
+}
+
+interface SessionRow {
+  user_id: string;
+  expires_at: string;
+}
+
+interface NewSession {
+  token: string;
+  expiresAt: string;
+}
+
+interface TeamRoleSummary {
+  id: string;
+  name: string;
+  role: TeamRole;
+}
+
+export interface TeamRoleRef {
+  id: string;
+  role: TeamRole;
+}
+
+interface TeamRoleRow {
+  team_id: string;
+  role: TeamRole;
+}
+
+interface TeamGrantRow {
+  connection_id: string;
+  access: Access;
+  connection_name: string | null;
+}
+
+interface TeamGrantByTeamRow extends TeamGrantRow {
+  team_id: string;
+}
+
+interface ConnectionTeamGrantRow {
+  team_id: string;
+  access: Access;
+  team_name: string;
+}
+
+interface ConnectionIdRow {
+  connection_id: string;
+}
+
 export function hashPassword(password: string): string {
   const salt = randomBytes(16);
   const dk = scryptSync(password, salt, 64);
@@ -96,7 +146,7 @@ async function exists(sql: string, ...params: string[]): Promise<boolean> {
 }
 
 export async function userCount(): Promise<number> {
-  return (await statement("SELECT count(*) AS n FROM users").get<{ n: number }>())?.n ?? 0;
+  return (await statement("SELECT count(*) AS n FROM users").get<CountRow>())?.n ?? 0;
 }
 
 export async function listUsers(): Promise<User[]> {
@@ -155,7 +205,7 @@ export async function listUsersPage(opts: ListUsersPageOptions): Promise<UsersPa
     opts.limit,
     opts.offset,
   );
-  const total = (await statement(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get<{ n: number }>(...params))?.n ?? 0;
+  const total = (await statement(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get<CountRow>(...params))?.n ?? 0;
   return { rows: rows.map(rowToUser), total };
 }
 
@@ -170,7 +220,7 @@ export async function getUserByEmail(email: string): Promise<(User & { passwordH
 }
 
 export async function getUserPasswordHash(id: string): Promise<string | null> {
-  const r = await statement("SELECT password_hash FROM users WHERE id = ?").get<{ password_hash: string }>(id);
+  const r = await statement("SELECT password_hash FROM users WHERE id = ?").get<PasswordHashRow>(id);
   return r?.password_hash ?? null;
 }
 
@@ -201,7 +251,7 @@ export interface UpdateUserFields {
 }
 
 async function countEnabledAdmins(): Promise<number> {
-  return (await statement("SELECT count(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get<{ n: number }>())?.n ?? 0;
+  return (await statement("SELECT count(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get<CountRow>())?.n ?? 0;
 }
 
 async function assertKeepsAdmin(user: User, fields: UpdateUserFields): Promise<void> {
@@ -233,7 +283,7 @@ export async function deleteUser(id: string): Promise<void> {
   });
 }
 
-export async function createSession(userId: string): Promise<{ token: string; expiresAt: string }> {
+export async function createSession(userId: string): Promise<NewSession> {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
   await statement("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
@@ -242,9 +292,7 @@ export async function createSession(userId: string): Promise<{ token: string; ex
 
 export async function getSessionUser(token: string | undefined): Promise<User | null> {
   if (!token) return null;
-  const row = await statement("SELECT user_id, expires_at FROM sessions WHERE token = ?").get<{ user_id: string; expires_at: string }>(
-    token,
-  );
+  const row = await statement("SELECT user_id, expires_at FROM sessions WHERE token = ?").get<SessionRow>(token);
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
     await deleteSession(token);
@@ -322,7 +370,7 @@ export async function listTeamsPage(opts: ListTeamsPageOptions): Promise<TeamsPa
   const rows = await statement(
     `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
   ).all(...params, opts.limit, opts.offset);
-  const total = (await statement(`SELECT COUNT(*) AS n FROM teams t ${where}`).get<{ n: number }>(...params))?.n ?? 0;
+  const total = (await statement(`SELECT COUNT(*) AS n FROM teams t ${where}`).get<CountRow>(...params))?.n ?? 0;
   return { rows: rows.map(rowToTeamWithCounts), total };
 }
 
@@ -405,11 +453,11 @@ export async function listTeamsForUser(userId: string): Promise<Team[]> {
   return rows.map(rowToTeam);
 }
 
-export function listTeamsWithRoleForUser(userId: string): Promise<{ id: string; name: string; role: TeamRole }[]> {
+export function listTeamsWithRoleForUser(userId: string): Promise<TeamRoleSummary[]> {
   return statement(
     `SELECT t.id, t.name, tm.role FROM teams t JOIN team_members tm ON tm.team_id = t.id
      WHERE tm.user_id = ? ORDER BY t.name`,
-  ).all<{ id: string; name: string; role: TeamRole }>(userId);
+  ).all<TeamRoleSummary>(userId);
 }
 
 export async function listManagedTeams(userId: string): Promise<Team[]> {
@@ -455,9 +503,7 @@ export function isTeamEditor(teamId: string, userId: string): Promise<boolean> {
 }
 
 export async function countTeamManagers(teamId: string): Promise<number> {
-  return (
-    (await statement("SELECT count(*) AS n FROM team_members WHERE team_id = ? AND role = 'manager'").get<{ n: number }>(teamId))?.n ?? 0
-  );
+  return (await statement("SELECT count(*) AS n FROM team_members WHERE team_id = ? AND role = 'manager'").get<CountRow>(teamId))?.n ?? 0;
 }
 
 export async function setTeamMemberRole(teamId: string, userId: string, role: TeamRole): Promise<void> {
@@ -468,8 +514,8 @@ export async function setTeamMemberRole(teamId: string, userId: string, role: Te
   });
 }
 
-export async function listTeamRolesForUser(userId: string): Promise<{ id: string; role: TeamRole }[]> {
-  const rows = await statement("SELECT team_id, role FROM team_members WHERE user_id = ?").all<{ team_id: string; role: TeamRole }>(userId);
+export async function listTeamRolesForUser(userId: string): Promise<TeamRoleRef[]> {
+  const rows = await statement("SELECT team_id, role FROM team_members WHERE user_id = ?").all<TeamRoleRow>(userId);
   return rows.map((r) => ({ id: r.team_id, role: r.role }));
 }
 
@@ -477,7 +523,7 @@ export async function listTeamGrants(teamId: string): Promise<TeamGrant[]> {
   const rows = await statement(
     `SELECT tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id = ?`,
-  ).all<{ connection_id: string; access: Access; connection_name: string | null }>(teamId);
+  ).all<TeamGrantRow>(teamId);
   return rows.map((r) => ({
     connectionId: r.connection_id,
     connectionName: r.connection_name ?? r.connection_id,
@@ -490,7 +536,7 @@ export async function listTeamGrantsFor(teamIds: string[]): Promise<Map<string, 
   const rows = await statement(
     `SELECT tc.team_id, tc.connection_id, tc.access, COALESCE(c.label, c.name) AS connection_name FROM team_connections tc
      LEFT JOIN connections c ON c.id = tc.connection_id WHERE tc.team_id IN (${placeholders(teamIds.length)})`,
-  ).all<{ team_id: string; connection_id: string; access: Access; connection_name: string | null }>(...teamIds);
+  ).all<TeamGrantByTeamRow>(...teamIds);
   const grantsByTeam = Map.groupBy(rows, (r) => r.team_id);
   return new Map(
     grantsByTeam.entries().map(([teamId, grants]) => [
@@ -508,7 +554,7 @@ export async function listTeamsForConnection(connectionId: string): Promise<Conn
   const rows = await statement(
     `SELECT tc.team_id, tc.access, t.name AS team_name FROM team_connections tc
      JOIN teams t ON t.id = tc.team_id WHERE tc.connection_id = ? ORDER BY t.name`,
-  ).all<{ team_id: string; access: Access; team_name: string }>(connectionId);
+  ).all<ConnectionTeamGrantRow>(connectionId);
   return rows.map((r) => ({ teamId: r.team_id, teamName: r.team_name, access: r.access }));
 }
 
@@ -549,7 +595,7 @@ export async function readableConnectionIds(user: User): Promise<"all" | Set<str
   const rows = await statement(
     `SELECT DISTINCT tc.connection_id FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
      WHERE tm.user_id = ?`,
-  ).all<{ connection_id: string }>(user.id);
+  ).all<ConnectionIdRow>(user.id);
   return new Set(rows.map((r) => r.connection_id));
 }
 

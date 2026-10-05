@@ -1,5 +1,6 @@
 "use client";
 
+import type { TimeRange } from "@/lib/date-presets";
 import { useId, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import {
@@ -125,7 +126,7 @@ export interface CalendarRangePickerProps {
   to: string;
   includeTime: boolean;
   requireBothEnds?: boolean;
-  onChange(patch: { from: string; to: string }): void;
+  onChange(patch: TimeRange): void;
   triggerClassName?: string;
 }
 

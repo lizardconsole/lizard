@@ -1,5 +1,6 @@
 "use client";
 
+import type { IdParams } from "@/lib/types";
 import { request } from "@/lib/request";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -59,6 +60,11 @@ interface VariableRowProps {
   usedBy: string[];
   onEdit(): void;
   onRemove(): void;
+}
+
+interface EditingVariable {
+  variable: DashboardVariable;
+  index: number;
 }
 
 function variableSummary(v: DashboardVariable): string {
@@ -126,7 +132,7 @@ interface DashboardVersionSummary {
 }
 
 export default function DashboardSettingsPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const qc = useQueryClient();
   const router = useRouter();
   const { isEditor, loading: authLoading } = useAuth();
@@ -141,7 +147,7 @@ export default function DashboardSettingsPage() {
   const [teamIds, setTeamIds] = useState<string[]>([]);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
   const [layout, setLayout] = useState<NonNullable<DashboardOptions["layout"]>>("grid");
-  const [editing, setEditing] = useState<{ variable: DashboardVariable; index: number } | "new" | null>(null);
+  const [editing, setEditing] = useState<EditingVariable | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });

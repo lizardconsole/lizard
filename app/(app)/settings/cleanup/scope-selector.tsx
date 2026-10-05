@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { Database, Sliders } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,7 +12,7 @@ import { SelectedConnections } from "./selected-connections";
 type CleanupTarget = CleanupParams["target"];
 
 interface ScopeOptionProps {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   title: string;
   description: string;
   active: boolean;

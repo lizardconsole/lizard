@@ -1,3 +1,4 @@
+import type { ColumnPair } from "@/lib/types/options";
 import { z } from "zod";
 import { handler } from "@/lib/handler";
 import { AI_DOCTOR_MAX_TAGS_PER_TABLE } from "@/config";
@@ -54,7 +55,7 @@ interface VirtualFkIdentity {
   toConnection: string;
   toSchema: string;
   toTable: string;
-  pairs: { from: string; to: string }[];
+  pairs: ColumnPair[];
 }
 
 function virtualFkKey(fk: VirtualFkIdentity): string {

@@ -27,6 +27,11 @@ interface Params {
 
 const DEFAULT_LIMIT = 50;
 
+interface ScoredHit {
+  hit: TableSearchHit;
+  score: number;
+}
+
 function matchScore(q: string, name: string, label: string): number {
   if (!q) return 0;
   const inName = name.includes(q);
@@ -41,7 +46,7 @@ export async function runTableSearch(connections: ConnectionConfig[], params: Pa
   const schemaFilter = params.schema?.trim().toLowerCase();
   const limit = params.limit ?? DEFAULT_LIMIT;
 
-  const scored: { hit: TableSearchHit; score: number }[] = [];
+  const scored: ScoredHit[] = [];
 
   await Promise.all(
     connections.map(async (conn) => {

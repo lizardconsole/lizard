@@ -26,9 +26,13 @@ const AuthContext = createContext<AuthValue>({
   refresh: () => {},
 });
 
+interface SessionResponse {
+  user: AuthUser | null;
+}
+
 export function AuthProvider({ children }: ChildrenProps) {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery<{ user: AuthUser | null }>({
+  const { data, isLoading } = useQuery<SessionResponse>({
     queryKey: ME_QUERY_KEY,
     queryFn: async () => {
       const res = await fetch("/api/auth/me");

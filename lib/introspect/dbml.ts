@@ -5,11 +5,41 @@ import { selectOptions } from "./heuristics";
 
 export const DBML_MEDIA_TYPE = "application/vnd.dbml";
 
+interface DbmlTypeName {
+  type_name: string;
+}
+
+interface DbmlDefault {
+  type: "expression";
+  value: string;
+}
+
+interface DbmlIndexColumn {
+  type: "column";
+  value: string;
+}
+
+interface DbmlConstraint {
+  pk?: boolean;
+  unique?: boolean;
+}
+
+interface DbmlTable {
+  name: string;
+  schemaName: string;
+  note?: string;
+}
+
+interface DbmlRef {
+  name: string;
+  endpoints: [DbmlEndpoint, DbmlEndpoint];
+}
+
 interface DbmlField {
   name: string;
-  type: { type_name: string };
+  type: DbmlTypeName;
   not_null: boolean;
-  dbdefault: { type: "expression"; value: string } | undefined;
+  dbdefault: DbmlDefault | undefined;
   note: string | undefined;
 }
 
@@ -17,7 +47,7 @@ interface DbmlIndex {
   name?: string;
   unique?: boolean;
   pk?: boolean;
-  columns: { type: "column"; value: string }[];
+  columns: DbmlIndexColumn[];
 }
 
 interface DbmlEndpoint {
@@ -28,12 +58,12 @@ interface DbmlEndpoint {
 }
 
 interface DbmlSchema {
-  tables: { name: string; schemaName: string; note?: string }[];
+  tables: DbmlTable[];
   fields: Record<string, DbmlField[]>;
   indexes: Record<string, DbmlIndex[]>;
   checks: Record<string, never[]>;
-  tableConstraints: Record<string, Record<string, { pk?: boolean; unique?: boolean }>>;
-  refs: { name: string; endpoints: [DbmlEndpoint, DbmlEndpoint] }[];
+  tableConstraints: Record<string, Record<string, DbmlConstraint>>;
+  refs: DbmlRef[];
   enums: never[];
 }
 

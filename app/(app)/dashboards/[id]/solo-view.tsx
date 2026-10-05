@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefreshSecondsPatch } from "@/lib/types";
 import Link from "next/link";
 import { Settings2, Edit, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -29,7 +30,7 @@ interface SoloDashboardViewProps {
   onTimeRangeSelect(from: string, to: string): void;
   onEditPanel(): void;
   onAddPanel(): void;
-  onPatch(fields: { refreshSeconds?: number | null }): void;
+  onPatch(fields: RefreshSecondsPatch): void;
 }
 
 interface SoloPanelRendererProps {

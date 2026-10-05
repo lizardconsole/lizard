@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectionTableParams } from "@/lib/types/route";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
@@ -14,7 +15,7 @@ export function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
 }
 
 export function useSchemaTab() {
-  const params = useParams<{ connection: string; table: string }>();
+  const params = useParams<ConnectionTableParams>();
   const schema = useSchemaParam();
   const pathname = usePathname();
   const searchParams = useSearchParams();

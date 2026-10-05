@@ -33,7 +33,7 @@ interface Section {
 const RESERVED = ["dashboards", "connections", "settings"] as const;
 type Reserved = (typeof RESERVED)[number];
 
-const PAGES: { label: string; href: string; icon: ReactNode; keywords: string[] }[] = [
+const PAGES: PaletteItem[] = [
   {
     label: "Explore",
     href: "/explore/sql",
@@ -60,6 +60,19 @@ type Parsed =
   | { kind: "global"; text: string }
   | { kind: "category"; category: Reserved; text: string }
   | { kind: "connection"; connectionPrefix: string; schema: string | undefined; tableText: string };
+
+interface TableSearchParams {
+  q: string;
+  connection: string;
+  schema: string;
+}
+
+interface PaletteItem {
+  label: string;
+  href: string;
+  icon: ReactNode;
+  keywords: string[];
+}
 
 function parseQuery(raw: string): Parsed {
   const value = raw.trim();
@@ -120,7 +133,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     if (open) setRaw("");
   }, [open]);
 
-  const tableParams = useMemo<{ q: string; connection: string; schema: string } | null>(() => {
+  const tableParams = useMemo<TableSearchParams | null>(() => {
     if (parsed.kind === "global") {
       return parsed.text.trim().length >= 2 ? { q: parsed.text.trim(), connection: "", schema: "" } : null;
     }

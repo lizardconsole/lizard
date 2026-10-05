@@ -1,5 +1,6 @@
 "use client";
 
+import type { ValueOption } from "@/lib/types/options";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
@@ -38,8 +39,8 @@ export function SearchableSelect<T>({
   items,
   value,
   onChange,
-  getValue = (item: T) => (item as { value: string }).value,
-  getLabel = (item: T) => String((item as { label: unknown }).label),
+  getValue = (item: T) => (item as ValueOption<string>).value,
+  getLabel = (item: T) => String((item as ValueOption<string, unknown>).label),
   placeholder = "— select —",
   className,
   disabled,

@@ -12,9 +12,18 @@ const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked"
 
 const TIME_BRUSH_TYPES = new Set<ChartView["chartType"]>(["line", "area", "area-stacked", "scatter"]);
 
+interface DataUrlOptions {
+  pixelRatio?: number;
+  backgroundColor?: string;
+}
+
 export interface EchartsExportHandle {
-  getDataURL(opts: { pixelRatio?: number; backgroundColor?: string }): string;
+  getDataURL(opts: DataUrlOptions): string;
   dispatchAction?(action: Record<string, unknown>): void;
+}
+
+interface ClickParams {
+  name?: string;
 }
 
 const ReactECharts = dynamic(() => import("./echarts"), { ssr: false });
@@ -52,6 +61,11 @@ export const CHART_THEMES: Record<
 };
 
 export type ChartTheme = (typeof CHART_THEMES)[ThemeName];
+
+interface ChartSeries {
+  name: string;
+  data: (number | null)[];
+}
 
 export function formatNumber(v: unknown): string {
   const n = Number(v);
@@ -210,7 +224,7 @@ function buildSeriesData(view: ChartView, result: QueryResult) {
   }
   const xValues = xField ? [...new Set(rows.map((r) => String(r[xField]).slice(0, temporal ? 10 : 60)))] : [];
 
-  const series: { name: string; data: (number | null)[] }[] = [];
+  const series: ChartSeries[] = [];
   if (view.seriesField && view.yFields.length === 1) {
     const y = view.yFields[0]!;
     const seriesField = view.seriesField;
@@ -443,7 +457,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
 
   const onEvents: Record<string, (params: never) => void> = {};
   if (onCrossFilter && crossFilterField) {
-    onEvents.click = (params: { name?: string }) => {
+    onEvents.click = (params: ClickParams) => {
       if (params.name) onCrossFilter(crossFilterField, params.name);
     };
   }

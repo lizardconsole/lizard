@@ -1,5 +1,7 @@
 "use client";
 
+import type { SaveFooterState } from "./save-footer-state";
+import type { ValueOption } from "@/lib/types/options";
 import { useEffect, useMemo, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,10 +22,15 @@ export interface Grant {
   access: Access;
 }
 
-const ACCESS_OPTIONS: { value: Access; label: string }[] = [
+const ACCESS_OPTIONS: ValueOption<Access>[] = [
   { value: "read", label: "Read (read-only for everyone)" },
   { value: "write", label: "Read + write (editors/managers)" },
 ];
+
+interface GrantsState {
+  draft: Grant[];
+  seeded: Grant[] | null;
+}
 
 function sameGrants(a: Grant[], b: Grant[]): boolean {
   if (a.length !== b.length) return false;
@@ -36,7 +43,7 @@ export interface ConnectionGrantsEditorProps {
   invalidateQueryKey: unknown[];
   open?: boolean;
   onSaved?(): void;
-  footer?(state: { dirty: boolean; save: () => Promise<void> }): React.ReactNode;
+  footer?(state: SaveFooterState): React.ReactNode;
 }
 
 export function ConnectionGrantsEditor({ basePath, invalidateQueryKey, open = true, onSaved, footer }: ConnectionGrantsEditorProps) {
@@ -48,7 +55,7 @@ export function ConnectionGrantsEditor({ basePath, invalidateQueryKey, open = tr
     enabled: open,
   });
 
-  const [state, setState] = useImmerState<{ draft: Grant[]; seeded: Grant[] | null }>({ draft: [], seeded: null });
+  const [state, setState] = useImmerState<GrantsState>({ draft: [], seeded: null });
   const { draft, seeded } = state;
   const [search, setSearch] = useState("");
 

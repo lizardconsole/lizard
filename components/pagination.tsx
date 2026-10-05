@@ -10,7 +10,7 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, range } from "@/lib/utils";
 
 interface PaginationProps {
   page: number;
@@ -20,14 +20,9 @@ interface PaginationProps {
   siblings?: number;
 }
 
-function range(start: number, end: number): number[] {
-  const length = end - start + 1;
-  return length > 0 ? Array.from({ length }, (_, i) => start + i) : [];
-}
-
 function pageRange(page: number, pageCount: number, siblingCount: number, boundaryCount = 1): (number | "ellipsis")[] {
-  const startPages = range(1, Math.min(boundaryCount, pageCount));
-  const endPages = range(Math.max(pageCount - boundaryCount + 1, boundaryCount + 1), pageCount);
+  const startPages = range(1, Math.min(boundaryCount, pageCount) + 1);
+  const endPages = range(Math.max(pageCount - boundaryCount + 1, boundaryCount + 1), pageCount + 1);
 
   const siblingsStart = Math.max(Math.min(page - siblingCount, pageCount - boundaryCount - siblingCount * 2 - 1), boundaryCount + 2);
   const siblingsEnd = Math.min(
@@ -42,7 +37,7 @@ function pageRange(page: number, pageCount: number, siblingCount: number, bounda
       : boundaryCount + 1 < pageCount - boundaryCount
         ? [boundaryCount + 1]
         : []),
-    ...range(siblingsStart, siblingsEnd),
+    ...range(siblingsStart, siblingsEnd + 1),
     ...(siblingsEnd < pageCount - boundaryCount - 1
       ? (["ellipsis"] as const)
       : pageCount - boundaryCount > boundaryCount

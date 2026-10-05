@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectionTableParams } from "@/lib/types/route";
 import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -54,10 +55,7 @@ const useCalendarQuery = createQuerySchema({
   "cal-m": z.coerce.number().default(0),
 });
 export default function TablePage() {
-  const params = useParams<{
-    connection: string;
-    table: string;
-  }>();
+  const params = useParams<ConnectionTableParams>();
   const router = useRouter();
   const searchParams = useSearchParams();
   const schema = useSchemaParam();

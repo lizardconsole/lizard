@@ -1,8 +1,9 @@
+import type { TokenParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { AuthError, requireUser } from "@/lib/auth/session";
 import { cancelExportStream, getExportStreamProgress } from "@/lib/exports/streams";
 
-type Params = { params: Promise<{ token: string }> };
+type Params = ParamsProps<TokenParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {

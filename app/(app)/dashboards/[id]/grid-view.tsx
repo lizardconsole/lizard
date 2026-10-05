@@ -1,5 +1,7 @@
 "use client";
 
+import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
+import type { CreatedResponse } from "@/lib/types/route";
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { z } from "zod";
@@ -38,7 +40,17 @@ const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};
 const GRID_COLUMNS = 12;
 const MIN_PANEL_HEIGHT = 3;
 
-function clampPanelSize(w: number, h: number): { w: number; h: number } {
+interface PanelSize {
+  w: number;
+  h: number;
+}
+
+interface DashboardOptionsPatch {
+  rows?: DashboardRow[];
+  datetimeDefault?: TimeRange;
+}
+
+function clampPanelSize(w: number, h: number): PanelSize {
   return {
     w: Math.min(GRID_COLUMNS, Math.max(1, Math.round(w))),
     h: Math.max(MIN_PANEL_HEIGHT, Math.round(h)),
@@ -56,7 +68,7 @@ interface GridDashboardViewProps {
   updateDatetime(patch: Partial<DashboardVariable>): void;
   onCrossFilter(field: string, value: string): void;
   onTimeRangeSelect(from: string, to: string): void;
-  onPatch(fields: { refreshSeconds?: number | null }): void;
+  onPatch(fields: RefreshSecondsPatch): void;
 }
 
 export function GridDashboardView({
@@ -348,7 +360,7 @@ export function GridDashboardView({
       }
 
       const rowsToSave = draftRows ?? savedRows;
-      const optionsToSave: { rows?: DashboardRow[]; datetimeDefault?: TimeRange } = {};
+      const optionsToSave: DashboardOptionsPatch = {};
       if (JSON.stringify(rowsToSave) !== JSON.stringify(savedRows)) optionsToSave.rows = rowsToSave;
       if (datetimeDefaultCandidate) optionsToSave.datetimeDefault = datetimeDefaultCandidate;
       if (Object.keys(optionsToSave).length > 0) {
@@ -591,7 +603,7 @@ export function GridDashboardView({
         layoutEditable={false}
         submitLabel="Duplicate"
         onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
-          const body = await request.post<{ id: string }>(`/api/dashboards/${dash.id}/duplicate`, {
+          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, {
             name,
             tags,
             shared,

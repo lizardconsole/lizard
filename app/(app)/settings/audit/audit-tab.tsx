@@ -1,5 +1,6 @@
 "use client";
 
+import { range } from "@/lib/utils";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { z } from "zod";
@@ -27,6 +28,11 @@ interface AuditPage {
   total: number | undefined;
 }
 
+interface ConnectionEntry {
+  id: string;
+  name: string;
+}
+
 function retentionSummary(): string {
   const parts: string[] = [];
   if (config.AUDIT_READ_RETENTION_DAYS > 0) parts.push(`queries for ${config.AUDIT_READ_RETENTION_DAYS} days`);
@@ -41,7 +47,7 @@ export function actorLabel(row: AuditRow): string {
   return row.actor_email ?? row.actor;
 }
 
-function connectionEntries(row: AuditRow): { id: string; name: string }[] {
+function connectionEntries(row: AuditRow): ConnectionEntry[] {
   if (!row.connections || !row.connection_names) return [];
   try {
     const ids = JSON.parse(row.connections) as string[];
@@ -212,7 +218,7 @@ export function AuditTab() {
             </TableHeader>
             <TableBody>
               {isPending &&
-                Array.from({ length: 8 }, (_, i) => (
+                range(0, 8).map((i) => (
                   <TableRow key={`skeleton-${i}`} aria-hidden>
                     <TableCell>
                       <Skeleton className="h-4 w-32" />

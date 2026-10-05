@@ -1,5 +1,6 @@
 "use client";
 
+import type { BreadcrumbItem } from "@/components/breadcrumbs";
 import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -37,8 +38,8 @@ function humanize(segment: string): string {
   return segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function breadcrumbItems(segments: string[], idLabels: Record<number, string> = {}): { label: string; link?: string }[] {
-  const items: { label: string; link?: string }[] = [
+function breadcrumbItems(segments: string[], idLabels: Record<number, string> = {}): BreadcrumbItem[] {
+  const items: BreadcrumbItem[] = [
     { label: "Home", link: "/" },
     { label: "Settings", link: "/settings/connections" },
   ];

@@ -33,6 +33,11 @@ type DialogMode = "dialog" | "drawer";
 
 const DialogModeContext = createContext<DialogMode>("dialog");
 
+interface DialogBox {
+  className: string;
+  style: CSSProperties;
+}
+
 function useDialogMode(): DialogMode {
   return useContext(DialogModeContext);
 }
@@ -119,10 +124,7 @@ function toCssValue(v: number | string): string {
   return typeof v === "number" ? `${v}px` : v;
 }
 
-function resolveDialogBox({ size = "sm", resizable = false, width, height, minWidth, minHeight }: DialogBoxOptions): {
-  className: string;
-  style: CSSProperties;
-} {
+function resolveDialogBox({ size = "sm", resizable = false, width, height, minWidth, minHeight }: DialogBoxOptions): DialogBox {
   const hasCustomBox = resizable || width !== undefined || height !== undefined;
   if (!hasCustomBox) {
     return {
