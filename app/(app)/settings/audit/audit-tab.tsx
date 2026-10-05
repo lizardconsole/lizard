@@ -52,7 +52,11 @@ function connectionEntries(row: AuditRow): { id: string; name: string }[] {
   }
 }
 
-function ConnectionLinks({ row }: { row: AuditRow }) {
+interface ConnectionLinksProps {
+  row: AuditRow;
+}
+
+function ConnectionLinks({ row }: ConnectionLinksProps) {
   const entries = connectionEntries(row);
   if (entries.length === 0) return null;
   return entries.map((c, i) => (

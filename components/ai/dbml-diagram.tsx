@@ -59,8 +59,8 @@ interface TableNodeData {
   expanded: boolean;
   highlightedFieldId: string | null;
   highlightedEdges: Set<string>;
-  onToggleExpand: () => void;
-  onFieldHover: (fieldId: string | null) => void;
+  onToggleExpand(): void;
+  onFieldHover(fieldId: string | null): void;
   [key: string]: unknown;
 }
 

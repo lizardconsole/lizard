@@ -17,7 +17,12 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { useDashboards } from "./use-dashboards";
 import { v7 } from "@/lib/uuid";
 
-export function VisualizeButton({ result, source }: { result: QueryResult; source: QueryRequest }) {
+interface VisualizeButtonProps {
+  result: QueryResult;
+  source: QueryRequest;
+}
+
+export function VisualizeButton({ result, source }: VisualizeButtonProps) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const { isEditor } = useAuth();

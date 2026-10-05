@@ -20,17 +20,14 @@ export function matchTagSuggestions(suggestions: string[], selected: string[], s
   return suggestions.filter((t) => !selected.includes(t) && t.toLowerCase().startsWith(term));
 }
 
-export function TagsInput({
-  value,
-  onChange,
-  suggestions,
-  placeholder = "e.g. billing, on-call…",
-}: {
+interface TagsInputProps {
   value: string[];
-  onChange: (next: string[]) => void;
+  onChange(next: string[]): void;
   suggestions: string[];
   placeholder?: string;
-}) {
+}
+
+export function TagsInput({ value, onChange, suggestions, placeholder = "e.g. billing, on-call…" }: TagsInputProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const suggestionItems = matchTagSuggestions(suggestions, value, search);

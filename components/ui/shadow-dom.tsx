@@ -2,7 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-export function ShadowDom({ html, className }: { html: string; className?: string }) {
+interface ShadowDomProps {
+  html: string;
+  className?: string;
+}
+
+export function ShadowDom({ html, className }: ShadowDomProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const shadowRef = useRef<ShadowRoot | null>(null);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -57,17 +58,14 @@ function TableCard({ connection, schema, table }: TableCardProps) {
   );
 }
 
-function SchemaGrid({
-  connection,
-  schemaName,
-  search,
-  includeSchemaInUrl,
-}: {
+interface SchemaGridProps {
   connection: string;
   schemaName: string;
   search: string;
   includeSchemaInUrl: boolean;
-}) {
+}
+
+function SchemaGrid({ connection, schemaName, search, includeSchemaInUrl }: SchemaGridProps) {
   const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schemaName);
   const q = search.trim().toLowerCase();
 
@@ -218,7 +216,11 @@ export default function ConnectionPage() {
   );
 }
 
-function PagePad({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+interface PagePadProps extends ChildrenProps {
+  style?: React.CSSProperties;
+}
+
+function PagePad({ children, style }: PagePadProps) {
   return (
     <div className="text-[14px]" style={{ color: "var(--muted-foreground)", ...style }}>
       {children}

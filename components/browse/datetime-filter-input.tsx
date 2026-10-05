@@ -7,7 +7,7 @@ import { TimeInput } from "@/components/ui/time-input";
 
 export interface DateTimeFilterInputProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   emptyTimeHint?: string;
   className?: string;
 }

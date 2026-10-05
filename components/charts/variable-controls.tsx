@@ -21,6 +21,19 @@ import { Button } from "@/components/ui/button";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { cn } from "@/lib/utils";
 
+interface SearchableSelectProps<T> {
+  items: T[];
+  value: T | null;
+  onChange(item: T | null): void;
+  getValue?(item: T): string;
+  getLabel?(item: T): string;
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+  loading?: boolean;
+  showClear?: boolean;
+}
+
 export function SearchableSelect<T>({
   items,
   value,
@@ -32,18 +45,7 @@ export function SearchableSelect<T>({
   disabled,
   loading = false,
   showClear = false,
-}: {
-  items: T[];
-  value: T | null;
-  onChange: (item: T | null) => void;
-  getValue?: (item: T) => string;
-  getLabel?: (item: T) => string;
-  placeholder?: string;
-  className?: string;
-  disabled?: boolean;
-  loading?: boolean;
-  showClear?: boolean;
-}) {
+}: SearchableSelectProps<T>) {
   return (
     <Combobox
       items={items}
@@ -103,7 +105,7 @@ export function optionsFromResult(
 
 interface TextVariableInputProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   className: string;
 }
 
@@ -126,7 +128,7 @@ function TextVariableInput({ value, onChange, className }: TextVariableInputProp
 
 export interface VariableValueControlProps {
   variable: DashboardVariable;
-  onChange: (patch: Partial<DashboardVariable>) => void;
+  onChange(patch: Partial<DashboardVariable>): void;
   className?: string;
 }
 
@@ -171,7 +173,7 @@ interface MultiValueSelectProps {
   options: VariableOption[];
   selected: string[];
   includeAll: boolean | undefined;
-  onChange: (next: string[]) => void;
+  onChange(next: string[]): void;
   loading?: boolean;
   className: string;
 }
@@ -249,7 +251,7 @@ function fetchAutocompleteOptions(
 
 interface AutocompleteVariableSelectProps {
   variable: Extract<DashboardVariable, { type: "autocomplete" }>;
-  onChange: (patch: Partial<DashboardVariable>) => void;
+  onChange(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 
@@ -319,7 +321,7 @@ function AutocompleteVariableSelect({ variable, onChange, className }: Autocompl
 interface QueryBackedSelectProps {
   source: Extract<DashboardVariable, { type: "select" }>["source"] & { kind: "query" };
   variable: Extract<DashboardVariable, { type: "select" }>;
-  onChange: (patch: Partial<DashboardVariable>) => void;
+  onChange(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 

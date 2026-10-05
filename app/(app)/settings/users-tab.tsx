@@ -50,7 +50,11 @@ export interface UserRow {
   teams: TeamMembershipSummary[];
 }
 
-function RoleBadge({ role }: { role: Role }) {
+interface RoleBadgeProps {
+  role: Role;
+}
+
+function RoleBadge({ role }: RoleBadgeProps) {
   if (role !== "admin") return null;
   return (
     <span
@@ -62,7 +66,12 @@ function RoleBadge({ role }: { role: Role }) {
   );
 }
 
-function TeamSummary({ role, teams }: { role: Role; teams: TeamMembershipSummary[] }) {
+interface TeamSummaryProps {
+  role: Role;
+  teams: TeamMembershipSummary[];
+}
+
+function TeamSummary({ role, teams }: TeamSummaryProps) {
   if (role === "admin") {
     return (
       <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -108,13 +117,12 @@ const TEAM_ROLE_OPTIONS: { value: TeamRole; label: React.ReactNode }[] = [
   },
 ];
 
-export function TeamMembershipsEditor({
-  value,
-  onChange,
-}: {
+interface TeamMembershipsEditorProps {
   value: TeamMembershipSummary[];
-  onChange: (next: TeamMembershipSummary[]) => void;
-}) {
+  onChange(next: TeamMembershipSummary[]): void;
+}
+
+export function TeamMembershipsEditor({ value, onChange }: TeamMembershipsEditorProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(search, 250);
@@ -198,7 +206,12 @@ export function TeamMembershipsEditor({
   );
 }
 
-function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: string }) {
+interface UserCardProps {
+  user: UserRow;
+  currentUserId: string;
+}
+
+function UserCard({ user, currentUserId }: UserCardProps) {
   const qc = useQueryClient();
   const confirmDelete = useConfirm({
     description:

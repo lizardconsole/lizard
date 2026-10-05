@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -614,7 +615,11 @@ export default function TablePage() {
   );
 }
 
-function PagePad({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+interface PagePadProps extends ChildrenProps {
+  style?: React.CSSProperties;
+}
+
+function PagePad({ children, style }: PagePadProps) {
   return (
     <div className="text-[14px]" style={{ color: "var(--muted-foreground)", ...style }}>
       {children}

@@ -13,19 +13,15 @@ export const AUTO_REFRESH_OPTIONS = [
   { value: 300000, label: "5m" },
 ] as const;
 
-export function AutoRefreshSelect({
-  value,
-  onChange,
-  size = "sm",
-  className,
-  showIcon = true,
-}: {
+interface AutoRefreshSelectProps {
   value: number;
-  onChange: (ms: number) => void;
+  onChange(ms: number): void;
   size?: "sm" | "default";
   className?: string;
   showIcon?: boolean;
-}) {
+}
+
+export function AutoRefreshSelect({ value, onChange, size = "sm", className, showIcon = true }: AutoRefreshSelectProps) {
   const options = AUTO_REFRESH_OPTIONS as unknown as { value: number; label: string }[];
   const selected = options.find((o) => o.value === value) ?? options[0]!;
   return (

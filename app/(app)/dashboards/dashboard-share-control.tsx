@@ -19,7 +19,7 @@ export interface DashboardShareValue {
 }
 
 interface DashboardShareControlProps extends DashboardShareValue {
-  onChange: (next: DashboardShareValue) => void;
+  onChange(next: DashboardShareValue): void;
   myTeams: TeamOption[];
 }
 

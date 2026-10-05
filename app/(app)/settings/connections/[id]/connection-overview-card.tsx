@@ -2,7 +2,11 @@ import { Card } from "@/components/ui/card";
 import type { ConnectionRow } from "../../connection-form-state";
 import { DetailRow } from "./detail-row";
 
-export function ConnectionOverviewCard({ connection }: { connection: ConnectionRow }) {
+interface ConnectionOverviewCardProps {
+  connection: ConnectionRow;
+}
+
+export function ConnectionOverviewCard({ connection }: ConnectionOverviewCardProps) {
   return (
     <Card className="p-4 gap-1">
       <p className="font-medium text-[14px] mb-1" style={{ color: "var(--foreground)" }}>

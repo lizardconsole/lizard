@@ -9,10 +9,10 @@ import type { TableMeta } from "./use-table-meta";
 
 export interface RowHistoryDrawerProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   meta: TableMeta;
   pk: Record<string, unknown>;
-  onRestore: (data: Record<string, unknown>) => void;
+  onRestore(data: Record<string, unknown>): void;
 }
 
 export function RowHistoryDrawer({ open, onOpenChange, meta, pk, onRestore }: RowHistoryDrawerProps) {

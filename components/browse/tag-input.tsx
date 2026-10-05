@@ -18,25 +18,18 @@ import {
 
 const CREATE_PREFIX = "__create__:";
 
-export function TagInput({
-  connection,
-  schema,
-  table,
-  column,
-  value,
-  onChange,
-  path = "tags",
-  placeholder = "add tag…",
-}: {
+interface TagInputProps {
   connection: string;
   schema: string | undefined;
   table: string;
   column: string;
   value: string[];
-  onChange: (val: string[]) => void;
+  onChange(val: string[]): void;
   path?: "tags" | "suggest";
   placeholder?: string;
-}) {
+}
+
+export function TagInput({ connection, schema, table, column, value, onChange, path = "tags", placeholder = "add tag…" }: TagInputProps) {
   const items = value;
 
   const [search, setSearch] = useState("");

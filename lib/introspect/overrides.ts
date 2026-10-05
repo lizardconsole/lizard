@@ -7,7 +7,12 @@ function nameScore(pattern: string, value: string): number {
   return -1;
 }
 
-function overrideScore(pattern: { schema: string; table: string }, schema: string, table: string): number {
+interface OverridePattern {
+  schema: string;
+  table: string;
+}
+
+function overrideScore(pattern: OverridePattern, schema: string, table: string): number {
   const sc = nameScore(pattern.schema, schema);
   if (sc < 0) return -1;
   const tc = nameScore(pattern.table, table);

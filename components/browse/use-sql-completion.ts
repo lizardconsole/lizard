@@ -6,7 +6,7 @@ import type { Completion } from "@codemirror/autocomplete";
 import type { SQLNamespace } from "@codemirror/lang-sql";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import type { SchemaDetail, TableInfo } from "@/lib/types";
+import type { AbortOptions, SchemaDetail, TableInfo } from "@/lib/types";
 import { schemaMetaKey, SCHEMA_META_STALE_TIME_MS } from "./use-table-meta";
 
 export interface SqlCompletionSchema {
@@ -54,7 +54,7 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
   const results = useQueries({
     queries: scoped.map((connection) => ({
       queryKey: schemaMetaKey(connection, undefined),
-      queryFn: ({ signal }: { signal: AbortSignal }) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
+      queryFn: ({ signal }: AbortOptions) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
       staleTime: SCHEMA_META_STALE_TIME_MS,
     })),
   });

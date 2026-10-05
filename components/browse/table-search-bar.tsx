@@ -14,11 +14,11 @@ interface Props {
   target: FilterTarget;
   indexedColumns: string[];
   filterSet: FilterSet;
-  onFilterChange: (set: FilterSet) => void;
+  onFilterChange(set: FilterSet): void;
   filterOpen: boolean;
-  onFilterOpenChange: (open: boolean) => void;
+  onFilterOpenChange(open: boolean): void;
   search: string;
-  onSearchChange: (committed: string) => void;
+  onSearchChange(committed: string): void;
   isLoading?: boolean;
   displayColumn?: string | null;
 }

@@ -107,8 +107,8 @@ function resolveDateMath(value: string, roundUp: boolean, now: Date): string {
 export interface DatePreset {
   label: string;
   range: DatetimeRange;
-  from: (now: Date) => Date;
-  to?: (now: Date) => Date;
+  from(now: Date): Date;
+  to?(now: Date): Date;
   subDay?: boolean;
 }
 

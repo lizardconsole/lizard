@@ -9,8 +9,8 @@ export interface Batcher<T> {
 export interface BatcherOptions<T> {
   size: number;
   intervalMs: number;
-  flush: (items: T[]) => unknown;
-  onError?: (error: unknown, items: T[]) => void;
+  flush(items: T[]): unknown;
+  onError?(error: unknown, items: T[]): void;
 }
 
 export function createBatcher<T>(opts: BatcherOptions<T>): Batcher<T> {

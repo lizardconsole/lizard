@@ -11,11 +11,11 @@ export interface UriTabFieldsProps {
   id: string;
   form: FormState;
   setForm: Dispatch<SetStateAction<FormState>>;
-  onLabelChange: (e: ChangeEvent<HTMLInputElement>) => void;
-  onNameChange: (e: ChangeEvent<HTMLInputElement>) => void;
+  onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
+  onNameChange(e: ChangeEvent<HTMLInputElement>): void;
   uri: string;
   uriMsg: string | null;
-  applyUri: (raw: string) => void;
+  applyUri(raw: string): void;
   uriAccess: "readwrite" | "readonly";
   setUriAccess: Dispatch<SetStateAction<"readwrite" | "readonly">>;
 }

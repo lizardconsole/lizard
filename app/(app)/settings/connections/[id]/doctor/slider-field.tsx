@@ -12,7 +12,7 @@ export interface SliderFieldProps {
   suffix?: string;
   unit?: string;
   disabled: boolean;
-  onChange: (next: number) => void;
+  onChange(next: number): void;
 }
 
 export function SliderField({ label, hint, value, min, max, step = 1, suffix = "", unit = "", disabled, onChange }: SliderFieldProps) {

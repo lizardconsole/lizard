@@ -57,8 +57,8 @@ interface DashboardPatch {
 interface VariableRowProps {
   variable: DashboardVariable;
   usedBy: string[];
-  onEdit: () => void;
-  onRemove: () => void;
+  onEdit(): void;
+  onRemove(): void;
 }
 
 function variableSummary(v: DashboardVariable): string {

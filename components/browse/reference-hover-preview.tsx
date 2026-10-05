@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
+import { useState } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -22,7 +23,12 @@ export interface ReferenceTarget {
 
 const PREVIEW_FIELD_LIMIT = 5;
 
-export function ReferenceHoverPreview({ target, value, children }: { target: ReferenceTarget; value: unknown; children: ReactNode }) {
+interface ReferenceHoverPreviewProps extends ChildrenProps {
+  target: ReferenceTarget;
+  value: unknown;
+}
+
+export function ReferenceHoverPreview({ target, value, children }: ReferenceHoverPreviewProps) {
   const [open, setOpen] = useState(false);
   const { meta } = useTableMeta(target.connection, target.schema, target.table);
 

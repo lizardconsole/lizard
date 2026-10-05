@@ -13,6 +13,10 @@ export interface TableTarget {
   table: string;
 }
 
+export interface ColumnTarget extends TableTarget {
+  column: string;
+}
+
 export function tableHref(args: TableTarget): string {
   return `/browse/${args.connection}/${encodeURIComponent(args.table)}${search({ schema: args.schema })}`;
 }

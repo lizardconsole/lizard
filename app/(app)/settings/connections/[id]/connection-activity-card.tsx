@@ -10,7 +10,12 @@ import { request } from "@/lib/request";
 import type { AuditRow } from "@/lib/types";
 import { actorLabel } from "../../audit/audit-tab";
 
-export function ConnectionActivityCard({ connectionId, createdAt }: { connectionId: string; createdAt: string }) {
+interface ConnectionActivityCardProps {
+  connectionId: string;
+  createdAt: string;
+}
+
+export function ConnectionActivityCard({ connectionId, createdAt }: ConnectionActivityCardProps) {
   const { data: recentAudit, isLoading } = useQuery<{ rows: AuditRow[]; total: number }>({
     queryKey: ["audit", "recent", connectionId],
     queryFn: ({ signal }) => request.page<AuditRow>("/api/audit", { params: { connection: connectionId, page: 0, pageSize: 8 }, signal }),

@@ -3,7 +3,12 @@
 import { useEffect, useRef } from "react";
 import LoadingBar, { type LoadingBarRef } from "react-top-loading-bar";
 
-export function RefetchBar({ isFetching, isLoading }: { isFetching: boolean; isLoading: boolean }) {
+interface RefetchBarProps {
+  isFetching: boolean;
+  isLoading: boolean;
+}
+
+export function RefetchBar({ isFetching, isLoading }: RefetchBarProps) {
   const active = isFetching && !isLoading;
   const ref = useRef<LoadingBarRef>(null);
 

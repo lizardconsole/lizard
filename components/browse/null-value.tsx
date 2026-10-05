@@ -3,7 +3,12 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-export function NullValue({ children = "∅", className }: { children?: ReactNode; className?: string }) {
+interface NullValueProps {
+  children?: ReactNode;
+  className?: string;
+}
+
+export function NullValue({ children = "∅", className }: NullValueProps) {
   return (
     <Tooltip>
       <TooltipTrigger

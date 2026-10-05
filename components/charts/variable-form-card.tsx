@@ -60,7 +60,12 @@ function defaultQuerySource(): SelectSource {
   return { kind: "query", ...defaultQuerySourceFields() };
 }
 
-function OptionsEditor({ options, onChange }: { options: VariableOption[]; onChange: (options: VariableOption[]) => void }) {
+interface OptionsEditorProps {
+  options: VariableOption[];
+  onChange(options: VariableOption[]): void;
+}
+
+function OptionsEditor({ options, onChange }: OptionsEditorProps) {
   const setOption = (i: number, patch: Partial<VariableOption>) => onChange(options.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
   const removeOption = (i: number) => onChange(options.filter((_, idx) => idx !== i));
   const addOption = () => onChange([...options, { label: "", value: "" }]);
@@ -85,16 +90,16 @@ function OptionsEditor({ options, onChange }: { options: VariableOption[]; onCha
 
 interface QuerySourceEditorProps {
   fields: QuerySourceFields;
-  onPatch: (patch: Partial<QuerySourceFields>) => void;
+  onPatch(patch: Partial<QuerySourceFields>): void;
   excludeConnectionIds: ReadonlySet<string>;
   preview: { result?: QueryResult; error?: string } | null;
   previewBusy: boolean;
-  onRunPreview: () => void;
-  onCancelPreview: () => void;
+  onRunPreview(): void;
+  onCancelPreview(): void;
   value: string;
-  onSelectValue: (value: string) => void;
+  onSelectValue(value: string): void;
   descriptionField?: string | null;
-  onDescriptionFieldChange?: (name: string | null) => void;
+  onDescriptionFieldChange?(name: string | null): void;
 }
 
 function QuerySourceEditor({
@@ -213,15 +218,13 @@ function QuerySourceEditor({
   );
 }
 
-export function VariableFormCard({
-  initial,
-  onCancel,
-  onSave,
-}: {
+interface VariableFormCardProps {
   initial: DashboardVariable | null;
-  onCancel: () => void;
-  onSave: (variable: DashboardVariable) => void | Promise<void>;
-}) {
+  onCancel(): void;
+  onSave(variable: DashboardVariable): void | Promise<void>;
+}
+
+export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCardProps) {
   const [draft, setDraft] = useImmerState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
   const [saving, setSaving] = useState(false);
   const { data: connectionList = [] } = useConnections();

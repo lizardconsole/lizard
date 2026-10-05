@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 interface PaginationProps {
   page: number;
   total: number;
-  onChange: (page: number) => void;
+  onChange(page: number): void;
   className?: string;
   siblings?: number;
 }
@@ -103,7 +103,7 @@ export namespace Pagination {
   export interface SimpleProps {
     page: number;
     hasMore: boolean;
-    onChange: (page: number) => void;
+    onChange(page: number): void;
     total: number | null | undefined;
     pageSize?: number;
     suffix?: React.ReactNode;

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
@@ -53,7 +54,7 @@ function breadcrumbItems(segments: string[], idLabels: Record<number, string> = 
   return items;
 }
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
+export default function SettingsLayout({ children }: ChildrenProps) {
   const { isAdmin, isManager, loading } = useAuth();
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean).slice(1);

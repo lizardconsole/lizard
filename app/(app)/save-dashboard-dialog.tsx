@@ -7,7 +7,7 @@ import { DashboardSaveDialog } from "./dashboards/dashboard-save-dialog";
 
 export interface SaveDashboardDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   defaultName?: string;
   spec: BlockSpec | null;
 }

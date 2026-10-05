@@ -5,15 +5,13 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ConversationList } from "./conversation-list";
 import { listConversations, type ConversationSummary } from "../ai-conversations-store";
 
-export function HistoryDrawer({
-  open,
-  onOpenChange,
-  activeId,
-}: {
+interface HistoryDrawerProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   activeId: string | null;
-}) {
+}
+
+export function HistoryDrawer({ open, onOpenChange, activeId }: HistoryDrawerProps) {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
 
   useEffect(() => {

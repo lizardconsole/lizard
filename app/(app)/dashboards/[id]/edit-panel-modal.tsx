@@ -28,8 +28,8 @@ import { config } from "@/config/client";
 interface EditPanelModalProps {
   panel: Panel;
   variables: DashboardVariable[];
-  onClose: () => void;
-  onSave: (spec: BlockSpec) => Promise<void> | void;
+  onClose(): void;
+  onSave(spec: BlockSpec): Promise<void> | void;
 }
 
 interface QueryDraft {

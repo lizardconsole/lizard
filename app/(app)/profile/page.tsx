@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { useState } from "react";
 import { Check, LogOut, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,12 @@ interface MyTeam {
   myRole: "reader" | "editor" | "manager";
 }
 
-function SettingsRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+interface SettingsRowProps extends ChildrenProps {
+  label: string;
+  description?: string;
+}
+
+function SettingsRow({ label, description, children }: SettingsRowProps) {
   return (
     <div
       className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8"

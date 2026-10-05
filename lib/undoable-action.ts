@@ -4,24 +4,20 @@ export const UNDO_DELAY_MS = 5000;
 
 interface Pending {
   timeout: ReturnType<typeof setTimeout>;
-  revert: () => void;
+  revert(): void;
 }
 
 const pending = new Map<string, Pending>();
 
-export function undoableAction({
-  id,
-  message,
-  apply,
-  revert,
-  commit,
-}: {
+interface UndoableActionOptions {
   id: string;
   message: string;
-  apply: () => void;
-  revert: () => void;
-  commit: () => Promise<void> | void;
-}) {
+  apply(): void;
+  revert(): void;
+  commit(): Promise<void> | void;
+}
+
+export function undoableAction({ id, message, apply, revert, commit }: UndoableActionOptions) {
   const existing = pending.get(id);
   if (existing) clearTimeout(existing.timeout);
 

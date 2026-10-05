@@ -29,7 +29,7 @@ export interface ResultCardProps {
   question: string;
   plan: AiQueryPlan;
   result: QueryResult;
-  onSave: (view: BlockSpec["view"]) => void;
+  onSave(view: BlockSpec["view"]): void;
 }
 
 export function ResultCard({ question, plan, result, onSave }: ResultCardProps) {

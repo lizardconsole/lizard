@@ -199,8 +199,8 @@ export function connectionToDbml(
 }
 
 export interface VirtualRefOptions {
-  resolveConnectionName: (id: string) => string;
-  inScope: (connectionName: string) => boolean;
+  resolveConnectionName(id: string): string;
+  inScope(connectionName: string): boolean;
 }
 
 function vfkExtras(vfk: VirtualFk): string[] {
@@ -302,7 +302,7 @@ export function virtualFksToDbml(virtualFks: VirtualFk[], { resolveConnectionNam
 
 export interface CatalogDbmlOptions {
   scope: string[] | undefined;
-  resolveConnectionName: (id: string) => string;
+  resolveConnectionName(id: string): string;
 }
 
 export function catalogToDbml(catalog: Catalog, { scope, resolveConnectionName }: CatalogDbmlOptions): string {

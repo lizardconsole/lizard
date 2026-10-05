@@ -2,7 +2,11 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function PreviewSkeleton({ rows = 5 }: { rows?: number }) {
+interface PreviewSkeletonProps {
+  rows?: number;
+}
+
+export function PreviewSkeleton({ rows = 5 }: PreviewSkeletonProps) {
   return (
     <div className="space-y-2">
       <Skeleton className="h-3.5 w-2/3" />

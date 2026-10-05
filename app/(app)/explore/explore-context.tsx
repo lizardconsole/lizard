@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { createLocalStorage } from "@/hooks/localstorage";
@@ -42,17 +43,17 @@ interface Pending<T> {
 
 interface ExploreContextValue {
   history: HistoryEntry[];
-  recordHistory: (entry: SearchHistoryEntry | SqlHistoryEntry) => void;
+  recordHistory(entry: SearchHistoryEntry | SqlHistoryEntry): void;
   drawerOpen: boolean;
-  setDrawerOpen: (open: boolean) => void;
+  setDrawerOpen(open: boolean): void;
   drawerTab: "history" | "saved";
-  setDrawerTab: (tab: "history" | "saved") => void;
-  openDrawer: (tab: "history" | "saved") => void;
-  restoreEntry: (entry: HistoryEntry) => void;
+  setDrawerTab(tab: "history" | "saved"): void;
+  openDrawer(tab: "history" | "saved"): void;
+  restoreEntry(entry: HistoryEntry): void;
   pendingRestoreSearch: Pending<SearchHistoryEntry> | null;
   pendingRestoreSql: Pending<SqlHistoryEntry> | null;
-  consumeRestoreSearch: () => void;
-  consumeRestoreSql: () => void;
+  consumeRestoreSearch(): void;
+  consumeRestoreSql(): void;
 }
 
 const ExploreContext = createContext<ExploreContextValue | null>(null);
@@ -75,7 +76,7 @@ export function useConsumeRestore<T extends SearchHistoryEntry | SqlHistoryEntry
   }, [pending?.nonce]);
 }
 
-export function ExploreProvider({ children }: { children: ReactNode }) {
+export function ExploreProvider({ children }: ChildrenProps) {
   const router = useRouter();
   const [history, setHistory] = useHistoryStore();
 

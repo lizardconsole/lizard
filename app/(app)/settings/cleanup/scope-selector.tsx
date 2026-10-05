@@ -15,7 +15,7 @@ interface ScopeOptionProps {
   title: string;
   description: string;
   active: boolean;
-  onSelect: () => void;
+  onSelect(): void;
 }
 
 function ScopeOption({ icon: Icon, title, description, active, onSelect }: ScopeOptionProps) {

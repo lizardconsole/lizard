@@ -7,19 +7,15 @@ import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { useDashboards, type DashboardsPage } from "@/components/charts/use-dashboards";
 
-export function DashboardPinButton({
-  dashboardId,
-  dashboardName,
-  pinned,
-  variant = "secondary",
-  size = "sm",
-}: {
+interface DashboardPinButtonProps {
   dashboardId: string;
   dashboardName?: string;
   pinned: boolean;
   variant?: "secondary" | "ghost";
   size?: "sm" | "icon-sm";
-}) {
+}
+
+export function DashboardPinButton({ dashboardId, dashboardName, pinned, variant = "secondary", size = "sm" }: DashboardPinButtonProps) {
   const qc = useQueryClient();
   const { mutate, isPending } = useMutation({
     mutationFn: async (next: boolean) => {

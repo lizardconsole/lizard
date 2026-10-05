@@ -9,11 +9,11 @@ export interface AiScopePrefs {
   singleConnectionInfo: ConnectionOption | null;
   scopeIds: string[];
   schemaScope: string[];
-  setSchemaScope: (next: string[]) => void;
+  setSchemaScope(next: string[]): void;
   autoDetectRelations: boolean;
-  setAutoDetectRelations: (next: boolean) => void;
+  setAutoDetectRelations(next: boolean): void;
   expandScope: boolean;
-  setExpandScope: (next: boolean) => void;
+  setExpandScope(next: boolean): void;
 }
 
 export function useAiScopePrefs(scope: string[]): AiScopePrefs {

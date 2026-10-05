@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 
 interface ChipSelectBaseProps<T> {
   items: T[];
-  getKey: (item: T) => string;
-  getLabel?: (item: T) => React.ReactNode;
-  getTitle?: (item: T, active: boolean) => string | undefined;
+  getKey(item: T): string;
+  getLabel?(item: T): React.ReactNode;
+  getTitle?(item: T, active: boolean): string | undefined;
   className?: string;
   filterThreshold?: number;
   scrollOnMobile?: boolean;
@@ -19,12 +19,12 @@ type ChipSelectProps<T> =
   | (ChipSelectBaseProps<T> & {
       multiple: true;
       value: T[];
-      onChange: (next: T[]) => void;
+      onChange(next: T[]): void;
     })
   | (ChipSelectBaseProps<T> & {
       multiple?: false;
       value: T | null;
-      onChange: (next: T | null) => void;
+      onChange(next: T | null): void;
       clearable?: boolean;
     });
 

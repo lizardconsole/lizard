@@ -68,8 +68,8 @@ interface ConnectionParamPatch {
 interface ConnectionCardProps {
   connection: ConnectionRow;
   tagFilter: string[];
-  setParams: (patch: ConnectionParamPatch) => void;
-  onToggleDisabled: (id: string, disabled: boolean) => void;
+  setParams(patch: ConnectionParamPatch): void;
+  onToggleDisabled(id: string, disabled: boolean): void;
   isToggling: boolean;
 }
 

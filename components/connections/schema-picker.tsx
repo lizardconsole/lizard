@@ -8,7 +8,7 @@ import { config } from "@/config/client";
 export interface SchemaPickerProps {
   connectionName: string | undefined;
   value: string | null;
-  onChange: (schemaName: string | null) => void;
+  onChange(schemaName: string | null): void;
   placeholder?: string;
   className?: string;
   disabled?: boolean;

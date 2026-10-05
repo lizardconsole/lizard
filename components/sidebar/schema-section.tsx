@@ -16,7 +16,11 @@ import { Button } from "@/components/ui/button";
 import { TableMenu } from "./table-menu";
 import type { TableOverride } from "@/lib/types";
 
-export function TableListSkeleton({ rows = 7 }: { rows?: number }) {
+interface TableListSkeletonProps {
+  rows?: number;
+}
+
+export function TableListSkeleton({ rows = 7 }: TableListSkeletonProps) {
   const widths = [72, 54, 83, 61, 76, 48, 68, 58, 79, 52];
   return (
     <div className="px-2.5 py-1 space-y-2" aria-hidden>
@@ -42,7 +46,7 @@ interface TableRowProps {
   pathname: string;
   t: RowTable;
   hidden: boolean;
-  onSaved: () => void;
+  onSaved(): void;
 }
 
 function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved }: TableRowProps) {
@@ -100,7 +104,7 @@ interface SchemaSectionProps {
   includeSchemaInUrl: boolean;
   tableQ: string;
   showHidden: boolean;
-  onToggleHidden: (v: boolean) => void;
+  onToggleHidden(v: boolean): void;
   showDivider: boolean;
   pathname: string;
 }

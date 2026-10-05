@@ -31,10 +31,10 @@ interface PanelCardProps {
   refreshSeconds: number | null;
   variables: DashboardVariable[];
   editable: boolean;
-  onDelete: () => void;
-  onEdit: () => void;
-  onDuplicate: () => void;
-  onCrossFilter: (field: string, value: string) => void;
+  onDelete(): void;
+  onEdit(): void;
+  onDuplicate(): void;
+  onCrossFilter(field: string, value: string): void;
   onTimeRangeSelect?: ((from: string, to: string) => void) | undefined;
 }
 

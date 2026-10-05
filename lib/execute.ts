@@ -114,7 +114,11 @@ const inFlight = new SingleFlight<QueryResult>();
 
 const connectionSemaphores = new Map<string, Semaphore>();
 
-function withConnectionPermit<T>(conn: { id: string }, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+interface ConnectionIdentity {
+  id: string;
+}
+
+function withConnectionPermit<T>(conn: ConnectionIdentity, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
   let semaphore = connectionSemaphores.get(conn.id);
   if (!semaphore) {
     semaphore = new Semaphore(SINGLE_QUERY_CONCURRENCY_PER_CONNECTION);

@@ -20,7 +20,7 @@ import { useConnectionSearch } from "./connection-picker";
 
 export interface ConnectionScopeChipsProps {
   value: string[];
-  onChange: (next: string[]) => void;
+  onChange(next: string[]): void;
   max?: number;
   placeholder?: string;
   className?: string;

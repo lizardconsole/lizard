@@ -23,8 +23,8 @@ interface TableSettingsEditorProps {
   tableOverrides: TableOverride[];
   scope: "schema" | "pattern";
   saveSchema: string;
-  onSaved: () => void;
-  onDone: () => void;
+  onSaved(): void;
+  onDone(): void;
 }
 
 interface TableSettingsState {

@@ -1,11 +1,15 @@
-import type { ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function SectionDivider({ className }: { className?: string }) {
+interface SectionDividerProps {
+  className?: string;
+}
+
+export function SectionDivider({ className }: SectionDividerProps) {
   return <div className={cn("border-t border-border", className)} />;
 }
 
-export function SectionLabel({ children }: { children: ReactNode }) {
+export function SectionLabel({ children }: ChildrenProps) {
   return (
     <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
       {children}

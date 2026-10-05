@@ -22,7 +22,15 @@ import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
-import { useSchemaParam, tableHref, recordHref, recordEditHref, recordNewHref } from "@/components/browse/use-schema-param";
+import {
+  useSchemaParam,
+  tableHref,
+  recordHref,
+  recordEditHref,
+  recordNewHref,
+  type ColumnTarget,
+  type TableTarget,
+} from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
@@ -50,24 +58,20 @@ const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default
 interface RelatedMenuItem {
   label: string;
   icon?: React.ReactNode;
-  onClick?: () => void;
+  onClick?(): void;
   href?: string;
   danger?: boolean;
 }
 
-function RelatedCard({
-  title,
-  subtitle,
-  menu,
-  expandKey,
-  children,
-}: {
+interface RelatedCardProps {
   title: string;
   subtitle?: string;
   menu?: RelatedMenuItem[];
   expandKey: string;
   children: React.ReactNode;
-}) {
+}
+
+function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCardProps) {
   const [{ expand }, setExpand] = useExpandQuery();
   const expanded = expand === expandKey;
   return (
@@ -131,7 +135,11 @@ function RelatedCard({
 const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "json"]);
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
 
-function CopyButton({ text }: { text: string }) {
+interface CopyButtonProps {
+  text: string;
+}
+
+function CopyButton({ text }: CopyButtonProps) {
   const [copyState, copy] = useCopy({ resetMs: 1200 });
   return (
     <button
@@ -156,7 +164,12 @@ function parseJsonFieldValue(value: unknown): unknown {
   return value;
 }
 
-function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; value: unknown }) {
+interface JsonExpandButtonProps {
+  cm: TableMeta["columns"][number];
+  value: unknown;
+}
+
+function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(false);
   const parsed = parseJsonFieldValue(value);
@@ -204,21 +217,16 @@ function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; val
   );
 }
 
-function FieldValue({
-  cm,
-  value,
-  label,
-  isMedia,
-  wide,
-  emphasize,
-}: {
+interface FieldValueProps {
   cm: TableMeta["columns"][number];
   value: unknown;
   label: string | undefined;
   isMedia: boolean;
   wide: boolean;
   emphasize?: boolean;
-}) {
+}
+
+function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValueProps) {
   const size = emphasize ? "text-[15px]" : "text-[13px]";
   if (cm.redacted) return <RedactedValue value={value} />;
 
@@ -334,7 +342,14 @@ function copyTextOf(value: unknown): string {
   return String(value);
 }
 
-function Field({ cm, row, fkLabels, isKey }: { cm: ColumnMeta; row: Record<string, unknown>; fkLabels: FkLabels; isKey: boolean }) {
+interface FieldProps {
+  cm: ColumnMeta;
+  row: Record<string, unknown>;
+  fkLabels: FkLabels;
+  isKey: boolean;
+}
+
+function Field({ cm, row, fkLabels, isKey }: FieldProps) {
   const value = row[cm.col.name];
   const label = cm.ref && value != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
   const isMedia = isMediaValue(cm, value);
@@ -372,7 +387,13 @@ function Field({ cm, row, fkLabels, isKey }: { cm: ColumnMeta; row: Record<strin
   );
 }
 
-function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<string, unknown>; fkLabels: FkLabels }) {
+interface FieldListProps {
+  meta: TableMeta;
+  row: Record<string, unknown>;
+  fkLabels: FkLabels;
+}
+
+function FieldList({ meta, row, fkLabels }: FieldListProps) {
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
@@ -385,17 +406,14 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
   );
 }
 
-function HtmlCard({
-  meta,
-  row,
-  pk,
-  column,
-}: {
+interface HtmlCardProps {
   meta: TableMeta;
   row: Record<string, unknown>;
   pk: Record<string, unknown>;
   column: string;
-}) {
+}
+
+function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
   const qc = useQueryClient();
   const stored = row[column];
   const value = typeof stored === "string" ? stored : stored == null ? "" : String(stored);
@@ -476,20 +494,13 @@ function HtmlCard({
   );
 }
 
-function BelongsToCard({
-  title,
-  target,
-  value,
-}: {
+interface BelongsToCardProps {
   title: string;
-  target: {
-    connection: string;
-    schema: string | undefined;
-    table: string;
-    column: string;
-  };
+  target: ColumnTarget;
   value: unknown;
-}) {
+}
+
+function BelongsToCard({ title, target, value }: BelongsToCardProps) {
   const { meta: targetMeta } = useTableMeta(target.connection, target.schema, target.table);
   const redirect = useCurrentLocation();
   const pk = JSON.stringify({ [target.column]: value });
@@ -547,20 +558,22 @@ function BelongsToCard({
   );
 }
 
-function HasManyCard({
-  source,
-  fkColumn,
-  value,
-}: {
-  source: {
-    connection: string;
-    schema: string | undefined;
-    table: string;
-    sourceConstants?: { toColumn: string; value: string }[];
-  };
+interface SourceConstant {
+  toColumn: string;
+  value: string;
+}
+
+interface HasManySource extends TableTarget {
+  sourceConstants?: SourceConstant[];
+}
+
+interface HasManyCardProps {
+  source: HasManySource;
   fkColumn: string;
   value: unknown;
-}) {
+}
+
+function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
   const { meta } = useTableMeta(source.connection, source.schema, source.table);
   const router = useRouter();
   const [sort, setSort] = useState<string | undefined>();

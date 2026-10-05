@@ -57,7 +57,7 @@ interface TableMenuProps {
   table: string;
   isView: boolean;
   override: TableOverride | null;
-  onSaved: () => void;
+  onSaved(): void;
 }
 
 export function TableMenu({ connectionId, connection, schemaName, schema, table, isView, override, onSaved }: TableMenuProps) {

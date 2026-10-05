@@ -14,7 +14,7 @@ const AUTO_FILL_LIMIT = 500;
 interface OptionsEditorProps {
   options: ColumnOptionEntry[];
   editable: boolean;
-  onChange: (options: ColumnOptionEntry[]) => void;
+  onChange(options: ColumnOptionEntry[]): void;
   onAutoFill?: (() => Promise<string[]>) | undefined;
 }
 
@@ -93,8 +93,8 @@ interface ColumnOptionsDialogProps {
   connection: string;
   schema: string | undefined;
   table: string;
-  onOpenChange: (open: boolean) => void;
-  onChange: (options: ColumnOptionEntry[]) => void;
+  onOpenChange(open: boolean): void;
+  onChange(options: ColumnOptionEntry[]): void;
 }
 
 export function ColumnOptionsDialog({ column, connection, schema, table, onOpenChange, onChange }: ColumnOptionsDialogProps) {

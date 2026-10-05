@@ -28,7 +28,7 @@ interface ExpressionFieldProps {
   id: string;
   engine: DbEngine;
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   error: string | null;
   warning?: string | null;
 }
@@ -84,8 +84,8 @@ interface AddColumnDialogProps {
   table: string;
   existingNames: string[];
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onAdd: (draft: NewColumnDraft) => void;
+  onOpenChange(open: boolean): void;
+  onAdd(draft: NewColumnDraft): void;
 }
 
 export function AddColumnDialog({ engine, connection, schema, table, existingNames, open, onOpenChange, onAdd }: AddColumnDialogProps) {
@@ -213,8 +213,8 @@ interface EditColumnDialogProps {
   table: string;
   column: EditableColumn | null;
   existingNames: string[];
-  onOpenChange: (open: boolean) => void;
-  onSave: (id: string, name: string) => void;
+  onOpenChange(open: boolean): void;
+  onSave(id: string, name: string): void;
 }
 
 export function EditColumnDialog({

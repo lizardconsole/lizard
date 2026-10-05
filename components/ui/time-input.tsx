@@ -6,7 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 
 export interface TimeInputProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   disabled?: boolean;
   emptyHint: string | undefined;
   className?: string;

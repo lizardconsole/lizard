@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
 import { usePref } from "@/hooks/pref";
@@ -22,10 +23,10 @@ import { useRestoreScope } from "./use-restore-scope";
 
 interface AiConversationContextValue {
   turns: Turn[];
-  ask: (question: string) => void;
-  rerun: (id: number, sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
-  updateTurnPlan: (id: number, plan: AiQueryPlan) => void;
-  stop: () => void;
+  ask(question: string): void;
+  rerun(id: number, sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
+  updateTurnPlan(id: number, plan: AiQueryPlan): void;
+  stop(): void;
 }
 
 const AiConversationContext = createContext<AiConversationContextValue | null>(null);
@@ -36,7 +37,7 @@ export function useAiConversationContext(): AiConversationContextValue {
   return ctx;
 }
 
-export function AiConversationProvider({ children }: { children: ReactNode }) {
+export function AiConversationProvider({ children }: ChildrenProps) {
   const router = useRouter();
   const params = useParams<{ conversation?: string }>();
   const conversationId = params.conversation ?? null;

@@ -34,7 +34,7 @@ interface UseAiConversationOptions {
   conversationId: string | null;
   scope: string[];
   schemaScope: string[];
-  onConversationId: (id: string) => void;
+  onConversationId(id: string): void;
 }
 
 export function useAiConversation({ conversationId, scope, schemaScope, onConversationId }: UseAiConversationOptions) {

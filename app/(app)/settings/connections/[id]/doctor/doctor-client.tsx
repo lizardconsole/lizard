@@ -105,7 +105,7 @@ interface SectionProps {
   title: string;
   count: number;
   selected: number;
-  onToggleAll: (checked: boolean) => void;
+  onToggleAll(checked: boolean): void;
   apply: React.ReactNode;
   children: React.ReactNode;
   emptyMessage: string | undefined;
@@ -146,7 +146,11 @@ function Section({ title, count, selected, onToggleAll, apply, children, emptyMe
   );
 }
 
-export function DoctorClient({ connection }: { connection: ConnectionRow }) {
+interface DoctorClientProps {
+  connection: ConnectionRow;
+}
+
+export function DoctorClient({ connection }: DoctorClientProps) {
   const redirect = useCurrentLocation();
   const { schemaMeta } = useSchemaMeta(connection.name, undefined);
   const [{ step: selectedStep }, setSelectedStepParam] = useSelectedStepParam();

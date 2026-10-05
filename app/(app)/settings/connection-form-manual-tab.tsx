@@ -15,11 +15,11 @@ export interface ManualTabFieldsProps {
   id: string;
   form: FormState;
   setForm: Dispatch<SetStateAction<FormState>>;
-  set: (k: keyof FormState) => (e: ChangeEvent<HTMLInputElement>) => void;
-  onLabelChange: (e: ChangeEvent<HTMLInputElement>) => void;
-  onNameChange: (e: ChangeEvent<HTMLInputElement>) => void;
-  onDatabaseChange: (database: string) => void;
-  setEngine: (engine: DbEngine) => void;
+  set(k: keyof FormState): (e: ChangeEvent<HTMLInputElement>) => void;
+  onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
+  onNameChange(e: ChangeEvent<HTMLInputElement>): void;
+  onDatabaseChange(database: string): void;
+  setEngine(engine: DbEngine): void;
   useSeparateReadWrite: boolean;
   setUseSeparateReadWrite: Dispatch<SetStateAction<boolean>>;
   passwordPlaceholder: string;

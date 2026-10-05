@@ -27,9 +27,9 @@ export interface RowEditorFormProps {
   row: Record<string, unknown> | null;
   duplicateFrom?: Record<string, unknown> | null;
   editorMode?: "fields" | "json";
-  onDone: () => void;
+  onDone(): void;
   cancel?: ReactNode;
-  onCancel?: () => void;
+  onCancel?(): void;
 }
 
 export function RowEditorForm({

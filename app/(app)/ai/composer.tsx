@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 export interface ComposerProps {
   disabled: boolean;
   busy: boolean;
-  onAsk: (question: string) => void;
-  onStop: () => void;
-  onNewConversation: () => void;
+  onAsk(question: string): void;
+  onStop(): void;
+  onNewConversation(): void;
   history: string[];
   traces?: ReactNode | undefined;
   settings: ReactNode;

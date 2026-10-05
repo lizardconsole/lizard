@@ -7,9 +7,9 @@ import type { Turn } from "./use-ai-conversation";
 
 export interface AiMessageProps {
   turn: Turn;
-  onRun: (sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
-  onUpdatePlan?: (updatedPlan: AiQueryPlan) => void;
-  onStop: () => void;
+  onRun(sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
+  onUpdatePlan?(updatedPlan: AiQueryPlan): void;
+  onStop(): void;
 }
 
 interface PlanSummaryProps {

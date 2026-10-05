@@ -18,7 +18,13 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-function PresetButton({ label, onClick, active = false }: { label: string; onClick: () => void; active?: boolean }) {
+interface PresetButtonProps {
+  label: string;
+  onClick(): void;
+  active?: boolean;
+}
+
+function PresetButton({ label, onClick, active = false }: PresetButtonProps) {
   return (
     <button
       type="button"
@@ -33,7 +39,12 @@ function PresetButton({ label, onClick, active = false }: { label: string; onCli
   );
 }
 
-function PresetList({ includeTime, onSelect }: { includeTime: boolean; onSelect: (preset: DatePreset) => void }) {
+interface PresetListProps {
+  includeTime: boolean;
+  onSelect(preset: DatePreset): void;
+}
+
+function PresetList({ includeTime, onSelect }: PresetListProps) {
   return (
     <div
       className="flex flex-col gap-0.5 p-2 w-40 shrink-0 max-h-64 overflow-y-auto scrollbar-thin"
@@ -53,11 +64,11 @@ interface DateRangeFieldsProps {
   toTime: string;
   includeTime: boolean;
   requireBothEnds: boolean;
-  onFromDateChange: (value: string) => void;
-  onFromTimeChange: (value: string) => void;
-  onToDateChange: (value: string) => void;
-  onToTimeChange: (value: string) => void;
-  onApply: () => void;
+  onFromDateChange(value: string): void;
+  onFromTimeChange(value: string): void;
+  onToDateChange(value: string): void;
+  onToTimeChange(value: string): void;
+  onApply(): void;
 }
 
 function DateRangeFields({
@@ -114,7 +125,7 @@ export interface CalendarRangePickerProps {
   to: string;
   includeTime: boolean;
   requireBothEnds?: boolean;
-  onChange: (patch: { from: string; to: string }) => void;
+  onChange(patch: { from: string; to: string }): void;
   triggerClassName?: string;
 }
 

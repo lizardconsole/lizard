@@ -12,11 +12,11 @@ interface RowHeaderProps {
   row: DashboardRow;
   panelCount: number;
   editable: boolean;
-  onToggle: () => void;
-  onRename: (title: string) => void;
-  onAddPanel: () => void;
-  onPastePanel: () => void;
-  onDelete: () => void;
+  onToggle(): void;
+  onRename(title: string): void;
+  onAddPanel(): void;
+  onPastePanel(): void;
+  onDelete(): void;
 }
 
 export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAddPanel, onPastePanel, onDelete }: RowHeaderProps) {

@@ -54,8 +54,8 @@ interface Props {
   fkLabels: FkLabels;
   sort: string | undefined;
   sortDir: "asc" | "desc";
-  onToggleSort: (column: string) => void;
-  onRowClick?: (row: Row) => void;
+  onToggleSort(column: string): void;
+  onRowClick?(row: Row): void;
   rowClickable?: boolean;
   viewHref: ((row: Row) => string) | undefined;
   editHref: ((row: Row) => string) | undefined;
@@ -63,9 +63,9 @@ interface Props {
   isLoading?: boolean;
   isFetching?: boolean;
   columnVisibility?: ColumnVisibilityState;
-  onColumnVisibilityChange?: (updater: Updater<ColumnVisibilityState>) => void;
+  onColumnVisibilityChange?(updater: Updater<ColumnVisibilityState>): void;
   columnSizing?: ColumnSizingState;
-  onColumnSizingChange?: (updater: Updater<ColumnSizingState>) => void;
+  onColumnSizingChange?(updater: Updater<ColumnSizingState>): void;
   onSelectionChange: ((rows: Row[]) => void) | undefined;
   clearSelectionSignal?: number;
   columnsButtonContainer?: HTMLElement | null;

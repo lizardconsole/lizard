@@ -13,10 +13,10 @@ export interface UseConversationHydrationOptions {
   idRef: RefObject<string | null>;
   nextIdRef: RefObject<number>;
   conversationRef: RefObject<ModelMessage[] | undefined>;
-  stop: () => void;
-  setTurns: (turns: Turn[]) => void;
-  setBusy: (busy: boolean) => void;
-  runQuery: (id: number, plan: AiQueryPlan, sql: string) => Promise<void>;
+  stop(): void;
+  setTurns(turns: Turn[]): void;
+  setBusy(busy: boolean): void;
+  runQuery(id: number, plan: AiQueryPlan, sql: string): Promise<void>;
 }
 
 export function useConversationHydration({

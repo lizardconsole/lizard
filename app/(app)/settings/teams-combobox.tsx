@@ -39,17 +39,14 @@ export function useTeam(id: string | undefined) {
   return { team: query.data ?? null, isLoading: query.isLoading };
 }
 
-export function TeamPicker({
-  value,
-  onChange,
-  placeholder = "Any team…",
-  className,
-}: {
+interface TeamPickerProps {
   value: TeamOption | null;
-  onChange: (team: TeamOption | null) => void;
+  onChange(team: TeamOption | null): void;
   placeholder?: string;
   className?: string;
-}) {
+}
+
+export function TeamPicker({ value, onChange, placeholder = "Any team…", className }: TeamPickerProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(search, 250);
@@ -100,7 +97,7 @@ export function TeamPicker({
 export interface TeamsComboboxProps {
   teams: TeamOption[];
   value: TeamOption[];
-  onChange: (next: TeamOption[]) => void;
+  onChange(next: TeamOption[]): void;
   placeholder?: string;
   className?: string;
 }

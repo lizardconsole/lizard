@@ -39,7 +39,7 @@ export interface StartOptions {
 }
 
 export interface UseDoctorScanOptions {
-  onPhaseComplete?: (phase: DoctorPhase, state: DoctorScanState) => void;
+  onPhaseComplete?(phase: DoctorPhase, state: DoctorScanState): void;
 }
 
 const EMPTY: DoctorScanState = {

@@ -18,7 +18,12 @@ export function useConnectionSearch(term: string, enabled: boolean, limit = conf
   return { ...query, loading };
 }
 
-function ConnectionLabel({ connection, showDetail }: { connection: ConnectionOption; showDetail: boolean }) {
+interface ConnectionLabelProps {
+  connection: ConnectionOption;
+  showDetail: boolean;
+}
+
+function ConnectionLabel({ connection, showDetail }: ConnectionLabelProps) {
   return (
     <span className="flex min-w-0 flex-1 flex-col items-start">
       <span className="w-full truncate">{connection.label}</span>
@@ -33,7 +38,7 @@ function ConnectionLabel({ connection, showDetail }: { connection: ConnectionOpt
 
 export interface ConnectionsComboboxProps {
   value: ConnectionOption | null;
-  onChange: (connection: ConnectionOption | null) => void;
+  onChange(connection: ConnectionOption | null): void;
   placeholder?: string;
   className?: string;
   clearable?: boolean;
@@ -107,7 +112,7 @@ export function ConnectionsCombobox({
 
 export interface ConnectionPickerProps {
   value: ConnectionOption | null;
-  onChange: (connection: ConnectionOption | null) => void;
+  onChange(connection: ConnectionOption | null): void;
   placeholder?: string;
   clearLabel?: React.ReactNode;
   className?: string;

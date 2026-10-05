@@ -11,7 +11,7 @@ type BoolOption = (typeof OPTIONS)[number];
 
 export type ToggleInputProps = Omit<DataSelectProps<BoolOption, boolean>, "items" | "value" | "onChange"> & {
   value: boolean | null;
-  onChange: (value: boolean | null) => void;
+  onChange(value: boolean | null): void;
 };
 
 export function ToggleInput({ value, onChange, ...rest }: ToggleInputProps) {

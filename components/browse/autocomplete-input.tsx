@@ -33,23 +33,17 @@ function useSuggestions(target: AutocompleteTarget, path: "suggest" | "tags", q:
   });
 }
 
-export function AutocompleteInput({
-  target,
-  path = "suggest",
-  mode,
-  value,
-  onChange,
-  placeholder,
-  className,
-}: {
+interface AutocompleteInputProps {
   target: AutocompleteTarget;
   path?: "suggest" | "tags";
   mode?: "contains" | "prefix";
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   placeholder?: string;
   className?: string;
-}) {
+}
+
+export function AutocompleteInput({ target, path = "suggest", mode, value, onChange, placeholder, className }: AutocompleteInputProps) {
   const [open, setOpen] = useState(false);
   const { data: suggestions, isFetching } = useSuggestions(target, path, value, open, mode);
   const trimmed = value.trim();

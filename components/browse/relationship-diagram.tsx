@@ -66,8 +66,8 @@ type TableNodeData = {
   hiddenCount: number;
   expanded: boolean;
   highlighted: Set<string>;
-  onToggleExpand: () => void;
-  onNavigate: () => void;
+  onToggleExpand(): void;
+  onNavigate(): void;
   [key: string]: unknown;
 };
 
@@ -216,17 +216,14 @@ function SelfLoopEdge({ sourceX, sourceY, targetX, targetY, style, markerEnd }: 
 const NODE_TYPES = { table: TableNode };
 const EDGE_TYPES = { selfLoop: SelfLoopEdge };
 
-export function RelationshipDiagram({
-  graph,
-  focusId,
-  height,
-  onNodeClick,
-}: {
+interface RelationshipDiagramProps {
   graph: RelationshipGraph;
   focusId: string;
   height: number;
-  onNodeClick: (node: GraphNode) => void;
-}) {
+  onNodeClick(node: GraphNode): void;
+}
+
+export function RelationshipDiagram({ graph, focusId, height, onNodeClick }: RelationshipDiagramProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [highlighted, setHighlighted] = useState<Set<string>>(new Set());
 

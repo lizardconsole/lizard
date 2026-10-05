@@ -11,7 +11,7 @@ export interface TimeRangePickerProps {
   from: string;
   to: string;
   requireBothEnds?: boolean;
-  onChange: (patch: { from: string; to: string }) => void;
+  onChange(patch: { from: string; to: string }): void;
   triggerClassName?: string;
 }
 

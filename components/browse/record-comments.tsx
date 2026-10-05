@@ -9,17 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { X } from "lucide-react";
 
-export function RecordComments({
-  connectionId,
-  schema,
-  table,
-  pk,
-}: {
+interface RecordCommentsProps {
   connectionId: string;
   schema: string;
   table: string;
   pk: Record<string, unknown>;
-}) {
+}
+
+export function RecordComments({ connectionId, schema, table, pk }: RecordCommentsProps) {
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const [body, setBody] = useState("");

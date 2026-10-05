@@ -5,6 +5,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
+import type { ColumnTarget } from "./use-schema-param";
 import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";
 import type { FilterSet } from "@/lib/data/filters";
@@ -14,17 +15,14 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 
 const NO_INDEXED_COLUMNS: string[] = [];
 
-export function ReferencePickerModal({
-  target,
-  title,
-  onPick,
-  onClose,
-}: {
-  target: { connection: string; schema: string | undefined; table: string; column: string };
+interface ReferencePickerModalProps {
+  target: ColumnTarget;
   title: string;
-  onPick: (value: string, label: string | null) => void;
-  onClose: () => void;
-}) {
+  onPick(value: string, label: string | null): void;
+  onClose(): void;
+}
+
+export function ReferencePickerModal({ target, title, onPick, onClose }: ReferencePickerModalProps) {
   const { meta } = useTableMeta(target.connection, target.schema, target.table);
 
   const [page, setPage] = useState(0);

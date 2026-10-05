@@ -37,7 +37,12 @@ function columnOptions(source: ExportSource): { name: string; label: string }[] 
     : source.result.columns.map((c) => ({ name: c.name, label: c.name }));
 }
 
-export function ExportDialog({ source, onClose }: { source: ExportSource; onClose: () => void }) {
+interface ExportDialogProps {
+  source: ExportSource;
+  onClose(): void;
+}
+
+export function ExportDialog({ source, onClose }: ExportDialogProps) {
   const id = useId();
   const [format, setFormat] = useState<Format>("csv");
   const [rowLimit, setRowLimit] = useState("");

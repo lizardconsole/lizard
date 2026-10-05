@@ -18,7 +18,12 @@ import { useConfirm } from "@/hooks/alert";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
 
-function saveFooter({ dirty, save }: { dirty: boolean; save: () => Promise<void> }) {
+interface SaveFooterOptions {
+  dirty: boolean;
+  save(): Promise<void>;
+}
+
+function saveFooter({ dirty, save }: SaveFooterOptions) {
   return (
     <div className="mt-auto flex justify-end pt-2">
       <AsyncButton disabled={!dirty} onClick={save}>

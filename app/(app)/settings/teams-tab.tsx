@@ -31,7 +31,12 @@ interface TeamRow {
   grantCount: number;
 }
 
-function TeamCard({ team, onTagClick }: { team: TeamRow; onTagClick?: (tag: string) => void }) {
+interface TeamCardProps {
+  team: TeamRow;
+  onTagClick?(tag: string): void;
+}
+
+function TeamCard({ team, onTagClick }: TeamCardProps) {
   const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
 
   return (

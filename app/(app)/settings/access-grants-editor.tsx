@@ -35,8 +35,8 @@ export interface ConnectionGrantsEditorProps {
   basePath: string;
   invalidateQueryKey: unknown[];
   open?: boolean;
-  onSaved?: () => void;
-  footer?: (state: { dirty: boolean; save: () => Promise<void> }) => React.ReactNode;
+  onSaved?(): void;
+  footer?(state: { dirty: boolean; save: () => Promise<void> }): React.ReactNode;
 }
 
 export function ConnectionGrantsEditor({ basePath, invalidateQueryKey, open = true, onSaved, footer }: ConnectionGrantsEditorProps) {
@@ -202,17 +202,14 @@ export function ConnectionGrantsEditor({ basePath, invalidateQueryKey, open = tr
   );
 }
 
-export function AccessGrantsEditor({
-  open,
-  onOpenChange,
-  basePath,
-  invalidateQueryKey,
-}: {
+interface AccessGrantsEditorProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   basePath: string;
   invalidateQueryKey: unknown[];
-}) {
+}
+
+export function AccessGrantsEditor({ open, onOpenChange, basePath, invalidateQueryKey }: AccessGrantsEditorProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">

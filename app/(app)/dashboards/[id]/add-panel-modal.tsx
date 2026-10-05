@@ -90,7 +90,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
 
 interface OptionsSidebarProps {
   preview: BlockPreview | null;
-  onChange: (spec: BlockSpec) => void;
+  onChange(spec: BlockSpec): void;
 }
 
 function OptionsSidebar({ preview, onChange }: OptionsSidebarProps) {
@@ -105,8 +105,8 @@ function OptionsSidebar({ preview, onChange }: OptionsSidebarProps) {
 
 interface AddPanelModalProps {
   variables: DashboardVariable[];
-  onAdd: (spec: BlockSpec) => Promise<void> | void;
-  onClose: () => void;
+  onAdd(spec: BlockSpec): Promise<void> | void;
+  onClose(): void;
 }
 
 export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps) {

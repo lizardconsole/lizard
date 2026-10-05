@@ -14,7 +14,7 @@ interface ResultGridProps {
   result: QueryResult;
   maxRows?: number;
   maxHeight?: number | string;
-  onRowClick?: (row: Record<string, unknown>) => void;
+  onRowClick?(row: Record<string, unknown>): void;
   showFooter?: boolean;
 }
 export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxHeight, onRowClick, showFooter = true }: ResultGridProps) {
@@ -94,7 +94,12 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
   );
 });
 
-function RowDetailDialog({ row, onClose }: { row: Record<string, unknown> | null; onClose: () => void }) {
+interface RowDetailDialogProps {
+  row: Record<string, unknown> | null;
+  onClose(): void;
+}
+
+function RowDetailDialog({ row, onClose }: RowDetailDialogProps) {
   const [raw, setRaw] = useState(false);
   return (
     <Dialog open={!!row} onOpenChange={(o) => !o && onClose()}>

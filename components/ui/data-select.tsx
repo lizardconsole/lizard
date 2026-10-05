@@ -10,10 +10,10 @@ const NONE = "__none__" as const;
 export interface DataSelectProps<T, V> {
   items: T[];
   value: T | null;
-  onChange: (item: T | null) => void;
-  getValue?: (item: T) => V;
-  getLabel?: (item: T) => React.ReactNode;
-  getTriggerLabel?: (item: T) => React.ReactNode;
+  onChange(item: T | null): void;
+  getValue?(item: T): V;
+  getLabel?(item: T): React.ReactNode;
+  getTriggerLabel?(item: T): React.ReactNode;
   placeholder?: string;
   label?: React.ReactNode;
   clearable?: boolean;

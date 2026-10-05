@@ -52,11 +52,11 @@ interface GridDashboardViewProps {
   sortedPanels: Panel[];
   variables: DashboardVariable[];
   datetime: DashboardVariable;
-  updateVar: (name: string, patch: Partial<DashboardVariable>) => void;
-  updateDatetime: (patch: Partial<DashboardVariable>) => void;
-  onCrossFilter: (field: string, value: string) => void;
-  onTimeRangeSelect: (from: string, to: string) => void;
-  onPatch: (fields: { refreshSeconds?: number | null }) => void;
+  updateVar(name: string, patch: Partial<DashboardVariable>): void;
+  updateDatetime(patch: Partial<DashboardVariable>): void;
+  onCrossFilter(field: string, value: string): void;
+  onTimeRangeSelect(from: string, to: string): void;
+  onPatch(fields: { refreshSeconds?: number | null }): void;
 }
 
 export function GridDashboardView({

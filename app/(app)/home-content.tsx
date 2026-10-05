@@ -173,7 +173,12 @@ export function HomeContent() {
   );
 }
 
-function ConnectionCard({ connection: c, onTagClick }: { connection: ConnectionOption; onTagClick?: ((tag: string) => void) | undefined }) {
+interface ConnectionCardProps {
+  connection: ConnectionOption;
+  onTagClick?: ((tag: string) => void) | undefined;
+}
+
+function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
   const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (
     <Link

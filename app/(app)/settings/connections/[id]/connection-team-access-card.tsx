@@ -8,7 +8,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { request } from "@/lib/request";
 import type { ConnectionTeamGrant } from "@/lib/auth/store";
 
-export function ConnectionTeamAccessCard({ connectionId }: { connectionId: string }) {
+interface ConnectionTeamAccessCardProps {
+  connectionId: string;
+}
+
+export function ConnectionTeamAccessCard({ connectionId }: ConnectionTeamAccessCardProps) {
   const { data: teamGrants, isLoading } = useQuery<ConnectionTeamGrant[]>({
     queryKey: ["connections", connectionId, "teams"],
     queryFn: ({ signal }) => request<ConnectionTeamGrant[]>(`/api/settings/connections/${connectionId}/teams`, { signal }),

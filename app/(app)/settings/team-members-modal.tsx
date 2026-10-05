@@ -61,15 +61,13 @@ export interface TeamMemberDraft {
   teamRole: TeamMemberRole;
 }
 
-const MemberRow = memo(function MemberRow({
-  member,
-  onRoleChange,
-  onRemove,
-}: {
+interface MemberRowProps {
   member: TeamMemberDraft;
-  onRoleChange: (id: string, role: TeamMemberRole) => void;
-  onRemove: (id: string) => void;
-}) {
+  onRoleChange(id: string, role: TeamMemberRole): void;
+  onRemove(id: string): void;
+}
+
+const MemberRow = memo(function MemberRow({ member, onRoleChange, onRemove }: MemberRowProps) {
   const label = member.name ? `${member.name} (${member.email})` : member.email;
   return (
     <li className="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
@@ -102,7 +100,7 @@ const MemberRow = memo(function MemberRow({
 
 interface InviteUserFormProps {
   teamId: string;
-  onCreated: (member: TeamMemberDraft) => void;
+  onCreated(member: TeamMemberDraft): void;
 }
 
 interface CreatedUser {
@@ -222,8 +220,8 @@ export interface TeamMembersEditorProps {
   teamId: string;
   invalidateQueryKey: unknown[];
   open?: boolean;
-  onSaved?: () => void;
-  footer?: (state: { dirty: boolean; save: () => Promise<void> }) => React.ReactNode;
+  onSaved?(): void;
+  footer?(state: { dirty: boolean; save: () => Promise<void> }): React.ReactNode;
 }
 
 export function TeamMembersEditor({ teamId, invalidateQueryKey, open = true, onSaved, footer }: TeamMembersEditorProps) {
@@ -411,17 +409,14 @@ export function TeamMembersEditor({ teamId, invalidateQueryKey, open = true, onS
   );
 }
 
-export function TeamMembersModal({
-  open,
-  onOpenChange,
-  teamId,
-  invalidateQueryKey,
-}: {
+interface TeamMembersModalProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   teamId: string;
   invalidateQueryKey: unknown[];
-}) {
+}
+
+export function TeamMembersModal({ open, onOpenChange, teamId, invalidateQueryKey }: TeamMembersModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">

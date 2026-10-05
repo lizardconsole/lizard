@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
+import { useEffect, useState } from "react";
 import { undoableAction } from "@/lib/undoable-action";
 import { request } from "@/lib/request";
 import {
@@ -22,7 +23,11 @@ import { fkLabelFor } from "@/lib/data/fk-labels";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { type Row, rowPk, displayValue, CardFields } from "./table-views";
 
-function KanbanColumn({ id, children }: { id: string; children: ReactNode }) {
+interface KanbanColumnProps extends ChildrenProps {
+  id: string;
+}
+
+function KanbanColumn({ id, children }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <div
@@ -35,7 +40,13 @@ function KanbanColumn({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-function KanbanCard({ id, disabled, onOpen, children }: { id: string; disabled: boolean; onOpen: () => void; children: ReactNode }) {
+interface KanbanCardProps extends ChildrenProps {
+  id: string;
+  disabled: boolean;
+  onOpen(): void;
+}
+
+function KanbanCard({ id, disabled, onOpen, children }: KanbanCardProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled });
   return (
     <Card
@@ -52,23 +63,17 @@ function KanbanCard({ id, disabled, onOpen, children }: { id: string; disabled: 
   );
 }
 
-export function KanbanView({
-  meta,
-  rows,
-  fkLabels,
-  groupBy,
-  groupCounts,
-  onOpen,
-  onChanged,
-}: {
+interface KanbanViewProps {
   meta: TableMeta;
   rows: Row[];
   fkLabels: FkLabels;
   groupBy: string;
   groupCounts: Record<string, number> | undefined;
-  onOpen: (row: Row) => void;
-  onChanged: () => void;
-}) {
+  onOpen(row: Row): void;
+  onChanged(): void;
+}
+
+export function KanbanView({ meta, rows, fkLabels, groupBy, groupCounts, onOpen, onChanged }: KanbanViewProps) {
   const cm = meta.columns.find((c) => c.col.name === groupBy);
   const isBool = cm?.col.udtName === "bool";
   const nullable = cm?.col.nullable ?? true;

@@ -18,8 +18,8 @@ export interface FixQueryButtonProps {
   title: string;
   query: QuerySpec;
   error: string;
-  onFixed: (fixed: QuerySpec) => void;
-  onError?: (message: string) => void;
+  onFixed(fixed: QuerySpec): void;
+  onError?(message: string): void;
   settings: AiSettingsValue | undefined;
 }
 

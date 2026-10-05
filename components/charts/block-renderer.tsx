@@ -15,9 +15,9 @@ export interface BlockRendererProps {
   spec: BlockSpec;
   result: QueryResult;
   height?: number | string;
-  onCrossFilter?: (field: string, value: string) => void;
+  onCrossFilter?(field: string, value: string): void;
   onTimeRangeSelect?: ((from: string, to: string) => void) | undefined;
-  onReady?: (instance: EchartsExportHandle) => void;
+  onReady?(instance: EchartsExportHandle): void;
   hideTableFooter?: boolean;
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { createContext, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AuthUser, Role } from "@/lib/auth/public-user";
@@ -13,7 +14,7 @@ interface AuthValue {
   isAdmin: boolean;
   isEditor: boolean;
   isManager: boolean;
-  refresh: () => void;
+  refresh(): void;
 }
 
 const AuthContext = createContext<AuthValue>({
@@ -25,7 +26,7 @@ const AuthContext = createContext<AuthValue>({
   refresh: () => {},
 });
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({ children }: ChildrenProps) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery<{ user: AuthUser | null }>({
     queryKey: ME_QUERY_KEY,

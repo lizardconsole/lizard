@@ -12,7 +12,12 @@ export interface ConnectionFormFieldsProps {
   controller: ConnectionFormController;
 }
 
-function StatusPill({ label, result }: { label: string; result: string | null }) {
+interface StatusPillProps {
+  label: string;
+  result: string | null;
+}
+
+function StatusPill({ label, result }: StatusPillProps) {
   return result === null ? (
     <span className="tag" style={{ color: "var(--success)" }}>
       {label} ok

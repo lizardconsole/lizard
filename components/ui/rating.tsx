@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export interface RatingProps {
   value?: number;
   max?: number;
-  onChange?: (value: number) => void;
+  onChange?(value: number): void;
   disabled?: boolean;
   className?: string;
   size?: "sm" | "md" | "lg";

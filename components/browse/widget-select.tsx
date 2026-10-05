@@ -9,6 +9,16 @@ export interface WidgetOption {
   icon?: ReactNode;
 }
 
+interface WidgetSelectProps {
+  items: WidgetOption[];
+  value: WidgetOption;
+  onChange(value: WidgetOption): void;
+  placeholder?: string;
+  emptyText?: string;
+  className?: string;
+  disabled?: boolean;
+}
+
 export function WidgetSelect({
   items,
   value,
@@ -17,15 +27,7 @@ export function WidgetSelect({
   emptyText = "No widgets found",
   className,
   disabled,
-}: {
-  items: WidgetOption[];
-  value: WidgetOption;
-  onChange: (value: WidgetOption) => void;
-  placeholder?: string;
-  emptyText?: string;
-  className?: string;
-  disabled?: boolean;
-}) {
+}: WidgetSelectProps) {
   return (
     <Combobox
       items={items}

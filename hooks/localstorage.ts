@@ -13,8 +13,8 @@ export type LocalStorageUpdate<T> = T | (T extends Record<string, unknown> ? Par
 
 export interface LocalStorageSetter<T> {
   (update: LocalStorageUpdate<T>): void;
-  reset: () => void;
-  remove: () => void;
+  reset(): void;
+  remove(): void;
 }
 
 const listenersByKey = new Map<string, Set<() => void>>();

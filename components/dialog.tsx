@@ -40,7 +40,7 @@ function useDialogMode(): DialogMode {
 interface DialogRootProps {
   open?: boolean;
   defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  onOpenChange?(open: boolean): void;
   modal?: boolean | "trap-focus";
   children?: ReactNode;
 }
@@ -150,7 +150,7 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
 
 export interface DialogProps extends DialogBoxOptions {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   title?: ReactNode;
   description?: ReactNode;
   footer?: ReactNode;

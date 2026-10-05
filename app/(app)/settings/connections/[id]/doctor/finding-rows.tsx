@@ -21,8 +21,8 @@ interface RowProps<T> {
   finding: T;
   checked: boolean;
   applied: boolean;
-  onToggle: (key: string, checked: boolean) => void;
-  onApply: (finding: T, signal: AbortSignal) => Promise<unknown>;
+  onToggle(key: string, checked: boolean): void;
+  onApply(finding: T, signal: AbortSignal): Promise<unknown>;
 }
 
 const ROW_CLASS = "flex items-start gap-3 px-3 py-2.5 rounded-md hover:bg-muted/40";

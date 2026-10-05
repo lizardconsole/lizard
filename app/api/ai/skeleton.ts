@@ -56,7 +56,13 @@ export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
   return buildTieredSkeleton(catalog, scope, budget, resolve);
 }
 
-function collectTableKeys(tables: { connectionName: string; schema: string; name: string }[]): Set<string> {
+interface TableKeySource {
+  connectionName: string;
+  schema: string;
+  name: string;
+}
+
+function collectTableKeys(tables: TableKeySource[]): Set<string> {
   const keys = new Set<string>();
   for (const t of tables) {
     keys.add(`${t.connectionName}.${t.schema}.${t.name}`);

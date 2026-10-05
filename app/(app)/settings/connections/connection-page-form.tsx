@@ -11,8 +11,8 @@ export interface ConnectionPageFormProps {
   title: string;
   description: string;
   initial: ConnectionRow | undefined;
-  onCancel: () => void;
-  onSaved: (connection: ConnectionRow) => void;
+  onCancel(): void;
+  onSaved(connection: ConnectionRow): void;
 }
 
 export function ConnectionPageForm({ mode, title, description, initial, onCancel, onSaved }: ConnectionPageFormProps) {

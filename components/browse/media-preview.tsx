@@ -2,7 +2,13 @@
 
 export type MediaKind = "image" | "video" | "audio";
 
-export function MediaPreview({ kind, value, className }: { kind: MediaKind; value: string; className?: string }) {
+interface MediaPreviewProps {
+  kind: MediaKind;
+  value: string;
+  className?: string;
+}
+
+export function MediaPreview({ kind, value, className }: MediaPreviewProps) {
   if (!value) return null;
   if (kind === "image") {
     return (

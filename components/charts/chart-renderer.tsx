@@ -232,23 +232,17 @@ function buildSeriesData(view: ChartView, result: QueryResult) {
   return { xValues, series, temporal: !!temporal };
 }
 
-export function ChartRenderer({
-  view,
-  linkTo,
-  result,
-  height = "100%",
-  onCrossFilter,
-  onTimeRangeSelect,
-  onReady,
-}: {
+interface ChartRendererProps {
   view: ChartView;
   linkTo?: ChartLinkTarget | undefined;
   result: QueryResult;
   height?: number | string;
-  onCrossFilter?: (field: string, value: string) => void;
-  onTimeRangeSelect?: (from: string, to: string) => void;
-  onReady?: (instance: EchartsExportHandle) => void;
-}) {
+  onCrossFilter?(field: string, value: string): void;
+  onTimeRangeSelect?(from: string, to: string): void;
+  onReady?(instance: EchartsExportHandle): void;
+}
+
+export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFilter, onTimeRangeSelect, onReady }: ChartRendererProps) {
   const themeName = useTheme();
   const t = CHART_THEMES[themeName];
   const router = useRouter();

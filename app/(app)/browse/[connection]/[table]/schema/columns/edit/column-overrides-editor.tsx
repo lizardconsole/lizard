@@ -25,8 +25,8 @@ interface ColumnOverridesEditorProps {
   columnOverrides: ColumnOverride[];
   scope: "schema" | "pattern";
   saveSchema: string;
-  onSaved: () => void;
-  onDone: () => void;
+  onSaved(): void;
+  onDone(): void;
 }
 
 export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema, onSaved, onDone }: ColumnOverridesEditorProps) {
