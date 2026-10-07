@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
+import { ColumnHeaderMenu } from "@/components/browse/column-header-menu";
+import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { rowsKeyPrefix } from "@/components/browse/data-queries";
 import { useConnection } from "@/components/connections/use-connections";
@@ -59,7 +61,7 @@ export default function TablePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const schema = useSchemaParam();
-  const { meta, isLoading: catalogLoading, error: catalogError } = useTableMeta(params.connection, schema, params.table);
+  const { meta, schemaMeta, isLoading: catalogLoading, error: catalogError } = useTableMeta(params.connection, schema, params.table);
   const { connection } = useConnection(params.connection);
   const redirect = useCurrentLocation();
 
@@ -204,19 +206,17 @@ export default function TablePage() {
       visibleColumns?.join(NUL),
     ],
     queryFn: async ({ signal }) => {
-      const qs: RawQueryParams = {
-        page: String(page),
-        pageSize: String(pageSize),
-        ...(sort ? { sort, sortDir } : {}),
-        ...(filterSet.conditions.length
-          ? {
-              filters: JSON.stringify(filterSet.conditions),
-              combinator: filterSet.combinator,
-            }
-          : {}),
-        ...(search ? { search } : {}),
-        ...(visibleColumns ? { columns: visibleColumns } : {}),
-      };
+      const qs: RawQueryParams = { page: String(page), pageSize: String(pageSize) };
+      if (sort) {
+        qs.sort = sort;
+        qs.sortDir = sortDir;
+      }
+      if (filterSet.conditions.length) {
+        qs.filters = JSON.stringify(filterSet.conditions);
+        qs.combinator = filterSet.combinator;
+      }
+      if (search) qs.search = search;
+      if (visibleColumns) qs.columns = visibleColumns;
 
       return request<RowListResponse>(
         dataApiUrl({
@@ -276,6 +276,9 @@ export default function TablePage() {
   const activeDateColItem = dateColItems.find((c) => c.col.name === activeDateField) ?? null;
 
   const rowKey = effectiveKey(meta.table);
+  const columnOverrides = schemaMeta
+    ? resolveColumnOverrides(schemaMeta.columnOverrides, meta.connectionId, meta.resolvedSchema, meta.table.name)
+    : [];
   const viewHrefFor = (row: Record<string, unknown>) => {
     const pkObj: Record<string, unknown> = {};
     for (const k of rowKey) pkObj[k] = row[k];
@@ -397,7 +400,6 @@ export default function TablePage() {
           )}
         </div>
       </div>
-
       <div className="mt-4 mb-3">
         <TableSearchBar
           columns={meta.columns.filter((c) => !c.hidden)}
@@ -419,13 +421,11 @@ export default function TablePage() {
           isLoading={isFetching && !isLoading}
         />
       </div>
-
       {error && (
         <p className="text-[13px] mb-3" style={{ color: "var(--destructive)" }}>
           {(error as Error).message}
         </p>
       )}
-
       <div className="flex items-center gap-1 mb-3 flex-wrap">
         <ViewTabs
           connectionId={meta.connectionId}
@@ -511,7 +511,6 @@ export default function TablePage() {
           </Button>
         </div>
       )}
-
       {viewType === "table" && (
         <DataGrid
           columns={visibleCols}
@@ -528,6 +527,13 @@ export default function TablePage() {
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
           editHref={rowKey.length > 0 && meta.writable ? editHrefFor : undefined}
+          headerMenu={
+            connection?.canWrite
+              ? (column) => (
+                  <ColumnHeaderMenu meta={meta} column={column} override={columnOverrides.find((o) => o.column === column.col.name)} />
+                )
+              : undefined
+          }
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}
@@ -584,7 +590,6 @@ export default function TablePage() {
           )
         );
       })()}
-
       {viewType !== "kanban" && viewType !== "calendar" && (
         <Pagination.Simple
           page={page}
@@ -596,8 +601,7 @@ export default function TablePage() {
           className="mt-3"
         />
       )}
-
-      {importing && <ImportDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
+      {importing && <ImportDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}{" "}
       {exporting && (
         <ExportDialog
           source={{

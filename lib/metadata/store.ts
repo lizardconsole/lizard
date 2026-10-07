@@ -11,6 +11,7 @@ import type {
   VirtualFk,
   TableOverride,
   ColumnOverride,
+  ColumnOverridePatchInput,
   ColumnOverrideExtra,
   ColumnOptionEntry,
   RecordComment,
@@ -681,6 +682,38 @@ export async function getColumnOverrides(connectionId: string, schema: string, t
 export async function getColumnOverrideById(id: string): Promise<ColumnOverride | undefined> {
   const row = await statement("SELECT * FROM column_overrides WHERE id = ?").get(id);
   return row ? mapColumnOverrideRow(row) : undefined;
+}
+
+export async function patchColumnOverride(input: ColumnOverridePatchInput): Promise<void> {
+  const { connectionId, schema, table, column, patch } = input;
+  await transaction(async () => {
+    await lockKeys(`column_override:${connectionId}:${schema}:${table}:${column}`);
+    const row = await statement(
+      "SELECT * FROM column_overrides WHERE connection_id = ? AND schema_name = ? AND table_name = ? AND column_name = ?",
+    ).get(connectionId, schema, table, column);
+    const base: ColumnOverride = row
+      ? mapColumnOverrideRow(row)
+      : {
+          id: v7(),
+          connectionId,
+          schema,
+          table,
+          column,
+          label: null,
+          widget: null,
+          hidden: false,
+          hiddenInGrid: false,
+          showOnCard: false,
+          readonly: false,
+          redacted: false,
+          sortOrder: null,
+          help: null,
+          options: null,
+          extra: { virtual: false },
+        };
+    const changes = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    await setColumnOverride({ ...base, ...changes });
+  });
 }
 
 export async function setColumnOverride(o: ColumnOverride): Promise<void> {

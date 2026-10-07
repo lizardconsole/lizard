@@ -1,4 +1,5 @@
 import { request } from "@/lib/request";
+import type { ColumnOverridePatchInput } from "@/lib/types";
 import { dataApiUrl } from "./data-api";
 
 export interface ValidateComputedColumnParams {
@@ -41,4 +42,8 @@ export interface DeleteColumnOverrideParams {
 
 export async function deleteColumnOverride(params: DeleteColumnOverrideParams): Promise<void> {
   await request.del("/api/overrides", undefined, { params: { ids: params.ids } });
+}
+
+export async function patchColumnOverride(body: ColumnOverridePatchInput): Promise<void> {
+  await request.patch("/api/overrides/column", body);
 }

@@ -18,7 +18,7 @@ import { v7 } from "@/lib/uuid";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
 import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
 import { AddColumnDialog, EditColumnDialog, useColumnDialogParams, WIDGETS } from "./add-edit-column-dialog";
-import { ColumnOptionsDialog } from "./column-options-dialog";
+import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
 
 interface ColumnOverridesEditorProps {
   meta: TableMeta;

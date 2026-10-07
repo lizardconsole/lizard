@@ -69,3 +69,22 @@ export type ColumnOptionEntry = string | { name: string; label: string };
 export interface ColumnOverrideExtra {
   virtual: boolean;
 }
+
+export interface ColumnOverridePatch {
+  label?: string | null | undefined;
+  widget?: string | null | undefined;
+  hidden?: boolean | undefined;
+  hiddenInGrid?: boolean | undefined;
+  showOnCard?: boolean | undefined;
+  readonly?: boolean | undefined;
+  redacted?: boolean | undefined;
+  options?: ColumnOptionEntry[] | null | undefined;
+}
+
+export interface ColumnOverridePatchInput {
+  connectionId: string;
+  schema: string;
+  table: string;
+  column: string;
+  patch: ColumnOverridePatch;
+}

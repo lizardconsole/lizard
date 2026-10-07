@@ -1,7 +1,7 @@
 "use client";
 
 import { range } from "@/lib/utils";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@/components/link";
 import type { FkLabels } from "@/lib/types";
@@ -60,6 +60,7 @@ interface Props {
   rowClickable?: boolean;
   viewHref: ((row: Row) => string) | undefined;
   editHref: ((row: Row) => string) | undefined;
+  headerMenu?: ((column: ColumnMeta) => ReactNode) | undefined;
   maxHeight?: string;
   isLoading?: boolean;
   isFetching?: boolean;
@@ -102,6 +103,7 @@ function DataGridImpl({
   rowClickable,
   viewHref,
   editHref,
+  headerMenu,
   maxHeight = "calc(100vh - 240px)",
   isLoading = false,
   isFetching = false,
@@ -353,11 +355,18 @@ function DataGridImpl({
                       <Tooltip key={header.id}>
                         <TooltipTrigger
                           render={
-                            <TableHead className="sticky top-0 z-1 overflow-hidden bg-card" style={{ width: w, minWidth: w, maxWidth: w }}>
-                              <span className="block cursor-pointer truncate pr-3" onClick={() => onToggleSort(header.column.id)}>
+                            <TableHead
+                              className="group/head sticky top-0 z-1 overflow-hidden bg-card"
+                              style={{ width: w, minWidth: w, maxWidth: w }}
+                            >
+                              <span
+                                className={`block cursor-pointer truncate ${headerMenu ? "pr-8" : "pr-3"}`}
+                                onClick={() => onToggleSort(header.column.id)}
+                              >
                                 {flexRender(header.column.columnDef.header, header.getContext())}
                                 {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
                               </span>
+                              {headerMenu?.(cm)}
                               <span
                                 onMouseDown={header.getResizeHandler()}
                                 onTouchStart={header.getResizeHandler()}
