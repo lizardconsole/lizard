@@ -7,6 +7,8 @@ export const connectionListKey = (term: string, tags: string[], limit: number) =
 
 export const connectionByNameKey = (name: string) => [...CONNECTIONS_QUERY_KEY, "by-name", name] as const;
 
+export const schemaMetaKey = (connection: string | undefined, schema: string | undefined) => ["schema-meta", connection, schema] as const;
+
 export const CONNECTION_TAGS_QUERY_KEY = ["connection-tags"] as const;
 
 export const DASHBOARDS_QUERY_KEY = ["dashboards"] as const;
