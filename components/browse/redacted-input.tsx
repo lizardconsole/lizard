@@ -6,7 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 
 interface RedactedInputProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   className?: string;
   name?: string;
   id?: string;

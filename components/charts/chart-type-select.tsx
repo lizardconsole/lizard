@@ -52,15 +52,13 @@ const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
 
 const TYPES = Object.keys(CHART_TYPES) as ChartType[];
 
-export function ChartTypeSelect({
-  value,
-  onChange,
-  className = "w-full",
-}: {
+interface ChartTypeSelectProps {
   value: ChartType;
-  onChange: (type: ChartType) => void;
+  onChange(type: ChartType): void;
   className?: string;
-}) {
+}
+
+export function ChartTypeSelect({ value, onChange, className = "w-full" }: ChartTypeSelectProps) {
   const theme = useTheme();
   return (
     <Combobox<ChartType>

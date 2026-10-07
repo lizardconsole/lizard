@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { useId, useMemo } from "react";
 import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView, RecordView } from "@/lib/types";
 import { CHART_TYPES } from "@/lib/types";
@@ -18,7 +19,11 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+interface SectionProps extends ChildrenProps {
+  title: string;
+}
+
+function Section({ title, children }: SectionProps) {
   return (
     <div className="space-y-2">
       <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -60,7 +65,7 @@ export function groupableColumns(result: QueryResult): string[] {
 export interface SpecControlsProps {
   spec: BlockSpec;
   result: QueryResult;
-  onChange: (spec: BlockSpec) => void;
+  onChange(spec: BlockSpec): void;
 }
 
 export function SpecControls({ spec, result, onChange }: SpecControlsProps) {

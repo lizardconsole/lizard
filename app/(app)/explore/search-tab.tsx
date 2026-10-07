@@ -23,6 +23,10 @@ interface PendingConnection {
   name: string | null;
 }
 
+interface SearchSessionResponse {
+  sessionId?: string;
+}
+
 function groupByConnection(hits: GlobalSearchHit[]): ConnectionHitGroup[] {
   const groups: ConnectionHitGroup[] = [];
   for (const h of hits) {
@@ -76,7 +80,7 @@ export function SearchTab() {
     setSessionId(undefined);
     setSessionLoading(true);
     request
-      .post<{ sessionId?: string }>("/api/explore/session", { connection: connFilter })
+      .post<SearchSessionResponse>("/api/explore/session", { connection: connFilter })
       .then((data) => {
         if (!cancelled && data.sessionId) setSessionId(data.sessionId);
       })

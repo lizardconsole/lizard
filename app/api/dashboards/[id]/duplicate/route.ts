@@ -1,3 +1,4 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/store";
@@ -12,7 +13,7 @@ const bodySchema = z.object({
   layout: z.enum(["grid", "solo"]).optional(),
 });
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
   try {
     const user = await requireAnyTeamEditor();
     const { id } = await params;

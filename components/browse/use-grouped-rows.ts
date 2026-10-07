@@ -6,6 +6,7 @@ import { dataApiUrl } from "./data-api";
 import { CALENDAR_DAY_DISPLAY_LIMIT, type CalendarCursor } from "./table-views";
 import type { ViewType } from "./view-types";
 import type { FkLabels } from "@/lib/types";
+import type { RawQueryParams } from "@/lib/query-string";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 
 export interface GroupedListResponse {
@@ -76,22 +77,32 @@ export function useGroupedRows(args: GroupedRowsArgs) {
       args.search,
     ],
     queryFn: async ({ signal }) => {
-      const qs = new URLSearchParams({
+      const qs: RawQueryParams = {
         groupBy: groupField!,
         groupKind,
         perGroup: String(perGroup),
         maxGroups: String(maxGroups),
-        ...(args.sort ? { sort: args.sort, sortDir: args.sortDir ?? "asc" } : {}),
-        ...(args.filters.length ? { filters: JSON.stringify(args.filters), combinator: args.combinator } : {}),
-        ...(dateRange ? { dateRangeColumn: dateRange.column, dateRangeGte: dateRange.gte, dateRangeLt: dateRange.lt } : {}),
-        ...(args.search ? { search: args.search } : {}),
-      });
+      };
+      if (args.sort) {
+        qs.sort = args.sort;
+        qs.sortDir = args.sortDir ?? "asc";
+      }
+      if (args.filters.length) {
+        qs.filters = JSON.stringify(args.filters);
+        qs.combinator = args.combinator;
+      }
+      if (dateRange) {
+        qs.dateRangeColumn = dateRange.column;
+        qs.dateRangeGte = dateRange.gte;
+        qs.dateRangeLt = dateRange.lt;
+      }
+      if (args.search) qs.search = args.search;
       return request<GroupedListResponse>(
         dataApiUrl({
           connection: args.connection,
           table: args.table,
           schema: args.schema,
-          params: Object.fromEntries(qs),
+          params: qs,
         }),
         { signal },
       );

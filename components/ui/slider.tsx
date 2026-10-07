@@ -2,7 +2,7 @@
 
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 
-import { cn } from "@/lib/utils";
+import { cn, range } from "@/lib/utils";
 
 function Slider({ className, defaultValue, value, min = 0, max = 100, ...props }: SliderPrimitive.Root.Props) {
   const _values = Array.isArray(value) ? value : Array.isArray(defaultValue) ? defaultValue : [min, max];
@@ -28,7 +28,7 @@ function Slider({ className, defaultValue, value, min = 0, max = 100, ...props }
             className="bg-primary select-none data-horizontal:h-full data-vertical:w-full"
           />
         </SliderPrimitive.Track>
-        {Array.from({ length: _values.length }, (_, index) => (
+        {range(0, _values.length).map((index) => (
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}

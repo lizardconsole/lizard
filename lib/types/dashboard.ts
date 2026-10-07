@@ -194,3 +194,11 @@ export interface Dashboard {
 export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {
   panelCount: number;
 }
+
+export interface RefreshSecondsPatch {
+  refreshSeconds?: number | null;
+}
+
+export interface DashboardNamePatch extends RefreshSecondsPatch {
+  name?: string;
+}

@@ -18,13 +18,18 @@ type ModelFactory = (modelId: string) => LanguageModel;
 type OpenAiApi = "responses" | "chat";
 const OPENAI_APIS: OpenAiApi[] = ["responses", "chat"];
 
+interface ProviderSettings {
+  apiKey?: string;
+  baseURL?: string;
+}
+
 function resolveOpenAiApi(): OpenAiApi {
   const raw = (process.env.LIZARD_AI_OPENAI_API || "responses").trim().toLowerCase();
   if ((OPENAI_APIS as string[]).includes(raw)) return raw as OpenAiApi;
   throw new AiConfigError(`Unknown LIZARD_AI_OPENAI_API "${raw}". Use one of: ${OPENAI_APIS.join(", ")}.`);
 }
 
-function providerSettings(apiKeyEnv: string, baseUrlEnv?: string): { apiKey?: string; baseURL?: string } {
+function providerSettings(apiKeyEnv: string, baseUrlEnv?: string): ProviderSettings {
   const apiKey = process.env[apiKeyEnv];
   const baseURL = baseUrlEnv ? process.env[baseUrlEnv] || undefined : undefined;
   return { ...(apiKey ? { apiKey } : {}), ...(baseURL ? { baseURL } : {}) };

@@ -15,8 +15,8 @@ export interface SaveScope {
   pattern: string;
   saveSchema: string;
   matchedSchemas: string[];
-  setScope: (next: "schema" | "pattern") => void;
-  setPattern: (next: string) => void;
+  setScope(next: "schema" | "pattern"): void;
+  setPattern(next: string): void;
 }
 
 export function useSaveScope(

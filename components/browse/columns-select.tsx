@@ -5,13 +5,13 @@ import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, C
 export interface ColumnsSelectProps<T> {
   items: T[];
   value: T | null;
-  onChange: (item: T | null) => void;
+  onChange(item: T | null): void;
   placeholder?: string;
   emptyText?: string;
   className?: string;
   disabled?: boolean;
   clearable?: boolean;
-  getLabel?: (item: T) => string;
+  getLabel?(item: T): string;
 }
 
 export function ColumnsSelect<T extends { name: string }>({

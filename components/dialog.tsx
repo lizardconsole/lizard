@@ -33,6 +33,11 @@ type DialogMode = "dialog" | "drawer";
 
 const DialogModeContext = createContext<DialogMode>("dialog");
 
+interface DialogBox {
+  className: string;
+  style: CSSProperties;
+}
+
 function useDialogMode(): DialogMode {
   return useContext(DialogModeContext);
 }
@@ -40,7 +45,7 @@ function useDialogMode(): DialogMode {
 interface DialogRootProps {
   open?: boolean;
   defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  onOpenChange?(open: boolean): void;
   modal?: boolean | "trap-focus";
   children?: ReactNode;
 }
@@ -119,10 +124,7 @@ function toCssValue(v: number | string): string {
   return typeof v === "number" ? `${v}px` : v;
 }
 
-function resolveDialogBox({ size = "sm", resizable = false, width, height, minWidth, minHeight }: DialogBoxOptions): {
-  className: string;
-  style: CSSProperties;
-} {
+function resolveDialogBox({ size = "sm", resizable = false, width, height, minWidth, minHeight }: DialogBoxOptions): DialogBox {
   const hasCustomBox = resizable || width !== undefined || height !== undefined;
   if (!hasCustomBox) {
     return {
@@ -150,7 +152,7 @@ function resolveDialogBox({ size = "sm", resizable = false, width, height, minWi
 
 export interface DialogProps extends DialogBoxOptions {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   title?: ReactNode;
   description?: ReactNode;
   footer?: ReactNode;

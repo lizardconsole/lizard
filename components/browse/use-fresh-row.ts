@@ -4,6 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { dataApiUrl } from "./data-api";
 
+interface RowResponse {
+  row: Record<string, unknown>;
+}
+
 export function useFreshRow(
   connection: string,
   schema: string | undefined,
@@ -14,7 +18,7 @@ export function useFreshRow(
   return useQuery<Record<string, unknown>>({
     queryKey: ["row-editor-row", connection, schema, table, pk],
     queryFn: async () => {
-      const body = await request<{ row: Record<string, unknown> }>(
+      const body = await request<RowResponse>(
         dataApiUrl({
           connection,
           table,

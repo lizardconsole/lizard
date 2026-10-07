@@ -8,17 +8,14 @@ import { useConfirm } from "@/hooks/alert";
 import { cn } from "@/lib/utils";
 import { deleteConversation, type ConversationSummary } from "../ai-conversations-store";
 
-export function Conversation({
-  conversation,
-  active,
-  onNavigate,
-  onDeleted,
-}: {
+interface ConversationProps {
   conversation: ConversationSummary;
   active: boolean;
-  onNavigate: () => void;
-  onDeleted: (id: string) => void;
-}) {
+  onNavigate(): void;
+  onDeleted(id: string): void;
+}
+
+export function Conversation({ conversation, active, onNavigate, onDeleted }: ConversationProps) {
   const router = useRouter();
   const confirmDelete = useConfirm({ confirmLabel: "Delete" });
 

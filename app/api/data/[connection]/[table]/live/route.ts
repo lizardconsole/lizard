@@ -1,3 +1,4 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
@@ -9,7 +10,7 @@ import { canonicalPkKey } from "@/lib/data/pk-key";
 import { Channel } from "@/lib/channel";
 import type { LiveEvent } from "@/lib/types";
 
-type Params = { params: Promise<{ connection: string; table: string }> };
+type Params = ParamsProps<ConnectionTableParams>;
 
 const getQuery = createSearchParams({
   schema: z.string().optional(),

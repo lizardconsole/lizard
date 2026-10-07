@@ -19,6 +19,10 @@ import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CON
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
+interface SchemaNameRow {
+  nspname: string;
+}
+
 function catalogSize(catalog: ConnectionCatalog): number {
   let columns = 0;
   for (const schema of catalog.schemas) {
@@ -106,7 +110,7 @@ export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]>
 
 async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   const pool = getPool(conn, "read");
-  const schemasRes = await pool.query<{ nspname: string }>(
+  const schemasRes = await pool.query<SchemaNameRow>(
     `SELECT nspname FROM pg_namespace
      WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
      ORDER BY nspname`,

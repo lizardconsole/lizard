@@ -1,5 +1,6 @@
 "use client";
 
+import type { PagedRows } from "@/lib/types/route";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
@@ -10,8 +11,13 @@ import { request } from "@/lib/request";
 import type { AuditRow } from "@/lib/types";
 import { actorLabel } from "../../audit/audit-tab";
 
-export function ConnectionActivityCard({ connectionId, createdAt }: { connectionId: string; createdAt: string }) {
-  const { data: recentAudit, isLoading } = useQuery<{ rows: AuditRow[]; total: number }>({
+interface ConnectionActivityCardProps {
+  connectionId: string;
+  createdAt: string;
+}
+
+export function ConnectionActivityCard({ connectionId, createdAt }: ConnectionActivityCardProps) {
+  const { data: recentAudit, isLoading } = useQuery<PagedRows<AuditRow>>({
     queryKey: ["audit", "recent", connectionId],
     queryFn: ({ signal }) => request.page<AuditRow>("/api/audit", { params: { connection: connectionId, page: 0, pageSize: 8 }, signal }),
   });

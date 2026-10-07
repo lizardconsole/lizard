@@ -3,15 +3,20 @@ import { NUL } from "@/lib/utils";
 
 const TAG_COLOR_COUNT = 18;
 
+interface TagColors {
+  bg: string;
+  border: string;
+}
+
 function hashTag(tag: string): number {
   let h = 0;
   for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) | 0;
   return Math.abs(h);
 }
 
-const cache = new Map<string, { bg: string; border: string }>();
+const cache = new Map<string, TagColors>();
 
-export function tagColorFor(tags: string[]): { bg: string; border: string } {
+export function tagColorFor(tags: string[]): TagColors {
   const key = tags.toSorted().join(NUL);
   let value = cache.get(key);
   if (!value) {

@@ -1,5 +1,7 @@
 "use client";
 
+import type { SaveFooterState } from "./save-footer-state";
+import type { ValueOption } from "@/lib/types/options";
 import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,7 +33,7 @@ export const ROLE_COLOR: Record<TeamMemberRole, string> = {
   manager: "var(--primary)",
 };
 
-export const ROLE_OPTIONS: { value: TeamMemberRole; label: React.ReactNode }[] = [
+export const ROLE_OPTIONS: ValueOption<TeamMemberRole, React.ReactNode>[] = [
   {
     value: "reader",
     label: <span style={{ color: ROLE_COLOR.reader }}>Reader</span>,
@@ -61,15 +63,19 @@ export interface TeamMemberDraft {
   teamRole: TeamMemberRole;
 }
 
-const MemberRow = memo(function MemberRow({
-  member,
-  onRoleChange,
-  onRemove,
-}: {
+interface RosterState {
+  draft: TeamMemberDraft[];
+  seeded: TeamMemberDraft[] | null;
+  syncedFrom: TeamMemberDraft[] | null;
+}
+
+interface MemberRowProps {
   member: TeamMemberDraft;
-  onRoleChange: (id: string, role: TeamMemberRole) => void;
-  onRemove: (id: string) => void;
-}) {
+  onRoleChange(id: string, role: TeamMemberRole): void;
+  onRemove(id: string): void;
+}
+
+const MemberRow = memo(function MemberRow({ member, onRoleChange, onRemove }: MemberRowProps) {
   const label = member.name ? `${member.name} (${member.email})` : member.email;
   return (
     <li className="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
@@ -102,7 +108,7 @@ const MemberRow = memo(function MemberRow({
 
 interface InviteUserFormProps {
   teamId: string;
-  onCreated: (member: TeamMemberDraft) => void;
+  onCreated(member: TeamMemberDraft): void;
 }
 
 interface CreatedUser {
@@ -222,8 +228,8 @@ export interface TeamMembersEditorProps {
   teamId: string;
   invalidateQueryKey: unknown[];
   open?: boolean;
-  onSaved?: () => void;
-  footer?: (state: { dirty: boolean; save: () => Promise<void> }) => React.ReactNode;
+  onSaved?(): void;
+  footer?(state: SaveFooterState): React.ReactNode;
 }
 
 export function TeamMembersEditor({ teamId, invalidateQueryKey, open = true, onSaved, footer }: TeamMembersEditorProps) {
@@ -235,11 +241,7 @@ export function TeamMembersEditor({ teamId, invalidateQueryKey, open = true, onS
     enabled: open,
   });
 
-  const [roster, setRoster] = useImmerState<{
-    draft: TeamMemberDraft[];
-    seeded: TeamMemberDraft[] | null;
-    syncedFrom: TeamMemberDraft[] | null;
-  }>({ draft: [], seeded: null, syncedFrom: null });
+  const [roster, setRoster] = useImmerState<RosterState>({ draft: [], seeded: null, syncedFrom: null });
   const { draft, seeded } = roster;
   const [search, setSearch] = useState("");
 
@@ -411,17 +413,14 @@ export function TeamMembersEditor({ teamId, invalidateQueryKey, open = true, onS
   );
 }
 
-export function TeamMembersModal({
-  open,
-  onOpenChange,
-  teamId,
-  invalidateQueryKey,
-}: {
+interface TeamMembersModalProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   teamId: string;
   invalidateQueryKey: unknown[];
-}) {
+}
+
+export function TeamMembersModal({ open, onOpenChange, teamId, invalidateQueryKey }: TeamMembersModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton className="scrollbar-thin max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">

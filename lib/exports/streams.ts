@@ -2,6 +2,16 @@ import { randomUUID } from "node:crypto";
 import type { ExportSpec } from "@/app/api/data/crud";
 import { EXPORT_STREAM_TOKEN_TTL_SECONDS } from "@/config";
 
+interface ClaimedExportStream {
+  spec: ExportSpec;
+  signal: AbortSignal;
+}
+
+interface ExportOutcome {
+  cancelled: boolean;
+  error?: unknown;
+}
+
 export type ExportStreamStatus = "pending" | "streaming" | "done" | "error" | "cancelled";
 
 export interface ExportStreamProgress {
@@ -51,7 +61,7 @@ export function createExportStream(spec: ExportSpec, userId: string): string {
   return token;
 }
 
-export function claimExportStream(token: string, userId: string): { spec: ExportSpec; signal: AbortSignal } | null {
+export function claimExportStream(token: string, userId: string): ClaimedExportStream | null {
   const entry = lookup(token, userId);
   if (!entry || entry.status !== "pending") return null;
   entry.status = "streaming";
@@ -64,7 +74,7 @@ export function reportExportProgress(token: string, rowCount: number): void {
   if (entry) entry.rowCount = rowCount;
 }
 
-export function finishExportStream(token: string, outcome: { cancelled: boolean; error?: unknown }): void {
+export function finishExportStream(token: string, outcome: ExportOutcome): void {
   const entry = streams.get(token);
   if (!entry) return;
   const { cancelled, error } = outcome;

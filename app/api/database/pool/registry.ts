@@ -1,6 +1,6 @@
 export interface PoolRegistryOptions<T> {
   idleMs: number;
-  dispose: (value: T) => void;
+  dispose(value: T): void;
 }
 
 interface Entry<T> {

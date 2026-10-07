@@ -1,6 +1,11 @@
 import type { ColumnInfo, SchemaDetail } from "@/lib/types";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 
+interface ColumnPairs {
+  from: string[];
+  to: string[];
+}
+
 export interface GraphNode {
   id: string;
   table: string;
@@ -19,7 +24,7 @@ export interface GraphEdge {
   kind: "real" | "virtual";
   selfRef: boolean;
   label?: string | null;
-  columns: { from: string[]; to: string[] };
+  columns: ColumnPairs;
 }
 
 export interface RelationshipGraph {

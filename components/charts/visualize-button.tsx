@@ -17,7 +17,17 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { useDashboards } from "./use-dashboards";
 import { v7 } from "@/lib/uuid";
 
-export function VisualizeButton({ result, source }: { result: QueryResult; source: QueryRequest }) {
+interface VisualizeButtonProps {
+  result: QueryResult;
+  source: QueryRequest;
+}
+
+interface SavedDashboard {
+  id: string;
+  name: string;
+}
+
+export function VisualizeButton({ result, source }: VisualizeButtonProps) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const { isEditor } = useAuth();
@@ -25,7 +35,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
   const [spec, setSpec] = useState<BlockSpec | null>(null);
   const [dashboardId, setDashboardId] = useState("");
   const [newDashName, setNewDashName] = useState("");
-  const [savedTo, setSavedTo] = useState<{ id: string; name: string } | null>(null);
+  const [savedTo, setSavedTo] = useState<SavedDashboard | null>(null);
   const [saving, setSaving] = useState(false);
 
   const { data: dashboardsPage } = useDashboards({ enabled: open });
@@ -69,7 +79,7 @@ export function VisualizeButton({ result, source }: { result: QueryResult; sourc
       let id = dashboardId;
       let name = dashboards?.find((d) => d.id === id)?.name ?? "";
       if (!id) {
-        const d = await request.post<{ id: string; name: string }>("/api/dashboards", {
+        const d = await request.post<SavedDashboard>("/api/dashboards", {
           name: newDashName || "My dashboard",
         });
         id = d.id;

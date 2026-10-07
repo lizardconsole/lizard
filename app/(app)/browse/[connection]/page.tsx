@@ -1,5 +1,8 @@
 "use client";
 
+import { range } from "@/lib/utils";
+import type { ConnectionParams } from "@/lib/types/route";
+import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -57,17 +60,14 @@ function TableCard({ connection, schema, table }: TableCardProps) {
   );
 }
 
-function SchemaGrid({
-  connection,
-  schemaName,
-  search,
-  includeSchemaInUrl,
-}: {
+interface SchemaGridProps {
   connection: string;
   schemaName: string;
   search: string;
   includeSchemaInUrl: boolean;
-}) {
+}
+
+function SchemaGrid({ connection, schemaName, search, includeSchemaInUrl }: SchemaGridProps) {
   const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schemaName);
   const q = search.trim().toLowerCase();
 
@@ -82,7 +82,7 @@ function SchemaGrid({
   if (isLoading || !schemaData) {
     return (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" aria-hidden>
-        {Array.from({ length: 8 }, (_, i) => (
+        {range(0, 8).map((i) => (
           <div key={i} className="panel px-4 py-3">
             <Skeleton className="h-3.5" style={{ width: `${[70, 55, 82, 61][i % 4]}%` }} />
             <Skeleton className="h-2.5 mt-2" style={{ width: "40%" }} />
@@ -115,7 +115,7 @@ function SchemaGrid({
 }
 
 export default function ConnectionPage() {
-  const { connection } = useParams<{ connection: string }>();
+  const { connection } = useParams<ConnectionParams>();
   const { connection: conn, isLoading, error } = useConnection(connection);
   const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
@@ -196,7 +196,7 @@ export default function ConnectionPage() {
 
       {schemasLoading && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" aria-hidden>
-          {Array.from({ length: 8 }, (_, i) => (
+          {range(0, 8).map((i) => (
             <div key={i} className="panel px-4 py-3">
               <Skeleton className="h-3.5" style={{ width: `${[70, 55, 82, 61][i % 4]}%` }} />
               <Skeleton className="h-2.5 mt-2" style={{ width: "40%" }} />
@@ -218,7 +218,11 @@ export default function ConnectionPage() {
   );
 }
 
-function PagePad({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+interface PagePadProps extends ChildrenProps {
+  style?: React.CSSProperties;
+}
+
+function PagePad({ children, style }: PagePadProps) {
   return (
     <div className="text-[14px]" style={{ color: "var(--muted-foreground)", ...style }}>
       {children}

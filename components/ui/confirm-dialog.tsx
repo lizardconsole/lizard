@@ -13,13 +13,13 @@ import {
 
 export interface ConfirmDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   title: React.ReactNode;
   description: React.ReactNode;
   confirmLabel: string;
   pendingLabel?: string;
   pending?: boolean;
-  onConfirm: () => void;
+  onConfirm(): void;
   destructive?: boolean;
   size?: "default" | "sm";
 }

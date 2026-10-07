@@ -1,12 +1,11 @@
+import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { listLinkedRows } from "@/app/api/data/crud";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
-type Params = {
-  params: Promise<{ connection: string; table: string }>;
-};
+type Params = ParamsProps<ConnectionTableParams>;
 
 const getQuery = createSearchParams({
   schema: z.string().optional(),

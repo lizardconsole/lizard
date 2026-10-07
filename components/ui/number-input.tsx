@@ -19,7 +19,7 @@ export function NumberInput({
 }: Omit<React.ComponentProps<typeof TypedInput>, "type" | "value" | "onChange" | "step" | "min"> & {
   numeric: ColumnNumericInfo | null;
   value: number | "";
-  onChange: (value: number | "") => void;
+  onChange(value: number | ""): void;
 }) {
   const unsigned = numeric?.unsigned ?? false;
   return (

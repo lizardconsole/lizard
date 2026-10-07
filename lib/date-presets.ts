@@ -107,8 +107,8 @@ function resolveDateMath(value: string, roundUp: boolean, now: Date): string {
 export interface DatePreset {
   label: string;
   range: DatetimeRange;
-  from: (now: Date) => Date;
-  to?: (now: Date) => Date;
+  from(now: Date): Date;
+  to?(now: Date): Date;
   subDay?: boolean;
 }
 
@@ -207,7 +207,7 @@ export const TIME_PRESETS: DatePreset[] = [
 export const DEFAULT_RANGE: DatetimeRange = { value: 7, unit: "days" };
 export const DEFAULT_PRESET: DatePreset = preset(DEFAULT_RANGE.value, DEFAULT_RANGE.unit);
 
-export function resolvePreset(p: DatePreset, now: Date = new Date()): { from: string; to: string } {
+export function resolvePreset(p: DatePreset, now: Date = new Date()): TimeRange {
   const fmt = p.subDay ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd";
   return { from: format(p.from(now), fmt), to: format(p.to ? p.to(now) : now, fmt) };
 }

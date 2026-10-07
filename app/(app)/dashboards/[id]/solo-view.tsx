@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefreshSecondsPatch } from "@/lib/types";
 import Link from "next/link";
 import { Settings2, Edit, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -23,28 +24,24 @@ interface SoloDashboardViewProps {
   panel: Panel | null;
   variables: DashboardVariable[];
   datetime: DashboardVariable;
-  updateVar: (name: string, patch: Partial<DashboardVariable>) => void;
-  updateDatetime: (patch: Partial<DashboardVariable>) => void;
-  onCrossFilter: (field: string, value: string) => void;
-  onTimeRangeSelect: (from: string, to: string) => void;
-  onEditPanel: () => void;
-  onAddPanel: () => void;
-  onPatch: (fields: { refreshSeconds?: number | null }) => void;
+  updateVar(name: string, patch: Partial<DashboardVariable>): void;
+  updateDatetime(patch: Partial<DashboardVariable>): void;
+  onCrossFilter(field: string, value: string): void;
+  onTimeRangeSelect(from: string, to: string): void;
+  onEditPanel(): void;
+  onAddPanel(): void;
+  onPatch(fields: RefreshSecondsPatch): void;
 }
 
-function SoloPanelRenderer({
-  panel,
-  refreshSeconds,
-  variables,
-  onCrossFilter,
-  onTimeRangeSelect,
-}: {
+interface SoloPanelRendererProps {
   panel: Panel;
   refreshSeconds: number | null;
   variables: DashboardVariable[];
-  onCrossFilter: (field: string, value: string) => void;
-  onTimeRangeSelect?: (from: string, to: string) => void;
-}) {
+  onCrossFilter(field: string, value: string): void;
+  onTimeRangeSelect?(from: string, to: string): void;
+}
+
+function SoloPanelRenderer({ panel, refreshSeconds, variables, onCrossFilter, onTimeRangeSelect }: SoloPanelRendererProps) {
   const { spec } = panel;
   const { data, error, isLoading } = useQuery<QueryResult>({
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],

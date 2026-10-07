@@ -13,10 +13,10 @@ import type { Turn } from "./use-ai-conversation";
 
 export interface ChatLogProps {
   turns: Turn[];
-  onSave: (turn: Turn, view: BlockSpec["view"]) => void;
-  rerun: (id: number, sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
-  updateTurnPlan?: (id: number, plan: AiQueryPlan) => void;
-  onStop: () => void;
+  onSave(turn: Turn, view: BlockSpec["view"]): void;
+  rerun(id: number, sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
+  updateTurnPlan?(id: number, plan: AiQueryPlan): void;
+  onStop(): void;
 }
 
 export function ChatLog({ turns, onSave, rerun, updateTurnPlan, onStop }: ChatLogProps) {

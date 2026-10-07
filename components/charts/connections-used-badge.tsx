@@ -1,4 +1,8 @@
-export function ConnectionsUsedBadge({ names }: { names: string[] }) {
+interface ConnectionsUsedBadgeProps {
+  names: string[];
+}
+
+export function ConnectionsUsedBadge({ names }: ConnectionsUsedBadgeProps) {
   if (names.length === 0) return null;
   return (
     <span className="tag" title={names.join(", ")}>

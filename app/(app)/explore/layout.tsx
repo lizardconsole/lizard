@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NUL } from "@/lib/utils";
@@ -12,7 +12,12 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { SavedDashboardsPanel } from "./saved-dashboards-panel";
 import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "./explore-context";
 
-function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect: (entry: HistoryEntry) => void }) {
+interface HistoryListProps {
+  history: HistoryEntry[];
+  onSelect(entry: HistoryEntry): void;
+}
+
+function HistoryList({ history, onSelect }: HistoryListProps) {
   if (history.length === 0) {
     return (
       <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -49,7 +54,7 @@ function HistoryList({ history, onSelect }: { history: HistoryEntry[]; onSelect:
   );
 }
 
-function ExploreChrome({ children }: { children: ReactNode }) {
+function ExploreChrome({ children }: ChildrenProps) {
   const pathname = usePathname();
   const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
 
@@ -113,7 +118,7 @@ function ExploreChrome({ children }: { children: ReactNode }) {
   );
 }
 
-export default function ExploreLayout({ children }: { children: ReactNode }) {
+export default function ExploreLayout({ children }: ChildrenProps) {
   return (
     <ExploreProvider>
       <ExploreChrome>{children}</ExploreChrome>

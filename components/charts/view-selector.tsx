@@ -7,7 +7,7 @@ import type { Suggestion } from "@/lib/charts/suggest";
 export interface ViewSelectorProps {
   suggestions: Suggestion[];
   activeViewKey: string;
-  onViewKeyChange: (key: string) => void;
+  onViewKeyChange(key: string): void;
   className?: string;
   size?: "sm" | "md" | "lg";
 }

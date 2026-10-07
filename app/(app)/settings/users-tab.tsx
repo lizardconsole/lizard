@@ -1,5 +1,7 @@
 "use client";
 
+import type { ValueOption } from "@/lib/types/options";
+import type { PagedRows } from "@/lib/types/route";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -23,7 +25,7 @@ import { config } from "@/config/client";
 export type Role = "admin" | "user";
 export type TeamRole = "reader" | "editor" | "manager";
 
-export const ROLE_OPTIONS: { value: Role; label: string }[] = [
+export const ROLE_OPTIONS: ValueOption<Role>[] = [
   { value: "admin", label: "admin" },
   { value: "user", label: "user" },
 ];
@@ -50,7 +52,17 @@ export interface UserRow {
   teams: TeamMembershipSummary[];
 }
 
-function RoleBadge({ role }: { role: Role }) {
+interface RoleBadgeProps {
+  role: Role;
+}
+
+interface UserPatch {
+  role: Role;
+  disabled: boolean;
+  password: string;
+}
+
+function RoleBadge({ role }: RoleBadgeProps) {
   if (role !== "admin") return null;
   return (
     <span
@@ -62,7 +74,12 @@ function RoleBadge({ role }: { role: Role }) {
   );
 }
 
-function TeamSummary({ role, teams }: { role: Role; teams: TeamMembershipSummary[] }) {
+interface TeamSummaryProps {
+  role: Role;
+  teams: TeamMembershipSummary[];
+}
+
+function TeamSummary({ role, teams }: TeamSummaryProps) {
   if (role === "admin") {
     return (
       <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -88,7 +105,7 @@ function TeamSummary({ role, teams }: { role: Role; teams: TeamMembershipSummary
   );
 }
 
-const TEAM_ROLE_OPTIONS: { value: TeamRole; label: React.ReactNode }[] = [
+const TEAM_ROLE_OPTIONS: ValueOption<TeamRole, React.ReactNode>[] = [
   { value: "reader", label: <span style={{ color: TEAM_ROLE_COLOR.reader }}>Reader</span> },
   {
     value: "editor",
@@ -108,13 +125,12 @@ const TEAM_ROLE_OPTIONS: { value: TeamRole; label: React.ReactNode }[] = [
   },
 ];
 
-export function TeamMembershipsEditor({
-  value,
-  onChange,
-}: {
+interface TeamMembershipsEditorProps {
   value: TeamMembershipSummary[];
-  onChange: (next: TeamMembershipSummary[]) => void;
-}) {
+  onChange(next: TeamMembershipSummary[]): void;
+}
+
+export function TeamMembershipsEditor({ value, onChange }: TeamMembershipsEditorProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(search, 250);
@@ -198,7 +214,12 @@ export function TeamMembershipsEditor({
   );
 }
 
-function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: string }) {
+interface UserCardProps {
+  user: UserRow;
+  currentUserId: string;
+}
+
+function UserCard({ user, currentUserId }: UserCardProps) {
   const qc = useQueryClient();
   const confirmDelete = useConfirm({
     description:
@@ -207,7 +228,7 @@ function UserCard({ user, currentUserId }: { user: UserRow; currentUserId: strin
   });
 
   const patch = useMutation({
-    mutationFn: (fields: Partial<{ role: Role; disabled: boolean; password: string }>) => request.patch(`/api/users/${user.id}`, fields),
+    mutationFn: (fields: Partial<UserPatch>) => request.patch(`/api/users/${user.id}`, fields),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -324,7 +345,7 @@ export function UsersTab() {
     if (debouncedSearch !== urlQ) setParams({ q: debouncedSearch, page: null });
   }, [debouncedSearch]);
 
-  const { data, isLoading: usersLoading } = useQuery<{ rows: UserRow[]; total: number }>({
+  const { data, isLoading: usersLoading } = useQuery<PagedRows<UserRow>>({
     queryKey: ["users", urlQ, roleFilter, teamRoleFilter, teamFilter, page],
     queryFn: ({ signal }) =>
       request.page<UserRow>("/api/users", {

@@ -25,6 +25,19 @@ import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/br
 
 type SwitchItem = { kind: "builtin"; viewType: ViewType } | { kind: "saved"; view: SavedView };
 
+interface ViewTabsProps {
+  connectionId: string;
+  connectionName: string;
+  schema: string;
+  table: string;
+  builtInTypes: ViewType[];
+  viewType: ViewType;
+  onSelectBuiltIn(v: ViewType): void;
+  currentConfig: SavedViewConfig;
+  activeViewId: string | null;
+  onApplySavedView(view: SavedView): void;
+}
+
 export function ViewTabs({
   connectionId,
   connectionName,
@@ -36,18 +49,7 @@ export function ViewTabs({
   currentConfig,
   activeViewId,
   onApplySavedView,
-}: {
-  connectionId: string;
-  connectionName: string;
-  schema: string;
-  table: string;
-  builtInTypes: ViewType[];
-  viewType: ViewType;
-  onSelectBuiltIn: (v: ViewType) => void;
-  currentConfig: SavedViewConfig;
-  activeViewId: string | null;
-  onApplySavedView: (view: SavedView) => void;
-}) {
+}: ViewTabsProps) {
   const qc = useQueryClient();
   const { isEditor } = useAuth();
   const [saveOpen, setSaveOpen] = useState(false);

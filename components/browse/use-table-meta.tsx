@@ -1,5 +1,7 @@
 "use client";
 
+import { range } from "@/lib/utils";
+import type { ColumnTarget } from "./use-schema-param";
 import { useMemo, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
@@ -45,12 +47,7 @@ export interface ColumnMeta {
   help: string | null;
   options: string[] | null;
   optionLabels: Record<string, string> | null;
-  ref: {
-    connection: string;
-    schema: string | undefined;
-    table: string;
-    column: string;
-  } | null;
+  ref: ColumnTarget | null;
   required: boolean;
 }
 
@@ -58,14 +55,11 @@ export interface TableMeta {
   connection: string;
   connectionId: string;
   engine: DbEngine;
-
   schema: string | undefined;
-
   resolvedSchema: string;
   table: TableInfo;
   label: string;
   isView: boolean;
-
   writable: boolean;
   columns: ColumnMeta[];
   displayColumn: string | null;
@@ -73,6 +67,12 @@ export interface TableMeta {
   virtualFks: ResolvedVirtualFk[];
   updatedAtColumn: string | null;
   hasRealKey: boolean;
+}
+
+interface CellDisplay {
+  text: string;
+  muted: boolean;
+  icon?: ReactNode;
 }
 
 export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail, tableName: string, rawTable: TableInfo): TableMeta | null {
@@ -209,11 +209,7 @@ const INTERVAL_SUFFIX: Record<string, string> = {
   milliseconds: "ms",
 };
 
-export function formatCell(
-  value: unknown,
-  widget?: Widget,
-  optionLabels?: Record<string, string> | null,
-): { text: string; muted: boolean; icon?: ReactNode } {
+export function formatCell(value: unknown, widget?: Widget, optionLabels?: Record<string, string> | null): CellDisplay {
   if (value === null || value === undefined) return { text: "∅", muted: true, icon: <NullValue /> };
 
   if (widget === "markdown") {
@@ -261,7 +257,7 @@ export function formatCell(
       muted: false,
       icon: (
         <span className="flex items-center gap-0.5" title={`${cleanRate}/5 stars`}>
-          {Array.from({ length: 5 }).map((_, idx) => (
+          {range(0, 5).map((idx) => (
             <Star key={idx} className={`size-3 shrink-0 ${idx < cleanRate ? "fill-amber-400 text-amber-400" : "text-muted/40"}`} />
           ))}
         </span>

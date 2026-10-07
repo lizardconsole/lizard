@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { usePathname } from "next/navigation";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "@/components/sidebar";
@@ -10,7 +11,7 @@ import { AlertProvider } from "@/hooks/alert";
 import { ExportStreams } from "@/components/export-streams";
 import { cn } from "@/lib/utils";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children }: ChildrenProps) {
   const fullBleed = usePathname().startsWith("/ai");
   const [sidebarOpen, setSidebarOpen] = usePref(SIDEBAR_OPEN_PREF_KEY, true);
 

@@ -18,15 +18,10 @@ import { ToggleInput } from "@/components/ui/toggle-input";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
+import type { TableTarget } from "./use-schema-param";
 import { X } from "lucide-react";
 
 type Kind = "text" | "number" | "date" | "boolean" | "enum" | "reference" | "array" | "jsonb";
-
-export interface FilterTarget {
-  connection: string;
-  schema: string | undefined;
-  table: string;
-}
 
 function kindOf(cm: ColumnMeta): Kind {
   if (cm.ref) return "reference";
@@ -96,21 +91,16 @@ function numValue(v: string | boolean | number | undefined): number | "" {
   return typeof v === "number" ? v : "";
 }
 
-function ConditionRow({
-  columns,
-  target,
-  indexedColumns,
-  cond,
-  onChange,
-  onRemove,
-}: {
+interface ConditionRowProps {
   columns: ColumnMeta[];
-  target: FilterTarget;
+  target: TableTarget;
   indexedColumns: string[];
   cond: FilterCondition;
-  onChange: (c: FilterCondition) => void;
-  onRemove: () => void;
-}) {
+  onChange(c: FilterCondition): void;
+  onRemove(): void;
+}
+
+function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemove }: ConditionRowProps) {
   const [browsing, setBrowsing] = useState(false);
   const cm = columns.find((c) => c.col.name === cond.column) ?? columns[0];
   const kind = cm ? kindOf(cm) : "text";
@@ -404,23 +394,17 @@ function ConditionRow({
   );
 }
 
-export function FilterPanel({
-  columns,
-  target,
-  indexedColumns = [],
-  value,
-  onChange,
-  onClose,
-  displayColumn,
-}: {
+interface FilterPanelProps {
   columns: ColumnMeta[];
-  target: FilterTarget;
+  target: TableTarget;
   indexedColumns?: string[];
   value: FilterSet;
-  onChange: (set: FilterSet) => void;
-  onClose?: () => void;
+  onChange(set: FilterSet): void;
+  onClose?(): void;
   displayColumn: string | null | undefined;
-}) {
+}
+
+export function FilterPanel({ columns, target, indexedColumns = [], value, onChange, onClose, displayColumn }: FilterPanelProps) {
   const defaultColumn = () => columns.find((c) => c.col.name === displayColumn) ?? columns[0];
 
   const [set, setSet] = useState<FilterSet>(() => {

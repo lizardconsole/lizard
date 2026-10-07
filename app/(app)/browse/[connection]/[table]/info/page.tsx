@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectionTableParams } from "@/lib/types/route";
 import { useEffect } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useSchemaParam, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
@@ -12,7 +13,7 @@ const TABS: Record<string, SchemaTab> = {
 };
 
 export default function LegacyInfoRedirect() {
-  const params = useParams<{ connection: string; table: string }>();
+  const params = useParams<ConnectionTableParams>();
   const schema = useSchemaParam();
   const tab = useSearchParams().get("tab");
   const router = useRouter();

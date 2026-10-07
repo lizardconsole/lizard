@@ -1,3 +1,4 @@
+import type { ConnectionParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { requireUser } from "@/lib/auth/session";
@@ -12,7 +13,7 @@ import { bothEndsReadable } from "@/app/api/virtual-fks/access";
 import type { SchemaDetail } from "@/lib/types";
 import { NextResponse } from "next/server";
 
-export async function GET(req: Request, { params }: { params: Promise<{ connection: string }> }) {
+export async function GET(req: Request, { params }: ParamsProps<ConnectionParams>) {
   try {
     const user = await requireUser();
     const { connection } = await params;

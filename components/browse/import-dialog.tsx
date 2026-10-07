@@ -77,7 +77,13 @@ async function readPreview(file: File, format: ImportFormat): Promise<Preview> {
   return objectsPreview(objects, null);
 }
 
-export function ImportDialog({ meta, onClose, onImported }: { meta: TableMeta; onClose: () => void; onImported: () => void }) {
+interface ImportDialogProps {
+  meta: TableMeta;
+  onClose(): void;
+  onImported(): void;
+}
+
+export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
   const [file, setFile] = useState<File | null>(null);
   const [format, setFormat] = useState<ImportFormat>("csv");
   const [preview, setPreview] = useState<Preview | null>(null);

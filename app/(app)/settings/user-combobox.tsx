@@ -51,15 +51,13 @@ function initialsFor(name: string | null, email: string): string {
     .toUpperCase();
 }
 
-export function UserAvatar({
-  user,
-  size = "sm",
-  className,
-}: {
+interface UserAvatarProps {
   user: Pick<UserOption, "name" | "email">;
   size?: "sm" | "default" | "lg";
   className?: string;
-}) {
+}
+
+export function UserAvatar({ user, size = "sm", className }: UserAvatarProps) {
   return (
     <Avatar size={size} className={className}>
       <AvatarFallback className="bg-primary/10 text-primary font-bold">{initialsFor(user.name, user.email)}</AvatarFallback>
@@ -67,7 +65,11 @@ export function UserAvatar({
   );
 }
 
-function UserLabel({ user }: { user: UserOption }) {
+interface UserLabelProps {
+  user: UserOption;
+}
+
+function UserLabel({ user }: UserLabelProps) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <UserAvatar user={user} />
@@ -81,7 +83,7 @@ function UserLabel({ user }: { user: UserOption }) {
 
 export interface UserComboboxProps {
   value: UserOption | null;
-  onChange: (user: UserOption | null) => void;
+  onChange(user: UserOption | null): void;
   placeholder?: string;
   className?: string;
   excludeIds?: ReadonlySet<string>;
@@ -140,17 +142,14 @@ export function UserCombobox({ value, onChange, placeholder = "Any user…", cla
   );
 }
 
-export function UsersCombobox({
-  value,
-  onChange,
-  placeholder = "Search users…",
-  className,
-}: {
+interface UsersComboboxProps {
   value: UserOption[];
-  onChange: (users: UserOption[]) => void;
+  onChange(users: UserOption[]): void;
   placeholder?: string;
   className?: string;
-}) {
+}
+
+export function UsersCombobox({ value, onChange, placeholder = "Search users…", className }: UsersComboboxProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(search, 250);

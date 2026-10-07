@@ -1,3 +1,4 @@
+import type { ColumnPair } from "@/lib/types/options";
 import type { ConnectionConfig, TableInfo } from "@/lib/types";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeValue } from "./bson";
@@ -5,13 +6,19 @@ import { coerceValue } from "./filters";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
 
+interface RelationConstant {
+  toColumn: string;
+  side?: "source" | "target";
+  value: string;
+}
+
 export async function mongoFkLookup(
   targetConn: ConnectionConfig,
   table: string,
   targetTable: TableInfo,
-  pairs: { from: string; to: string }[],
+  pairs: ColumnPair[],
   tuples: unknown[][],
-  targetConstants: { toColumn: string; side?: "source" | "target"; value: string }[],
+  targetConstants: RelationConstant[],
   display: string,
   keySep: string,
 ): Promise<Map<string, string>> {

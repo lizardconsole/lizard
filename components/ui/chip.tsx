@@ -18,7 +18,7 @@ function Chip({
 }: React.ComponentProps<"button"> &
   VariantProps<typeof badgeVariants> & {
     active?: boolean;
-    onRemove?: () => void;
+    onRemove?(): void;
     removeLabel?: string;
   }) {
   return (

@@ -1,8 +1,9 @@
+import type { DashboardVersionParams, ParamsProps } from "@/lib/types/route";
 import { fail, ok } from "@/lib/api";
 import { getDashboard, restoreDashboardVersion } from "@/lib/metadata/store";
 import { requireUser, assertDashboardEditAccess } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ id: string; versionId: string }> };
+type Params = ParamsProps<DashboardVersionParams>;
 
 export async function POST(_req: Request, { params }: Params) {
   try {

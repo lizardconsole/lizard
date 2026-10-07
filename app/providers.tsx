@@ -1,10 +1,11 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { ThemeProvider } from "next-themes";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children }: ChildrenProps) {
   const [client] = useState(
     () =>
       new QueryClient({

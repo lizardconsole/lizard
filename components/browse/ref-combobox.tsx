@@ -1,6 +1,7 @@
 "use client";
 
 import { request } from "@/lib/request";
+import type { AbortOptions } from "@/lib/types";
 import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Loader2, Maximize2 } from "lucide-react";
@@ -59,7 +60,7 @@ async function fetchRefOptions(target: RefTarget, q: string, signal: AbortSignal
 function refOptionsQuery(target: RefTarget, q: string, enabled: boolean) {
   return {
     queryKey: ["refs", target.connection, target.schema, target.table, target.column, q],
-    queryFn: ({ signal }: { signal: AbortSignal }) => fetchRefOptions(target, q, signal),
+    queryFn: ({ signal }: AbortOptions) => fetchRefOptions(target, q, signal),
     enabled: enabled ?? true,
   };
 }
@@ -71,11 +72,11 @@ function useRefOptions(target: RefTarget, q: string, enabled: boolean) {
 export interface RefComboboxProps {
   target: RefTarget;
   value?: string | null;
-  onSelect: (id: string, label: string | null) => void;
+  onSelect(id: string, label: string | null): void;
   clearable?: boolean;
   placeholder?: string;
   className?: string;
-  onBrowse?: () => void;
+  onBrowse?(): void;
 }
 
 export function RefCombobox({ target, value, onSelect, clearable = false, placeholder, className, onBrowse }: RefComboboxProps) {
@@ -145,10 +146,10 @@ export function RefCombobox({ target, value, onSelect, clearable = false, placeh
 export interface RefMultiComboboxProps {
   target: RefTarget;
   value: string[];
-  onChange: (ids: string[]) => void;
+  onChange(ids: string[]): void;
   placeholder?: string;
   className?: string;
-  onBrowse?: () => void;
+  onBrowse?(): void;
 }
 
 export function RefMultiCombobox({ target, value, onChange, placeholder, className, onBrowse }: RefMultiComboboxProps) {

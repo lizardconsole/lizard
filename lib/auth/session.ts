@@ -112,7 +112,17 @@ export async function assertDashboardEditAccess(user: User, dashboard: Pick<Dash
   }
 }
 
-type PanelLike = { spec: { query: { connections: string[] } } };
+interface PanelQuery {
+  connections: string[];
+}
+
+interface PanelSpecLike {
+  query: PanelQuery;
+}
+
+interface PanelLike {
+  spec: PanelSpecLike;
+}
 
 async function canReadPanel(user: User, panels: PanelLike[]): Promise<(panel: PanelLike) => boolean> {
   const readable = await readableConnectionIds(user);

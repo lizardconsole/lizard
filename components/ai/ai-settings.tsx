@@ -26,11 +26,11 @@ const ALL_CONTROLS: Set<AiSettingsControl> = new Set(["autoDetectRelations", "ex
 export interface AiSettingsProps<T extends AiSettingsValue> {
   prefKey: string;
   defaults?: PartialAiSettings<T>;
-  onChange: (value: T) => void;
+  onChange(value: T): void;
   explorationStepsCeiling?: number;
   controls?: Set<AiSettingsControl>;
   className?: string;
-  children?: (value: T, onChange: (value: T) => void) => ReactNode;
+  children?(value: T, onChange: (value: T) => void): ReactNode;
 }
 
 export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({

@@ -17,9 +17,9 @@ import { cn } from "@/lib/utils";
 export interface SqlPreviewProps {
   plan: AiQueryPlan;
   running?: boolean | undefined;
-  onRun: (sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
+  onRun(sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
   onUpdatePlan?: ((updatedPlan: AiQueryPlan) => void) | undefined;
-  onStop: () => void;
+  onStop(): void;
 }
 
 const DIALECTS = { postgres: postgresql, mysql, duckdb } as const;

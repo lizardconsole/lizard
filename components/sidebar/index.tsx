@@ -57,6 +57,8 @@ const NAV = [
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
+type SidebarParams = { connection?: string; schema?: string };
+
 function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
 }
@@ -64,7 +66,7 @@ function loadedSchemasKey(conn: string) {
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const params = useParams<{ connection?: string; schema?: string }>();
+  const params = useParams<SidebarParams>();
   const qc = useQueryClient();
   const { user } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();

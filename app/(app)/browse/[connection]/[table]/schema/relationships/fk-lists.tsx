@@ -41,13 +41,13 @@ interface ForeignKeyListsProps {
   virtualFks: VirtualFk[];
   allVirtualFks: ResolvedVirtualFk[];
   connectionId: string;
-  resolveConnectionName: (id: string) => string;
+  resolveConnectionName(id: string): string;
   connection: string | undefined;
   deletingId?: string | null;
-  onDeleteVirtualFk?: (id: string) => void;
+  onDeleteVirtualFk?(id: string): void;
   saving?: boolean;
   addHref?: string;
-  editHref?: (id: string) => string;
+  editHref?(id: string): string;
   editingId?: string | null;
 }
 

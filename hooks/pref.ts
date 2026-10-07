@@ -1,3 +1,4 @@
+import type { EnabledOptions } from "@/lib/types/options";
 import { useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
@@ -27,12 +28,7 @@ export function usePref<T>(key: string, defaultValue: T): [T, (next: T) => void,
   return [pref, setPref, isPending];
 }
 
-export function useConnPref<T>(
-  connectionId: string,
-  key: string,
-  defaultValue: T,
-  opts: { enabled?: boolean } = {},
-): [T, (next: T) => void] {
+export function useConnPref<T>(connectionId: string, key: string, defaultValue: T, opts: EnabledOptions = {}): [T, (next: T) => void] {
   const enabled = opts.enabled ?? true;
   const qc = useQueryClient();
   const writeSignal = useSupersedingSignal();

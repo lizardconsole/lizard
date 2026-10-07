@@ -10,9 +10,9 @@ import { useControllableState } from "@/hooks/state";
 type BaseProps = React.ComponentProps<typeof BaseButton>;
 
 interface ButtonProps extends Omit<BaseProps, "onClick"> {
-  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown;
+  onClick?(event: React.MouseEvent<HTMLButtonElement>): unknown;
 
-  onCancel?: () => void;
+  onCancel?(): void;
 
   cancelLabel?: string;
 

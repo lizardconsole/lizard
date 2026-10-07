@@ -17,6 +17,11 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+interface ColumnOption {
+  name: string;
+  label: string;
+}
+
 type Format = "csv" | "json";
 
 interface ExportQuery {
@@ -31,13 +36,23 @@ export type ExportSource =
   | { kind: "table"; meta: TableMeta; visibleColumns: string[] | undefined; currentQuery: ExportQuery }
   | { kind: "result"; result: QueryResult; filename: string };
 
-function columnOptions(source: ExportSource): { name: string; label: string }[] {
+interface ExportStartResponse {
+  token: string;
+  downloadUrl: string;
+}
+
+function columnOptions(source: ExportSource): ColumnOption[] {
   return source.kind === "table"
     ? source.meta.columns.map((c) => ({ name: c.col.name, label: c.label }))
     : source.result.columns.map((c) => ({ name: c.name, label: c.name }));
 }
 
-export function ExportDialog({ source, onClose }: { source: ExportSource; onClose: () => void }) {
+interface ExportDialogProps {
+  source: ExportSource;
+  onClose(): void;
+}
+
+export function ExportDialog({ source, onClose }: ExportDialogProps) {
   const id = useId();
   const [format, setFormat] = useState<Format>("csv");
   const [rowLimit, setRowLimit] = useState("");
@@ -71,7 +86,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     const limit = Number(rowLimit);
     setSubmitting(true);
     try {
-      const { token, downloadUrl } = await request.post<{ token: string; downloadUrl: string }>(
+      const { token, downloadUrl } = await request.post<ExportStartResponse>(
         dataApiUrl({ connection: meta.connection, table: meta.table.name, path: "export", schema: meta.schema }),
         {
           format,

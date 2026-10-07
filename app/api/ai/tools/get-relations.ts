@@ -72,7 +72,11 @@ export function createGetRelationsTool(catalog: Catalog | OnDemandCatalog) {
   });
 }
 
-export function getRelationsLabel(input: { tables?: TableRef[] }): string {
+interface GetRelationsLabelInput {
+  tables?: TableRef[];
+}
+
+export function getRelationsLabel(input: GetRelationsLabelInput): string {
   const names = (input?.tables ?? []).map((t) => `${t.connection}.${t.schema}.${t.table}`);
   return `Checking relations for ${names.join(", ")}`;
 }

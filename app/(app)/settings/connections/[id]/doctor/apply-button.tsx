@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 
 export interface ApplyButtonProps {
-  onApply: (signal: AbortSignal) => Promise<unknown>;
+  onApply(signal: AbortSignal): Promise<unknown>;
   label: string;
   appliedLabel?: string;
   applied?: boolean;

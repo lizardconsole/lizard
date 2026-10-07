@@ -78,7 +78,12 @@ export interface AgentTraceProps {
   className?: ComponentProps<"div">["className"] | undefined;
 }
 
-function CopyButton({ text, label }: { text: string; label?: string }) {
+interface CopyButtonProps {
+  text: string;
+  label?: string;
+}
+
+function CopyButton({ text, label }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
 
   const copy = async (e: React.MouseEvent) => {
@@ -103,7 +108,12 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
   );
 }
 
-function StepDetailsItem({ step, defaultExpanded = false }: { step: TraceStep; defaultExpanded?: boolean }) {
+interface StepDetailsItemProps {
+  step: TraceStep;
+  defaultExpanded?: boolean;
+}
+
+function StepDetailsItem({ step, defaultExpanded = false }: StepDetailsItemProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const hasDetails =
     step.input !== undefined || step.output !== undefined || (step.dbml && !step.label.includes("ERD") && !step.label.includes("DBML"));
@@ -215,7 +225,12 @@ function StepDetailsItem({ step, defaultExpanded = false }: { step: TraceStep; d
   );
 }
 
-function LlmDataFeedTab({ steps, combinedDbml }: { steps: TraceStep[]; combinedDbml: string }) {
+interface LlmDataFeedTabProps {
+  steps: TraceStep[];
+  combinedDbml: string;
+}
+
+function LlmDataFeedTab({ steps, combinedDbml }: LlmDataFeedTabProps) {
   const initialFeed = steps.find((s) => s.name === "initial_schema_feed");
   const finalPlan = steps.find((s) => s.name === "final_query_plan");
   const toolSteps = steps.filter((s) => s.name && s.name !== "initial_schema_feed" && s.name !== "final_query_plan");

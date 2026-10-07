@@ -86,7 +86,7 @@ export function resolveForcedConnection(catalog: Catalog, scope?: string[]): For
 interface RunPlanningAgentOptions<TPlan> {
   question: string;
   scope: string[];
-  buildExtraRules: (forced: ForcedConnection | null) => string;
+  buildExtraRules(forced: ForcedConnection | null): string;
   finalTool: FinalTool<TPlan>;
   signal: AbortSignal;
   actor: string | undefined;

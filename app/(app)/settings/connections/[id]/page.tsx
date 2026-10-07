@@ -1,5 +1,6 @@
 "use client";
 
+import type { IdParams } from "@/lib/types/route";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
@@ -12,7 +13,7 @@ import { ConnectionActivityCard } from "./connection-activity-card";
 import { ConnectionTeamAccessCard } from "./connection-team-access-card";
 
 export default function ConnectionDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const { isAdmin, loading } = useAuth();
   useRequireAccess(isAdmin, { loading, fallback: "/settings/connections" });
 

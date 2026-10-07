@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { range } from "@/lib/utils";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@/components/link";
 import type { FkLabels } from "@/lib/types";
@@ -41,7 +42,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useColumnSearch } from "./use-column-search";
 
 type Row = Record<string, unknown>;
@@ -54,18 +54,19 @@ interface Props {
   fkLabels: FkLabels;
   sort: string | undefined;
   sortDir: "asc" | "desc";
-  onToggleSort: (column: string) => void;
-  onRowClick?: (row: Row) => void;
+  onToggleSort(column: string): void;
+  onRowClick?(row: Row): void;
   rowClickable?: boolean;
   viewHref: ((row: Row) => string) | undefined;
   editHref: ((row: Row) => string) | undefined;
+  headerMenu?: ((column: ColumnMeta) => ReactNode) | undefined;
   maxHeight?: string;
   isLoading?: boolean;
   isFetching?: boolean;
   columnVisibility?: ColumnVisibilityState;
-  onColumnVisibilityChange?: (updater: Updater<ColumnVisibilityState>) => void;
+  onColumnVisibilityChange?(updater: Updater<ColumnVisibilityState>): void;
   columnSizing?: ColumnSizingState;
-  onColumnSizingChange?: (updater: Updater<ColumnSizingState>) => void;
+  onColumnSizingChange?(updater: Updater<ColumnSizingState>): void;
   onSelectionChange: ((rows: Row[]) => void) | undefined;
   clearSelectionSignal?: number;
   columnsButtonContainer?: HTMLElement | null;
@@ -101,6 +102,7 @@ function DataGridImpl({
   rowClickable,
   viewHref,
   editHref,
+  headerMenu,
   maxHeight = "calc(100vh - 240px)",
   isLoading = false,
   isFetching = false,
@@ -349,36 +351,32 @@ function DataGridImpl({
                     const cm = columns.find((c) => c.col.name === header.column.id)!;
                     const active = sort === header.column.id;
                     return (
-                      <Tooltip key={header.id}>
-                        <TooltipTrigger
-                          render={
-                            <TableHead className="sticky top-0 z-1 overflow-hidden bg-card" style={{ width: w, minWidth: w, maxWidth: w }}>
-                              <span className="block cursor-pointer truncate pr-3" onClick={() => onToggleSort(header.column.id)}>
-                                {flexRender(header.column.columnDef.header, header.getContext())}
-                                {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
-                              </span>
-                              <span
-                                onMouseDown={header.getResizeHandler()}
-                                onTouchStart={header.getResizeHandler()}
-                                onDoubleClick={() => header.column.resetSize()}
-                                onClick={(e) => e.stopPropagation()}
-                                className={`absolute top-0 right-0 z-2 h-full w-1 cursor-col-resize touch-none border-r select-none transition-colors ${
-                                  header.column.getIsResizing()
-                                    ? "border-primary bg-primary/20"
-                                    : "border-border hover:border-primary/60 hover:bg-primary/10"
-                                }`}
-                              />
-                            </TableHead>
-                          }
+                      <TableHead
+                        key={header.id}
+                        className="group/head sticky top-0 z-1 overflow-hidden bg-card"
+                        style={{ width: w, minWidth: w, maxWidth: w }}
+                      >
+                        <span
+                          className={`block cursor-pointer truncate ${headerMenu ? "pr-8" : "pr-3"}`}
+                          title={`${cm.col.name} · ${cm.col.dataType}${cm.col.nullable ? "" : " · not null"}`}
+                          onClick={() => onToggleSort(header.column.id)}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          {active && <span className="text-primary"> {sortDir === "asc" ? "▲" : "▼"}</span>}
+                        </span>
+                        {headerMenu?.(cm)}
+                        <span
+                          onMouseDown={header.getResizeHandler()}
+                          onTouchStart={header.getResizeHandler()}
+                          onDoubleClick={() => header.column.resetSize()}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`absolute top-0 right-0 z-2 h-full w-1 cursor-col-resize touch-none border-r select-none transition-colors ${
+                            header.column.getIsResizing()
+                              ? "border-primary bg-primary/20"
+                              : "border-border hover:border-primary/60 hover:bg-primary/10"
+                          }`}
                         />
-                        <TooltipContent className="flex-col items-start gap-0.5">
-                          <span className="max-w-64 truncate">{cm.col.name}</span>
-                          <span className="max-w-64 truncate text-background/95">
-                            {cm.col.dataType}
-                            {cm.col.nullable ? "" : " · not null"}
-                          </span>
-                        </TooltipContent>
-                      </Tooltip>
+                      </TableHead>
                     );
                   })}
                 </TableRow>
@@ -386,7 +384,7 @@ function DataGridImpl({
             </TableHeader>
             <TableBody>
               {isLoading && rows.length === 0
-                ? Array.from({ length: 10 }, (_, ri) => (
+                ? range(0, 10).map((ri) => (
                     <TableRow key={`sk-${ri}`} className="hover:bg-transparent">
                       {leafColumns.map((col, ci) => {
                         const w = col.getSize();

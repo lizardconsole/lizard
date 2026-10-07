@@ -6,7 +6,7 @@ import { SettingsPanel } from "./settings-panel";
 
 export interface RelationshipSettingsProps {
   settings: RelationshipSettingsValue;
-  onChange: (next: RelationshipSettingsValue) => void;
+  onChange(next: RelationshipSettingsValue): void;
   verifiable: boolean;
   disabled: boolean;
   action: React.ReactNode;

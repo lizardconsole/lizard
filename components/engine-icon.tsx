@@ -21,7 +21,13 @@ export const ENGINE_LABELS: Record<DbEngine, string> = {
   mongo: "MongoDB",
 };
 
-export function EngineIcon({ engine, className, brandColor = true }: { engine: DbEngine; className?: string; brandColor?: boolean }) {
+interface EngineIconProps {
+  engine: DbEngine;
+  className?: string;
+  brandColor?: boolean;
+}
+
+export function EngineIcon({ engine, className, brandColor = true }: EngineIconProps) {
   return (
     <svg
       viewBox="0 0 24 24"

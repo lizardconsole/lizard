@@ -1,10 +1,11 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
 import { updateTeam, deleteTeam, getTeamById } from "@/lib/auth/store";
 import { logAudit } from "@/lib/metadata/store";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {

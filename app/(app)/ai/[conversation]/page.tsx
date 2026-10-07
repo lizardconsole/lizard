@@ -7,6 +7,11 @@ import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { useAiConversationContext } from "../ai-conversation-provider";
 import type { Turn } from "../use-ai-conversation";
 
+interface SavingTurn {
+  turn: Turn;
+  view: BlockSpec["view"];
+}
+
 function getBlock(turn: Turn | undefined, view: BlockSpec["view"] | undefined): BlockSpec | null {
   if (!turn || !view) return null;
   if (turn.plan && turn.result)
@@ -25,7 +30,7 @@ function getBlock(turn: Turn | undefined, view: BlockSpec["view"] | undefined): 
 
 export default function Page() {
   const { turns, rerun, updateTurnPlan, stop } = useAiConversationContext();
-  const [savingTurn, setSavingTurn] = useState<{ turn: Turn; view: BlockSpec["view"] } | null>(null);
+  const [savingTurn, setSavingTurn] = useState<SavingTurn | null>(null);
 
   return (
     <>

@@ -13,7 +13,11 @@ function looksLikeUrl(s: string): boolean {
   return /^https?:\/\/\S+$/i.test(s);
 }
 
-function Primitive({ value }: { value: unknown }) {
+interface PrimitiveProps {
+  value: unknown;
+}
+
+function Primitive({ value }: PrimitiveProps) {
   if (value === null || value === undefined) {
     return <NullValue />;
   }
@@ -40,7 +44,11 @@ function Primitive({ value }: { value: unknown }) {
 
 const JSON_TOKEN_RE = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
-export function JsonSyntax({ text }: { text: string }) {
+interface JsonSyntaxProps {
+  text: string;
+}
+
+export function JsonSyntax({ text }: JsonSyntaxProps) {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
   let key = 0;
@@ -68,7 +76,11 @@ export function JsonSyntax({ text }: { text: string }) {
   return <>{nodes}</>;
 }
 
-function KeyLabel({ name }: { name: string }) {
+interface KeyLabelProps {
+  name: string;
+}
+
+function KeyLabel({ name }: KeyLabelProps) {
   return (
     <span className="text-[11px] font-medium uppercase tracking-wide shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
       {humanize(name)}
@@ -76,7 +88,12 @@ function KeyLabel({ name }: { name: string }) {
   );
 }
 
-export function JsonView({ value, depth = 0 }: { value: unknown; depth?: number }) {
+interface JsonViewProps {
+  value: unknown;
+  depth?: number;
+}
+
+export function JsonView({ value, depth = 0 }: JsonViewProps) {
   if (value === null || value === undefined) return <Primitive value={value} />;
 
   if (Array.isArray(value)) {

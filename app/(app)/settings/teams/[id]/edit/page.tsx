@@ -1,5 +1,6 @@
 "use client";
 
+import type { IdParams } from "@/lib/types/route";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -20,8 +21,13 @@ interface TeamRow {
   tags: string[];
 }
 
+interface TeamEditFields {
+  name?: string;
+  tags?: string[];
+}
+
 export default function EditTeamPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const { isAdmin, loading } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
@@ -50,7 +56,7 @@ export default function EditTeamPage() {
   function submit() {
     return run(async () => {
       if (!seeded) return;
-      const fields: { name?: string; tags?: string[] } = {};
+      const fields: TeamEditFields = {};
       if (name.trim() && name !== seeded.name) fields.name = name.trim();
       if (JSON.stringify(tags) !== JSON.stringify(seeded.tags)) fields.tags = tags;
       if (Object.keys(fields).length > 0) {

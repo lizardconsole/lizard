@@ -7,7 +7,7 @@ import type { LabelSettingsValue } from "@/lib/ai/doctor-settings";
 
 export interface LabelSettingsProps {
   settings: LabelSettingsValue;
-  onChange: (next: LabelSettingsValue) => void;
+  onChange(next: LabelSettingsValue): void;
   disabled: boolean;
   action: React.ReactNode;
 }

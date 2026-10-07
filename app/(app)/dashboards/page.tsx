@@ -1,5 +1,7 @@
 "use client";
 
+import { range } from "@/lib/utils";
+import type { CreatedResponse } from "@/lib/types/route";
 import { request } from "@/lib/request";
 import { useEffect, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
@@ -60,7 +62,7 @@ export default function DashboardsPage() {
   const [creating, setCreating] = useState(false);
 
   const handleCreateDashboard = async (values: DashboardSaveDialogValues) => {
-    const dashboard = await request.post<{ id: string }>("/api/dashboards", values);
+    const dashboard = await request.post<CreatedResponse>("/api/dashboards", values);
     useDashboards.invalidate(qc);
     router.push(`/dashboards/${dashboard.id}?edit=true`);
   };
@@ -117,7 +119,7 @@ export default function DashboardsPage() {
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 4 }, (_, i) => (
+          {range(0, 4).map((i) => (
             <Skeleton key={i} className="h-16 rounded-lg" />
           ))}
         </div>

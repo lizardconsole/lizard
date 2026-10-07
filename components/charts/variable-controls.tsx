@@ -1,5 +1,6 @@
 "use client";
 
+import type { ValueOption } from "@/lib/types/options";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
@@ -21,29 +22,31 @@ import { Button } from "@/components/ui/button";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { cn } from "@/lib/utils";
 
-export function SearchableSelect<T>({
-  items,
-  value,
-  onChange,
-  getValue = (item: T) => (item as { value: string }).value,
-  getLabel = (item: T) => String((item as { label: unknown }).label),
-  placeholder = "— select —",
-  className,
-  disabled,
-  loading = false,
-  showClear = false,
-}: {
+interface SearchableSelectProps<T> {
   items: T[];
   value: T | null;
-  onChange: (item: T | null) => void;
-  getValue?: (item: T) => string;
-  getLabel?: (item: T) => string;
+  onChange(item: T | null): void;
+  getValue?(item: T): string;
+  getLabel?(item: T): string;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
   loading?: boolean;
   showClear?: boolean;
-}) {
+}
+
+export function SearchableSelect<T>({
+  items,
+  value,
+  onChange,
+  getValue = (item: T) => (item as ValueOption<string>).value,
+  getLabel = (item: T) => String((item as ValueOption<string, unknown>).label),
+  placeholder = "— select —",
+  className,
+  disabled,
+  loading = false,
+  showClear = false,
+}: SearchableSelectProps<T>) {
   return (
     <Combobox
       items={items}
@@ -103,7 +106,7 @@ export function optionsFromResult(
 
 interface TextVariableInputProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   className: string;
 }
 
@@ -126,7 +129,7 @@ function TextVariableInput({ value, onChange, className }: TextVariableInputProp
 
 export interface VariableValueControlProps {
   variable: DashboardVariable;
-  onChange: (patch: Partial<DashboardVariable>) => void;
+  onChange(patch: Partial<DashboardVariable>): void;
   className?: string;
 }
 
@@ -171,7 +174,7 @@ interface MultiValueSelectProps {
   options: VariableOption[];
   selected: string[];
   includeAll: boolean | undefined;
-  onChange: (next: string[]) => void;
+  onChange(next: string[]): void;
   loading?: boolean;
   className: string;
 }
@@ -249,7 +252,7 @@ function fetchAutocompleteOptions(
 
 interface AutocompleteVariableSelectProps {
   variable: Extract<DashboardVariable, { type: "autocomplete" }>;
-  onChange: (patch: Partial<DashboardVariable>) => void;
+  onChange(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 
@@ -319,7 +322,7 @@ function AutocompleteVariableSelect({ variable, onChange, className }: Autocompl
 interface QueryBackedSelectProps {
   source: Extract<DashboardVariable, { type: "select" }>["source"] & { kind: "query" };
   variable: Extract<DashboardVariable, { type: "select" }>;
-  onChange: (patch: Partial<DashboardVariable>) => void;
+  onChange(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 

@@ -5,20 +5,21 @@ import { Search, X, Loader2, Filter } from "lucide-react";
 import type { ColumnMeta } from "./use-table-meta";
 import type { FilterSet } from "@/lib/data/filters";
 import { isComplete } from "@/lib/data/filters";
-import { FilterPanel, type FilterTarget } from "./filter-builder";
+import { FilterPanel } from "./filter-builder";
+import type { TableTarget } from "./use-schema-param";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
 interface Props {
   columns: ColumnMeta[];
-  target: FilterTarget;
+  target: TableTarget;
   indexedColumns: string[];
   filterSet: FilterSet;
-  onFilterChange: (set: FilterSet) => void;
+  onFilterChange(set: FilterSet): void;
   filterOpen: boolean;
-  onFilterOpenChange: (open: boolean) => void;
+  onFilterOpenChange(open: boolean): void;
   search: string;
-  onSearchChange: (committed: string) => void;
+  onSearchChange(committed: string): void;
   isLoading?: boolean;
   displayColumn?: string | null;
 }

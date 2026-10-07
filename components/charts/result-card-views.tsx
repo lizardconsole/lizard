@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
+import { useMemo } from "react";
 import { Copy, ExternalLink, CheckCircle2, XCircle, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import type { QueryResult } from "@/lib/types";
@@ -11,14 +12,18 @@ import { formatCell } from "@/components/browse/use-table-meta";
 export interface ResultViewProps {
   result: QueryResult;
   height?: number | string;
-  onRowClick?: (row: Record<string, unknown>) => void;
+  onRowClick?(row: Record<string, unknown>): void;
 }
 
 function text(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
-function TruncationNotice({ result }: { result: QueryResult }) {
+interface TruncationNoticeProps {
+  result: QueryResult;
+}
+
+function TruncationNotice({ result }: TruncationNoticeProps) {
   if (!result.truncated) return null;
   return (
     <p className="mb-2 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -28,7 +33,7 @@ function TruncationNotice({ result }: { result: QueryResult }) {
   );
 }
 
-function KanbanColumn({ children }: { children: ReactNode }) {
+function KanbanColumn({ children }: ChildrenProps) {
   return (
     <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2" style={{ background: "var(--muted)" }}>
       {children}

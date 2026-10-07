@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 
 interface ChipInputProps {
   value: string;
-  onChange: (v: string) => void;
+  onChange(v: string): void;
   name?: string;
   id?: string;
 }

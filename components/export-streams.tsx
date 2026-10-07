@@ -21,7 +21,12 @@ function rowsLabel(rowCount: number): string {
   return `${rowCount.toLocaleString()} ${rowCount === 1 ? "row" : "rows"}`;
 }
 
-function StatusIcon({ progress, className }: { progress: ExportStreamProgress; className: string }) {
+interface StatusIconProps {
+  progress: ExportStreamProgress;
+  className: string;
+}
+
+function StatusIcon({ progress, className }: StatusIconProps) {
   if (isExportStreaming(progress)) return <Loader2 className={`${className} animate-spin`} />;
   if (progress.status === "done") return <CircleCheck className={className} style={{ color: "var(--success)" }} />;
   return <CircleX className={className} style={progress.status === "error" ? { color: "var(--destructive)" } : undefined} />;
@@ -49,7 +54,11 @@ function cancel(stream: ActiveExportStream) {
   updateExportStream(stream.token, { progress: { ...stream.progress, status: "cancelled" } });
 }
 
-function ExportStreamDialog({ stream }: { stream: ActiveExportStream }) {
+interface ExportStreamDialogProps {
+  stream: ActiveExportStream;
+}
+
+function ExportStreamDialog({ stream }: ExportStreamDialogProps) {
   const streaming = isExportStreaming(stream.progress);
   const hide = () => updateExportStream(stream.token, { hidden: true });
   const close = () => removeExportStream(stream.token);

@@ -19,7 +19,7 @@ interface CardListProps {
   count: number;
   noun: string;
   search: string;
-  onSearch: (next: string) => void;
+  onSearch(next: string): void;
   toolbar?: React.ReactNode;
   empty?: React.ReactNode;
   children: React.ReactNode;
@@ -85,7 +85,7 @@ export function NoMatch({ noun, query }: NoMatchProps) {
 interface SortableCardsProps {
   items: string[];
   sensors: SensorDescriptor<SensorOptions>[];
-  onDragEnd: (event: DragEndEvent) => void;
+  onDragEnd(event: DragEndEvent): void;
   children: React.ReactNode;
 }
 
@@ -101,7 +101,7 @@ export function SortableCards({ items, sensors, onDragEnd, children }: SortableC
 
 interface SortableCardProps {
   id: string;
-  children: (handle: React.ReactNode) => React.ReactNode;
+  children(handle: React.ReactNode): React.ReactNode;
 }
 
 export function SortableCard({ id, children }: SortableCardProps) {

@@ -4,7 +4,11 @@ import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { NullValue } from "@/components/browse/null-value";
 
-export function RedactedValue({ value }: { value: unknown }) {
+interface RedactedValueProps {
+  value: unknown;
+}
+
+export function RedactedValue({ value }: RedactedValueProps) {
   const [revealed, setRevealed] = useState(false);
 
   if (value == null) {

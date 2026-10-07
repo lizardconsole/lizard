@@ -16,7 +16,7 @@ export function useFilterQuery(): [string, (next: string) => void] {
 
 interface FilterInputProps {
   value: string;
-  onChange: (next: string) => void;
+  onChange(next: string): void;
   placeholder: string;
   className?: string;
 }

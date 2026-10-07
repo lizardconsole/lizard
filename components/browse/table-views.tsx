@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ChildrenProps } from "@/lib/types";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getDate, getDay, getDaysInMonth, isSameMonth, isValid } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -15,6 +16,11 @@ import { effectiveKey } from "@/lib/introspect/heuristics";
 import { omit } from "@/lib/utils";
 import { PreviewCard, PreviewCardTrigger, PreviewCardPortal, PreviewCardPositioner, PreviewCardPopup } from "@/components/ui/preview-card";
 import { PreviewSkeleton } from "./preview-skeleton";
+
+interface ImageField {
+  column: string;
+  url: string;
+}
 
 export type Row = Record<string, unknown>;
 
@@ -36,7 +42,7 @@ export function displayValue(meta: TableMeta, row: Row): string {
 }
 
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i;
-function imageField(row: Row, meta: TableMeta): { column: string; url: string } | null {
+function imageField(row: Row, meta: TableMeta): ImageField | null {
   for (const cm of meta.columns) {
     if (cm.hidden || cm.hiddenInGrid) continue;
     const v = row[cm.col.name];
@@ -76,7 +82,13 @@ export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) 
   );
 }
 
-export function GalleryView({ meta, rows, onOpen }: { meta: TableMeta; rows: Row[]; onOpen: (row: Row) => void }) {
+interface GalleryViewProps {
+  meta: TableMeta;
+  rows: Row[];
+  onOpen(row: Row): void;
+}
+
+export function GalleryView({ meta, rows, onOpen }: GalleryViewProps) {
   if (rows.length === 0) return null;
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
@@ -115,7 +127,12 @@ export function currentCalendarCursor(): CalendarCursor {
 
 export const CALENDAR_DAY_DISPLAY_LIMIT = 4;
 
-function CalendarEventPreview({ meta, row, children }: { meta: TableMeta; row: Row; children: ReactNode }) {
+interface CalendarEventPreviewProps extends ChildrenProps {
+  meta: TableMeta;
+  row: Row;
+}
+
+function CalendarEventPreview({ meta, row, children }: CalendarEventPreviewProps) {
   const [open, setOpen] = useState(false);
   const pk = rowPk(meta, row);
 
@@ -162,23 +179,17 @@ function CalendarEventPreview({ meta, row, children }: { meta: TableMeta; row: R
   );
 }
 
-export function CalendarView({
-  meta,
-  rows,
-  dateField,
-  groupCounts,
-  cursor,
-  onCursorChange,
-  onOpen,
-}: {
+interface CalendarViewProps {
   meta: TableMeta;
   rows: Row[];
   dateField: string;
   groupCounts: Record<string, number> | undefined;
   cursor: CalendarCursor;
-  onCursorChange: (c: CalendarCursor) => void;
-  onOpen: (row: Row) => void;
-}) {
+  onCursorChange(c: CalendarCursor): void;
+  onOpen(row: Row): void;
+}
+
+export function CalendarView({ meta, rows, dateField, groupCounts, cursor, onCursorChange, onOpen }: CalendarViewProps) {
   const hasKey = effectiveKey(meta.table).length > 0;
   const first = new Date(cursor.y, cursor.m, 1);
   const startDow = getDay(first);
@@ -287,17 +298,14 @@ export function CalendarView({
   );
 }
 
-export function TreeView({
-  meta,
-  rows,
-  parentField,
-  onOpen,
-}: {
+interface TreeViewProps {
   meta: TableMeta;
   rows: Row[];
   parentField: string;
-  onOpen: (row: Row) => void;
-}) {
+  onOpen(row: Row): void;
+}
+
+export function TreeView({ meta, rows, parentField, onOpen }: TreeViewProps) {
   const pkCol = effectiveKey(meta.table)[0];
   if (!pkCol) return null;
 
@@ -327,21 +335,16 @@ export function TreeView({
   );
 }
 
-function TreeNode({
-  meta,
-  row,
-  childrenOf,
-  idOf,
-  depth,
-  onOpen,
-}: {
+interface TreeNodeProps {
   meta: TableMeta;
   row: Row;
   childrenOf: Map<string, Row[]>;
-  idOf: (row: Row) => string;
+  idOf(row: Row): string;
   depth: number;
-  onOpen: (row: Row) => void;
-}) {
+  onOpen(row: Row): void;
+}
+
+function TreeNode({ meta, row, childrenOf, idOf, depth, onOpen }: TreeNodeProps) {
   const [open, setOpen] = useState(depth < 1);
   const kids = childrenOf.get(idOf(row)) ?? [];
   return (

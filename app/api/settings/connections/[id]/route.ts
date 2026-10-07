@@ -1,3 +1,4 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { deleteConnection, getConnection, updateConnection } from "@/lib/metadata/store";
 import { connectionBaseSchema, redact } from "@/lib/connections-shared";
@@ -6,7 +7,7 @@ import { testConnection } from "@/app/api/database/postgres/pool";
 import { closePools } from "@/app/api/database/pool/pools";
 import { requireAdmin, requireConnectionAccess } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {

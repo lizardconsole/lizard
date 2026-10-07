@@ -2,11 +2,32 @@
 
 import { Channel } from "@/lib/channel";
 
+interface SseInit {
+  params?: RequestParams;
+  signal?: AbortSignal;
+}
+
 export type RequestParamValue = string | number | boolean | undefined | null;
 export type RequestParams = Record<string, RequestParamValue | RequestParamValue[]>;
 
 export interface RequestOptions extends RequestInit {
   params?: RequestParams;
+}
+
+interface UploadFailure {
+  error: unknown;
+}
+
+interface UploadState<T> {
+  queue: request.ProgressUpdate<T>[];
+  latest: request.ProgressUpdate<T> | null;
+  failure: UploadFailure | null;
+  finished: boolean;
+  wake: (() => void) | null;
+}
+
+interface ErrorBody {
+  error?: string;
 }
 
 function withParams(url: string, params: RequestParams | undefined): string {
@@ -71,13 +92,7 @@ export namespace request {
       if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
 
       const xhr = new XMLHttpRequest();
-      const state: {
-        queue: ProgressUpdate<T>[];
-        latest: ProgressUpdate<T> | null;
-        failure: { error: unknown } | null;
-        finished: boolean;
-        wake: (() => void) | null;
-      } = { queue: [], latest: null, failure: null, finished: false, wake: null };
+      const state: UploadState<T> = { queue: [], latest: null, failure: null, finished: false, wake: null };
       const notify = () => {
         const resume = state.wake;
         state.wake = null;
@@ -116,7 +131,7 @@ export namespace request {
           return;
         }
         if (xhr.status < 200 || xhr.status >= 300) {
-          fail(new Error((response as { error?: string } | null)?.error ?? "Request failed"));
+          fail(new Error((response as ErrorBody | null)?.error ?? "Request failed"));
           return;
         }
         state.queue.push({ type: "done", body: response as T });
@@ -165,7 +180,7 @@ export namespace request {
     });
   }
 
-  export async function* sse<T>(url: string, init?: { params?: RequestParams; signal?: AbortSignal }): AsyncGenerator<T> {
+  export async function* sse<T>(url: string, init?: SseInit): AsyncGenerator<T> {
     const { params, signal } = init ?? {};
     const es = new EventSource(withParams(url, params));
     const channel = new Channel<T>();

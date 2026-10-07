@@ -1,15 +1,16 @@
+import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
 interface SwitchItemProps {
   id: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   title: string;
   description: string;
   countBadge?: React.ReactNode;
   checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
+  onCheckedChange(checked: boolean): void;
   disabled?: boolean;
 }
 
@@ -45,7 +46,12 @@ export function SwitchItem({ id, icon: Icon, title, description, countBadge, che
   );
 }
 
-export function CountBadge({ count, label }: { count: number; label: string }) {
+interface CountBadgeProps {
+  count: number;
+  label: string;
+}
+
+export function CountBadge({ count, label }: CountBadgeProps) {
   if (count <= 0) return null;
   return (
     <Badge variant="secondary" className="text-[11px] py-0">

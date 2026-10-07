@@ -1,3 +1,4 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getDashboard, listDashboardVersions, addDashboardVersion } from "@/lib/metadata/store";
 import { toDashboardExport } from "@/lib/dashboard-export";
@@ -11,7 +12,7 @@ import {
 } from "@/lib/auth/session";
 import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {

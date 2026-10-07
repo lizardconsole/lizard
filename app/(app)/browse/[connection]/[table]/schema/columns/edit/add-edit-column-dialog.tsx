@@ -11,6 +11,7 @@ import { validateComputedColumn } from "@/components/browse/save-override";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { widgets, widgetIcons } from "@/lib/data/widgets";
 import type { DbEngine } from "@/lib/types";
+import type { TableTarget } from "@/components/browse/use-schema-param";
 
 export const useColumnDialogParams = createQuerySchema({
   add: z.coerce.boolean().optional(),
@@ -28,7 +29,7 @@ interface ExpressionFieldProps {
   id: string;
   engine: DbEngine;
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   error: string | null;
   warning?: string | null;
 }
@@ -77,15 +78,12 @@ export interface NewColumnDraft {
   redacted: boolean;
 }
 
-interface AddColumnDialogProps {
+interface AddColumnDialogProps extends TableTarget {
   engine: DbEngine;
-  connection: string;
-  schema: string | undefined;
-  table: string;
   existingNames: string[];
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onAdd: (draft: NewColumnDraft) => void;
+  onOpenChange(open: boolean): void;
+  onAdd(draft: NewColumnDraft): void;
 }
 
 export function AddColumnDialog({ engine, connection, schema, table, existingNames, open, onOpenChange, onAdd }: AddColumnDialogProps) {
@@ -206,15 +204,12 @@ export interface EditableColumn {
   name: string;
 }
 
-interface EditColumnDialogProps {
+interface EditColumnDialogProps extends TableTarget {
   engine: DbEngine;
-  connection: string;
-  schema: string | undefined;
-  table: string;
   column: EditableColumn | null;
   existingNames: string[];
-  onOpenChange: (open: boolean) => void;
-  onSave: (id: string, name: string) => void;
+  onOpenChange(open: boolean): void;
+  onSave(id: string, name: string): void;
 }
 
 export function EditColumnDialog({

@@ -11,7 +11,7 @@ export function TypedInput({
 }: Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
   type?: React.ComponentProps<typeof Input>["type"];
   value: string | number;
-  onChange: (value: string | number) => void;
+  onChange(value: string | number): void;
 }) {
   return (
     <Input

@@ -56,7 +56,13 @@ export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
   return buildTieredSkeleton(catalog, scope, budget, resolve);
 }
 
-function collectTableKeys(tables: { connectionName: string; schema: string; name: string }[]): Set<string> {
+interface TableKeySource {
+  connectionName: string;
+  schema: string;
+  name: string;
+}
+
+function collectTableKeys(tables: TableKeySource[]): Set<string> {
   const keys = new Set<string>();
   for (const t of tables) {
     keys.add(`${t.connectionName}.${t.schema}.${t.name}`);
@@ -104,7 +110,7 @@ function buildPrunedDbml(
 }
 
 function collectScopeTables(catalog: Catalog, scope?: string[]) {
-  const tables: { connectionName: string; schema: string; name: string }[] = [];
+  const tables: TableKeySource[] = [];
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
     for (const schema of conn.schemas) {

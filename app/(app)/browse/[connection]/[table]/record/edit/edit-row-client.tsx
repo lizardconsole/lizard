@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectionTableParams } from "@/lib/types/route";
 import { Suspense, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
@@ -16,7 +17,7 @@ import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
 
 function EditRowView() {
-  const params = useParams<{ connection: string; table: string }>();
+  const params = useParams<ConnectionTableParams>();
   const search = useSearchParams();
   const schema = useSchemaParam();
   const { meta } = useTableMeta(params.connection, schema, params.table);

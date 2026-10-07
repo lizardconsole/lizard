@@ -49,7 +49,7 @@ interface VirtualFkEditorProps {
   fromSchema: string;
   fromTable: string;
   defaultToSchema: string;
-  onSaved: () => void;
+  onSaved(): void;
 }
 
 const useVfkParams = createQuerySchema({ vfk: z.string().default("") });

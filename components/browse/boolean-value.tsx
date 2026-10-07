@@ -8,15 +8,13 @@ export function isBooleanField(widget: string | undefined, value: unknown): bool
   return widget === "toggle" || typeof value === "boolean";
 }
 
-export function BooleanValue({
-  value,
-  variant = "pill",
-  className,
-}: {
+interface BooleanValueProps {
   value: unknown;
   variant?: "icon" | "pill" | "tag";
   className?: string;
-}) {
+}
+
+export function BooleanValue({ value, variant = "pill", className }: BooleanValueProps) {
   const truthy = typeof value === "boolean" ? value : toBoolean(value);
   const icon = truthy ? (
     <Check className="size-3.5 text-green-600 dark:text-green-500" />

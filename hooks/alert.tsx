@@ -1,4 +1,5 @@
 "use client";
+import type { ChildrenProps } from "@/lib/types";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
@@ -10,14 +11,14 @@ export interface ConfirmOptions {
 }
 
 interface PendingConfirm extends ConfirmOptions {
-  resolve: (value: boolean) => void;
+  resolve(value: boolean): void;
 }
 
 type OpenConfirm = (options: ConfirmOptions) => Promise<boolean>;
 
 const ConfirmContext = createContext<OpenConfirm | null>(null);
 
-export function AlertProvider({ children }: { children: React.ReactNode }) {
+export function AlertProvider({ children }: ChildrenProps) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const open = useCallback<OpenConfirm>((options) => {
     const { promise, resolve } = Promise.withResolvers<boolean>();

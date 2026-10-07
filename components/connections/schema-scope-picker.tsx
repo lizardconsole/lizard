@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 export interface SchemaScopePickerProps {
   connectionName: string;
   value: string[];
-  onChange: (next: string[]) => void;
+  onChange(next: string[]): void;
   placeholder?: string;
   className?: string;
 }

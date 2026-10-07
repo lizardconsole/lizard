@@ -1,10 +1,11 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireTeamManager, assertGrantable } from "@/lib/auth/session";
 import { listTeamGrants, setTeamGrant, getTeamById } from "@/lib/auth/store";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 const schema = z.object({
   connectionId: z.string(),

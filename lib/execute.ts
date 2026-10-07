@@ -1,3 +1,4 @@
+import { range } from "@/lib/utils";
 import type { ConnectionConfig, DbEngine, QueryRequest, QueryResult, QueryResultColumn, QueryTarget, SqlDialect } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
@@ -101,7 +102,7 @@ async function resolvePgProvenance(
   try {
     const res = await client.query(sql, [tableIds, colNums], { signal });
     const map: PgProvenanceMap = new Map();
-    for (const row of res.rows as { table_oid: number; col_num: number; schema_name: string; table_name: string; column_name: string }[]) {
+    for (const row of res.rows as ColumnLocationRow[]) {
       map.set(`${row.table_oid}:${row.col_num}`, { schema: row.schema_name, table: row.table_name, column: row.column_name });
     }
     return map;
@@ -114,7 +115,19 @@ const inFlight = new SingleFlight<QueryResult>();
 
 const connectionSemaphores = new Map<string, Semaphore>();
 
-function withConnectionPermit<T>(conn: { id: string }, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+interface ColumnLocationRow {
+  table_oid: number;
+  col_num: number;
+  schema_name: string;
+  table_name: string;
+  column_name: string;
+}
+
+interface ConnectionIdentity {
+  id: string;
+}
+
+function withConnectionPermit<T>(conn: ConnectionIdentity, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
   let semaphore = connectionSemaphores.get(conn.id);
   if (!semaphore) {
     semaphore = new Semaphore(SINGLE_QUERY_CONCURRENCY_PER_CONNECTION);
@@ -268,7 +281,7 @@ interface PreparedBatchQuery {
 
 function splitIntoLanes<T>(items: T[], maxLanes: number): T[][] {
   const laneCount = Math.min(items.length, maxLanes);
-  const lanes: T[][] = Array.from({ length: laneCount }, () => []);
+  const lanes: T[][] = range(0, laneCount).map(() => []);
   items.forEach((item, i) => lanes[i % laneCount]?.push(item));
   return lanes;
 }

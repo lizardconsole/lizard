@@ -65,7 +65,11 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
   });
 }
 
-export function describeTableLabel(input: { tables?: TableRef[] }): string {
+interface DescribeTableLabelInput {
+  tables?: TableRef[];
+}
+
+export function describeTableLabel(input: DescribeTableLabelInput): string {
   const names = (input?.tables ?? []).map((t) => `${t.connection}.${t.schema}.${t.table}`);
   return `Reading ${names.join(", ")}`;
 }

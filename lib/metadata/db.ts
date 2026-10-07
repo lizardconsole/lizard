@@ -1,3 +1,4 @@
+import { range } from "@/lib/utils";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -14,6 +15,10 @@ const POSTGRES_IDENTIFIER_MAX_LENGTH = 63;
 export type MetaDialect = "sqlite" | "postgres";
 export type Param = string | number | bigint | null;
 export type Row = Record<string, unknown>;
+
+export interface CountRow {
+  n: number;
+}
 
 function parseMetadataUrl(raw: string): URL {
   try {
@@ -259,7 +264,9 @@ export function afterCommit(cb: AfterCommitCallback): void {
 }
 
 export function placeholders(count: number): string {
-  return Array.from({ length: count }, () => "?").join(", ");
+  return range(0, count)
+    .map(() => "?")
+    .join(", ");
 }
 
 export const LIKE = DIALECT === "postgres" ? "ILIKE" : "LIKE";

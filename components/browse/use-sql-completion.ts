@@ -6,13 +6,18 @@ import type { Completion } from "@codemirror/autocomplete";
 import type { SQLNamespace } from "@codemirror/lang-sql";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import type { SchemaDetail, TableInfo } from "@/lib/types";
+import type { AbortOptions, SchemaDetail, TableInfo } from "@/lib/types";
 import { schemaMetaKey, SCHEMA_META_STALE_TIME_MS } from "./use-table-meta";
 
 export interface SqlCompletionSchema {
   schema?: SQLNamespace;
   defaultSchema?: string;
   tables?: Record<string, Completion[]>;
+}
+
+interface CompletionCache {
+  key: string;
+  value: SqlCompletionSchema;
 }
 
 function columnCompletions(table: TableInfo): Completion[] {
@@ -54,13 +59,13 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
   const results = useQueries({
     queries: scoped.map((connection) => ({
       queryKey: schemaMetaKey(connection, undefined),
-      queryFn: ({ signal }: { signal: AbortSignal }) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
+      queryFn: ({ signal }: AbortOptions) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
       staleTime: SCHEMA_META_STALE_TIME_MS,
     })),
   });
 
   const key = scoped.map((name, i) => `${name}:${results[i]?.dataUpdatedAt ?? 0}`).join("|");
-  const cache = useRef<{ key: string; value: SqlCompletionSchema }>({ key: "", value: {} });
+  const cache = useRef<CompletionCache>({ key: "", value: {} });
   if (cache.current.key !== key) {
     cache.current = {
       key,

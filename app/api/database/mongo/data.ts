@@ -1,3 +1,4 @@
+import type { RowCountResponse } from "@/lib/types/route";
 import type { Document } from "mongodb";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
@@ -21,6 +22,15 @@ import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filter
 import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
+
+interface IdDocument {
+  _id: unknown;
+}
+
+interface WriteError {
+  index: number;
+  errmsg?: string;
+}
 
 function flattenPromotedColumns(doc: Document, overrides: ColumnOverride[]): void {
   for (const o of overrides) {
@@ -224,7 +234,7 @@ export async function runMongoExport(
   sink: NodeJS.WritableStream,
   signal: AbortSignal,
   onProgress?: (rowsWritten: number) => void,
-): Promise<{ rowCount: number }> {
+): Promise<RowCountResponse> {
   const timezone = await requestTimezone();
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
@@ -322,7 +332,7 @@ export async function mongoColumnSuggestions(
     match[column] = { $ne: null, $regex: mode === "prefix" ? `^${esc}` : esc, $options: "i" };
   }
   const groups = await coll
-    .aggregate<{ _id: unknown }>(
+    .aggregate<IdDocument>(
       [{ $match: match }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }, { $sort: { _id: 1 } }, { $limit: limit }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
@@ -343,7 +353,7 @@ export async function mongoDistinctColumnValues(
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const sampled = await coll
-    .aggregate<{ _id: unknown }>(
+    .aggregate<IdDocument>(
       [{ $match: { [column]: { $ne: null } } }, { $limit: 500 }, { $unwind: `$${column}` }, { $group: { _id: `$${column}` } }],
       { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true },
     )
@@ -439,7 +449,7 @@ export async function mongoCreateRow(
 
 interface MongoWriteError {
   insertedCount?: number;
-  writeErrors?: { index: number; errmsg?: string }[];
+  writeErrors?: WriteError[];
 }
 
 export async function mongoImportRows(

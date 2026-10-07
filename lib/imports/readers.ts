@@ -8,6 +8,11 @@ export const IMPORT_MAPPING_MAX_BYTES = 1024 * 1024;
 
 const mappingSchema = z.record(z.string(), z.string());
 
+interface MappedStream {
+  mapping: ImportMapping;
+  rest: AsyncGenerator<Uint8Array>;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -120,9 +125,7 @@ export function readImportRecords(
   return readJson(bytes, mapping, jsonMaxBytes);
 }
 
-export async function readImportMapping(
-  bytes: AsyncGenerator<Uint8Array>,
-): Promise<{ mapping: ImportMapping; rest: AsyncGenerator<Uint8Array> }> {
+export async function readImportMapping(bytes: AsyncGenerator<Uint8Array>): Promise<MappedStream> {
   const head: Uint8Array[] = [];
   let size = 0;
   for (;;) {

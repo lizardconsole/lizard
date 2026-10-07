@@ -3,6 +3,7 @@
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection-option";
+import type { AbortOptions } from "@/lib/types";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
 import { config } from "@/config/client";
 
@@ -55,7 +56,7 @@ export function useConnectionLookup(names: string[]): ConnectionLookup {
   const results = useQueries({
     queries: names.map((name) => ({
       queryKey: connectionByNameKey(name),
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchConnectionByName(name, signal),
+      queryFn: ({ signal }: AbortOptions) => fetchConnectionByName(name, signal),
       staleTime: CONNECTIONS_STALE_TIME_MS,
     })),
   });

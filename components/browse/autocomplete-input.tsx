@@ -5,17 +5,11 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { dataApiUrl } from "./data-api";
+import type { ColumnTarget } from "./use-schema-param";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { InputGroupAddon } from "@/components/ui/input-group";
 
-export interface AutocompleteTarget {
-  connection: string;
-  schema: string | undefined;
-  table: string;
-  column: string;
-}
-
-function useSuggestions(target: AutocompleteTarget, path: "suggest" | "tags", q: string, enabled: boolean, mode?: "contains" | "prefix") {
+function useSuggestions(target: ColumnTarget, path: "suggest" | "tags", q: string, enabled: boolean, mode?: "contains" | "prefix") {
   return useQuery<string[]>({
     queryKey: [path, target.connection, target.schema, target.table, target.column, q, mode],
     queryFn: ({ signal }) =>
@@ -33,23 +27,17 @@ function useSuggestions(target: AutocompleteTarget, path: "suggest" | "tags", q:
   });
 }
 
-export function AutocompleteInput({
-  target,
-  path = "suggest",
-  mode,
-  value,
-  onChange,
-  placeholder,
-  className,
-}: {
-  target: AutocompleteTarget;
+interface AutocompleteInputProps {
+  target: ColumnTarget;
   path?: "suggest" | "tags";
   mode?: "contains" | "prefix";
   value: string;
-  onChange: (value: string) => void;
+  onChange(value: string): void;
   placeholder?: string;
   className?: string;
-}) {
+}
+
+export function AutocompleteInput({ target, path = "suggest", mode, value, onChange, placeholder, className }: AutocompleteInputProps) {
   const [open, setOpen] = useState(false);
   const { data: suggestions, isFetching } = useSuggestions(target, path, value, open, mode);
   const trimmed = value.trim();

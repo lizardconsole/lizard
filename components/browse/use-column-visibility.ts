@@ -5,6 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ColumnVisibilityState, Updater } from "@tanstack/react-table";
 
+interface ColumnVisibilityChange {
+  column: string;
+  hidden: boolean;
+}
+
 export function useColumnVisibility(connectionId: string | undefined, schema: string | undefined, table: string) {
   const qc = useQueryClient();
   const enabled = !!connectionId && !!schema && !!table;
@@ -33,7 +38,7 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
   function setColumnVisibility(updater: Updater<ColumnVisibilityState>) {
     if (!enabled) return;
     const next = typeof updater === "function" ? updater(columnVisibility) : updater;
-    const changed: { column: string; hidden: boolean }[] = [];
+    const changed: ColumnVisibilityChange[] = [];
     for (const [col, visible] of Object.entries(next)) {
       if (columnVisibility[col] === visible) continue;
       changed.push({ column: col, hidden: !visible });

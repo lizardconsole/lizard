@@ -13,9 +13,9 @@ import type { Turn } from "./use-ai-conversation";
 export interface EditQueryDialogProps {
   turn: Turn;
   plan: AiQueryPlan;
-  onRun: (sql: string, planOverrides?: Partial<AiQueryPlan>) => Promise<void>;
+  onRun(sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
   onUpdatePlan?: ((updatedPlan: AiQueryPlan) => void) | undefined;
-  onStop: () => void;
+  onStop(): void;
 }
 
 export function EditQueryDialog({ turn, plan, onRun, onUpdatePlan, onStop }: EditQueryDialogProps) {

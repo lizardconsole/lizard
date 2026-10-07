@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { RawQueryParams } from "./query-string";
 
+interface Unwrappable {
+  unwrap?: unknown;
+}
+
 export function identifier(message = "Must start with a letter, followed by letters, numbers, or underscore") {
   return z.string().regex(/^[a-zA-Z]\w*$/, message);
 }
@@ -25,7 +29,7 @@ export function isZodArray(field: z.core.$ZodType): boolean {
   let current: unknown = field;
   while (current) {
     if (current instanceof z.ZodArray) return true;
-    const unwrap = (current as { unwrap?: unknown }).unwrap;
+    const unwrap = (current as Unwrappable).unwrap;
     if (typeof unwrap !== "function") return false;
     current = (unwrap as () => unknown).call(current);
   }

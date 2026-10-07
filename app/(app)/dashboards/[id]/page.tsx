@@ -1,5 +1,6 @@
 "use client";
 
+import type { DashboardNamePatch, IdParams } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,7 +29,7 @@ import { v7 } from "@/lib/uuid";
 const useEditParams = createQuerySchema({ edit: z.coerce.boolean(), panel: z.string().default("") });
 
 export default function DashboardPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const router = useRouter();
   const qc = useQueryClient();
   const [addingPanel, setAddingPanel] = useState(false);
@@ -91,7 +92,7 @@ export default function DashboardPage() {
 
   const handleTimeRangeSelect = (from: string, to: string) => updateDatetime({ from, to });
 
-  const patch = async (fields: { name?: string; refreshSeconds?: number | null }) => {
+  const patch = async (fields: DashboardNamePatch) => {
     await request.patch(`/api/dashboards/${id}`, fields);
     qc.invalidateQueries({ queryKey: ["dashboard", id] });
     useDashboards.invalidate(qc);

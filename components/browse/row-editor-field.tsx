@@ -32,8 +32,8 @@ export interface RowEditorFieldProps {
   value: string | string[];
   fieldId: string;
   error: string | undefined;
-  onChange: (value: string | string[]) => void;
-  onJsonChange: (raw: string) => void;
+  onChange(value: string | string[]): void;
+  onJsonChange(raw: string): void;
 }
 
 export function RowEditorField({ meta, cm, row, value, fieldId, error, onChange, onJsonChange }: RowEditorFieldProps) {

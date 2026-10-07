@@ -5,6 +5,8 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
+import type { ColumnTarget } from "./use-schema-param";
+import type { RawQueryParams } from "@/lib/query-string";
 import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";
 import type { FilterSet } from "@/lib/data/filters";
@@ -14,17 +16,14 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 
 const NO_INDEXED_COLUMNS: string[] = [];
 
-export function ReferencePickerModal({
-  target,
-  title,
-  onPick,
-  onClose,
-}: {
-  target: { connection: string; schema: string | undefined; table: string; column: string };
+interface ReferencePickerModalProps {
+  target: ColumnTarget;
   title: string;
-  onPick: (value: string, label: string | null) => void;
-  onClose: () => void;
-}) {
+  onPick(value: string, label: string | null): void;
+  onClose(): void;
+}
+
+export function ReferencePickerModal({ target, title, onPick, onClose }: ReferencePickerModalProps) {
   const { meta } = useTableMeta(target.connection, target.schema, target.table);
 
   const [page, setPage] = useState(0);
@@ -38,22 +37,25 @@ export function ReferencePickerModal({
   const [search, setSearch] = useState("");
   const pageSize = 25;
 
+  function listParams(): RawQueryParams {
+    const params: RawQueryParams = { page: String(page), pageSize: String(pageSize) };
+    if (sort) {
+      params.sort = sort;
+      params.sortDir = sortDir;
+    }
+    if (filterSet.conditions.length) {
+      params.filters = JSON.stringify(filterSet.conditions);
+      params.combinator = filterSet.combinator;
+    }
+    if (search) params.search = search;
+    return params;
+  }
+
   const { data, isLoading, isFetching } = useQuery<RowListResponse>({
     queryKey: ["refpick", target.connection, target.schema, target.table, page, sort, sortDir, filterSet, search],
     queryFn: () =>
       request<RowListResponse>(
-        dataApiUrl({
-          connection: target.connection,
-          table: target.table,
-          schema: target.schema,
-          params: {
-            page: String(page),
-            pageSize: String(pageSize),
-            ...(sort ? { sort, sortDir } : {}),
-            ...(filterSet.conditions.length ? { filters: JSON.stringify(filterSet.conditions), combinator: filterSet.combinator } : {}),
-            ...(search ? { search } : {}),
-          },
-        }),
+        dataApiUrl({ connection: target.connection, table: target.table, schema: target.schema, params: listParams() }),
       ),
     placeholderData: keepPreviousData,
     enabled: !!meta,

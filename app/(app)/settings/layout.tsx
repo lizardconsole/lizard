@@ -1,5 +1,7 @@
 "use client";
 
+import type { BreadcrumbItem } from "@/components/breadcrumbs";
+import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
@@ -36,8 +38,8 @@ function humanize(segment: string): string {
   return segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function breadcrumbItems(segments: string[], idLabels: Record<number, string> = {}): { label: string; link?: string }[] {
-  const items: { label: string; link?: string }[] = [
+function breadcrumbItems(segments: string[], idLabels: Record<number, string> = {}): BreadcrumbItem[] {
+  const items: BreadcrumbItem[] = [
     { label: "Home", link: "/" },
     { label: "Settings", link: "/settings/connections" },
   ];
@@ -53,7 +55,7 @@ function breadcrumbItems(segments: string[], idLabels: Record<number, string> = 
   return items;
 }
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
+export default function SettingsLayout({ children }: ChildrenProps) {
   const { isAdmin, isManager, loading } = useAuth();
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean).slice(1);

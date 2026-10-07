@@ -41,6 +41,11 @@ interface SaveViewVars {
   config: SavedViewConfig;
 }
 
+interface ToggleHiddenInput {
+  id: string;
+  hidden: boolean;
+}
+
 interface ViewSettingsEditorProps {
   meta: TableMeta;
 }
@@ -75,7 +80,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
   });
 
   const toggleSavedHidden = useMutation({
-    mutationFn: async ({ id, hidden }: { id: string; hidden: boolean }) => {
+    mutationFn: async ({ id, hidden }: ToggleHiddenInput) => {
       await request.patch(`/api/views/${id}`, { config: { hidden } });
     },
     onSuccess: invalidate,

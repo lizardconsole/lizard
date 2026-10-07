@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChildrenProps } from "@/lib/types";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -32,7 +33,7 @@ interface Section {
 const RESERVED = ["dashboards", "connections", "settings"] as const;
 type Reserved = (typeof RESERVED)[number];
 
-const PAGES: { label: string; href: string; icon: ReactNode; keywords: string[] }[] = [
+const PAGES: PaletteItem[] = [
   {
     label: "Explore",
     href: "/explore/sql",
@@ -60,6 +61,19 @@ type Parsed =
   | { kind: "category"; category: Reserved; text: string }
   | { kind: "connection"; connectionPrefix: string; schema: string | undefined; tableText: string };
 
+interface TableSearchParams {
+  q: string;
+  connection: string;
+  schema: string;
+}
+
+interface PaletteItem {
+  label: string;
+  href: string;
+  icon: ReactNode;
+  keywords: string[];
+}
+
 function parseQuery(raw: string): Parsed {
   const value = raw.trim();
   if (!value.includes("/")) return { kind: "global", text: value };
@@ -79,27 +93,35 @@ function parseQuery(raw: string): Parsed {
   return { kind: "connection", connectionPrefix: first, schema: undefined, tableText: segs[1] ?? "" };
 }
 
+function connectionSearchTermFor(parsed: Parsed): string {
+  switch (parsed.kind) {
+    case "global":
+      return parsed.text.trim();
+    case "category":
+      return parsed.category === "connections" ? parsed.text.trim() : "";
+    case "connection":
+      return parsed.connectionPrefix.trim();
+  }
+}
+
 function includesCI(haystack: string, needle: string): boolean {
   return !needle || haystack.toLowerCase().includes(needle.toLowerCase());
 }
 
-function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+interface CommandPaletteProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}
+
+function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const isMobile = useIsMobile();
   const router = useRouter();
   const [raw, setRaw] = useState("");
   const debounced = useDebounced(raw, 250);
   const parsed = useMemo(() => parseQuery(debounced), [debounced]);
 
-  const connectionSearchTerm =
-    parsed.kind === "global"
-      ? parsed.text.trim()
-      : parsed.kind === "category" && parsed.category === "connections"
-        ? parsed.text.trim()
-        : parsed.kind === "connection"
-          ? parsed.connectionPrefix.trim()
-          : "";
   const { data: connectionList = [] } = useConnections({
-    term: connectionSearchTerm,
+    term: connectionSearchTermFor(parsed),
     limit: config.PAGE_MAX_SIZE,
     enabled: open,
   });
@@ -111,7 +133,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
     if (open) setRaw("");
   }, [open]);
 
-  const tableParams = useMemo<{ q: string; connection: string; schema: string } | null>(() => {
+  const tableParams = useMemo<TableSearchParams | null>(() => {
     if (parsed.kind === "global") {
       return parsed.text.trim().length >= 2 ? { q: parsed.text.trim(), connection: "", schema: "" } : null;
     }
@@ -357,8 +379,8 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
 interface CommandPaletteContextValue {
   open: boolean;
-  setOpen: (open: boolean) => void;
-  toggle: () => void;
+  setOpen(open: boolean): void;
+  toggle(): void;
 }
 
 const CommandPaletteContext = createContext<CommandPaletteContextValue | null>(null);
@@ -369,7 +391,7 @@ export function useCommandPalette(): CommandPaletteContextValue {
   return ctx;
 }
 
-export function CommandPaletteProvider({ children }: { children: ReactNode }) {
+export function CommandPaletteProvider({ children }: ChildrenProps) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -390,15 +412,13 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function CommandPaletteTrigger({
-  className,
-  style,
-  alwaysExpanded = false,
-}: {
+interface CommandPaletteTriggerProps {
   className?: string;
   style?: CSSProperties;
   alwaysExpanded?: boolean;
-}) {
+}
+
+export function CommandPaletteTrigger({ className, style, alwaysExpanded = false }: CommandPaletteTriggerProps) {
   const { setOpen } = useCommandPalette();
   return (
     <button

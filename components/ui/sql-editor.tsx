@@ -105,7 +105,7 @@ function CodeEditor({
 }
 
 export type SqlEditorProps = Omit<CodeEditorProps, "language" | "onChange"> & {
-  onChange: (sql: string) => void;
+  onChange(sql: string): void;
   containerClassName?: string | undefined;
   style?: React.CSSProperties | undefined;
 };
@@ -132,7 +132,13 @@ export function SqlEditor({ value, onChange, containerClassName, style, ...rest 
   );
 }
 
-export function SqlCode({ sql, className, singleLine }: { sql: string; className?: string; singleLine?: boolean }) {
+interface SqlCodeProps {
+  sql: string;
+  className?: string;
+  singleLine?: boolean;
+}
+
+export function SqlCode({ sql, className, singleLine }: SqlCodeProps) {
   return (
     <pre
       className={cn("code-highlight code", singleLine ? "truncate" : "whitespace-pre-wrap", className)}
@@ -142,7 +148,7 @@ export function SqlCode({ sql, className, singleLine }: { sql: string; className
 }
 
 export type JsonEditorProps = Omit<CodeEditorProps, "language" | "onChange" | keyof CodeEditorOptions> & {
-  onChange: (json: string) => void;
+  onChange(json: string): void;
   containerClassName?: string | undefined;
 };
 

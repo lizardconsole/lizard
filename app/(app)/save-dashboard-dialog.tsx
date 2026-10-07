@@ -1,5 +1,6 @@
 "use client";
 
+import type { CreatedResponse } from "@/lib/types/route";
 import { useRouter } from "next/navigation";
 import type { BlockSpec } from "@/lib/types";
 import { request } from "@/lib/request";
@@ -7,7 +8,7 @@ import { DashboardSaveDialog } from "./dashboards/dashboard-save-dialog";
 
 export interface SaveDashboardDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   defaultName?: string;
   spec: BlockSpec | null;
 }
@@ -25,7 +26,7 @@ export function SaveDashboardDialog({ open, onOpenChange, defaultName = "", spec
       submitLabel="Save dashboard"
       onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
         if (!spec) throw new Error("Nothing to save yet");
-        const body = await request.post<{ id: string }>("/api/dashboards/from-query", {
+        const body = await request.post<CreatedResponse>("/api/dashboards/from-query", {
           name,
           spec: { ...spec, title: name },
           shared,

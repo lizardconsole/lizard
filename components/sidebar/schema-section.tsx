@@ -8,7 +8,7 @@ import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { tableHref } from "@/components/browse/use-schema-param";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { tagRowStyle } from "@/lib/data/tag-colors";
-import { cn } from "@/lib/utils";
+import { cn, range } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuAction } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,11 +16,15 @@ import { Button } from "@/components/ui/button";
 import { TableMenu } from "./table-menu";
 import type { TableOverride } from "@/lib/types";
 
-export function TableListSkeleton({ rows = 7 }: { rows?: number }) {
+interface TableListSkeletonProps {
+  rows?: number;
+}
+
+export function TableListSkeleton({ rows = 7 }: TableListSkeletonProps) {
   const widths = [72, 54, 83, 61, 76, 48, 68, 58, 79, 52];
   return (
     <div className="px-2.5 py-1 space-y-2" aria-hidden>
-      {Array.from({ length: rows }, (_, i) => (
+      {range(0, rows).map((i) => (
         <Skeleton key={i} className="h-3.5 bg-foreground/10" style={{ width: `${widths[i % widths.length]}%` }} />
       ))}
     </div>
@@ -42,7 +46,7 @@ interface TableRowProps {
   pathname: string;
   t: RowTable;
   hidden: boolean;
-  onSaved: () => void;
+  onSaved(): void;
 }
 
 function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved }: TableRowProps) {
@@ -100,7 +104,7 @@ interface SchemaSectionProps {
   includeSchemaInUrl: boolean;
   tableQ: string;
   showHidden: boolean;
-  onToggleHidden: (v: boolean) => void;
+  onToggleHidden(v: boolean): void;
   showDivider: boolean;
   pathname: string;
 }

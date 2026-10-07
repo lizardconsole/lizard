@@ -66,7 +66,7 @@ export type ConnectionFormTab = "uri" | "manual";
 export interface UseConnectionFormOptions {
   mode: ConnectionFormMode;
   initial: ConnectionRow | undefined;
-  onSaved: (connection: ConnectionRow) => void | Promise<void>;
+  onSaved(connection: ConnectionRow): void | Promise<void>;
 }
 
 const BLANK: FormState = {

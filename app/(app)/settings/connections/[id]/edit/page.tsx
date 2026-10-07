@@ -1,5 +1,6 @@
 "use client";
 
+import type { IdParams } from "@/lib/types/route";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
@@ -10,7 +11,7 @@ import { ConnectionPageForm } from "../../connection-page-form";
 import { useConnection } from "../../../use-connection";
 
 export default function EditConnectionPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const { isAdmin, loading } = useAuth();
   const redirect = useRedirect();
   useRequireAccess(isAdmin, { loading, fallback: "/settings/connections" });

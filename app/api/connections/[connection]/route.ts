@@ -1,3 +1,4 @@
+import type { ConnectionParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getConnectionOption } from "@/lib/metadata/store";
 import { requireUser } from "@/lib/auth/session";
@@ -5,7 +6,7 @@ import { canRead, canWrite } from "@/lib/auth/store";
 import { toConnectionOption } from "@/lib/metadata/connection-option";
 import { NextResponse } from "next/server";
 
-export async function GET(_req: Request, { params }: { params: Promise<{ connection: string }> }) {
+export async function GET(_req: Request, { params }: ParamsProps<ConnectionParams>) {
   try {
     const user = await requireUser();
     const { connection } = await params;

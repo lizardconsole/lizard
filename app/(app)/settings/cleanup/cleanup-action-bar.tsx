@@ -7,8 +7,8 @@ interface CleanupActionBarProps {
   connections: string[];
   selectedItemsCount: number;
   pending: boolean;
-  onReset: () => void;
-  onRun: () => void;
+  onReset(): void;
+  onRun(): void;
 }
 
 function runLabel(activeScope: ActiveScope, connectionCount: number, pending: boolean): string {

@@ -1,8 +1,9 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { listTeamsForConnection } from "@/lib/auth/store";
 import { requireConnectionAccess } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {

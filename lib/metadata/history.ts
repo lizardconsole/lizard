@@ -4,6 +4,10 @@ import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
 import { lockKeys, statement, transaction, type Row } from "./db";
 
+interface MaxRow {
+  m: number | null;
+}
+
 function assertNotAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new CrudError("Request cancelled", 499);
 }
@@ -72,7 +76,7 @@ export namespace history {
       await lockKeys(`history:${JSON.stringify([entry.connectionId, entry.schema, entry.table, pkJson])}`);
       const latest = await statement(
         `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
-      ).get<{ m: number | null }>(entry.connectionId, entry.schema, entry.table, pkJson);
+      ).get<MaxRow>(entry.connectionId, entry.schema, entry.table, pkJson);
       const nextRevision = (latest?.m ?? 0) + 1;
       await statement(
         `INSERT INTO histories (id, connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,

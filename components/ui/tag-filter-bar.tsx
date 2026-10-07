@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 interface TagFilterBarProps {
   tags: string[];
   value: string[];
-  onChange: (next: string[]) => void;
+  onChange(next: string[]): void;
   className?: string;
 }
 

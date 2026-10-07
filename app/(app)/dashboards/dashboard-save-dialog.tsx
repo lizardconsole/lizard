@@ -28,7 +28,7 @@ export interface DashboardSaveDialogValues {
 
 export interface DashboardSaveDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange(open: boolean): void;
   title: string;
   description?: string;
   defaultName?: string;
@@ -39,7 +39,7 @@ export interface DashboardSaveDialogProps {
   defaultShowDatetime?: boolean;
   layoutEditable?: boolean;
   submitLabel: string;
-  onSubmit: (values: DashboardSaveDialogValues) => Promise<void>;
+  onSubmit(values: DashboardSaveDialogValues): Promise<void>;
 }
 
 export function DashboardSaveDialog({

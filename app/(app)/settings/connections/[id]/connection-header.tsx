@@ -19,7 +19,11 @@ import type { ConnectionRow } from "../../connection-form-state";
 import { useConnections } from "../../use-connections";
 import { ConnectionStatusBadges, ConnectionStatusFailure } from "../connections-tab";
 
-export function ConnectionHeader({ connection }: { connection: ConnectionRow }) {
+interface ConnectionHeaderProps {
+  connection: ConnectionRow;
+}
+
+export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
   const router = useRouter();
   const qc = useQueryClient();
   const redirect = useCurrentLocation();

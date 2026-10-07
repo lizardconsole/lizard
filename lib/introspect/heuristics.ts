@@ -1,3 +1,4 @@
+import type { TimeRange } from "@/lib/date-presets";
 import { search } from "fast-fuzzy";
 import type { ColumnInfo, ColumnOverride, ColumnOptionEntry, IndexInfo, TableInfo } from "@/lib/types";
 import { type Widget } from "../data/widgets";
@@ -21,6 +22,11 @@ const RANGE_UDTS = new Set([
   "datemultirange",
 ]);
 const NETWORK_UDTS = new Set(["inet", "cidr", "macaddr", "macaddr8"]);
+
+interface ColumnOptionSet {
+  options: string[] | null;
+  optionLabels: Record<string, string> | null;
+}
 
 export function isArrayColumn(col: ColumnInfo): boolean {
   return col.dataType === "ARRAY" || col.udtName.startsWith("_");
@@ -154,11 +160,7 @@ export function optionLabel(o: ColumnOptionEntry): string | null {
   return typeof o === "string" ? null : o.label;
 }
 
-export function resolveOptions(
-  table: TableInfo,
-  col: ColumnInfo,
-  override: ColumnOptionEntry[] | null | undefined,
-): { options: string[] | null; optionLabels: Record<string, string> | null } {
+export function resolveOptions(table: TableInfo, col: ColumnInfo, override: ColumnOptionEntry[] | null | undefined): ColumnOptionSet {
   const native = selectOptions(table, col);
   const options = native ?? (override?.length ? override.map(optionValue) : null);
   if (!override?.length) return { options, optionLabels: null };
@@ -200,7 +202,7 @@ export function guessRelationshipColumns(
   targetColumnNames: string[],
   targetTableName: string,
   targetPk: string,
-): { from: string; to: string } {
+): TimeRange {
   const singularT = singularize(targetTableName);
 
   const exactFrom =

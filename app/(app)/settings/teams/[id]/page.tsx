@@ -1,5 +1,7 @@
 "use client";
 
+import type { SaveFooterState } from "../../save-footer-state";
+import type { IdParams } from "@/lib/types/route";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +20,7 @@ import { useConfirm } from "@/hooks/alert";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
 
-function saveFooter({ dirty, save }: { dirty: boolean; save: () => Promise<void> }) {
+function saveFooter({ dirty, save }: SaveFooterState) {
   return (
     <div className="mt-auto flex justify-end pt-2">
       <AsyncButton disabled={!dirty} onClick={save}>
@@ -35,7 +37,7 @@ interface TeamRow {
 }
 
 export default function TeamDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<IdParams>();
   const { isAdmin, loading } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();

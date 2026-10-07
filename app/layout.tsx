@@ -1,3 +1,4 @@
+import type { ChildrenProps } from "@/lib/types";
 import type { Metadata, Viewport } from "next";
 import NextTopLoader from "nextjs-toploader";
 import { SerwistProvider } from "@serwist/turbopack/react";
@@ -29,7 +30,7 @@ export const metadata: Metadata = {
   description: "AI-native data console for your Postgres, MySQL, and MongoDB fleet",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: ChildrenProps) {
   return (
     <html lang="en" suppressHydrationWarning className={cn("font-sans", geist.variable)}>
       <body className="antialiased">

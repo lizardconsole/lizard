@@ -26,7 +26,13 @@ interface LinkedRows {
   total: number;
 }
 
-export function LinkedRecordsCard({ title, target, selfValue }: { title: string; target: Target; selfValue: unknown }) {
+interface LinkedRecordsCardProps {
+  title: string;
+  target: Target;
+  selfValue: unknown;
+}
+
+export function LinkedRecordsCard({ title, target, selfValue }: LinkedRecordsCardProps) {
   const qc = useQueryClient();
   const [linking, setLinking] = useState(false);
 

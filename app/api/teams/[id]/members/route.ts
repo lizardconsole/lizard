@@ -1,10 +1,11 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { requireTeamManager } from "@/lib/auth/session";
 import { listTeamMembers, addTeamMember, removeTeamMember, setTeamMemberRole, getUserById, getTeamById } from "@/lib/auth/store";
 import { logAudit } from "@/lib/metadata/store";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 const postSchema = z.object({ userId: z.string() });
 const patchSchema = z.object({ userId: z.string(), role: z.enum(["reader", "editor", "manager"]) });

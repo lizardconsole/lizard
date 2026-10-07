@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectionTableParams } from "@/lib/types/route";
 import { Suspense, useMemo, useState } from "react";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -22,7 +23,15 @@ import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
-import { useSchemaParam, tableHref, recordHref, recordEditHref, recordNewHref } from "@/components/browse/use-schema-param";
+import {
+  useSchemaParam,
+  tableHref,
+  recordHref,
+  recordEditHref,
+  recordNewHref,
+  type ColumnTarget,
+  type TableTarget,
+} from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
@@ -45,29 +54,57 @@ import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/copy";
 
+interface RecordResponse {
+  row: Record<string, unknown>;
+  fkLabels: FkLabels;
+}
+
+interface RelatedRowsResponse {
+  rows: Record<string, unknown>[];
+  total: number | null;
+  fkLabels: FkLabels;
+}
+
 const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default(null) });
+
+interface ManyToManyRelation {
+  connection: string;
+  junctionSchema: string | undefined;
+  junctionTable: string;
+  selfFkColumn: string;
+  otherFkColumn: string;
+  otherSchema: string | undefined;
+  otherTable: string;
+}
+
+interface RelationConstant {
+  toColumn: string;
+  side?: "source" | "target";
+  value: string;
+}
+
+interface HasManyRelation extends TableTarget {
+  fkColumn: string;
+  sourceConstants?: RelationConstant[];
+}
 
 interface RelatedMenuItem {
   label: string;
   icon?: React.ReactNode;
-  onClick?: () => void;
+  onClick?(): void;
   href?: string;
   danger?: boolean;
 }
 
-function RelatedCard({
-  title,
-  subtitle,
-  menu,
-  expandKey,
-  children,
-}: {
+interface RelatedCardProps {
   title: string;
   subtitle?: string;
   menu?: RelatedMenuItem[];
   expandKey: string;
   children: React.ReactNode;
-}) {
+}
+
+function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCardProps) {
   const [{ expand }, setExpand] = useExpandQuery();
   const expanded = expand === expandKey;
   return (
@@ -131,7 +168,11 @@ function RelatedCard({
 const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "json"]);
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
 
-function CopyButton({ text }: { text: string }) {
+interface CopyButtonProps {
+  text: string;
+}
+
+function CopyButton({ text }: CopyButtonProps) {
   const [copyState, copy] = useCopy({ resetMs: 1200 });
   return (
     <button
@@ -156,7 +197,12 @@ function parseJsonFieldValue(value: unknown): unknown {
   return value;
 }
 
-function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; value: unknown }) {
+interface JsonExpandButtonProps {
+  cm: TableMeta["columns"][number];
+  value: unknown;
+}
+
+function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(false);
   const parsed = parseJsonFieldValue(value);
@@ -204,21 +250,16 @@ function JsonExpandButton({ cm, value }: { cm: TableMeta["columns"][number]; val
   );
 }
 
-function FieldValue({
-  cm,
-  value,
-  label,
-  isMedia,
-  wide,
-  emphasize,
-}: {
+interface FieldValueProps {
   cm: TableMeta["columns"][number];
   value: unknown;
   label: string | undefined;
   isMedia: boolean;
   wide: boolean;
   emphasize?: boolean;
-}) {
+}
+
+function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValueProps) {
   const size = emphasize ? "text-[15px]" : "text-[13px]";
   if (cm.redacted) return <RedactedValue value={value} />;
 
@@ -334,7 +375,14 @@ function copyTextOf(value: unknown): string {
   return String(value);
 }
 
-function Field({ cm, row, fkLabels, isKey }: { cm: ColumnMeta; row: Record<string, unknown>; fkLabels: FkLabels; isKey: boolean }) {
+interface FieldProps {
+  cm: ColumnMeta;
+  row: Record<string, unknown>;
+  fkLabels: FkLabels;
+  isKey: boolean;
+}
+
+function Field({ cm, row, fkLabels, isKey }: FieldProps) {
   const value = row[cm.col.name];
   const label = cm.ref && value != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
   const isMedia = isMediaValue(cm, value);
@@ -372,7 +420,13 @@ function Field({ cm, row, fkLabels, isKey }: { cm: ColumnMeta; row: Record<strin
   );
 }
 
-function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<string, unknown>; fkLabels: FkLabels }) {
+interface FieldListProps {
+  meta: TableMeta;
+  row: Record<string, unknown>;
+  fkLabels: FkLabels;
+}
+
+function FieldList({ meta, row, fkLabels }: FieldListProps) {
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
@@ -385,17 +439,14 @@ function FieldList({ meta, row, fkLabels }: { meta: TableMeta; row: Record<strin
   );
 }
 
-function HtmlCard({
-  meta,
-  row,
-  pk,
-  column,
-}: {
+interface HtmlCardProps {
   meta: TableMeta;
   row: Record<string, unknown>;
   pk: Record<string, unknown>;
   column: string;
-}) {
+}
+
+function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
   const qc = useQueryClient();
   const stored = row[column];
   const value = typeof stored === "string" ? stored : stored == null ? "" : String(stored);
@@ -476,27 +527,17 @@ function HtmlCard({
   );
 }
 
-function BelongsToCard({
-  title,
-  target,
-  value,
-}: {
+interface BelongsToCardProps {
   title: string;
-  target: {
-    connection: string;
-    schema: string | undefined;
-    table: string;
-    column: string;
-  };
+  target: ColumnTarget;
   value: unknown;
-}) {
+}
+
+function BelongsToCard({ title, target, value }: BelongsToCardProps) {
   const { meta: targetMeta } = useTableMeta(target.connection, target.schema, target.table);
   const redirect = useCurrentLocation();
   const pk = JSON.stringify({ [target.column]: value });
-  const { data, error } = useQuery<{
-    row: Record<string, unknown>;
-    fkLabels: FkLabels;
-  }>({
+  const { data, error } = useQuery<RecordResponse>({
     queryKey: ["record", target.connection, target.schema, target.table, String(value)],
     queryFn: async () => {
       return request(
@@ -547,30 +588,28 @@ function BelongsToCard({
   );
 }
 
-function HasManyCard({
-  source,
-  fkColumn,
-  value,
-}: {
-  source: {
-    connection: string;
-    schema: string | undefined;
-    table: string;
-    sourceConstants?: { toColumn: string; value: string }[];
-  };
+interface SourceConstant {
+  toColumn: string;
+  value: string;
+}
+
+interface HasManySource extends TableTarget {
+  sourceConstants?: SourceConstant[];
+}
+
+interface HasManyCardProps {
+  source: HasManySource;
   fkColumn: string;
   value: unknown;
-}) {
+}
+
+function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
   const { meta } = useTableMeta(source.connection, source.schema, source.table);
   const router = useRouter();
   const [sort, setSort] = useState<string | undefined>();
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [exporting, setExporting] = useState(false);
-  const { data, error } = useQuery<{
-    rows: Record<string, unknown>[];
-    total: number | null;
-    fkLabels: FkLabels;
-  }>({
+  const { data, error } = useQuery<RelatedRowsResponse>({
     queryKey: [
       "related",
       source.connection,
@@ -697,10 +736,7 @@ function HasManyCard({
 }
 
 function RecordView() {
-  const params = useParams<{
-    connection: string;
-    table: string;
-  }>();
+  const params = useParams<ConnectionTableParams>();
   const search = useSearchParams();
   const router = useRouter();
   const qc = useQueryClient();
@@ -753,10 +789,7 @@ function RecordView() {
   const duplicateHere = () => {
     if (meta) router.push(duplicateHrefFor(meta));
   };
-  const { data, error } = useQuery<{
-    row: Record<string, unknown>;
-    fkLabels: FkLabels;
-  }>({
+  const { data, error } = useQuery<RecordResponse>({
     queryKey: recordQueryKey({ connection: params.connection, schema, table: params.table, pk }),
     queryFn: async () => {
       return request(
@@ -778,43 +811,15 @@ function RecordView() {
     if (!meta || !schemaMeta)
       return {
         belongsTo: [],
-        hasMany: [] as {
-          connection: string;
-          schema: string | undefined;
-          table: string;
-          fkColumn: string;
-          sourceConstants?: { toColumn: string; value: string }[];
-        }[],
-        manyToMany: [] as {
-          connection: string;
-          junctionSchema: string | undefined;
-          junctionTable: string;
-          selfFkColumn: string;
-          otherFkColumn: string;
-          otherSchema: string | undefined;
-          otherTable: string;
-        }[],
+        hasMany: [] as HasManyRelation[],
+        manyToMany: [] as ManyToManyRelation[],
       };
     const concreteSchema = meta.resolvedSchema;
     const currentSchema = meta.schema;
 
     const belongsTo = meta.columns.filter((c) => c.ref).map((c) => ({ title: c.label, column: c.col.name, target: c.ref! }));
-    const manyToMany: {
-      connection: string;
-      junctionSchema: string | undefined;
-      junctionTable: string;
-      selfFkColumn: string;
-      otherFkColumn: string;
-      otherSchema: string | undefined;
-      otherTable: string;
-    }[] = [];
-    const hasMany: {
-      connection: string;
-      schema: string | undefined;
-      table: string;
-      fkColumn: string;
-      sourceConstants?: { toColumn: string; side?: "source" | "target"; value: string }[];
-    }[] = [];
+    const manyToMany: ManyToManyRelation[] = [];
+    const hasMany: HasManyRelation[] = [];
     if (schemaMeta?.tables) {
       for (const t of schemaMeta.tables) {
         for (const fk of t.foreignKeys) {

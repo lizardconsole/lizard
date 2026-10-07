@@ -1,9 +1,10 @@
+import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getRecordComment, deleteRecordComment } from "@/lib/metadata/store";
 import { publish, commentTopic } from "@/lib/live-broadcast";
 import { requireUser, AuthError } from "@/lib/auth/session";
 
-type Params = { params: Promise<{ id: string }> };
+type Params = ParamsProps<IdParams>;
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {

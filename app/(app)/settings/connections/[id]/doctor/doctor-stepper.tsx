@@ -23,10 +23,15 @@ export interface DoctorStepperProps {
   progress: Partial<Record<DoctorStepId, { done: number; total: number }>>;
   meta?: Partial<Record<DoctorStepId, string>>;
   clickable?: DoctorStepId[];
-  onStepClick?: (id: DoctorStepId) => void;
+  onStepClick?(id: DoctorStepId): void;
 }
 
-function Indicator({ state, index }: { state: StepState; index: number }) {
+interface IndicatorProps {
+  state: StepState;
+  index: number;
+}
+
+function Indicator({ state, index }: IndicatorProps) {
   if (state === "done") return <Check className="size-3.5" />;
   if (state === "error") return <TriangleAlert className="size-3.5" />;
   if (state === "running") return <Loader2 className="size-3.5 animate-spin" />;
