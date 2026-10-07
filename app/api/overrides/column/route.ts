@@ -2,10 +2,11 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { patchColumnOverride } from "@/lib/metadata/store";
 import { requireConnectionAccess } from "@/lib/auth/session";
+import { widgets } from "@/lib/data/widgets";
 
 const patchSchema = z.object({
   label: z.string().trim().max(200).nullable().optional(),
-  widget: z.string().nullable().optional(),
+  widget: z.enum(widgets).nullable().optional(),
   hidden: z.boolean().optional(),
   hiddenInGrid: z.boolean().optional(),
   showOnCard: z.boolean().optional(),

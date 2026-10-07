@@ -53,13 +53,24 @@ export function ColumnHeaderMenu({ meta, schemaMeta, column, override, canEdit }
   const hasOptions = column.widget === "select";
   const isVirtual = override?.extra.virtual ?? false;
 
-  function patch(change: ColumnOverridePatch) {
-    patchColumn(name, change).catch((e) => toast.error(e instanceof Error ? e.message : String(e)));
+  function save(change: ColumnOverridePatch): Promise<void> {
+    return patchColumn(name, override ? change : { redacted: column.redacted, ...change });
   }
 
-  function closeOptions() {
+  function patch(change: ColumnOverridePatch) {
+    save(change).catch((e) => toast.error(e instanceof Error ? e.message : String(e)));
+  }
+
+  async function closeOptions() {
     const changed = draftOptions && JSON.stringify(draftOptions) !== JSON.stringify(customOptions);
-    if (changed) patch({ options: draftOptions.length > 0 ? draftOptions : null });
+    if (changed) {
+      try {
+        await save({ options: draftOptions.length > 0 ? draftOptions : null });
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : String(e));
+        return;
+      }
+    }
     setDraftOptions(null);
   }
 
@@ -159,9 +170,7 @@ export function ColumnHeaderMenu({ meta, schemaMeta, column, override, canEdit }
 
       {infoOpen && <ColumnInfoDialog meta={meta} schemaMeta={schemaMeta} column={column} onClose={() => setInfoOpen(false)} />}
 
-      {labelOpen && (
-        <ColumnLabelDialog column={column} onSave={(label) => patchColumn(name, { label })} onClose={() => setLabelOpen(false)} />
-      )}
+      {labelOpen && <ColumnLabelDialog column={column} onSave={(label) => save({ label })} onClose={() => setLabelOpen(false)} />}
 
       <ColumnOptionsDialog
         column={draftOptions ? { id: override?.id ?? name, name, nativeOptions, customOptions: draftOptions } : null}

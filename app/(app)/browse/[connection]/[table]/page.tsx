@@ -603,7 +603,7 @@ export default function TablePage() {
           className="mt-3"
         />
       )}
-      {importing && <ImportDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}{" "}
+      {importing && <ImportDialog meta={meta} onClose={() => setImporting(false)} onImported={() => refetch()} />}
       {exporting && (
         <ExportDialog
           source={{

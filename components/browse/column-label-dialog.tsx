@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/button";
@@ -17,8 +17,6 @@ interface ColumnLabelDialogProps {
 export function ColumnLabelDialog({ column, onSave, onClose }: ColumnLabelDialogProps) {
   const id = useId();
   const [draft, setDraft] = useState(column.label);
-
-  useEffect(() => setDraft(column.label), [column.col.name]);
 
   async function save(label: string | null) {
     await onSave(label);
