@@ -176,7 +176,7 @@ export function SchemaSection({
   return (
     <div className="mb-1">
       {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-      <SidebarMenu className="gap-px">
+      <SidebarMenu>
         {visibleTables.map((t) => (
           <TableRow
             key={`${connectionId}:${t.name}`}
@@ -203,7 +203,7 @@ export function SchemaSection({
         </Button>
       )}
       {showHidden && (
-        <SidebarMenu className="gap-px">
+        <SidebarMenu>
           {hiddenTables.map((t) => (
             <TableRow
               key={`${connectionId}:${t.name}`}
