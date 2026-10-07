@@ -58,30 +58,42 @@ describe("hydrateTable", () => {
     await hydrateTable(qc, user, "main", "public");
 
     expect(qc.getQueryData(schemaMetaKey("main", "public"))).toBeUndefined();
-    expect(qc.getQueryData(connectionByNameKey("main"))).toBeUndefined();
+    expect(qc.getQueryData(connectionByNameKey("main"))).toEqual(option);
   });
 
-  it("gives up when loading takes longer than the timeout", async () => {
+  it("still seeds the connection when the schema takes longer than the timeout", async () => {
     vi.mocked(loadSchemaDetail).mockReturnValue(new Promise(() => {}));
     const qc = new QueryClient();
     await hydrateTable(qc, user, "main", "public");
 
     expect(qc.getQueryData(schemaMetaKey("main", "public"))).toBeUndefined();
+    expect(qc.getQueryData(connectionByNameKey("main"))).toEqual(option);
   });
 
-  it("leaves the cache empty when loading fails", async () => {
+  it("still seeds the connection when the schema fails to load", async () => {
     vi.mocked(loadSchemaDetail).mockRejectedValue(new Error("db down"));
     const qc = new QueryClient();
     await hydrateTable(qc, user, "main", "public");
 
     expect(qc.getQueryData(schemaMetaKey("main", "public"))).toBeUndefined();
+    expect(qc.getQueryData(connectionByNameKey("main"))).toEqual(option);
   });
 
-  it("leaves the cache empty when the connection is not visible to the user", async () => {
+  it("still seeds the schema when the connection is not visible to the user", async () => {
     vi.mocked(loadConnectionOption).mockResolvedValue(null);
     const qc = new QueryClient();
     await hydrateTable(qc, user, "main", "public");
 
-    expect(qc.getQueryData(schemaMetaKey("main", "public"))).toBeUndefined();
+    expect(qc.getQueryData(connectionByNameKey("main"))).toBeUndefined();
+    expect(qc.getQueryData(schemaMetaKey("main", "public"))).toEqual(detail(2));
+  });
+
+  it("loads both with the decoded name but keys the cache by the raw one", async () => {
+    const qc = new QueryClient();
+    await hydrateTable(qc, user, "my%20db", undefined);
+
+    expect(vi.mocked(loadConnectionOption)).toHaveBeenCalledWith(user, "my db");
+    expect(vi.mocked(loadSchemaDetail)).toHaveBeenCalledWith(user, "my db", null);
+    expect(qc.getQueryData(connectionByNameKey("my%20db"))).toEqual(option);
   });
 });
