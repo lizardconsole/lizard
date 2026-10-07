@@ -1,18 +1,13 @@
 "use client";
 
 import type { QueryClient } from "@tanstack/react-query";
+import type { TableTarget } from "./use-schema-param";
 
-export interface RowsScope {
-  connection: string;
-  schema: string | undefined;
-  table: string;
-}
-
-export function rowsKeyPrefix({ connection, schema, table }: RowsScope) {
+export function rowsKeyPrefix({ connection, schema, table }: TableTarget) {
   return ["rows", connection, schema, table] as const;
 }
 
-export function invalidateRows(qc: QueryClient, scope: RowsScope) {
+export function invalidateRows(qc: QueryClient, scope: TableTarget) {
   return qc.invalidateQueries({ queryKey: rowsKeyPrefix(scope) });
 }
 
@@ -20,7 +15,7 @@ export function invalidateRecord(qc: QueryClient) {
   return qc.invalidateQueries({ queryKey: ["record"] });
 }
 
-export interface RecordScope extends RowsScope {
+export interface RecordScope extends TableTarget {
   pk: Record<string, unknown>;
 }
 

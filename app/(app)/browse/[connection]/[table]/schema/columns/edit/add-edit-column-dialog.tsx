@@ -11,6 +11,7 @@ import { validateComputedColumn } from "@/components/browse/save-override";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { widgets, widgetIcons } from "@/lib/data/widgets";
 import type { DbEngine } from "@/lib/types";
+import type { TableTarget } from "@/components/browse/use-schema-param";
 
 export const useColumnDialogParams = createQuerySchema({
   add: z.coerce.boolean().optional(),
@@ -77,11 +78,8 @@ export interface NewColumnDraft {
   redacted: boolean;
 }
 
-interface AddColumnDialogProps {
+interface AddColumnDialogProps extends TableTarget {
   engine: DbEngine;
-  connection: string;
-  schema: string | undefined;
-  table: string;
   existingNames: string[];
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -206,11 +204,8 @@ export interface EditableColumn {
   name: string;
 }
 
-interface EditColumnDialogProps {
+interface EditColumnDialogProps extends TableTarget {
   engine: DbEngine;
-  connection: string;
-  schema: string | undefined;
-  table: string;
   column: EditableColumn | null;
   existingNames: string[];
   onOpenChange(open: boolean): void;

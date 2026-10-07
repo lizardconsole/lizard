@@ -2,16 +2,9 @@
 
 import Link from "next/link";
 import type { ColumnInfo } from "@/lib/types";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { schemaHref, type ColumnTarget } from "@/components/browse/use-schema-param";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldAlert, Wand2 } from "lucide-react";
-
-export interface ColumnRef {
-  connection: string;
-  schema: string | undefined;
-  table: string;
-  column: string;
-}
 
 interface ColumnHeaderProps {
   col: ColumnInfo;
@@ -54,7 +47,7 @@ export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
 interface ColumnFactsProps {
   col: ColumnInfo;
   isUnique?: boolean;
-  reference?: ColumnRef | null;
+  reference?: ColumnTarget | null;
   showComment?: boolean;
 }
 

@@ -13,18 +13,12 @@ import { dataApiUrl } from "./data-api";
 import { recordHref } from "./use-schema-param";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { PreviewSkeleton } from "./preview-skeleton";
-
-export interface ReferenceTarget {
-  connection: string;
-  schema: string | undefined;
-  table: string;
-  column: string;
-}
+import type { ColumnTarget } from "./use-schema-param";
 
 const PREVIEW_FIELD_LIMIT = 5;
 
 interface ReferenceHoverPreviewProps extends ChildrenProps {
-  target: ReferenceTarget;
+  target: ColumnTarget;
   value: unknown;
 }
 

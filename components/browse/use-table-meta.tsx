@@ -1,6 +1,7 @@
 "use client";
 
 import { range } from "@/lib/utils";
+import type { ColumnTarget } from "./use-schema-param";
 import { useMemo, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
@@ -46,12 +47,7 @@ export interface ColumnMeta {
   help: string | null;
   options: string[] | null;
   optionLabels: Record<string, string> | null;
-  ref: {
-    connection: string;
-    schema: string | undefined;
-    table: string;
-    column: string;
-  } | null;
+  ref: ColumnTarget | null;
   required: boolean;
 }
 
@@ -59,14 +55,11 @@ export interface TableMeta {
   connection: string;
   connectionId: string;
   engine: DbEngine;
-
   schema: string | undefined;
-
   resolvedSchema: string;
   table: TableInfo;
   label: string;
   isView: boolean;
-
   writable: boolean;
   columns: ColumnMeta[];
   displayColumn: string | null;
