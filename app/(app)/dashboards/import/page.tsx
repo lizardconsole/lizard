@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,8 +21,9 @@ import { DashboardSaveDialog, type DashboardSaveDialogValues } from "../dashboar
 export default function ImportDashboardPage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { isEditor, loading: authLoading } = useAuth();
-  useRequireAccess(isEditor, { loading: authLoading, fallback: "/dashboards" });
+  const { loading: authLoading } = useAuth();
+  const { canEdit } = usePermission();
+  useRequireAccess(canEdit, { loading: authLoading, fallback: "/dashboards" });
 
   const [json, setJson] = useState("");
   const [naming, setNaming] = useState(false);

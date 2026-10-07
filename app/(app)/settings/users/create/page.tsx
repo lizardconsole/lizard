@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,10 +27,11 @@ interface CreatedUser {
 }
 
 export default function CreateUserPage() {
-  const { isAdmin, isManager, loading } = useAuth();
+  const { isAdmin, loading } = useAuth();
+  const { canManage } = usePermission();
   const router = useRouter();
   const qc = useQueryClient();
-  useRequireAccess(isManager, { loading, fallback: "/settings/connections" });
+  useRequireAccess(canManage, { loading, fallback: "/settings/connections" });
 
   const doneHref = isAdmin ? "/settings/users" : "/settings/teams";
 
@@ -70,7 +72,7 @@ export default function CreateUserPage() {
     });
   }
 
-  if (loading || !isManager) return null;
+  if (loading || !canManage) return null;
 
   const canSubmit = !!email && password.length >= 8 && (isAdmin || !!managerTeamId);
 

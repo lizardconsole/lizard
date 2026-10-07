@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useMemo, useState } from "react";
 import { Star, Download } from "lucide-react";
 import type { BlockSpec, QueryResult } from "@/lib/types";
@@ -9,7 +10,6 @@ import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { VisualizeButton } from "@/components/charts/visualize-button";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { ViewSelector } from "@/components/charts/view-selector";
@@ -33,7 +33,7 @@ export interface ResultCardProps {
 }
 
 export function ResultCard({ question, plan, result, onSave }: ResultCardProps) {
-  const { isEditor } = useAuth();
+  const { canEdit } = usePermission();
   const [exporting, setExporting] = useState(false);
   const source = { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect };
 
@@ -85,7 +85,7 @@ export function ResultCard({ question, plan, result, onSave }: ResultCardProps) 
                 <Download className="size-3.5" /> Export
               </Button>
             )}
-            {isEditor && (
+            {canEdit && (
               <Button variant="secondary" size="sm" onClick={() => onSave(active.view)}>
                 <Star className="size-3.5" /> Save query
               </Button>

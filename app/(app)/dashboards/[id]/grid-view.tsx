@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import type { CreatedResponse } from "@/lib/types/route";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -7,7 +8,6 @@ import Link from "next/link";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/components/auth-context";
 import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
@@ -83,7 +83,7 @@ export function GridDashboardView({
   onPatch,
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
-  const { isEditor } = useAuth();
+  const { canEdit } = usePermission();
   const [adding, setAdding] = useState(false);
 
   const [addingToRow, setAddingToRow] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export function GridDashboardView({
   });
 
   const [{ edit: editModeParam, panel: editingPanelId }, setEditParam] = useEditParams();
-  const editMode = editModeParam && isEditor;
+  const editMode = editModeParam && canEdit;
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
@@ -457,7 +457,7 @@ export function GridDashboardView({
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
             {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
-            {isEditor && (
+            {canEdit && (
               <AutoRefreshSelect
                 value={(dash.refreshSeconds ?? 0) * 1000}
                 onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
@@ -486,7 +486,7 @@ export function GridDashboardView({
               </ButtonGroup>
             </>
           )}
-          {isEditor && (
+          {canEdit && (
             <ButtonGroup>
               <Button
                 size="sm"

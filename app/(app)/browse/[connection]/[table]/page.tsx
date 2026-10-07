@@ -19,7 +19,7 @@ import { DataGrid } from "@/components/browse/data-grid";
 import { useColumnVisibility } from "@/components/browse/use-column-visibility";
 import { useColumnWidths } from "@/components/browse/use-column-widths";
 import { useTablePrefs } from "@/components/browse/use-table-prefs";
-import { useGridState } from "@/components/browse/use-grid-state";
+import { useGridState, type SortDirection } from "@/components/browse/use-grid-state";
 import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
@@ -322,6 +322,12 @@ export default function TablePage() {
     }
   };
 
+  const applySort = (col: string, direction: SortDirection | null) => {
+    setSort(direction ? col : undefined);
+    setSortDir(direction ?? "asc");
+    setPage(0);
+  };
+
   const toggleSort = (col: string) => {
     if (sort === col) {
       if (sortDir === "asc") setSortDir("desc");
@@ -533,7 +539,8 @@ export default function TablePage() {
               schemaMeta={schemaMeta}
               column={column}
               override={columnOverrides.find((o) => o.column === column.col.name)}
-              canEdit={!!connection?.canWrite}
+              sortDirection={sort === column.col.name ? sortDir : null}
+              onSort={(direction) => applySort(column.col.name, direction)}
             />
           )}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}

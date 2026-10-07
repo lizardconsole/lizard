@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
@@ -18,7 +19,6 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { useAuth } from "@/components/auth-context";
 import { schemaHref } from "@/components/browse/use-schema-param";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
 import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
@@ -51,7 +51,7 @@ export function ViewTabs({
   onApplySavedView,
 }: ViewTabsProps) {
   const qc = useQueryClient();
-  const { isEditor } = useAuth();
+  const { canEdit } = usePermission();
   const [saveOpen, setSaveOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
 
@@ -162,7 +162,7 @@ export function ViewTabs({
               </DropdownMenuItem>
             ))}
             {overflow.length > 0 && <DropdownMenuSeparator />}
-            {isEditor && (
+            {canEdit && (
               <DropdownMenuItem onClick={() => setSaveOpen(true)}>
                 <Plus className="size-3.5" /> Add new view
               </DropdownMenuItem>

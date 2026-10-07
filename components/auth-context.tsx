@@ -12,8 +12,8 @@ interface AuthValue {
   user: AuthUser | null;
   loading: boolean;
   isAdmin: boolean;
-  isEditor: boolean;
-  isManager: boolean;
+  isTeamEditor: boolean;
+  isTeamManager: boolean;
   refresh(): void;
 }
 
@@ -21,8 +21,8 @@ const AuthContext = createContext<AuthValue>({
   user: null,
   loading: true,
   isAdmin: false,
-  isEditor: false,
-  isManager: false,
+  isTeamEditor: false,
+  isTeamManager: false,
   refresh: () => {},
 });
 
@@ -43,14 +43,15 @@ export function AuthProvider({ children }: ChildrenProps) {
     staleTime: 30_000,
   });
   const user = data?.user ?? null;
+  const teamRoles = user?.teams.map((team) => team.role) ?? [];
   return (
     <AuthContext.Provider
       value={{
         user,
         loading: isLoading,
         isAdmin: user?.role === "admin",
-        isEditor: user?.role === "admin" || !!user?.teams.some((t) => t.role === "editor" || t.role === "manager"),
-        isManager: user?.role === "admin" || !!user?.teams.some((t) => t.role === "manager"),
+        isTeamEditor: teamRoles.includes("editor"),
+        isTeamManager: teamRoles.includes("manager"),
         refresh: () => qc.invalidateQueries({ queryKey: ME_QUERY_KEY }),
       }}
     >

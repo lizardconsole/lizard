@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useEffect, useMemo, useState } from "react";
 import { Play, Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,6 @@ import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
-import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
 import type { BlockSpec, DbEngine, QuerySpec, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
@@ -41,7 +41,7 @@ interface RunOverrides {
 
 export function SqlTab() {
   const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
-  const { isEditor } = useAuth();
+  const { canEdit } = usePermission();
 
   const [selectedNames, setSelectedNames, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [sql, setSql] = useState("");
@@ -177,7 +177,7 @@ export function SqlTab() {
               Run
               <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
             </AsyncButton>
-            {isEditor && (
+            {canEdit && (
               <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>
                 <Star className="size-3.5" />
                 Save

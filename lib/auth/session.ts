@@ -52,6 +52,15 @@ export async function requireAnyTeamEditor(): Promise<User> {
   return user;
 }
 
+export async function requireAnyTeamManager(): Promise<User> {
+  const user = await requireUser();
+  if (user.role === "admin") return user;
+  if (!(await listTeamRolesForUser(user.id)).some((t) => t.role === "manager")) {
+    throw new AuthError("Manager access required", 403);
+  }
+  return user;
+}
+
 export async function requireTeamManager(teamId: string): Promise<User> {
   const user = await requireUser();
   if (user.role !== "admin" && !(await isTeamManager(teamId, user.id))) {
