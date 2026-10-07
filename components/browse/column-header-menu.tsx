@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Blocks, ChevronDown, EyeOff, IdCard, ListChecks, Lock, PanelTopClose, Tag, VenetianMask } from "lucide-react";
+import { toast } from "sonner";
+import { Blocks, ChevronDown, EyeOff, IdCard, Info, ListChecks, Lock, PanelTopClose, Tag, VenetianMask } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,7 +19,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { widgetIcons, widgets, type Widget } from "@/lib/data/widgets";
 import { selectOptions } from "@/lib/introspect/heuristics";
-import type { ColumnOptionEntry, ColumnOverride, ColumnOverridePatch } from "@/lib/types";
+import type { ColumnOptionEntry, ColumnOverride, ColumnOverridePatch, SchemaDetail } from "@/lib/types";
+import { ColumnInfoDialog } from "./column-info-dialog";
 import { ColumnLabelDialog } from "./column-label-dialog";
 import { ColumnOptionsDialog } from "./column-options-dialog";
 import { useColumnPatch } from "./use-column-patch";
@@ -33,12 +35,15 @@ const WIDGET_CHOICES: Widget[] = [
 
 interface ColumnHeaderMenuProps {
   meta: TableMeta;
+  schemaMeta: SchemaDetail | undefined;
   column: ColumnMeta;
   override: ColumnOverride | undefined;
+  canEdit: boolean;
 }
 
-export function ColumnHeaderMenu({ meta, column, override }: ColumnHeaderMenuProps) {
+export function ColumnHeaderMenu({ meta, schemaMeta, column, override, canEdit }: ColumnHeaderMenuProps) {
   const patchColumn = useColumnPatch(meta, override);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
   const [draftOptions, setDraftOptions] = useState<ColumnOptionEntry[] | null>(null);
 
@@ -49,11 +54,12 @@ export function ColumnHeaderMenu({ meta, column, override }: ColumnHeaderMenuPro
   const isVirtual = override?.extra.virtual ?? false;
 
   function patch(change: ColumnOverridePatch) {
-    return patchColumn(name, change);
+    patchColumn(name, change).catch((e) => toast.error(e instanceof Error ? e.message : String(e)));
   }
 
   function closeOptions() {
-    if (draftOptions) patch({ options: draftOptions.length > 0 ? draftOptions : null });
+    const changed = draftOptions && JSON.stringify(draftOptions) !== JSON.stringify(customOptions);
+    if (changed) patch({ options: draftOptions.length > 0 ? draftOptions : null });
     setDraftOptions(null);
   }
 
@@ -66,7 +72,7 @@ export function ColumnHeaderMenu({ meta, column, override }: ColumnHeaderMenuPro
               variant="ghost"
               size="icon-xs"
               aria-label={`Options for ${column.label}`}
-              className="absolute top-1/2 right-2 z-3 -translate-y-1/2 opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100"
+              className="absolute top-1/2 right-2 z-3 -translate-y-1/2 opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 [@media(hover:none)]:opacity-100"
               onClick={(e) => e.stopPropagation()}
             />
           }
@@ -74,76 +80,88 @@ export function ColumnHeaderMenu({ meta, column, override }: ColumnHeaderMenuPro
           <ChevronDown />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">
-          <DropdownMenuItem onClick={() => setLabelOpen(true)}>
-            <Tag /> Set label…
+          <DropdownMenuItem onClick={() => setInfoOpen(true)}>
+            <Info /> Column info
           </DropdownMenuItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <Blocks /> Widget
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
-              <DropdownMenuRadioGroup
-                value={override?.widget ?? AUTO_WIDGET}
-                onValueChange={(value) => patch({ widget: value === AUTO_WIDGET ? null : value })}
+          {canEdit && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setLabelOpen(true)}>
+                <Tag /> Set label…
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Blocks /> Widget
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                  <DropdownMenuRadioGroup
+                    value={override?.widget ?? AUTO_WIDGET}
+                    onValueChange={(value) => patch({ widget: value === AUTO_WIDGET ? null : value })}
+                  >
+                    {WIDGET_CHOICES.map((widget) => {
+                      const Icon = widgetIcons[widget];
+                      return (
+                        <DropdownMenuRadioItem key={widget} value={widget}>
+                          {Icon && <Icon />} {widget}
+                        </DropdownMenuRadioItem>
+                      );
+                    })}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {hasOptions && (
+                <DropdownMenuItem onClick={() => setDraftOptions(customOptions)}>
+                  <ListChecks /> Options{customOptions.length > 0 ? ` (${customOptions.length})` : ""}…
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={override?.hidden ?? false}
+                onCheckedChange={(hidden) => patch({ hidden })}
+                closeOnClick={false}
               >
-                {WIDGET_CHOICES.map((widget) => {
-                  const Icon = widgetIcons[widget];
-                  return (
-                    <DropdownMenuRadioItem key={widget} value={widget}>
-                      {Icon && <Icon />} {widget}
-                    </DropdownMenuRadioItem>
-                  );
-                })}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          {hasOptions && (
-            <DropdownMenuItem onClick={() => setDraftOptions(customOptions)}>
-              <ListChecks /> Options{customOptions.length > 0 ? ` (${customOptions.length})` : ""}…
-            </DropdownMenuItem>
+                <EyeOff /> Hidden
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={override?.hiddenInGrid ?? false}
+                onCheckedChange={(hiddenInGrid) => patch({ hiddenInGrid })}
+                closeOnClick={false}
+              >
+                <PanelTopClose /> Hidden in grid
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={override?.showOnCard ?? false}
+                onCheckedChange={(showOnCard) => patch({ showOnCard })}
+                closeOnClick={false}
+              >
+                <IdCard /> Show on card
+              </DropdownMenuCheckboxItem>
+              {!isVirtual && (
+                <DropdownMenuCheckboxItem
+                  checked={override?.readonly ?? false}
+                  onCheckedChange={(readonly) => patch({ readonly })}
+                  closeOnClick={false}
+                >
+                  <Lock /> Read-only
+                </DropdownMenuCheckboxItem>
+              )}
+              <DropdownMenuCheckboxItem
+                checked={override?.redacted ?? column.redacted}
+                onCheckedChange={(redacted) => patch({ redacted })}
+                closeOnClick={false}
+              >
+                <VenetianMask /> Redacted
+              </DropdownMenuCheckboxItem>
+            </>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            checked={override?.hidden ?? false}
-            onCheckedChange={(hidden) => patch({ hidden })}
-            closeOnClick={false}
-          >
-            <EyeOff /> Hidden
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            checked={override?.hiddenInGrid ?? false}
-            onCheckedChange={(hiddenInGrid) => patch({ hiddenInGrid })}
-            closeOnClick={false}
-          >
-            <PanelTopClose /> Hidden in grid
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            checked={override?.showOnCard ?? false}
-            onCheckedChange={(showOnCard) => patch({ showOnCard })}
-            closeOnClick={false}
-          >
-            <IdCard /> Show on card
-          </DropdownMenuCheckboxItem>
-          {!isVirtual && (
-            <DropdownMenuCheckboxItem
-              checked={override?.readonly ?? false}
-              onCheckedChange={(readonly) => patch({ readonly })}
-              closeOnClick={false}
-            >
-              <Lock /> Read-only
-            </DropdownMenuCheckboxItem>
-          )}
-          <DropdownMenuCheckboxItem
-            checked={override?.redacted ?? column.redacted}
-            onCheckedChange={(redacted) => patch({ redacted })}
-            closeOnClick={false}
-          >
-            <VenetianMask /> Redacted
-          </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {labelOpen && <ColumnLabelDialog column={column} onSave={(label) => patch({ label })} onClose={() => setLabelOpen(false)} />}
+      {infoOpen && <ColumnInfoDialog meta={meta} schemaMeta={schemaMeta} column={column} onClose={() => setInfoOpen(false)} />}
+
+      {labelOpen && (
+        <ColumnLabelDialog column={column} onSave={(label) => patchColumn(name, { label })} onClose={() => setLabelOpen(false)} />
+      )}
 
       <ColumnOptionsDialog
         column={draftOptions ? { id: override?.id ?? name, name, nativeOptions, customOptions: draftOptions } : null}

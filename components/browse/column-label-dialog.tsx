@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { toast } from "sonner";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +53,10 @@ export function ColumnLabelDialog({ column, onSave, onClose }: ColumnLabelDialog
         autoFocus
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && trimmed && save(trimmed)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && trimmed)
+            save(trimmed).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+        }}
       />
     </Dialog>
   );

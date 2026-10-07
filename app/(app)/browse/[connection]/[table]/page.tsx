@@ -527,13 +527,15 @@ export default function TablePage() {
           onColumnSizingChange={setColumnSizing}
           viewHref={rowKey.length > 0 ? viewHrefFor : undefined}
           editHref={rowKey.length > 0 && meta.writable ? editHrefFor : undefined}
-          headerMenu={
-            connection?.canWrite
-              ? (column) => (
-                  <ColumnHeaderMenu meta={meta} column={column} override={columnOverrides.find((o) => o.column === column.col.name)} />
-                )
-              : undefined
-          }
+          headerMenu={(column) => (
+            <ColumnHeaderMenu
+              meta={meta}
+              schemaMeta={schemaMeta}
+              column={column}
+              override={columnOverrides.find((o) => o.column === column.col.name)}
+              canEdit={!!connection?.canWrite}
+            />
+          )}
           onSelectionChange={canBulkDelete ? setSelectedRows : undefined}
           clearSelectionSignal={clearSelectionSignal}
           columnsButtonContainer={columnsButtonSlot}
