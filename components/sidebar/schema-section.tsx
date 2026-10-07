@@ -63,7 +63,8 @@ function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathnam
         className={cn(
           "rounded-l-none",
           hidden && "line-through",
-          tagStyle && "relative border border-l-0 border-(--tag-line) hover:border-(--tag-color) hover:bg-(--tag-fill)!",
+          tagStyle &&
+            "relative before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-(--tag-color) hover:bg-(--tag-fill)! data-active:bg-(--tag-fill)!",
         )}
         style={{
           ...(hidden ? { color: "var(--muted-foreground-faint)" } : undefined),
@@ -175,7 +176,7 @@ export function SchemaSection({
   return (
     <div className="mb-1">
       {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-      <SidebarMenu className="gap-px">
+      <SidebarMenu>
         {visibleTables.map((t) => (
           <TableRow
             key={`${connectionId}:${t.name}`}
@@ -202,7 +203,7 @@ export function SchemaSection({
         </Button>
       )}
       {showHidden && (
-        <SidebarMenu className="gap-px">
+        <SidebarMenu>
           {hiddenTables.map((t) => (
             <TableRow
               key={`${connectionId}:${t.name}`}

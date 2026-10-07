@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { FilterSet } from "@/lib/data/filters";
 
+export type SortDirection = "asc" | "desc";
+
 export interface GridState {
   page: number;
   sort: string | undefined;
-  sortDir: "asc" | "desc";
+  sortDir: SortDirection;
   filterSet: FilterSet;
   filterOpen: boolean;
   search: string;

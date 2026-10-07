@@ -2,7 +2,20 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Blocks, ChevronDown, EyeOff, IdCard, Info, ListChecks, Lock, PanelTopClose, Tag, VenetianMask } from "lucide-react";
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  Blocks,
+  ChevronDown,
+  EyeOff,
+  IdCard,
+  Info,
+  ListChecks,
+  Lock,
+  PanelTopClose,
+  Tag,
+  VenetianMask,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,9 +30,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
+import { usePermission } from "@/hooks/permission";
 import { widgetIcons, widgets, type Widget } from "@/lib/data/widgets";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import type { ColumnOptionEntry, ColumnOverride, ColumnOverridePatch, SchemaDetail } from "@/lib/types";
+import type { SortDirection } from "./use-grid-state";
 import { ColumnInfoDialog } from "./column-info-dialog";
 import { ColumnLabelDialog } from "./column-label-dialog";
 import { ColumnOptionsDialog } from "./column-options-dialog";
@@ -38,10 +53,12 @@ interface ColumnHeaderMenuProps {
   schemaMeta: SchemaDetail | undefined;
   column: ColumnMeta;
   override: ColumnOverride | undefined;
-  canEdit: boolean;
+  sortDirection: SortDirection | null;
+  onSort(direction: SortDirection | null): void;
 }
 
-export function ColumnHeaderMenu({ meta, schemaMeta, column, override, canEdit }: ColumnHeaderMenuProps) {
+export function ColumnHeaderMenu({ meta, schemaMeta, column, override, sortDirection, onSort }: ColumnHeaderMenuProps) {
+  const permission = usePermission();
   const patchColumn = useColumnPatch(meta, override);
   const [infoOpen, setInfoOpen] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
@@ -94,7 +111,14 @@ export function ColumnHeaderMenu({ meta, schemaMeta, column, override, canEdit }
           <DropdownMenuItem onClick={() => setInfoOpen(true)}>
             <Info /> Column info
           </DropdownMenuItem>
-          {canEdit && (
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem checked={sortDirection === "asc"} onCheckedChange={(checked) => onSort(checked ? "asc" : null)}>
+            <ArrowUpNarrowWide /> Sort ascending
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={sortDirection === "desc"} onCheckedChange={(checked) => onSort(checked ? "desc" : null)}>
+            <ArrowDownWideNarrow /> Sort descending
+          </DropdownMenuCheckboxItem>
+          {permission.canManage && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setLabelOpen(true)}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { ViewSettingsEditor } from "./view-settings-editor";
 import { useSchemaTab } from "../use-schema-tab";
 import { useAuth } from "@/components/auth-context";
@@ -8,13 +9,14 @@ import { tableHref } from "@/components/browse/use-schema-param";
 
 export default function ViewsTab() {
   const { meta, connection, table, schema } = useSchemaTab();
-  const { isEditor, loading } = useAuth();
-  useRequireAccess(isEditor, {
+  const { loading } = useAuth();
+  const { canEdit } = usePermission();
+  useRequireAccess(canEdit, {
     loading,
     fallback: tableHref({ connection, schema: meta?.schema ?? schema, table }),
   });
 
-  if (!meta || !isEditor) return null;
+  if (!meta || !canEdit) return null;
 
   return <ViewSettingsEditor meta={meta} />;
 }

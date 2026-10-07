@@ -1,12 +1,12 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { ChartColumn, Plus } from "lucide-react";
 import type { BlockSpec, QueryRequest, QueryResult } from "@/lib/types";
 import { request } from "@/lib/request";
-import { useAuth } from "@/components/auth-context";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { BlockRenderer } from "./block-renderer";
 import { SpecControls } from "./spec-controls";
@@ -30,7 +30,7 @@ interface SavedDashboard {
 export function VisualizeButton({ result, source }: VisualizeButtonProps) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
-  const { isEditor } = useAuth();
+  const { canEdit } = usePermission();
   const suggestions = useMemo(() => suggestCharts(result), [result]);
   const [spec, setSpec] = useState<BlockSpec | null>(null);
   const [dashboardId, setDashboardId] = useState("");
@@ -93,7 +93,7 @@ export function VisualizeButton({ result, source }: VisualizeButtonProps) {
     }
   };
 
-  if (!isEditor) return null;
+  if (!canEdit) return null;
 
   return (
     <>

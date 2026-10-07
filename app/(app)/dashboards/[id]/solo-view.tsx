@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import type { RefreshSecondsPatch } from "@/lib/types";
 import Link from "next/link";
 import { Settings2, Edit, Plus } from "lucide-react";
@@ -7,7 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { Dashboard, DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { useAuth } from "@/components/auth-context";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,7 +95,7 @@ export function SoloDashboardView({
   onAddPanel,
   onPatch,
 }: SoloDashboardViewProps) {
-  const { isEditor } = useAuth();
+  const { canEdit } = usePermission();
   const usesDatetimeToken = (dash.panels ?? []).some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME));
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
@@ -107,14 +107,14 @@ export function SoloDashboardView({
         <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
         <span className="flex-1" />
         {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
-        {isEditor && (
+        {canEdit && (
           <AutoRefreshSelect
             value={(dash.refreshSeconds ?? 0) * 1000}
             onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
           />
         )}
         <ButtonGroup>
-          {isEditor && (
+          {canEdit && (
             <Button
               size="sm"
               variant="secondary"
@@ -126,7 +126,7 @@ export function SoloDashboardView({
               <Settings2 className="size-3.5" />
             </Button>
           )}
-          {isEditor &&
+          {canEdit &&
             (panel ? (
               <Button size="sm" variant="secondary" onClick={onEditPanel} title="Edit panel">
                 <Edit className="size-3.5" />
@@ -171,7 +171,7 @@ export function SoloDashboardView({
             <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
               This dashboard doesn&apos;t have a panel yet.
             </p>
-            {isEditor && (
+            {canEdit && (
               <Button onClick={onAddPanel}>
                 <Plus className="size-3.5" /> Add panel
               </Button>

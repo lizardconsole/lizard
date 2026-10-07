@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { useState, useEffect } from "react";
 import { NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -49,8 +50,9 @@ const TRANSIENT_OVERLAY = [
 export default function GenerateDashboardPage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { isEditor, loading: authLoading } = useAuth();
-  useRequireAccess(isEditor, { loading: authLoading, fallback: "/dashboards" });
+  const { loading: authLoading } = useAuth();
+  const { canEdit } = usePermission();
+  useRequireAccess(canEdit, { loading: authLoading, fallback: "/dashboards" });
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
   const [busy, setBusy] = useState(false);

@@ -21,6 +21,7 @@ import {
   AUDIT_WRITE_RETENTION_DAYS,
   AUDIT_MAX_ROWS,
   IMPORT_JSON_MAX_BYTES,
+  SCHEMA_META_STALE_TIME_MS,
 } from "@/config";
 
 export function readClientConfig() {
@@ -47,6 +48,7 @@ export function readClientConfig() {
     AUDIT_WRITE_RETENTION_DAYS,
     AUDIT_MAX_ROWS,
     IMPORT_JSON_MAX_BYTES,
+    SCHEMA_META_STALE_TIME_MS,
   };
 }
 

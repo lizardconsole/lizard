@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import type { BreadcrumbItem } from "@/components/breadcrumbs";
 import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
@@ -56,14 +57,15 @@ function breadcrumbItems(segments: string[], idLabels: Record<number, string> = 
 }
 
 export default function SettingsLayout({ children }: ChildrenProps) {
-  const { isAdmin, isManager, loading } = useAuth();
+  const { isAdmin, loading } = useAuth();
+  const { canManage } = usePermission();
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean).slice(1);
   const active = segments[0] ?? "connections";
   const activeTab = TABS.find((t) => t.value === active);
-  const allowed = (t: (typeof TABS)[number]) => (!t.adminOnly || isAdmin) && (!t.managerOnly || isManager);
+  const allowed = (t: (typeof TABS)[number]) => (!t.adminOnly || isAdmin) && (!t.managerOnly || canManage);
   const isUsersCreateRoute = active === "users" && segments[1] === "create";
-  const routeAllowed = !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? isManager : allowed(activeTab));
+  const routeAllowed = !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? canManage : allowed(activeTab));
 
   useRequireAccess(routeAllowed, { loading, fallback: "/settings/connections" });
 

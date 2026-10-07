@@ -7,7 +7,7 @@ import type { SQLNamespace } from "@codemirror/lang-sql";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import type { AbortOptions, SchemaDetail, TableInfo } from "@/lib/types";
-import { schemaMetaKey, SCHEMA_META_STALE_TIME_MS } from "./use-table-meta";
+import { schemaMetaKey } from "@/lib/query-keys";
 
 export interface SqlCompletionSchema {
   schema?: SQLNamespace;
@@ -60,7 +60,7 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
     queries: scoped.map((connection) => ({
       queryKey: schemaMetaKey(connection, undefined),
       queryFn: ({ signal }: AbortOptions) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
-      staleTime: SCHEMA_META_STALE_TIME_MS,
+      staleTime: config.SCHEMA_META_STALE_TIME_MS,
     })),
   });
 

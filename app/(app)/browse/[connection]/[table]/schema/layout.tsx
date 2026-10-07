@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import Link from "next/link";
 import { formatRowEstimate } from "@/lib/row-estimate";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -25,14 +26,15 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
   const { connection, table, schema, meta, schemaMeta, isLoading, edit } = useSchemaTab();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { isEditor, loading: authLoading } = useAuth();
+  const { loading: authLoading } = useAuth();
+  const { canEdit } = usePermission();
 
   const parts = pathname.split("/").filter(Boolean);
   const seg = (edit ? parts.at(-2) : parts.at(-1)) as SchemaTab;
   const active = SCHEMA_TABS.find((t) => t.seg === seg) ?? SCHEMA_TABS[0]!;
   const backHref = tableHref({ connection, schema: meta?.schema ?? schema, table });
 
-  useRequireAccess(!edit || isEditor, {
+  useRequireAccess(!edit || canEdit, {
     loading: authLoading,
     fallback: schemaHref({
       connection,
@@ -120,7 +122,7 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
             </TabsList>
           </div>
         </Tabs>
-        {isEditor && active.editable && !(edit && active.draft) && (
+        {canEdit && active.editable && !(edit && active.draft) && (
           <Button
             variant={edit ? "default" : "secondary"}
             size="sm"

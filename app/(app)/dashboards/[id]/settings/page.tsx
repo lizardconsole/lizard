@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import type { IdParams } from "@/lib/types";
 import { request } from "@/lib/request";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -135,9 +136,10 @@ export default function DashboardSettingsPage() {
   const { id } = useParams<IdParams>();
   const qc = useQueryClient();
   const router = useRouter();
-  const { isEditor, loading: authLoading } = useAuth();
+  const { loading: authLoading } = useAuth();
+  const { canEdit } = usePermission();
 
-  useRequireAccess(isEditor, { loading: authLoading, fallback: `/dashboards/${id}` });
+  useRequireAccess(canEdit, { loading: authLoading, fallback: `/dashboards/${id}` });
 
   const [{ tab }, setTabParam] = useSettingsTabParam();
   const setTab = (next: string) => setTabParam({ tab: next as SettingsTab });

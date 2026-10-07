@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "@/hooks/permission";
 import { range } from "@/lib/utils";
 import type { CreatedResponse } from "@/lib/types/route";
 import { request } from "@/lib/request";
@@ -39,7 +40,8 @@ export default function DashboardsPage() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
   const router = useRouter();
-  const { user, isAdmin, isEditor } = useAuth();
+  const { user, isAdmin } = useAuth();
+  const { canEdit } = usePermission();
   const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useDashboardsParams({ debounce: 200 });
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
@@ -90,7 +92,7 @@ export default function DashboardsPage() {
           </InputGroupAddon>
           <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
         </InputGroup>
-        {isEditor && (
+        {canEdit && (
           <ButtonGroup className="ml-auto">
             <Button size="sm" onClick={() => setCreating(true)}>
               <Plus className="size-3.5" />

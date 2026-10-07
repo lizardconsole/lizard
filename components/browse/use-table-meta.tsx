@@ -2,6 +2,8 @@
 
 import { range } from "@/lib/utils";
 import type { ColumnTarget } from "./use-schema-param";
+import { config } from "@/config/client";
+import { schemaMetaKey } from "@/lib/query-keys";
 import { useMemo, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
@@ -162,10 +164,6 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
   };
 }
 
-export const schemaMetaKey = (connection: string | undefined, schema: string | undefined) => ["schema-meta", connection, schema] as const;
-
-export const SCHEMA_META_STALE_TIME_MS = 60 * 60_000;
-
 export function useSchemaMeta(connection: string | undefined, schema: string | undefined) {
   const {
     data: schemaMeta,
@@ -179,7 +177,7 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
         signal,
       }),
     enabled: !!connection,
-    staleTime: SCHEMA_META_STALE_TIME_MS,
+    staleTime: config.SCHEMA_META_STALE_TIME_MS,
   });
   return { schemaMeta, isLoading, error };
 }
