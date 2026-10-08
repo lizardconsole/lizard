@@ -11,3 +11,9 @@ export function limit(text: string, max: number): string {
 export function lines(...parts: LinesInput[]): string {
   return flattenLines(parts).join("\n");
 }
+
+export namespace lines {
+  export function dual(...parts: LinesInput[]): string {
+    return flattenLines(parts).join("\n\n");
+  }
+}

@@ -396,6 +396,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                           target: sqlTarget,
                         }}
                         error={preview.error}
+                        hasVariables
                         settings={settings}
                         onFixed={onSqlFixed}
                         onError={(message) =>
