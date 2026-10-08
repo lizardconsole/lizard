@@ -3,7 +3,7 @@ import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import type { Skeleton, SkeletonDetail } from "../skeleton";
 
-const HEADING: Record<SkeletonDetail, string> = {
+export const HEADING: Record<SkeletonDetail, string> = {
   dbml: `Schema as DBML (${DBML_MEDIA_TYPE}) — complete: every column with its type and settings, Ref lines for foreign keys. \`//\` lines are comments; a relation marked VIRTUAL RELATIONSHIP is joinable but has no foreign key in the database:`,
   columns: "Schema (complete — every column, with type/pk/fk→ref/enum):",
   names: "Schema (tables and column names, no types):",

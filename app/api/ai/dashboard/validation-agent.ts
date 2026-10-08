@@ -4,11 +4,13 @@ import { z } from "zod";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/lib/types";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
-import { filterCatalogSchemas } from "../catalog-text";
-import { resolveForcedConnection, toolInput, canonicalizeAndValidateScope } from "../agent";
+import { filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
+import { resolveForcedConnection, toolInput, canonicalizeAndValidateScope, prepareCachedStep } from "../agent";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { fixAgentSystemPrompt } from "../prompts/query";
+import { fixAgentSystemMessages } from "../prompts/query";
+import { buildSkeleton, skeletonCovers } from "../skeleton";
+import { catalogToDbml } from "@/lib/introspect/dbml";
 import { runGuardedQuery } from "@/lib/execute";
 import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
@@ -221,19 +223,70 @@ export async function* runFixAgent(
   const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { expandScope, autoDetectRelations });
   const forcedConnection = resolveForcedConnection(catalog, scope);
+  const forced = expandScope ? null : forcedConnection;
+  const resolveConnectionName = await connectionNameResolver(catalog);
+
+  const failingContext = failing
+    .map((f) => `${f.title} ${f.query.sql} ${f.error} ${f.requiredColumns?.join(" ") ?? ""}`)
+    .join(" ");
+
+  const skeleton = buildSkeleton({
+    catalog,
+    scope,
+    question: failingContext,
+    resolveConnectionName,
+  });
+
   const tools = {
-    ...createExplorationTools(onDemandCatalog, scope, autoDetectRelations),
+    ...createExplorationTools(onDemandCatalog, scope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit corrected target/connections/sql/dialect for every id listed below.",
       inputSchema: fixesSchema,
     }),
   };
 
+  let initialDbml: string | undefined;
+  if (skeleton.detail === "dbml") {
+    initialDbml = skeleton.text;
+  } else {
+    initialDbml = catalogToDbml(catalog, { scope, resolveConnectionName });
+  }
+  if (initialDbml) {
+    yield { type: "dbml", dbml: initialDbml };
+  }
+
+  const tableCount = catalog.connections
+    .filter((c) => scope.includes(c.connectionName) || scope.includes(c.connectionId))
+    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+
+  yield {
+    type: "tool_result",
+    id: "initial_schema_context",
+    name: "initial_schema_feed",
+    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${scope.join(", ")}) to LLM`,
+    output: {
+      scope,
+      schemas: schemas ?? "all",
+      skeletonDetail: skeleton.detail,
+      skeletonText: skeleton.text,
+    },
+    dbml: initialDbml || undefined,
+  };
+
+  yield { type: "phase", phase: "exploring" };
+
+  const effectiveMaxSteps = maxSteps ?? AI_PANEL_FIX_MAX_STEPS;
+
   const [resultPromise, progress] = generateText({
     model: getAiModel(),
     abortSignal: signal,
     temperature,
-    system: fixAgentSystemPrompt(autoDetectRelations),
+    system: fixAgentSystemMessages({
+      skeleton,
+      forced,
+      autoDetectRelations,
+      maxSteps: effectiveMaxSteps,
+    }),
     messages: [
       {
         role: "user",
@@ -249,7 +302,8 @@ export async function* runFixAgent(
       },
     ],
     tools,
-    stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(maxSteps ?? AI_PANEL_FIX_MAX_STEPS)],
+    stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(effectiveMaxSteps)],
+    prepareStep: prepareCachedStep,
   });
 
   for await (const s of progress) {
@@ -261,22 +315,26 @@ export async function* runFixAgent(
         id: call.toolCallId,
         name: call.toolName,
         label: await explorationToolLabel(call.toolName, call.input),
+        input: call.input,
       };
     }
     for (const res of s.toolResults) {
       if (res.toolName === FINAL_TOOL_NAME) continue;
+      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
+        output: res.output,
+        dbml: isDbmlOutput ? String(res.output) : undefined,
       };
     }
   }
 
   const result = await resultPromise;
   logAiUsage(
-    { tool: FINAL_TOOL_NAME, steps: result.steps.length },
+    { tool: FINAL_TOOL_NAME, steps: result.steps.length, skeleton: skeleton.detail },
     {
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,

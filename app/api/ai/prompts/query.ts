@@ -1,5 +1,8 @@
 import type { ForcedConnection } from "../agent";
+import type { SystemModelMessage } from "ai";
+import type { Skeleton } from "../skeleton";
 import { lines } from "@/lib/str";
+import { CACHE_CONTROL, HEADING } from "./system";
 
 export function joinRule(autoDetectRelations: boolean): string {
   if (autoDetectRelations) return "- Joins: verify guessed relations using test_relation.";
@@ -41,11 +44,60 @@ export function sqlRules(forced: ForcedConnection | null, autoDetectRelations = 
   );
 }
 
-export function fixAgentSystemPrompt(autoDetectRelations: boolean): string {
+export interface FixAgentPromptArgs {
+  skeleton: Skeleton;
+  forced: ForcedConnection | null;
+  autoDetectRelations?: boolean;
+  maxSteps?: number;
+}
+
+export function fixAgentSystemPrompt(argsOrAutoDetect: FixAgentPromptArgs | boolean): string {
+  if (typeof argsOrAutoDetect === "boolean") {
+    return lines(
+      "Fix broken dashboard queries — each one below failed with a real execution error. ${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. If the fix is clear from schema, call submit_fixes immediately in turn 1.",
+      joinRule(argsOrAutoDetect),
+    );
+  }
+
+  const { skeleton, forced, autoDetectRelations = false, maxSteps = 4 } = argsOrAutoDetect;
+
+  const guidance = skeleton.truncated
+    ? "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column first, then describe_table."
+    : skeleton.detail === "dbml" || skeleton.detail === "columns"
+      ? "Schema above is complete for relevant tables. If the error and fix (column name typos, table names, join keys, type casts, dialect syntax) are clear from the schema and failing query, call submit_fixes IMMEDIATELY in turn 1 without making any exploratory tool calls."
+      : "If table structure and column names are clear from the schema, call submit_fixes immediately in turn 1. Only use exploration tools if column names or literal values are ambiguous.";
+
+  const body = skeleton.detail === "dbml" ? `\`\`\`dbml\n${skeleton.text}\n\`\`\`` : skeleton.text;
+
   return lines(
-    "Fix broken dashboard queries — each one below failed with a real execution error. ${var} tokens are substituted before running — leave them unless they're the bug. SELECT only, one statement, no comments/semicolons. Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken. Use search_table_or_column/describe_table to find the real column/table/connection names, preview_data to confirm how a filtered value is actually stored, and get_relations for join columns, then call submit_fixes once with corrected target/connections/sql/dialect for every id.",
-    joinRule(autoDetectRelations),
+    "Lizard SQL Fix Agent.",
+    "",
+    "Fix broken queries — each item below failed with a real execution error.",
+    "- ${var} tokens are substituted before running — leave them untouched unless they are the bug.",
+    "- SELECT only, one statement, no comments, no semicolons.",
+    "- Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken.",
+    "- Keep existing target/connections/dialect unless multi-connection federated is needed.",
+    "",
+    skeleton.truncated ? "Schema (PARTIAL listing of table names — not all tables shown):" : HEADING[skeleton.detail],
+    "",
+    body,
+    "",
+    guidance,
+    `Budget: ${maxSteps} turns max before calling submit_fixes.`,
+    "",
+    "RULES (strict):",
+    sqlRules(forced, autoDetectRelations, false),
   );
+}
+
+export function fixAgentSystemMessages(args: FixAgentPromptArgs): SystemModelMessage[] {
+  return [
+    {
+      role: "system",
+      content: fixAgentSystemPrompt(args),
+      providerOptions: { anthropic: { cacheControl: CACHE_CONTROL } },
+    },
+  ];
 }
 
 export const QUERY_CHART_HINT_RULES = `- stat: single aggregate — one row, one value; chartTypeHints=["stat"], yFields=[that column].

@@ -106,6 +106,18 @@ export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
   });
 }
 
+export interface PrepareCachedStepArgs {
+  messages: ModelMessage[];
+}
+
+export interface PrepareCachedStepResult {
+  messages?: ModelMessage[];
+}
+
+export function prepareCachedStep({ messages }: PrepareCachedStepArgs): PrepareCachedStepResult {
+  return messages.length ? { messages: withCacheBreakpoint(messages) } : {};
+}
+
 interface ValidationResult {
   ok: boolean;
   error?: string;
@@ -279,6 +291,7 @@ export async function* healPlan<TPlan extends BasePlan>(
       tools,
       temperature: 0,
       stopWhen: [hasToolCall(finalTool.name), stepCountIs(3)],
+      prepareStep: prepareCachedStep,
     });
 
     for await (const s of healProgress) {
@@ -365,13 +378,15 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }),
   };
 
-  const initialDbml =
-    skeleton.detail === "dbml"
-      ? skeleton.text
-      : catalogToDbml(catalog, {
-          scope: rawScope,
-          resolveConnectionName,
-        });
+  let initialDbml: string | undefined;
+  if (skeleton.detail === "dbml") {
+    initialDbml = skeleton.text;
+  } else {
+    initialDbml = catalogToDbml(catalog, {
+      scope: rawScope,
+      resolveConnectionName,
+    });
+  }
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
@@ -414,7 +429,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     tools,
     temperature,
     stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxExplorationSteps)],
-    prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
+    prepareStep: prepareCachedStep,
   });
 
   for await (const s of progress) {

@@ -18,7 +18,7 @@ import { catalogToDbml } from "@/lib/introspect/dbml";
 import { systemMessages } from "../prompts/system";
 import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "../prompts/query";
 import { toBlockSpec } from "../chart-plan";
-import { withCacheBreakpoint, resolveForcedConnection, toolInputObject, type ForcedConnection } from "../agent";
+import { prepareCachedStep, resolveForcedConnection, toolInputObject, type ForcedConnection } from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import type { DatetimeRange } from "@/lib/date-presets";
 import { getCatalog } from "@/lib/introspect/catalog";
@@ -169,7 +169,7 @@ export async function* runDashboardPlanningAgent(
     tools,
     temperature,
     stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(maxExplorationSteps)],
-    prepareStep: ({ messages }) => (messages.length ? { messages: withCacheBreakpoint(messages) } : {}),
+    prepareStep: prepareCachedStep,
   });
 
   for await (const s of progress) {
