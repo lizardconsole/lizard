@@ -18,6 +18,7 @@ const bodySchema = z.object({
   maxExplorationSteps: z.number().int().min(1).max(AI_MAX_EXPLORATION_STEPS_CEILING).optional(),
   autoDetectRelations: z.boolean().optional(),
   expandScope: z.boolean().optional(),
+  hasVariables: z.boolean().default(false),
 });
 
 export const maxDuration = 120;
@@ -40,6 +41,7 @@ async function* runFixPanel(body: z.infer<typeof bodySchema>, signal: AbortSigna
       maxSteps: body.maxExplorationSteps,
       autoDetectRelations: body.autoDetectRelations,
       expandScope: body.expandScope,
+      hasVariables: body.hasVariables,
       signal,
     },
   );

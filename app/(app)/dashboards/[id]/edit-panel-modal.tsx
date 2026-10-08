@@ -193,6 +193,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                     title={spec.title}
                     query={{ ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect }}
                     error={preview.error}
+                    hasVariables
                     settings={settings}
                     onFixed={onFixed}
                     onError={(message) =>

@@ -18,6 +18,7 @@ export interface FixQueryButtonProps {
   title: string;
   query: QuerySpec;
   error: string;
+  hasVariables?: boolean;
   onFixed(fixed: QuerySpec): void;
   onError?(message: string): void;
   settings: AiSettingsValue | undefined;
@@ -30,7 +31,15 @@ const DEFAULT_FIX_SETTINGS: AiSettingsValue = {
   temperature: 0,
 };
 
-export function FixQueryButton({ title, query, error, onFixed, onError, settings: externalSettings }: FixQueryButtonProps) {
+export function FixQueryButton({
+  title,
+  query,
+  error,
+  hasVariables = false,
+  onFixed,
+  onError,
+  settings: externalSettings,
+}: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [dbml, setDbml] = useState<string>("");
@@ -54,6 +63,7 @@ export function FixQueryButton({ title, query, error, onFixed, onError, settings
           maxExplorationSteps: settings.maxExplorationSteps,
           autoDetectRelations: settings.autoDetectRelations,
           expandScope: settings.expandScope,
+          hasVariables,
         },
         { signal: signal() },
       )) {

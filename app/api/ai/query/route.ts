@@ -19,6 +19,7 @@ import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { capped } from "@/lib/utils";
+import { todayQuestion } from "../prompts";
 
 const MESSAGES_PER_CONVERSATION_LIMIT = 50;
 
@@ -58,7 +59,7 @@ async function* runQuery(
   const today = todayInZone(await requestTimezone());
 
   let initialMessages: ModelMessage[] | undefined = body.conversation
-    ? [...cappedPrior, { role: "user" as const, content: `Today: ${today}\n\n${body.question}` }]
+    ? [...cappedPrior, { role: "user" as const, content: todayQuestion(today, body.question) }]
     : undefined;
   let attempts = 0;
 

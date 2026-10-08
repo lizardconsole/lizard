@@ -5,12 +5,19 @@ import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/li
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
-import { resolveForcedConnection, toolInput, canonicalizeAndValidateScope, prepareCachedStep } from "../agent";
+import {
+  resolveForcedConnection,
+  toolInput,
+  canonicalizeAndValidateScope,
+  prepareCachedStep,
+  initialSchemaDbml,
+  countScopeTables,
+  toolDbmlOutput,
+} from "../agent";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { fixAgentSystemMessages } from "../prompts/query";
+import { fixAgentSystemMessages } from "./prompts";
 import { buildSkeleton, skeletonCovers } from "../skeleton";
-import { catalogToDbml } from "@/lib/introspect/dbml";
 import { runGuardedQuery } from "@/lib/execute";
 import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
@@ -213,12 +220,13 @@ export interface FixAgentOptions {
   maxSteps: number | undefined;
   autoDetectRelations: boolean | undefined;
   expandScope: boolean | undefined;
+  hasVariables: boolean;
   signal: AbortSignal;
 }
 
 export async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
-  { scope, schemas, temperature, maxSteps, autoDetectRelations = false, expandScope = false, signal }: FixAgentOptions,
+  { scope, schemas, temperature, maxSteps, autoDetectRelations = false, expandScope = false, hasVariables, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { expandScope, autoDetectRelations });
@@ -226,9 +234,7 @@ export async function* runFixAgent(
   const forced = expandScope ? null : forcedConnection;
   const resolveConnectionName = await connectionNameResolver(catalog);
 
-  const failingContext = failing
-    .map((f) => `${f.title} ${f.query.sql} ${f.error} ${f.requiredColumns?.join(" ") ?? ""}`)
-    .join(" ");
+  const failingContext = failing.map((f) => `${f.title} ${f.query.sql} ${f.error} ${f.requiredColumns?.join(" ") ?? ""}`).join(" ");
 
   const skeleton = buildSkeleton({
     catalog,
@@ -245,19 +251,12 @@ export async function* runFixAgent(
     }),
   };
 
-  let initialDbml: string | undefined;
-  if (skeleton.detail === "dbml") {
-    initialDbml = skeleton.text;
-  } else {
-    initialDbml = catalogToDbml(catalog, { scope, resolveConnectionName });
-  }
+  const initialDbml = initialSchemaDbml({ skeleton, catalog, scope, resolveConnectionName });
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
 
-  const tableCount = catalog.connections
-    .filter((c) => scope.includes(c.connectionName) || scope.includes(c.connectionId))
-    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+  const tableCount = countScopeTables(catalog, scope);
 
   yield {
     type: "tool_result",
@@ -268,7 +267,7 @@ export async function* runFixAgent(
       scope,
       schemas: schemas ?? "all",
       skeletonDetail: skeleton.detail,
-      skeletonText: skeleton.text,
+      skeletonText: skeleton.detail === "dbml" ? undefined : skeleton.text,
     },
     dbml: initialDbml || undefined,
   };
@@ -286,6 +285,7 @@ export async function* runFixAgent(
       forced,
       autoDetectRelations,
       maxSteps: effectiveMaxSteps,
+      hasVariables,
     }),
     messages: [
       {
@@ -320,14 +320,13 @@ export async function* runFixAgent(
     }
     for (const res of s.toolResults) {
       if (res.toolName === FINAL_TOOL_NAME) continue;
-      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
         output: res.output,
-        dbml: isDbmlOutput ? String(res.output) : undefined,
+        dbml: toolDbmlOutput(res.toolName, res.output),
       };
     }
   }
@@ -425,6 +424,7 @@ export async function* validateAndFixDashboard(
         maxSteps: undefined,
         autoDetectRelations: undefined,
         expandScope: undefined,
+        hasVariables: true,
         signal,
       });
       for (const [id, query] of fixes) {

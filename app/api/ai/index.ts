@@ -1,7 +1,7 @@
 import { type AiAgentEvent, type AiPromptVariable, type BlockSpec, type PlanChartResult, type PlanQueryResult } from "@/lib/types";
 import { aiQueryPlanSchema, type AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runPlanningAgent } from "./agent";
-import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES } from "./prompts/query";
+import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, variableRules } from "./prompts";
 import { chartPlanSchema, toBlockSpec } from "./chart-plan";
 import { type ModelMessage } from "ai";
 import { lines } from "@/lib/str";
@@ -54,20 +54,6 @@ export async function* planQuery(
   });
 }
 
-function formatVariableRules(variables?: AiPromptVariable[]): string {
-  if (!variables || variables.length === 0) return "";
-  const varList = lines(
-    variables.map((v) => {
-      if (v.type === "daterange") {
-        return `- Date range variable "${v.label}": use token \${${v.name}.from} for start (${v.from}) and \${${v.name}.to} for end (${v.to})`;
-      }
-      return `- Variable "${v.label}": use token \${${v.name}} (type: ${v.type}${v.value ? `, current value: "${v.value}"` : ""})`;
-    }),
-  );
-
-  return `\n\nAVAILABLE DASHBOARD VARIABLES (use Grafana-style \${var_name} token syntax in SQL WHERE clauses when appropriate):\n${varList}\n- Leverage these \${var_name} (or \${var_name.from} / \${var_name.to} for date ranges) tokens in SQL filtering instead of hardcoding static values whenever the prompt requests filtering by these parameters.`;
-}
-
 export interface PlanChartOptions {
   variables: AiPromptVariable[] | undefined;
   autoDetectRelations: boolean | undefined;
@@ -101,7 +87,11 @@ export async function* planChart(
     autoDetectRelations,
     expandScope,
     buildExtraRules: (forced) =>
-      `${sqlRules(forced, autoDetectRelations, false)}\n\nPlanning a CHART. Additional rules:\n${CHART_RULES}${formatVariableRules(variables)}`,
+      lines.dual(
+        sqlRules(forced, autoDetectRelations, false),
+        lines("Planning a CHART. Additional rules:", CHART_RULES),
+        variableRules(variables),
+      ),
     finalTool: { name: "submit_chart_plan", description: "Submit the finished chart plan.", schema: chartPlanSchema },
     signal,
     actor,

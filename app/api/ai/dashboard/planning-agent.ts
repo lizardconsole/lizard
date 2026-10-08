@@ -15,10 +15,18 @@ import { createExplorationTools, explorationToolLabel, explorationToolSummary } 
 import { buildSkeleton, skeletonCovers } from "../skeleton";
 import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
 import { catalogToDbml } from "@/lib/introspect/dbml";
-import { systemMessages } from "../prompts/system";
-import { sqlRules, DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "../prompts/query";
+import { lines } from "@/lib/str";
+import { systemMessages, sqlRules, todayQuestion } from "../prompts";
+import { DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "./prompts";
 import { toBlockSpec } from "../chart-plan";
-import { prepareCachedStep, resolveForcedConnection, toolInputObject, type ForcedConnection } from "../agent";
+import {
+  prepareCachedStep,
+  countScopeTables,
+  toolDbmlOutput,
+  resolveForcedConnection,
+  toolInputObject,
+  type ForcedConnection,
+} from "../agent";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import type { DatetimeRange } from "@/lib/date-presets";
 import { getCatalog } from "@/lib/introspect/catalog";
@@ -110,10 +118,13 @@ export async function* runDashboardPlanningAgent(
   const skeleton = buildSkeleton({ catalog, scope: rawScope, resolveConnectionName });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
-  const extraSystemRules = `${sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false)}\n\nPlanning a WHOLE DASHBOARD. Additional rules:\n${DASHBOARD_RULES}${dateRangeRule}`;
+  const extraSystemRules = lines.dual(
+    sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false),
+    lines("Planning a WHOLE DASHBOARD. Additional rules:", DASHBOARD_RULES, dateRangeRule),
+  );
   const today = todayInZone(await requestTimezone());
 
-  const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${prompt}` }];
+  const messages = initialMessages ?? [{ role: "user" as const, content: todayQuestion(today, prompt) }];
 
   const tools = {
     ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
@@ -131,9 +142,7 @@ export async function* runDashboardPlanningAgent(
     yield { type: "dbml", dbml: initialDbml };
   }
 
-  const tableCount = catalog.connections
-    .filter((c) => rawScope.includes(c.connectionName) || rawScope.includes(c.connectionId))
-    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+  const tableCount = countScopeTables(catalog, rawScope);
 
   yield {
     type: "tool_result",
@@ -186,14 +195,13 @@ export async function* runDashboardPlanningAgent(
     }
     for (const res of s.toolResults) {
       if (res.toolName === FINAL_TOOL_NAME) continue;
-      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
         output: res.output,
-        dbml: isDbmlOutput ? String(res.output) : undefined,
+        dbml: toolDbmlOutput(res.toolName, res.output),
       };
     }
   }

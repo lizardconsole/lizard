@@ -21,7 +21,7 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
       table2: z.string(),
       column2: z.string(),
     }),
-    execute: async ({ connection, schema1, table1, column1, schema2, table2, column2 }, { abortSignal: signal }) => {
+    async execute({ connection, schema1, table1, column1, schema2, table2, column2 }, { abortSignal: signal }) {
       assert(signal, "test_relation executed without an abortSignal");
       let conn;
       try {

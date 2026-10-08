@@ -9,8 +9,8 @@ import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
 import { buildSkeleton, skeletonCovers, type Skeleton } from "./skeleton";
 import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "./catalog-text";
-import { catalogToDbml } from "@/lib/introspect/dbml";
-import { CACHE_CONTROL, systemMessages } from "./prompts/system";
+import { catalogToDbml, type CatalogDbmlOptions } from "@/lib/introspect/dbml";
+import { CACHE_CONTROL, healErrorMessage, systemMessages, todayQuestion } from "./prompts";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
 import { runGuardedQuery } from "@/lib/execute";
@@ -104,6 +104,26 @@ export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
     const providerOptions = i === messages.length - 1 ? { ...rest, anthropic: { cacheControl: CACHE_CONTROL } } : rest;
     return { ...m, providerOptions } as ModelMessage;
   });
+}
+
+export interface InitialSchemaDbmlArgs extends CatalogDbmlOptions {
+  skeleton: Skeleton;
+  catalog: Catalog;
+}
+
+export function initialSchemaDbml({ skeleton, catalog, scope, resolveConnectionName }: InitialSchemaDbmlArgs): string {
+  if (skeleton.detail === "dbml") return skeleton.text;
+  return catalogToDbml(catalog, { scope, resolveConnectionName });
+}
+
+export function countScopeTables(catalog: Catalog, scope: string[]): number {
+  return catalog.connections
+    .filter((c) => scope.includes(c.connectionName) || scope.includes(c.connectionId))
+    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+}
+
+export function toolDbmlOutput(toolName: string, output: unknown): string | undefined {
+  return (toolName === "describe_table" || toolName === "get_relations") && typeof output === "string" ? output : undefined;
 }
 
 export interface PrepareCachedStepArgs {
@@ -272,7 +292,7 @@ export async function* healPlan<TPlan extends BasePlan>(
       },
       {
         role: "user" as const,
-        content: `The generated SQL encountered a database execution error:\n"${validation.error}"\n\nPlease fix the SQL statement so it executes correctly without this error. Re-call ${finalTool.name} with the corrected plan.`,
+        content: healErrorMessage(validation.error, finalTool.name),
       },
     ];
 
@@ -368,7 +388,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const extraSystemRules = buildExtraRules(expandScope ? null : forcedConnection);
 
-  const messages = initialMessages ?? [{ role: "user" as const, content: `Today: ${today}\n\n${question}` }];
+  const messages = initialMessages ?? [{ role: "user" as const, content: todayQuestion(today, question) }];
 
   const tools = {
     ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
@@ -378,22 +398,12 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }),
   };
 
-  let initialDbml: string | undefined;
-  if (skeleton.detail === "dbml") {
-    initialDbml = skeleton.text;
-  } else {
-    initialDbml = catalogToDbml(catalog, {
-      scope: rawScope,
-      resolveConnectionName,
-    });
-  }
+  const initialDbml = initialSchemaDbml({ skeleton, catalog, scope: rawScope, resolveConnectionName });
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
 
-  const tableCount = catalog.connections
-    .filter((c) => rawScope.includes(c.connectionName) || rawScope.includes(c.connectionId))
-    .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
+  const tableCount = countScopeTables(catalog, rawScope);
 
   yield {
     type: "tool_result",
@@ -446,14 +456,13 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }
     for (const res of s.toolResults) {
       if (res.toolName === finalTool.name) continue;
-      const isDbmlOutput = typeof res.output === "string" && (res.output.includes("Table ") || res.output.includes("Ref:"));
       yield {
         type: "tool_result",
         id: res.toolCallId,
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
         output: res.output,
-        dbml: isDbmlOutput ? String(res.output) : undefined,
+        dbml: toolDbmlOutput(res.toolName, res.output),
       };
     }
   }
