@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon } from "@/components/engine-icon";
 import { useConnPref } from "@/hooks/pref";
-import { prefKey } from "@/lib/scope-pref-keys";
+import { genKey } from "@/lib/gen-key";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { search } from "@/lib/query-string";
@@ -37,9 +37,9 @@ import {
 const STEP_IDS = doctorStepper.steps.map((s) => s.id) as [DoctorStepId, ...DoctorStepId[]];
 const useSelectedStepParam = createQuerySchema({ step: z.enum(STEP_IDS).default("schema") });
 
-const DOCTOR_PROGRESS_KEY = prefKey("ai", "doctor", "progress");
-const DOCTOR_LABEL_SETTINGS_KEY = prefKey("ai", "doctor", "label-settings");
-const DOCTOR_RELATIONSHIP_SETTINGS_KEY = prefKey("ai", "doctor", "relationship-settings");
+const DOCTOR_PROGRESS_KEY = genKey("ai", "doctor", "progress");
+const DOCTOR_LABEL_SETTINGS_KEY = genKey("ai", "doctor", "label-settings");
+const DOCTOR_RELATIONSHIP_SETTINGS_KEY = genKey("ai", "doctor", "relationship-settings");
 const BLANK_PROGRESS: DoctorProgress = { labels: null, relationships: null };
 
 function ranAgo(iso: string | null): string | undefined {

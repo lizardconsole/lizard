@@ -3,7 +3,7 @@ import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query
 import { currentUser } from "@/lib/auth/session";
 import { getUserPref } from "@/lib/metadata/store";
 import { userPrefKey } from "@/lib/query-keys";
-import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
+import { SCOPE_PREF_KEY } from "@/lib/gen-key";
 import { AiConversationProvider } from "./ai-conversation-provider";
 
 export default async function AiLayout({ children }: ChildrenProps) {

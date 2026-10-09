@@ -1,7 +1,7 @@
 "use client";
 
 import { toast } from "sonner";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
 import type { AiChartEvent, BlockSpec, DashboardVariable, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
@@ -19,12 +19,12 @@ import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
-import { FixQueryButton } from "@/components/ai/fix-query-button";
+import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/signal";
 import { usePref } from "@/hooks/pref";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
+import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
 import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
@@ -113,7 +113,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const aiEnabled = config.features.ai;
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
-  const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
+  const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, EMPTY_ARRAY);
   const [draft, setDraft] = useImmerState<Draft>({ sql: "", sqlConns: [], title: "New panel" });
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useImmerState<BlockPreview | null>(null);
@@ -130,7 +130,10 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
+  const settingsKey = useMemo(
+    () => genKey("ai", "settings", scopeIds.toSorted().join(","), schemaScope.toSorted().join(",")),
+    [scopeIds, schemaScope],
+  );
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
@@ -326,7 +329,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                           className="min-w-48"
                         />
                       )}
-                      <AiSettings prefKey={settingKey("settings")} onChange={setSettings} />
+                      <AiSettings prefKey={settingsKey} onChange={setSettings} />
                     </div>
                     <Input
                       placeholder='e.g. "revenue by month, split by order status" or "orders per customer country" (cross-DB)'
@@ -349,7 +352,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                         autoSelectFirst
                         className="max-w-md flex-1"
                       />
-                      {aiEnabled && <AiSettings prefKey={settingKey("settings")} onChange={setSettings} />}
+                      {aiEnabled && <FixAiSettings prefKey={settingsKey} onChange={setSettings} />}
                     </div>
                     <SqlEditor
                       placeholder={

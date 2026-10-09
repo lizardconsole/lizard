@@ -5,7 +5,7 @@ import { runFixAgent } from "../validation-agent";
 import type { AiAgentEvent, QuerySpec } from "@/lib/types";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
-import { AI_MAX_EXPLORATION_STEPS_CEILING } from "@/config";
+import { AI_PANEL_FIX_MAX_STEPS_CEILING } from "@/config";
 
 const bodySchema = z.object({
   title: z.string(),
@@ -15,7 +15,7 @@ const bodySchema = z.object({
   connections: z.array(z.string()).min(1),
   schemas: z.array(z.string()).default([]),
   temperature: z.number().min(0).max(1).optional(),
-  maxExplorationSteps: z.number().int().min(1).max(AI_MAX_EXPLORATION_STEPS_CEILING).optional(),
+  maxExplorationSteps: z.number().int().min(1).max(AI_PANEL_FIX_MAX_STEPS_CEILING).optional(),
   autoDetectRelations: z.boolean().optional(),
   expandScope: z.boolean().optional(),
   hasVariables: z.boolean().default(false),

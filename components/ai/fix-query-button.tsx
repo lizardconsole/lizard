@@ -10,9 +10,26 @@ import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { config } from "@/config/client";
 
-const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set(["autoDetectRelations", "expandScope", "temperature", "maxExplorationSteps"]);
+const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set(["temperature", "maxExplorationSteps"]);
 const FIX_SETTINGS_PREF_KEY = "ai-fix-query-settings";
-const FIX_STEPS_CEILING = 16;
+const FIX_DEFAULT_STEPS = 6;
+
+export interface FixAiSettingsProps {
+  prefKey: string;
+  onChange(value: AiSettingsValue): void;
+}
+
+export function FixAiSettings({ prefKey, onChange }: FixAiSettingsProps) {
+  return (
+    <AiSettings
+      prefKey={prefKey}
+      defaults={{ maxExplorationSteps: FIX_DEFAULT_STEPS }}
+      controls={FIX_SETTINGS_CONTROLS}
+      explorationStepsCeiling={config.AI_PANEL_FIX_MAX_STEPS_CEILING}
+      onChange={onChange}
+    />
+  );
+}
 
 export interface FixQueryButtonProps {
   title: string;
@@ -27,7 +44,7 @@ export interface FixQueryButtonProps {
 const DEFAULT_FIX_SETTINGS: AiSettingsValue = {
   autoDetectRelations: false,
   expandScope: false,
-  maxExplorationSteps: config.AI_MAX_EXPLORATION_STEPS,
+  maxExplorationSteps: FIX_DEFAULT_STEPS,
   temperature: 0,
 };
 
@@ -60,9 +77,9 @@ export function FixQueryButton({
           error,
           connections: query.connections,
           temperature: settings.temperature,
-          maxExplorationSteps: settings.maxExplorationSteps,
-          autoDetectRelations: settings.autoDetectRelations,
-          expandScope: settings.expandScope,
+          maxExplorationSteps: Math.min(settings.maxExplorationSteps, config.AI_PANEL_FIX_MAX_STEPS_CEILING),
+          autoDetectRelations: false,
+          expandScope: false,
           hasVariables,
         },
         { signal: signal() },
@@ -103,14 +120,7 @@ export function FixQueryButton({
       <AsyncButton variant="secondary" size="sm" onClick={run} onCancel={signal.abort} cancelLabel="Stop">
         Fix with AI
       </AsyncButton>
-      {!externalSettings && (
-        <AiSettings
-          prefKey={FIX_SETTINGS_PREF_KEY}
-          controls={FIX_SETTINGS_CONTROLS}
-          explorationStepsCeiling={FIX_STEPS_CEILING}
-          onChange={setOwnSettings}
-        />
-      )}
+      {!externalSettings && <FixAiSettings prefKey={FIX_SETTINGS_PREF_KEY} onChange={setOwnSettings} />}
       <AgentTrace steps={trace} dbml={dbml} running={fixing} className="order-first flex-1 min-w-0 text-left" />
     </div>
   );

@@ -6,7 +6,11 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
-const { aiScopedPrefKey, prefKey } = await import("@/lib/scope-pref-keys");
+const { genKey } = await import("@/lib/gen-key");
+
+function aiScopedPrefKey(name: string, connectionIds: string[], schemas: string[]): string {
+  return genKey("ai", name, connectionIds.toSorted().join(","), schemas.toSorted().join(","));
+}
 
 describe("ai pref key shape", () => {
   it("is all lowercase and dot-separated", () => {
@@ -15,7 +19,6 @@ describe("ai pref key shape", () => {
 
   it("drops empty segments rather than leaving a dangling separator", () => {
     expect(aiScopedPrefKey("maxExplorationSteps", ["conn-B", "conn-A"], [])).toBe("ai.maxexplorationsteps.conn-a,conn-b");
-    expect(prefKey("auto.detect.relations", "")).toBe("auto.detect.relations");
   });
 
   it("is order-independent across connections and schemas", () => {
@@ -60,5 +63,15 @@ describe("generate-page settings persist per scope + schema", () => {
     await store.setUserPref(a.id, key, 12);
     expect(await store.getUserPref(a.id, key)).toBe(12);
     expect(await store.getUserPref(b.id, key)).toBeNull();
+  });
+});
+
+describe("genKey", () => {
+  it("skips falsy parts and flattens nested arrays", () => {
+    const name = "";
+    const schema = "Public";
+    expect(genKey("ai", name && `name:${name}`, schema && `schema:${schema}`, undefined, null, false, ["A", ["b"]])).toBe(
+      "ai.schema:public.a.b",
+    );
   });
 });
