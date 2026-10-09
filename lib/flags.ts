@@ -14,6 +14,7 @@ export interface FeatureFlags {
   ai: boolean;
   export: boolean;
   import: boolean;
+  backup: boolean;
 }
 
 export function readFeatureFlags(): FeatureFlags {
@@ -22,5 +23,6 @@ export function readFeatureFlags(): FeatureFlags {
     ai: isAiConfigured(),
     export: features.has("export"),
     import: features.has("import"),
+    backup: features.has("backup"),
   };
 }

@@ -1,8 +1,10 @@
 "use client";
 
+import { useMemo } from "react";
 import { useConnPref } from "@/hooks/pref";
+import { EMPTY_ARRAY } from "@/lib/utils";
 import { useConnection, useConnections, type ConnectionOption } from "@/components/connections/use-connections";
-import { prefKey } from "@/lib/scope-pref-keys";
+import { genKey } from "@/lib/gen-key";
 
 export interface AiScopePrefs {
   singleConnection: string | null;
@@ -22,22 +24,25 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
   const connectionId = singleConnectionInfo?.id ?? null;
 
   const { data: connectionOptions } = useConnections();
-  const scopeIds = scope.map((name) => connectionOptions.find((c) => c.name === name)?.id ?? name);
+  const scopeIds = useMemo(
+    () => scope.map((name) => connectionOptions.find((c) => c.name === name)?.id ?? name),
+    [scope, connectionOptions],
+  );
 
-  const [schemaScope, setSchemaScope] = useConnPref<string[]>(connectionId ?? "", "schema.scope", [], {
+  const [schemaScope, setSchemaScope] = useConnPref<string[]>(connectionId ?? "", "schema.scope", EMPTY_ARRAY, {
     enabled: !!connectionId,
   });
 
   const [autoDetectRelations, setAutoDetectRelations] = useConnPref<boolean>(
     connectionId ?? "",
-    prefKey("auto.detect.relations", schemaScope.toSorted().join(",")),
+    genKey("auto.detect.relations", schemaScope.toSorted().join(",")),
     false,
     { enabled: !!connectionId },
   );
 
   const [expandScope, setExpandScope] = useConnPref<boolean>(
     connectionId ?? "",
-    prefKey("expand.scope", schemaScope.toSorted().join(",")),
+    genKey("expand.scope", schemaScope.toSorted().join(",")),
     false,
     { enabled: !!connectionId },
   );

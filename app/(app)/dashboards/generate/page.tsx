@@ -2,7 +2,7 @@
 
 import { usePermission } from "@/hooks/permission";
 import { useState, useEffect } from "react";
-import { NUL } from "@/lib/utils";
+import { EMPTY_ARRAY, NUL } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, Sparkles, TriangleAlert } from "lucide-react";
@@ -29,7 +29,7 @@ import { useRequireAccess } from "@/hooks/require-access";
 import { useSignal } from "@/hooks/signal";
 import { useKey } from "@/hooks/key";
 import { usePref } from "@/hooks/pref";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
+import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
 
 interface DashboardAiSettings extends AiSettingsValue {
@@ -54,7 +54,7 @@ export default function GenerateDashboardPage() {
   const { canEdit } = usePermission();
   useRequireAccess(canEdit, { loading: authLoading, fallback: "/dashboards" });
   const [prompt, setPrompt] = useState("");
-  const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, []);
+  const [scope, setScope] = usePref<string[]>(SCOPE_PREF_KEY, EMPTY_ARRAY);
   const [busy, setBusy] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [dbml, setDbml] = useState<string>("");
@@ -64,7 +64,7 @@ export default function GenerateDashboardPage() {
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
-  const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
+  const settingKey = (name: string) => genKey("ai", name, scopeIds.toSorted().join(","), schemaScope.toSorted().join(","));
   const [settings, setSettings] = useState<DashboardAiSettings>();
 
   const planKey = [prompt, ...scope.toSorted(), NUL, ...schemaScope.toSorted()].join(NUL);

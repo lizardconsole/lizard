@@ -19,12 +19,12 @@ import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { usePref } from "@/hooks/pref";
-import { SCOPE_PREF_KEY } from "@/lib/scope-pref-keys";
+import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
 import type { BlockSpec, DbEngine, QuerySpec, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
-import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { FixQueryButton } from "@/components/ai/fix-query-button";
+import type { AiSettingsValue } from "@/components/ai/ai-settings";
+import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
 import { requiresFederation } from "@/lib/types";
 import { dialectForEngines, resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -145,7 +145,9 @@ export function SqlTab() {
             <div className="min-w-40 flex-1">
               <ConnectionScopePicker value={selectedNames} onChange={setSelectedNames} autoSelectFirst={!scopeLoading} />
             </div>
-            {config.features.ai && <AiSettings prefKey="ai-explore-sql-settings" onChange={setAiSettings} />}
+            {config.features.ai && (
+              <FixAiSettings prefKey={genKey("ai", "explore-sql-settings", selectedNames.toSorted().join(","))} onChange={setAiSettings} />
+            )}
           </div>
           {selectedNames.length > 1 && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>

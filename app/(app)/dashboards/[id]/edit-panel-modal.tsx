@@ -21,8 +21,9 @@ import { substituteVariables } from "@/lib/dashboard-variables";
 import { useAction } from "@/hooks/action";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
-import { FixQueryButton } from "@/components/ai/fix-query-button";
-import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
+import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
+import { genKey } from "@/lib/gen-key";
+import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { config } from "@/config/client";
 
 interface EditPanelModalProps {
@@ -57,6 +58,31 @@ function PanelPreview({ spec, preview }: PanelPreviewProps) {
   }
   if (preview.result) return <BlockRenderer spec={spec} result={preview.result} height="100%" />;
   return <Skeleton className="h-full w-full" />;
+}
+
+interface PanelActionsProps {
+  title: string;
+  query: BlockSpec["query"];
+  error: string | null;
+  settings: AiSettingsValue | undefined;
+  canRun: boolean;
+  onRun(): unknown;
+  onCancel(): void;
+  onFixed(fixed: BlockSpec["query"]): void;
+  onError(message: string): void;
+}
+
+function PanelActions({ title, query, error, settings, canRun, onRun, onCancel, onFixed, onError }: PanelActionsProps) {
+  return (
+    <>
+      {error && config.features.ai && (
+        <FixQueryButton title={title} query={query} error={error} hasVariables settings={settings} onFixed={onFixed} onError={onError} />
+      )}
+      <Button variant="secondary" disabled={!canRun} onClick={onRun} onCancel={onCancel} cancelLabel="Cancel query">
+        Run preview
+      </Button>
+    </>
+  );
 }
 
 export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelModalProps) {
@@ -104,8 +130,10 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
   }, []);
 
   const queryDirty = draft.sql !== spec.query.sql || JSON.stringify(draft.conns) !== JSON.stringify(spec.query.connections);
+  const draftQuery = { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect };
+  const canRun = !!draft.sql.trim() && draft.conns.length > 0;
   const runEdited = () => {
-    const next = { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } };
+    const next = { ...spec, query: draftQuery };
     setSpec(() => next);
     return run(next);
   };
@@ -121,7 +149,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
   }
 
   async function save() {
-    const next = queryDirty ? { ...spec, query: { ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect } } : spec;
+    const next = queryDirty ? { ...spec, query: draftQuery } : spec;
     try {
       await onSave(next);
     } catch (e) {
@@ -164,7 +192,9 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                     autoSelectFirst
                     className="max-w-md flex-1"
                   />
-                  {config.features.ai && <AiSettings prefKey="ai-edit-panel-settings" onChange={setSettings} />}
+                  {config.features.ai && (
+                    <FixAiSettings prefKey={genKey("ai", "edit-panel-settings", draft.conns.toSorted().join(","))} onChange={setSettings} />
+                  )}
                 </div>
                 <SqlEditor
                   value={draft.sql}
@@ -187,32 +217,21 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               </>
             }
             actions={
-              <>
-                {preview.error && config.features.ai && (
-                  <FixQueryButton
-                    title={spec.title}
-                    query={{ ...spec.query, sql: draft.sql, connections: draft.conns, target, dialect }}
-                    error={preview.error}
-                    hasVariables
-                    settings={settings}
-                    onFixed={onFixed}
-                    onError={(message) =>
-                      setPreview((p) => {
-                        p.error = message;
-                      })
-                    }
-                  />
-                )}
-                <Button
-                  variant="secondary"
-                  disabled={!draft.sql.trim() || draft.conns.length === 0}
-                  onClick={runEdited}
-                  onCancel={run.abort}
-                  cancelLabel="Cancel query"
-                >
-                  Run preview
-                </Button>
-              </>
+              <PanelActions
+                title={spec.title}
+                query={draftQuery}
+                error={preview.error}
+                settings={settings}
+                canRun={canRun}
+                onRun={runEdited}
+                onCancel={run.abort}
+                onFixed={onFixed}
+                onError={(message) =>
+                  setPreview((p) => {
+                    p.error = message;
+                  })
+                }
+              />
             }
             sidebar={
               preview.result ? (
@@ -222,7 +241,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
               )
             }
             save={
-              <Button className="w-full justify-center" disabled={busy || !draft.sql.trim() || draft.conns.length === 0} onClick={save}>
+              <Button className="w-full justify-center" disabled={busy || !canRun} onClick={save}>
                 Save changes
               </Button>
             }

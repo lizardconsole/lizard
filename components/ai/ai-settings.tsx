@@ -162,7 +162,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
                 </span>
               </div>
               <Slider
-                min={4}
+                min={2}
                 max={explorationStepsCeiling}
                 step={1}
                 value={[shownSteps]}

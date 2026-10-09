@@ -13,7 +13,8 @@ import { ConnectionScopePicker } from "@/components/connections/connection-scope
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SCOPE_PREF_KEY, aiScopedPrefKey } from "@/lib/scope-pref-keys";
+import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
+import { EMPTY_ARRAY } from "@/lib/utils";
 import { ActiveTurnTrace } from "./active-turn-trace";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
@@ -44,13 +45,13 @@ export function AiConversationProvider({ children }: ChildrenProps) {
   const params = useParams<ConversationParams>();
   const conversationId = params.conversation ?? null;
 
-  const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
+  const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, EMPTY_ARRAY);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingKey = (name: string) => aiScopedPrefKey(name, scopeIds, schemaScope);
+  const settingKey = (name: string) => genKey("ai", name, scopeIds.toSorted().join(","), schemaScope.toSorted().join(","));
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope } = useAiConversation({
