@@ -16,6 +16,7 @@ import { MANIFEST_TABLE, listBackupTables, listTableColumns, quoteIdentifier, re
 
 const MAX_BATCH_PARAMS = 30_000;
 const MAX_PROBLEMS = 20;
+export const MAX_LINE_CHARS = 16 * 1024 * 1024;
 
 const entrySchema = z.tuple([z.string(), z.record(z.string(), z.union([z.string(), z.number(), z.null()]))]);
 const manifestSchema = z.record(z.string(), z.number().int().nonnegative());
@@ -31,11 +32,13 @@ export interface RestoreResult {
   total: number;
   tables: Record<string, number>;
   ignored: IgnoredSchema;
+  verified: boolean;
 }
 
 interface Validated {
   counts: Record<string, number>;
   ignored: IgnoredSchema;
+  verified: boolean;
 }
 
 interface Batch {
@@ -44,13 +47,12 @@ interface Batch {
   values: Param[][];
 }
 
-interface Entry {
-  table: string;
-  row: Record<string, Cell>;
-}
-
 function incomplete(): CrudError {
   return new CrudError("The backup file is incomplete or not a valid gzip archive");
+}
+
+function lineTooLarge(): CrudError {
+  return new CrudError("A line in the backup file is too large, so nothing was changed");
 }
 
 async function* readLines(file: string): AsyncGenerator<string> {
@@ -63,10 +65,12 @@ async function* readLines(file: string): AsyncGenerator<string> {
       buffer += chunk;
       let newline = buffer.indexOf("\n");
       while (newline !== -1) {
+        if (newline > MAX_LINE_CHARS) throw lineTooLarge();
         yield buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
         newline = buffer.indexOf("\n");
       }
+      if (buffer.length > MAX_LINE_CHARS) throw lineTooLarge();
     }
   } catch (e) {
     if (e instanceof CrudError) throw e;
@@ -157,7 +161,7 @@ async function validate(file: string, known: Map<string, Set<string>>, signal: A
     const more = problems.size > shown.length ? [`…and ${problems.size - shown.length} more`] : [];
     throw new CrudError(["This backup can't be restored, so nothing was changed:", ...shown, ...more].join("\n"));
   }
-  return { counts, ignored };
+  return { counts, ignored, verified: manifest !== null };
 }
 
 function insertSql(batch: Batch): string {
@@ -178,17 +182,16 @@ async function insertBatch(batch: Batch): Promise<void> {
 
 async function loadRows(file: string, known: Map<string, Set<string>>, signal: AbortSignal): Promise<void> {
   let batch: Batch | null = null;
-  const flush = async () => {
+  async function flush(): Promise<void> {
     const pending = batch;
     batch = null;
     if (pending) await insertBatch(pending);
-  };
+  }
   for await (const line of readLines(file)) {
     ensureNotCancelled(signal);
     if (!line.trim()) continue;
-    const entry = parseEntry(line);
-    if (!entry || entry[0] === MANIFEST_TABLE) continue;
-    const { table, row }: Entry = { table: entry[0], row: entry[1] };
+    const [table, row] = JSON.parse(line) as [string, Record<string, Cell>];
+    if (table === MANIFEST_TABLE) continue;
     const knownColumns = known.get(table);
     if (!knownColumns) continue;
     const columns = Object.keys(row).filter((column) => knownColumns.has(column));
@@ -230,7 +233,7 @@ async function replaceAll(
   const touched = new Set<string>();
   await transaction(async () => {
     if (DIALECT === "postgres") {
-      await statement(`LOCK TABLE ${tables.map(quoteIdentifier).join(", ")} IN EXCLUSIVE MODE`).run();
+      await statement(`LOCK TABLE ${[...tables, "sessions"].map(quoteIdentifier).join(", ")} IN EXCLUSIVE MODE`).run();
     }
     for (const id of await connectionIds()) touched.add(id);
     await statement("DELETE FROM sessions").run();
@@ -249,14 +252,14 @@ export async function restoreBackup(body: ReadableStream<Uint8Array>, signal: Ab
   try {
     await spool(body, file, signal);
     const known = await listTableColumns(await listBackupTables());
-    const { counts, ignored } = await validate(file, known, signal);
+    const { counts, ignored, verified } = await validate(file, known, signal);
     await flushAudit();
     const connections = await replaceAll(file, known, counts, signal);
     for (const id of connections) closePools(id);
     resetMetadataCaches();
     invalidateCatalog();
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-    return { total, tables: counts, ignored };
+    return { total, tables: counts, ignored, verified };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

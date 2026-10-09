@@ -1,11 +1,7 @@
-import { ok, fail } from "@/lib/api";
+import { handler } from "@/lib/handler";
 import { requireBackupAdmin } from "../access";
 
-export async function POST() {
-  try {
-    await requireBackupAdmin();
-    return ok({});
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const POST = handler(async function POST() {
+  await requireBackupAdmin();
+  return {};
+});

@@ -9,7 +9,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
 const { toStream: backupStream } = await import("@/lib/backup/export");
-const { restoreBackup } = await import("@/lib/backup/restore");
+const { restoreBackup, MAX_LINE_CHARS } = await import("@/lib/backup/restore");
 const { listBackupTables } = await import("@/lib/backup/schema");
 const { statement } = await import("@/lib/metadata/db");
 const { toDashboardExport } = await import("@/lib/dashboard-export");
@@ -168,6 +168,19 @@ describe("backup", () => {
 
     expect(await dump()).toEqual(before);
     expect(result.ignored).toEqual({ tables: { schema_migrations: 2 }, columns: { dashboards: ["tags"] } });
+  });
+
+  it("marks a restore as verified only when the file carries a manifest", async () => {
+    const entries = entriesOf(await exportBackup());
+    expect((await restore(pack(entries))).verified).toBe(true);
+    expect((await restore(pack(entries.slice(0, -1)))).verified).toBe(false);
+  });
+
+  it("refuses a line larger than the limit and changes nothing", async () => {
+    const before = await dump();
+    const huge = pack([["dashboards", { id: "huge", name: "x".repeat(MAX_LINE_CHARS + 1) }]]);
+    await expect(restore(huge)).rejects.toThrow(/too large/);
+    expect(await dump()).toEqual(before);
   });
 
   it("never exports schema_migrations, even when the database has one", async () => {

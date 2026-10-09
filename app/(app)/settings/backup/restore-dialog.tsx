@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { RestoreResult } from "@/lib/backup/restore";
 
-export type RestoreOutcome = { status: "done"; result: RestoreResult } | { status: "failed"; message: string };
+export type RestoreOutcome = { status: "done"; result: RestoreResult } | { status: "failed"; message: string; uncertain: boolean };
 
 export interface RestoreDialogProps {
   file: File | null;
@@ -48,6 +48,11 @@ function DoneView({ result }: DoneViewProps) {
           </li>
         ))}
       </ul>
+      {!result.verified && (
+        <p className="text-[13px] text-amber-700 dark:text-amber-300">
+          This file has no manifest, so its completeness couldn't be verified.
+        </p>
+      )}
       {ignoredTables.length > 0 && (
         <p className="text-[13px] text-muted-foreground">Ignored tables not in this version: {ignoredTables.join(", ")}</p>
       )}
@@ -63,14 +68,19 @@ function DoneView({ result }: DoneViewProps) {
 
 interface FailedViewProps {
   message: string;
+  uncertain: boolean;
 }
 
-function FailedView({ message }: FailedViewProps) {
+function FailedView({ message, uncertain }: FailedViewProps) {
   return (
     <>
       <AlertDialogHeader>
-        <AlertDialogTitle>Restore failed</AlertDialogTitle>
-        <AlertDialogDescription>Nothing was changed.</AlertDialogDescription>
+        <AlertDialogTitle>{uncertain ? "Restore result unknown" : "Restore failed"}</AlertDialogTitle>
+        <AlertDialogDescription>
+          {uncertain
+            ? "The connection was lost before the server replied, so the restore may have completed. Sign in again and check before retrying."
+            : "Nothing was changed."}
+        </AlertDialogDescription>
       </AlertDialogHeader>
       <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-[13px] text-destructive">{message}</pre>
       <AlertDialogFooter>
@@ -86,7 +96,7 @@ export function RestoreDialog({ file, restoring, progress, outcome, onConfirm, o
     <AlertDialog open={file !== null} onOpenChange={(open) => !open && !restoring && onClose()}>
       <AlertDialogContent className="data-[size=default]:sm:max-w-2xl">
         {outcome?.status === "done" && <DoneView result={outcome.result} />}
-        {outcome?.status === "failed" && <FailedView message={outcome.message} />}
+        {outcome?.status === "failed" && <FailedView message={outcome.message} uncertain={outcome.uncertain} />}
         {!outcome && (
           <>
             <AlertDialogHeader>

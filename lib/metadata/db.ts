@@ -250,8 +250,10 @@ export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 async function sqliteSnapshot<T>(fn: () => Promise<T>): Promise<T> {
+  const path = sqlitePath();
+  if (path === ":memory:") return fn();
   const reader = new Kysely<Schema>({
-    dialect: new SqliteDialect({ database: new Database(sqlitePath(), { readonly: true, fileMustExist: true }) }),
+    dialect: new SqliteDialect({ database: new Database(path, { readonly: true, fileMustExist: true }) }),
   });
   try {
     return await reader.transaction().execute(async (trx) => {

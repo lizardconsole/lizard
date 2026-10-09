@@ -7,6 +7,13 @@ interface SseInit {
   signal?: AbortSignal;
 }
 
+export class ConnectionLostError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConnectionLostError";
+  }
+}
+
 export type RequestParamValue = string | number | boolean | undefined | null;
 export type RequestParams = Record<string, RequestParamValue | RequestParamValue[]>;
 
@@ -127,7 +134,7 @@ export namespace request {
         try {
           response = JSON.parse(xhr.responseText);
         } catch {
-          fail(new Error(`Request failed (HTTP ${xhr.status})`));
+          fail(new ConnectionLostError(`Request failed (HTTP ${xhr.status})`));
           return;
         }
         if (xhr.status < 200 || xhr.status >= 300) {
@@ -138,7 +145,7 @@ export namespace request {
         state.finished = true;
         notify();
       };
-      xhr.onerror = () => fail(new Error("Request failed — the connection was lost"));
+      xhr.onerror = () => fail(new ConnectionLostError("Request failed — the connection was lost"));
       xhr.onabort = () => fail(new DOMException("Request cancelled", "AbortError"));
 
       const onAbort = () => xhr.abort();

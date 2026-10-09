@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { config } from "@/config/client";
 import { startBrowserDownload } from "@/lib/exports/download";
-import { request } from "@/lib/request";
+import { ConnectionLostError, request } from "@/lib/request";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useAuth } from "@/components/auth-context";
 import type { RestoreResult } from "@/lib/backup/restore";
@@ -45,7 +45,11 @@ export function BackupClient() {
         if (update.type === "done") setOutcome({ status: "done", result: update.body });
       }
     } catch (err) {
-      setOutcome({ status: "failed", message: err instanceof Error ? err.message : "Restore failed" });
+      setOutcome({
+        status: "failed",
+        message: err instanceof Error ? err.message : "Restore failed",
+        uncertain: err instanceof ConnectionLostError,
+      });
     } finally {
       setRestoring(false);
       setProgress(null);
@@ -53,10 +57,10 @@ export function BackupClient() {
   }
 
   function closeRestore() {
-    const restored = outcome?.status === "done";
+    const signedOut = outcome?.status === "done" || (outcome?.status === "failed" && outcome.uncertain);
     setFile(null);
     setOutcome(null);
-    if (restored) window.location.assign("/login");
+    if (signedOut) window.location.assign("/login");
   }
 
   return (
