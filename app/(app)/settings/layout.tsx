@@ -9,7 +9,8 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Database, Eraser, ScrollText, User, Users } from "lucide-react";
+import { Database, DatabaseBackup, Eraser, ScrollText, User, Users } from "lucide-react";
+import { config } from "@/config/client";
 import { useConnection } from "./use-connection";
 
 const TABS = [
@@ -18,7 +19,10 @@ const TABS = [
   { value: "teams", label: "Teams", icon: Users, adminOnly: false, managerOnly: false },
   { value: "audit", label: "Audit log", icon: ScrollText, adminOnly: false, managerOnly: true },
   { value: "cleanup", label: "Cleanup", icon: Eraser, adminOnly: true, managerOnly: false },
+  { value: "backup", label: "Backup", icon: DatabaseBackup, adminOnly: true, managerOnly: false, feature: "backup" },
 ] as const;
+
+type SettingsTab = (typeof TABS)[number];
 
 const SEGMENT_LABELS: Record<string, string> = {
   connections: "Connections",
@@ -26,6 +30,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   teams: "Teams",
   audit: "Audit log",
   cleanup: "Cleanup",
+  backup: "Backup",
   create: "New",
   edit: "Edit",
   doctor: "AI doctor",
@@ -63,7 +68,15 @@ export default function SettingsLayout({ children }: ChildrenProps) {
   const segments = pathname.split("/").filter(Boolean).slice(1);
   const active = segments[0] ?? "connections";
   const activeTab = TABS.find((t) => t.value === active);
-  const allowed = (t: (typeof TABS)[number]) => (!t.adminOnly || isAdmin) && (!t.managerOnly || canManage);
+  function featureEnabled(t: SettingsTab): boolean {
+    return !("feature" in t) || config.features[t.feature];
+  }
+  function allowed(t: SettingsTab): boolean {
+    if (!featureEnabled(t)) return false;
+    if (t.adminOnly && !isAdmin) return false;
+    if (t.managerOnly && !canManage) return false;
+    return true;
+  }
   const isUsersCreateRoute = active === "users" && segments[1] === "create";
   const routeAllowed = !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? canManage : allowed(activeTab));
 
@@ -79,7 +92,7 @@ export default function SettingsLayout({ children }: ChildrenProps) {
       <Tabs value={active} className="max-w-full">
         <div className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-thin">
           <TabsList className="w-max min-w-max">
-            {TABS.map((t) =>
+            {TABS.filter(featureEnabled).map((t) =>
               allowed(t) ? (
                 <TabsTrigger
                   key={t.value}

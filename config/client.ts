@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { ClientConfig } from "./read-client";
 
 export const config: ClientConfig = {
-  features: { ai: false, export: false, import: false },
+  features: { ai: false, export: false, import: false, backup: false },
   DEFAULT_PAGE_SIZE: 0,
   PAGE_MAX_SIZE: 0,
   QUERY_BATCH_MAX: 0,
