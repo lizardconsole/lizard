@@ -1,5 +1,10 @@
 import { once } from "node:events";
-import { Readable } from "node:stream";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough, Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { createGzip, type Gzip } from "node:zlib";
 import { EXPORT_CHUNK_SIZE } from "@/config";
 import { DIALECT, snapshot, statement, type Row } from "@/lib/metadata/db";
@@ -47,6 +52,7 @@ async function* backupChunks(signal: AbortSignal): AsyncGenerator<string> {
 }
 
 async function drained(gzip: Gzip, signal: AbortSignal): Promise<void> {
+  if (gzip.destroyed) throw new AbortError();
   const settled = new AbortController();
   const stop = AbortSignal.any([signal, settled.signal]);
   try {
@@ -57,20 +63,39 @@ async function drained(gzip: Gzip, signal: AbortSignal): Promise<void> {
   if (gzip.destroyed) throw new AbortError();
 }
 
-async function writeBackup(gzip: Gzip, signal: AbortSignal): Promise<void> {
-  for await (const chunk of backupChunks(signal)) {
-    if (!gzip.write(chunk)) await drained(gzip, signal);
+async function writeBackupFile(file: string, signal: AbortSignal): Promise<void> {
+  const gzip = createGzip();
+  const written = pipeline(gzip, createWriteStream(file));
+  try {
+    for await (const chunk of backupChunks(signal)) {
+      if (!gzip.write(chunk)) await drained(gzip, signal);
+    }
+    gzip.end();
+  } catch (err) {
+    written.catch(() => {});
+    gzip.destroy();
+    throw err;
   }
-  gzip.end();
+  await written;
+}
+
+async function produceBackup(out: PassThrough, signal: AbortSignal): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "lizard-export-"));
+  const file = join(dir, "backup.gzip");
+  try {
+    await flushAudit();
+    await snapshot(() => writeBackupFile(file, signal));
+    await pipeline(createReadStream(file), out, { signal });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 export function toStream(signal: AbortSignal): ReadableStream<Uint8Array> {
-  const gzip = createGzip();
-  flushAudit()
-    .then(() => snapshot(() => writeBackup(gzip, signal)))
-    .catch((err) => {
-      if (!signal.aborted && !isAbortError(err)) log.error({ err }, "backup export failed");
-      gzip.destroy(err instanceof Error ? err : new Error(String(err)));
-    });
-  return Readable.toWeb(gzip) as ReadableStream<Uint8Array>;
+  const out = new PassThrough();
+  produceBackup(out, signal).catch((err) => {
+    if (!signal.aborted && !isAbortError(err)) log.error({ err }, "backup export failed");
+    out.destroy(err instanceof Error ? err : new Error(String(err)));
+  });
+  return Readable.toWeb(out) as ReadableStream<Uint8Array>;
 }

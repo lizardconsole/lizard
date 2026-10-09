@@ -183,6 +183,13 @@ describe("backup", () => {
     expect(await dump()).toEqual(before);
   });
 
+  it("refuses a backup that would leave no active admin, and changes nothing", async () => {
+    const before = await dump();
+    await expect(restore(pack([]))).rejects.toThrow(/no active admin/);
+    await expect(restore(pack([["old_table", { a: 1 }]]))).rejects.toThrow(/no active admin/);
+    expect(await dump()).toEqual(before);
+  });
+
   it("never exports schema_migrations, even when the database has one", async () => {
     await statement("CREATE TABLE schema_migrations (version TEXT)").run();
     try {

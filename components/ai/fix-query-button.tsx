@@ -26,6 +26,7 @@ export function FixAiSettings({ prefKey, onChange }: FixAiSettingsProps) {
       defaults={{ maxExplorationSteps: FIX_DEFAULT_STEPS }}
       controls={FIX_SETTINGS_CONTROLS}
       explorationStepsCeiling={config.AI_PANEL_FIX_MAX_STEPS_CEILING}
+      explorationStepsFloor={2}
       onChange={onChange}
     />
   );

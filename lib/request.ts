@@ -7,6 +7,8 @@ interface SseInit {
   signal?: AbortSignal;
 }
 
+const GATEWAY_STATUSES = new Set([502, 504]);
+
 export class ConnectionLostError extends Error {
   constructor(message: string) {
     super(message);
@@ -134,7 +136,8 @@ export namespace request {
         try {
           response = JSON.parse(xhr.responseText);
         } catch {
-          fail(new ConnectionLostError(`Request failed (HTTP ${xhr.status})`));
+          const message = `Request failed (HTTP ${xhr.status})`;
+          fail(GATEWAY_STATUSES.has(xhr.status) ? new ConnectionLostError(message) : new Error(message));
           return;
         }
         if (xhr.status < 200 || xhr.status >= 300) {

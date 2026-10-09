@@ -12,8 +12,10 @@ import { flushAudit, resetMetadataCaches } from "@/lib/metadata/store";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { closePools } from "@/app/api/database/pool/pools";
 import { CrudError } from "@/lib/errors";
+import { logger } from "@/lib/logger";
 import { MANIFEST_TABLE, listBackupTables, listTableColumns, quoteIdentifier, resetIdentitySequences } from "./schema";
 
+const log = logger.child({ component: "backup-restore" });
 const MAX_BATCH_PARAMS = 30_000;
 const MAX_PROBLEMS = 20;
 export const MAX_LINE_CHARS = 16 * 1024 * 1024;
@@ -217,6 +219,20 @@ async function verifyLoaded(tables: string[], expected: Record<string, number>):
     const orphans = await statement("PRAGMA foreign_key_check").all();
     if (orphans.length > 0) throw new CrudError("Restore verification found rows with missing parents, so nothing was changed");
   }
+  const admins = await statement("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get<{ n: number }>();
+  if (Number(admins?.n ?? 0) === 0) {
+    throw new CrudError("This backup has no active admin user, so restoring it would lock everyone out. Nothing was changed.");
+  }
+}
+
+function cleanUpAfterRestore(connections: string[]): void {
+  try {
+    for (const id of connections) closePools(id);
+    resetMetadataCaches();
+    invalidateCatalog();
+  } catch (err) {
+    log.error({ err }, "cleanup after a committed restore failed");
+  }
 }
 
 async function connectionIds(): Promise<string[]> {
@@ -254,10 +270,7 @@ export async function restoreBackup(body: ReadableStream<Uint8Array>, signal: Ab
     const known = await listTableColumns(await listBackupTables());
     const { counts, ignored, verified } = await validate(file, known, signal);
     await flushAudit();
-    const connections = await replaceAll(file, known, counts, signal);
-    for (const id of connections) closePools(id);
-    resetMetadataCaches();
-    invalidateCatalog();
+    cleanUpAfterRestore(await replaceAll(file, known, counts, signal));
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
     return { total, tables: counts, ignored, verified };
   } finally {

@@ -135,6 +135,8 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     [scopeIds, schemaScope],
   );
   const [settings, setSettings] = useState<AiSettingsValue>();
+  const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns.toSorted().join(",")), [draft.sqlConns]);
+  const [fixSettings, setFixSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
   const sqlDialect = dialectFor(draft.sqlConns);
@@ -352,7 +354,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                         autoSelectFirst
                         className="max-w-md flex-1"
                       />
-                      {aiEnabled && <FixAiSettings prefKey={settingsKey} onChange={setSettings} />}
+                      {aiEnabled && <FixAiSettings prefKey={fixSettingsKey} onChange={setFixSettings} />}
                     </div>
                     <SqlEditor
                       placeholder={
@@ -400,7 +402,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                         }}
                         error={preview.error}
                         hasVariables
-                        settings={settings}
+                        settings={fixSettings}
                         onFixed={onSqlFixed}
                         onError={(message) =>
                           setPreview((p) => {

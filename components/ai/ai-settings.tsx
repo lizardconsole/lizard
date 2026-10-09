@@ -28,6 +28,7 @@ export interface AiSettingsProps<T extends AiSettingsValue> {
   defaults?: PartialAiSettings<T>;
   onChange(value: T): void;
   explorationStepsCeiling?: number;
+  explorationStepsFloor?: number;
   controls?: Set<AiSettingsControl>;
   className?: string;
   children?(value: T, onChange: (value: T) => void): ReactNode;
@@ -38,6 +39,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
   defaults,
   onChange,
   explorationStepsCeiling = config.AI_MAX_EXPLORATION_STEPS_CEILING,
+  explorationStepsFloor = 4,
   controls = ALL_CONTROLS,
   className,
   children,
@@ -162,7 +164,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
                 </span>
               </div>
               <Slider
-                min={2}
+                min={explorationStepsFloor}
                 max={explorationStepsCeiling}
                 step={1}
                 value={[shownSteps]}
