@@ -5,13 +5,13 @@ import { toast } from "sonner";
 import { AlertTriangle, DatabaseBackup, Download, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { config } from "@/config/client";
 import { startBrowserDownload } from "@/lib/exports/download";
 import { request } from "@/lib/request";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useAuth } from "@/components/auth-context";
 import type { RestoreResult } from "@/lib/backup/restore";
+import { RestoreDialog, type RestoreOutcome } from "./restore-dialog";
 
 const BACKUP_URL = "/api/settings/backup";
 
@@ -21,6 +21,7 @@ export function BackupClient() {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [outcome, setOutcome] = useState<RestoreOutcome | null>(null);
 
   useRequireAccess(isAdmin && config.features.backup, { loading, fallback: "/settings/connections" });
 
@@ -41,17 +42,21 @@ export function BackupClient() {
         headers: { "Content-Type": "application/gzip" },
       })) {
         if (update.type === "upload" && update.total > 0) setProgress(Math.round((update.loaded / update.total) * 100));
-        if (update.type === "done") {
-          toast.success(`Restored ${update.body.inserted.toLocaleString()} rows, skipped ${update.body.skipped.toLocaleString()}.`);
-        }
+        if (update.type === "done") setOutcome({ status: "done", result: update.body });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Restore failed");
+      setOutcome({ status: "failed", message: err instanceof Error ? err.message : "Restore failed" });
     } finally {
       setRestoring(false);
       setProgress(null);
-      setFile(null);
     }
+  }
+
+  function closeRestore() {
+    const restored = outcome?.status === "done";
+    setFile(null);
+    setOutcome(null);
+    if (restored) window.location.assign("/login");
   }
 
   return (
@@ -71,8 +76,8 @@ export function BackupClient() {
             <Download className="size-4 text-muted-foreground" /> Export
           </h3>
           <p className="text-[13px] text-muted-foreground">
-            Streams every row of every table (users, connections, dashboards, audit log, history…) as one{" "}
-            <code className="text-[12px]">{`["table", {…}]`}</code> array per line.
+            Streams a consistent snapshot of every table (users, connections, dashboards, audit log, history…) as one{" "}
+            <code className="text-[12px]">{`["table", {…}]`}</code> array per line, followed by a manifest of row counts.
           </p>
           <div>
             <Button onClick={download}>
@@ -86,7 +91,8 @@ export function BackupClient() {
             <Upload className="size-4 text-muted-foreground" /> Restore
           </h3>
           <p className="text-[13px] text-muted-foreground">
-            Merges a backup file (.gzip) into the current metadata. Rows that already exist or can't be inserted are skipped.
+            Replaces all current metadata with a backup file (.gzip). It is all or nothing: if anything can't be restored exactly, nothing
+            changes.
           </p>
           <div>
             <input
@@ -116,16 +122,13 @@ export function BackupClient() {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={file !== null}
-        onOpenChange={(open) => !open && setFile(null)}
-        title="Restore from backup?"
-        description={`Rows from ${file?.name ?? "the backup"} will be added to Lizard's metadata. Existing rows with the same keys are kept as they are.`}
-        confirmLabel="Restore"
-        destructive={false}
-        pendingLabel="Restoring…"
-        pending={restoring}
+      <RestoreDialog
+        file={file}
+        restoring={restoring}
+        progress={progress}
+        outcome={outcome}
         onConfirm={() => file && restore(file)}
+        onClose={closeRestore}
       />
     </div>
   );

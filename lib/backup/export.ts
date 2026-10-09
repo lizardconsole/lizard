@@ -6,7 +6,7 @@ import { DIALECT, snapshot, statement, type Row } from "@/lib/metadata/db";
 import { flushAudit } from "@/lib/metadata/store";
 import { logger } from "@/lib/logger";
 import { AbortError, isAbortError } from "@/lib/errors";
-import { listBackupTables, quoteIdentifier } from "./schema";
+import { MANIFEST_TABLE, listBackupTables, quoteIdentifier } from "./schema";
 
 const log = logger.child({ component: "backup-export" });
 const POSITION = "lizard_backup_pos";
@@ -35,11 +35,15 @@ async function* pages(table: string, signal: AbortSignal): AsyncGenerator<Row[]>
 }
 
 async function* backupChunks(signal: AbortSignal): AsyncGenerator<string> {
+  const counts: Record<string, number> = {};
   for (const table of await listBackupTables()) {
+    counts[table] = 0;
     for await (const rows of pages(table, signal)) {
+      counts[table] += rows.length;
       yield rows.map((row) => `${JSON.stringify([table, row])}\n`).join("");
     }
   }
+  yield `${JSON.stringify([MANIFEST_TABLE, counts])}\n`;
 }
 
 async function drained(gzip: Gzip, signal: AbortSignal): Promise<void> {

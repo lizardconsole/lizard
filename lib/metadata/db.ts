@@ -249,8 +249,27 @@ export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
+async function sqliteSnapshot<T>(fn: () => Promise<T>): Promise<T> {
+  const reader = new Kysely<Schema>({
+    dialect: new SqliteDialect({ database: new Database(sqlitePath(), { readonly: true, fileMustExist: true }) }),
+  });
+  try {
+    return await reader.transaction().execute(async (trx) => {
+      const ctx: TxContext = { trx, open: true, afterCommit: [] };
+      try {
+        return await txStorage.run(ctx, fn);
+      } finally {
+        ctx.open = false;
+      }
+    });
+  } finally {
+    await reader.destroy();
+  }
+}
+
 export async function snapshot<T>(fn: () => Promise<T>): Promise<T> {
-  if (inTransaction() || DIALECT !== "postgres") return fn();
+  if (inTransaction()) return fn();
+  if (DIALECT === "sqlite") return sqliteSnapshot(fn);
   return metaDb()
     .transaction()
     .setIsolationLevel("repeatable read")
