@@ -67,6 +67,25 @@ describe("backup", () => {
     expect((await listBackupTables()).includes("users")).toBe(true);
   });
 
+  it("rejects a truncated backup file", async () => {
+    const whole = await readAll(backupStream(new AbortController().signal));
+    const truncated = whole.subarray(0, Math.floor(whole.length / 2));
+    await expect(restoreBackup(toStream(truncated), new AbortController().signal)).rejects.toThrow(/incomplete/);
+  });
+
+  it("exports consistently while rows are being written", async () => {
+    const user = await auth.createUser({ email: "concurrent@corp.com", password: "pw12345678", role: "user" });
+    const exporting = readAll(backupStream(new AbortController().signal));
+    for (let i = 0; i < 20; i++) await store.addDashboard({ name: `Concurrent ${i}`, ownerId: user.id, shared: true });
+    const rows = gunzipSync(await exporting)
+      .toString()
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as [string, Record<string, unknown>]);
+    const ids = rows.filter(([table]) => table === "dashboards").map(([, row]) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it("rejects input that is not gzip", async () => {
     await expect(restoreBackup(toStream(Buffer.from("plain text\n")), new AbortController().signal)).rejects.toThrow(/gzip/);
   });

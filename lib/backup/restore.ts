@@ -41,7 +41,7 @@ async function* readLines(body: ReadableStream<Uint8Array>, signal: AbortSignal)
     }
   } catch (e) {
     if (e instanceof CrudError) throw e;
-    throw new CrudError("The file is not a valid gzip archive");
+    throw new CrudError("The backup file is incomplete or not a valid gzip archive");
   }
   if (buffer.trim()) yield buffer;
 }

@@ -1,18 +1,10 @@
 import { format } from "date-fns";
 import { ok, fail } from "@/lib/api";
 import { APP_NAME } from "@/lib/brand";
-import { AuthError, requireAdmin } from "@/lib/auth/session";
 import { CrudError } from "@/lib/errors";
-import { readFeatureFlags } from "@/lib/flags";
 import { toStream } from "@/lib/backup/export";
 import { restoreBackup } from "@/lib/backup/restore";
-import type { User } from "@/lib/auth/store";
-
-async function requireBackupAdmin(): Promise<User> {
-  const user = await requireAdmin();
-  if (!readFeatureFlags().backup) throw new AuthError("Backup is not enabled", 403);
-  return user;
-}
+import { requireBackupAdmin } from "./access";
 
 function backupFilename(): string {
   return `${APP_NAME.toLowerCase()}-${format(new Date(), "yyyy-MM-dd-HHmmss")}.gzip`;

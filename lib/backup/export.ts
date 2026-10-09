@@ -1,11 +1,11 @@
+import { once } from "node:events";
 import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createGzip } from "node:zlib";
+import { createGzip, type Gzip } from "node:zlib";
 import { EXPORT_CHUNK_SIZE } from "@/config";
-import { DIALECT, statement, type Row } from "@/lib/metadata/db";
+import { DIALECT, snapshot, statement, type Row } from "@/lib/metadata/db";
 import { flushAudit } from "@/lib/metadata/store";
 import { logger } from "@/lib/logger";
-import { AbortError } from "@/lib/errors";
+import { AbortError, isAbortError } from "@/lib/errors";
 import { listBackupTables, quoteIdentifier } from "./schema";
 
 const log = logger.child({ component: "backup-export" });
@@ -35,7 +35,6 @@ async function* pages(table: string, signal: AbortSignal): AsyncGenerator<Row[]>
 }
 
 async function* backupChunks(signal: AbortSignal): AsyncGenerator<string> {
-  await flushAudit();
   for (const table of await listBackupTables()) {
     for await (const rows of pages(table, signal)) {
       yield rows.map((row) => `${JSON.stringify([table, row])}\n`).join("");
@@ -43,10 +42,31 @@ async function* backupChunks(signal: AbortSignal): AsyncGenerator<string> {
   }
 }
 
+async function drained(gzip: Gzip, signal: AbortSignal): Promise<void> {
+  const settled = new AbortController();
+  const stop = AbortSignal.any([signal, settled.signal]);
+  try {
+    await Promise.race([once(gzip, "drain", { signal: stop }), once(gzip, "close", { signal: stop })]);
+  } finally {
+    settled.abort();
+  }
+  if (gzip.destroyed) throw new AbortError();
+}
+
+async function writeBackup(gzip: Gzip, signal: AbortSignal): Promise<void> {
+  for await (const chunk of backupChunks(signal)) {
+    if (!gzip.write(chunk)) await drained(gzip, signal);
+  }
+  gzip.end();
+}
+
 export function toStream(signal: AbortSignal): ReadableStream<Uint8Array> {
   const gzip = createGzip();
-  pipeline(Readable.from(backupChunks(signal)), gzip, { signal }).catch((err) => {
-    if (!signal.aborted) log.error({ err }, "backup export failed");
-  });
+  flushAudit()
+    .then(() => snapshot(() => writeBackup(gzip, signal)))
+    .catch((err) => {
+      if (!signal.aborted && !isAbortError(err)) log.error({ err }, "backup export failed");
+      gzip.destroy(err instanceof Error ? err : new Error(String(err)));
+    });
   return Readable.toWeb(gzip) as ReadableStream<Uint8Array>;
 }

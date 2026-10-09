@@ -24,6 +24,15 @@ export function BackupClient() {
 
   useRequireAccess(isAdmin && config.features.backup, { loading, fallback: "/settings/connections" });
 
+  async function download() {
+    try {
+      await request.post(`${BACKUP_URL}/download`);
+      startBrowserDownload(BACKUP_URL, "");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't start the download");
+    }
+  }
+
   async function restore(selected: File) {
     setRestoring(true);
     setProgress(0);
@@ -66,7 +75,7 @@ export function BackupClient() {
             <code className="text-[12px]">{`["table", {…}]`}</code> array per line.
           </p>
           <div>
-            <Button onClick={() => startBrowserDownload(BACKUP_URL, "")}>
+            <Button onClick={download}>
               <Download className="size-4 mr-1.5" /> Download backup
             </Button>
           </div>

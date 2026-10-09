@@ -249,6 +249,22 @@ export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
+export async function snapshot<T>(fn: () => Promise<T>): Promise<T> {
+  if (inTransaction() || DIALECT !== "postgres") return fn();
+  return metaDb()
+    .transaction()
+    .setIsolationLevel("repeatable read")
+    .setAccessMode("read only")
+    .execute(async (trx) => {
+      const ctx: TxContext = { trx, open: true, afterCommit: [] };
+      try {
+        return await txStorage.run(ctx, fn);
+      } finally {
+        ctx.open = false;
+      }
+    });
+}
+
 export async function lockKeys(...keys: string[]): Promise<void> {
   if (!inTransaction()) throw new Error("lockKeys must be called inside transaction()");
   if (DIALECT !== "postgres") return;
