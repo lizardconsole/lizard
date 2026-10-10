@@ -145,9 +145,7 @@ export function SqlTab() {
             <div className="min-w-40 flex-1">
               <ConnectionScopePicker value={selectedNames} onChange={setSelectedNames} autoSelectFirst={!scopeLoading} />
             </div>
-            {config.features.ai && (
-              <FixAiSettings prefKey={genKey("ai", "explore-sql-settings", selectedNames.toSorted().join(","))} onChange={setAiSettings} />
-            )}
+            {config.features.ai && <FixAiSettings prefKey={genKey("ai", "explore-sql-settings", selectedNames)} onChange={setAiSettings} />}
           </div>
           {selectedNames.length > 1 && (
             <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>

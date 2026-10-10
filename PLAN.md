@@ -308,7 +308,7 @@ the DuckDB federation engine per §5.6, table-qualified as
 `<connection>.<database>.<table>` for the non-Postgres engines). Pagila/
 Sakila (well-known public DVD-rental sample datasets, unrelated to the
 domain above) are available opt-in via `SEED_PAGILA`/`SEED_SAKILA` env vars.
-A demo login (`demo@lizard.local`) is created automatically;
+The seeded dashboards are owned by the `LIZARD_ADMIN_EMAIL` admin;
 `LIZARD_ADMIN_PASSWORD`/`LIZARD_ADMIN_EMAIL` env vars also let a real
 deployment bootstrap its own first admin at server startup
 (`instrumentation.ts`) instead of going through `/setup`. See

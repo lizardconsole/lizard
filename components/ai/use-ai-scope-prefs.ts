@@ -35,17 +35,14 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
 
   const [autoDetectRelations, setAutoDetectRelations] = useConnPref<boolean>(
     connectionId ?? "",
-    genKey("auto.detect.relations", schemaScope.toSorted().join(",")),
+    genKey("auto.detect.relations", schemaScope),
     false,
     { enabled: !!connectionId },
   );
 
-  const [expandScope, setExpandScope] = useConnPref<boolean>(
-    connectionId ?? "",
-    genKey("expand.scope", schemaScope.toSorted().join(",")),
-    false,
-    { enabled: !!connectionId },
-  );
+  const [expandScope, setExpandScope] = useConnPref<boolean>(connectionId ?? "", genKey("expand.scope", schemaScope), false, {
+    enabled: !!connectionId,
+  });
 
   return {
     singleConnection,

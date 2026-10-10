@@ -33,6 +33,7 @@ import { PanelShell } from "@/components/charts/panel-shell";
 import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { EMPTY_ARRAY } from "@/lib/utils";
+import { validatePanelSpec } from "./validate-panel-spec";
 
 interface BlockPreview {
   spec: BlockSpec;
@@ -130,12 +131,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingsKey = useMemo(
-    () => genKey("ai", "settings", scopeIds.toSorted().join(","), schemaScope.toSorted().join(",")),
-    [scopeIds, schemaScope],
-  );
+  const settingsKey = useMemo(() => genKey("ai", "settings", scopeIds, schemaScope), [scopeIds, schemaScope]);
   const [settings, setSettings] = useState<AiSettingsValue>();
-  const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns.toSorted().join(",")), [draft.sqlConns]);
+  const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns), [draft.sqlConns]);
   const [fixSettings, setFixSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
@@ -274,6 +272,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     const spec = tab === "sql" ? currentSqlSpec() : preview?.spec;
     if (!spec) return;
     try {
+      validatePanelSpec(spec);
       await onAdd(spec);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't add the panel");

@@ -1,3 +1,5 @@
+import { logger } from "./lib/logger";
+
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { isEncryptionEnabled } = await import("@/lib/crypto");
@@ -17,11 +19,10 @@ export async function register() {
     const { env } = await import("@/config");
     const adminPassword = env("LIZARD_ADMIN_PASSWORD");
     if (adminPassword) {
-      const { userCount, createUser } = await import("@/lib/auth/store");
-      if ((await userCount()) === 0) {
-        const email = env.str("LIZARD_ADMIN_EMAIL", "admin@lizard.local");
-        await createUser({ email, password: adminPassword, name: "Admin", role: "admin" });
-      }
+      const email = env.str("LIZARD_ADMIN_EMAIL", "admin@lizard.local");
+      const { ensureEnvAdmin } = await import("@/lib/metadata/admin");
+      const outcome = await ensureEnvAdmin(email, adminPassword);
+      if (outcome !== "unchanged") logger.warn({ email, outcome }, "admin account set from LIZARD_ADMIN_PASSWORD");
     }
 
     try {

@@ -51,7 +51,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingKey = (name: string) => genKey("ai", name, scopeIds.toSorted().join(","), schemaScope.toSorted().join(","));
+  const settingKey = (name: string) => genKey("ai", name, scopeIds, schemaScope);
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope } = useAiConversation({

@@ -25,6 +25,7 @@ import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button"
 import { genKey } from "@/lib/gen-key";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { config } from "@/config/client";
+import { validatePanelSpec } from "./validate-panel-spec";
 
 interface EditPanelModalProps {
   panel: Panel;
@@ -151,6 +152,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
   async function save() {
     const next = queryDirty ? { ...spec, query: draftQuery } : spec;
     try {
+      validatePanelSpec(next);
       await onSave(next);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't save the panel");
@@ -193,7 +195,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                     className="max-w-md flex-1"
                   />
                   {config.features.ai && (
-                    <FixAiSettings prefKey={genKey("ai", "edit-panel-settings", draft.conns.toSorted().join(","))} onChange={setSettings} />
+                    <FixAiSettings prefKey={genKey("ai", "edit-panel-settings", draft.conns)} onChange={setSettings} />
                   )}
                 </div>
                 <SqlEditor
