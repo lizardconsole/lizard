@@ -65,7 +65,7 @@ comment out its service block in `docker-compose.yml` (and remove its
 | `SEED_EVENTS_SERVICE`  | `true`  | `mongo`: `events_service.page_views`                                                                      |
 | `SEED_PAGILA`          | `false` | `pagila-db`, fetched from the official Pagila repo                                                        |
 | `SEED_SAKILA`          | `false` | `sakila-db`, fetched from MySQL's official Sakila release                                                 |
-| `SEED_DEMO_DASHBOARD`  | `true`  | A demo admin account + one dashboard (needs `SEED_USERS_SERVICE` and `SEED_ORDERS_SERVICE`)               |
+| `SEED_DEMO_DASHBOARD`  | `true`  | Demo dashboards owned by the `LIZARD_ADMIN_EMAIL` admin (needs `SEED_USERS_SERVICE`)                      |
 
 Pagila and Sakila are downloaded from the internet by the seeder container;
 if there's no internet access at that point, the fetch is skipped with a
@@ -100,17 +100,17 @@ fetched sample datasets (`pagila`/`sakila`) only get a `lizard_read` role —
 nothing writes to those. All of this is registered automatically; there's
 no manual connection setup needed.
 
-## Demo login
+## Login
 
-The seeder also creates a demo admin account and one dashboard ("Demo:
-customers & orders") built from the seeded cross-engine data — one panel
-querying `users_service` alone, one federated across `users_service` and
-`orders_service` through the `orders.customer_id` virtual FK.
+The seeder's dashboards are owned by the same admin Lizard bootstraps at
+startup, so you sign in with your own `.env` values:
 
-**Local dummy fleet only — never reuse this pattern against a real deployment.**
+- Email: `LIZARD_ADMIN_EMAIL` (defaults to `admin@lizard.local`)
+- Password: `LIZARD_ADMIN_PASSWORD`
 
-- Email: `demo@lizard.local`
-- Password: `lizard-demo`
+If that account doesn't exist yet, the seeder creates it from those values.
+If it doesn't exist and `LIZARD_ADMIN_PASSWORD` isn't set, the dashboards are
+skipped, since they need an owner.
 
 ## Virtual FKs
 

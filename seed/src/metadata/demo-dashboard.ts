@@ -1,27 +1,26 @@
-// A demo admin account (dashboards need a real owner_id — the `users` table
-// has no account on a fresh `docker compose up`) plus as many dashboards as
-// the enabled connections support: several single-connection dashboards per
-// SQL-capable connection that's actually enabled, plus one federated
-// dashboard per cross-engine virtual FK where both sides are enabled.
-//
-// Mongo connections (events_service) have no SQL dialect at all (see
-// app/api/database/registry.ts: `dialect: null`) — a single-connection panel
-// against one isn't possible, only a federated query routed through DuckDB
-// is (`target: "federated"` doesn't actually require more than one
-// connection — see the page_views-by-path panel below, which is federated
-// but touches only events_service, purely to get SQL access to Mongo at
-// all). events_service therefore only ever appears in federated dashboards.
-//
-// All SQL below was run directly against the live fleet before being
-// committed here, including the exact table-qualification DuckDB's
-// postgres/mysql/mongo ATTACH extensions expect for a federated query
-// (`<connection name>.<database name>.<table>` for every non-Postgres
-// engine, matching the synthetic-schema convention virtual-fks.ts already
-// uses) — none of this is guesswork.
 import { hashPassword, newId, type MetadataDb } from "../lib/metadata-db.js";
 
-const DEMO_EMAIL = "demo@lizard.local";
-const DEMO_PASSWORD = "lizard-demo";
+const ADMIN_EMAIL = (process.env.LIZARD_ADMIN_EMAIL?.trim() || "admin@lizard.local").toLowerCase();
+
+async function findAdmin(db: MetadataDb): Promise<string | null> {
+  return (await db.get<{ id: string }>("SELECT id FROM users WHERE email = ?", ADMIN_EMAIL))?.id ?? null;
+}
+
+async function resolveOwner(db: MetadataDb): Promise<string | null> {
+  const existing = await findAdmin(db);
+  if (existing) return existing;
+  const password = process.env.LIZARD_ADMIN_PASSWORD?.trim();
+  if (!password) return null;
+  await db.run(
+    "INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, 'admin') ON CONFLICT (email) DO NOTHING",
+    newId(),
+    ADMIN_EMAIL,
+    "Admin",
+    hashPassword(password),
+  );
+  console.log(`[seed] admin ${ADMIN_EMAIL}: created from LIZARD_ADMIN_PASSWORD`);
+  return findAdmin(db);
+}
 
 type ViewSpec =
   | {
@@ -329,21 +328,10 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
     return;
   }
 
-  const existingUser = await db.get<{ id: string }>("SELECT id FROM users WHERE email = ?", DEMO_EMAIL);
-  let userId: string;
-  if (existingUser) {
-    userId = existingUser.id;
-    console.log(`[seed] demo user ${DEMO_EMAIL}: already exists, skipping`);
-  } else {
-    userId = newId();
-    await db.run(
-      "INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, 'admin')",
-      userId,
-      DEMO_EMAIL,
-      "Demo Admin",
-      hashPassword(DEMO_PASSWORD),
-    );
-    console.log(`[seed] demo user ${DEMO_EMAIL}: created`);
+  const userId = await resolveOwner(db);
+  if (!userId) {
+    console.log(`[seed] dashboards: no account ${ADMIN_EMAIL} and LIZARD_ADMIN_PASSWORD is not set, skipping (dashboards need an owner)`);
+    return;
   }
 
   const insertDashboard = "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')";
@@ -421,5 +409,5 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
     });
   }
 
-  console.log(`[seed] demo login: ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
+  console.log(`[seed] dashboards are owned by ${ADMIN_EMAIL}`);
 }

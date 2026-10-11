@@ -1,6 +1,8 @@
 import { DIALECT, statement } from "@/lib/metadata/db";
 
-const EXCLUDED_TABLES = new Set(["sessions", "kysely_migration", "kysely_migration_lock"]);
+export const MANIFEST_TABLE = "$manifest";
+
+const EXCLUDED_TABLES = new Set(["sessions", "kysely_migration", "kysely_migration_lock", "schema_migrations"]);
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 interface NameRow {
@@ -50,6 +52,26 @@ async function discoverForeignKeys(tables: string[]): Promise<ForeignKeyRow[]> {
     for (const { table: parent } of parents) edges.push({ child, parent });
   }
   return edges;
+}
+
+interface ColumnRow extends NameRow {
+  column: string;
+}
+
+export async function listTableColumns(tables: string[]): Promise<Map<string, Set<string>>> {
+  const columns = new Map<string, Set<string>>(tables.map((t) => [t, new Set()]));
+  if (DIALECT === "postgres") {
+    const rows = await statement(
+      'SELECT table_name AS name, column_name AS "column" FROM information_schema.columns WHERE table_schema = current_schema()',
+    ).all<ColumnRow>();
+    for (const { name, column } of rows) columns.get(name)?.add(column);
+    return columns;
+  }
+  for (const table of tables) {
+    const rows = await statement(`PRAGMA table_info(${quoteIdentifier(table)})`).all<NameRow>();
+    for (const { name } of rows) columns.get(table)?.add(name);
+  }
+  return columns;
 }
 
 export async function listBackupTables(): Promise<string[]> {

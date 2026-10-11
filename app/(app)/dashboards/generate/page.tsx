@@ -64,7 +64,7 @@ export default function GenerateDashboardPage() {
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
 
-  const settingKey = (name: string) => genKey("ai", name, scopeIds.toSorted().join(","), schemaScope.toSorted().join(","));
+  const settingKey = (name: string) => genKey("ai", name, scopeIds, schemaScope);
   const [settings, setSettings] = useState<DashboardAiSettings>();
 
   const planKey = [prompt, ...scope.toSorted(), NUL, ...schemaScope.toSorted()].join(NUL);
