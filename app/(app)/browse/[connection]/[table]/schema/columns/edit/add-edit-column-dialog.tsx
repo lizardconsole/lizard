@@ -6,10 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/button";
-import { WidgetSelect, type WidgetOption } from "@/components/browse/widget-select";
+import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { validateComputedColumn } from "@/components/browse/save-override";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { widgets, widgetIcons } from "@/lib/data/widgets";
 import type { DbEngine } from "@/lib/types";
 import type { TableTarget } from "@/components/browse/use-schema-param";
 
@@ -17,12 +16,6 @@ export const useColumnDialogParams = createQuerySchema({
   add: z.coerce.boolean().optional(),
   edit: z.string().optional(),
   options: z.string().optional(),
-});
-
-export const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
-  const Icon = widgetIcons[x];
-  if (i === 0) return { value: "", label: x, icon: Icon ? <Icon /> : null };
-  return { value: x, label: x, icon: Icon ? <Icon /> : null };
 });
 
 interface ExpressionFieldProps {

@@ -9,7 +9,7 @@ import { selectOptions } from "@/lib/introspect/heuristics";
 import { saveOverride, deleteColumnOverride } from "@/components/browse/save-override";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
-import { WidgetSelect } from "@/components/browse/widget-select";
+import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnHeader, ColumnFacts } from "../column-facts";
 import type { TableMeta } from "@/components/browse/use-table-meta";
 import type { ColumnOverride } from "@/lib/types";
@@ -17,7 +17,7 @@ import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
 import { v7 } from "@/lib/uuid";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
 import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
-import { AddColumnDialog, EditColumnDialog, useColumnDialogParams, WIDGETS } from "./add-edit-column-dialog";
+import { AddColumnDialog, EditColumnDialog, useColumnDialogParams } from "./add-edit-column-dialog";
 import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
 
 interface ColumnOverridesEditorProps {
