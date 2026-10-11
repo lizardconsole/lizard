@@ -1,10 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { toast } from "sonner";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/button";
-import { Button as UiButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -65,7 +63,6 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
   const name = column.col.name;
   const isVirtual = override?.extra.virtual ?? false;
   const nativeOptions = selectOptions(meta.table, column.col);
-  const [saving, setSaving] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [draft, setDraft] = useState<SettingsDraft>({
     label: override?.label ?? "",
@@ -82,26 +79,18 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
   const optionCount = (nativeOptions ?? draft.options).length;
   const flags = FLAGS.filter((flag) => flag.key !== "readonly" || !isVirtual);
 
-  async function save(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await patchColumn(name, {
-        label: draft.label.trim() || null,
-        widget: draft.widget || null,
-        hidden: draft.hidden,
-        hiddenInGrid: draft.hiddenInGrid,
-        showOnCard: draft.showOnCard,
-        readonly: draft.readonly,
-        redacted: draft.redacted,
-        options: draft.options.length > 0 ? draft.options : null,
-      });
-      onClose();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
+  async function save() {
+    await patchColumn(name, {
+      label: draft.label.trim() || null,
+      widget: draft.widget || null,
+      hidden: draft.hidden,
+      hiddenInGrid: draft.hiddenInGrid,
+      showOnCard: draft.showOnCard,
+      readonly: draft.readonly,
+      redacted: draft.redacted,
+      options: draft.options.length > 0 ? draft.options : null,
+    });
+    onClose();
   }
 
   return (
@@ -122,13 +111,13 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
             <Button size="sm" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <UiButton type="submit" form={formId} size="sm" disabled={saving}>
+            <Button type="submit" form={formId} size="sm" onClick={save}>
               Save
-            </UiButton>
+            </Button>
           </>
         }
       >
-        <form id={formId} className="space-y-4" onSubmit={save}>
+        <form id={formId} className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           <div className="space-y-1.5">
             <Label htmlFor={labelId}>Label</Label>
             <Input
