@@ -1,4 +1,4 @@
-import type { CheckConstraintInfo, ForeignKeyInfo, IndexInfo, TableInfo, VirtualFk } from "@/lib/types";
+import type { CheckConstraintInfo, ColumnInfo, ForeignKeyInfo, IndexInfo, TableInfo, VirtualFk } from "@/lib/types";
 import { incomingForeignKeys, type IncomingForeignKey } from "./foreign-keys";
 import { incomingVirtualForeignKeys, vfkMatchesSource, type IncomingVirtualFk } from "./virtual-fk";
 
@@ -41,4 +41,13 @@ export function describeColumn(input: ColumnDetailsInput): ColumnDetails {
       vfk.pairs.some((pair) => pair.to === column),
     ),
   };
+}
+
+const VALUE_LIST_TYPE = /^(enum|set)\s*\(/i;
+
+export function shortType(col: ColumnInfo): string {
+  if (col.dataType === "USER-DEFINED") return col.udtName;
+  const listType = VALUE_LIST_TYPE.exec(col.dataType);
+  if (listType) return listType[1]!.toLowerCase();
+  return col.dataType;
 }

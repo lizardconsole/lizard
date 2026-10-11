@@ -6,7 +6,7 @@ import { Dialog } from "@/components/dialog";
 import { Link } from "@/components/link";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { describeColumn } from "@/lib/introspect/column-details";
+import { describeColumn, shortType } from "@/lib/introspect/column-details";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
 import type { ChildrenProps } from "@/lib/types/children-props";
 import type { ColumnInfo, ForeignKeyInfo, SchemaDetail } from "@/lib/types";
@@ -101,10 +101,12 @@ export function ColumnInfoDialog({ meta, schemaMeta, column, onClose }: ColumnIn
       open
       onOpenChange={(open) => !open && onClose()}
       title={
-        <span className="flex items-center gap-2">
+        <span className="flex min-w-0 items-start gap-2">
           {details.primaryKey && <KeyRound className="size-4 text-warning" aria-label="primary key" />}
           <span className="code">{col.name}</span>
-          <Badge variant="secondary">{col.dataType}</Badge>
+          <Badge variant="secondary" className="h-auto min-w-0 shrink justify-start rounded-md text-left whitespace-normal break-all">
+            {shortType(col)}
+          </Badge>
         </span>
       }
       description={`${meta.table.schema}.${meta.table.name}`}

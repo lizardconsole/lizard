@@ -43,7 +43,7 @@ import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/hooks/alert";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { BooleanValue, isBooleanField } from "@/components/browse/boolean-value";
-import { Check, CalendarDays, Link2, Copy, Maximize2, MoreVertical, Pencil, Plus, Download, ArrowUpRight } from "lucide-react";
+import { Check, CalendarDays, Link2, Copy, Maximize2, MoreVertical, Pencil, Plus, Download, ArrowUpRight, Settings } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { request } from "@/lib/request";
@@ -53,6 +53,10 @@ import { Content } from "@/components/content";
 import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/copy";
+import { usePermission } from "@/hooks/permission";
+import { resolveColumnOverrides } from "@/lib/introspect/overrides";
+import type { ColumnOverride } from "@/lib/types";
+import { ColumnSettingsDialog } from "@/components/browse/column-settings-dialog";
 
 interface RecordResponse {
   row: Record<string, unknown>;
@@ -380,9 +384,10 @@ interface FieldProps {
   row: Record<string, unknown>;
   fkLabels: FkLabels;
   isKey: boolean;
+  onSettings?: (() => void) | undefined;
 }
 
-function Field({ cm, row, fkLabels, isKey }: FieldProps) {
+function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
   const value = row[cm.col.name];
   const label = cm.ref && value != null ? fkLabelFor(fkLabels, cm.col.name, row) : undefined;
   const isMedia = isMediaValue(cm, value);
@@ -408,10 +413,20 @@ function Field({ cm, row, fkLabels, isKey }: FieldProps) {
             key
           </span>
         )}
-        {(copyText || cm.widget === "json") && (
+        {(copyText || cm.widget === "json" || onSettings) && (
           <span className="ml-auto flex items-center gap-0.5">
             {cm.widget === "json" && value != null && <JsonExpandButton cm={cm} value={value} />}
             {copyText && <CopyButton text={copyText} />}
+            {onSettings && (
+              <button
+                type="button"
+                title="Column settings"
+                className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                onClick={onSettings}
+              >
+                <Settings className="size-3" />
+              </button>
+            )}
           </span>
         )}
       </div>
@@ -424,17 +439,36 @@ interface FieldListProps {
   meta: TableMeta;
   row: Record<string, unknown>;
   fkLabels: FkLabels;
+  columnOverrides?: ColumnOverride[] | undefined;
 }
 
-function FieldList({ meta, row, fkLabels }: FieldListProps) {
+function FieldList({ meta, row, fkLabels, columnOverrides }: FieldListProps) {
+  const permission = usePermission();
+  const [settingsFor, setSettingsFor] = useState<ColumnMeta | null>(null);
+  const configurable = !!columnOverrides && permission.canManage;
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
       {ordered.map((cm) => (
-        <Field key={cm.col.name} cm={cm} row={row} fkLabels={fkLabels} isKey={keyNames.has(cm.col.name)} />
+        <Field
+          key={cm.col.name}
+          cm={cm}
+          row={row}
+          fkLabels={fkLabels}
+          isKey={keyNames.has(cm.col.name)}
+          onSettings={configurable ? () => setSettingsFor(cm) : undefined}
+        />
       ))}
+      {settingsFor && (
+        <ColumnSettingsDialog
+          meta={meta}
+          column={settingsFor}
+          override={columnOverrides?.find((o) => o.column === settingsFor.col.name)}
+          onClose={() => setSettingsFor(null)}
+        />
+      )}
     </div>
   );
 }
@@ -993,7 +1027,17 @@ function RecordView() {
                   : []
               }
             >
-              <FieldList meta={meta} row={row} fkLabels={data!.fkLabels} />
+              <FieldList
+                meta={meta}
+                row={row}
+                fkLabels={data!.fkLabels}
+                columnOverrides={resolveColumnOverrides(
+                  schemaMeta.columnOverrides,
+                  meta.connectionId,
+                  meta.resolvedSchema,
+                  meta.table.name,
+                )}
+              />
             </RelatedCard>
           </div>
 

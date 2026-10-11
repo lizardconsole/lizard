@@ -2,12 +2,19 @@
 
 import type { ReactNode } from "react";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
+import { widgets, widgetIcons } from "@/lib/data/widgets";
 
 export interface WidgetOption {
   value: string;
   label: string;
   icon?: ReactNode;
 }
+
+export const WIDGETS: WidgetOption[] = widgets.map((x, i) => {
+  const Icon = widgetIcons[x];
+  if (i === 0) return { value: "", label: x, icon: Icon ? <Icon /> : null };
+  return { value: x, label: x, icon: Icon ? <Icon /> : null };
+});
 
 interface WidgetSelectProps {
   items: WidgetOption[];
