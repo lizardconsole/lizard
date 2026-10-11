@@ -10,6 +10,7 @@ import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
 import { useColumnPatch } from "@/components/browse/use-column-patch";
 import { selectOptions } from "@/lib/introspect/heuristics";
+import { shortType } from "@/lib/introspect/column-details";
 import type { ColumnMeta, TableMeta } from "@/components/browse/use-table-meta";
 import type { ColumnOptionEntry, ColumnOverride } from "@/lib/types";
 
@@ -99,9 +100,11 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
         open={!optionsOpen}
         onOpenChange={(open) => !open && onClose()}
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-start gap-2">
             <span className="code">{name}</span>
-            <Badge variant="secondary">{column.col.dataType}</Badge>
+            <Badge variant="secondary" className="h-auto min-w-0 shrink justify-start rounded-md text-left whitespace-normal break-all">
+              {shortType(column.col)}
+            </Badge>
           </span>
         }
         description={`Column settings for ${meta.table.schema ? `${meta.table.schema}.` : ""}${meta.table.name}`}
