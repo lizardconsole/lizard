@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { probeCredentials } from "@/app/api/database/postgres/pool";
 import { parseConnectionUri } from "@/lib/parse-uri";
-import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { NETWORK_ENGINES, DEFAULT_PORTS, type DbEngine, type NetworkEngine } from "@/lib/types";
 import { requireAdmin } from "@/lib/auth/session";
 import { isAbortError } from "@/lib/errors";
 
@@ -12,7 +12,7 @@ const schema = z.object({
   uri: z.string().optional(),
   cloneFrom: z.string().optional(),
   connectionId: z.string().optional(),
-  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional(),
+  engine: z.enum(NETWORK_ENGINES as [NetworkEngine, ...NetworkEngine[]]).optional(),
   host: z.string().optional(),
   port: z.coerce.number().optional(),
   database: z.string().optional(),

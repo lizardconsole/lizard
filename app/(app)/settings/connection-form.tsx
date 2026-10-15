@@ -1,10 +1,13 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { FileSpreadsheet, Link2, SlidersHorizontal } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { config } from "@/config/client";
 import { UriTabFields } from "./connection-form-uri-tab";
 import { ManualTabFields } from "./connection-form-manual-tab";
-import type { ConnectionFormController } from "./connection-form-state";
+import { FileTabFields } from "./connection-form-file-tab";
+import type { ConnectionFormController, ConnectionFormTab } from "./connection-form-state";
 
 export type { ConnectionRow, FormState } from "./connection-form-state";
 
@@ -34,20 +37,26 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
   return (
     <>
       {c.mode === "create" && (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="text-xs h-8 px-3 font-medium transition-colors"
-            onClick={() => c.setActiveTab(c.activeTab === "uri" ? "manual" : "uri")}
-          >
-            {c.activeTab === "uri" ? "Fill Manual Fields" : "Paste Connection URI"}
-          </Button>
-        </div>
+        <Tabs value={c.activeTab} onValueChange={(value) => c.setActiveTab(value as ConnectionFormTab)}>
+          <TabsList size="sm" variant="line">
+            <TabsTrigger value="uri">
+              <Link2 /> URI
+            </TabsTrigger>
+            <TabsTrigger value="manual">
+              <SlidersHorizontal /> Manual
+            </TabsTrigger>
+            {config.features.storage && (
+              <TabsTrigger value="file">
+                <FileSpreadsheet /> File
+              </TabsTrigger>
+            )}
+          </TabsList>
+        </Tabs>
       )}
 
-      {c.activeTab === "uri" ? (
+      {c.activeTab === "file" ? (
+        <FileTabFields id={c.id} form={c.form} onLabelChange={c.onLabelChange} onNameChange={c.onNameChange} fileUpload={c.fileUpload} />
+      ) : c.activeTab === "uri" ? (
         <UriTabFields
           id={c.id}
           form={c.form}
@@ -104,14 +113,22 @@ export interface ConnectionFormActionsProps {
 }
 
 export function ConnectionFormActions({ controller: c, cancel }: ConnectionFormActionsProps) {
+  const isFile = c.activeTab === "file";
   return (
     <div className="flex items-center gap-2 mt-4">
-      <AsyncButton variant="secondary" disabled={!c.form.host} onCancel={c.test.abort} cancelLabel="Cancel test" onClick={c.runTest}>
+      <AsyncButton
+        variant="secondary"
+        disabled={isFile || !c.form.host}
+        onCancel={c.test.abort}
+        cancelLabel="Cancel test"
+        onClick={c.runTest}
+      >
         Test connection
       </AsyncButton>
       <span className="flex-1" />
       {cancel}
       <AsyncButton
+        disabled={isFile && (!c.fileUpload.uploaded || !!c.fileUpload.uploading)}
         onCancel={c.cancelSave}
         cancelLabel="Cancel save"
         onClick={() => {

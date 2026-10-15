@@ -14,8 +14,11 @@ import { useTags } from "@/components/use-tags";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { request } from "@/lib/request";
+import { config } from "@/config/client";
 import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
+import { useConnectionFileUpload } from "./use-connection-file-upload";
+import { FILE_CONNECTION_HOST } from "@/lib/connection-files";
 
 export interface ConnectionRow {
   id: string;
@@ -61,7 +64,7 @@ export interface TestResult {
 }
 
 export type ConnectionFormMode = "create" | "edit";
-export type ConnectionFormTab = "uri" | "manual";
+export type ConnectionFormTab = "uri" | "manual" | "file";
 
 export interface UseConnectionFormOptions {
   mode: ConnectionFormMode;
@@ -91,10 +94,11 @@ export const URI_PLACEHOLDER: Record<DbEngine, string> = {
   postgres: "postgres://user:password@host:5432/database?sslmode=require",
   mysql: "mysql://user:password@host:3306/database",
   mongo: "mongodb://user:password@host:27017/database",
+  duckdb: "",
 };
 
 const useConnectionFormParams = createQuerySchema({
-  tab: z.enum(["uri", "manual"]).optional(),
+  tab: z.enum(["uri", "manual", "file"]).optional(),
 });
 
 function slugify(s: string): string {
@@ -139,7 +143,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [{ tab }, setParams] = useConnectionFormParams();
-  const activeTab: ConnectionFormTab = tab ?? (mode === "create" && !initial ? "uri" : "manual");
+  const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
+  const activeTab: ConnectionFormTab = tab === "file" && !config.features.storage ? defaultTab : (tab ?? defaultTab);
   const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
   const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
   const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(
@@ -195,6 +200,17 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       return { ...f, engine, port: portIsDefault ? String(DEFAULT_PORTS[engine]) : f.port };
     });
   };
+
+  const fileUpload = useConnectionFileUpload({
+    onUploaded(file) {
+      const label = file.filename.replace(/\.[^.]+$/, "");
+      setForm((f) => ({
+        ...f,
+        label: labelTouched ? f.label : label,
+        name: nameTouched ? f.name : slugify(labelTouched ? f.label : label),
+      }));
+    },
+  });
 
   const applyUri = (raw: string) => {
     setUri(raw);
@@ -262,6 +278,24 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const save = useMutation({
     mutationFn: async () => {
       const signal = saveSignal();
+      if (activeTab === "file") {
+        const file = fileUpload.uploaded;
+        if (!file) throw new Error("Upload a file first");
+        return request.post<ConnectionRow>(
+          "/api/settings/connections",
+          {
+            engine: "duckdb",
+            name: form.name,
+            label: form.label || null,
+            host: FILE_CONNECTION_HOST,
+            database: file.key,
+            readOnly: true,
+            tags: form.tags,
+            description: form.description || null,
+          },
+          { signal },
+        );
+      }
       const base = {
         engine: form.engine,
         name: form.name,
@@ -325,6 +359,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     uri,
     uriMsg,
     applyUri,
+    fileUpload,
     uriAccess,
     setUriAccess,
     useSeparateReadWrite,

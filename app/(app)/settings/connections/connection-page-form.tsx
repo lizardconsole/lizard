@@ -1,5 +1,6 @@
 "use client";
 
+import { FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { EngineIcon } from "@/components/engine-icon";
@@ -22,7 +23,11 @@ export function ConnectionPageForm({ mode, title, description, initial, onCancel
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold flex items-center gap-2">
-          <EngineIcon engine={controller.form.engine} className="size-5" />
+          {controller.activeTab === "file" ? (
+            <FileSpreadsheet className="size-5" />
+          ) : (
+            <EngineIcon engine={controller.form.engine} className="size-5" />
+          )}
           {title}
         </h2>
         <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground)" }}>
