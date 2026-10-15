@@ -1,9 +1,9 @@
 "use client";
 
-import type { ConnectionTableParams } from "@/lib/types/route";
 import { useEffect } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSchemaParam, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
+import { useConnectionTableParams } from "../use-connection-table-params";
 
 const TABS: Record<string, SchemaTab> = {
   settings: "settings",
@@ -14,7 +14,7 @@ const TABS: Record<string, SchemaTab> = {
 };
 
 export default function LegacyCustomizeRedirect() {
-  const params = useParams<ConnectionTableParams>();
+  const params = useConnectionTableParams();
   const schema = useSchemaParam();
   const tab = useSearchParams().get("tab");
   const router = useRouter();

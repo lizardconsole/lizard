@@ -665,6 +665,25 @@ function mapColumnOverrideRow(r: Row): ColumnOverride {
   };
 }
 
+type ColumnOverrideChangeListener = (connectionId: string) => void;
+
+const columnOverrideListeners = createGlobal("metadata.column-override.listeners", () => new Set<ColumnOverrideChangeListener>());
+
+export function onColumnOverrideChange(listener: ColumnOverrideChangeListener): void {
+  columnOverrideListeners.add(listener);
+}
+
+function noticeColumnOverrideChange(connectionId: string): void {
+  listColumnOverridesForConnection.invalidate(connectionId);
+  for (const listener of columnOverrideListeners) {
+    try {
+      listener(connectionId);
+    } catch (err) {
+      logger.warn({ err, connectionId }, "column override change listener failed");
+    }
+  }
+}
+
 export async function listColumnOverrides(): Promise<ColumnOverride[]> {
   const rows = await statement("SELECT * FROM column_overrides").all();
   return rows.map(mapColumnOverrideRow);
@@ -744,7 +763,7 @@ export async function setColumnOverride(o: ColumnOverride): Promise<void> {
     o.options ? JSON.stringify(o.options) : null,
     o.extra ? JSON.stringify(o.extra) : null,
   );
-  listColumnOverridesForConnection.invalidate(o.connectionId);
+  noticeColumnOverrideChange(o.connectionId);
 }
 
 export async function deleteColumnOverride(ids: string[]): Promise<void> {
@@ -753,7 +772,7 @@ export async function deleteColumnOverride(ids: string[]): Promise<void> {
     `SELECT DISTINCT connection_id FROM column_overrides WHERE id IN (${placeholders(ids.length)})`,
   ).all<ConnectionIdRow>(...ids);
   await statement(`DELETE FROM column_overrides WHERE id IN (${placeholders(ids.length)})`).run(...ids);
-  for (const r of rows) listColumnOverridesForConnection.invalidate(r.connection_id);
+  for (const r of rows) noticeColumnOverrideChange(r.connection_id);
 }
 
 export async function getUserColumnPrefs(

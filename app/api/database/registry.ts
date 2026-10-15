@@ -3,10 +3,12 @@ import { EngineNotSupportedError, type Dialect, type Driver } from "@/app/api/da
 import { postgresDialect } from "@/app/api/database/postgres/dialect";
 import { mysqlDialect } from "@/app/api/database/mysql/dialect";
 import { introspectMongo } from "@/app/api/database/mongo/introspect";
+import { duckdbDialect } from "@/app/api/database/duckdb/dialect";
 
 const DIALECTS: Partial<Record<DbEngine, Dialect>> = {
   postgres: postgresDialect,
   mysql: mysqlDialect,
+  duckdb: duckdbDialect,
 };
 
 const DRIVERS: Partial<Record<DbEngine, Driver>> = {
@@ -33,6 +35,15 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
     dialect: null,
     introspect: (conn) => {
       return introspectMongo(conn);
+    },
+    defaultSchema: (conn) => conn.database,
+  },
+  duckdb: {
+    engine: "duckdb",
+    dialect: duckdbDialect,
+    introspect: async (conn) => {
+      const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
+      return introspectFile(conn);
     },
     defaultSchema: (conn) => conn.database,
   },

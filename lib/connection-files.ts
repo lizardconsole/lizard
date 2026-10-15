@@ -1,5 +1,3 @@
-export const FILE_CONNECTION_HOST = "storage";
-
 export const CONNECTION_FILE_TYPES = {
   csv: "text/csv",
   tsv: "text/tab-separated-values",

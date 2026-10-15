@@ -2,6 +2,7 @@ import { DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import type { ConnectionConfig, QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
+import { attachFileConnection, fileColumnWidgets, loadFileExtensions } from "@/app/api/database/duckdb/file-tables";
 import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT_MS, FEDERATED_QUERY_CONCURRENCY } from "@/config";
@@ -77,8 +78,16 @@ export async function runFederated(
     if (connections.some((c) => c.engine === "mongo")) {
       await db.run("INSTALL mongo FROM community; LOAD mongo;");
     }
+    await loadFileExtensions(
+      db,
+      connections.filter((c) => c.engine === "duckdb"),
+    );
     for (const conn of connections) {
       try {
+        if (conn.engine === "duckdb") {
+          await attachFileConnection(db, conn, await fileColumnWidgets(conn));
+          continue;
+        }
         if (conn.engine === "mongo") {
           await db.run(`ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`);
           continue;

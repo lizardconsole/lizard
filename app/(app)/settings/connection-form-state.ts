@@ -18,7 +18,6 @@ import { config } from "@/config/client";
 import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
 import { useConnectionFileUpload } from "./use-connection-file-upload";
-import { FILE_CONNECTION_HOST } from "@/lib/connection-files";
 
 export interface ConnectionRow {
   id: string;
@@ -287,8 +286,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
             engine: "duckdb",
             name: form.name,
             label: form.label || null,
-            host: FILE_CONNECTION_HOST,
-            database: file.key,
+            host: file.key,
+            database: file.filename,
             readOnly: true,
             tags: form.tags,
             description: form.description || null,

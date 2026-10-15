@@ -42,7 +42,14 @@ export async function listTableNames(conn: ConnectionConfig): Promise<TableNameE
 async function introspectNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
   if (conn.engine === "mysql") return mysqlNames(conn);
   if (conn.engine === "mongo") return mongoNames(conn);
+  if (conn.engine === "duckdb") return fileNames(conn);
   return postgresNames(conn);
+}
+
+async function fileNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
+  const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
+  const catalog = await introspectFile(conn);
+  return catalog.schemas.flatMap((schema) => schema.tables.map((t) => ({ schema: schema.name, name: t.name, kind: t.kind })));
 }
 
 async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {

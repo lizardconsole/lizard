@@ -10,8 +10,8 @@ export function supportsSchemas(engine: DbEngine): boolean {
   return engine === "postgres";
 }
 
-export function hasSqlDialect(engine: DbEngine): engine is "postgres" | "mysql" {
-  return engine === "postgres" || engine === "mysql";
+export function hasSqlDialect(engine: DbEngine): engine is Exclude<DbEngine, "mongo"> {
+  return engine !== "mongo";
 }
 
 export function requiresFederation(engines: DbEngine[]): boolean {

@@ -2,6 +2,7 @@ import { createDisk, type Disk, type DiskDriver, type DiskPlugin } from "@minima
 import { createFsDriver } from "@minimajs/disk/adapters";
 import { atomicWrite } from "@minimajs/disk/plugins";
 import { createS3Driver } from "@minimajs/aws-s3";
+import { createGlobal } from "@/lib/global";
 import { readStorageConfig, type StorageConfig } from "./config";
 
 export { parseStorageUrl, readStorageConfig, type StorageConfig } from "./config";
@@ -22,4 +23,10 @@ export function createStorageDisk(...plugins: DiskPlugin[]): Disk {
   const config = readStorageConfig();
   const driverPlugins = config.kind === "file" ? [atomicWrite()] : [];
   return createDisk({ driver: createDriver(config) }, ...plugins, ...driverPlugins);
+}
+
+export function storageDisk(): Disk {
+  return createGlobal("storage-disk", function create() {
+    return createStorageDisk();
+  });
 }

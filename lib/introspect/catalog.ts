@@ -131,6 +131,10 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     const { introspectMongo } = await import("@/app/api/database/mongo/introspect");
     return introspectMongo(conn);
   }
+  if (conn.engine === "duckdb") {
+    const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
+    return introspectFile(conn);
+  }
 
   const pool = getPool(conn, "read");
   const schemaNames = await listPostgresSchemaNames(conn);
