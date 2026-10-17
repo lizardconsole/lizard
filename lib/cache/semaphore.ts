@@ -2,7 +2,8 @@ import type { Redis } from "ioredis";
 import { Semaphore } from "@/lib/federation/semaphore";
 import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
-import { cacheStore } from "./index";
+import { redis } from "./redis";
+
 
 export interface PermitSemaphore {
   acquire(signal: AbortSignal): Promise<() => void>;
@@ -76,6 +77,6 @@ class RedisSemaphore implements PermitSemaphore {
 }
 
 export function createPermitSemaphore(name: string, max: number): PermitSemaphore {
-  const redis = cacheStore().redis;
   return redis ? new RedisSemaphore(redis, name, max) : new Semaphore(max);
 }
+

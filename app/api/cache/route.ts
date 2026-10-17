@@ -2,7 +2,7 @@ import { z } from "zod";
 import { handler, createBody, createSearchParams } from "@/lib/handler";
 import { requireUser } from "@/lib/auth/session";
 import { CrudError } from "@/lib/errors";
-import { cacheStore } from "@/lib/cache";
+import { keyv } from "@/lib/cache";
 import { CLIENT_CACHE_MAX_BYTES } from "@/config";
 
 const keyQuery = createSearchParams({
@@ -15,28 +15,26 @@ const keyQuery = createSearchParams({
 
 const putBody = createBody(z.object({ value: z.unknown() }));
 
-function entryPath(userId: string, key: string): string {
-  return `client/${userId}/${encodeURIComponent(key)}.json`;
+function entryKey(userId: string, key: string): string {
+  return `client:${userId}:${key}`;
 }
 
 export const GET = handler.schema(keyQuery, async function GET(_req, { key }) {
   const user = await requireUser();
-  const file = await cacheStore().persistentDisk.get(entryPath(user.id, key));
-  return { value: file ? JSON.parse(await file.text()) : null };
+  const value = await keyv.get(entryKey(user.id, key));
+  return { value: value ?? null };
 });
 
 export const PUT = handler.schema(keyQuery, putBody, async function PUT(_req, { key }, { value }) {
   const user = await requireUser();
   const json = JSON.stringify(value ?? null);
   if (Buffer.byteLength(json) > CLIENT_CACHE_MAX_BYTES) throw new CrudError("Cached value is too large", 413);
-  await cacheStore().persistentDisk.put(entryPath(user.id, key), json, { type: "application/json" });
+  await keyv.set(entryKey(user.id, key), value ?? null);
   return { stored: true };
 });
 
 export const DELETE = handler.schema(keyQuery, async function DELETE(_req, { key }) {
   const user = await requireUser();
-  const disk = cacheStore().persistentDisk;
-  const path = entryPath(user.id, key);
-  if (await disk.exists(path)) await disk.delete(path);
+  await keyv.delete(entryKey(user.id, key));
   return { deleted: true };
 });

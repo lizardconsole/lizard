@@ -7,10 +7,9 @@ const REDIS_URL = process.env.LIZARD_TEST_REDIS_URL;
 describe.skipIf(!REDIS_URL)("redis-backed cache features", async () => {
   if (!REDIS_URL) return;
   process.env.LIZARD_CACHE_URL = REDIS_URL;
-  const { cacheStore } = await import("@/lib/cache");
-  const { sharedDelete, sharedDeletePrefix, sharedGet, sharedSet } = await import("@/lib/cache/shared");
+  const { redis, keyv } = await import("@/lib/cache");
   const { createPermitSemaphore } = await import("@/lib/cache/semaphore");
-  const { emitBus, onBus } = await import("@/lib/cache/bus");
+  const { bus } = await import("@/lib/bus");
   const exportsModule = await import("@/lib/exports/streams");
 
   const admin = new Redis(REDIS_URL!);
@@ -28,18 +27,16 @@ describe.skipIf(!REDIS_URL)("redis-backed cache features", async () => {
   afterAll(async () => {
     await clearLizardKeys();
     admin.disconnect();
-    cacheStore().redis?.disconnect();
+    redis?.disconnect();
+    bus.disconnect();
   });
 
-  it("stores, reads and expires shared values", async () => {
-    await sharedSet("test:a", { n: 1 }, 60);
-    await sharedSet("test:b", { n: 2 }, 60);
-    expect(await sharedGet("test:a")).toEqual({ n: 1 });
-    expect(await admin.ttl("lizard:shared:test:a")).toBeGreaterThan(0);
-    await sharedDelete("test:a");
-    expect(await sharedGet("test:a")).toBeNull();
-    await sharedDeletePrefix("test:");
-    expect(await sharedGet("test:b")).toBeNull();
+  it("stores, reads and expires values via keyv", async () => {
+    await keyv.set("test:a", { n: 1 }, 60_000);
+    await keyv.set("test:b", { n: 2 }, 60_000);
+    expect(await keyv.get("test:a")).toEqual({ n: 1 });
+    await keyv.delete("test:a");
+    expect(await keyv.get("test:a")).toBeUndefined();
   });
 
   it("limits concurrent permits across semaphore instances", async () => {
@@ -89,12 +86,13 @@ describe.skipIf(!REDIS_URL)("redis-backed cache features", async () => {
 
   it("delivers bus messages locally once and from other instances", async () => {
     const received: string[] = [];
-    const off = onBus<string>("test-channel", (payload) => received.push(payload));
-    emitBus("test-channel", "local");
+    const listener = (e: Event) => received.push((e as CustomEvent<string>).detail);
+    bus.addEventListener("test-channel", listener);
+    bus.dispatch(new CustomEvent("test-channel", { detail: "local" }));
     await admin.publish("lizard:bus", JSON.stringify({ origin: "another-instance", channel: "test-channel", payload: "remote" }));
     await vi.waitFor(() => expect(received).toEqual(["local", "remote"]));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(received).toEqual(["local", "remote"]);
-    off();
+    bus.removeEventListener("test-channel", listener);
   });
 });

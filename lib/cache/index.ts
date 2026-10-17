@@ -1,17 +1,28 @@
-import { CACHE_URL, FILE_CACHE_TTL_SECONDS } from "@/config";
-import { createGlobal } from "@/lib/global";
-import { logger } from "@/lib/logger";
-import { createCacheStore, type CacheStore } from "./factory";
+import { genKey, type KeyInput } from "../gen-key";
+import { keyv } from "./keyv";
 
 export { parseCacheUrl, type CacheConfig } from "./config";
-export type { CacheStore } from "./factory";
+export { keyv, cacheConfig } from "./keyv";
+export { redis } from "./redis";
 
-export function cacheStore(): CacheStore {
-  return createGlobal("cache-store", function create() {
-    return createCacheStore({
-      url: CACHE_URL,
-      ttlSeconds: FILE_CACHE_TTL_SECONDS,
-      onError: (err) => logger.warn({ err }, "redis cache error"),
-    });
-  });
+export type CacheCallback<T> = () => T | Promise<T>;
+export type CacheKey = KeyInput;
+
+export interface CachedOptions {
+  /** Time to live in seconds */
+  ttl?: number;
+}
+
+/**
+ * for general purpose caching
+ */
+export async function cached<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions): Promise<T> {
+  const finalKey = genKey(key);
+  let value = await keyv.get<T>(finalKey);
+  if (value === undefined) {
+    value = await callback();
+    const ttlMs = options?.ttl !== undefined ? options.ttl * 1000 : undefined;
+    await keyv.set(finalKey, value, ttlMs);
+  }
+  return value as T;
 }

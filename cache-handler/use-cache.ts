@@ -76,7 +76,7 @@ function redisStore(url: string): Store {
 }
 
 function createStore(): Store {
-  const url = (process.env.LIZARD_CACHE_URL || `file://${path.join(tmpdir(), "lizard-cache")}`).trim();
+  const url = (process.env.LIZARD_CACHE_URL || `file://${path.join(tmpdir(), "lizard.sqlite")}`).trim();
   if (url.startsWith("redis://") || url.startsWith("rediss://")) return redisStore(url);
   if (url.startsWith("file://"))
     return fileStore(path.resolve(/*turbopackIgnore: true*/ process.cwd(), decodeURIComponent(url.slice("file://".length))));

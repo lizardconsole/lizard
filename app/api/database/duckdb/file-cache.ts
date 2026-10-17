@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { openAsBlob } from "node:fs";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
-import { cacheStore } from "@/lib/cache";
+import { cacheConfig, keyv } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
@@ -21,7 +21,8 @@ const CACHE_NAMESPACE = "duckdb";
 const builds = createGlobal("duckdb.file-cache.builds", () => new Map<string, Promise<void>>());
 
 function localDir(): string {
-  return path.join(cacheStore().localRoot, CACHE_NAMESPACE);
+  const root = cacheConfig.kind === "file" ? cacheConfig.root : path.join(tmpdir(), "lizard-cache");
+  return path.join(root, CACHE_NAMESPACE);
 }
 
 function cacheKey(conn: ConnectionConfig, signature: string): string {
@@ -58,11 +59,11 @@ async function build(conn: ConnectionConfig, target: string, widgets: FileColumn
 }
 
 async function fetchShared(key: string, target: string): Promise<boolean> {
-  const cached = await cacheStore().disk.get(key);
+  const cached = await keyv.get<Buffer | Uint8Array>(key);
   if (!cached) return false;
   const staging = `${target}.${v7()}.part`;
   try {
-    await writeFile(staging, new Uint8Array(await cached.arrayBuffer()));
+    await writeFile(staging, Buffer.from(cached));
     await rename(staging, target);
   } finally {
     await rm(staging, { force: true });
@@ -71,13 +72,13 @@ async function fetchShared(key: string, target: string): Promise<boolean> {
 }
 
 async function fetchOrBuild(conn: ConnectionConfig, key: string, target: string, widgets: FileColumnWidgets): Promise<void> {
-  const shared = cacheStore().config.kind === "redis";
+  const shared = cacheConfig.kind === "redis";
   await mkdir(path.dirname(target), { recursive: true });
   if (shared && (await fetchShared(key, target).catch(() => false))) return;
   await build(conn, target, widgets);
   if (!shared) return;
   try {
-    await cacheStore().disk.put(key, await openAsBlob(target), { type: "application/x-duckdb" });
+    await keyv.set(key, await readFile(target));
   } catch (err) {
     logger.warn({ err, key }, "failed to share file connection cache");
   }
@@ -120,12 +121,9 @@ export async function removeFileCaches(connectionId: string): Promise<void> {
   const dir = localDir();
   const entries = await readdir(dir).catch(() => [] as string[]);
   await Promise.all(entries.filter((name) => name.startsWith(`${connectionId}-`)).map((name) => rm(path.join(dir, name), { force: true })));
-  const { config, disk } = cacheStore();
-  if (config.kind !== "redis") return;
+  if (cacheConfig.kind !== "redis") return;
   try {
-    for await (const file of disk.list(`${CACHE_NAMESPACE}/`)) {
-      if (path.basename(file.href).startsWith(`${connectionId}-`)) await disk.delete(file);
-    }
+    await keyv.delete(connectionId);
   } catch (err) {
     logger.warn({ err, connectionId }, "failed to clear shared file connection cache");
   }

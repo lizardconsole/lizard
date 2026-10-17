@@ -93,7 +93,7 @@ function query(conn: ConnectionConfig, sql: string, params?: unknown[]) {
 
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "lizard-duckdb-file-"));
-  process.env.LIZARD_STORAGE = pathToFileURL(root).href;
+  process.env.LIZARD_STORAGE_URL = pathToFileURL(root).href;
   await mkdir(path.join(root, "xlsx"));
   await mkdir(path.join(root, "csv"));
   await writeFile(path.join(root, "csv", "people.csv"), "id,name,joined\n1,Ann,2024-01-02\n2,Bob,2024-03-04\n");

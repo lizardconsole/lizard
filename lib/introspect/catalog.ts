@@ -15,8 +15,7 @@ import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metad
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
-import { emitBus, onBus } from "@/lib/cache/bus";
-import { sharedDelete, sharedDeletePrefix, sharedGet, sharedSet } from "@/lib/cache/shared";
+import { bus } from "@/lib/bus";
 import { createGlobal } from "@/lib/global";
 import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
 
@@ -44,20 +43,9 @@ interface CatalogInvalidation {
 }
 
 const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
-const SHARED_CATALOG_PREFIX = "catalog:";
 
-function sharedCatalogKey(connectionId: string): string {
-  return `${SHARED_CATALOG_PREFIX}${connectionId}`;
-}
-
-async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetchContext): Promise<ConnectionCatalog> {
-  if (!refresh) {
-    const shared = await sharedGet<ConnectionCatalog>(sharedCatalogKey(connectionId));
-    if (shared) return shared;
-  }
-  const catalog = await introspectWithTimeout(conn);
-  if (!catalog.error) await sharedSet(sharedCatalogKey(connectionId), catalog, CATALOG_CACHE_TTL_MS / 1000);
-  return catalog;
+async function fetchCatalog(_connectionId: string, { conn }: CatalogFetchContext): Promise<ConnectionCatalog> {
+  return introspectWithTimeout(conn);
 }
 
 const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
@@ -130,11 +118,19 @@ function dropLocalCatalog({ connectionId }: CatalogInvalidation): void {
   else cache.clear();
 }
 
-createGlobal("catalog.invalidate.bus", () => onBus<CatalogInvalidation>(CATALOG_INVALIDATE_CHANNEL, dropLocalCatalog));
+createGlobal("catalog.invalidate.bus", () => {
+  bus.addEventListener(CATALOG_INVALIDATE_CHANNEL, (e) => {
+    const detail = (e as CustomEvent<CatalogInvalidation>).detail;
+    if (detail) dropLocalCatalog(detail);
+  });
+});
 
 export function invalidateCatalog(connectionId?: string): void {
-  void (connectionId ? sharedDelete(sharedCatalogKey(connectionId)) : sharedDeletePrefix(SHARED_CATALOG_PREFIX));
-  emitBus(CATALOG_INVALIDATE_CHANNEL, { connectionId: connectionId ?? null } satisfies CatalogInvalidation);
+  bus.dispatch(
+    new CustomEvent(CATALOG_INVALIDATE_CHANNEL, {
+      detail: { connectionId: connectionId ?? null } satisfies CatalogInvalidation,
+    }),
+  );
 }
 
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));

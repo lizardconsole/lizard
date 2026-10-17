@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Redis } from "ioredis";
 import type { ExportSpec } from "@/app/api/data/crud";
 import { EXPORT_STREAM_TOKEN_TTL_SECONDS } from "@/config";
-import { cacheStore } from "@/lib/cache";
-import { emitBus, onBus } from "@/lib/cache/bus";
+import { redis } from "@/lib/cache";
+import { bus } from "@/lib/bus";
 import { createGlobal } from "@/lib/global";
 
 interface ClaimedExportStream {
@@ -181,14 +181,18 @@ class RedisExportStore implements ExportStreamStore {
 
 function store(): ExportStreamStore {
   return createGlobal("exports.store", () => {
-    const redis = cacheStore().redis;
     return redis ? new RedisExportStore(redis) : new MemoryExportStore();
   });
 }
 
 const controllers = createGlobal("exports.controllers", () => new Map<string, AbortController>());
 
-createGlobal("exports.cancel.bus", () => onBus<string>(CANCEL_CHANNEL, (token) => controllers.get(token)?.abort()));
+createGlobal("exports.cancel.bus", () => {
+  bus.addEventListener(CANCEL_CHANNEL, (e) => {
+    const token = (e as CustomEvent<string>).detail;
+    if (token) controllers.get(token)?.abort();
+  });
+});
 
 export async function createExportStream(spec: ExportSpec, userId: string): Promise<string> {
   const token = randomUUID();
@@ -226,6 +230,6 @@ export async function getExportStreamProgress(token: string, userId: string): Pr
 
 export async function cancelExportStream(token: string, userId: string): Promise<boolean> {
   if (!(await store().cancelPending(token, userId))) return false;
-  emitBus(CANCEL_CHANNEL, token);
+  bus.dispatch(new CustomEvent(CANCEL_CHANNEL, { detail: token }));
   return true;
 }
