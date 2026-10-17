@@ -1,6 +1,6 @@
-import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { CrudError } from "@/lib/errors";
+import { resolveFromCwd } from "@/lib/resolve-path";
 
 export interface LocalStorageConfig {
   kind: "file";
@@ -25,7 +25,7 @@ const FILE_PREFIX = "file://";
 function parseLocal(raw: string): LocalStorageConfig {
   const location = decodeURIComponent(raw.slice(FILE_PREFIX.length));
   if (!location) throw new CrudError("LIZARD_STORAGE file:// location is empty", 500);
-  const root = pathToFileURL(path.resolve(process.cwd(), location)).href;
+  const root = pathToFileURL(resolveFromCwd(location)).href;
   return { kind: "file", root: root.endsWith("/") ? root : `${root}/` };
 }
 

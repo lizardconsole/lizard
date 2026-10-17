@@ -15,7 +15,9 @@ describe("parseStorageUrl", () => {
 
   it("parses s3:// credentials, domain, bucket and query options", () => {
     expect(
-      parseStorageUrl("s3://AKIA%2Fkey:se%2Bcret@minio.local:9000/lizard-files?region=eu-west-1&use_ssl=false&url_style=vhost&prefix=uploads"),
+      parseStorageUrl(
+        "s3://AKIA%2Fkey:se%2Bcret@minio.local:9000/lizard-files?region=eu-west-1&use_ssl=false&url_style=vhost&prefix=uploads",
+      ),
     ).toEqual({
       kind: "s3",
       accessKeyId: "AKIA/key",

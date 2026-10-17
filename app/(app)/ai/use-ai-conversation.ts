@@ -148,7 +148,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
       markHydrated(idRef.current);
       onConversationId(idRef.current);
     }
-    touchConversation(idRef.current);
+    void touchConversation(idRef.current).catch(() => {});
     const id = ++nextId.current;
     setTurns((ts) => [
       ...ts,

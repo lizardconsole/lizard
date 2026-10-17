@@ -8,7 +8,7 @@ import type { ConnectionConfig } from "@/lib/types";
 import { connectionFileExtension, type ConnectionFileExtension } from "@/lib/connection-files";
 import { listColumnOverridesForConnection } from "@/lib/metadata/store";
 import { storageDisk } from "@/lib/storage";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { v7 } from "@/lib/uuid";
 import { widgetCast } from "./widget-casts";
 
@@ -65,26 +65,37 @@ async function workbookSheets(filePath: string): Promise<string[]> {
   return [...strFromU8(workbook).matchAll(SHEET_NAME)].map((match) => decodeXml(match[1]!));
 }
 
+export function singleTableName(conn: ConnectionConfig): string {
+  const stem = conn.database.replace(/\.[^.]+$/, "");
+  return (
+    stem
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "data"
+  );
+}
+
 async function fileTables(conn: ConnectionConfig, extension: ConnectionFileExtension, filePath: string): Promise<FileTable[]> {
   const file = quoteLiteral(filePath);
+  const name = singleTableName(conn);
   switch (extension) {
     case "xlsx": {
       const sheets = await workbookSheets(filePath);
       return sheets.map((sheet) => ({ name: sheet, source: `read_xlsx(${file}, sheet=${quoteLiteral(sheet)}, all_varchar=true)` }));
     }
     case "csv":
-      return [{ name: conn.name, source: `read_csv(${file})` }];
+      return [{ name, source: `read_csv(${file})` }];
     case "tsv":
-      return [{ name: conn.name, source: `read_csv(${file}, delim='\\t')` }];
+      return [{ name, source: `read_csv(${file}, delim='\\t')` }];
     case "json":
-      return [{ name: conn.name, source: `read_json_auto(${file})` }];
+      return [{ name, source: `read_json_auto(${file})` }];
     case "jsonl":
     case "ndjson":
-      return [{ name: conn.name, source: `read_json_auto(${file}, format='newline_delimited')` }];
+      return [{ name, source: `read_json_auto(${file}, format='newline_delimited')` }];
     case "parquet":
-      return [{ name: conn.name, source: `read_parquet(${file})` }];
+      return [{ name, source: `read_parquet(${file})` }];
     case "avro":
-      return [{ name: conn.name, source: `read_avro(${file})` }];
+      return [{ name, source: `read_avro(${file})` }];
   }
 }
 
@@ -102,9 +113,7 @@ export async function fileColumnWidgets(conn: ConnectionConfig): Promise<FileCol
 }
 
 export function widgetSignature(widgets: FileColumnWidgets): string {
-  const entries = [...widgets].flatMap(([table, columns]) =>
-    [...columns].map(([column, widget]) => [table, column, widget].join("\u0000")),
-  );
+  const entries = [...widgets].flatMap(([table, columns]) => [...columns].map(([column, widget]) => [table, column, widget].join(NUL)));
   return entries.toSorted().join("\n");
 }
 
@@ -119,19 +128,14 @@ async function applyWidgetCasts(session: DuckDBConnection, table: string, column
   }
 }
 
-export async function loadFileExtensions(session: DuckDBConnection, connections: ConnectionConfig[]): Promise<void> {
-  const needed = new Set(connections.map((conn) => EXTENSIONS[fileExtension(conn)]).filter((e): e is string => !!e));
-  for (const extension of needed) await session.run(`INSTALL ${extension}; LOAD ${extension};`);
-}
-
-export async function attachFileConnection(session: DuckDBConnection, conn: ConnectionConfig, widgets: FileColumnWidgets): Promise<void> {
+export async function materializeFile(session: DuckDBConnection, conn: ConnectionConfig, widgets: FileColumnWidgets): Promise<void> {
   const extension = fileExtension(conn);
-  const catalog = quoteIdentifier(conn.name);
-  const schema = `${catalog}.${quoteIdentifier(conn.database)}`;
+  const helper = EXTENSIONS[extension];
+  if (helper) await session.run(`INSTALL ${helper}; LOAD ${helper};`);
+  const schema = quoteIdentifier(conn.database);
   const source = await localSource(conn, extension);
   try {
     const tables = await fileTables(conn, extension, source.path);
-    await session.run(`ATTACH ':memory:' AS ${catalog}`);
     await session.run(`CREATE SCHEMA ${schema}`);
     let loaded = 0;
     let firstError: unknown = null;

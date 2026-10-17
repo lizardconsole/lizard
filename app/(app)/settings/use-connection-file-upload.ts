@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
@@ -13,12 +13,24 @@ export interface ConnectionFileUploadOptions {
   onUploaded(file: UploadedConnectionFile): void;
 }
 
+function discard(key: string | null) {
+  if (key) void request.del(UPLOAD_URL, undefined, { params: { key } }).catch(() => {});
+}
+
 export function useConnectionFileUpload({ extension, onUploaded }: ConnectionFileUploadOptions) {
   const [uploaded, setUploaded] = useState<UploadedConnectionFile | null>(null);
   const [uploading, setUploading] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const uploadSignal = useSignal();
+  const onUploadedRef = useRef(onUploaded);
+  const uncommittedKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    onUploadedRef.current = onUploaded;
+  });
+
+  useEffect(() => () => discard(uncommittedKey.current), []);
 
   async function upload(file: File) {
     setError(null);
@@ -43,8 +55,10 @@ export function useConnectionFileUpload({ extension, onUploaded }: ConnectionFil
       })) {
         if (update.type === "upload" && update.total > 0) setProgress(update.loaded / update.total);
         if (update.type === "done") {
+          discard(uncommittedKey.current);
+          uncommittedKey.current = update.body.key;
           setUploaded(update.body);
-          onUploaded(update.body);
+          onUploadedRef.current(update.body);
         }
       }
     } catch (e) {
@@ -61,11 +75,17 @@ export function useConnectionFileUpload({ extension, onUploaded }: ConnectionFil
 
   function clear() {
     cancel();
+    discard(uncommittedKey.current);
+    uncommittedKey.current = null;
     setUploaded(null);
     setError(null);
   }
 
-  return { uploaded, uploading, progress, error, upload, cancel, clear };
+  function commit() {
+    uncommittedKey.current = null;
+  }
+
+  return { uploaded, uploading, progress, error, upload, cancel, clear, commit };
 }
 
 export type ConnectionFileUpload = ReturnType<typeof useConnectionFileUpload>;

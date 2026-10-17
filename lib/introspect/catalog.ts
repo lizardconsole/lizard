@@ -15,6 +15,9 @@ import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metad
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
+import { emitBus, onBus } from "@/lib/cache/bus";
+import { sharedDelete, sharedDeletePrefix, sharedGet, sharedSet } from "@/lib/cache/shared";
+import { createGlobal } from "@/lib/global";
 import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
@@ -31,14 +34,40 @@ function catalogSize(catalog: ConnectionCatalog): number {
   return Math.max(1, columns);
 }
 
-const cache = new LRUCache<string, ConnectionCatalog, ConnectionConfig>({
+interface CatalogFetchContext {
+  conn: ConnectionConfig;
+  refresh: boolean;
+}
+
+interface CatalogInvalidation {
+  connectionId: string | null;
+}
+
+const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
+const SHARED_CATALOG_PREFIX = "catalog:";
+
+function sharedCatalogKey(connectionId: string): string {
+  return `${SHARED_CATALOG_PREFIX}${connectionId}`;
+}
+
+async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetchContext): Promise<ConnectionCatalog> {
+  if (!refresh) {
+    const shared = await sharedGet<ConnectionCatalog>(sharedCatalogKey(connectionId));
+    if (shared) return shared;
+  }
+  const catalog = await introspectWithTimeout(conn);
+  if (!catalog.error) await sharedSet(sharedCatalogKey(connectionId), catalog, CATALOG_CACHE_TTL_MS / 1000);
+  return catalog;
+}
+
+const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
   maxSize: CATALOG_CACHE_MAX_COLUMNS,
   sizeCalculation: catalogSize,
   ttl: CATALOG_CACHE_TTL_MS,
   allowStale: true,
   allowStaleOnFetchRejection: true,
   allowStaleOnFetchAbort: true,
-  fetchMethod: (_key, _stale, { context }) => introspectWithTimeout(context),
+  fetchMethod: (key, _stale, { context }) => fetchCatalog(key, context),
 });
 
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
@@ -80,7 +109,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
   try {
-    const catalog = await cache.fetch(conn.id, { context: conn, forceRefresh: refresh, allowStale: !refresh });
+    const catalog = await cache.fetch(conn.id, { context: { conn, refresh }, forceRefresh: refresh, allowStale: !refresh });
     if (catalog) return catalog;
     throw new Error("Introspection returned no catalog");
   } catch (e) {
@@ -96,9 +125,16 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
   }
 }
 
-export function invalidateCatalog(connectionId?: string): void {
+function dropLocalCatalog({ connectionId }: CatalogInvalidation): void {
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
+}
+
+createGlobal("catalog.invalidate.bus", () => onBus<CatalogInvalidation>(CATALOG_INVALIDATE_CHANNEL, dropLocalCatalog));
+
+export function invalidateCatalog(connectionId?: string): void {
+  void (connectionId ? sharedDelete(sharedCatalogKey(connectionId)) : sharedDeletePrefix(SHARED_CATALOG_PREFIX));
+  emitBus(CATALOG_INVALIDATE_CHANNEL, { connectionId: connectionId ?? null } satisfies CatalogInvalidation);
 }
 
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));

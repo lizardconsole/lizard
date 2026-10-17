@@ -1,9 +1,11 @@
+# syntax=docker/dockerfile:1
 FROM node:26.10.0-slim AS node
 
 FROM node AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+RUN --mount=type=cache,id=npm-cache,target=/root/.npm,sharing=locked \
+  npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
 
 FROM node AS build
 WORKDIR /app
@@ -11,7 +13,8 @@ ARG TARGETARCH
 ENV DUCKDB_TARGET_ARCH=$TARGETARCH
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build \
+RUN --mount=type=cache,id=next-cache-${TARGETARCH},target=/app/.next/cache,sharing=locked \
+  npm run build \
   && rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img .next/standalone/data
 
 FROM node

@@ -44,6 +44,10 @@ function findTable(tables: TableInfo[], index: IndexToApply): TableInfo | undefi
   return tables.find((t) => t.schema === index.schema && t.name === index.table);
 }
 
+function indexNameTaken(tables: TableInfo[], schema: string, name: string): boolean {
+  return tables.some((t) => t.schema === schema && t.indexes.some((index) => index.name === name));
+}
+
 async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGenerator<IndexApplyEvent> {
   const catalog = await getConnectionCatalog(conn, true);
   const tables = catalog.schemas.flatMap((s) => s.tables);
@@ -66,6 +70,10 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
       const existing = existingCoveringIndex(table, index.columns);
       if (existing) {
         yield { type: "skipped", name, reason: `Already covered by ${existing}` };
+        continue;
+      }
+      if (indexNameTaken(tables, table.schema, name)) {
+        yield { type: "skipped", name, reason: `An index named ${name} already exists in ${table.schema}` };
         continue;
       }
 

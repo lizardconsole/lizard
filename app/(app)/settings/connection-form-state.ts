@@ -148,7 +148,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [{ tab }, setParams] = useConnectionFormParams();
-  const currentFile: CurrentConnectionFile | null = initial?.engine === "duckdb" ? { key: initial.host, filename: initial.database } : null;
+  const currentFile: CurrentConnectionFile | null =
+    initial?.engine === "duckdb" ? { key: initial.host, filename: initial.options || initial.database } : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
   const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && !config.features.storage ? defaultTab : (tab ?? defaultTab);
   const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
@@ -296,7 +297,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         if (mode === "edit") {
           return request.patch<ConnectionRow>(
             `/api/settings/connections/${initial!.id}`,
-            replacement ? { ...fileFields, host: replacement.key } : fileFields,
+            replacement ? { ...fileFields, host: replacement.key, options: replacement.filename } : fileFields,
             { signal },
           );
         }
@@ -308,7 +309,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
             ...fileFields,
             engine: "duckdb",
             host: file.key,
-            database: replacement ? replacement.filename : file.filename,
+            database: replacement ? replacement.filename : initial!.database,
+            options: file.filename,
             readOnly: true,
           },
           { signal },
@@ -351,6 +353,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       return request.patch<ConnectionRow>(`/api/settings/connections/${initial!.id}`, patch, { signal });
     },
     onSuccess: (connection) => {
+      fileUpload.commit();
       useConnections.invalidate(qc);
       useConnectionTags.invalidate(qc);
       invalidateConnections(qc);

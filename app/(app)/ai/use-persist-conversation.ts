@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
-import { loadConversation, saveConversation, type ConversationTurn } from "./ai-conversations-store";
+import { saveConversation, type ConversationTurn } from "./ai-conversations-store";
 import type { Turn } from "./use-ai-conversation";
 
 const TITLE_MAX_LEN = 60;
@@ -11,9 +11,7 @@ export function usePersistConversation(idRef: RefObject<string | null>, turns: T
     const id = idRef.current;
     const first = turns[0];
     if (!id || !first) return;
-    const existing = loadConversation(id);
-    const now = Date.now();
-    saveConversation({
+    void saveConversation({
       id,
       title: first.question.slice(0, TITLE_MAX_LEN),
       scope,
@@ -23,8 +21,6 @@ export function usePersistConversation(idRef: RefObject<string | null>, turns: T
         if (t.plan) turn.plan = t.plan;
         return turn;
       }),
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: existing?.updatedAt ?? now,
-    });
+    }).catch(() => {});
   }, [turns, scope, schemaScope]);
 }

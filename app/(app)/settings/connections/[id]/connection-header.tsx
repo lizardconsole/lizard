@@ -37,6 +37,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
   const router = useRouter();
   const qc = useQueryClient();
   const redirect = useCurrentLocation();
+  const isFile = connection.engine === "duckdb";
 
   const confirmRemove = useConfirm({
     description: "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
@@ -119,7 +120,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Inspect</DropdownMenuLabel>
-              {config.features.ai && (
+              {config.features.ai && !isFile && (
                 <DropdownMenuItem render={<Link href={`/settings/connections/${connection.id}/doctor`} />}>
                   <Sparkles /> AI doctor
                 </DropdownMenuItem>
@@ -134,9 +135,11 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
               <DropdownMenuItem render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}>
                 <Copy /> Duplicate
               </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
-                <Eraser /> Cleanup
-              </DropdownMenuItem>
+              {!isFile && (
+                <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
+                  <Eraser /> Cleanup
+                </DropdownMenuItem>
+              )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem

@@ -1,5 +1,5 @@
 import type { ColumnInfo, ConnectionCatalog, ConnectionConfig, TableInfo } from "@/lib/types";
-import { getPooledFileInstance } from "./pool";
+import { acquireFileInstance } from "./pool";
 
 interface ColumnRow {
   table_name: string;
@@ -74,8 +74,8 @@ function toColumn(row: ColumnRow): ColumnInfo {
 }
 
 export async function introspectFile(conn: ConnectionConfig): Promise<ConnectionCatalog> {
-  const instance = await getPooledFileInstance(conn);
-  const session = await instance.connect();
+  using lease = await acquireFileInstance(conn);
+  const session = await lease.instance.connect();
   try {
     const tablesReader = await session.runAndReadAll(
       `SELECT table_name, estimated_size FROM duckdb_tables() WHERE database_name = $1 AND schema_name = $2 ORDER BY table_name`,

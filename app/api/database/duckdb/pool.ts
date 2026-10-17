@@ -3,33 +3,52 @@ import type { ConnectionConfig } from "@/lib/types";
 import { POOL_IDLE_TTL_MS } from "@/config";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
 import { PoolRegistry } from "../pool/registry";
-import { attachFileConnection, fileColumnWidgets, loadFileExtensions, widgetSignature } from "./file-tables";
+import { attachFileCache } from "./file-cache";
+import { fileColumnWidgets, widgetSignature } from "./file-tables";
 
 interface LoadedFile {
   instance: DuckDBInstance;
   conn: ConnectionConfig;
   signature: string;
+  leases: number;
+  retired: boolean;
+}
+
+export interface FileInstanceLease extends Disposable {
+  instance: DuckDBInstance;
+  release(): void;
+}
+
+function closeIfIdle(loaded: LoadedFile): void {
+  if (!loaded.retired || loaded.leases > 0) return;
+  try {
+    loaded.instance.closeSync();
+  } catch {}
 }
 
 const instances = new PoolRegistry<Promise<LoadedFile>>({
   idleMs: POOL_IDLE_TTL_MS,
-  dispose: (pending) => void pending.then((loaded) => loaded.instance.closeSync()).catch(() => {}),
+  dispose: (pending) =>
+    void pending
+      .then((loaded) => {
+        loaded.retired = true;
+        closeIfIdle(loaded);
+      })
+      .catch(() => {}),
 });
 
 async function loadAndLock(conn: ConnectionConfig): Promise<LoadedFile> {
-  const widgets = await fileColumnWidgets(conn);
   const instance = await DuckDBInstance.create(":memory:");
   try {
     const setup = await instance.connect();
     try {
-      await loadFileExtensions(setup, [conn]);
-      await attachFileConnection(setup, conn, widgets);
+      const cache = await attachFileCache(setup, conn);
       await setup.run("SET enable_external_access=false");
       await setup.run("SET lock_configuration=true");
+      return { instance, conn, signature: cache.signature, leases: 0, retired: false };
     } finally {
       setup.disconnectSync();
     }
-    return { instance, conn, signature: widgetSignature(widgets) };
   } catch (e) {
     try {
       instance.closeSync();
@@ -47,14 +66,25 @@ function load(conn: ConnectionConfig): Promise<LoadedFile> {
   return pending;
 }
 
-export async function getPooledFileInstance(conn: ConnectionConfig): Promise<DuckDBInstance> {
-  const loaded = await (instances.get(conn.id) ?? load(conn));
-  return loaded.instance;
+export async function acquireFileInstance(conn: ConnectionConfig): Promise<FileInstanceLease> {
+  for (;;) {
+    const loaded = await (instances.get(conn.id) ?? load(conn));
+    if (loaded.retired) continue;
+    loaded.leases++;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      loaded.leases--;
+      closeIfIdle(loaded);
+    };
+    return { instance: loaded.instance, release, [Symbol.dispose]: release };
+  }
 }
 
 export async function probeFileConnection(conn: ConnectionConfig): Promise<string | null> {
   try {
-    await getPooledFileInstance(conn);
+    using _lease = await acquireFileInstance(conn);
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);

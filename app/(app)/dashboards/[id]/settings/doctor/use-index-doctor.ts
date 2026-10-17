@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState as useReactState } from "react";
 import type { Draft } from "immer";
 import { useState } from "@/hooks/immer";
 import { useSignal } from "@/hooks/signal";
@@ -64,9 +64,21 @@ function reduce(state: Draft<IndexDoctorState>, event: IndexDoctorEvent): void {
   }
 }
 
+function cacheKey(dashboardId: string): string {
+  return `index-doctor:${dashboardId}`;
+}
+
 export function useIndexDoctor(dashboardId: string) {
   const [state, update] = useState<IndexDoctorState>(EMPTY);
+  const [restoring, setRestoring] = useReactState(true);
   const scanSignal = useSignal();
+  const unsaved = useRef(false);
+
+  useEffect(() => {
+    if (!unsaved.current || state.running || state.connections === null) return;
+    unsaved.current = false;
+    void request.cache.put(cacheKey(dashboardId), state).catch(() => {});
+  }, [dashboardId, state]);
 
   async function run() {
     const signal = scanSignal();
@@ -85,6 +97,7 @@ export function useIndexDoctor(dashboardId: string) {
       }
     } finally {
       if (!signal.aborted) {
+        unsaved.current = true;
         update((draft) => {
           draft.running = false;
           for (const [name, result] of Object.entries(draft.results)) {
@@ -96,8 +109,19 @@ export function useIndexDoctor(dashboardId: string) {
   }
 
   useEffect(() => {
-    void run();
+    const controller = new AbortController();
+    setRestoring(true);
+    request.cache
+      .get<IndexDoctorState>(cacheKey(dashboardId), { signal: controller.signal })
+      .catch(() => null)
+      .then((cached) => {
+        if (controller.signal.aborted) return;
+        setRestoring(false);
+        if (cached?.connections) update((draft) => Object.assign(draft, cached, { running: false }));
+        else void run();
+      });
+    return () => controller.abort();
   }, [dashboardId]);
 
-  return { state, run, cancel: scanSignal.abort };
+  return { state, restoring, run, cancel: scanSignal.abort };
 }

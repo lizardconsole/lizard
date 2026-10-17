@@ -3,7 +3,8 @@ import type { ConnectionConfig, DbEngine, QueryRequest, QueryResult, QueryResult
 import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
 import { SingleFlight } from "@/lib/single-flight";
-import { Semaphore } from "@/lib/federation/semaphore";
+import { createPermitSemaphore, type PermitSemaphore } from "@/lib/cache/semaphore";
+import { createGlobal } from "@/lib/global";
 import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { getClient } from "@/app/api/database";
@@ -113,7 +114,7 @@ async function resolvePgProvenance(
 
 const inFlight = new SingleFlight<QueryResult>();
 
-const connectionSemaphores = new Map<string, Semaphore>();
+const connectionSemaphores = createGlobal("execute.connection-semaphores", () => new Map<string, PermitSemaphore>());
 
 interface ColumnLocationRow {
   table_oid: number;
@@ -128,11 +129,9 @@ interface ConnectionIdentity {
 }
 
 function withConnectionPermit<T>(conn: ConnectionIdentity, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
-  let semaphore = connectionSemaphores.get(conn.id);
-  if (!semaphore) {
-    semaphore = new Semaphore(SINGLE_QUERY_CONCURRENCY_PER_CONNECTION);
-    connectionSemaphores.set(conn.id, semaphore);
-  }
+  const semaphore =
+    connectionSemaphores.get(conn.id) ?? createPermitSemaphore(`connection:${conn.id}`, SINGLE_QUERY_CONCURRENCY_PER_CONNECTION);
+  connectionSemaphores.set(conn.id, semaphore);
   return semaphore.acquire(signal).then(async (release) => {
     try {
       return await work();
@@ -172,7 +171,7 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
 
   const cacheKey = req.cacheSeconds ? cacheKeyFor({ ...req, dialect }, connectionIds, timezone) : null;
   if (cacheKey) {
-    const cached = getCached(cacheKey);
+    const cached = await getCached(cacheKey);
     if (cached) {
       logAudit({
         ...(actor !== undefined && { actor }),
@@ -313,7 +312,7 @@ export async function runGuardedQueryBatch(
       }
       const connectionIds = conns.map((c) => c.id);
       const cacheKey = spec.cacheSeconds ? cacheKeyFor({ ...spec, dialect }, connectionIds, timezone) : null;
-      const cached = cacheKey ? getCached(cacheKey) : null;
+      const cached = cacheKey ? await getCached(cacheKey) : null;
       if (cached) {
         logAudit({
           ...(actor !== undefined && { actor }),

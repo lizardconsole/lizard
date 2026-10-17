@@ -1,4 +1,5 @@
 import type { DbEngine, IndexInfo, IndexSuggestion, TableInfo } from "@/lib/types";
+import { NUL } from "@/lib/utils";
 
 const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
   postgres: 63,
@@ -15,7 +16,7 @@ function startsWith(indexColumns: string[], columns: string[]): boolean {
 }
 
 function coveringIndexes(table: TableInfo): IndexInfo[] {
-  const indexes = table.indexes.filter((index) => !index.partial);
+  const indexes = table.indexes.filter((index) => !index.partial && index.method.toLowerCase() === "btree");
   const hasPrimaryIndex = indexes.some((index) => index.primary);
   if (table.primaryKey.length === 0 || hasPrimaryIndex) return indexes;
   return [...indexes, { name: "PRIMARY KEY", columns: table.primaryKey, unique: true, primary: true, method: "btree", partial: false }];
@@ -26,7 +27,7 @@ export function existingCoveringIndex(table: TableInfo, columns: string[]): stri
 }
 
 function candidateKey(table: TableInfo, columns: string[]): string {
-  return [table.schema, table.name, ...columns].join("\u0000");
+  return [table.schema, table.name, ...columns].join(NUL);
 }
 
 export function foldRedundantCandidates<T extends IndexCandidate>(candidates: T[], combine: (into: T, from: T) => T): T[] {
@@ -55,9 +56,21 @@ function slug(value: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
+function shortHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 export function indexName(engine: DbEngine, table: string, columns: string[]): string {
+  const limit = MAX_INDEX_NAME_LENGTH[engine] ?? 63;
   const name = `idx_${slug(table)}_${columns.map(slug).join("_")}`;
-  return name.slice(0, MAX_INDEX_NAME_LENGTH[engine] ?? 63).replace(/_+$/, "");
+  if (name.length <= limit) return name;
+  const suffix = `_${shortHash([table, ...columns].join(NUL))}`;
+  return `${name.slice(0, limit - suffix.length).replace(/_+$/, "")}${suffix}`;
 }
 
 function quotePostgres(name: string): string {

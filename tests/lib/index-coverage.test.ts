@@ -41,6 +41,16 @@ describe("existingCoveringIndex", () => {
     expect(existingCoveringIndex(t, ["status"])).toBeNull();
   });
 
+  it("only counts b-tree indexes as covering", () => {
+    const t = table([
+      index("orders_created_brin", ["created_at"], { method: "brin" }),
+      index("orders_tags_gin", ["tags"], { method: "gin" }),
+    ]);
+    expect(existingCoveringIndex(t, ["created_at"])).toBeNull();
+    expect(existingCoveringIndex(t, ["tags"])).toBeNull();
+    expect(existingCoveringIndex(table([index("orders_status", ["status"], { method: "BTREE" })]), ["status"])).toBe("orders_status");
+  });
+
   it("counts the primary key even when no primary index is listed", () => {
     expect(existingCoveringIndex(table([]), ["id"])).toBe("PRIMARY KEY");
   });
@@ -109,6 +119,16 @@ describe("createIndexSql", () => {
   it("keeps index names within the engine limit", () => {
     const long = indexName("postgres", "a".repeat(50), ["b".repeat(30)]);
     expect(long.length).toBeLessThanOrEqual(63);
+  });
+
+  it("gives different column sets on a long table name different truncated names", () => {
+    const table = "customer_subscription_billing_events_archive";
+    const first = indexName("postgres", table, ["account_identifier", "created_at"]);
+    const second = indexName("postgres", table, ["account_identifier", "status"]);
+    expect(first.length).toBeLessThanOrEqual(63);
+    expect(second.length).toBeLessThanOrEqual(63);
+    expect(first).not.toBe(second);
+    expect(indexName("postgres", table, ["account_identifier", "created_at"])).toBe(first);
   });
 });
 

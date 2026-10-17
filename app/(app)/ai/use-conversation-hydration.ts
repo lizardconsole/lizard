@@ -53,32 +53,38 @@ export function useConversationHydration({
       return;
     }
 
-    const record = loadConversation(conversationId);
-    conversationRef.current = loadConversationMessages(conversationId);
-    if (!record || record.turns.length === 0) {
-      setTurns([]);
-      setRestoredScope(null);
-      return;
-    }
+    let cancelled = false;
+    void Promise.all([loadConversation(conversationId), loadConversationMessages(conversationId)])
+      .catch(() => [null, undefined] as const)
+      .then(([record, history]) => {
+        if (cancelled) return;
+        conversationRef.current = history;
+        if (!record || record.turns.length === 0) {
+          setTurns([]);
+          setRestoredScope(null);
+          return;
+        }
 
-    setRestoredScope({ scope: record.scope, schemaScope: record.schemaScope });
-    nextIdRef.current = Math.max(...record.turns.map((t) => t.id));
-    const hydrated: Turn[] = record.turns.map((t) => ({
-      id: t.id,
-      question: t.question,
-      plan: t.plan,
-      result: undefined,
-      error: undefined,
-      running: false,
-      queryRunning: false,
-      trace: [],
-      dbml: undefined,
-    }));
-    setTurns(hydrated);
-    const last = hydrated.at(-1);
-    if (last?.plan) runQuery(last.id, last.plan, last.plan.sql);
+        setRestoredScope({ scope: record.scope, schemaScope: record.schemaScope });
+        nextIdRef.current = Math.max(...record.turns.map((t) => t.id));
+        const hydrated: Turn[] = record.turns.map((t) => ({
+          id: t.id,
+          question: t.question,
+          plan: t.plan,
+          result: undefined,
+          error: undefined,
+          running: false,
+          queryRunning: false,
+          trace: [],
+          dbml: undefined,
+        }));
+        setTurns(hydrated);
+        const last = hydrated.at(-1);
+        if (last?.plan) runQuery(last.id, last.plan, last.plan.sql);
+      });
 
     return () => {
+      cancelled = true;
       hydratedForRef.current = NOT_HYDRATED;
     };
   }, [conversationId]);

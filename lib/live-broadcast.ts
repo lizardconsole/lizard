@@ -1,13 +1,27 @@
 import type { LiveEvent, LiveRowEvent } from "@/lib/types";
+import { emitBus, onBus } from "@/lib/cache/bus";
+import { createGlobal } from "@/lib/global";
 
 type Listener = (event: LiveEvent) => void;
 
-const topics = new Map<string, Set<Listener>>();
+interface LiveMessage {
+  topic: string;
+  event: LiveEvent;
+}
+
+const LIVE_CHANNEL = "live";
+
+const topics = createGlobal("live.topics", () => new Map<string, Set<Listener>>());
+
+function deliver({ topic, event }: LiveMessage): void {
+  for (const listener of topics.get(topic) ?? []) listener(event);
+}
+
+createGlobal("live.bus", () => onBus<LiveMessage>(LIVE_CHANNEL, deliver));
 
 export function subscribe(topic: string, listener: Listener): () => void {
-  let set = topics.get(topic);
-  if (!set) topics.set(topic, (set = new Set()));
-  set.add(listener);
+  const set = topics.get(topic) ?? new Set<Listener>();
+  topics.set(topic, set.add(listener));
   return () => {
     set.delete(listener);
     if (set.size === 0) topics.delete(topic);
@@ -15,9 +29,7 @@ export function subscribe(topic: string, listener: Listener): () => void {
 }
 
 export function publish(topic: string, event: LiveEvent): void {
-  const set = topics.get(topic);
-  if (!set) return;
-  for (const listener of set) listener(event);
+  emitBus(LIVE_CHANNEL, { topic, event } satisfies LiveMessage);
 }
 
 export function rowTopic(connectionId: string, schema: string, table: string): string {

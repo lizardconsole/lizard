@@ -4,20 +4,25 @@ import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
 import { withTimeout } from "@/lib/timeout";
 import { quoteIdentifier } from "@/lib/utils";
 import { bindAbort, QueryCancelledError, type DbClient } from "../pool/pools-helper";
-import { getPooledFileInstance } from "./pool";
+import { acquireFileInstance } from "./pool";
 
 export class DuckdbFileClient implements DbClient {
   constructor(private readonly conn: ConnectionConfig) {}
 
   async query(sql: string, params: unknown[] | undefined, opts: AbortOptions) {
     if (opts.signal.aborted) throw new QueryCancelledError();
-    const instance = await withTimeout(
-      getPooledFileInstance(this.conn),
-      FEDERATED_QUERY_TIMEOUT_MS,
-      `Timed out loading file connection "${this.conn.name}"`,
-      { signal: opts.signal },
-    );
-    const session = await instance.connect();
+    const acquiring = acquireFileInstance(this.conn);
+    let lease;
+    try {
+      lease = await withTimeout(acquiring, FEDERATED_QUERY_TIMEOUT_MS, `Timed out loading file connection "${this.conn.name}"`, {
+        signal: opts.signal,
+      });
+    } catch (e) {
+      void acquiring.then((late) => late.release()).catch(() => {});
+      throw e;
+    }
+    using _lease = lease;
+    const session = await lease.instance.connect();
     const signal = AbortSignal.any([opts.signal, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS)]);
     const detach = bindAbort(signal, () => {
       try {

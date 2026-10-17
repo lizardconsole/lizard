@@ -101,7 +101,7 @@ function ConnectionTab({ connection, analysis }: ConnectionTabProps) {
 }
 
 export function IndexDoctorTab({ dashboardId }: IndexDoctorTabProps) {
-  const { state, run } = useIndexDoctor(dashboardId);
+  const { state, restoring, run } = useIndexDoctor(dashboardId);
   const [selected, setSelected] = useState<string | null>(null);
 
   const connections = state.connections ?? [];
@@ -113,7 +113,7 @@ export function IndexDoctorTab({ dashboardId }: IndexDoctorTabProps) {
         <p className="text-[13px] text-muted-foreground">
           AI reviews every panel query on this dashboard and suggests indexes per connection. Indexes that already exist are filtered out.
         </p>
-        <Button variant="secondary" size="sm" disabled={state.running} onClick={() => void run()}>
+        <Button variant="secondary" size="sm" disabled={state.running || restoring} onClick={() => void run()}>
           {state.running ? <Loader2 className="animate-spin" /> : <RotateCcw />} {state.running ? "Analyzing…" : "Analyze again"}
         </Button>
       </div>
@@ -125,7 +125,7 @@ export function IndexDoctorTab({ dashboardId }: IndexDoctorTabProps) {
       )}
 
       {state.connections === null ? (
-        state.running && <Skeleton className="h-40" />
+        (state.running || restoring) && <Skeleton className="h-40" />
       ) : connections.length === 0 ? (
         <Message>This dashboard has no panels with SQL queries to analyze.</Message>
       ) : (

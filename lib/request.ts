@@ -258,4 +258,31 @@ export namespace request {
     }
     return request<T>(url, { ...init, method: "DELETE" });
   }
+
+  export namespace cache {
+    const CACHE_URL = "/api/cache";
+
+    interface CachedValue<T> {
+      value: T | null;
+    }
+
+    export async function get<T>(key: string, init?: Omit<RequestOptions, "method" | "body" | "params">): Promise<T | null> {
+      const { value } = await request<CachedValue<T>>(CACHE_URL, { ...init, params: { key } });
+      return value;
+    }
+
+    export async function put(key: string, value: unknown, init?: Omit<RequestOptions, "method" | "body" | "params">): Promise<void> {
+      await request(CACHE_URL, {
+        ...init,
+        method: "PUT",
+        params: { key },
+        headers: { "Content-Type": "application/json", ...init?.headers },
+        body: JSON.stringify({ value }),
+      });
+    }
+
+    export async function remove(key: string, init?: Omit<RequestOptions, "method" | "body" | "params">): Promise<void> {
+      await request(CACHE_URL, { ...init, method: "DELETE", params: { key } });
+    }
+  }
 }

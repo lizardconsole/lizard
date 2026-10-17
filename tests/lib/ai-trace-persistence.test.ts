@@ -1,12 +1,33 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
-import { saveConversation, loadConversation, type ConversationRecord } from "@/app/(app)/ai/ai-conversations-store";
+
+const server = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("@/lib/request", () => ({
+  request: {
+    cache: {
+      async get(key: string) {
+        return server.has(key) ? structuredClone(server.get(key)) : null;
+      },
+      async put(key: string, value: unknown) {
+        server.set(key, structuredClone(value));
+      },
+      async remove(key: string) {
+        server.delete(key);
+      },
+    },
+  },
+}));
+
+const { saveConversation, loadConversation } = await import("@/app/(app)/ai/ai-conversations-store");
+type ConversationFields = import("@/app/(app)/ai/ai-conversations-store").ConversationFields;
 
 describe("Agent Trace & Persistence", () => {
   const store = new Map<string, string>();
 
   beforeEach(() => {
     store.clear();
+    server.clear();
     globalThis.localStorage = {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => store.set(key, value),
@@ -49,14 +70,13 @@ describe("Agent Trace & Persistence", () => {
     );
   });
 
-  it("persists and restores conversation records", () => {
-    const record: ConversationRecord = {
+  it("persists conversation records to the server cache and restores them", async () => {
+    vi.useFakeTimers();
+    const record: ConversationFields = {
       id: "conv-123",
       title: "How many users signed up today?",
       scope: ["main-db"],
       schemaScope: ["public"],
-      createdAt: 1000,
-      updatedAt: 2000,
       turns: [
         {
           id: 1,
@@ -77,12 +97,31 @@ describe("Agent Trace & Persistence", () => {
       ],
     };
 
-    saveConversation(record);
-    const loaded = loadConversation("conv-123");
+    await saveConversation(record);
+    const loaded = await loadConversation("conv-123");
 
-    expect(loaded).toBeDefined();
     expect(loaded?.turns.length).toBe(1);
     expect(loaded?.turns[0]?.question).toBe("How many users signed up today?");
     expect(loaded?.turns[0]?.plan?.sql).toContain("SELECT count(*)");
+
+    await vi.runAllTimersAsync();
+    expect((server.get("ai.conversations.conv-123") as ConversationFields).turns).toHaveLength(1);
+    expect((server.get("ai.conversations") as { id: string }[]).map((c) => c.id)).toEqual(["conv-123"]);
+    vi.useRealTimers();
+  });
+
+  it("moves legacy localStorage history to the server cache once", async () => {
+    store.set("ai.conversations", JSON.stringify([{ id: "old", title: "Old", scope: [], updatedAt: 1 }]));
+    store.set(
+      "ai.conversations.old",
+      JSON.stringify({ id: "old", title: "Old", scope: [], schemaScope: [], turns: [], createdAt: 1, updatedAt: 1 }),
+    );
+
+    vi.resetModules();
+    const fresh = await import("@/app/(app)/ai/ai-conversations-store");
+    expect((await fresh.listConversations()).map((c) => c.id)).toEqual(["old"]);
+    expect(server.get("ai.conversations.old")).toMatchObject({ id: "old" });
+    expect(store.has("ai.conversations")).toBe(false);
+    expect(store.has("ai.conversations.old")).toBe(false);
   });
 });

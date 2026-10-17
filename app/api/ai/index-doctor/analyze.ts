@@ -21,6 +21,7 @@ import { dbmlTableKey, tablesToDbml } from "@/lib/introspect/dbml";
 import { createIndexSql, existingCoveringIndex, foldRedundantCandidates, indexName } from "@/lib/ai/index-coverage";
 import { batchQueryGroups, groupPanelQueries, type QueryGroup } from "@/lib/ai/index-doctor-batches";
 import { logAiUsage } from "@/lib/logger";
+import { NUL } from "@/lib/utils";
 import { getConnection } from "@/lib/metadata/store";
 import { canWrite, type User } from "@/lib/auth/store";
 import { getAiModel } from "../provider";
@@ -106,7 +107,9 @@ function referencedTables(tables: TableInfo[], groups: QueryGroup[]): TableInfo[
 }
 
 function rowNotes(tables: TableInfo[]): Map<string, string> {
-  return new Map(tables.map((t) => [dbmlTableKey(t.schema, t.name), `~${Math.max(0, t.rowEstimate)} rows`]));
+  return new Map(
+    tables.map((t) => [dbmlTableKey(t.schema, t.name), t.rowEstimate >= 0 ? `~${t.rowEstimate} rows` : "row count unknown (not analyzed)"]),
+  );
 }
 
 function findTable(tables: TableInfo[], schema: string, name: string): TableInfo | undefined {
@@ -148,7 +151,7 @@ function verify({ conn, tables, groups, reported }: ConnectionWork): ConnectionR
     const columns = table && resolveColumns(table, r.columns);
     if (!table || !columns) continue;
     const candidate: Candidate = { table, columns, impact: r.impact, reason: r.reason, queryIds: new Set(r.queryIds) };
-    const key = [table.schema, table.name, ...columns].join("\u0000");
+    const key = [table.schema, table.name, ...columns].join(NUL);
     const existing = merged.get(key);
     merged.set(key, existing ? combineCandidates(existing, candidate) : candidate);
   }

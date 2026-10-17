@@ -160,7 +160,8 @@ export default function DashboardSettingsPage() {
 
   useRequireAccess(canEdit, { loading: authLoading, fallback: `/dashboards/${id}` });
 
-  const [{ tab }, setTabParam] = useSettingsTabParam();
+  const [{ tab: requestedTab }, setTabParam] = useSettingsTabParam();
+  const tab = requestedTab === "doctor" && !config.features.ai ? "general" : requestedTab;
   const setTab = (next: string) => setTabParam({ tab: next as SettingsTab });
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);

@@ -12,6 +12,7 @@ import {
   connectionFileExtension,
   type UploadedConnectionFile,
 } from "@/lib/connection-files";
+import { assertStorageKeyShape, deleteStoredFileIfUnused } from "../file-connection";
 
 const uploadQuery = createSearchParams({
   filename: z.string().trim().min(1).max(255),
@@ -39,4 +40,15 @@ export const POST = handler.schema(uploadQuery, async function POST(req, { filen
     throw new CrudError("File is empty");
   }
   return { key: `${extension}/${stored.name}`, href: stored.href, filename, extension, size: stored.size };
+});
+
+const discardQuery = createSearchParams({
+  key: z.string().min(1),
+});
+
+export const DELETE = handler.schema(discardQuery, async function DELETE(_req, { key }) {
+  await requireAdmin();
+  assertStorageKeyShape(key);
+  await deleteStoredFileIfUnused(key);
+  return { discarded: true };
 });

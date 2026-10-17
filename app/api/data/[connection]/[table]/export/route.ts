@@ -26,7 +26,7 @@ export async function GET(req: Request, { params }: Params) {
     const { connection } = await params;
     const user = await requireConnectionAccess(connection, "read");
     const token = new URL(req.url).searchParams.get("token") ?? "";
-    const claimed = claimExportStream(token, user.id);
+    const claimed = await claimExportStream(token, user.id);
     if (!claimed || claimed.spec.connection !== connection) throw new AuthError("Export link expired", 404);
 
     const { spec } = claimed;
@@ -78,7 +78,7 @@ export async function POST(req: Request, { params }: Params) {
     if (body.sortDir !== undefined) spec.sortDir = body.sortDir;
     if (body.search !== undefined) spec.search = body.search;
 
-    const token = createExportStream(spec, user.id);
+    const token = await createExportStream(spec, user.id);
     url.searchParams.set("token", token);
     return ok({ token, downloadUrl: `${url.pathname}${url.search}` });
   } catch (e) {

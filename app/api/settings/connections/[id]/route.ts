@@ -6,28 +6,11 @@ import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { testConnection } from "@/app/api/database/postgres/pool";
 import { closePools } from "@/app/api/database/pool/pools";
 import { requireAdmin, requireConnectionAccess } from "@/lib/auth/session";
-import { CrudError } from "@/lib/errors";
 import { connectionFileExtension } from "@/lib/connection-files";
-import { storageDisk } from "@/lib/storage";
-import { logger } from "@/lib/logger";
-import type { ConnectionConfig } from "@/lib/types";
+import { removeFileCaches } from "@/app/api/database/duckdb/file-cache";
+import { assertStoredFile, claimStorageKey, deleteStoredFileIfUnused } from "../file-connection";
 
 type Params = ParamsProps<IdParams>;
-
-async function assertReplacementFile(existing: ConnectionConfig, key: string): Promise<void> {
-  if (connectionFileExtension(key) !== connectionFileExtension(existing.host)) {
-    throw new CrudError("The replacement file must be the same type as the current one");
-  }
-  if (!(await storageDisk().exists(key))) throw new CrudError("The replacement file was not found in storage");
-}
-
-async function deleteReplacedFile(key: string): Promise<void> {
-  try {
-    await storageDisk().delete(key);
-  } catch (err) {
-    logger.warn({ err, key }, "failed to delete replaced connection file");
-  }
-}
 
 export async function GET(_req: Request, { params }: Params) {
   try {
@@ -48,8 +31,17 @@ export async function PATCH(req: Request, { params }: Params) {
     const existing = await getConnection(id);
     if (!existing) return fail(new Error("Connection not found"));
     const body = connectionBaseSchema.partial().parse(await req.json());
-    const replacesFile = existing.engine === "duckdb" && body.host !== undefined && body.host !== existing.host;
-    if (replacesFile) await assertReplacementFile(existing, body.host!);
+    const isFile = existing.engine === "duckdb";
+    if (isFile) {
+      delete body.engine;
+      delete body.database;
+    }
+    const replacesFile = isFile && body.host !== undefined && body.host !== existing.host;
+    if (isFile && !replacesFile) delete body.host;
+    if (replacesFile) {
+      await assertStoredFile(body.host!, connectionFileExtension(existing.host));
+      body.host = await claimStorageKey(body.host!, id);
+    }
     const updated = await updateConnection(id, {
       ...body,
       writeUser: body.writeUser === undefined ? undefined : body.writeUser,
@@ -58,7 +50,7 @@ export async function PATCH(req: Request, { params }: Params) {
     });
     invalidateCatalog(id);
     closePools(id);
-    if (replacesFile) await deleteReplacedFile(existing.host);
+    if (replacesFile) await deleteStoredFileIfUnused(existing.host);
     const status = await testConnection(updated!);
     return ok({ ...redact(updated!), status });
   } catch (e) {
@@ -70,9 +62,14 @@ export async function DELETE(_req: Request, { params }: Params) {
   try {
     await requireAdmin();
     const { id } = await params;
+    const existing = await getConnection(id);
     await deleteConnection(id);
     invalidateCatalog(id);
     closePools(id);
+    if (existing?.engine === "duckdb") {
+      await deleteStoredFileIfUnused(existing.host);
+      await removeFileCaches(id);
+    }
     return ok({ deleted: true });
   } catch (e) {
     return fail(e);

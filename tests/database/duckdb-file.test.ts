@@ -23,6 +23,9 @@ vi.mock("@/lib/metadata/store", () => ({
 
 vi.mock("@/lib/introspect/catalog", () => ({ invalidateCatalog() {} }));
 
+const cacheRoot = await mkdtemp(path.join(tmpdir(), "lizard-duckdb-cache-"));
+process.env.LIZARD_CACHE_URL = pathToFileURL(cacheRoot).href;
+
 const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
 const { DuckdbFileClient } = await import("@/app/api/database/duckdb/client");
 const { closePools } = await import("@/app/api/database/duckdb/pool");
@@ -110,6 +113,7 @@ afterAll(async () => {
   closePools("xlsx");
   closePools("csv");
   await rm(root, { recursive: true, force: true });
+  await rm(cacheRoot, { recursive: true, force: true });
 });
 
 describe("duckdb file connections", () => {
@@ -151,12 +155,33 @@ describe("duckdb file connections", () => {
     expect(reverted.rows).toEqual([{ t: "VARCHAR" }]);
   });
 
-  it("introspects a csv as a single table named after the connection", async () => {
+  it("introspects a csv as a single table named after the file, which survives a connection rename", async () => {
     const conn = fileConnection("csv", "csv/people.csv", "people.csv");
     const catalog = await introspectFile(conn);
     const [table] = catalog.schemas[0]!.tables;
-    expect(table?.name).toBe("file_csv");
+    expect(table?.name).toBe("people");
     expect(table?.columns.find((c) => c.name === "joined")?.udtName).toBe("date");
+
+    closePools("csv");
+    const renamed = { ...conn, name: "renamed_people" };
+    const after = await introspectFile(renamed);
+    expect(after.schemas[0]!.tables.map((t) => t.name)).toEqual(["people"]);
+    closePools("csv");
+  });
+
+  it("lets a running query finish when its pool is closed underneath it", async () => {
+    const conn = fileConnection("csv", "csv/people.csv", "people.csv");
+    const running = query(conn, "SELECT sum(i * i) AS total FROM range(150000000) t(i)");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    closePools("csv");
+    await expect(running).resolves.toMatchObject({ rowCount: 1 });
+    await expect(query(conn, "SELECT count(*) AS n FROM people")).resolves.toMatchObject({ rows: [{ n: "2" }] });
+  });
+
+  it("stores the materialized file in the configured cache directory", async () => {
+    const { readdir } = await import("node:fs/promises");
+    const files = await readdir(path.join(cacheRoot, "duckdb"));
+    expect(files.some((name) => name.startsWith("csv-") && name.endsWith(".duckdb"))).toBe(true);
   });
 
   it("queries sheets with unqualified names and positional params", async () => {
