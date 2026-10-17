@@ -341,6 +341,10 @@ async function probeMysql(cfg: ProbeConfig, signal?: AbortSignal): Promise<strin
 
 export async function testConnection(conn: ConnectionConfig, signal?: AbortSignal): Promise<ConnectionTestResult> {
   if (signal?.aborted) throw signal.reason ?? new AbortError();
+  if (conn.engine === "duckdb") {
+    const { probeFileConnection } = await import("@/app/api/database/duckdb/pool");
+    return { read: await probeFileConnection(conn), write: null };
+  }
   const base = {
     engine: conn.engine,
     host: conn.host,

@@ -55,7 +55,14 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
       )}
 
       {c.activeTab === "file" ? (
-        <FileTabFields id={c.id} form={c.form} onLabelChange={c.onLabelChange} onNameChange={c.onNameChange} fileUpload={c.fileUpload} />
+        <FileTabFields
+          id={c.id}
+          form={c.form}
+          onLabelChange={c.onLabelChange}
+          onNameChange={c.onNameChange}
+          fileUpload={c.fileUpload}
+          currentFile={c.currentFile}
+        />
       ) : c.activeTab === "uri" ? (
         <UriTabFields
           id={c.id}
@@ -128,7 +135,7 @@ export function ConnectionFormActions({ controller: c, cancel }: ConnectionFormA
       <span className="flex-1" />
       {cancel}
       <AsyncButton
-        disabled={isFile && (!c.fileUpload.uploaded || !!c.fileUpload.uploading)}
+        disabled={isFile && ((!c.fileUpload.uploaded && !c.currentFile) || !!c.fileUpload.uploading)}
         onCancel={c.cancelSave}
         cancelLabel="Cancel save"
         onClick={() => {

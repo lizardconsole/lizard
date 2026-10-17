@@ -3,8 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Copy, Eraser, Lock, ScrollText, Sparkles } from "lucide-react";
+import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { invalidateConnections } from "@/components/connections/use-connections";
@@ -88,22 +98,9 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
         </div>
       </div>
 
-      <div className="flex justify-end gap-2 flex-wrap shrink-0">
+      <ButtonGroup className="shrink-0">
         <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
-          Browse data
-        </Button>
-        {config.features.ai && (
-          <Button
-            variant="secondary"
-            size="sm"
-            nativeButton={false}
-            render={<Link href={`/settings/connections/${connection.id}/doctor`} />}
-          >
-            <Sparkles /> AI doctor
-          </Button>
-        )}
-        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
-          <ScrollText /> Audit log
+          <ArrowUpRight /> Browse data
         </Button>
         <Button
           variant="secondary"
@@ -113,29 +110,47 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
         >
           <Pencil /> Edit
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          nativeButton={false}
-          render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}
-        >
-          <Copy /> Duplicate
-        </Button>
-        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
-          <Eraser /> Cleanup
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          style={{ color: "var(--destructive)" }}
-          onClick={async () => {
-            if (!(await confirmRemove(`Remove "${connection.label}"?`))) return;
-            deleteMutation.mutate();
-          }}
-        >
-          Remove
-        </Button>
-      </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="secondary" size="icon-sm" aria-label="More connection actions" title="More actions" />}
+          >
+            <MoreHorizontal />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Inspect</DropdownMenuLabel>
+              {config.features.ai && (
+                <DropdownMenuItem render={<Link href={`/settings/connections/${connection.id}/doctor`} />}>
+                  <Sparkles /> AI doctor
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
+                <ScrollText /> Audit log
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Manage</DropdownMenuLabel>
+              <DropdownMenuItem render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}>
+                <Copy /> Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
+                <Eraser /> Cleanup
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={async () => {
+                if (!(await confirmRemove(`Remove "${connection.label}"?`))) return;
+                deleteMutation.mutate();
+              }}
+            >
+              <Trash2 /> Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
     </div>
   );
 }

@@ -52,6 +52,15 @@ export async function getPooledFileInstance(conn: ConnectionConfig): Promise<Duc
   return loaded.instance;
 }
 
+export async function probeFileConnection(conn: ConnectionConfig): Promise<string | null> {
+  try {
+    await getPooledFileInstance(conn);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 export function closePools(connectionId: string): void {
   instances.delete(connectionId);
 }

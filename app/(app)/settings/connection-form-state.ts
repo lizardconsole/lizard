@@ -18,6 +18,7 @@ import { config } from "@/config/client";
 import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
 import { useConnectionFileUpload } from "./use-connection-file-upload";
+import { connectionFileExtension } from "@/lib/connection-files";
 
 export interface ConnectionRow {
   id: string;
@@ -63,6 +64,11 @@ export interface TestResult {
 }
 
 export type ConnectionFormMode = "create" | "edit";
+
+export interface CurrentConnectionFile {
+  key: string;
+  filename: string;
+}
 export type ConnectionFormTab = "uri" | "manual" | "file";
 
 export interface UseConnectionFormOptions {
@@ -142,8 +148,9 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [{ tab }, setParams] = useConnectionFormParams();
+  const currentFile: CurrentConnectionFile | null = initial?.engine === "duckdb" ? { key: initial.host, filename: initial.database } : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
-  const activeTab: ConnectionFormTab = tab === "file" && !config.features.storage ? defaultTab : (tab ?? defaultTab);
+  const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && !config.features.storage ? defaultTab : (tab ?? defaultTab);
   const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
   const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
   const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(
@@ -201,6 +208,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   };
 
   const fileUpload = useConnectionFileUpload({
+    extension: currentFile && connectionFileExtension(currentFile.key),
     onUploaded(file) {
       const label = file.filename.replace(/\.[^.]+$/, "");
       setForm((f) => ({
@@ -278,19 +286,30 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     mutationFn: async () => {
       const signal = saveSignal();
       if (activeTab === "file") {
-        const file = fileUpload.uploaded;
+        const replacement = fileUpload.uploaded;
+        const fileFields = {
+          name: form.name,
+          label: form.label || null,
+          tags: form.tags,
+          description: form.description || null,
+        };
+        if (mode === "edit") {
+          return request.patch<ConnectionRow>(
+            `/api/settings/connections/${initial!.id}`,
+            replacement ? { ...fileFields, host: replacement.key } : fileFields,
+            { signal },
+          );
+        }
+        const file = replacement ?? currentFile;
         if (!file) throw new Error("Upload a file first");
         return request.post<ConnectionRow>(
           "/api/settings/connections",
           {
+            ...fileFields,
             engine: "duckdb",
-            name: form.name,
-            label: form.label || null,
             host: file.key,
-            database: file.filename,
+            database: replacement ? replacement.filename : file.filename,
             readOnly: true,
-            tags: form.tags,
-            description: form.description || null,
           },
           { signal },
         );
@@ -359,6 +378,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     uriMsg,
     applyUri,
     fileUpload,
+    currentFile,
     uriAccess,
     setUriAccess,
     useSeparateReadWrite,

@@ -9,10 +9,11 @@ import { UNSUPPORTED_FILE_MESSAGE, connectionFileExtension, type UploadedConnect
 const UPLOAD_URL = "/api/settings/connections/files";
 
 export interface ConnectionFileUploadOptions {
+  extension: string | null;
   onUploaded(file: UploadedConnectionFile): void;
 }
 
-export function useConnectionFileUpload({ onUploaded }: ConnectionFileUploadOptions) {
+export function useConnectionFileUpload({ extension, onUploaded }: ConnectionFileUploadOptions) {
   const [uploaded, setUploaded] = useState<UploadedConnectionFile | null>(null);
   const [uploading, setUploading] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
@@ -21,8 +22,13 @@ export function useConnectionFileUpload({ onUploaded }: ConnectionFileUploadOpti
 
   async function upload(file: File) {
     setError(null);
-    if (!connectionFileExtension(file.name)) {
+    const fileExtension = connectionFileExtension(file.name);
+    if (!fileExtension) {
       setError(UNSUPPORTED_FILE_MESSAGE);
+      return;
+    }
+    if (extension && fileExtension !== extension) {
+      setError(`Replace it with another .${extension} file`);
       return;
     }
 
