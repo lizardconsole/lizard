@@ -71,37 +71,8 @@ function removeEntry(key: string): void {
   void request.cache.remove(key).catch(() => {});
 }
 
-function readLegacy<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function migrateLegacy(): Promise<ConversationSummary[]> {
-  const legacy = readLegacy<ConversationSummary[]>(INDEX_KEY);
-  if (!legacy?.length) return [];
-  for (const summary of legacy) {
-    const record = readLegacy<ConversationRecord>(recordKey(summary.id));
-    const history = readLegacy<ModelMessage[]>(messagesKey(summary.id));
-    if (record) await request.cache.put(recordKey(summary.id), record);
-    if (history) await request.cache.put(messagesKey(summary.id), history);
-  }
-  await request.cache.put(INDEX_KEY, legacy);
-  for (const summary of legacy) {
-    localStorage.removeItem(recordKey(summary.id));
-    localStorage.removeItem(messagesKey(summary.id));
-  }
-  localStorage.removeItem(INDEX_KEY);
-  return legacy;
-}
-
 async function loadIndex(): Promise<ConversationSummary[]> {
-  const stored = await request.cache.get<ConversationSummary[]>(INDEX_KEY);
-  if (stored) return stored;
-  return migrateLegacy().catch(() => []);
+  return (await request.cache.get<ConversationSummary[]>(INDEX_KEY)) ?? [];
 }
 
 function currentIndex(): Promise<ConversationSummary[]> {

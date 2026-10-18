@@ -109,19 +109,4 @@ describe("Agent Trace & Persistence", () => {
     expect((server.get("ai.conversations") as { id: string }[]).map((c) => c.id)).toEqual(["conv-123"]);
     vi.useRealTimers();
   });
-
-  it("moves legacy localStorage history to the server cache once", async () => {
-    store.set("ai.conversations", JSON.stringify([{ id: "old", title: "Old", scope: [], updatedAt: 1 }]));
-    store.set(
-      "ai.conversations.old",
-      JSON.stringify({ id: "old", title: "Old", scope: [], schemaScope: [], turns: [], createdAt: 1, updatedAt: 1 }),
-    );
-
-    vi.resetModules();
-    const fresh = await import("@/app/(app)/ai/ai-conversations-store");
-    expect((await fresh.listConversations()).map((c) => c.id)).toEqual(["old"]);
-    expect(server.get("ai.conversations.old")).toMatchObject({ id: "old" });
-    expect(store.has("ai.conversations")).toBe(false);
-    expect(store.has("ai.conversations.old")).toBe(false);
-  });
 });
