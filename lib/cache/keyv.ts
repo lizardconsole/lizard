@@ -5,6 +5,7 @@ import KeyvSqlite from "@keyv/sqlite";
 import KeyvRedis from "@keyv/redis";
 
 import { createGlobal } from "@/lib/global";
+import { logger } from "@/lib/logger";
 import { cacheConfig, type CacheConfig } from "./config";
 
 export function createKeyvStore(config: CacheConfig) {
@@ -25,8 +26,8 @@ export function createKeyvStore(config: CacheConfig) {
   throw new Error("Unknown cache");
 }
 
-export const cache = createGlobal("cache.keyv", () => new Keyv({ store: createKeyvStore(cacheConfig) }));
-
-export function cacheNamespace(namespace: string): Keyv {
-  return createGlobal(`cache.keyv.${namespace}`, () => new Keyv({ store: createKeyvStore(cacheConfig), namespace }));
-}
+export const cache = createGlobal("cache.keyv", () => {
+  const keyv = new Keyv({ store: createKeyvStore(cacheConfig) });
+  keyv.on("error", (err: unknown) => logger.warn({ err }, "cache store error"));
+  return keyv;
+});

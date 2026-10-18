@@ -9,7 +9,7 @@ import { requireAdmin, requireConnectionAccess } from "@/lib/auth/session";
 import { connectionFileExtension } from "@/lib/connection-files";
 import { removeFileCaches } from "@/app/api/database/duckdb/file-cache";
 import { cached } from "@/lib/cache";
-import { CONNECTION_STATUS_TTL_SECONDS, connectionStatusKey } from "@/app/api/connection-status";
+import { connectionStatusTtl, connectionStatusKey } from "@/app/api/connection-status";
 import { assertStoredFile, claimStorageKey, deleteStoredFileIfUnused } from "../file-connection";
 
 type Params = ParamsProps<IdParams>;
@@ -54,7 +54,7 @@ export async function PATCH(req: Request, { params }: Params) {
     closePools(id);
     if (replacesFile) await deleteStoredFileIfUnused(existing.host);
     const status = await cached.revalidate(connectionStatusKey(id), () => testConnection(updated!), {
-      ttl: CONNECTION_STATUS_TTL_SECONDS,
+      ttl: connectionStatusTtl,
     });
     return ok({ ...redact(updated!), status });
   } catch (e) {

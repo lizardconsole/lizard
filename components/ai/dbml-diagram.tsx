@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { layoutDbmlGraph, DBML_NODE_WIDTH, type DbmlDiagramGraph, type DbmlTable } from "@/lib/dbml-diagram-graph";
 
@@ -320,11 +320,16 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
   const [highlightedFieldId, setHighlightedFieldId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const { data: graph = EMPTY_GRAPH, isPending } = useQuery({
+  const {
+    data: graph = EMPTY_GRAPH,
+    isPending,
+    isError,
+  } = useQuery({
     queryKey: ["dbml-graph", dbml],
     queryFn: ({ signal }) => request.post<DbmlDiagramGraph>("/api/ai/dbml-graph", { dbml }, { signal }),
     enabled: dbml.trim().length > 0,
     staleTime: Infinity,
+    placeholderData: keepPreviousData,
   });
 
   const toggleTableExpand = useCallback((tableId: string) => {
@@ -428,7 +433,13 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
       >
         <Database className="size-10 text-muted-foreground/40 mb-3" />
         <p className="text-sm font-semibold text-foreground">
-          {dbml.trim() && isPending ? "Loading schema diagram…" : "No schema tables to display"}
+          {!dbml.trim()
+            ? "No schema tables to display"
+            : isError
+              ? "Couldn't render the schema diagram"
+              : isPending
+                ? "Loading schema diagram…"
+                : "No schema tables to display"}
         </p>
         <p className="text-xs text-muted-foreground mt-1 max-w-sm">
           Schema tables and relationships explored by the agent will appear here as an interactive ERD diagram.

@@ -97,8 +97,8 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it                                                                                                               |
 | `LIZARD_METADATA_URL`               | metadata store: `postgres://…`, `sqlite://relative/path.sqlite` or `sqlite:///absolute/path.sqlite` (default SQLite at `./data/lizard.sqlite`)                                                                                                                |
 | `LIZARD_METADATA_POOL_MAX`          | max Postgres connections for the metadata store (default `10`)                                                                                                                                                                                                |
-| `LIZARD_CACHE_URL`                  | cache store: `file://./data/cache.sqlite` (SQLite, default temp dir / `./data`) or `redis://…` / `rediss://…` (enables cross-instance bus & distributed cache)                                                                                                |
-| `LIZARD_STORAGE_URL`                | persistent file storage: `file://./data` (local directory) or `s3://<key>:<secret>@<host>/<bucket>` (Amazon S3 / MinIO for file uploads and DuckDB connections)                                                                                              |
+| `LIZARD_CACHE_URL`                  | cache store: `sqlite://./data/cache.sqlite` (SQLite, default temp dir / `./data`) or `redis://…` / `rediss://…` (enables cross-instance bus & distributed cache)                                                                                              |
+| `LIZARD_STORAGE_URL`                | persistent file storage: `file://./data` (local directory) or `s3://<key>:<secret>@<host>/<bucket>` (Amazon S3 / MinIO for file uploads and DuckDB connections)                                                                                               |
 | `LIZARD_SCHEMA_META_STALE_TIME_MS`  | how long the browser keeps a connection's schema before refetching (default `3600000`); column edits refresh it immediately                                                                                                                                   |
 | `LIZARD_TABLE_SSR_TIMEOUT_MS`       | longest the table page waits server-side for its schema before rendering without it (default `1500`)                                                                                                                                                          |
 | `LIZARD_TABLE_SSR_MAX_COLUMNS`      | skip server-side schema loading for schemas with more columns than this (default `5000`)                                                                                                                                                                      |
@@ -139,14 +139,13 @@ The tables are created and upgraded automatically at startup by [Kysely migratio
 Lizard separates caching and file storage from its relational metadata:
 
 - **Cache (`LIZARD_CACHE_URL`)**:
-  - `file://./data/cache.sqlite` uses SQLite via Keyv.
+  - `sqlite://./data/cache.sqlite` (relative) or `sqlite:///var/lib/lizard/cache.sqlite` (absolute) uses a SQLite file via Keyv. `file://` is not accepted.
   - `redis://[:password@]host:6379[/db]` or `rediss://...` connects to Redis.
-  When Redis is enabled, Lizard also routes its live event bus (`EventTarget`), shared cache across workers, and distributed export stream semaphores through Redis pub/sub and atomic keys.
+    When Redis is enabled, every instance shares it: live updates, schema refreshes, export downloads, query and catalog caches, and per-connection query limits all work across instances.
 - **File storage (`LIZARD_STORAGE_URL`)**:
   - `file://./data` (or an absolute path `file:///var/lib/lizard/data`) mounts local directory storage.
   - `s3://<key>:<secret>@<host>/<bucket>` configures Amazon S3 or MinIO compatible storage (supports `?region=...`, `&use_ssl=false`, `&url_style=path|vhost`, and `&prefix=...`).
-  Used for user file uploads (CSV, XLSX, Parquet, SQLite) queried natively via DuckDB.
-
+    Used for user file uploads (CSV, XLSX, Parquet, SQLite) queried natively via DuckDB.
 
 ### Audit log retention
 

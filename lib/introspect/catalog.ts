@@ -16,7 +16,7 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
 import { bus } from "@/lib/bus";
-import { cached, cacheNamespace, hashKey } from "@/lib/cache";
+import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
@@ -61,11 +61,23 @@ async function readSharedCatalog(connectionId: string): Promise<ConnectionCatalo
   }
 }
 
+const generations = createGlobal("catalog.generations", () => ({ all: 0, byId: new Map<string, number>() }));
+
+function catalogGeneration(connectionId: string): string {
+  return `${generations.all}:${generations.byId.get(connectionId) ?? 0}`;
+}
+
+function bumpGeneration(connectionId: string | null): void {
+  if (connectionId) generations.byId.set(connectionId, (generations.byId.get(connectionId) ?? 0) + 1);
+  else generations.all++;
+}
+
 async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetchContext): Promise<ConnectionCatalog> {
+  const generation = catalogGeneration(connectionId);
   const shared = refresh ? undefined : await readSharedCatalog(connectionId);
   if (shared) return shared;
   const catalog = await introspectWithTimeout(conn);
-  if (!catalog.error) {
+  if (!catalog.error && generation === catalogGeneration(connectionId)) {
     await sharedCatalogs()
       .set(connectionId, catalog, CATALOG_CACHE_TTL_MS)
       .catch((err: unknown) => logger.warn({ err, connectionId }, "shared catalog write failed"));
@@ -139,6 +151,7 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
 }
 
 function dropLocalCatalog({ connectionId }: CatalogInvalidation): void {
+  bumpGeneration(connectionId);
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
 }
@@ -159,28 +172,54 @@ export function onCatalogInvalidate(listener: CatalogInvalidateListener): () => 
   return () => invalidateListeners.delete(listener);
 }
 
+async function dropShared(namespace: CacheNamespace, connectionId: string | null): Promise<void> {
+  await (connectionId ? namespace.delete(connectionId) : namespace.clear());
+}
+
+async function dropSharedCatalog(connectionId: string | null): Promise<void> {
+  try {
+    await Promise.all([dropShared(sharedCatalogs(), connectionId), dropShared(sharedSchemaNames(), connectionId)]);
+  } catch (err) {
+    logger.warn({ err, connectionId }, "shared catalog invalidation failed");
+  }
+}
+
 export function invalidateCatalog(connectionId?: string): void {
-  for (const listener of invalidateListeners) listener(connectionId ?? null);
-  const shared = sharedCatalogs();
-  void (connectionId ? shared.delete(connectionId) : shared.clear()).catch((err: unknown) =>
-    logger.warn({ err, connectionId }, "shared catalog invalidation failed"),
-  );
-  bus.dispatch(
-    new CustomEvent(CATALOG_INVALIDATE_CHANNEL, {
-      detail: { connectionId: connectionId ?? null } satisfies CatalogInvalidation,
-    }),
+  const id = connectionId ?? null;
+  dropLocalCatalog({ connectionId: id });
+  for (const listener of invalidateListeners) listener(id);
+  void dropSharedCatalog(id).then(() =>
+    bus.dispatch(new CustomEvent(CATALOG_INVALIDATE_CHANNEL, { detail: { connectionId: id } satisfies CatalogInvalidation })),
   );
 }
 
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));
 
-const SCHEMA_NAMES_TTL_SECONDS = 60;
+const SCHEMA_NAMES_TTL_MS = 60_000;
+
+interface CachedSchemaNames {
+  allowed: string;
+  names: string[];
+}
+
+function sharedSchemaNames() {
+  return cacheNamespace("schema-names");
+}
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   if (conn.engine !== "postgres") return [conn.database];
-  return cached(["schema-names", conn.id, hashKey(conn.allowedSchemas ?? null)], () => listPostgresSchemaNames(conn), {
-    ttl: SCHEMA_NAMES_TTL_SECONDS,
-  });
+  const allowed = hashKey(conn.allowedSchemas ?? null);
+  const namespace = sharedSchemaNames();
+  const hit = await namespace.get<CachedSchemaNames>(conn.id).catch(() => undefined);
+  if (hit?.allowed === allowed) return hit.names;
+  const generation = catalogGeneration(conn.id);
+  const names = await listPostgresSchemaNames(conn);
+  if (generation === catalogGeneration(conn.id)) {
+    await namespace
+      .set(conn.id, { allowed, names } satisfies CachedSchemaNames, SCHEMA_NAMES_TTL_MS)
+      .catch((err: unknown) => logger.warn({ err, connectionId: conn.id }, "schema names cache write failed"));
+  }
+  return names;
 }
 
 async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {

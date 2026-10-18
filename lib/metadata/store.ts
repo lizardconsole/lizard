@@ -859,14 +859,39 @@ export async function setUserTablePref(
   });
 }
 
-export async function getUserPref(userId: string, key: string): Promise<unknown> {
-  const row = await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, key);
+function parsePrefValue(row: ValueRow | undefined): unknown {
   if (!row) return null;
   try {
     return JSON.parse(row.value);
   } catch {
     return null;
   }
+}
+
+async function readPrefWithLegacyKey(
+  key: string,
+  read: (key: string) => Promise<ValueRow | undefined>,
+  migrate: (value: string) => Promise<void>,
+) {
+  const row = await read(key);
+  if (row || key === key.toLowerCase()) return parsePrefValue(row);
+  const legacy = await read(key.toLowerCase());
+  if (legacy) await migrate(legacy.value);
+  return parsePrefValue(legacy);
+}
+
+export async function getUserPref(userId: string, key: string): Promise<unknown> {
+  return readPrefWithLegacyKey(
+    key,
+    (k) => statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, k),
+    async (value) => {
+      await statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO NOTHING").run(
+        userId,
+        key,
+        value,
+      );
+    },
+  );
 }
 
 export async function setUserPref(userId: string, key: string, value: unknown): Promise<void> {
@@ -879,17 +904,17 @@ export async function setUserPref(userId: string, key: string, value: unknown): 
 }
 
 export async function getUserConnPref(userId: string, connectionId: string, key: string): Promise<unknown> {
-  const row = await statement("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get<ValueRow>(
-    userId,
-    connectionId,
+  return readPrefWithLegacyKey(
     key,
+    (k) =>
+      statement("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get<ValueRow>(userId, connectionId, k),
+    async (value) => {
+      await statement(
+        `INSERT INTO user_conn_prefs (user_id, connection_id, key, value) VALUES (?, ?, ?, ?)
+           ON CONFLICT (user_id, connection_id, key) DO NOTHING`,
+      ).run(userId, connectionId, key, value);
+    },
   );
-  if (!row) return null;
-  try {
-    return JSON.parse(row.value);
-  } catch {
-    return null;
-  }
 }
 
 export async function setUserConnPref(userId: string, connectionId: string, key: string, value: unknown): Promise<void> {

@@ -1,5 +1,6 @@
 import type { LiveEvent, LiveRowEvent } from "@/lib/types";
 import { bus } from "@/lib/bus";
+import { invalidateDistinctValues } from "@/lib/data/distinct-values-cache";
 
 type Listener = (event: LiveEvent) => void;
 
@@ -22,5 +23,6 @@ export function commentTopic(connectionId: string, schema: string, table: string
 }
 
 export function publishRowEvent(connectionId: string, schema: string, table: string, event: LiveRowEvent): void {
+  invalidateDistinctValues(connectionId, table);
   publish(rowTopic(connectionId, schema, table), event);
 }
