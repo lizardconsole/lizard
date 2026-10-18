@@ -6,6 +6,7 @@ import type { ConnectionConfig } from "@/lib/types";
 import { cache, cacheConfig, cacheDirectory } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
+import { joinRuntimePath } from "@/lib/resolve-path";
 import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { v7 } from "@/lib/uuid";
 import { fileColumnWidgets, materializeFile, widgetSignature, type FileColumnWidgets } from "./file-tables";
@@ -21,7 +22,7 @@ const SHARED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const builds = createGlobal("duckdb.file-cache.builds", () => new Map<string, Promise<void>>());
 
 function localDir(): string {
-  return path.join(cacheDirectory, CACHE_NAMESPACE);
+  return joinRuntimePath(cacheDirectory, CACHE_NAMESPACE);
 }
 
 function latestKey(connectionId: string): string {
@@ -41,7 +42,7 @@ async function exists(file: string): Promise<boolean> {
 }
 
 async function build(conn: ConnectionConfig, target: string, widgets: FileColumnWidgets): Promise<void> {
-  const staging = path.join(path.dirname(target), `.${v7()}.duckdb`);
+  const staging = joinRuntimePath(path.dirname(target), `.${v7()}.duckdb`);
   try {
     const instance = await DuckDBInstance.create(staging);
     try {
@@ -95,8 +96,8 @@ async function removeStaleLocalCaches(conn: ConnectionConfig, keep: string): Pro
   const entries = await readdir(dir).catch(() => [] as string[]);
   await Promise.all(
     entries
-      .filter((name) => name.startsWith(`${conn.id}-`) && path.join(dir, name) !== keep)
-      .map((name) => rm(path.join(dir, name), { force: true })),
+      .filter((name) => name.startsWith(`${conn.id}-`) && joinRuntimePath(dir, name) !== keep)
+      .map((name) => rm(joinRuntimePath(dir, name), { force: true })),
   );
 }
 
@@ -104,7 +105,7 @@ export async function ensureFileCache(conn: ConnectionConfig): Promise<FileCache
   const widgets = await fileColumnWidgets(conn);
   const signature = widgetSignature(widgets);
   const key = cacheKey(conn, signature);
-  const target = path.join(localDir(), path.basename(key));
+  const target = joinRuntimePath(localDir(), path.basename(key));
   if (!(await exists(target))) {
     let pending = builds.get(target);
     if (!pending) {
@@ -126,7 +127,9 @@ export async function attachFileCache(session: DuckDBConnection, conn: Connectio
 export async function removeFileCaches(connectionId: string): Promise<void> {
   const dir = localDir();
   const entries = await readdir(dir).catch(() => [] as string[]);
-  await Promise.all(entries.filter((name) => name.startsWith(`${connectionId}-`)).map((name) => rm(path.join(dir, name), { force: true })));
+  await Promise.all(
+    entries.filter((name) => name.startsWith(`${connectionId}-`)).map((name) => rm(joinRuntimePath(dir, name), { force: true })),
+  );
   if (cacheConfig.kind !== "redis") return;
   try {
     const latest = await cache.get<string>(latestKey(connectionId));

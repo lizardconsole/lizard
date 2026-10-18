@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CACHE_URL } from "@/config";
-import { resolveFromCwd } from "@/lib/resolve-path";
+import { joinRuntimePath, resolveFromCwd } from "@/lib/resolve-path";
 
 export interface SqliteCacheConfig {
   kind: "sqlite";
@@ -31,4 +31,4 @@ export function parseCacheUrl(raw: string): CacheConfig {
 
 export const cacheConfig = parseCacheUrl(CACHE_URL);
 
-export const cacheDirectory = cacheConfig.kind === "sqlite" ? path.dirname(cacheConfig.root) : path.join(tmpdir(), "lizard-cache");
+export const cacheDirectory = cacheConfig.kind === "sqlite" ? path.dirname(cacheConfig.root) : joinRuntimePath(tmpdir(), "lizard-cache");

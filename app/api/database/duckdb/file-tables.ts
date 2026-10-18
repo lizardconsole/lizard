@@ -1,12 +1,12 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { strFromU8, unzipSync } from "fflate";
 import type { ConnectionConfig } from "@/lib/types";
 import { connectionFileExtension, type ConnectionFileExtension } from "@/lib/connection-files";
 import { listColumnOverridesForConnection } from "@/lib/metadata/store";
+import { joinRuntimePath } from "@/lib/resolve-path";
 import { storageDisk } from "@/lib/storage";
 import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { v7 } from "@/lib/uuid";
@@ -48,7 +48,7 @@ async function localSource(conn: ConnectionConfig, extension: ConnectionFileExte
   if (file.href.startsWith("file://")) {
     return { path: fileURLToPath(file.href), async cleanup() {} };
   }
-  const target = path.join(tmpdir(), `lizard-${v7()}.${extension}`);
+  const target = joinRuntimePath(tmpdir(), `lizard-${v7()}.${extension}`);
   await writeFile(target, new Uint8Array(await file.arrayBuffer()));
   return {
     path: target,
