@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { NextConfig } from "next";
 import { withSerwist } from "@serwist/turbopack";
 
@@ -6,11 +5,6 @@ const duckdbArch = process.env.DUCKDB_TARGET_ARCH === "amd64" ? "x64" : "arm64";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  cacheHandler: path.join(__dirname, "cache-handler/incremental.ts"),
-  cacheHandlers: {
-    default: path.join(__dirname, "cache-handler/use-cache.ts"),
-    remote: path.join(__dirname, "cache-handler/use-cache.ts"),
-  },
   images: { unoptimized: true },
   serverExternalPackages: ["@duckdb/node-api", "better-sqlite3", "pg", "pino", "pino-pretty"],
   outputFileTracingIncludes: {

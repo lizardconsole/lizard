@@ -2,7 +2,7 @@ import { z } from "zod";
 import { handler, createBody, createSearchParams } from "@/lib/handler";
 import { requireUser } from "@/lib/auth/session";
 import { CrudError } from "@/lib/errors";
-import { keyv } from "@/lib/cache";
+import { cache } from "@/lib/cache";
 import { CLIENT_CACHE_MAX_BYTES } from "@/config";
 
 const keyQuery = createSearchParams({
@@ -21,7 +21,7 @@ function entryKey(userId: string, key: string): string {
 
 export const GET = handler.schema(keyQuery, async function GET(_req, { key }) {
   const user = await requireUser();
-  const value = await keyv.get(entryKey(user.id, key));
+  const value = await cache.get(entryKey(user.id, key));
   return { value: value ?? null };
 });
 
@@ -29,12 +29,12 @@ export const PUT = handler.schema(keyQuery, putBody, async function PUT(_req, { 
   const user = await requireUser();
   const json = JSON.stringify(value ?? null);
   if (Buffer.byteLength(json) > CLIENT_CACHE_MAX_BYTES) throw new CrudError("Cached value is too large", 413);
-  await keyv.set(entryKey(user.id, key), value ?? null);
+  await cache.set(entryKey(user.id, key), value ?? null);
   return { stored: true };
 });
 
 export const DELETE = handler.schema(keyQuery, async function DELETE(_req, { key }) {
   const user = await requireUser();
-  await keyv.delete(entryKey(user.id, key));
+  await cache.delete(entryKey(user.id, key));
   return { deleted: true };
 });

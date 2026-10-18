@@ -1,7 +1,10 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { CACHE_URL } from "@/config";
 import { resolveFromCwd } from "@/lib/resolve-path";
 
-export interface FileCacheConfig {
-  kind: "file";
+export interface SqliteCacheConfig {
+  kind: "sqlite";
   root: string;
 }
 
@@ -10,17 +13,21 @@ export interface RedisCacheConfig {
   url: string;
 }
 
-export type CacheConfig = FileCacheConfig | RedisCacheConfig;
+export type CacheConfig = SqliteCacheConfig | RedisCacheConfig;
 
-const FILE_PREFIX = "file://";
+const SQLITE_PREFIX = "sqlite://";
 
 export function parseCacheUrl(raw: string): CacheConfig {
   const value = raw.trim();
-  if (value.startsWith(FILE_PREFIX)) {
-    const location = decodeURIComponent(value.slice(FILE_PREFIX.length));
-    if (!location) throw new Error("LIZARD_CACHE_URL file:// location is empty");
-    return { kind: "file", root: resolveFromCwd(location) };
+  if (value.startsWith(SQLITE_PREFIX)) {
+    const location = decodeURIComponent(value.slice(SQLITE_PREFIX.length));
+    if (!location) throw new Error("LIZARD_CACHE_URL sqlite:// path is empty");
+    return { kind: "sqlite", root: resolveFromCwd(location) };
   }
   if (value.startsWith("redis://") || value.startsWith("rediss://")) return { kind: "redis", url: value };
-  throw new Error("LIZARD_CACHE_URL must start with file://, redis:// or rediss://");
+  throw new Error("LIZARD_CACHE_URL must start with sqlite://, redis:// or rediss://");
 }
+
+export const cacheConfig = parseCacheUrl(CACHE_URL);
+
+export const cacheDirectory = cacheConfig.kind === "sqlite" ? path.dirname(cacheConfig.root) : path.join(tmpdir(), "lizard-cache");

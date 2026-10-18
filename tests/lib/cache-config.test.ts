@@ -3,12 +3,19 @@ import { describe, it, expect } from "vitest";
 import { parseCacheUrl } from "@/lib/cache/config";
 
 describe("parseCacheUrl", () => {
-  it("parses an absolute file:// cache root", () => {
-    expect(parseCacheUrl("file:///tmp")).toEqual({ kind: "file", root: "/tmp" });
+  it("parses an absolute sqlite:// file path", () => {
+    expect(parseCacheUrl("sqlite:///tmp/lizard/cache.sqlite")).toEqual({ kind: "sqlite", root: "/tmp/lizard/cache.sqlite" });
   });
 
-  it("resolves a relative file:// cache root against the working directory", () => {
-    expect(parseCacheUrl("file://./cache")).toEqual({ kind: "file", root: path.resolve(process.cwd(), "./cache") });
+  it("resolves a relative sqlite:// file path against the working directory", () => {
+    expect(parseCacheUrl("sqlite://./data/cache.sqlite")).toEqual({
+      kind: "sqlite",
+      root: path.resolve(process.cwd(), "./data/cache.sqlite"),
+    });
+  });
+
+  it("rejects file:// urls", () => {
+    expect(() => parseCacheUrl("file:///tmp/cache.sqlite")).toThrow(/sqlite:\/\//);
   });
 
   it("keeps redis and rediss urls as-is", () => {
@@ -17,6 +24,6 @@ describe("parseCacheUrl", () => {
   });
 
   it("rejects unknown schemes", () => {
-    expect(() => parseCacheUrl("memcached://host")).toThrow(/file:\/\/, redis:\/\/ or rediss:\/\//);
+    expect(() => parseCacheUrl("memcached://host")).toThrow(/sqlite:\/\/, redis:\/\/ or rediss:\/\//);
   });
 });

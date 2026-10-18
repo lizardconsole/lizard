@@ -1,33 +1,17 @@
-import { statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import Keyv from "keyv";
 import KeyvSqlite from "@keyv/sqlite";
 import KeyvRedis from "@keyv/redis";
 
-import { CACHE_URL } from "@/config";
 import { createGlobal } from "@/lib/global";
-import { parseCacheUrl, type CacheConfig } from "./config";
-
-export const cacheConfig = parseCacheUrl(CACHE_URL);
-
-function getSqlitePath(root: string): string {
-  try {
-    if (statSync(root).isDirectory()) {
-      return path.join(root, "cache.sqlite");
-    }
-  } catch {
-    if (!root.endsWith(".sqlite") && !root.endsWith(".db")) {
-      return path.join(root, "cache.sqlite");
-    }
-  }
-  return root;
-}
+import { cacheConfig, type CacheConfig } from "./config";
 
 export function createKeyvStore(config: CacheConfig) {
-  if (config.kind === "file") {
-    const sqlitePath = getSqlitePath(config.root);
+  if (config.kind === "sqlite") {
+    mkdirSync(path.dirname(config.root), { recursive: true });
     return new KeyvSqlite({
-      uri: "sqlite://" + sqlitePath,
+      uri: "sqlite://" + config.root,
       table: "cache",
       busyTimeout: 10000,
       wal: true,
@@ -41,4 +25,8 @@ export function createKeyvStore(config: CacheConfig) {
   throw new Error("Unknown cache");
 }
 
-export const keyv = createGlobal("cache.keyv", () => new Keyv({ store: createKeyvStore(cacheConfig) }));
+export const cache = createGlobal("cache.keyv", () => new Keyv({ store: createKeyvStore(cacheConfig) }));
+
+export function cacheNamespace(namespace: string): Keyv {
+  return createGlobal(`cache.keyv.${namespace}`, () => new Keyv({ store: createKeyvStore(cacheConfig), namespace }));
+}

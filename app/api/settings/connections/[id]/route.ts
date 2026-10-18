@@ -8,6 +8,8 @@ import { closePools } from "@/app/api/database/pool/pools";
 import { requireAdmin, requireConnectionAccess } from "@/lib/auth/session";
 import { connectionFileExtension } from "@/lib/connection-files";
 import { removeFileCaches } from "@/app/api/database/duckdb/file-cache";
+import { cached } from "@/lib/cache";
+import { CONNECTION_STATUS_TTL_SECONDS, connectionStatusKey } from "@/app/api/connection-status";
 import { assertStoredFile, claimStorageKey, deleteStoredFileIfUnused } from "../file-connection";
 
 type Params = ParamsProps<IdParams>;
@@ -51,7 +53,9 @@ export async function PATCH(req: Request, { params }: Params) {
     invalidateCatalog(id);
     closePools(id);
     if (replacesFile) await deleteStoredFileIfUnused(existing.host);
-    const status = await testConnection(updated!);
+    const status = await cached.revalidate(connectionStatusKey(id), () => testConnection(updated!), {
+      ttl: CONNECTION_STATUS_TTL_SECONDS,
+    });
     return ok({ ...redact(updated!), status });
   } catch (e) {
     return fail(e);
@@ -66,6 +70,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     await deleteConnection(id);
     invalidateCatalog(id);
     closePools(id);
+    await cached.invalidate(connectionStatusKey(id));
     if (existing?.engine === "duckdb") {
       await deleteStoredFileIfUnused(existing.host);
       await removeFileCaches(id);

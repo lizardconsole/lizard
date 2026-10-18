@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
+import { sha256 } from "@/lib/hash";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
-import { cacheConfig, keyv } from "@/lib/cache";
+import { cache, cacheConfig, cacheDirectory } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
@@ -17,16 +16,20 @@ export interface FileCache {
 }
 
 const CACHE_NAMESPACE = "duckdb";
+const SHARED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const builds = createGlobal("duckdb.file-cache.builds", () => new Map<string, Promise<void>>());
 
 function localDir(): string {
-  const root = cacheConfig.kind === "file" ? cacheConfig.root : path.join(tmpdir(), "lizard-cache");
-  return path.join(root, CACHE_NAMESPACE);
+  return path.join(cacheDirectory, CACHE_NAMESPACE);
+}
+
+function latestKey(connectionId: string): string {
+  return `${CACHE_NAMESPACE}:latest:${connectionId}`;
 }
 
 function cacheKey(conn: ConnectionConfig, signature: string): string {
-  const digest = createHash("sha256").update([conn.host, conn.database, signature].join(NUL)).digest("hex").slice(0, 16);
+  const digest = sha256([conn.host, conn.database, signature].join(NUL)).slice(0, 16);
   return `${CACHE_NAMESPACE}/${conn.id}-${digest}.duckdb`;
 }
 
@@ -59,7 +62,7 @@ async function build(conn: ConnectionConfig, target: string, widgets: FileColumn
 }
 
 async function fetchShared(key: string, target: string): Promise<boolean> {
-  const cached = await keyv.get<Buffer | Uint8Array>(key);
+  const cached = await cache.get<Buffer | Uint8Array>(key);
   if (!cached) return false;
   const staging = `${target}.${v7()}.part`;
   try {
@@ -78,7 +81,10 @@ async function fetchOrBuild(conn: ConnectionConfig, key: string, target: string,
   await build(conn, target, widgets);
   if (!shared) return;
   try {
-    await keyv.set(key, await readFile(target));
+    const previous = await cache.get<string>(latestKey(conn.id));
+    if (previous && previous !== key) await cache.delete(previous);
+    await cache.set(key, await readFile(target), SHARED_TTL_MS);
+    await cache.set(latestKey(conn.id), key, SHARED_TTL_MS);
   } catch (err) {
     logger.warn({ err, key }, "failed to share file connection cache");
   }
@@ -123,7 +129,8 @@ export async function removeFileCaches(connectionId: string): Promise<void> {
   await Promise.all(entries.filter((name) => name.startsWith(`${connectionId}-`)).map((name) => rm(path.join(dir, name), { force: true })));
   if (cacheConfig.kind !== "redis") return;
   try {
-    await keyv.delete(connectionId);
+    const latest = await cache.get<string>(latestKey(connectionId));
+    await cache.deleteMany([...(latest ? [latest] : []), latestKey(connectionId)]);
   } catch (err) {
     logger.warn({ err, connectionId }, "failed to clear shared file connection cache");
   }

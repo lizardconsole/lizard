@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { parseDbmlToGraph, layoutDbmlGraph } from "@/lib/dbml-diagram-graph";
+import { layoutDbmlGraph } from "@/lib/dbml-diagram-graph";
+import { parseDbmlToGraph } from "@/app/api/ai/dbml-graph/parse";
 
 describe("parseDbmlToGraph", () => {
   it("parses DBML tables and relationships into a structured graph", () => {

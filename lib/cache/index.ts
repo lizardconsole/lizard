@@ -1,28 +1,39 @@
+import { sha256 } from "@/lib/hash";
 import { genKey, type KeyInput } from "../gen-key";
-import { keyv } from "./keyv";
+import { cache } from "./keyv";
 
-export { parseCacheUrl, type CacheConfig } from "./config";
-export { keyv, cacheConfig } from "./keyv";
+export { parseCacheUrl, cacheConfig, cacheDirectory, type CacheConfig } from "./config";
+export { cache, cacheNamespace } from "./keyv";
 export { redis } from "./redis";
 
 export type CacheCallback<T> = () => T | Promise<T>;
 export type CacheKey = KeyInput;
 
 export interface CachedOptions {
-  /** Time to live in seconds */
   ttl?: number;
 }
 
-/**
- * for general purpose caching
- */
+export function hashKey(...parts: unknown[]): string {
+  return sha256(JSON.stringify(parts));
+}
+
+function ttlMs(options: CachedOptions | undefined): number | undefined {
+  return options?.ttl === undefined ? undefined : options.ttl * 1000;
+}
+
 export async function cached<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions): Promise<T> {
-  const finalKey = genKey(key);
-  let value = await keyv.get<T>(finalKey);
-  if (value === undefined) {
-    value = await callback();
-    const ttlMs = options?.ttl !== undefined ? options.ttl * 1000 : undefined;
-    await keyv.set(finalKey, value, ttlMs);
+  const value = await cache.get<T>(genKey(key));
+  return value === undefined ? cached.revalidate(key, callback, options) : value;
+}
+
+export namespace cached {
+  export async function revalidate<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions): Promise<T> {
+    const value = await callback();
+    await cache.set(genKey(key), value, ttlMs(options));
+    return value;
   }
-  return value as T;
+
+  export async function invalidate(key: CacheKey): Promise<void> {
+    await cache.delete(genKey(key));
+  }
 }

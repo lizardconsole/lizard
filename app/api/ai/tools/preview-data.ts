@@ -10,6 +10,8 @@ import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { normalizeCellValue } from "@/lib/csv-value";
 import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
 import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
+import { cached, hashKey } from "@/lib/cache";
+import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 
 const DEFAULT_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 20;
@@ -59,21 +61,27 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
       const dataSql = `SELECT ${quotedCols} FROM ${qualifiedTable} LIMIT ${pageSize} OFFSET ${start}`;
 
       try {
-        const client = await getClient(conn, "read", "UTC", { signal });
-        let dataRows: Record<string, unknown>[];
-        try {
-          const dataRes = await runReadOnlyQuery(client, conn.engine, dataSql, signal);
-          dataRows = dataRes.rows;
-        } finally {
-          client.release();
-        }
+        return await cached(
+          ["ai-preview-data", hashKey(conn.id, s, table, columns ?? null, pageSize, start)],
+          async () => {
+            const client = await getClient(conn, "read", "UTC", { signal });
+            let dataRows: Record<string, unknown>[];
+            try {
+              const dataRes = await runReadOnlyQuery(client, conn.engine, dataSql, signal);
+              dataRows = dataRes.rows;
+            } finally {
+              client.release();
+            }
 
-        if (dataRows.length === 0) {
-          return start > 0
-            ? `No rows returned from ${s}.${table} at offset ${start} — the offset may be past the end. Try offset 0.`
-            : `Table ${s}.${table} is empty (0 rows found).`;
-        }
-        return `Rows ${start}-${start + dataRows.length - 1} from ${s}.${table}:\n\`\`\`csv\n${safeSerialize(dataRows)}\n\`\`\``;
+            if (dataRows.length === 0) {
+              return start > 0
+                ? `No rows returned from ${s}.${table} at offset ${start} — the offset may be past the end. Try offset 0.`
+                : `Table ${s}.${table} is empty (0 rows found).`;
+            }
+            return `Rows ${start}-${start + dataRows.length - 1} from ${s}.${table}:\n\`\`\`csv\n${safeSerialize(dataRows)}\n\`\`\``;
+          },
+          { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+        );
       } catch (e) {
         return `Failed to preview table data with database error: ${e instanceof Error ? e.message : String(e)}`;
       }

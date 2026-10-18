@@ -24,7 +24,7 @@ vi.mock("@/lib/metadata/store", () => ({
 vi.mock("@/lib/introspect/catalog", () => ({ invalidateCatalog() {} }));
 
 const cacheRoot = await mkdtemp(path.join(tmpdir(), "lizard-duckdb-cache-"));
-process.env.LIZARD_CACHE_URL = pathToFileURL(cacheRoot).href;
+process.env.LIZARD_CACHE_URL = `sqlite://${path.join(cacheRoot, "cache.sqlite")}`;
 
 const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
 const { DuckdbFileClient } = await import("@/app/api/database/duckdb/client");

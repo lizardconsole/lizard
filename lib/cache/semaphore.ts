@@ -4,7 +4,6 @@ import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
 import { redis } from "./redis";
 
-
 export interface PermitSemaphore {
   acquire(signal: AbortSignal): Promise<() => void>;
 }
@@ -79,4 +78,3 @@ class RedisSemaphore implements PermitSemaphore {
 export function createPermitSemaphore(name: string, max: number): PermitSemaphore {
   return redis ? new RedisSemaphore(redis, name, max) : new Semaphore(max);
 }
-

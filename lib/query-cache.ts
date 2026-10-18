@@ -1,15 +1,20 @@
-import { createHash } from "node:crypto";
+import { sha256 } from "@/lib/hash";
 import { LRUCache } from "lru-cache";
 import type { QueryRequest, QueryResult } from "@/lib/types";
-import { keyv } from "@/lib/cache";
+import { cache } from "@/lib/cache";
 
-const cache = new LRUCache<string, QueryResult>({
+interface SharedQueryResult {
+  result: QueryResult;
+  expiresAt: number;
+}
+
+const localCache = new LRUCache<string, QueryResult>({
   max: 500,
   ttl: 60 * 60_000,
 });
 
 function cacheKey(key: string): string {
-  return `query:${createHash("sha256").update(key).digest("hex")}`;
+  return `query:${sha256(key)}`;
 }
 
 export function cacheKeyFor(
@@ -29,18 +34,18 @@ export function cacheKeyFor(
 }
 
 export async function getCached(key: string): Promise<QueryResult | null> {
-  const local = cache.get(key);
+  const local = localCache.get(key);
   if (local) return local;
-  const remote = await keyv.get<QueryResult>(cacheKey(key));
-  if (remote) {
-    cache.set(key, remote);
-    return remote;
-  }
-  return null;
+  const remote = await cache.get<SharedQueryResult>(cacheKey(key)).catch(() => undefined);
+  const remainingMs = remote ? remote.expiresAt - Date.now() : 0;
+  if (!remote || remainingMs <= 0) return null;
+  localCache.set(key, remote.result, { ttl: remainingMs });
+  return remote.result;
 }
 
 export function setCached(key: string, result: QueryResult, ttlSeconds: number): void {
-  cache.set(key, result, { ttl: ttlSeconds * 1000 });
-  void keyv.set(cacheKey(key), result, ttlSeconds * 1000);
+  const ttlMs = ttlSeconds * 1000;
+  localCache.set(key, result, { ttl: ttlMs });
+  const shared: SharedQueryResult = { result, expiresAt: Date.now() + ttlMs };
+  void cache.set(cacheKey(key), shared, ttlMs).catch(() => {});
 }
-

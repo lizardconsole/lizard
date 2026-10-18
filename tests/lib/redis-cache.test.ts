@@ -7,7 +7,7 @@ const REDIS_URL = process.env.LIZARD_TEST_REDIS_URL;
 describe.skipIf(!REDIS_URL)("redis-backed cache features", async () => {
   if (!REDIS_URL) return;
   process.env.LIZARD_CACHE_URL = REDIS_URL;
-  const { redis, keyv } = await import("@/lib/cache");
+  const { redis, cache } = await import("@/lib/cache");
   const { createPermitSemaphore } = await import("@/lib/cache/semaphore");
   const { bus } = await import("@/lib/bus");
   const exportsModule = await import("@/lib/exports/streams");
@@ -31,12 +31,12 @@ describe.skipIf(!REDIS_URL)("redis-backed cache features", async () => {
     bus.disconnect();
   });
 
-  it("stores, reads and expires values via keyv", async () => {
-    await keyv.set("test:a", { n: 1 }, 60_000);
-    await keyv.set("test:b", { n: 2 }, 60_000);
-    expect(await keyv.get("test:a")).toEqual({ n: 1 });
-    await keyv.delete("test:a");
-    expect(await keyv.get("test:a")).toBeUndefined();
+  it("stores, reads and expires values via the cache", async () => {
+    await cache.set("test:a", { n: 1 }, 60_000);
+    await cache.set("test:b", { n: 2 }, 60_000);
+    expect(await cache.get("test:a")).toEqual({ n: 1 });
+    await cache.delete("test:a");
+    expect(await cache.get("test:a")).toBeUndefined();
   });
 
   it("limits concurrent permits across semaphore instances", async () => {

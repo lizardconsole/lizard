@@ -7,8 +7,8 @@ function flattenKey(parts: KeyInput[]): string[] {
 }
 
 function keySegment(part: KeyInput): string {
-  if (!Array.isArray(part)) return part ? part.toLowerCase() : "";
-  return flattenKey(part).toSorted().join(",").toLowerCase();
+  if (!Array.isArray(part)) return part || "";
+  return flattenKey(part).toSorted().join(",");
 }
 
 export function genKey(...parts: KeyInput[]): string {

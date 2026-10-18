@@ -16,7 +16,9 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
 import { bus } from "@/lib/bus";
+import { cached, cacheNamespace, hashKey } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
+import { logger } from "@/lib/logger";
 import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
@@ -44,8 +46,31 @@ interface CatalogInvalidation {
 
 const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
 
-async function fetchCatalog(_connectionId: string, { conn }: CatalogFetchContext): Promise<ConnectionCatalog> {
-  return introspectWithTimeout(conn);
+const SHARED_CATALOG_NAMESPACE = "catalog";
+
+function sharedCatalogs() {
+  return cacheNamespace(SHARED_CATALOG_NAMESPACE);
+}
+
+async function readSharedCatalog(connectionId: string): Promise<ConnectionCatalog | undefined> {
+  try {
+    return await sharedCatalogs().get<ConnectionCatalog>(connectionId);
+  } catch (err) {
+    logger.warn({ err, connectionId }, "shared catalog read failed");
+    return undefined;
+  }
+}
+
+async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetchContext): Promise<ConnectionCatalog> {
+  const shared = refresh ? undefined : await readSharedCatalog(connectionId);
+  if (shared) return shared;
+  const catalog = await introspectWithTimeout(conn);
+  if (!catalog.error) {
+    await sharedCatalogs()
+      .set(connectionId, catalog, CATALOG_CACHE_TTL_MS)
+      .catch((err: unknown) => logger.warn({ err, connectionId }, "shared catalog write failed"));
+  }
+  return catalog;
 }
 
 const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
@@ -125,7 +150,21 @@ createGlobal("catalog.invalidate.bus", () => {
   });
 });
 
+type CatalogInvalidateListener = (connectionId: string | null) => void;
+
+const invalidateListeners = createGlobal("catalog.invalidate.listeners", () => new Set<CatalogInvalidateListener>());
+
+export function onCatalogInvalidate(listener: CatalogInvalidateListener): () => void {
+  invalidateListeners.add(listener);
+  return () => invalidateListeners.delete(listener);
+}
+
 export function invalidateCatalog(connectionId?: string): void {
+  for (const listener of invalidateListeners) listener(connectionId ?? null);
+  const shared = sharedCatalogs();
+  void (connectionId ? shared.delete(connectionId) : shared.clear()).catch((err: unknown) =>
+    logger.warn({ err, connectionId }, "shared catalog invalidation failed"),
+  );
   bus.dispatch(
     new CustomEvent(CATALOG_INVALIDATE_CHANNEL, {
       detail: { connectionId: connectionId ?? null } satisfies CatalogInvalidation,
@@ -135,9 +174,13 @@ export function invalidateCatalog(connectionId?: string): void {
 
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));
 
+const SCHEMA_NAMES_TTL_SECONDS = 60;
+
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   if (conn.engine !== "postgres") return [conn.database];
-  return listPostgresSchemaNames(conn);
+  return cached(["schema-names", conn.id, hashKey(conn.allowedSchemas ?? null)], () => listPostgresSchemaNames(conn), {
+    ttl: SCHEMA_NAMES_TTL_SECONDS,
+  });
 }
 
 async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {
