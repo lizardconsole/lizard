@@ -19,6 +19,7 @@ import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useAction } from "@/hooks/action";
+import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -36,6 +37,8 @@ const useDashboardsParams = createQuerySchema({
   page: z.coerce.number().default(0),
 });
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 export default function DashboardsPage() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
@@ -47,8 +50,10 @@ export default function DashboardsPage() {
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
 
+  const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
+
   const { data: dashboardsPage, isLoading } = useDashboards({
-    q: search,
+    q: debouncedSearch,
     tags: tagFilter,
     limit: DEFAULT_PAGE_SIZE,
     offset: pageIndex * DEFAULT_PAGE_SIZE,

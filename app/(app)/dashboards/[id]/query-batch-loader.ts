@@ -34,9 +34,11 @@ const BATCH_WINDOW_MS = 10;
 let pending: PendingItem[] = [];
 let scheduled = false;
 
-interface BatchResponse {
-  results: BatchResultItem[];
+interface BatchDoneEvent {
+  type: "done";
 }
+
+type BatchEvent = BatchResultItem | BatchDoneEvent;
 
 function schedule() {
   if (scheduled) return;
@@ -74,17 +76,19 @@ async function runGroup(group: PendingItem[]) {
       { once: true },
     );
   }
+  const unsettled = new Map(group.map((item, i) => [String(i), item]));
   try {
-    const res = await request.post<BatchResponse>("/api/query/batch", { queries }, { signal: controller.signal });
-    const byId = new Map(res.results.map((r) => [r.id, r]));
-    group.forEach((item, i) => {
-      const r = byId.get(String(i));
-      if (!r) item.reject(new Error("Missing result"));
-      else if (r.error) item.reject(new Error(r.error));
-      else item.resolve(r.result!);
-    });
+    for await (const event of request.sse.post<BatchEvent>("/api/query/batch", { queries }, { signal: controller.signal })) {
+      if (!("id" in event)) continue;
+      const item = unsettled.get(event.id);
+      if (!item) continue;
+      unsettled.delete(event.id);
+      if (event.error) item.reject(new Error(event.error));
+      else item.resolve(event.result!);
+    }
+    for (const item of unsettled.values()) item.reject(new Error("Missing result"));
   } catch (e) {
-    group.forEach((item) => item.reject(e));
+    for (const item of unsettled.values()) item.reject(e);
   }
 }
 

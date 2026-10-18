@@ -53,7 +53,7 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
       user,
       password,
       ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
-      connectionLimit: 5,
+      connectionLimit: role === "read" ? 12 : 5,
       connectTimeout: 8_000,
       enableKeepAlive: true,
       keepAliveInitialDelay: 10_000,

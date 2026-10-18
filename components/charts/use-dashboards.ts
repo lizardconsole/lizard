@@ -1,7 +1,7 @@
 "use client";
 
 import { request } from "@/lib/request";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { DashboardSummary } from "@/lib/types";
 import { DASHBOARDS_QUERY_KEY, dashboardListKey } from "@/lib/query-keys";
 
@@ -35,6 +35,7 @@ export function useDashboards(options?: UseDashboardsOptions) {
         signal,
       }),
     enabled: enabled ?? true,
+    placeholderData: keepPreviousData,
   });
 }
 
