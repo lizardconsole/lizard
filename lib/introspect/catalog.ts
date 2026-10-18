@@ -42,6 +42,7 @@ interface CatalogFetchContext {
 
 interface CatalogInvalidation {
   connectionId: string | null;
+  origin: string;
 }
 
 const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
@@ -150,7 +151,7 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
   }
 }
 
-function dropLocalCatalog({ connectionId }: CatalogInvalidation): void {
+function dropLocalCatalog(connectionId: string | null): void {
   bumpGeneration(connectionId);
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
@@ -159,7 +160,7 @@ function dropLocalCatalog({ connectionId }: CatalogInvalidation): void {
 createGlobal("catalog.invalidate.bus", () => {
   bus.addEventListener(CATALOG_INVALIDATE_CHANNEL, (e) => {
     const detail = (e as CustomEvent<CatalogInvalidation>).detail;
-    if (detail) dropLocalCatalog(detail);
+    if (detail && detail.origin !== bus.instanceId) dropLocalCatalog(detail.connectionId);
   });
 });
 
@@ -186,10 +187,14 @@ async function dropSharedCatalog(connectionId: string | null): Promise<void> {
 
 export function invalidateCatalog(connectionId?: string): void {
   const id = connectionId ?? null;
-  dropLocalCatalog({ connectionId: id });
+  dropLocalCatalog(id);
   for (const listener of invalidateListeners) listener(id);
   void dropSharedCatalog(id).then(() =>
-    bus.dispatch(new CustomEvent(CATALOG_INVALIDATE_CHANNEL, { detail: { connectionId: id } satisfies CatalogInvalidation })),
+    bus.dispatch(
+      new CustomEvent(CATALOG_INVALIDATE_CHANNEL, {
+        detail: { connectionId: id, origin: bus.instanceId } satisfies CatalogInvalidation,
+      }),
+    ),
   );
 }
 
@@ -325,6 +330,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
             idx.indisprimary AS is_primary,
             am.amname AS method,
             (idx.indpred IS NOT NULL) AS is_partial,
+            idx.indisvalid AS is_valid,
             (SELECT array_agg(COALESCE(a.attname::text, '(expression)') ORDER BY k.ord)
                FROM unnest(idx.indkey) WITH ORDINALITY AS k(attnum, ord)
                LEFT JOIN pg_attribute a
@@ -409,6 +415,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       primary: r.is_primary,
       method: r.method ?? "",
       partial: r.is_partial,
+      ...(!r.is_valid && { invalid: true }),
     });
   }
   for (const table of tableMap.values()) {

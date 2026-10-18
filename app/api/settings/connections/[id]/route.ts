@@ -1,5 +1,6 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
+import { CrudError } from "@/lib/errors";
 import { deleteConnection, getConnection, updateConnection } from "@/lib/metadata/store";
 import { connectionBaseSchema, redact } from "@/lib/connections-shared";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
@@ -34,6 +35,9 @@ export async function PATCH(req: Request, { params }: Params) {
     if (!existing) return fail(new Error("Connection not found"));
     const body = connectionBaseSchema.partial().parse(await req.json());
     const isFile = existing.engine === "duckdb";
+    if (!isFile && body.engine === "duckdb") {
+      throw new CrudError("A database connection can't be turned into a file connection — add a new file connection instead", 400);
+    }
     if (isFile) {
       delete body.engine;
       delete body.database;

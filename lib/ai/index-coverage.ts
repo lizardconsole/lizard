@@ -6,6 +6,8 @@ const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
   mysql: 64,
 };
 
+export const INDEX_APPLY_BATCH_SIZE = 50;
+
 export interface IndexCandidate {
   table: TableInfo;
   columns: string[];
@@ -16,7 +18,7 @@ function startsWith(indexColumns: string[], columns: string[]): boolean {
 }
 
 function coveringIndexes(table: TableInfo): IndexInfo[] {
-  const indexes = table.indexes.filter((index) => !index.partial && index.method.toLowerCase() === "btree");
+  const indexes = table.indexes.filter((index) => !index.partial && !index.invalid && index.method.toLowerCase() === "btree");
   const hasPrimaryIndex = indexes.some((index) => index.primary);
   if (table.primaryKey.length === 0 || hasPrimaryIndex) return indexes;
   return [...indexes, { name: "PRIMARY KEY", columns: table.primaryKey, unique: true, primary: true, method: "btree", partial: false }];
@@ -103,6 +105,10 @@ export function createIndexSql(
   }
   const keyword = concurrent ? "CREATE INDEX CONCURRENTLY IF NOT EXISTS" : "CREATE INDEX IF NOT EXISTS";
   return `${keyword} ${quotePostgres(name)} ON ${quotePostgres(schema)}.${quotePostgres(table)} (${columns.map(quotePostgres).join(", ")});`;
+}
+
+export function dropInvalidIndexSql(schema: string, name: string, { concurrent }: CreateIndexOptions): string {
+  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${quotePostgres(schema)}.${quotePostgres(name)};`;
 }
 
 function commentLine(text: string): string {

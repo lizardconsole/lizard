@@ -2,6 +2,7 @@
 
 import { useState } from "@/hooks/immer";
 import { useSignal } from "@/hooks/signal";
+import { INDEX_APPLY_BATCH_SIZE } from "@/lib/ai/index-coverage";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import type { IndexApplyEvent, IndexSuggestion } from "@/lib/types";
@@ -58,13 +59,18 @@ export function useIndexApply() {
       });
     });
     const indexes = suggestions.map(({ schema, table, columns }) => ({ schema, table, columns }));
+    let failed = false;
     try {
-      for await (const event of request.sse.post<IndexApplyEvent>(APPLY_URL, { connection, concurrent, indexes }, { signal })) {
-        update((draft) => {
-          if (event.type === "error") draft.error = event.message;
-          const next = statusFor(event);
-          if (next && "name" in event) draft.statuses[event.name] = next;
-        });
+      for (let start = 0; start < indexes.length && !failed && !signal.aborted; start += INDEX_APPLY_BATCH_SIZE) {
+        const batch = indexes.slice(start, start + INDEX_APPLY_BATCH_SIZE);
+        for await (const event of request.sse.post<IndexApplyEvent>(APPLY_URL, { connection, concurrent, indexes: batch }, { signal })) {
+          if (event.type === "error") failed = true;
+          update((draft) => {
+            if (event.type === "error") draft.error = event.message;
+            const next = statusFor(event);
+            if (next && "name" in event) draft.statuses[event.name] = next;
+          });
+        }
       }
     } catch (e) {
       if (!isAbortError(e)) {

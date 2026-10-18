@@ -41,7 +41,7 @@ export function leadingIndexColumns(indexes: IndexInfo[]): string[] {
   const lead = new Set<string>();
   for (const idx of indexes) {
     const first = idx.columns[0];
-    if (!idx.partial && first && first !== "(expression)") lead.add(first);
+    if (!idx.partial && !idx.invalid && first && first !== "(expression)") lead.add(first);
   }
   return [...lead];
 }

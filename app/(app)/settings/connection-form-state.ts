@@ -151,7 +151,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const currentFile: CurrentConnectionFile | null =
     initial?.engine === "duckdb" ? { key: initial.host, filename: initial.options || initial.database } : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
-  const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && !config.features.storage ? defaultTab : (tab ?? defaultTab);
+  const fileTabUnavailable = !config.features.storage || mode === "edit";
+  const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && fileTabUnavailable ? defaultTab : (tab ?? defaultTab);
   const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
   const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
   const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(

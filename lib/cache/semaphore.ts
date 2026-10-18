@@ -44,11 +44,13 @@ class RedisSemaphore implements PermitSemaphore {
   readonly #redis: Redis;
   readonly #key: string;
   readonly #max: number;
+  readonly #local: PermitSemaphore;
 
   constructor(redis: Redis, name: string, max: number) {
     this.#redis = redis;
     this.#key = KEY_PREFIX + name;
     this.#max = max;
+    this.#local = new Semaphore(max);
   }
 
   async #tryAcquire(token: string): Promise<boolean> {
@@ -58,9 +60,15 @@ class RedisSemaphore implements PermitSemaphore {
 
   async acquire(signal: AbortSignal): Promise<() => void> {
     const token = v7();
-    for (let wait = MIN_POLL_MS; !(await this.#tryAcquire(token)); wait = Math.min(MAX_POLL_MS, wait * 2)) {
-      if (signal.aborted) throw new Error(ABORTED);
-      await delay(wait + Math.random() * wait, signal);
+    try {
+      for (let wait = MIN_POLL_MS; !(await this.#tryAcquire(token)); wait = Math.min(MAX_POLL_MS, wait * 2)) {
+        if (signal.aborted) throw new Error(ABORTED);
+        await delay(wait + Math.random() * wait, signal);
+      }
+    } catch (err) {
+      if (signal.aborted) throw err;
+      logger.warn({ err, key: this.#key }, "redis semaphore unavailable, using a local permit");
+      return this.#local.acquire(signal);
     }
     const renew = setInterval(() => {
       this.#redis.zadd(this.#key, "XX", Date.now() + LEASE_MS, token).catch((err) => logger.warn({ err }, "semaphore renew failed"));

@@ -36,6 +36,7 @@ import {
   AUDIT_FLUSH_MS,
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
+import { once } from "@/lib/promise";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
@@ -1551,7 +1552,7 @@ async function maybePruneAudit(writes: number): Promise<void> {
   if (writesSincePrune < AUDIT_PRUNE_EVERY_N_WRITES) return;
   writesSincePrune = 0;
   try {
-    await pruneAuditRows();
+    await once(pruneAuditRows);
   } catch {}
 }
 
@@ -1561,7 +1562,7 @@ function cutoff(days: number): string {
 
 export async function pruneAudit(): Promise<number> {
   await flushAudit();
-  return pruneAuditRows();
+  return once(pruneAuditRows);
 }
 
 async function pruneAuditRows(): Promise<number> {

@@ -4,6 +4,7 @@ import path from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
 import { cache, cacheConfig, cacheDirectory } from "@/lib/cache";
+import { FILE_CACHE_SHARE_MAX_BYTES } from "@/config";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { joinRuntimePath } from "@/lib/resolve-path";
@@ -81,6 +82,11 @@ async function fetchOrBuild(conn: ConnectionConfig, key: string, target: string,
   if (shared && (await fetchShared(key, target).catch(() => false))) return;
   await build(conn, target, widgets);
   if (!shared) return;
+  const { size } = await stat(target);
+  if (size > FILE_CACHE_SHARE_MAX_BYTES) {
+    logger.info({ key, size, max: FILE_CACHE_SHARE_MAX_BYTES }, "file connection cache too large to share; each instance builds its own");
+    return;
+  }
   try {
     const previous = await cache.get<string>(latestKey(conn.id));
     if (previous && previous !== key) await cache.delete(previous);

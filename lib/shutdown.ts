@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGlobal } from "@/lib/global";
+import { once } from "@/lib/promise";
 
 export type ShutdownHandler = () => unknown;
 export type OnShutdown = (handler: ShutdownHandler) => void;
@@ -20,9 +21,9 @@ export function createShutdownListener(): OnShutdown {
   function register(): void {
     if (registered) return;
     registered = true;
-    process.on("beforeExit", () => void runAll());
+    process.on("beforeExit", () => void once(runAll));
     for (const signal of SIGNALS) {
-      process.once(signal, () => void runAll().finally(() => process.exit(EXIT_CODES[signal])));
+      process.once(signal, () => void once(runAll).finally(() => process.exit(EXIT_CODES[signal])));
     }
   }
 

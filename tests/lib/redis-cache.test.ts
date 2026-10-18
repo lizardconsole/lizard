@@ -78,6 +78,17 @@ describe.skipIf(!REDIS_URL)("redis-backed cache features", async () => {
     );
   });
 
+  it("records the final row count when an export finishes, even inside the progress throttle window", async () => {
+    const token = await exportsModule.createExportStream({ connection: "main" } as unknown as ExportSpec, "user-1");
+    await exportsModule.claimExportStream(token, "user-1");
+    exportsModule.reportExportProgress(token, 100);
+    exportsModule.reportExportProgress(token, 50_000);
+    exportsModule.finishExportStream(token, { cancelled: false });
+    await vi.waitFor(async () =>
+      expect(await exportsModule.getExportStreamProgress(token, "user-1")).toMatchObject({ status: "done", rowCount: 50_000 }),
+    );
+  });
+
   it("cancels a pending export before it is claimed", async () => {
     const token = await exportsModule.createExportStream({ connection: "main" } as unknown as ExportSpec, "user-1");
     expect(await exportsModule.cancelExportStream(token, "user-1")).toBe(true);

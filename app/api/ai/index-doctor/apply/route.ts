@@ -1,18 +1,16 @@
 import { z } from "zod";
-import type { ConnectionConfig, IndexApplyEvent, IndexToApply, TableInfo } from "@/lib/types";
+import type { ConnectionConfig, IndexApplyEvent, IndexInfo, IndexToApply, TableInfo } from "@/lib/types";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { AuthError, requireConnectionAccess } from "@/lib/auth/session";
 import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog, invalidateCatalog } from "@/lib/introspect/catalog";
-import { createIndexSql, existingCoveringIndex, indexName } from "@/lib/ai/index-coverage";
+import { createIndexSql, dropInvalidIndexSql, existingCoveringIndex, INDEX_APPLY_BATCH_SIZE, indexName } from "@/lib/ai/index-coverage";
 import { getConnection, logAudit } from "@/lib/metadata/store";
 import { requestTimezone } from "@/lib/timezone";
 import { getClient } from "@/app/api/database";
 import { guardStream } from "../../sse";
 import { SUPPORTED_ENGINES } from "../analyze";
-
-const MAX_INDEXES = 50;
 
 const bodySchema = z.object({
   connection: z.string().min(1),
@@ -26,7 +24,7 @@ const bodySchema = z.object({
       }),
     )
     .min(1)
-    .max(MAX_INDEXES),
+    .max(INDEX_APPLY_BATCH_SIZE),
 });
 
 type ApplyBody = z.infer<typeof bodySchema>;
@@ -44,8 +42,8 @@ function findTable(tables: TableInfo[], index: IndexToApply): TableInfo | undefi
   return tables.find((t) => t.schema === index.schema && t.name === index.table);
 }
 
-function indexNameTaken(tables: TableInfo[], schema: string, name: string): boolean {
-  return tables.some((t) => t.schema === schema && t.indexes.some((index) => index.name === name));
+function namedIndex(tables: TableInfo[], schema: string, name: string): IndexInfo | undefined {
+  return tables.filter((t) => t.schema === schema).flatMap((t) => t.indexes.filter((index) => index.name === name))[0];
 }
 
 async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGenerator<IndexApplyEvent> {
@@ -72,7 +70,8 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
         yield { type: "skipped", name, reason: `Already covered by ${existing}` };
         continue;
       }
-      if (indexNameTaken(tables, table.schema, name)) {
+      const sameName = namedIndex(tables, table.schema, name);
+      if (sameName && !sameName.invalid) {
         yield { type: "skipped", name, reason: `An index named ${name} already exists in ${table.schema}` };
         continue;
       }
@@ -81,6 +80,7 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
       yield { type: "applying", name };
       const started = Date.now();
       try {
+        if (sameName?.invalid) await client.query(dropInvalidIndexSql(table.schema, name, { concurrent }), undefined, { signal });
         await client.query(sql, undefined, { signal });
         const durationMs = Date.now() - started;
         logAudit({ actor, action: "index_created", sql, connections: [conn.id], durationMs });

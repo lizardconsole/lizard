@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import type { IndexInfo, IndexSuggestion, TableInfo } from "@/lib/types";
-import { buildIndexScript, createIndexSql, existingCoveringIndex, foldRedundantCandidates, indexName } from "@/lib/ai/index-coverage";
+import {
+  buildIndexScript,
+  createIndexSql,
+  dropInvalidIndexSql,
+  existingCoveringIndex,
+  foldRedundantCandidates,
+  indexName,
+} from "@/lib/ai/index-coverage";
 
 function index(name: string, columns: string[], extra: Partial<IndexInfo> = {}): IndexInfo {
   return { name, columns, unique: false, primary: false, method: "btree", partial: false, ...extra };
@@ -34,6 +41,11 @@ describe("existingCoveringIndex", () => {
     const t = table([index("orders_status_created", ["status", "created_at"])]);
     expect(existingCoveringIndex(t, ["created_at"])).toBeNull();
     expect(existingCoveringIndex(t, ["status", "created_at", "customer_id"])).toBeNull();
+  });
+
+  it("ignores invalid indexes left behind by a failed or cancelled concurrent build", () => {
+    const t = table([index("idx_orders_customer_id", ["customer_id"], { invalid: true })]);
+    expect(existingCoveringIndex(t, ["customer_id"])).toBeNull();
   });
 
   it("ignores partial indexes", () => {
@@ -98,6 +110,17 @@ describe("foldRedundantCandidates", () => {
       combineRefs,
     );
     expect(result).toHaveLength(2);
+  });
+});
+
+describe("dropInvalidIndexSql", () => {
+  it("drops a schema-qualified index, concurrently when requested", () => {
+    expect(dropInvalidIndexSql("public", "idx_orders_customer_id", { concurrent: true })).toBe(
+      'DROP INDEX CONCURRENTLY IF EXISTS "public"."idx_orders_customer_id";',
+    );
+    expect(dropInvalidIndexSql("public", "idx_orders_customer_id", { concurrent: false })).toBe(
+      'DROP INDEX IF EXISTS "public"."idx_orders_customer_id";',
+    );
   });
 });
 

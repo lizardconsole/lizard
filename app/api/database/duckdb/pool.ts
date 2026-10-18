@@ -67,9 +67,17 @@ function load(conn: ConnectionConfig): Promise<LoadedFile> {
 }
 
 export async function acquireFileInstance(conn: ConnectionConfig): Promise<FileInstanceLease> {
+  const signature = widgetSignature(await fileColumnWidgets(conn));
   for (;;) {
-    const loaded = await (instances.get(conn.id) ?? load(conn));
+    const pending = instances.get(conn.id);
+    const loaded = await (pending ?? load(conn));
     if (loaded.retired) continue;
+    if (pending && loaded.signature !== signature) {
+      if (instances.get(conn.id) === pending) instances.delete(conn.id);
+      const { invalidateCatalog } = await import("@/lib/introspect/catalog");
+      invalidateCatalog(conn.id);
+      continue;
+    }
     loaded.leases++;
     let released = false;
     const release = () => {

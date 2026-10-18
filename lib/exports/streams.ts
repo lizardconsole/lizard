@@ -122,6 +122,7 @@ class MemoryExportStore implements ExportStreamStore {
 class RedisExportStore implements ExportStreamStore {
   readonly #redis: Redis;
   readonly #lastProgressWrite = new Map<string, number>();
+  readonly #latestRowCount = new Map<string, number>();
 
   constructor(redis: Redis) {
     this.#redis = redis;
@@ -146,6 +147,7 @@ class RedisExportStore implements ExportStreamStore {
   }
 
   async progress(token: string, rowCount: number): Promise<void> {
+    this.#latestRowCount.set(token, rowCount);
     const now = Date.now();
     if (now - (this.#lastProgressWrite.get(token) ?? 0) < PROGRESS_WRITE_INTERVAL_MS) return;
     this.#lastProgressWrite.set(token, now);
@@ -153,11 +155,13 @@ class RedisExportStore implements ExportStreamStore {
   }
 
   async finish(token: string, status: ExportStreamStatus, error: string | null): Promise<void> {
+    const rowCount = this.#latestRowCount.get(token);
     this.#lastProgressWrite.delete(token);
+    this.#latestRowCount.delete(token);
     const key = this.#key(token);
     await this.#redis
       .multi()
-      .hset(key, { status, error: error ?? "" })
+      .hset(key, { status, error: error ?? "", ...(rowCount !== undefined && { rowCount: String(rowCount) }) })
       .expire(key, EXPORT_STREAM_TOKEN_TTL_SECONDS)
       .exec();
   }

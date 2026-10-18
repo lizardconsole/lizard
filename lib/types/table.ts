@@ -62,6 +62,7 @@ export interface IndexInfo {
   primary: boolean;
   method: string;
   partial: boolean;
+  invalid?: boolean;
 }
 
 export interface SchemaCatalog {

@@ -84,17 +84,23 @@ function currentIndex(): Promise<ConversationSummary[]> {
 }
 
 async function writeIndex(update: (current: ConversationSummary[]) => ConversationSummary[]): Promise<void> {
-  const current = await currentIndex();
-  const next = update(current).sort((a, b) => b.updatedAt - a.updatedAt);
-  const kept = next.slice(0, INDEX_LIMIT);
-  for (const dropped of next.slice(INDEX_LIMIT)) {
-    records.delete(dropped.id);
-    messages.delete(dropped.id);
-    removeEntry(recordKey(dropped.id));
-    removeEntry(messagesKey(dropped.id));
-  }
-  index = Promise.resolve(kept);
-  scheduleWrite(INDEX_KEY, () => kept);
+  const written = currentIndex().then((current) => {
+    const next = update(current).sort((a, b) => b.updatedAt - a.updatedAt);
+    const kept = next.slice(0, INDEX_LIMIT);
+    for (const dropped of next.slice(INDEX_LIMIT)) {
+      records.delete(dropped.id);
+      messages.delete(dropped.id);
+      removeEntry(recordKey(dropped.id));
+      removeEntry(messagesKey(dropped.id));
+    }
+    scheduleWrite(INDEX_KEY, () => kept);
+    return kept;
+  });
+  index = written;
+  written.catch(() => {
+    if (index === written) index = null;
+  });
+  await written;
 }
 
 export function newConversationId(): string {
@@ -106,12 +112,18 @@ export function listConversations(): Promise<ConversationSummary[]> {
 }
 
 export async function loadConversation(id: string): Promise<ConversationRecord | null> {
-  if (!records.has(id)) records.set(id, await request.cache.get<ConversationRecord>(recordKey(id)));
+  if (!records.has(id)) {
+    const loaded = await request.cache.get<ConversationRecord>(recordKey(id));
+    if (!records.has(id)) records.set(id, loaded);
+  }
   return records.get(id) ?? null;
 }
 
 export async function loadConversationMessages(id: string): Promise<ModelMessage[] | undefined> {
-  if (!messages.has(id)) messages.set(id, await request.cache.get<ModelMessage[]>(messagesKey(id)));
+  if (!messages.has(id)) {
+    const loaded = await request.cache.get<ModelMessage[]>(messagesKey(id));
+    if (!messages.has(id)) messages.set(id, loaded);
+  }
   return messages.get(id) ?? undefined;
 }
 

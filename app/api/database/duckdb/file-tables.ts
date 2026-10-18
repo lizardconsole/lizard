@@ -1,5 +1,9 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { fileURLToPath } from "node:url";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { strFromU8, unzipSync } from "fflate";
@@ -49,7 +53,7 @@ async function localSource(conn: ConnectionConfig, extension: ConnectionFileExte
     return { path: fileURLToPath(file.href), async cleanup() {} };
   }
   const target = joinRuntimePath(tmpdir(), `lizard-${v7()}.${extension}`);
-  await writeFile(target, new Uint8Array(await file.arrayBuffer()));
+  await pipeline(Readable.fromWeb(file.stream() as NodeReadableStream), createWriteStream(target));
   return {
     path: target,
     async cleanup() {
