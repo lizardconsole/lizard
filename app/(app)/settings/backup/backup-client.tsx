@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { config } from "@/config/client";
 import { startBrowserDownload } from "@/lib/exports/download";
+import { once } from "@/lib/promise";
 import { ConnectionLostError, request } from "@/lib/request";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useAuth } from "@/components/auth-context";
@@ -14,6 +15,15 @@ import type { RestoreResult } from "@/lib/backup/restore";
 import { RestoreDialog, type RestoreOutcome } from "./restore-dialog";
 
 const BACKUP_URL = "/api/settings/backup";
+
+async function downloadBackup() {
+  try {
+    await request.post(`${BACKUP_URL}/download`);
+    startBrowserDownload(BACKUP_URL, "");
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : "Couldn't start the download");
+  }
+}
 
 export function BackupClient() {
   const { isAdmin, loading } = useAuth();
@@ -24,15 +34,6 @@ export function BackupClient() {
   const [outcome, setOutcome] = useState<RestoreOutcome | null>(null);
 
   useRequireAccess(isAdmin && config.features.backup, { loading, fallback: "/settings/connections" });
-
-  async function download() {
-    try {
-      await request.post(`${BACKUP_URL}/download`);
-      startBrowserDownload(BACKUP_URL, "");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't start the download");
-    }
-  }
 
   async function restore(selected: File) {
     setRestoring(true);
@@ -84,7 +85,7 @@ export function BackupClient() {
             <code className="text-[12px]">{`["table", {…}]`}</code> array per line, followed by a manifest of row counts.
           </p>
           <div>
-            <Button onClick={download}>
+            <Button onClick={() => void once(downloadBackup)}>
               <Download className="size-4 mr-1.5" /> Download backup
             </Button>
           </div>

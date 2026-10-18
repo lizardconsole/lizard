@@ -1,0 +1,27 @@
+import { z } from "zod";
+import { fail } from "@/lib/api";
+import { sse } from "@/lib/sse";
+import { AuthError, canAccessDashboard, filterReadablePanels, requireUser } from "@/lib/auth/session";
+import { getDashboard } from "@/lib/metadata/store";
+import { guardStream } from "../sse";
+import { analyzeDashboardIndexes } from "./analyze";
+
+const bodySchema = z.object({
+  dashboardId: z.string().min(1),
+});
+
+export const maxDuration = 300;
+
+export async function POST(req: Request) {
+  try {
+    const user = await requireUser();
+    const { dashboardId } = bodySchema.parse(await req.json());
+    const dashboard = await getDashboard(dashboardId);
+    if (!dashboard) return fail(new Error("Dashboard not found"));
+    if (!(await canAccessDashboard(user, dashboard))) throw new AuthError("You do not have access to this dashboard", 403);
+    const readable = await filterReadablePanels(user, dashboard);
+    return sse(guardStream(analyzeDashboardIndexes(readable, user, req.signal)));
+  } catch (e) {
+    return fail(e);
+  }
+}

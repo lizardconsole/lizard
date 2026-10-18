@@ -1,6 +1,10 @@
-export type DbEngine = "postgres" | "mysql" | "mongo";
+export type DbEngine = "postgres" | "mysql" | "mongo" | "duckdb";
 
-export const DB_ENGINES: DbEngine[] = ["postgres", "mysql", "mongo"];
+export type NetworkEngine = Exclude<DbEngine, "duckdb">;
+
+export const DB_ENGINES: DbEngine[] = ["postgres", "mysql", "mongo", "duckdb"];
+
+export const NETWORK_ENGINES: NetworkEngine[] = ["postgres", "mysql", "mongo"];
 
 export function supportsSchemas(engine: DbEngine): boolean {
   return engine === "postgres";
@@ -18,6 +22,7 @@ export const DEFAULT_PORTS: Record<DbEngine, number> = {
   postgres: 5432,
   mysql: 3306,
   mongo: 27017,
+  duckdb: 0,
 };
 
 export interface ConnectionConfig {

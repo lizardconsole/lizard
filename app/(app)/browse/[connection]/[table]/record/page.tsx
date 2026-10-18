@@ -1,11 +1,10 @@
 "use client";
 
-import type { ConnectionTableParams } from "@/lib/types/route";
 import { Suspense, useMemo, useState } from "react";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { Link } from "@/components/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
 import { useLiveUpdates } from "@/components/browse/use-live-updates";
@@ -57,6 +56,7 @@ import { usePermission } from "@/hooks/permission";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import type { ColumnOverride } from "@/lib/types";
 import { ColumnSettingsDialog } from "@/components/browse/column-settings-dialog";
+import { useConnectionTableParams } from "../use-connection-table-params";
 
 interface RecordResponse {
   row: Record<string, unknown>;
@@ -770,7 +770,7 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
 }
 
 function RecordView() {
-  const params = useParams<ConnectionTableParams>();
+  const params = useConnectionTableParams();
   const search = useSearchParams();
   const router = useRouter();
   const qc = useQueryClient();

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { fail } from "@/lib/api";
+import { sse } from "@/lib/sse";
 import { runGuardedQueryBatch, type BatchQuerySpec } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
 import { QUERY_BATCH_MAX } from "@/config";
@@ -27,8 +28,7 @@ export async function POST(req: Request) {
       if (cacheSeconds !== undefined) spec.cacheSeconds = cacheSeconds;
       return spec;
     });
-    const results = await runGuardedQueryBatch(queries, { actor: user.id, signal: req.signal });
-    return ok({ results });
+    return sse(runGuardedQueryBatch(queries, { actor: user.id, signal: req.signal }));
   } catch (e) {
     return fail(e);
   }

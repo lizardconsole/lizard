@@ -39,7 +39,11 @@ export function CreateConnectionClient() {
       description="Paste a connection URI or fill the fields, test it, then Lizard introspects every schema and makes the database browsable, editable and queryable."
       initial={initial}
       onCancel={() => redirect("/settings/connections")}
-      onSaved={(connection) => redirect(config.features.ai ? `/settings/connections/${connection.id}/doctor` : "/settings/connections")}
+      onSaved={(connection) =>
+        redirect(
+          config.features.ai && connection.engine !== "duckdb" ? `/settings/connections/${connection.id}/doctor` : "/settings/connections",
+        )
+      }
     />
   );
 }

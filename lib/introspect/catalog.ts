@@ -15,6 +15,10 @@ import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metad
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
+import { bus } from "@/lib/bus";
+import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
+import { createGlobal } from "@/lib/global";
+import { logger } from "@/lib/logger";
 import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
@@ -31,14 +35,65 @@ function catalogSize(catalog: ConnectionCatalog): number {
   return Math.max(1, columns);
 }
 
-const cache = new LRUCache<string, ConnectionCatalog, ConnectionConfig>({
+interface CatalogFetchContext {
+  conn: ConnectionConfig;
+  refresh: boolean;
+}
+
+interface CatalogInvalidation {
+  connectionId: string | null;
+  origin: string;
+}
+
+const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
+
+const SHARED_CATALOG_NAMESPACE = "catalog";
+
+function sharedCatalogs() {
+  return cacheNamespace(SHARED_CATALOG_NAMESPACE);
+}
+
+async function readSharedCatalog(connectionId: string): Promise<ConnectionCatalog | undefined> {
+  try {
+    return await sharedCatalogs().get<ConnectionCatalog>(connectionId);
+  } catch (err) {
+    logger.warn({ err, connectionId }, "shared catalog read failed");
+    return undefined;
+  }
+}
+
+const generations = createGlobal("catalog.generations", () => ({ all: 0, byId: new Map<string, number>() }));
+
+function catalogGeneration(connectionId: string): string {
+  return `${generations.all}:${generations.byId.get(connectionId) ?? 0}`;
+}
+
+function bumpGeneration(connectionId: string | null): void {
+  if (connectionId) generations.byId.set(connectionId, (generations.byId.get(connectionId) ?? 0) + 1);
+  else generations.all++;
+}
+
+async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetchContext): Promise<ConnectionCatalog> {
+  const generation = catalogGeneration(connectionId);
+  const shared = refresh ? undefined : await readSharedCatalog(connectionId);
+  if (shared) return shared;
+  const catalog = await introspectWithTimeout(conn);
+  if (!catalog.error && generation === catalogGeneration(connectionId)) {
+    await sharedCatalogs()
+      .set(connectionId, catalog, CATALOG_CACHE_TTL_MS)
+      .catch((err: unknown) => logger.warn({ err, connectionId }, "shared catalog write failed"));
+  }
+  return catalog;
+}
+
+const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
   maxSize: CATALOG_CACHE_MAX_COLUMNS,
   sizeCalculation: catalogSize,
   ttl: CATALOG_CACHE_TTL_MS,
   allowStale: true,
   allowStaleOnFetchRejection: true,
   allowStaleOnFetchAbort: true,
-  fetchMethod: (_key, _stale, { context }) => introspectWithTimeout(context),
+  fetchMethod: (key, _stale, { context }) => fetchCatalog(key, context),
 });
 
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
@@ -80,7 +135,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
 
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
   try {
-    const catalog = await cache.fetch(conn.id, { context: conn, forceRefresh: refresh, allowStale: !refresh });
+    const catalog = await cache.fetch(conn.id, { context: { conn, refresh }, forceRefresh: refresh, allowStale: !refresh });
     if (catalog) return catalog;
     throw new Error("Introspection returned no catalog");
   } catch (e) {
@@ -96,16 +151,80 @@ export async function getConnectionCatalog(conn: ConnectionConfig, refresh = fal
   }
 }
 
-export function invalidateCatalog(connectionId?: string): void {
+function dropLocalCatalog(connectionId: string | null): void {
+  bumpGeneration(connectionId);
   if (connectionId) cache.delete(connectionId);
   else cache.clear();
 }
 
+createGlobal("catalog.invalidate.bus", () => {
+  bus.addEventListener(CATALOG_INVALIDATE_CHANNEL, (e) => {
+    const detail = (e as CustomEvent<CatalogInvalidation>).detail;
+    if (detail && detail.origin !== bus.instanceId) dropLocalCatalog(detail.connectionId);
+  });
+});
+
+type CatalogInvalidateListener = (connectionId: string | null) => void;
+
+const invalidateListeners = createGlobal("catalog.invalidate.listeners", () => new Set<CatalogInvalidateListener>());
+
+export function onCatalogInvalidate(listener: CatalogInvalidateListener): () => void {
+  invalidateListeners.add(listener);
+  return () => invalidateListeners.delete(listener);
+}
+
+async function dropShared(namespace: CacheNamespace, connectionId: string | null): Promise<void> {
+  await (connectionId ? namespace.delete(connectionId) : namespace.clear());
+}
+
+async function dropSharedCatalog(connectionId: string | null): Promise<void> {
+  try {
+    await Promise.all([dropShared(sharedCatalogs(), connectionId), dropShared(sharedSchemaNames(), connectionId)]);
+  } catch (err) {
+    logger.warn({ err, connectionId }, "shared catalog invalidation failed");
+  }
+}
+
+export function invalidateCatalog(connectionId?: string): void {
+  const id = connectionId ?? null;
+  dropLocalCatalog(id);
+  for (const listener of invalidateListeners) listener(id);
+  void dropSharedCatalog(id).then(() =>
+    bus.dispatch(
+      new CustomEvent(CATALOG_INVALIDATE_CHANNEL, {
+        detail: { connectionId: id, origin: bus.instanceId } satisfies CatalogInvalidation,
+      }),
+    ),
+  );
+}
+
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));
+
+const SCHEMA_NAMES_TTL_MS = 60_000;
+
+interface CachedSchemaNames {
+  allowed: string;
+  names: string[];
+}
+
+function sharedSchemaNames() {
+  return cacheNamespace("schema-names");
+}
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   if (conn.engine !== "postgres") return [conn.database];
-  return listPostgresSchemaNames(conn);
+  const allowed = hashKey(conn.allowedSchemas ?? null);
+  const namespace = sharedSchemaNames();
+  const hit = await namespace.get<CachedSchemaNames>(conn.id).catch(() => undefined);
+  if (hit?.allowed === allowed) return hit.names;
+  const generation = catalogGeneration(conn.id);
+  const names = await listPostgresSchemaNames(conn);
+  if (generation === catalogGeneration(conn.id)) {
+    await namespace
+      .set(conn.id, { allowed, names } satisfies CachedSchemaNames, SCHEMA_NAMES_TTL_MS)
+      .catch((err: unknown) => logger.warn({ err, connectionId: conn.id }, "schema names cache write failed"));
+  }
+  return names;
 }
 
 async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {
@@ -130,6 +249,10 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   if (conn.engine === "mongo") {
     const { introspectMongo } = await import("@/app/api/database/mongo/introspect");
     return introspectMongo(conn);
+  }
+  if (conn.engine === "duckdb") {
+    const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
+    return introspectFile(conn);
   }
 
   const pool = getPool(conn, "read");
@@ -207,6 +330,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
             idx.indisprimary AS is_primary,
             am.amname AS method,
             (idx.indpred IS NOT NULL) AS is_partial,
+            idx.indisvalid AS is_valid,
             (SELECT array_agg(COALESCE(a.attname::text, '(expression)') ORDER BY k.ord)
                FROM unnest(idx.indkey) WITH ORDINALITY AS k(attnum, ord)
                LEFT JOIN pg_attribute a
@@ -291,6 +415,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       primary: r.is_primary,
       method: r.method ?? "",
       partial: r.is_partial,
+      ...(!r.is_valid && { invalid: true }),
     });
   }
   for (const table of tableMap.values()) {

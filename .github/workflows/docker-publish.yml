@@ -41,9 +41,30 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Prepare platform pair
-        run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
+        run: |
+          echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
+          echo "TARGET_ARCH=${PLATFORM#*/}" >> "$GITHUB_ENV"
         env:
           PLATFORM: ${{ matrix.platform }}
+
+      - name: Restore build caches
+        uses: actions/cache@v6
+        with:
+          path: buildkit-cache
+          key: buildkit-cache-${{ env.PLATFORM_PAIR }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            buildkit-cache-${{ env.PLATFORM_PAIR }}-${{ hashFiles('package-lock.json') }}-
+            buildkit-cache-${{ env.PLATFORM_PAIR }}-
+
+      - name: Inject build caches into Docker
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          cache-dir: buildkit-cache
+          cache-map: |
+            {
+              "npm-cache": { "target": "/root/.npm", "id": "npm-cache" },
+              "next-cache": { "target": "/app/.next/cache", "id": "next-cache-${{ env.TARGET_ARCH }}" }
+            }
 
       - name: Build and push by digest
         id: build

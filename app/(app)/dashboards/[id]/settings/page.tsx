@@ -1,6 +1,7 @@
 "use client";
 
 import { usePermission } from "@/hooks/permission";
+import { config } from "@/config/client";
 import type { IdParams } from "@/lib/types";
 import { request } from "@/lib/request";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +10,24 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { Copy, Download, History, LayoutGrid, Pencil, Plus, RotateCcw, Rows3, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import {
+  ArrowDownUp,
+  Copy,
+  Download,
+  History,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Rows3,
+  SlidersHorizontal,
+  Stethoscope,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  Variable,
+  X,
+} from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
@@ -28,6 +46,7 @@ import { useTags } from "@/components/use-tags";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
 import type { TeamOption } from "../../../settings/teams-combobox";
 import { DashboardShareControl } from "../../dashboard-share-control";
+import { IndexDoctorTab } from "./doctor/index-doctor-tab";
 import { createDashboardFromExport } from "../../create-dashboard-from-export";
 import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 import { useDashboards } from "@/components/charts/use-dashboards";
@@ -119,7 +138,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   );
 }
 
-const SETTINGS_TABS = ["general", "variables", "history", "json"] as const;
+const SETTINGS_TABS = ["general", "variables", "history", "json", "doctor"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const useSettingsTabParam = createQuerySchema({ tab: z.enum(SETTINGS_TABS).default("general") });
@@ -141,7 +160,8 @@ export default function DashboardSettingsPage() {
 
   useRequireAccess(canEdit, { loading: authLoading, fallback: `/dashboards/${id}` });
 
-  const [{ tab }, setTabParam] = useSettingsTabParam();
+  const [{ tab: requestedTab }, setTabParam] = useSettingsTabParam();
+  const tab = requestedTab === "doctor" && !config.features.ai ? "general" : requestedTab;
   const setTab = (next: string) => setTabParam({ tab: next as SettingsTab });
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -369,10 +389,23 @@ export default function DashboardSettingsPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-5">
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="variables">Variables</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
-          <TabsTrigger value="json">Import / export</TabsTrigger>
+          <TabsTrigger value="general">
+            <SlidersHorizontal /> General
+          </TabsTrigger>
+          <TabsTrigger value="variables">
+            <Variable /> Variables
+          </TabsTrigger>
+          <TabsTrigger value="history">
+            <History /> History
+          </TabsTrigger>
+          <TabsTrigger value="json">
+            <ArrowDownUp /> Import / export
+          </TabsTrigger>
+          {config.features.ai && (
+            <TabsTrigger value="doctor">
+              <Stethoscope /> Doctor
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="general" className="space-y-4">
@@ -633,6 +666,12 @@ export default function DashboardSettingsPage() {
             ))
           )}
         </TabsContent>
+
+        {config.features.ai && (
+          <TabsContent value="doctor">
+            <IndexDoctorTab dashboardId={id} />
+          </TabsContent>
+        )}
       </Tabs>
 
       <DashboardSaveDialog

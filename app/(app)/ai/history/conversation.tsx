@@ -21,7 +21,7 @@ export function Conversation({ conversation, active, onNavigate, onDeleted }: Co
 
   const handleDelete = async () => {
     if (!(await confirmDelete(`Delete "${conversation.title}"?`, { description: "This can't be undone." }))) return;
-    deleteConversation(conversation.id);
+    void deleteConversation(conversation.id).catch(() => {});
     onDeleted(conversation.id);
     if (active) router.push("/ai");
   };

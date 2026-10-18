@@ -8,6 +8,7 @@ import { connectionSchema, redact } from "@/lib/connections-shared";
 import { requireUser, requireAdmin } from "@/lib/auth/session";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
+import { assertStoredFile, claimStorageKey } from "./file-connection";
 
 const getQuery = createSearchParams({
   q: z.string().optional(),
@@ -60,21 +61,28 @@ export async function POST(req: Request) {
       }
     }
 
+    const isFile = body.engine === "duckdb";
+    let host = body.host;
+    if (isFile) {
+      await assertStoredFile(host);
+      host = await claimStorageKey(host);
+    }
+
     const conn = await addConnection({
       name: body.name,
       label: body.label ?? null,
       engine: body.engine,
-      host: body.host,
+      host,
       port: body.port,
       database: body.database,
-      readUser: body.readUser,
-      readPassword: readPassword,
-      writeUser: writeUser ?? null,
-      writePassword: writePassword ?? null,
-      ssl: body.ssl,
-      allowedSchemas: body.allowedSchemas?.length ? body.allowedSchemas : null,
+      readUser: isFile ? "" : body.readUser,
+      readPassword: isFile ? "" : readPassword,
+      writeUser: isFile ? null : (writeUser ?? null),
+      writePassword: isFile ? null : (writePassword ?? null),
+      ssl: isFile ? false : body.ssl,
+      allowedSchemas: isFile ? null : body.allowedSchemas?.length ? body.allowedSchemas : null,
       options: body.options ?? null,
-      readOnly: body.readOnly ?? false,
+      readOnly: isFile ? true : (body.readOnly ?? false),
       tags: body.tags ?? [],
       description: body.description ?? null,
     });

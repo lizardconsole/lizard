@@ -1,0 +1,124 @@
+import type { ColumnInfo, ConnectionCatalog, ConnectionConfig, TableInfo } from "@/lib/types";
+import { acquireFileInstance } from "./pool";
+
+interface ColumnRow {
+  table_name: string;
+  column_name: string;
+  data_type: string;
+  is_nullable: string;
+  ordinal_position: number;
+  numeric_precision: number | null;
+  numeric_scale: number | null;
+}
+
+interface TableRow {
+  table_name: string;
+  estimated_size: string | number | null;
+}
+
+const UDT_BY_TYPE: Record<string, string> = {
+  BOOLEAN: "bool",
+  TINYINT: "int2",
+  SMALLINT: "int2",
+  UTINYINT: "int2",
+  INTEGER: "int4",
+  USMALLINT: "int4",
+  BIGINT: "int8",
+  UINTEGER: "int8",
+  UBIGINT: "int8",
+  HUGEINT: "int8",
+  UHUGEINT: "int8",
+  FLOAT: "float4",
+  DOUBLE: "float8",
+  VARCHAR: "text",
+  DATE: "date",
+  TIME: "time",
+  TIMESTAMP: "timestamp",
+  "TIMESTAMP WITH TIME ZONE": "timestamptz",
+  TIMESTAMP_S: "timestamp",
+  TIMESTAMP_MS: "timestamp",
+  TIMESTAMP_NS: "timestamp",
+  UUID: "uuid",
+  BLOB: "bytea",
+  INTERVAL: "interval",
+  JSON: "json",
+};
+
+function udtFor(dataType: string): string {
+  if (dataType.endsWith("[]")) return `_${udtFor(dataType.slice(0, -2))}`;
+  if (dataType.startsWith("DECIMAL")) return "numeric";
+  if (dataType.startsWith("STRUCT") || dataType.startsWith("MAP") || dataType.startsWith("UNION")) return "json";
+  return UDT_BY_TYPE[dataType] ?? dataType.toLowerCase();
+}
+
+function toColumn(row: ColumnRow): ColumnInfo {
+  const udtName = udtFor(row.data_type);
+  return {
+    name: row.column_name,
+    dataType: row.data_type,
+    udtName,
+    nullable: row.is_nullable !== "NO",
+    default: null,
+    isGenerated: false,
+    ordinal: Number(row.ordinal_position),
+    comment: null,
+    enumValues: null,
+    enumSchema: null,
+    arrayElementEnumSchema: null,
+    maxLength: null,
+    numeric:
+      udtName === "numeric" && row.numeric_precision != null
+        ? { precision: Number(row.numeric_precision), scale: row.numeric_scale == null ? null : Number(row.numeric_scale), unsigned: false }
+        : null,
+  };
+}
+
+export async function introspectFile(conn: ConnectionConfig): Promise<ConnectionCatalog> {
+  using lease = await acquireFileInstance(conn);
+  const session = await lease.instance.connect();
+  try {
+    const tablesReader = await session.runAndReadAll(
+      `SELECT table_name, estimated_size FROM duckdb_tables() WHERE database_name = $1 AND schema_name = $2 ORDER BY table_name`,
+      [conn.name, conn.database],
+    );
+    const columnsReader = await session.runAndReadAll(
+      `SELECT table_name, column_name, data_type, is_nullable, ordinal_position, numeric_precision, numeric_scale
+       FROM information_schema.columns
+       WHERE table_catalog = $1 AND table_schema = $2
+       ORDER BY table_name, ordinal_position`,
+      [conn.name, conn.database],
+    );
+
+    const tables = new Map<string, TableInfo>();
+    for (const row of tablesReader.getRowObjectsJson() as unknown as TableRow[]) {
+      tables.set(row.table_name, {
+        schema: conn.database,
+        name: row.table_name,
+        kind: "table",
+        comment: null,
+        rowEstimate: Number(row.estimated_size ?? 0),
+        columns: [],
+        primaryKey: [],
+        foreignKeys: [],
+        uniqueConstraints: [],
+        checkConstraints: [],
+        indexedColumns: [],
+        indexes: [],
+      });
+    }
+    for (const row of columnsReader.getRowObjectsJson() as unknown as ColumnRow[]) {
+      tables.get(row.table_name)?.columns.push(toColumn(row));
+    }
+
+    return {
+      connectionId: conn.id,
+      connectionName: conn.name,
+      engine: conn.engine,
+      database: conn.database,
+      schemas: [{ name: conn.database, tables: [...tables.values()] }],
+      fetchedAt: new Date().toISOString(),
+    };
+  } finally {
+    session.disconnectSync();
+  }
+}

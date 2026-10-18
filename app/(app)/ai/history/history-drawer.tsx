@@ -15,7 +15,14 @@ export function HistoryDrawer({ open, onOpenChange, activeId }: HistoryDrawerPro
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
 
   useEffect(() => {
-    if (open) setConversations(listConversations());
+    if (!open) return;
+    let active = true;
+    listConversations()
+      .then((list) => active && setConversations(list))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   return (

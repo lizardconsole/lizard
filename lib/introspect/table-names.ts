@@ -1,6 +1,8 @@
 import type { ConnectionConfig } from "@/lib/types";
 import { getPool } from "@/app/api/database/postgres/pool";
-import { listSchemaNames } from "@/lib/introspect/catalog";
+import { listSchemaNames, onCatalogInvalidate } from "@/lib/introspect/catalog";
+import { cacheNamespace } from "@/lib/cache";
+import { createGlobal } from "@/lib/global";
 
 export interface TableNameEntry {
   schema: string;
@@ -8,31 +10,35 @@ export interface TableNameEntry {
   kind: "table" | "view";
 }
 
-interface TableNameCacheEntry {
-  entries: TableNameEntry[];
-  at: number;
-}
-
-const CACHE_TTL_MS = 60_000;
-const cache = new Map<string, TableNameCacheEntry>();
-
 interface TableNameRow {
   schema: string;
   name: string;
   kind: "table" | "view";
 }
 
-export function invalidateTableNames(connectionId?: string): void {
-  if (connectionId) cache.delete(connectionId);
-  else cache.clear();
+const TABLE_NAMES_TTL_MS = 60_000;
+
+function tableNamesCache() {
+  return cacheNamespace("table-names");
 }
 
+createGlobal("table-names.catalog-invalidate", () =>
+  onCatalogInvalidate((connectionId) => {
+    const store = tableNamesCache();
+    void (connectionId ? store.delete(connectionId) : store.clear()).catch(() => {});
+  }),
+);
+
 export async function listTableNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
-  const cached = cache.get(conn.id);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.entries;
   try {
+    const stored = await tableNamesCache()
+      .get<TableNameEntry[]>(conn.id)
+      .catch(() => undefined);
+    if (stored) return stored;
     const entries = await introspectNames(conn);
-    cache.set(conn.id, { entries, at: Date.now() });
+    await tableNamesCache()
+      .set(conn.id, entries, TABLE_NAMES_TTL_MS)
+      .catch(() => {});
     return entries;
   } catch {
     return [];
@@ -42,7 +48,14 @@ export async function listTableNames(conn: ConnectionConfig): Promise<TableNameE
 async function introspectNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
   if (conn.engine === "mysql") return mysqlNames(conn);
   if (conn.engine === "mongo") return mongoNames(conn);
+  if (conn.engine === "duckdb") return fileNames(conn);
   return postgresNames(conn);
+}
+
+async function fileNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
+  const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
+  const catalog = await introspectFile(conn);
+  return catalog.schemas.flatMap((schema) => schema.tables.map((t) => ({ schema: schema.name, name: t.name, kind: t.kind })));
 }
 
 async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {

@@ -1,0 +1,1 @@
+export const AI_TOOL_CACHE_TTL_SECONDS = 300;

@@ -36,6 +36,7 @@ import {
   AUDIT_FLUSH_MS,
 } from "@/config";
 import { createBatcher } from "@/lib/batcher";
+import { once } from "@/lib/promise";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
@@ -665,6 +666,25 @@ function mapColumnOverrideRow(r: Row): ColumnOverride {
   };
 }
 
+type ColumnOverrideChangeListener = (connectionId: string) => void;
+
+const columnOverrideListeners = createGlobal("metadata.column-override.listeners", () => new Set<ColumnOverrideChangeListener>());
+
+export function onColumnOverrideChange(listener: ColumnOverrideChangeListener): void {
+  columnOverrideListeners.add(listener);
+}
+
+function noticeColumnOverrideChange(connectionId: string): void {
+  listColumnOverridesForConnection.invalidate(connectionId);
+  for (const listener of columnOverrideListeners) {
+    try {
+      listener(connectionId);
+    } catch (err) {
+      logger.warn({ err, connectionId }, "column override change listener failed");
+    }
+  }
+}
+
 export async function listColumnOverrides(): Promise<ColumnOverride[]> {
   const rows = await statement("SELECT * FROM column_overrides").all();
   return rows.map(mapColumnOverrideRow);
@@ -744,7 +764,7 @@ export async function setColumnOverride(o: ColumnOverride): Promise<void> {
     o.options ? JSON.stringify(o.options) : null,
     o.extra ? JSON.stringify(o.extra) : null,
   );
-  listColumnOverridesForConnection.invalidate(o.connectionId);
+  noticeColumnOverrideChange(o.connectionId);
 }
 
 export async function deleteColumnOverride(ids: string[]): Promise<void> {
@@ -753,7 +773,7 @@ export async function deleteColumnOverride(ids: string[]): Promise<void> {
     `SELECT DISTINCT connection_id FROM column_overrides WHERE id IN (${placeholders(ids.length)})`,
   ).all<ConnectionIdRow>(...ids);
   await statement(`DELETE FROM column_overrides WHERE id IN (${placeholders(ids.length)})`).run(...ids);
-  for (const r of rows) listColumnOverridesForConnection.invalidate(r.connection_id);
+  for (const r of rows) noticeColumnOverrideChange(r.connection_id);
 }
 
 export async function getUserColumnPrefs(
@@ -840,14 +860,17 @@ export async function setUserTablePref(
   });
 }
 
-export async function getUserPref(userId: string, key: string): Promise<unknown> {
-  const row = await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, key);
+function parsePrefValue(row: ValueRow | undefined): unknown {
   if (!row) return null;
   try {
     return JSON.parse(row.value);
   } catch {
     return null;
   }
+}
+
+export async function getUserPref(userId: string, key: string): Promise<unknown> {
+  return parsePrefValue(await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, key));
 }
 
 export async function setUserPref(userId: string, key: string, value: unknown): Promise<void> {
@@ -860,17 +883,13 @@ export async function setUserPref(userId: string, key: string, value: unknown): 
 }
 
 export async function getUserConnPref(userId: string, connectionId: string, key: string): Promise<unknown> {
-  const row = await statement("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get<ValueRow>(
-    userId,
-    connectionId,
-    key,
+  return parsePrefValue(
+    await statement("SELECT value FROM user_conn_prefs WHERE user_id=? AND connection_id=? AND key=?").get<ValueRow>(
+      userId,
+      connectionId,
+      key,
+    ),
   );
-  if (!row) return null;
-  try {
-    return JSON.parse(row.value);
-  } catch {
-    return null;
-  }
 }
 
 export async function setUserConnPref(userId: string, connectionId: string, key: string, value: unknown): Promise<void> {
@@ -1533,7 +1552,7 @@ async function maybePruneAudit(writes: number): Promise<void> {
   if (writesSincePrune < AUDIT_PRUNE_EVERY_N_WRITES) return;
   writesSincePrune = 0;
   try {
-    await pruneAuditRows();
+    await once(pruneAuditRows);
   } catch {}
 }
 
@@ -1543,7 +1562,7 @@ function cutoff(days: number): string {
 
 export async function pruneAudit(): Promise<number> {
   await flushAudit();
-  return pruneAuditRows();
+  return once(pruneAuditRows);
 }
 
 async function pruneAuditRows(): Promise<number> {

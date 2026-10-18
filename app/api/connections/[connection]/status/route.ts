@@ -4,6 +4,8 @@ import { getConnection } from "@/lib/metadata/store";
 import { testConnection } from "@/app/api/database/postgres/pool";
 import { requireConnectionAccess } from "@/lib/auth/session";
 import { isAbortError } from "@/lib/errors";
+import { cached } from "@/lib/cache";
+import { connectionStatusTtl, connectionStatusKey } from "@/app/api/connection-status";
 
 type Params = ParamsProps<ConnectionParams>;
 
@@ -20,7 +22,9 @@ export async function GET(req: Request, { params }: Params) {
       return fail.closed("Request cancelled");
     }
 
-    const status = await testConnection(conn, req.signal);
+    const status = await cached(connectionStatusKey(conn.id), () => testConnection(conn, req.signal), {
+      ttl: connectionStatusTtl,
+    });
     if (req.signal.aborted) {
       return fail.closed("Request cancelled");
     }

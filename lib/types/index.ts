@@ -11,3 +11,4 @@ export * from "./live";
 export * from "./children-props";
 export * from "./route";
 export * from "./options";
+export * from "./index-doctor";

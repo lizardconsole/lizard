@@ -1,4 +1,5 @@
 import { isAiConfigured } from "@/lib/ai/config";
+import { isStorageConfigured } from "@/lib/storage/config";
 
 function enabledFeatures(): Set<string> {
   const flags = process.env.LIZARD_FEATURES ?? "import,export";
@@ -15,6 +16,7 @@ export interface FeatureFlags {
   export: boolean;
   import: boolean;
   backup: boolean;
+  storage: boolean;
 }
 
 export function readFeatureFlags(): FeatureFlags {
@@ -24,5 +26,6 @@ export function readFeatureFlags(): FeatureFlags {
     export: features.has("export"),
     import: features.has("import"),
     backup: features.has("backup"),
+    storage: isStorageConfigured(),
   };
 }

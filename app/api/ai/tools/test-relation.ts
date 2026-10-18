@@ -8,6 +8,8 @@ import type { Catalog } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
 import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
+import { cached, hashKey } from "@/lib/cache";
+import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 
 export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
@@ -51,17 +53,23 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
       const sql = `SELECT 1 FROM ${t1} t1 JOIN ${t2} t2 ON t1.${q(column1)} = t2.${q(column2)} LIMIT 5`;
 
       try {
-        const client = await getClient(conn, "read", "UTC", { signal });
-        try {
-          const res = await runReadOnlyQuery(client, conn.engine, sql, signal);
-          const matchCount = res.rows.length;
-          if (matchCount === 0) {
-            return `Hypothesis tested: joining ${s1}.${table1}.${column1} with ${s2}.${table2}.${column2} yielded 0 matching rows. The relationship is likely invalid or has no data.`;
-          }
-          return `Hypothesis tested: joining ${s1}.${table1}.${column1} with ${s2}.${table2}.${column2} yielded matching rows (found ${matchCount} matches in sample). The relationship appears valid.`;
-        } finally {
-          client.release();
-        }
+        return await cached(
+          ["ai-test-relation", hashKey(conn.id, s1, table1, column1, s2, table2, column2)],
+          async () => {
+            const client = await getClient(conn, "read", "UTC", { signal });
+            try {
+              const res = await runReadOnlyQuery(client, conn.engine, sql, signal);
+              const matchCount = res.rows.length;
+              if (matchCount === 0) {
+                return `Hypothesis tested: joining ${s1}.${table1}.${column1} with ${s2}.${table2}.${column2} yielded 0 matching rows. The relationship is likely invalid or has no data.`;
+              }
+              return `Hypothesis tested: joining ${s1}.${table1}.${column1} with ${s2}.${table2}.${column2} yielded matching rows (found ${matchCount} matches in sample). The relationship appears valid.`;
+            } finally {
+              client.release();
+            }
+          },
+          { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+        );
       } catch (e) {
         return `Hypothesis test failed with database error: ${e instanceof Error ? e.message : String(e)}`;
       }

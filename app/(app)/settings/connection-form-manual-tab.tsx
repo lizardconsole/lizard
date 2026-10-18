@@ -1,7 +1,7 @@
 "use client";
 
 import { type ChangeEvent, type Dispatch, type SetStateAction } from "react";
-import { DB_ENGINES, type DbEngine } from "@/lib/types";
+import { NETWORK_ENGINES, type DbEngine } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DataSelect } from "@/components/ui/data-select";
@@ -64,7 +64,7 @@ export function ManualTabFields({
           <div className="sm:col-span-3">
             <span className="label">Engine</span>
             <DataSelect
-              items={DB_ENGINES}
+              items={NETWORK_ENGINES}
               value={form.engine}
               onChange={(e) => e && setEngine(e)}
               getValue={(e) => e}

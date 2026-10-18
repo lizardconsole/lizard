@@ -1,9 +1,8 @@
 "use client";
 
-import type { ConnectionTableParams } from "@/lib/types/route";
 import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { ColumnHeaderMenu } from "@/components/browse/column-header-menu";
@@ -50,6 +49,7 @@ import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/query-schema";
 import type { RawQueryParams } from "@/lib/query-string";
 import { request } from "@/lib/request";
+import { useConnectionTableParams } from "./use-connection-table-params";
 
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 const EMPTY_FK_LABELS: FkLabels = {};
@@ -58,7 +58,7 @@ const useCalendarQuery = createQuerySchema({
   "cal-m": z.coerce.number().default(0),
 });
 export function TableClient() {
-  const params = useParams<ConnectionTableParams>();
+  const params = useConnectionTableParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const schema = useSchemaParam();

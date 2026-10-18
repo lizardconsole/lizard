@@ -187,7 +187,7 @@ export function resolveTimezone(value: string | null | undefined): string {
 }
 
 export function toUtcOffset(tz: string, at: Date = new Date()): string {
-  return format(new TZDate(at, tz), "XXX");
+  return format(new TZDate(at, tz), "xxx");
 }
 
 export function todayInZone(timezone: string, at: Date = new Date()): string {
