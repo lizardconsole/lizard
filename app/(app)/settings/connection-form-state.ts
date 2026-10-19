@@ -69,6 +69,7 @@ export type ConnectionFormMode = "create" | "edit";
 export interface CurrentConnectionFile {
   key: string;
   filename: string;
+  header: boolean;
 }
 export type ConnectionFormTab = "uri" | "manual" | "file";
 
@@ -117,6 +118,11 @@ function slugify(s: string): string {
   return slug.slice(0, 40) || "connection";
 }
 
+function toCurrentFile(initial: ConnectionRow): CurrentConnectionFile {
+  const { filename, header } = parseFileOptions(initial.options);
+  return { key: initial.host, filename: filename ?? initial.database, header };
+}
+
 function toFormState(initial: ConnectionRow | undefined): FormState {
   if (!initial) return BLANK;
   return {
@@ -151,8 +157,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [{ tab }, setParams] = useConnectionFormParams();
-  const currentFile: CurrentConnectionFile | null =
-    initial?.engine === "duckdb" ? { key: initial.host, filename: parseFileOptions(initial.options).filename ?? initial.database } : null;
+  const currentFile = initial?.engine === "duckdb" ? toCurrentFile(initial) : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
   const fileTabUnavailable = !config.features.storage || mode === "edit";
   const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && fileTabUnavailable ? defaultTab : (tab ?? defaultTab);
@@ -308,7 +313,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         if (mode === "edit") {
           return request.patch<ConnectionRow>(
             `/api/settings/connections/${initial!.id}`,
-            replacement ? { ...fileFields, host: replacement.key, options } : { ...fileFields, options },
+            { ...fileFields, host: file.key, options },
             { signal },
           );
         }

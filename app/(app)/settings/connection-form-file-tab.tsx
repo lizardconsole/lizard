@@ -207,6 +207,12 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderC
           First row contains column names
         </label>
       )}
+      {fileKey && hasHeaderRow(fileKey) && currentFile && form.header !== currentFile.header && (
+        <p className="text-[12px] text-muted-foreground">
+          Changing this renames the columns, so column settings, relationships and saved queries that use the current names will need
+          updating.
+        </p>
+      )}
     </div>
   );
 }
