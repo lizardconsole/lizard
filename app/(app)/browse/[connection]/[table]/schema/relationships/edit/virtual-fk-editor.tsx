@@ -19,7 +19,7 @@ import { ForeignKeyLists } from "../fk-lists";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useSchemaMeta, type TableMeta } from "@/components/browse/use-table-meta";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
-import { supportsSchemas } from "@/lib/types";
+import { singleSchemaName, supportsSchemas } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import {
   Combobox,
@@ -271,7 +271,7 @@ export function VirtualFkEditor({
                         setToConnection(name);
                         setToTable("");
                         const hasSchema = !!picked && supportsSchemas(picked.engine);
-                        setToSchema(!picked || hasSchema ? "" : picked.database);
+                        setToSchema(!picked || hasSchema ? "" : singleSchemaName(picked));
                       }}
                       getValue={(c) => c.name}
                       getLabel={(c) => c.label}

@@ -121,6 +121,15 @@ function sharedRules(autoDetectRelations: boolean, includeExplanation = true, in
   );
 }
 
+function tableRefRule({ dialect, target }: ForcedConnection): string {
+  if (dialect === "mysql") return "table only, no schema/db prefix";
+  if (dialect === "postgres") return "schema.table (e.g. public.tablename — always qualify with the schema name)";
+  if (dialect === "duckdb" && target === "single")
+    return "table only, or connection.table (file connection — tables sit directly under the connection name)";
+  if (dialect === "duckdb") return "connection.schema.table (no native dialect — via federated engine)";
+  return "schema.table";
+}
+
 export function sqlRules(
   forced: ForcedConnection | null,
   autoDetectRelations = false,
@@ -128,21 +137,13 @@ export function sqlRules(
   includeMetadata = true,
 ): string {
   if (forced) {
-    const tableRef =
-      forced.dialect === "mysql"
-        ? "table only, no schema/db prefix"
-        : forced.dialect === "postgres"
-          ? "schema.table (e.g. public.tablename — always qualify with the schema name)"
-          : forced.dialect === "duckdb"
-            ? "connection.schema.table (no native dialect — via federated engine)"
-            : "schema.table";
     return lines(
-      `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"].${tableRef ? ` Table refs: ${tableRef}.` : ""}`,
+      `- Scoped to one connection: target="${forced.target}", dialect="${forced.dialect}", connections=["${forced.name}"]. Table refs: ${tableRefRule(forced)}.`,
       sharedRules(autoDetectRelations, includeExplanation, includeMetadata),
     );
   }
   return lines(
-    `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema).`,
+    `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema; file connections (duckdb engine) as connection.table).`,
     `- DuckDB ≈ Postgres — date_trunc/intervals/joins/CTEs all work; prefer ANSI SQL valid in both.`,
     `- Cross-connection joins: no real FKs — use VIRTUAL FK hints / get_relations for join columns.`,
     sharedRules(autoDetectRelations, includeExplanation, includeMetadata),

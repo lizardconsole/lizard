@@ -7,8 +7,8 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { fileURLToPath } from "node:url";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { strFromU8, unzipSync } from "fflate";
-import type { ConnectionConfig } from "@/lib/types";
-import { connectionFileExtension, type ConnectionFileExtension } from "@/lib/connection-files";
+import { FILE_CONNECTION_SCHEMA, type ConnectionConfig } from "@/lib/types";
+import { connectionFileExtension, parseFileOptions, type ConnectionFileExtension } from "@/lib/connection-files";
 import { listColumnOverridesForConnection } from "@/lib/metadata/store";
 import { joinRuntimePath } from "@/lib/resolve-path";
 import { storageDisk } from "@/lib/storage";
@@ -82,15 +82,19 @@ export function singleTableName(conn: ConnectionConfig): string {
 async function fileTables(conn: ConnectionConfig, extension: ConnectionFileExtension, filePath: string): Promise<FileTable[]> {
   const file = quoteLiteral(filePath);
   const name = singleTableName(conn);
+  const header = parseFileOptions(conn.options).header;
   switch (extension) {
     case "xlsx": {
       const sheets = await workbookSheets(filePath);
-      return sheets.map((sheet) => ({ name: sheet, source: `read_xlsx(${file}, sheet=${quoteLiteral(sheet)}, all_varchar=true)` }));
+      return sheets.map((sheet) => ({
+        name: sheet,
+        source: `read_xlsx(${file}, sheet=${quoteLiteral(sheet)}, header=${header}, all_varchar=true)`,
+      }));
     }
     case "csv":
-      return [{ name, source: `read_csv(${file})` }];
+      return [{ name, source: `read_csv(${file}, header=${header})` }];
     case "tsv":
-      return [{ name, source: `read_csv(${file}, delim='\\t')` }];
+      return [{ name, source: `read_csv(${file}, delim='\\t', header=${header})` }];
     case "json":
       return [{ name, source: `read_json_auto(${file})` }];
     case "jsonl":
@@ -107,7 +111,7 @@ export async function fileColumnWidgets(conn: ConnectionConfig): Promise<FileCol
   const widgets: FileColumnWidgets = new Map();
   if (fileExtension(conn) !== "xlsx") return widgets;
   for (const override of await listColumnOverridesForConnection(conn.id)) {
-    if (override.schema !== conn.database || override.extra.virtual) continue;
+    if (override.schema !== FILE_CONNECTION_SCHEMA || override.extra.virtual) continue;
     if (!override.widget || !widgetCast(override.widget)) continue;
     const columns = widgets.get(override.table) ?? new Map<string, string>();
     columns.set(override.column, override.widget);
@@ -136,11 +140,10 @@ export async function materializeFile(session: DuckDBConnection, conn: Connectio
   const extension = fileExtension(conn);
   const helper = EXTENSIONS[extension];
   if (helper) await session.run(`INSTALL ${helper}; LOAD ${helper};`);
-  const schema = quoteIdentifier(conn.database);
+  const schema = quoteIdentifier(FILE_CONNECTION_SCHEMA);
   const source = await localSource(conn, extension);
   try {
     const tables = await fileTables(conn, extension, source.path);
-    await session.run(`CREATE SCHEMA ${schema}`);
     let loaded = 0;
     let firstError: unknown = null;
     for (const table of tables) {

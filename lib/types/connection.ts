@@ -10,6 +10,17 @@ export function supportsSchemas(engine: DbEngine): boolean {
   return engine === "postgres";
 }
 
+export const FILE_CONNECTION_SCHEMA = "main";
+
+export interface SchemaOwner {
+  engine: DbEngine;
+  database: string;
+}
+
+export function singleSchemaName({ engine, database }: SchemaOwner): string {
+  return engine === "duckdb" ? FILE_CONNECTION_SCHEMA : database;
+}
+
 export function hasSqlDialect(engine: DbEngine): engine is Exclude<DbEngine, "mongo"> {
   return engine !== "mongo";
 }

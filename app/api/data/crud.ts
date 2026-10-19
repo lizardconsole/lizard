@@ -107,7 +107,7 @@ export async function resolveTable(connectionName: string, schema: string | unde
   const catalog = await getConnectionCatalog(conn);
   if (catalog.error) throw new CrudError(`Connection error: ${catalog.error}`, 502);
   const requestedSchema = schema ? stripHistoryDbPrefix(conn.engine, schema) : schema;
-  const targetSchema = requestedSchema || (supportsSchemas(conn.engine) ? "public" : conn.database);
+  const targetSchema = requestedSchema || getDriver(conn.engine).defaultSchema(conn);
   const sch = catalog.schemas.find((s) => s.name === targetSchema);
   const tbl = sch?.tables.find((t) => t.name === table);
   if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
@@ -595,7 +595,7 @@ export async function listLinkedRows(
   assertColumn(junction, otherFkColumn);
 
   const catalog = await getConnectionCatalog(conn);
-  const resolvedOtherSchema = otherSchema || (supportsSchemas(conn.engine) ? "public" : conn.database);
+  const resolvedOtherSchema = otherSchema || getDriver(conn.engine).defaultSchema(conn);
   const rawOtherTable = catalog.schemas.find((s) => s.name === resolvedOtherSchema)?.tables.find((t) => t.name === otherTableName);
   if (!rawOtherTable) throw new CrudError("Unknown target table", 404);
   const otherTable = await createTable(conn, rawOtherTable, resolvedOtherSchema, otherTableName);
