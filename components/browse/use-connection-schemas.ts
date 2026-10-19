@@ -3,7 +3,7 @@
 import { request } from "@/lib/request";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useConnection } from "@/components/connections/use-connections";
-import { supportsSchemas } from "@/lib/types";
+import { singleSchemaName, supportsSchemas } from "@/lib/types";
 
 function queryKey(connectionName: string | undefined) {
   return ["connection-schemas", connectionName] as const;
@@ -24,7 +24,7 @@ export function useConnectionSchemas(connectionName: string | undefined) {
   });
 
   if (conn && !supportsSchemas(conn.engine)) {
-    return { schemas: [conn.database], isLoading: false, error: null };
+    return { schemas: [singleSchemaName(conn)], isLoading: false, error: null };
   }
   return { schemas: query.data ?? [], isLoading: connLoading || query.isLoading, error: query.error as Error | null };
 }

@@ -5,10 +5,11 @@ import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
 import { cache, cacheConfig, cacheDirectory } from "@/lib/cache";
 import { FILE_CACHE_SHARE_MAX_BYTES } from "@/config";
+import { parseFileOptions } from "@/lib/connection-files";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { joinRuntimePath } from "@/lib/resolve-path";
-import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { v7 } from "@/lib/uuid";
 import { fileColumnWidgets, materializeFile, widgetSignature, type FileColumnWidgets } from "./file-tables";
 
@@ -18,6 +19,7 @@ export interface FileCache {
 }
 
 const CACHE_NAMESPACE = "duckdb";
+const FILE_CACHE_FORMAT = "2";
 const SHARED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const builds = createGlobal("duckdb.file-cache.builds", () => new Map<string, Promise<void>>());
@@ -31,7 +33,8 @@ function latestKey(connectionId: string): string {
 }
 
 function cacheKey(conn: ConnectionConfig, signature: string): string {
-  const digest = sha256([conn.host, conn.database, signature].join(NUL)).slice(0, 16);
+  const { header } = parseFileOptions(conn.options);
+  const digest = sha256(FILE_CACHE_FORMAT, conn.host, conn.database, String(header), signature).slice(0, 16);
   return `${CACHE_NAMESPACE}/${conn.id}-${digest}.duckdb`;
 }
 

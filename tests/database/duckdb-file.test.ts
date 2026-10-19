@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ColumnOverride, ConnectionConfig } from "@/lib/types";
+import { formatFileOptions } from "@/lib/connection-files";
 
 const metadata = vi.hoisted(() => ({
   overrides: [] as ColumnOverride[],
@@ -32,7 +33,7 @@ const { closePools } = await import("@/app/api/database/duckdb/pool");
 
 let root: string;
 
-function fileConnection(id: string, key: string, database: string): ConnectionConfig {
+function fileConnection(id: string, key: string, database: string, options: string | null = null): ConnectionConfig {
   return {
     id,
     name: `file_${id}`,
@@ -47,7 +48,7 @@ function fileConnection(id: string, key: string, database: string): ConnectionCo
     writePassword: null,
     ssl: false,
     allowedSchemas: null,
-    options: null,
+    options,
     disabled: false,
     readOnly: true,
     tags: [],
@@ -97,6 +98,7 @@ beforeAll(async () => {
   await mkdir(path.join(root, "xlsx"));
   await mkdir(path.join(root, "csv"));
   await writeFile(path.join(root, "csv", "people.csv"), "id,name,joined\n1,Ann,2024-01-02\n2,Bob,2024-03-04\n");
+  await writeFile(path.join(root, "csv", "raw.csv"), "Ann,Delhi\nBob,Pune\n");
 
   const db = await DuckDBInstance.create(":memory:");
   const session = await db.connect();
@@ -104,6 +106,9 @@ beforeAll(async () => {
   const workbook = path.join(root, "xlsx", "book.xlsx");
   await session.run(
     `COPY (SELECT 1 AS id, 'Ann' AS name, DATE '2024-01-02' AS joined UNION ALL SELECT 2, 'Bob', DATE '2024-03-04') TO '${workbook}' (FORMAT xlsx, HEADER true, SHEET 'Sheet 1')`,
+  );
+  await session.run(
+    `COPY (SELECT 'ER00363' AS "Entity", 'INR' AS "Currency Code" UNION ALL SELECT 'ER00301', 'USD') TO '${path.join(root, "xlsx", "text.xlsx")}' (FORMAT xlsx, HEADER true, SHEET 'Expense Report')`,
   );
   session.disconnectSync();
   db.closeSync();
@@ -121,7 +126,7 @@ describe("duckdb file connections", () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     const catalog = await introspectFile(conn);
     expect(catalog.schemas).toHaveLength(1);
-    expect(catalog.schemas[0]!.name).toBe("Book.xlsx");
+    expect(catalog.schemas[0]!.name).toBe("main");
     const sheet = catalog.schemas[0]!.tables.find((t) => t.name === "Sheet 1");
     expect(sheet?.columns.map((c) => [c.name, c.dataType])).toEqual([
       ["id", "VARCHAR"],
@@ -131,6 +136,31 @@ describe("duckdb file connections", () => {
     expect(sheet?.rowEstimate).toBe(2);
   });
 
+  it("uses the first row as the header even when every cell is text", async () => {
+    const conn = fileConnection("text", "xlsx/text.xlsx", "text.xlsx");
+    const res = await query(conn, `select * from "Expense Report"`);
+    expect(res.fields.map((f) => f.name)).toEqual(["Entity", "Currency Code"]);
+    expect(res.rows).toEqual([
+      { Entity: "ER00363", "Currency Code": "INR" },
+      { Entity: "ER00301", "Currency Code": "USD" },
+    ]);
+    closePools("text");
+  });
+
+  it("keeps the first row as data when the file is marked as having no header", async () => {
+    const csv = fileConnection("raw", "csv/raw.csv", "raw.csv", formatFileOptions({ filename: "raw.csv", header: false }));
+    const csvRows = await query(csv, "select * from raw");
+    expect(csvRows.rows).toHaveLength(2);
+    expect(Object.values(csvRows.rows[0]!)).toEqual(["Ann", "Delhi"]);
+    closePools("raw");
+
+    const xlsx = fileConnection("text-raw", "xlsx/text.xlsx", "text.xlsx", formatFileOptions({ filename: "text.xlsx", header: false }));
+    const sheet = await query(xlsx, `select * from "Expense Report"`);
+    expect(sheet.rows).toHaveLength(3);
+    expect(Object.values(sheet.rows[0]!)).toEqual(["Entity", "Currency Code"]);
+    closePools("text-raw");
+  });
+
   it("selects a sheet by its quoted name", async () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     const res = await query(conn, `select * from "Sheet 1"`);
@@ -138,11 +168,36 @@ describe("duckdb file connections", () => {
     expect(res.fields.map((f) => f.name)).toEqual(["id", "name", "joined"]);
   });
 
+  it("selects a table as connection.table, without the file name in between", async () => {
+    const xlsx = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
+    expect((await query(xlsx, `select * from file_xlsx."Sheet 1"`)).rows).toHaveLength(2);
+    const csv = fileConnection("csv", "csv/people.csv", "people.csv");
+    expect((await query(csv, "select count(*) as n from file_csv.people")).rows).toEqual([{ n: "2" }]);
+  });
+
+  it("joins two file connections in a federated query using connection.table", async () => {
+    const { runFederated } = await import("@/lib/federation/duckdb");
+    const xlsx = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
+    const csv = fileConnection("csv", "csv/people.csv", "people.csv");
+    const sql = `SELECT s.name FROM file_xlsx."Sheet 1" s JOIN file_csv.people p ON p.name = s.name ORDER BY s.name`;
+    const res = await runFederated([xlsx, csv], sql, sql, new AbortController().signal);
+    expect(res.rows).toEqual([{ name: "Ann" }, { name: "Bob" }]);
+  });
+
+  it("runs a federated query over a single file connection, unqualified or as connection.table", async () => {
+    const { runFederated } = await import("@/lib/federation/duckdb");
+    const csv = fileConnection("csv", "csv/people.csv", "people.csv");
+    for (const sql of ["SELECT count(*) AS n FROM people", "SELECT count(*) AS n FROM file_csv.people"]) {
+      const res = await runFederated([csv], sql, sql, new AbortController().signal);
+      expect(res.rows).toEqual([{ n: "2" }]);
+    }
+  });
+
   it("casts xlsx columns that have a typed widget, converting excel serial dates", async () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     await changeOverrides("xlsx", [
-      widgetOverride("xlsx", "Book.xlsx", "Sheet 1", "id", "number"),
-      widgetOverride("xlsx", "Book.xlsx", "Sheet 1", "joined", "date"),
+      widgetOverride("xlsx", "main", "Sheet 1", "id", "number"),
+      widgetOverride("xlsx", "main", "Sheet 1", "joined", "date"),
     ]);
     const res = await query(conn, `SELECT id, joined FROM "Sheet 1" ORDER BY id`);
     expect(res.rows).toEqual([

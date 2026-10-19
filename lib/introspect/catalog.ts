@@ -1,12 +1,13 @@
-import type {
-  Catalog,
-  ConnectionCatalog,
-  ConnectionConfig,
-  SchemaCatalog,
-  TableInfo,
-  ColumnInfo,
-  ForeignKeyInfo,
-  CheckConstraintInfo,
+import {
+  singleSchemaName,
+  type Catalog,
+  type ConnectionCatalog,
+  type ConnectionConfig,
+  type SchemaCatalog,
+  type TableInfo,
+  type ColumnInfo,
+  type ForeignKeyInfo,
+  type CheckConstraintInfo,
 } from "@/lib/types";
 import { LRUCache } from "lru-cache";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
@@ -212,7 +213,7 @@ function sharedSchemaNames() {
 }
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
-  if (conn.engine !== "postgres") return [conn.database];
+  if (conn.engine !== "postgres") return [singleSchemaName(conn)];
   const allowed = hashKey(conn.allowedSchemas ?? null);
   const namespace = sharedSchemaNames();
   const hit = await namespace.get<CachedSchemaNames>(conn.id).catch(() => undefined);

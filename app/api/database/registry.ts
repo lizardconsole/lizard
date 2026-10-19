@@ -1,4 +1,4 @@
-import type { DbEngine } from "@/lib/types";
+import { singleSchemaName, type DbEngine } from "@/lib/types";
 import { EngineNotSupportedError, type Dialect, type Driver } from "@/app/api/database/driver";
 import { postgresDialect } from "@/app/api/database/postgres/dialect";
 import { mysqlDialect } from "@/app/api/database/mysql/dialect";
@@ -28,7 +28,7 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
       const { introspectMysql } = await import("@/app/api/database/mysql/introspect");
       return introspectMysql(conn);
     },
-    defaultSchema: (conn) => conn.database,
+    defaultSchema: singleSchemaName,
   },
   mongo: {
     engine: "mongo",
@@ -36,7 +36,7 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
     introspect: (conn) => {
       return introspectMongo(conn);
     },
-    defaultSchema: (conn) => conn.database,
+    defaultSchema: singleSchemaName,
   },
   duckdb: {
     engine: "duckdb",
@@ -45,7 +45,7 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
       const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
       return introspectFile(conn);
     },
-    defaultSchema: (conn) => conn.database,
+    defaultSchema: singleSchemaName,
   },
 };
 

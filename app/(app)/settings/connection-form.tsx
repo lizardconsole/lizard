@@ -60,6 +60,7 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           form={c.form}
           onLabelChange={c.onLabelChange}
           onNameChange={c.onNameChange}
+          onHeaderChange={c.onHeaderChange}
           fileUpload={c.fileUpload}
           currentFile={c.currentFile}
         />

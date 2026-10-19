@@ -3,8 +3,9 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { FileSpreadsheet, RefreshCw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { CONNECTION_FILE_ACCEPT, CONNECTION_FILE_EXTENSIONS, connectionFileExtension } from "@/lib/connection-files";
+import { CONNECTION_FILE_ACCEPT, CONNECTION_FILE_EXTENSIONS, connectionFileExtension, hasHeaderRow } from "@/lib/connection-files";
 import { cn } from "@/lib/utils";
 import type { CurrentConnectionFile, FormState } from "./connection-form-state";
 import type { ConnectionFileUpload } from "./use-connection-file-upload";
@@ -14,6 +15,7 @@ export interface FileTabFieldsProps {
   form: FormState;
   onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
   onNameChange(e: ChangeEvent<HTMLInputElement>): void;
+  onHeaderChange(header: boolean): void;
   fileUpload: ConnectionFileUpload;
   currentFile: CurrentConnectionFile | null;
 }
@@ -98,7 +100,7 @@ function RemoveButton({ label, onClick }: RemoveButtonProps) {
   );
 }
 
-export function FileTabFields({ id, form, onLabelChange, onNameChange, fileUpload, currentFile }: FileTabFieldsProps) {
+export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderChange, fileUpload, currentFile }: FileTabFieldsProps) {
   const input = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
   const { uploaded, uploading, progress, error, upload, cancel, clear } = fileUpload;
@@ -113,6 +115,7 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, fileUploa
 
   const requiredExtension = currentFile && connectionFileExtension(currentFile.key);
   const accept = requiredExtension ? `.${requiredExtension}` : CONNECTION_FILE_ACCEPT;
+  const fileKey = uploaded?.key ?? currentFile?.key;
 
   return (
     <div className="flex flex-col gap-4">
@@ -196,6 +199,13 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, fileUploa
             <Input id={`${id}-file-name`} value={form.name} onChange={onNameChange} placeholder="sales_report" className="w-full" />
           </div>
         </div>
+      )}
+
+      {fileKey && hasHeaderRow(fileKey) && (
+        <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+          <Checkbox checked={form.header} onCheckedChange={(checked) => onHeaderChange(checked === true)} />
+          First row contains column names
+        </label>
       )}
     </div>
   );

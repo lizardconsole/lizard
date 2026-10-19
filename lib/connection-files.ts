@@ -11,6 +11,30 @@ export const CONNECTION_FILE_TYPES = {
 
 export type ConnectionFileExtension = keyof typeof CONNECTION_FILE_TYPES;
 
+const HEADER_ROW_EXTENSIONS = new Set<ConnectionFileExtension>(["csv", "tsv", "xlsx"]);
+
+export interface FileConnectionOptions {
+  filename: string | null;
+  header: boolean;
+}
+
+export function parseFileOptions(options: string | null | undefined): FileConnectionOptions {
+  const params = new URLSearchParams(options ?? "");
+  return { filename: params.get("filename"), header: params.get("header") !== "false" };
+}
+
+export function formatFileOptions({ filename, header }: FileConnectionOptions): string {
+  const params = new URLSearchParams();
+  if (filename) params.set("filename", filename);
+  params.set("header", String(header));
+  return params.toString();
+}
+
+export function hasHeaderRow(filename: string): boolean {
+  const extension = connectionFileExtension(filename);
+  return extension !== null && HEADER_ROW_EXTENSIONS.has(extension);
+}
+
 export const CONNECTION_FILE_EXTENSIONS = Object.keys(CONNECTION_FILE_TYPES) as ConnectionFileExtension[];
 
 export const CONNECTION_FILE_ACCEPT = CONNECTION_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",");

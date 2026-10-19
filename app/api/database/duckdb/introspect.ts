@@ -1,4 +1,4 @@
-import type { ColumnInfo, ConnectionCatalog, ConnectionConfig, TableInfo } from "@/lib/types";
+import { FILE_CONNECTION_SCHEMA, type ColumnInfo, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
 import { acquireFileInstance } from "./pool";
 
 interface ColumnRow {
@@ -79,20 +79,20 @@ export async function introspectFile(conn: ConnectionConfig): Promise<Connection
   try {
     const tablesReader = await session.runAndReadAll(
       `SELECT table_name, estimated_size FROM duckdb_tables() WHERE database_name = $1 AND schema_name = $2 ORDER BY table_name`,
-      [conn.name, conn.database],
+      [conn.name, FILE_CONNECTION_SCHEMA],
     );
     const columnsReader = await session.runAndReadAll(
       `SELECT table_name, column_name, data_type, is_nullable, ordinal_position, numeric_precision, numeric_scale
        FROM information_schema.columns
        WHERE table_catalog = $1 AND table_schema = $2
        ORDER BY table_name, ordinal_position`,
-      [conn.name, conn.database],
+      [conn.name, FILE_CONNECTION_SCHEMA],
     );
 
     const tables = new Map<string, TableInfo>();
     for (const row of tablesReader.getRowObjectsJson() as unknown as TableRow[]) {
       tables.set(row.table_name, {
-        schema: conn.database,
+        schema: FILE_CONNECTION_SCHEMA,
         name: row.table_name,
         kind: "table",
         comment: null,
@@ -115,7 +115,7 @@ export async function introspectFile(conn: ConnectionConfig): Promise<Connection
       connectionName: conn.name,
       engine: conn.engine,
       database: conn.database,
-      schemas: [{ name: conn.database, tables: [...tables.values()] }],
+      schemas: [{ name: FILE_CONNECTION_SCHEMA, tables: [...tables.values()] }],
       fetchedAt: new Date().toISOString(),
     };
   } finally {
