@@ -19,8 +19,13 @@ describe("guardSql", () => {
     expect(() => guardSql("   ", "postgres")).toThrow(GuardError);
   });
 
-  it("passes any other SQL through unmodified — write protection lives in the DB transaction/DuckDB attach, not here", () => {
+  it("passes single statements through unmodified — write protection lives in the DB transaction/DuckDB attach, not here", () => {
     expect(guardSql("DELETE FROM users", "postgres").cleanSql).toBe("DELETE FROM users");
-    expect(guardSql("SELECT * FROM t; SELECT 2", "postgres").cleanSql).toBe("SELECT * FROM t; SELECT 2");
+  });
+
+  it("rejects multiple statements", () => {
+    expect(() => guardSql("SELECT * FROM t; SELECT 2", "postgres")).toThrow(GuardError);
+    expect(() => guardSql("SELECT 1) _x; COMMIT; DELETE FROM users; SELECT * FROM (SELECT 1", "postgres")).toThrow(GuardError);
+    expect(() => guardSql("SELECT 1;\n;SELECT 2;", "mysql")).toThrow(GuardError);
   });
 });

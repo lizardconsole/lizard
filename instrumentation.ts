@@ -2,8 +2,7 @@ import { logger } from "./lib/logger";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { isEncryptionEnabled } = await import("@/lib/crypto");
-    if (!isEncryptionEnabled()) {
+    if (!process.env.LIZARD_ENCRYPTION_KEY) {
       throw new Error(
         "LIZARD_ENCRYPTION_KEY is not set. It encrypts stored database passwords at rest and is required to start.\n" +
           "Generate one with:  openssl rand -base64 32\n" +

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
-const { encrypt, decrypt, isEncrypted, isEncryptionEnabled } = await import("@/lib/crypto");
+const { encrypt, decrypt, isEncrypted } = await import("@/lib/crypto");
 
 describe("secret encryption", () => {
   it("round-trips a password", () => {
@@ -16,7 +16,6 @@ describe("secret encryption", () => {
   it("marks what it produces, so stored values are self-describing", () => {
     expect(isEncrypted(String(encrypt("x")))).toBe(true);
     expect(isEncrypted("plain-password")).toBe(false);
-    expect(isEncryptionEnabled()).toBe(true);
   });
 
   it("produces different ciphertext each time", () => {
