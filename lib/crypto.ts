@@ -11,17 +11,7 @@ const KEY_SALT = "lizard.connection-secrets.v1";
 let cachedKey: Buffer | null = null;
 
 function key(): Buffer {
-  if (!cachedKey) {
-    if (!ENCRYPTION_KEY) {
-      throw new Error("LIZARD_ENCRYPTION_KEY is not set — it is required to read or write connection passwords.");
-    }
-    cachedKey = scryptSync(ENCRYPTION_KEY, KEY_SALT, 32);
-  }
-  return cachedKey;
-}
-
-export function isEncryptionEnabled(): boolean {
-  return !!ENCRYPTION_KEY;
+  return (cachedKey ??= scryptSync(ENCRYPTION_KEY, KEY_SALT, 32));
 }
 
 export function isEncrypted(value: string): boolean {
