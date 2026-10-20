@@ -21,6 +21,7 @@ export function guardSql(sql: string, _dialect: SqlDialect, { maxRows }: GuardSq
     .replace(/;+\s*$/g, "")
     .trim();
   if (!cleanSql) throw new GuardError("Empty SQL");
+  if (cleanSql.includes(";")) throw new GuardError("Only a single statement is allowed — remove ; from the query");
   const limit = maxRows === undefined ? MAX_ROWS + 1 : Math.max(0, Math.min(Math.trunc(maxRows), MAX_ROWS + 1));
   const wrappedSql = `SELECT * FROM (\n${cleanSql}\n) AS _lizard_q LIMIT ${limit}`;
   return { cleanSql, wrappedSql };
