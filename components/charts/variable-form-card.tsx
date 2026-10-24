@@ -1,32 +1,26 @@
 "use client";
 
 import type { ValueOption } from "@/lib/types/options";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Plus } from "lucide-react";
 import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 import { Button } from "@/components/ui/button";
-import { Button as AsyncButton } from "@/components/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
 import { DataSelect } from "@/components/ui/data-select";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { SqlEditor } from "@/components/ui/sql-editor";
+import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { useConnections, useConnection } from "@/components/connections/use-connections";
-import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
-import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
-import { autocompleteSuggestSql, DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
+import { DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
-import { request } from "@/lib/request";
-import { isAbortError } from "@/lib/errors";
-import { useAction } from "@/hooks/action";
+import { genKey } from "@/lib/gen-key";
 import { cn } from "@/lib/utils";
 
 const VAR_TYPE_OPTIONS: ValueOption<DashboardVariable["type"]>[] = [
@@ -35,6 +29,8 @@ const VAR_TYPE_OPTIONS: ValueOption<DashboardVariable["type"]>[] = [
   { value: "autocomplete", label: "Autocomplete" },
   { value: "daterange", label: "Date range" },
 ];
+
+const AUTOCOMPLETE_PREVIEW_VARIABLES: DashboardVariable[] = [{ name: "q", label: "Search", type: "text", value: "" }];
 
 interface PreviewState {
   result?: QueryResult;
@@ -97,11 +93,10 @@ function OptionsEditor({ options, onChange }: OptionsEditorProps) {
 interface QuerySourceEditorProps {
   fields: QuerySourceFields;
   onPatch(patch: Partial<QuerySourceFields>): void;
-  excludeConnectionIds: ReadonlySet<string>;
+  title: string;
+  variables?: DashboardVariable[];
   preview: PreviewState | null;
-  previewBusy: boolean;
-  onRunPreview(): void;
-  onCancelPreview(): void;
+  onPreview(preview: PreviewState): void;
   value: string;
   onSelectValue(value: string): void;
   descriptionField?: string | null;
@@ -111,55 +106,53 @@ interface QuerySourceEditorProps {
 function QuerySourceEditor({
   fields,
   onPatch,
-  excludeConnectionIds,
+  title,
+  variables,
   preview,
-  previewBusy,
-  onRunPreview,
-  onCancelPreview,
+  onPreview,
   value,
   onSelectValue,
   descriptionField,
   onDescriptionFieldChange,
 }: QuerySourceEditorProps) {
-  const { connection: selectedConnection } = useConnection(fields.connections[0]);
-  const completion = useSqlCompletionSchema(fields.connections);
+  const language = languageOf(fields.dialect);
+  const { target, dialect, ready } = useQueryTarget(fields.connections, language);
+  useEffect(() => {
+    if (ready && (target !== fields.target || dialect !== fields.dialect)) onPatch({ target, dialect });
+  }, [ready, target, dialect]);
   const previewOptions = preview?.result ? optionsFromResult(preview.result, fields.valueField, fields.labelField, descriptionField) : [];
 
   return (
     <FieldGroup>
       <Field>
-        <FieldLabel>Connection</FieldLabel>
-        <ConnectionPicker
-          value={selectedConnection}
-          onChange={(c) => onPatch({ connections: c ? [c.name] : [], dialect: c?.engine === "mysql" ? "mysql" : "postgres" })}
-          excludeIds={excludeConnectionIds}
-          placeholder="— connection —"
-          className="w-full"
+        <FieldLabel>Data source</FieldLabel>
+        <QueryComposer
+          connections={fields.connections}
+          onConnectionsChange={(connections) => onPatch({ connections })}
+          language={language}
+          onLanguageChange={(next) =>
+            onPatch(next === "mongo" ? { target: "single", dialect: "mongo" } : { target: "federated", dialect: "duckdb" })
+          }
+          value={fields.sql}
+          onChange={(sql) => onPatch({ sql })}
+          onResult={(result) => onPreview({ result })}
+          onError={(error) => onPreview({ error })}
+          aiSettingsKey={genKey("ai", "variable-settings", fields.connections)}
+          title={title}
+          {...(variables && { variables })}
+          maxRows={PREVIEW_ROW_LIMIT}
+          runLabel="Run preview"
+          minRows={4}
+          actions={
+            preview?.result && (
+              <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                {previewOptions.length} distinct value{previewOptions.length === 1 ? "" : "s"}
+                {previewOptions.length >= PREVIEW_ROW_LIMIT ? ` (capped at ${PREVIEW_ROW_LIMIT})` : ""}
+              </span>
+            )
+          }
         />
       </Field>
-      <Field>
-        <FieldLabel>SQL</FieldLabel>
-        <SqlEditor placeholder="SELECT id, name FROM statuses" value={fields.sql} onChange={(sql) => onPatch({ sql })} {...completion} />
-      </Field>
-      <div className="flex items-center gap-2">
-        <AsyncButton
-          variant="secondary"
-          size="sm"
-          disabled={!fields.connections.length || !fields.sql.trim()}
-          onClick={onRunPreview}
-          onCancel={onCancelPreview}
-          cancelLabel="Cancel"
-          pending={previewBusy}
-        >
-          Run preview
-        </AsyncButton>
-        {preview?.result && (
-          <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-            {previewOptions.length} distinct value{previewOptions.length === 1 ? "" : "s"}
-            {previewOptions.length >= PREVIEW_ROW_LIMIT ? ` (capped at ${PREVIEW_ROW_LIMIT})` : ""}
-          </span>
-        )}
-      </div>
       {preview?.error && (
         <div className="rounded-md border px-3 py-2 text-[13px]" style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}>
           {preview.error}
@@ -233,8 +226,6 @@ interface VariableFormCardProps {
 export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCardProps) {
   const [draft, setDraft] = useImmerState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
   const [saving, setSaving] = useState(false);
-  const { data: connectionList = [] } = useConnections();
-  const excludeConnectionIds = new Set(connectionList.filter((c) => c.engine === "mongo").map((c) => c.id));
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [nameEdited, setNameEdited] = useState(!!initial);
 
@@ -279,24 +270,6 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
     draft.type === "select" && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
 
   const RangePicker = draft.type === "daterange" && draft.includeTime ? DatetimeRangePicker : DateRangePicker;
-
-  const runPreview = useAction(async (_: void, signal) => {
-    if (!activeFields) return;
-    setPreview(null);
-    try {
-      const innerSql =
-        draft.type === "autocomplete" ? autocompleteSuggestSql(activeFields.sql, "", activeFields.dialect) : activeFields.sql;
-      const sql = `SELECT * FROM (${innerSql}) AS _lizard_preview LIMIT ${PREVIEW_ROW_LIMIT}`;
-      const result = await request.post<QueryResult>(
-        "/api/query",
-        { target: activeFields.target, connections: activeFields.connections, sql, dialect: activeFields.dialect },
-        { signal },
-      );
-      setPreview({ result });
-    } catch (e) {
-      if (!isAbortError(e)) setPreview({ error: e instanceof Error ? e.message : "query failed" });
-    }
-  });
 
   const canSave =
     draft.label.trim().length > 0 &&
@@ -423,11 +396,9 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
               <QuerySourceEditor
                 fields={draft.source}
                 onPatch={patchQueryFields}
-                excludeConnectionIds={excludeConnectionIds}
+                title={draft.label}
                 preview={preview}
-                previewBusy={runPreview.pending}
-                onRunPreview={() => runPreview()}
-                onCancelPreview={runPreview.abort}
+                onPreview={setPreview}
                 value={draft.value}
                 onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
               />
@@ -468,11 +439,10 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
             <QuerySourceEditor
               fields={draft}
               onPatch={patchQueryFields}
-              excludeConnectionIds={excludeConnectionIds}
+              title={draft.label}
+              variables={AUTOCOMPLETE_PREVIEW_VARIABLES}
               preview={preview}
-              previewBusy={runPreview.pending}
-              onRunPreview={() => runPreview()}
-              onCancelPreview={runPreview.abort}
+              onPreview={setPreview}
               value={draft.value}
               onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
               descriptionField={draft.descriptionField ?? null}

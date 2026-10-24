@@ -79,6 +79,7 @@ const ACTIONS = [
   { value: "query", label: "query" },
   { value: "query_cached", label: "query (cached)" },
   { value: "federated_query", label: "federated query" },
+  { value: "mongo_query", label: "mongo query" },
   { value: "create", label: "create" },
   { value: "update", label: "update" },
   { value: "delete", label: "delete" },

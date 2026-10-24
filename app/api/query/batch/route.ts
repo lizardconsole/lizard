@@ -4,13 +4,14 @@ import { sse } from "@/lib/sse";
 import { runGuardedQueryBatch, type BatchQuerySpec } from "@/lib/execute";
 import { requireAllReadable } from "@/lib/auth/session";
 import { QUERY_BATCH_MAX } from "@/config";
+import { queryDialectSchema } from "@/lib/schemas/dashboard";
 
 const querySchema = z.object({
   id: z.string().min(1),
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
-  dialect: z.enum(["postgres", "mysql", "duckdb"]),
+  dialect: queryDialectSchema,
   cacheSeconds: z.number().min(0).max(3600).optional(),
 });
 

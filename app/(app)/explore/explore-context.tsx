@@ -18,7 +18,7 @@ const searchHistoryEntrySchema = z.object({
 const sqlHistoryEntrySchema = z.object({
   type: z.literal("sql"),
   text: z.string(),
-  mode: z.enum(["single", "federated"]),
+  mode: z.enum(["single", "federated", "mongo"]),
   connections: z.array(z.string()),
 });
 const historyEntrySchema = z.union([

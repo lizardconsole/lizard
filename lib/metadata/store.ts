@@ -1542,7 +1542,7 @@ export async function listAudit(limit = 200, offset = 0, filters: AuditFilters =
   ).all<AuditRow>(...params, limit, offset);
 }
 
-const AUDIT_READ_ACTIONS = ["query", "query_cached", "federated_query"];
+const AUDIT_READ_ACTIONS = ["query", "query_cached", "federated_query", "mongo_query"];
 
 let writesSincePrune = 0;
 

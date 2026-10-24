@@ -2,69 +2,59 @@
 
 import { usePermission } from "@/hooks/permission";
 import { useEffect, useMemo, useState } from "react";
-import { Play, Star, Download } from "lucide-react";
+import { Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Button as AsyncButton } from "@/components/button";
-import { useAction } from "@/hooks/action";
-import { useKey } from "@/hooks/key";
-import { isAbortError } from "@/lib/errors";
-import { request } from "@/lib/request";
 import { Card, CardContent } from "@/components/ui/card";
-import { SqlEditor } from "@/components/ui/sql-editor";
+import { QueryComposer, useQueryTarget } from "@/components/query-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
-import { useConnectionsByName } from "@/components/connections/use-connections";
-import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
-import type { BlockSpec, DbEngine, QuerySpec, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
-import type { AiSettingsValue } from "@/components/ai/ai-settings";
-import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
-import { requiresFederation } from "@/lib/types";
-import { dialectForEngines, resolveQueryTarget } from "@/lib/query-target";
+import type { BlockSpec, QueryLanguage, QuerySpec, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 
-interface RunOverrides {
-  sql: string;
-  selectedNames: string[];
-  target?: QueryTarget;
-  dialect?: SqlDialect;
-}
+const QUERY_LANGUAGE_PREF_KEY = "explore.query-language";
 
 export function SqlTab() {
   const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
   const { canEdit } = usePermission();
 
   const [selectedNames, setSelectedNames, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
+  const [language, setLanguage] = usePref<QueryLanguage>(QUERY_LANGUAGE_PREF_KEY, "mongo");
   const [sql, setSql] = useState("");
-
-  const connectionsByName = useConnectionsByName(selectedNames);
-  const enginesOf = (names: string[]): DbEngine[] => names.map((n) => connectionsByName.get(n)?.engine).filter((e): e is DbEngine => !!e);
+  const [script, setScript] = useState("");
 
   useConsumeRestore(pendingRestoreSql, consumeRestoreSql, (entry: SqlHistoryEntry) => {
     setSelectedNames(entry.connections);
-    setSql(entry.text);
+    if (entry.mode === "mongo") {
+      setScript(entry.text);
+      setLanguage("mongo");
+    } else {
+      setSql(entry.text);
+      setLanguage("sql");
+    }
   });
 
-  const canRun = selectedNames.length > 0;
-  const federated = requiresFederation(enginesOf(selectedNames));
-  const editorDialect: SqlDialect = federated ? "duckdb" : enginesOf(selectedNames)[0] === "mysql" ? "mysql" : "postgres";
-  const completion = useSqlCompletionSchema(selectedNames);
+  const { target, dialect } = useQueryTarget(selectedNames, language);
+  const native = dialect === "mongo";
+  const text = native ? script : sql;
+  const setText = native ? setScript : setSql;
+  const query: QuerySpec = { target, connections: selectedNames, sql: text, dialect };
+
+  const canRun = selectedNames.length > 0 && !!text.trim();
 
   const [result, setResult] = useState<QueryResult | null>(null);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
-  const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
 
   useEffect(() => {
     setPickedViewKey(null);
@@ -72,7 +62,7 @@ export function SqlTab() {
 
   const suggestions = useMemo(() => (result ? suggestCharts(result) : []), [result]);
 
-  const singleConnection = !federated && selectedNames.length === 1 ? selectedNames[0] : undefined;
+  const singleConnection = target === "single" && selectedNames.length === 1 ? selectedNames[0] : undefined;
   const onResultRowClick = useResultRowClick(singleConnection, result);
 
   const active = useMemo(() => {
@@ -82,123 +72,55 @@ export function SqlTab() {
     return suggestions.find((s) => blockViewKey(s.view) === pickedViewKey) ?? tableSuggestion;
   }, [result, suggestions, pickedViewKey]);
 
-  const savingSpec: BlockSpec | null =
-    result && selectedNames.length > 0 && active
-      ? {
-          title: "",
-          query: {
-            target: federated ? "federated" : "single",
-            connections: selectedNames,
-            sql,
-            dialect: dialectForEngines(federated ? "federated" : "single", enginesOf(selectedNames)),
-          },
-          view: active.view,
-        }
-      : null;
+  const savingSpec: BlockSpec | null = result && canRun && active ? { title: "", query, view: active.view } : null;
 
-  const runAction = useAction(async (overrides: RunOverrides | undefined, signal) => {
-    const runSql = overrides?.sql ?? sql;
-    const runSelectedNames = overrides?.selectedNames ?? selectedNames;
-    const runCanRun = runSelectedNames.length > 0;
-    const runTarget = overrides?.target ?? (requiresFederation(enginesOf(runSelectedNames)) ? "federated" : "single");
-    const runDialect = overrides?.dialect ?? dialectForEngines(runTarget, enginesOf(runSelectedNames));
-
-    if (!runCanRun || !runSql.trim()) return;
+  function remember(run: QuerySpec) {
     recordHistory({
       type: "sql",
-      text: runSql,
-      mode: runTarget,
-      connections: runSelectedNames,
+      text: run.sql,
+      mode: run.dialect === "mongo" ? "mongo" : run.target,
+      connections: run.connections,
     });
+  }
+
+  function onResult(next: QueryResult, run: QuerySpec) {
+    remember(run);
     setError(null);
-    try {
-      const body = await request.post<QueryResult>(
-        "/api/query",
-        {
-          target: runTarget,
-          connections: runSelectedNames,
-          sql: runSql,
-          dialect: runDialect,
-        },
-        { signal },
-      );
-      setResult(body);
-    } catch (e) {
-      setResult(null);
-      if (!isAbortError(e)) setError(e instanceof Error ? e.message : String(e));
-    }
-  });
+    setResult(next);
+  }
 
-  useKey("Enter", () => runAction(undefined), { meta: true, capture: true });
-
-  function onFixed(fixed: QuerySpec) {
-    setSql(fixed.sql);
-    setSelectedNames(fixed.connections);
-    runAction({ sql: fixed.sql, selectedNames: fixed.connections, target: fixed.target, dialect: fixed.dialect });
+  function onError(message: string, run: QuerySpec) {
+    remember(run);
+    setError(message);
+    setResult(null);
   }
 
   return (
     <div className="space-y-3">
       <Card>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-start gap-1">
-            <div className="min-w-40 flex-1">
-              <ConnectionScopePicker value={selectedNames} onChange={setSelectedNames} autoSelectFirst={!scopeLoading} />
-            </div>
-            {config.features.ai && <FixAiSettings prefKey={genKey("ai", "explore-sql-settings", selectedNames)} onChange={setAiSettings} />}
-          </div>
-          {selectedNames.length > 1 && (
-            <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Each connection is attached under its own name — address tables as <code className="code">connection.schema.table</code>.
-            </p>
-          )}
-          <SqlEditor
-            value={sql}
-            onChange={setSql}
-            placeholder={
-              selectedNames.length > 1 ? "select * from conn1.public.users u join conn2.public.orders o on …" : "select * from …"
-            }
+          <QueryComposer
+            connections={selectedNames}
+            onConnectionsChange={setSelectedNames}
+            autoSelectFirst={!scopeLoading}
+            language={language}
+            onLanguageChange={setLanguage}
+            aiSettingsKey={genKey("ai", "explore-sql-settings", selectedNames)}
+            value={text}
+            onChange={setText}
+            onResult={onResult}
+            onError={onError}
             minRows={3}
-            dialect={editorDialect}
             autoFocus
-            {...completion}
+            actions={
+              canEdit && (
+                <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun}>
+                  <Star className="size-3.5" />
+                  Save
+                </Button>
+              )
+            }
           />
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <AsyncButton
-              size="sm"
-              onClick={() => runAction(undefined)}
-              onCancel={runAction.abort}
-              cancelLabel="Cancel"
-              pending={runAction.pending}
-              disabled={!canRun || !sql.trim()}
-              title="Run query (⌘Enter)"
-            >
-              <Play className="size-3.5" />
-              Run
-              <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
-            </AsyncButton>
-            {canEdit && (
-              <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun || !sql.trim()}>
-                <Star className="size-3.5" />
-                Save
-              </Button>
-            )}
-            {error && config.features.ai && (
-              <FixQueryButton
-                title=""
-                query={{
-                  target: federated ? "federated" : "single",
-                  connections: selectedNames,
-                  sql,
-                  dialect: dialectForEngines(federated ? "federated" : "single", enginesOf(selectedNames)),
-                }}
-                error={error}
-                settings={aiSettings}
-                onFixed={onFixed}
-                onError={setError}
-              />
-            )}
-          </div>
         </CardContent>
       </Card>
       {error && (
@@ -227,20 +149,7 @@ export function SqlTab() {
               {active.view.kind === "table" ? (
                 <ResultGrid result={result} maxHeight="65vh" {...(onResultRowClick && { onRowClick: onResultRowClick })} />
               ) : (
-                <BlockRenderer
-                  spec={{
-                    title: "",
-                    query: {
-                      target: federated ? "federated" : "single",
-                      connections: selectedNames,
-                      sql,
-                      dialect: resolveQueryTarget(selectedNames, connectionsByName).dialect,
-                    },
-                    view: active.view,
-                  }}
-                  result={result}
-                  height="100%"
-                />
+                <BlockRenderer spec={{ title: "", query, view: active.view }} result={result} height="100%" />
               )}
             </div>
           </CardContent>

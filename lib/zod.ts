@@ -9,6 +9,10 @@ export function identifier(message = "Must start with a letter, followed by lett
   return z.string().regex(/^[a-zA-Z]\w*$/, message);
 }
 
+export function optional<Schema extends z.ZodType>(schema: Schema) {
+  return schema.nullish().transform((v) => v ?? undefined);
+}
+
 export function json<Schema extends z.ZodType>(schema: Schema) {
   return z.codec(z.string(), schema, {
     decode: (raw, ctx) => {

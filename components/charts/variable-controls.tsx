@@ -233,16 +233,15 @@ function fetchAutocompleteOptions(
   q: string,
   signal: AbortSignal,
 ): Promise<VariableOption[]> {
-  const limit = variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT;
-  const sql = `SELECT * FROM (${autocompleteSuggestSql(variable.sql, q, variable.dialect)}) AS _lizard_ac LIMIT ${limit}`;
   return request
     .post<QueryResult>(
       "/api/query",
       {
         target: variable.target,
         connections: variable.connections,
-        sql,
+        sql: autocompleteSuggestSql(variable.sql, q, variable.dialect),
         dialect: variable.dialect,
+        maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
         cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
       },
       { signal },

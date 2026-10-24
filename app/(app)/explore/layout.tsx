@@ -44,7 +44,9 @@ function HistoryList({ history, onSelect }: HistoryListProps) {
                   : entry.connFilter
                 : entry.mode === "federated"
                   ? `federated: ${entry.connections.join(", ")}`
-                  : entry.connections[0]}
+                  : entry.mode === "mongo"
+                    ? `mongo: ${entry.connections[0]}`
+                    : entry.connections[0]}
             </span>
           </div>
           <div className="code text-[12px] truncate">{entry.text}</div>

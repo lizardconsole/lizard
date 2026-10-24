@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
-import { identifier } from "@/lib/zod";
+import { identifier, optional } from "@/lib/zod";
 
 const legacyDatetimeRangeSchema = z
   .object({ value: z.number().optional(), unit: z.enum(DATETIME_UNITS) })
@@ -15,11 +15,14 @@ export const datetimeRangeSchema = z
 
 export const variableNameSchema = identifier("Name must start with a letter, followed by letters, numbers, or underscore");
 
+export const sqlDialectSchema = z.enum(["postgres", "mysql", "duckdb"]);
+export const queryDialectSchema = z.enum([...sqlDialectSchema.options, "mongo"]);
+
 export const querySourceFieldsSchema = {
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
-  dialect: z.enum(["postgres", "mysql", "duckdb"]),
+  dialect: queryDialectSchema,
   valueField: z.string().optional(),
   labelField: z.string().optional(),
 };
@@ -73,11 +76,7 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     value: z.string(),
     allowEmpty: z.boolean().default(false),
     limit: z.number().int().min(1).max(200).default(50),
-    descriptionField: z
-      .string()
-      .nullable()
-      .optional()
-      .transform((v) => v ?? undefined),
+    descriptionField: optional(z.string()),
   }),
 ]);
 

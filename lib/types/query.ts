@@ -1,5 +1,7 @@
 export type QueryTarget = "single" | "federated";
 export type SqlDialect = "postgres" | "mysql" | "duckdb";
+export type QueryDialect = SqlDialect | "mongo";
+export type QueryLanguage = "sql" | "mongo";
 
 export interface AbortOptions {
   signal: AbortSignal;
@@ -9,7 +11,7 @@ export interface QueryRequest {
   target: QueryTarget;
   connections: string[];
   sql: string;
-  dialect: SqlDialect;
+  dialect: QueryDialect;
   cacheSeconds?: number;
 
   maxRows?: number;

@@ -177,3 +177,16 @@ export function JsonEditor({ value, onChange, containerClassName, ...rest }: Jso
     </EditorWithFormat>
   );
 }
+
+export type MongoEditorProps = Omit<CodeEditorProps, "language" | "onChange" | keyof CodeEditorOptions> & {
+  onChange(script: string): void;
+  containerClassName?: string | undefined;
+};
+
+export function MongoEditor({ containerClassName, ...rest }: MongoEditorProps) {
+  return (
+    <div className={containerClassName}>
+      <CodeEditor language="mongo" {...rest} />
+    </div>
+  );
+}
