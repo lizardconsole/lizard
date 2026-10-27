@@ -18,7 +18,7 @@ import { resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
@@ -290,7 +290,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                     <SectionLabel>Data source</SectionLabel>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="min-w-64 flex-1">
-                        <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
+                        <ConnectionsPicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
                       </div>
                       {singleConnection && singleConnectionEngine === "postgres" && (
                         <SchemaScopePicker

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import type { ConnectionOption } from "@/components/connections/use-connections";
 import type { ActiveScope, CleanupParams, SetCleanupParams } from "./cleanup-params";
 import { SelectedConnections } from "./selected-connections";
@@ -82,7 +82,7 @@ export function ScopeSelector({ activeScope, params, setParams, selectedConnecti
           <div>
             <Label className="text-[12.5px] mb-1.5">Connections to clean (select one or multiple)</Label>
             <div className="p-2.5 rounded-lg border border-border bg-muted/20">
-              <ConnectionScopePicker
+              <ConnectionsPicker
                 value={params.connection}
                 onChange={(next) => setParams({ connection: next, scope: "connection" })}
                 placeholder="Add connection to cleanup scope…"

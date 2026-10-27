@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
 import { useConnPref } from "@/hooks/pref";
 import { EMPTY_ARRAY } from "@/lib/utils";
-import { useConnection, useConnections, type ConnectionOption } from "@/components/connections/use-connections";
+import { useConnection, useConnectionsByName, type ConnectionOption } from "@/components/connections/use-connections";
 import { genKey } from "@/lib/gen-key";
 
 export interface AiScopePrefs {
@@ -23,11 +22,8 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
   const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
   const connectionId = singleConnectionInfo?.id ?? null;
 
-  const { data: connectionOptions } = useConnections();
-  const scopeIds = useMemo(
-    () => scope.map((name) => connectionOptions.find((c) => c.name === name)?.id ?? name),
-    [scope, connectionOptions],
-  );
+  const byName = useConnectionsByName(scope);
+  const scopeIds = scope.map((name) => byName.get(name)?.id ?? name);
 
   const [schemaScope, setSchemaScope] = useConnPref<string[]>(connectionId ?? "", "schema.scope", EMPTY_ARRAY, {
     enabled: !!connectionId,

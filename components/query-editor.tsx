@@ -13,7 +13,7 @@ import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { config } from "@/config/client";
@@ -234,7 +234,7 @@ export function QueryComposer({
   return (
     <div className="space-y-3" onKeyDownCapture={onKeyDownCapture}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <ConnectionScopePicker
+        <ConnectionsPicker
           value={connections}
           onChange={onConnectionsChange}
           autoSelectFirst={autoSelectFirst}

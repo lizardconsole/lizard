@@ -9,7 +9,7 @@ import { useConnections } from "@/components/connections/use-connections";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -95,7 +95,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
           <Breadcrumbs className="mb-3" items={[{ label: "Home", link: "/" }, { label: "Ask AI" }]} />
           <Card>
             <CardContent className="flex flex-wrap items-center gap-2">
-              <ConnectionScopePicker value={scope} onChange={setScope} className="min-w-56" />
+              <ConnectionsPicker value={scope} onChange={setScope} className="min-w-56" />
               {singleConnection && singleConnectionEngine === "postgres" && (
                 <SchemaScopePicker connectionName={singleConnection} value={schemaScope} onChange={setSchemaScope} className="min-w-48" />
               )}
