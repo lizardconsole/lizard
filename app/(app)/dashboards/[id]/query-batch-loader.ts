@@ -2,13 +2,13 @@
 
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import type { QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
+import type { QueryDialect, QueryResult, QueryTarget } from "@/lib/types";
 
 interface QuerySpec {
   target: QueryTarget;
   connections: string[];
   sql: string;
-  dialect: SqlDialect;
+  dialect: QueryDialect;
   cacheSeconds?: number;
 }
 

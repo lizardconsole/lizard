@@ -116,6 +116,8 @@ export function FixQueryButton({
     }
   }
 
+  if (query.dialect === "mongo") return null;
+
   return (
     <div className="contents">
       <AsyncButton variant="secondary" size="sm" onClick={run} onCancel={signal.abort} cancelLabel="Stop">

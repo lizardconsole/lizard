@@ -13,7 +13,7 @@ interface JsonOptions {
   allowEmpty?: boolean;
 }
 
-export type CodeLanguage = "sql" | "json";
+export type CodeLanguage = "sql" | "json" | "mongo";
 
 export interface CodeEditorOptions {
   dialect?: SqlDialect;
@@ -157,6 +157,7 @@ export function codeEditorExtensions(language: CodeLanguage, options: CodeEditor
     const source = jsonOptions.allowEmpty ? jsonLintSourceAllowingEmpty : jsonParseLint;
     return [...shared, json(), linter(source), lintGutter()];
   }
+  if (language === "mongo") return [...shared, json()];
   const sqlConfig: SQLConfig = {
     dialect: options.dialect === "mysql" ? MySQL : PostgreSQL,
     upperCaseKeywords: true,

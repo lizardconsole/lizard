@@ -1,4 +1,4 @@
-import type { QueryTarget, SqlDialect } from "./query";
+import type { QueryDialect, QueryTarget } from "./query";
 import type { TimeRange } from "@/lib/date-presets";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 
@@ -41,7 +41,7 @@ export interface QuerySpec {
   target: QueryTarget;
   connections: string[];
   sql: string;
-  dialect: SqlDialect;
+  dialect: QueryDialect;
 }
 
 export interface ChartView {

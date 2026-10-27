@@ -1,0 +1,278 @@
+"use client";
+
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Play } from "lucide-react";
+import type { DashboardVariable, QueryDialect, QueryLanguage, QueryResult, QuerySpec, QueryTarget } from "@/lib/types";
+import { resolveQueryTarget } from "@/lib/query-target";
+import { substituteVariables } from "@/lib/dashboard-variables";
+import { request } from "@/lib/request";
+import { isAbortError } from "@/lib/errors";
+import { useAction } from "@/hooks/action";
+import { Button as AsyncButton } from "@/components/button";
+import { useConnectionsByName } from "@/components/connections/use-connections";
+import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
+import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
+import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
+import type { AiSettingsValue } from "@/components/ai/ai-settings";
+import { config } from "@/config/client";
+
+export interface QueryTargetInfo {
+  target: QueryTarget;
+  dialect: QueryDialect;
+  mongoAvailable: boolean;
+  ready: boolean;
+}
+
+export function useQueryTarget(connections: string[], language: QueryLanguage): QueryTargetInfo {
+  const byName = useConnectionsByName(connections);
+  const [only] = connections;
+  const ready = connections.every((name) => byName.has(name));
+  const mongoAvailable = connections.length === 1 && !!only && byName.get(only)?.engine === "mongo";
+  if (mongoAvailable && language === "mongo") return { target: "single", dialect: "mongo", mongoAvailable, ready };
+  return { ...resolveQueryTarget(connections, byName), mongoAvailable, ready };
+}
+
+export function languageOf(dialect: QueryDialect): QueryLanguage {
+  return dialect === "mongo" ? "mongo" : "sql";
+}
+
+interface HintProps {
+  children: ReactNode;
+}
+
+function Hint({ children }: HintProps) {
+  return (
+    <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      {children}
+    </p>
+  );
+}
+
+function MongoHint() {
+  return (
+    <Hint>
+      Read-only shell syntax — <code className="code">find</code>, <code className="code">findOne</code>,{" "}
+      <code className="code">aggregate</code>, <code className="code">countDocuments</code>,{" "}
+      <code className="code">estimatedDocumentCount</code> and <code className="code">distinct</code>, with{" "}
+      <code className="code">.sort()</code>, <code className="code">.skip()</code>, <code className="code">.limit()</code> and{" "}
+      <code className="code">.project()</code> after <code className="code">find</code>.
+    </Hint>
+  );
+}
+
+interface QueryHintProps {
+  target: QueryTarget;
+  dialect: QueryDialect;
+}
+
+function QueryHint({ target, dialect }: QueryHintProps) {
+  if (dialect === "mongo") return <MongoHint />;
+  if (target === "federated") {
+    return (
+      <Hint>
+        SQL on DuckDB — each connection is attached under its own name, address tables as{" "}
+        <code className="code">connection.schema.table</code>.
+      </Hint>
+    );
+  }
+  if (dialect === "mysql") return <Hint>MySQL — address tables by name, without a database prefix.</Hint>;
+  if (dialect === "duckdb") {
+    return (
+      <Hint>
+        DuckDB — address tables by name, or as <code className="code">connection.table</code>.
+      </Hint>
+    );
+  }
+  return (
+    <Hint>
+      PostgreSQL — address tables as <code className="code">schema.table</code>, e.g. <code className="code">public.users</code>.
+    </Hint>
+  );
+}
+
+interface QueryLanguageToggleProps {
+  language: QueryLanguage;
+  onChange(language: QueryLanguage): void;
+}
+
+function QueryLanguageToggle({ language, onChange }: QueryLanguageToggleProps) {
+  return (
+    <Tabs value={language} onValueChange={(v) => onChange(v as QueryLanguage)}>
+      <TabsList>
+        <TabsTrigger value="mongo">MongoDB</TabsTrigger>
+        <TabsTrigger value="sql">SQL (DuckDB)</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+}
+
+interface EditorFieldProps {
+  value: string;
+  onChange(text: string): void;
+  minRows?: number;
+  autoFocus?: boolean;
+}
+
+interface QueryEditorProps extends EditorFieldProps {
+  connections: string[];
+  target: QueryTarget;
+  dialect: QueryDialect;
+}
+
+function QueryEditor({ connections, target, dialect, value, onChange, minRows = 5, autoFocus }: QueryEditorProps) {
+  const completion = useSqlCompletionSchema(connections);
+
+  return (
+    <div className="space-y-2">
+      <QueryHint target={target} dialect={dialect} />
+      {dialect === "mongo" ? (
+        <MongoEditor
+          value={value}
+          onChange={onChange}
+          placeholder='db.users.find({ status: "active" }).sort({ createdAt: -1 }).limit(20)'
+          minRows={minRows}
+          autoFocus={autoFocus}
+        />
+      ) : (
+        <SqlEditor
+          value={value}
+          onChange={onChange}
+          placeholder={target === "federated" ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …" : "SELECT … FROM schema.table …"}
+          dialect={dialect}
+          minRows={minRows}
+          autoFocus={autoFocus}
+          {...completion}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface QueryComposerProps extends EditorFieldProps {
+  connections: string[];
+  language: QueryLanguage;
+  onConnectionsChange(connections: string[]): void;
+  onLanguageChange(language: QueryLanguage): void;
+  onResult(result: QueryResult, query: QuerySpec): void;
+  onError(message: string, query: QuerySpec): void;
+  aiSettingsKey: string;
+  title?: string;
+  variables?: DashboardVariable[];
+  maxRows?: number;
+  runLabel?: string;
+  runOnMount?: QuerySpec;
+  autoSelectFirst?: boolean;
+  actions?: ReactNode;
+}
+
+export function QueryComposer({
+  connections,
+  onConnectionsChange,
+  language,
+  onLanguageChange,
+  onResult,
+  onError,
+  aiSettingsKey,
+  title = "",
+  variables,
+  maxRows,
+  runLabel = "Run",
+  runOnMount,
+  autoSelectFirst = true,
+  actions,
+  ...editor
+}: QueryComposerProps) {
+  const { target, dialect, mongoAvailable } = useQueryTarget(connections, language);
+  const query: QuerySpec = { target, connections, sql: editor.value, dialect };
+  const canRun = connections.length > 0 && !!editor.value.trim();
+  const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useAction(async (override: QuerySpec | undefined, signal) => {
+    const spec = override ?? query;
+    if (spec.connections.length === 0 || !spec.sql.trim()) return;
+    setError(null);
+    try {
+      const sql = variables ? substituteVariables(spec.sql, variables, spec.dialect) : spec.sql;
+      onResult(
+        await request.post<QueryResult>("/api/query", { ...spec, sql, ...(maxRows !== undefined && { maxRows }) }, { signal }),
+        spec,
+      );
+    } catch (e) {
+      if (isAbortError(e)) return;
+      const message = e instanceof Error ? e.message : String(e);
+      setError(message);
+      onError(message, spec);
+    }
+  });
+
+  function onKeyDownCapture(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (canRun) run(undefined);
+  }
+
+  useEffect(() => {
+    if (runOnMount) run(runOnMount);
+  }, []);
+
+  function onFixed(fixed: QuerySpec) {
+    onConnectionsChange(fixed.connections);
+    onLanguageChange(languageOf(fixed.dialect));
+    editor.onChange(fixed.sql);
+    run(fixed);
+  }
+
+  function onFixError(message: string) {
+    setError(message);
+    onError(message, query);
+  }
+
+  return (
+    <div className="space-y-3" onKeyDownCapture={onKeyDownCapture}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <ConnectionsPicker
+          value={connections}
+          onChange={onConnectionsChange}
+          autoSelectFirst={autoSelectFirst}
+          className="max-w-md flex-1"
+        />
+        <div className="flex items-center gap-2">
+          {mongoAvailable && <QueryLanguageToggle language={language} onChange={onLanguageChange} />}
+          {config.features.ai && <FixAiSettings prefKey={aiSettingsKey} onChange={setAiSettings} />}
+        </div>
+      </div>
+      <QueryEditor connections={connections} target={target} dialect={dialect} {...editor} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <AsyncButton
+          size="sm"
+          onClick={() => run(undefined)}
+          onCancel={run.abort}
+          cancelLabel="Cancel"
+          pending={run.pending}
+          disabled={!canRun}
+          title="Run query (⌘Enter)"
+        >
+          <Play className="size-3.5" />
+          {runLabel}
+          <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
+        </AsyncButton>
+        {actions}
+        {error && config.features.ai && (
+          <FixQueryButton
+            title={title}
+            query={query}
+            error={error}
+            hasVariables={!!variables}
+            settings={aiSettings}
+            onFixed={onFixed}
+            onError={onFixError}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

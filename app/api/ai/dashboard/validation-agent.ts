@@ -3,6 +3,7 @@ import { tool, hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/lib/types";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
+import { sqlDialectSchema } from "@/lib/schemas/dashboard";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
 import {
@@ -208,7 +209,7 @@ async function resolveRealisticVariables(variables: DashboardVariable[], actor: 
 }
 
 const fixesSchema = z.object({
-  fixes: z.array(querySpecSchema.extend({ id: z.string() })),
+  fixes: z.array(querySpecSchema.extend({ id: z.string(), dialect: sqlDialectSchema })),
 });
 
 const FINAL_TOOL_NAME = "submit_fixes";

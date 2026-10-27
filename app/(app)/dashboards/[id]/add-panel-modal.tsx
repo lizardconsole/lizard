@@ -4,14 +4,23 @@ import { toast } from "sonner";
 import { useMemo, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
-import type { AiChartEvent, BlockSpec, DashboardVariable, QueryResult, QueryTarget, SqlDialect } from "@/lib/types";
+import type {
+  AiChartEvent,
+  BlockSpec,
+  DashboardVariable,
+  QueryLanguage,
+  QueryResult,
+  QuerySpec,
+  QueryTarget,
+  SqlDialect,
+} from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { useConnectionsByName } from "@/components/connections/use-connections";
-import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
+import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -19,7 +28,6 @@ import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
-import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/signal";
@@ -30,8 +38,7 @@ import { SpecControls } from "@/components/charts/spec-controls";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
 import { SectionLabel } from "@/components/charts/panel-editor-sections";
 import { PanelShell } from "@/components/charts/panel-shell";
-import { SqlEditor, SqlCode } from "@/components/ui/sql-editor";
-import { substituteVariables } from "@/lib/dashboard-variables";
+import { SqlCode } from "@/components/ui/sql-editor";
 import { EMPTY_ARRAY } from "@/lib/utils";
 import { validatePanelSpec } from "./validate-panel-spec";
 
@@ -44,6 +51,7 @@ interface BlockPreview {
 interface Draft {
   sql: string;
   sqlConns: string[];
+  language: QueryLanguage;
   title: string;
 }
 
@@ -115,18 +123,17 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [tab, setTab] = useState<"ai" | "sql">(aiEnabled ? "ai" : "sql");
   const [prompt, setPrompt] = useState("");
   const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, EMPTY_ARRAY);
-  const [draft, setDraft] = useImmerState<Draft>({ sql: "", sqlConns: [], title: "New panel" });
+  const [draft, setDraft] = useImmerState<Draft>({ sql: "", sqlConns: [], language: "mongo", title: "New panel" });
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useImmerState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [dbml, setDbml] = useState<string>("");
   const generateSignal = useSignal();
-  const runSqlSignal = useSignal();
 
   const knownConnectionNames = [...new Set([...draft.sqlConns, ...scope])];
   const sqlConnectionsByName = useConnectionsByName(knownConnectionNames);
   const targetFor = (conns: string[]): QueryTarget => resolveQueryTarget(conns, sqlConnectionsByName).target;
-  const sqlTarget = targetFor(draft.sqlConns);
+  const sqlQuery = useQueryTarget(draft.sqlConns, draft.language);
 
   const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
@@ -134,11 +141,8 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const settingsKey = useMemo(() => genKey("ai", "settings", scopeIds, schemaScope), [scopeIds, schemaScope]);
   const [settings, setSettings] = useState<AiSettingsValue>();
   const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns), [draft.sqlConns]);
-  const [fixSettings, setFixSettings] = useState<AiSettingsValue>();
 
   const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
-  const sqlDialect = dialectFor(draft.sqlConns);
-  const sqlCompletion = useSqlCompletionSchema(draft.sqlConns);
 
   const generate = async () => {
     if (scope.length === 0) return;
@@ -183,6 +187,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
           setDraft((d) => {
             d.sql = event.plan.query.sql;
             d.sqlConns = event.plan.query.connections;
+            d.language = languageOf(event.plan.query.dialect);
             d.title = event.plan.title;
           });
         } else if (event.type === "result") {
@@ -198,65 +203,30 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     }
   };
 
-  const emptySpec = (): BlockSpec => {
-    const conns = draft.sqlConns.length ? draft.sqlConns : scope;
-    return {
-      title: draft.title,
-      view: { kind: "table" },
-      query: {
-        target: targetFor(conns),
-        connections: conns,
-        sql: draft.sql,
-        dialect: dialectFor(conns),
-      },
-    };
-  };
+  const sqlDraftQuery = (): BlockSpec["query"] => ({
+    target: sqlQuery.target,
+    connections: draft.sqlConns,
+    sql: draft.sql,
+    dialect: sqlQuery.dialect,
+  });
+
+  const emptySpec = (): BlockSpec => ({
+    title: draft.title,
+    view: { kind: "table" },
+    query: draft.sqlConns.length
+      ? sqlDraftQuery()
+      : { target: targetFor(scope), connections: scope, sql: draft.sql, dialect: dialectFor(scope) },
+  });
 
   const currentSqlSpec = (): BlockSpec =>
-    preview?.spec && tab === "sql"
-      ? {
-          ...preview.spec,
-          query: {
-            ...preview.spec.query,
-            sql: draft.sql,
-            target: sqlTarget,
-            connections: draft.sqlConns,
-            dialect: dialectFor(draft.sqlConns),
-          },
-        }
-      : emptySpec();
+    preview?.spec && tab === "sql" ? { ...preview.spec, query: { ...preview.spec.query, ...sqlDraftQuery() } } : emptySpec();
 
-  const runSql = async (specOverride?: BlockSpec) => {
-    setBusy(true);
-    const spec = specOverride ?? currentSqlSpec();
-    try {
-      const body = await request.post<QueryResult>(
-        "/api/query",
-        {
-          target: spec.query.target,
-          connections: spec.query.connections,
-          sql: substituteVariables(spec.query.sql, variables, spec.query.dialect),
-          dialect: spec.query.dialect,
-        },
-        { signal: runSqlSignal() },
-      );
-      setPreview(() => ({ spec, result: body }));
-    } catch (e) {
-      if (!isAbortError(e)) setPreview(() => ({ spec, error: e instanceof Error ? e.message : String(e) }));
-    } finally {
-      setBusy(false);
-    }
-  };
+  function onQueryResult(result: QueryResult, query: QuerySpec) {
+    setPreview(() => ({ spec: { ...currentSqlSpec(), query }, result }));
+  }
 
-  function onSqlFixed(fixed: BlockSpec["query"]) {
-    setDraft((d) => {
-      d.sql = fixed.sql;
-      d.sqlConns = fixed.connections;
-    });
-    const base = currentSqlSpec();
-    const next = { ...base, query: { ...base.query, ...fixed } };
-    setPreview(() => ({ spec: next }));
-    runSql(next);
+  function onQueryError(error: string, query: QuerySpec) {
+    setPreview(() => ({ spec: { ...currentSqlSpec(), query }, error }));
   }
 
   function updateTitle(t: string) {
@@ -293,7 +263,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                     <TabsTrigger value="ai">
                       <Sparkles className="size-3.5" /> Describe it
                     </TabsTrigger>
-                    <TabsTrigger value="sql">From SQL</TabsTrigger>
+                    <TabsTrigger value="sql">Write a query</TabsTrigger>
                   </TabsList>
                 ) : (
                   <span />
@@ -320,7 +290,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                     <SectionLabel>Data source</SectionLabel>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="min-w-64 flex-1">
-                        <ConnectionScopePicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
+                        <ConnectionsPicker value={scope} onChange={setScope} autoSelectFirst={!scopeLoading} />
                       </div>
                       {singleConnection && singleConnectionEngine === "postgres" && (
                         <SchemaScopePicker
@@ -342,24 +312,18 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 ) : (
                   <>
                     <SectionLabel>Data source</SectionLabel>
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <ConnectionScopePicker
-                        value={draft.sqlConns}
-                        onChange={(sqlConns) =>
-                          setDraft((d) => {
-                            d.sqlConns = sqlConns;
-                          })
-                        }
-                        autoSelectFirst
-                        className="max-w-md flex-1"
-                      />
-                      {aiEnabled && <FixAiSettings prefKey={fixSettingsKey} onChange={setFixSettings} />}
-                    </div>
-                    <SqlEditor
-                      placeholder={
-                        sqlTarget === "federated"
-                          ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …"
-                          : "SELECT … FROM schema.table …"
+                    <QueryComposer
+                      connections={draft.sqlConns}
+                      onConnectionsChange={(sqlConns) =>
+                        setDraft((d) => {
+                          d.sqlConns = sqlConns;
+                        })
+                      }
+                      language={draft.language}
+                      onLanguageChange={(language) =>
+                        setDraft((d) => {
+                          d.language = language;
+                        })
                       }
                       value={draft.sql}
                       onChange={(sql) =>
@@ -367,15 +331,18 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                           d.sql = sql;
                         })
                       }
-                      dialect={sqlDialect}
-                      minRows={5}
-                      {...sqlCompletion}
+                      onResult={onQueryResult}
+                      onError={onQueryError}
+                      aiSettingsKey={fixSettingsKey}
+                      title={preview?.spec.title ?? draft.title}
+                      variables={variables}
+                      runLabel="Run preview"
                     />
                   </>
                 )
               }
               actions={
-                tab === "ai" ? (
+                tab === "ai" && (
                   <>
                     <AgentTrace steps={trace} dbml={dbml} running={busy} className="order-first flex-1 min-w-0 text-left" />
                     {busy ? (
@@ -387,37 +354,6 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                         Generate
                       </Button>
                     )}
-                  </>
-                ) : (
-                  <>
-                    {preview?.error && aiEnabled && (
-                      <FixQueryButton
-                        title={preview.spec.title}
-                        query={{
-                          ...preview.spec.query,
-                          sql: draft.sql,
-                          connections: draft.sqlConns,
-                          target: sqlTarget,
-                        }}
-                        error={preview.error}
-                        hasVariables
-                        settings={fixSettings}
-                        onFixed={onSqlFixed}
-                        onError={(message) =>
-                          setPreview((p) => {
-                            if (p) p.error = message;
-                          })
-                        }
-                      />
-                    )}
-                    <AsyncButton
-                      disabled={!draft.sql.trim() || draft.sqlConns.length === 0}
-                      onClick={() => runSql()}
-                      onCancel={runSqlSignal.abort}
-                      cancelLabel="Cancel query"
-                    >
-                      Run preview
-                    </AsyncButton>
                   </>
                 )
               }

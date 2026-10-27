@@ -10,7 +10,7 @@ interface PanelShellProps {
   connections: string[];
   preview: ReactNode;
   composer: ReactNode;
-  actions: ReactNode;
+  actions?: ReactNode;
   sidebar: ReactNode;
   save: ReactNode;
 }
@@ -38,10 +38,12 @@ export function PanelShell({ header, title, connections, preview, composer, acti
 
           <div className="shrink-0 space-y-2">{composer}</div>
 
-          <div className="mt-auto shrink-0 space-y-2">
-            <SectionDivider />
-            <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
-          </div>
+          {actions && (
+            <div className="mt-auto shrink-0 space-y-2">
+              <SectionDivider />
+              <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
+            </div>
+          )}
         </div>
 
         <div className="w-full lg:w-72 shrink-0 min-h-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-5">

@@ -1,5 +1,5 @@
 import { format, subDays } from "date-fns";
-import type { DashboardVariable, SqlDialect } from "@/lib/types";
+import type { DashboardVariable, QueryDialect } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
 import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault } from "@/lib/date-presets";
 
@@ -74,12 +74,12 @@ function indexVariables(variables: DashboardVariable[]): VariableIndex {
   return index;
 }
 
-function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
+function stripOptionalBlocks(sql: string, variables: VariableIndex, backslashEscapes: boolean): string {
   let out = "";
   let i = 0;
 
   while (i < sql.length) {
-    const skipped = skipNonCode(sql, i);
+    const skipped = skipNonCode(sql, i, backslashEscapes);
     if (skipped > i) {
       out += sql.slice(i, skipped);
       i = skipped;
@@ -92,7 +92,7 @@ function stripOptionalBlocks(sql: string, variables: VariableIndex): string {
       continue;
     }
 
-    const end = findBlockEnd(sql, i + BLOCK_OPEN.length);
+    const end = findBlockEnd(sql, i + BLOCK_OPEN.length, backslashEscapes);
     if (end === -1) {
       out += sql.slice(i);
       break;
@@ -120,10 +120,10 @@ function resolveBlock(body: string, variables: VariableIndex): string {
   return anyEmpty ? "" : body;
 }
 
-function findBlockEnd(sql: string, from: number): number {
+function findBlockEnd(sql: string, from: number, backslashEscapes: boolean): number {
   let i = from;
   while (i < sql.length) {
-    const skipped = skipNonCode(sql, i);
+    const skipped = skipNonCode(sql, i, backslashEscapes);
     if (skipped > i) {
       i = skipped;
       continue;
@@ -134,13 +134,14 @@ function findBlockEnd(sql: string, from: number): number {
   return -1;
 }
 
-function skipNonCode(sql: string, i: number): number {
+function skipNonCode(sql: string, i: number, backslashEscapes: boolean): number {
   const ch = sql[i];
 
   if (ch === "'" || ch === '"') {
     let j = i + 1;
     while (j < sql.length) {
-      if (sql[j] === ch && sql[j + 1] === ch) j += 2;
+      if (backslashEscapes && sql[j] === "\\") j += 2;
+      else if (sql[j] === ch && sql[j + 1] === ch) j += 2;
       else if (sql[j] === ch) return j + 1;
       else j += 1;
     }
@@ -160,7 +161,7 @@ function skipNonCode(sql: string, i: number): number {
   return i;
 }
 
-export function autocompleteSuggestSql(sql: string, q: string, dialect: SqlDialect = "postgres"): string {
+export function autocompleteSuggestSql(sql: string, q: string, dialect: QueryDialect = "postgres"): string {
   return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }], dialect);
 }
 export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
@@ -201,28 +202,32 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
   ];
 }
 
-function escapeSqlString(value: string, dialect: SqlDialect): string {
+function escapeSqlString(value: string, dialect: QueryDialect): string {
+  if (dialect === "mongo") return JSON.stringify(value).slice(1, -1).replaceAll("'", "\\'");
   const escaped = dialect === "mysql" ? value.replaceAll("\\", "\\\\") : value;
   return escaped.replaceAll("'", "''");
 }
 
-export function substituteVariables(sql: string, variables: DashboardVariable[], dialect: SqlDialect = "postgres"): string {
+export function substituteVariables(sql: string, variables: DashboardVariable[], dialect: QueryDialect = "postgres"): string {
   const index = indexVariables(variables);
-  return stripOptionalBlocks(sql, index).replace(/\$\{(\w+)(?:\.(from|to))?\}/g, (match, name: string, part: "from" | "to" | undefined) => {
-    const v = index.get(name);
-    if (!v) return match;
-    if (v.type === "daterange") {
-      const range = resolveTimeRange(v);
-      return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
-    }
-    if (v.type === "select" && v.multi)
-      return sqlList(
-        selectedValues(v).filter((x) => x !== ALL_VALUE),
-        dialect,
-      );
-    if (isEmptyVariable(v)) return "NULL";
-    return escapeSqlString(v.value, dialect);
-  });
+  return stripOptionalBlocks(sql, index, dialect === "mongo").replace(
+    /\$\{(\w+)(?:\.(from|to))?\}/g,
+    (match, name: string, part: "from" | "to" | undefined) => {
+      const v = index.get(name);
+      if (!v) return match;
+      if (v.type === "daterange") {
+        const range = resolveTimeRange(v);
+        return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
+      }
+      if (v.type === "select" && v.multi)
+        return sqlList(
+          selectedValues(v).filter((x) => x !== ALL_VALUE),
+          dialect,
+        );
+      if (isEmptyVariable(v)) return dialect === "mongo" ? "null" : "NULL";
+      return escapeSqlString(v.value, dialect);
+    },
+  );
 }
 
 export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {
@@ -238,7 +243,8 @@ export function withSelection(
   return { ...v, values: next, value: next[0] ?? "" };
 }
 
-function sqlList(values: string[], dialect: SqlDialect): string {
+function sqlList(values: string[], dialect: QueryDialect): string {
+  if (dialect === "mongo") return values.length === 0 ? "null" : values.map((value) => JSON.stringify(value)).join(", ");
   if (values.length === 0) return "NULL";
   return values.map((value) => `'${escapeSqlString(value, dialect)}'`).join(", ");
 }

@@ -1,5 +1,52 @@
 import { describe, it, expect } from "vitest";
-import { autocompleteSuggestSql } from "@/lib/dashboard-variables";
+import { ALL_VALUE, autocompleteSuggestSql, substituteVariables } from "@/lib/dashboard-variables";
+import type { DashboardVariable } from "@/lib/types";
+
+describe("substituteVariables for native MongoDB", () => {
+  const statuses: DashboardVariable = {
+    name: "statuses",
+    label: "Statuses",
+    type: "select",
+    source: { kind: "static", options: [] },
+    value: "",
+    multi: true,
+    values: ["paid", 'say "hi"'],
+  };
+
+  it("escapes text values for JavaScript strings instead of SQL", () => {
+    const vars: DashboardVariable[] = [{ name: "name", label: "Name", type: "text", value: `O'Brien "\\x"` }];
+    expect(substituteVariables('db.u.find({ name: "${name}" })', vars, "mongo")).toBe('db.u.find({ name: "O\\\'Brien \\"\\\\x\\"" })');
+  });
+
+  it("renders multi-select values as a JSON list", () => {
+    expect(substituteVariables("db.o.find({ status: { $in: [${statuses}] } })", [statuses], "mongo")).toBe(
+      'db.o.find({ status: { $in: ["paid", "say \\"hi\\""] } })',
+    );
+  });
+
+  it("drops an optional block when its variable is empty or All, and keeps it otherwise", () => {
+    const script = "db.o.find({ paid: true, [[ status: { $in: [${statuses}] } ]] })";
+    expect(substituteVariables(script, [statuses], "mongo")).toBe('db.o.find({ paid: true,  status: { $in: ["paid", "say \\"hi\\""] }  })');
+    expect(substituteVariables(script, [{ ...statuses, values: [] }], "mongo")).toBe("db.o.find({ paid: true,  })");
+    expect(substituteVariables(script, [{ ...statuses, values: [ALL_VALUE] }], "mongo")).toBe("db.o.find({ paid: true,  })");
+  });
+
+  it("drops an empty autocomplete search block so suggestions start unfiltered", () => {
+    const script = 'db.c.find({ [[ name: { $regex: "${q}", $options: "i" } ]] })';
+    expect(autocompleteSuggestSql(script, "", "mongo")).toBe("db.c.find({  })");
+    expect(autocompleteSuggestSql(script, "ada", "mongo")).toBe('db.c.find({  name: { $regex: "ada", $options: "i" }  })');
+  });
+
+  it("does not end a block at ]] inside a backslash-escaped string", () => {
+    const vars: DashboardVariable[] = [{ name: "t", label: "T", type: "text", value: "x" }];
+    expect(substituteVariables('db.o.find({ [[ a: "\\"]]", b: "${t}" ]] })', vars, "mongo")).toBe('db.o.find({  a: "\\"]]", b: "x"  })');
+  });
+
+  it("leaves nested arrays without variables untouched", () => {
+    const script = "db.places.find({ loc: { $geoWithin: { $polygon: [[0, 0], [1, 1], [0, 1]] } } })";
+    expect(substituteVariables(script, [], "mongo")).toBe(script);
+  });
+});
 
 describe("autocompleteSuggestSql", () => {
   it("drops an optional block referencing ${q} while the search text is empty", () => {

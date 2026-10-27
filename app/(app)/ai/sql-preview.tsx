@@ -4,11 +4,10 @@ import { useMemo, useState } from "react";
 import { Loader2, Copy, Check, Play, Database } from "lucide-react";
 import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import type { DbEngine } from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
-import { useConnections } from "@/components/connections/use-connections";
+import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { Button } from "@/components/ui/button";
 import { SqlEditor } from "@/components/ui/sql-editor";
 import { useCopy } from "@/hooks/copy";
@@ -37,14 +36,7 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
   const [connections, setConnections] = useState<string[]>(() => plan.connections ?? []);
   const [copyState, copy] = useCopy();
 
-  const { data: allConnections } = useConnections();
-  const byName = useMemo(() => {
-    const m = new Map<string, { engine: DbEngine }>();
-    for (const c of allConnections) {
-      m.set(c.name, { engine: c.engine });
-    }
-    return m;
-  }, [allConnections]);
+  const byName = useConnectionsByName(connections);
 
   const resolved = useMemo(() => {
     if (connections.length === 0) return { target: plan.target, dialect: plan.dialect };
@@ -73,14 +65,13 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-background">
-      {/* Scope and Target Selector Header */}
       <div className="px-4 py-2.5 border-b border-border/60 bg-muted/20 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground shrink-0">
             <Database className="size-3.5 text-primary" />
             <span>Scope:</span>
           </div>
-          <ConnectionScopePicker value={connections} onChange={setConnections} className="min-w-52 max-w-lg" />
+          <ConnectionsPicker value={connections} onChange={setConnections} className="min-w-52 max-w-lg" />
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <span

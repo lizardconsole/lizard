@@ -1,5 +1,5 @@
 import { range } from "@/lib/utils";
-import type { ConnectionConfig, DbEngine, QueryRequest, QueryResult, QueryResultColumn, QueryTarget, SqlDialect } from "@/lib/types";
+import type { ConnectionConfig, DbEngine, QueryDialect, QueryRequest, QueryResult, QueryResultColumn, QueryTarget } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
 import { SingleFlight } from "@/lib/single-flight";
@@ -16,6 +16,7 @@ import { requestTimezone } from "@/lib/timezone";
 import { errorMessage } from "@/lib/errors";
 import { logBatch } from "@/lib/logger";
 import { Channel } from "@/lib/channel";
+import { runMongoShell } from "@/app/api/database/mongo/shell";
 
 const OID_TYPES: Record<number, string> = {
   16: "boolean",
@@ -152,21 +153,69 @@ async function resolveConnections(names: string[]): Promise<ConnectionConfig[]> 
   return conns;
 }
 
-export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { actor?: string; signal: AbortSignal }): Promise<QueryResult> {
-  const timezone = await requestTimezone();
-  if (!Array.isArray(req.connections) || req.connections.length === 0) {
-    throw new GuardError("At least one connection is required");
+interface DialectRequest {
+  target: QueryTarget;
+  dialect: QueryDialect;
+}
+
+function resolveDialect(req: DialectRequest, conns: ConnectionConfig[]): QueryDialect {
+  if (req.dialect === "mongo") {
+    const [conn] = conns;
+    if (req.target !== "single" || conns.length !== 1 || conn?.engine !== "mongo") {
+      throw new GuardError("Native MongoDB queries need exactly one MongoDB connection");
+    }
+    return "mongo";
   }
-  const conns = await resolveConnections(req.connections);
-  let dialect: SqlDialect;
   try {
-    dialect = dialectForEngines(
+    return dialectForEngines(
       req.target,
       conns.map((c) => c.engine),
     );
   } catch (e) {
     throw e instanceof DialectError ? new GuardError(e.message) : e;
   }
+}
+
+interface QueryExecutor {
+  action: string;
+  sql: string;
+  run(signal: AbortSignal): Promise<QueryResult>;
+}
+
+function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: QueryDialect, timezone: string): QueryExecutor {
+  const primary = conns[0];
+  if (!primary) throw new Error("No connection resolved for this query.");
+  if (dialect === "mongo") {
+    return {
+      action: "mongo_query",
+      sql: req.sql,
+      run: (signal) =>
+        withConnectionPermit(primary, signal, () => runMongoShell(primary, req.sql, { signal, timezone, maxRows: req.maxRows })),
+    };
+  }
+  const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
+  if (req.target !== "single") {
+    return {
+      action: "federated_query",
+      sql: guarded.cleanSql,
+      run: (signal) => runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params),
+    };
+  }
+  return {
+    action: "query",
+    sql: guarded.cleanSql,
+    run: (signal) =>
+      withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, guarded.cleanSql, signal, timezone)),
+  };
+}
+
+export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { actor?: string; signal: AbortSignal }): Promise<QueryResult> {
+  const timezone = await requestTimezone();
+  if (!Array.isArray(req.connections) || req.connections.length === 0) {
+    throw new GuardError("At least one connection is required");
+  }
+  const conns = await resolveConnections(req.connections);
+  const dialect = resolveDialect(req, conns);
 
   const connectionIds = conns.map((c) => c.id);
 
@@ -175,23 +224,15 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
   if (cached) logCachedHit(actor, req.sql, connectionIds, cached.result);
   if (cached && !cached.stale) return cached.result;
 
-  const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
-  const execute = (exec: AbortSignal) => {
-    if (req.target !== "single") {
-      return runFederated(conns, guarded.wrappedSql, guarded.cleanSql, exec, timezone, req.params);
-    }
-    const primary = conns[0];
-    if (!primary) throw new Error("No connection resolved for this query.");
-    return withConnectionPermit(primary, exec, () => runSingle(primary, guarded.wrappedSql, guarded.cleanSql, exec, timezone));
-  };
+  const executor = executorFor(req, conns, dialect, timezone);
   const run = async (exec: AbortSignal) => {
     const started = Date.now();
     try {
-      const result = cacheKey ? await inFlight.run(cacheKey, exec, execute) : await execute(exec);
+      const result = cacheKey ? await inFlight.run(cacheKey, exec, executor.run) : await executor.run(exec);
       logAudit({
         ...(actor !== undefined && { actor }),
-        action: req.target === "single" ? "query" : "federated_query",
-        sql: guarded.cleanSql,
+        action: executor.action,
+        sql: executor.sql,
         connections: connectionIds,
         rowCount: result.rowCount,
         durationMs: result.durationMs,
@@ -201,8 +242,8 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
     } catch (e) {
       logAudit({
         ...(actor !== undefined && { actor }),
-        action: req.target === "single" ? "query" : "federated_query",
-        sql: guarded.cleanSql,
+        action: executor.action,
+        sql: executor.sql,
         connections: connectionIds,
         durationMs: Date.now() - started,
         error: errorMessage(e),
@@ -268,7 +309,7 @@ export interface BatchQuerySpec {
   target: QueryTarget;
   connections: string[];
   sql: string;
-  dialect: SqlDialect;
+  dialect: QueryDialect;
   cacheSeconds?: number;
 }
 
@@ -282,7 +323,12 @@ interface PreparedBatchQuery {
   spec: BatchQuerySpec;
   conns: ConnectionConfig[];
   cacheKey: string | null;
+  dialect: QueryDialect;
   guarded: GuardedSql;
+}
+
+function guardFor(sql: string, dialect: QueryDialect): GuardedSql {
+  return dialect === "mongo" ? { cleanSql: sql.trim(), wrappedSql: sql } : guardSql(sql, dialect);
 }
 
 type EmitBatchResult = (result: BatchResultItem) => void;
@@ -303,15 +349,7 @@ export async function* runGuardedQueryBatch(
         throw new GuardError("At least one connection is required");
       }
       const conns = await resolveConnections(spec.connections);
-      let dialect: SqlDialect;
-      try {
-        dialect = dialectForEngines(
-          spec.target,
-          conns.map((c) => c.engine),
-        );
-      } catch (e) {
-        throw e instanceof DialectError ? new GuardError(e.message) : e;
-      }
+      const dialect = resolveDialect(spec, conns);
       const connectionIds = conns.map((c) => c.id);
       const cacheKey = spec.cacheSeconds ? cacheKeyFor({ ...spec, dialect }, connectionIds, timezone) : null;
       const cached = cacheKey ? await getCached(cacheKey) : null;
@@ -319,11 +357,10 @@ export async function* runGuardedQueryBatch(
         logCachedHit(actor, spec.sql, connectionIds, cached.result);
         cachedCount++;
         yield { id: spec.id, result: cached.result, error: undefined };
-        if (cached.stale) stale.set(cacheKey!, { spec, conns, cacheKey, guarded: guardSql(spec.sql, dialect) });
+        if (cached.stale) stale.set(cacheKey!, { spec, conns, cacheKey, dialect, guarded: guardFor(spec.sql, dialect) });
         continue;
       }
-      const guarded = guardSql(spec.sql, dialect);
-      prepared.push({ spec, conns, cacheKey, guarded });
+      prepared.push({ spec, conns, cacheKey, dialect, guarded: guardFor(spec.sql, dialect) });
     } catch (e) {
       yield { id: spec.id, result: undefined, error: errorMessage(e) };
     }
@@ -418,7 +455,7 @@ function refreshInBackground(items: PreparedBatchQuery[], actor: string | undefi
 
 async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | undefined, signal: AbortSignal, emit: EmitBatchResult) {
   const singleByConnection = Map.groupBy(
-    items.filter((p) => p.spec.target === "single" && p.conns[0]?.id),
+    items.filter((p) => p.spec.target === "single" && p.dialect !== "mongo" && p.conns[0]?.id),
     (p) => p.conns[0]!.id,
   );
   const groupWork = singleByConnection.values().flatMap((group) => {
@@ -428,24 +465,42 @@ async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | u
       withConnectionPermit(conn, signal, () => runQueueOnClient(conn, queue, actor, signal, emit)),
     );
   });
-  const federatedWork = items.filter((p) => p.spec.target === "federated").map((p) => runSingleFederated(p, actor, signal).then(emit));
+  const federatedWork = items
+    .filter((p) => p.spec.target === "federated")
+    .map((p) =>
+      runStandalone(p, actor, "federated_query", (timezone) =>
+        runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, signal, timezone),
+      ).then(emit),
+    );
+  const mongoWork = items
+    .filter((p) => p.dialect === "mongo" && p.conns[0])
+    .map((p) => {
+      const conn = p.conns[0]!;
+      return runStandalone(p, actor, "mongo_query", (timezone) =>
+        withConnectionPermit(conn, signal, () => runMongoShell(conn, p.spec.sql, { signal, timezone })),
+      ).then(emit);
+    });
 
-  const settled = await Promise.allSettled([...groupWork, ...federatedWork]);
+  const settled = await Promise.allSettled([...groupWork, ...federatedWork, ...mongoWork]);
   const failure = settled.find((s) => s.status === "rejected");
   const message = signal.aborted ? "Query cancelled" : failure ? errorMessage(failure.reason) : "Query did not run";
   for (const p of items) emit({ id: p.spec.id, result: undefined, error: message });
 }
 
-async function runSingleFederated(p: PreparedBatchQuery, actor: string | undefined, signal: AbortSignal): Promise<BatchResultItem> {
+async function runStandalone(
+  p: PreparedBatchQuery,
+  actor: string | undefined,
+  action: string,
+  execute: (timezone: string) => Promise<QueryResult>,
+): Promise<BatchResultItem> {
   const started = Date.now();
   const connectionIds = p.conns.map((c) => c.id);
   try {
-    const timezone = await requestTimezone();
-    const result = await runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, signal, timezone);
+    const result = await execute(await requestTimezone());
     if (p.cacheKey && p.spec.cacheSeconds) setCached(p.cacheKey, result, p.spec.cacheSeconds);
     logAudit({
       ...(actor !== undefined && { actor }),
-      action: "federated_query",
+      action,
       sql: p.guarded.cleanSql,
       connections: connectionIds,
       rowCount: result.rowCount,
@@ -456,7 +511,7 @@ async function runSingleFederated(p: PreparedBatchQuery, actor: string | undefin
     const message = errorMessage(e);
     logAudit({
       ...(actor !== undefined && { actor }),
-      action: "federated_query",
+      action,
       sql: p.guarded.cleanSql,
       connections: connectionIds,
       durationMs: Date.now() - started,

@@ -13,6 +13,14 @@ describe("validatePanelSpec", () => {
     expect(() => validatePanelSpec(valid)).not.toThrow();
   });
 
+  it("accepts chart panels stored with null optional fields", () => {
+    const stored = {
+      ...valid,
+      view: { kind: "chart", chartType: "bar", xField: null, yFields: ["total"], seriesField: null, thresholds: null },
+    } as unknown as BlockSpec;
+    expect(() => validatePanelSpec(stored)).not.toThrow();
+  });
+
   it("rejects an invalid panel with a readable message naming the field", () => {
     const broken = { ...valid, query: { ...valid.query, connections: "main" } } as unknown as BlockSpec;
     expect(() => validatePanelSpec(broken)).toThrow(/^This panel can't be saved: query\.connections/);

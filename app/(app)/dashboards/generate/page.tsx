@@ -16,7 +16,7 @@ import { Button as AsyncButton } from "@/components/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { ConnectionScopePicker } from "@/components/connections/connection-scope-picker";
+import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
@@ -168,7 +168,7 @@ export default function GenerateDashboardPage() {
         <CardContent className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-64 flex-1">
-              <ConnectionScopePicker value={scope} onChange={setScope} />
+              <ConnectionsPicker value={scope} onChange={setScope} />
             </div>
             {singleConnection && singleConnectionInfo?.engine === "postgres" && (
               <SchemaScopePicker connectionName={singleConnection} value={schemaScope} onChange={setSchemaScope} className="min-w-48" />
