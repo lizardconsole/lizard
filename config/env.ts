@@ -1,4 +1,6 @@
+import { pathToFileURL } from "node:url";
 import type { NumberBounds } from "@/lib/types/options";
+import { resolveFromCwd } from "@/lib/resolve-path";
 import "server-only";
 
 export function env(name: string): string | undefined;
@@ -37,5 +39,43 @@ export namespace env {
     if (v === "1" || v === "true") return true;
     if (v === "0" || v === "false") return false;
     return fallback;
+  }
+
+  const urls = new Map<string, URL>();
+
+  const PATH_PROTOCOLS = new Set(["file:", "sqlite:"]);
+
+  function resolvePathUrl(name: string, parsed: URL): URL {
+    if (!PATH_PROTOCOLS.has(parsed.protocol)) return parsed;
+    if (parsed.search || parsed.hash) {
+      throw new Error(`${name} has "?" or "#" in its path — percent-encode them as %3F and %23`);
+    }
+    let path: string;
+    try {
+      path = decodeURIComponent(parsed.host + parsed.pathname);
+    } catch {
+      throw new Error(`${name} has a "%" that isn't a valid escape — write a literal % as %25`);
+    }
+    if (!parsed.host) return parsed;
+    return new URL(`${parsed.protocol}//${pathToFileURL(resolveFromCwd(path)).pathname}`);
+  }
+
+  export function url(name: string): URL | undefined;
+  export function url(name: string, fallback: string): URL;
+  export function url(name: string, fallback?: string): URL | undefined {
+    const v = fallback === undefined ? env(name) : env(name, fallback);
+    if (v === undefined) return undefined;
+    const key = `${name}=${v}`;
+    const cached = urls.get(key);
+    if (cached) return cached;
+    let parsed: URL;
+    try {
+      parsed = new URL(v);
+    } catch {
+      throw new Error(`${name} is not a valid URL — percent-encode special characters (@ # / ?) in usernames and passwords`);
+    }
+    const resolved = resolvePathUrl(name, parsed);
+    urls.set(key, resolved);
+    return resolved;
   }
 }

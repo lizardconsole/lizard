@@ -5,18 +5,19 @@ import { logPoolError } from "@/lib/logger";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMongo } from "@/lib/federation/dsn";
 import { onConnectionChange } from "@/lib/metadata/store";
+import { createSingleton } from "@/lib/promise";
 
 export const READ_MAX_TIME_MS = 10_000;
 export const WRITE_MAX_TIME_MS = 15_000;
 
-const clients = new Map<string, Promise<MongoClient>>();
+const getCachedClient = createSingleton<MongoClient>();
 
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {
     const key = poolKey(connectionId, role);
-    const pending = clients.get(key);
+    const pending = getCachedClient.peek(key);
     if (pending) {
-      clients.delete(key);
+      getCachedClient.delete(key);
       pending.then((c) => c.close()).catch(() => {});
     }
   }
@@ -57,18 +58,11 @@ export function mongoConnectionUri(conn: ConnectionConfig, role: Role): string {
 }
 
 export async function getMongoClient(conn: ConnectionConfig, role: Role): Promise<MongoClient> {
-  const key = poolKey(conn.id, role);
-  let pending = clients.get(key);
-  if (!pending) {
+  return getCachedClient(poolKey(conn.id, role), () => {
     const client = new MongoClient(buildMongoUri(credsFor(conn, role)), { maxPoolSize: 5 });
     client.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    pending = client.connect().catch((e) => {
-      if (clients.get(key) === pending) clients.delete(key);
-      throw e;
-    });
-    clients.set(key, pending);
-  }
-  return pending;
+    return client.connect();
+  });
 }
 
 export async function getMongoDb(conn: ConnectionConfig, role: Role): Promise<Db> {

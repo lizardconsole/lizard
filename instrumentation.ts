@@ -10,6 +10,9 @@ export async function register() {
       );
     }
 
+    const { DUCKDB_TARGET, DUCKDB_TARGET_LABEL } = await import("@/lib/federation/duckdb-runtime");
+    logger.info({ mode: DUCKDB_TARGET.kind, url: DUCKDB_TARGET_LABEL }, "DuckDB engine");
+
     const { initMetadataDb, pruneAudit, flushAudit } = await import("@/lib/metadata/store");
     const { onShutdown } = await import("@/lib/shutdown");
     onShutdown(flushAudit);

@@ -79,11 +79,13 @@ Passwords never leave the API (they're stripped from every connection response) 
 
 ## Cross-database queries (how federation works)
 
-Postgres can join across schemas natively but not across separate databases, and MySQL/MongoDB never share a server with anything else. For questions and charts that span connections (or involve MongoDB at all), Lizard spins up an embedded DuckDB, `ATTACH`es each involved database read-only with its `lizard_read` credentials (Postgres and MySQL natively, MongoDB via DuckDB's community `mongo` extension), runs one SQL statement across them (filters are pushed down), and returns the result. No `postgres_fdw`, no DDL, nothing installed on your databases.
+Postgres can join across schemas natively but not across separate databases, and MySQL/MongoDB never share a server with anything else. For questions and charts that span connections (or involve MongoDB at all), Lizard spins up an embedded DuckDB, `ATTACH`es each involved database read-only with its `lizard_read` credentials (Postgres and MySQL natively, MongoDB via DuckDB's community `mongo` extension), runs one SQL statement across them (filters are pushed down), and returns the result. No `postgres_fdw`, no DDL, nothing installed on your databases. That DuckDB can also be a separate **DuckDB server** instead of the embedded one — see [DuckDB engine](#duckdb-engine).
 
 Since microservice databases have no real foreign keys between them, you can declare **virtual relationships** (e.g. `orders.customer_id → users_service.public.customers.id`) in the table "Customize" panel. These power cross-database reference labels/pickers in the UI and are the only way the AI is allowed to join tables across connections (see How AI querying works).
 
 ## Configuration
+
+Settings that take a path are written as URLs (`LIZARD_METADATA_URL`, `LIZARD_CACHE_URL`, `LIZARD_STORAGE_URL`, `LIZARD_DUCKDB_URL`): `sqlite:///abs/path` or `file:///abs/path` for an absolute path, `sqlite://./rel/path` or `file://./rel/path` relative to the working directory. Spaces in folder names are fine; `#`, `?` and `%` are not, because URLs give them a meaning — write them as `%23`, `%3F` and `%25` (`file:///data/team%231` is the folder `team#1`). Lizard refuses to start on an unencoded one rather than quietly using a different folder.
 
 | Env var                             | Purpose                                                                                                                                                                                                                                                       |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,6 +103,7 @@ Since microservice databases have no real foreign keys between them, you can dec
 | `LIZARD_QUERY_STALE_SECONDS`        | how long an expired cached query result is still served (instantly, refreshed in the background) after its `cacheSeconds` (default `86400`, `0` = off)                                                                                                        |
 | `LIZARD_FILE_CACHE_SHARE_MAX_BYTES` | largest prepared file-connection copy shared between instances through Redis (default `268435456` = 256 MB); larger ones are built per instance                                                                                                               |
 | `LIZARD_STORAGE_URL`                | persistent file storage: `file://./data` (local directory) or `s3://<key>:<secret>@<host>/<bucket>` (Amazon S3 / MinIO for file uploads and DuckDB connections)                                                                                               |
+| `LIZARD_DUCKDB_URL`                 | DuckDB engine: `memory://` (default, embedded), `file:///dir` (embedded, spills to disk) or `http(s)://host:port?token=…` (DuckDB server, runs federated queries and MongoDB SQL) — see [DuckDB engine](#duckdb-engine)                                       |
 | `LIZARD_SCHEMA_META_STALE_TIME_MS`  | how long the browser keeps a connection's schema before refetching (default `3600000`); column edits refresh it immediately                                                                                                                                   |
 | `LIZARD_TABLE_SSR_TIMEOUT_MS`       | longest the table page waits server-side for its schema before rendering without it (default `1500`)                                                                                                                                                          |
 | `LIZARD_TABLE_SSR_MAX_COLUMNS`      | skip server-side schema loading for schemas with more columns than this (default `5000`)                                                                                                                                                                      |
@@ -150,6 +153,36 @@ Lizard separates caching and file storage from its relational metadata:
   - `s3://<key>:<secret>@<host>/<bucket>` configures Amazon S3 or MinIO compatible storage (supports `?region=...`, `&use_ssl=false`, `&url_style=path|vhost`, and `&prefix=...`).
     Used for user file uploads (CSV, XLSX, Parquet, SQLite) queried natively via DuckDB.
 
+### DuckDB engine
+
+`LIZARD_DUCKDB_URL` picks where Lizard's DuckDB work runs — federated (cross-connection) queries, MongoDB via SQL, and file connections:
+
+| Value                                                     | Mode                                                                                                                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memory://` (default)                                     | Embedded, in-memory — a private DuckDB per query, locked down (no local file access, configuration frozen)                                                                |
+| `file:///var/lib/lizard/duckdb` or `file://./data/duckdb` | Embedded, but large queries **spill to disk** in that directory (`temp_directory`) instead of running out of memory; relative paths resolve against the working directory |
+| `http://localhost:9494?token=<token>`                     | A **DuckDB server** (DuckDB ≥ 2.0, Quack protocol) over plain HTTP                                                                                                        |
+| `https://duck.internal:9494?token=<token>`                | The same over HTTPS                                                                                                                                                       |
+
+Start a server with `duckdb -serve` (it prints its address and token) or `CALL quack_serve('quack:localhost:9494', token = '…')`. Lizard maps `http(s)://host:port` to DuckDB's `quack:host:port`; the scheme you write is the one used, for any host. The value is validated at startup — a missing port, a missing or short token, a path or an unknown parameter stops the server with a clear message — and the token is never logged (it appears as `token=***`).
+
+With a server:
+
+- **Federated queries and MongoDB SQL run on the server** — cross-connection queries, SQL mode on a MongoDB connection, and the MongoDB SQL the AI tools and relationship checks issue. Each connection is attached there read-only, under its own name: freshly the first time a Lizard process uses it (so a restart never reuses old credentials), then reused. Editing or renaming a connection detaches it, retried on the next query if the server was unreachable.
+- **Queries are checked before they run.** The server is shared and can't be locked down per session, so Lizard parses each query (`json_serialize_sql`) and rejects it if it names a connection outside the query's scope — even one another query already attached — or calls a file, environment or remote-access function (`read_*`, `glob`, `getenv`, `*_scan`, `*_query`, …).
+- **The server must reach your databases itself** — `localhost` means the server's machine.
+- **Connection credentials stay attached on the server** between queries. Run it on a trusted host, bound to localhost or behind a TLS-terminating proxy, and don't give other DuckDB clients its token.
+- **Cancelling or timing out a query stops Lizard waiting, not the server** — the statement runs to completion there. Connecting and attaching are bounded by the same timeout, so an unresponsive server can't hold Lizard's federation slots.
+- **Stays in-process:** only queries that include a file connection, and file-connection browsing — their cache lives on Lizard's disk. Everything else uses the server, including parameterised queries (sent as `PREPARE` / `EXECUTE`, since the protocol doesn't carry driver-bound parameters).
+
+To watch it work, run in the server's console after a federated query in Lizard:
+
+```sql
+SELECT database_name, type, readonly FROM duckdb_databases() ORDER BY 1;
+```
+
+(Avoid selecting `path` there in a shared session — for Postgres/MySQL attachments it can include the connection string.)
+
 ### Audit log retention
 
 Every query and every write goes into the audit log, so it grows with **usage, not data size** — a dashboard with auto-refresh on keeps writing entries with nobody watching (ten panels at 30s is roughly 28,800 rows/day, ~18MB, from one browser tab). Left unbounded that's hundreds of MB a month in the same metadata database as the rest of Lizard's state.
@@ -177,6 +210,10 @@ LIZARD_TEST_POSTGRES_URL=postgres://postgres:postgres@localhost:54321/postgres \
                           # one throwaway lizard_test_* database per test file on that server
 npm run test:integration # end-to-end test — needs two reachable Postgres databases
                           # matching tests/integration/core.test.ts's connection details
+LIZARD_TEST_DUCKDB_URL="http://localhost:9494?token=…" \
+  npx vitest run tests/integration/duckdb-server.test.ts
+                          # federation on a running `duckdb -serve` (seed fleet databases);
+                          # skipped when the variable is unset
 npm run build             # production build
 ```
 

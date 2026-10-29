@@ -184,6 +184,8 @@ What it enables as **features**:
 - Lizard shows which databases a query touched, for transparency.
 - Guardrails so a cross-database query can't scan everything (row caps, a required limit, optional cached results for dashboards).
 
+*(As built: the engine is embedded DuckDB by default; since Phase 11 it can be a remote DuckDB server via `LIZARD_DUCKDB_URL`.)*
+
 ### 5.7 File connections (DuckDB over uploaded files)
 A connection can be a **file** instead of a database server: engine `duckdb`, offered as a third "File" tab in the add-connection dialog **only when `LIZARD_STORAGE_URL` is configured**.
 - **Accepted types** (`lib/connection-files.ts`): `.csv`, `.tsv`, `.json`, `.jsonl`/`.ndjson`, `.parquet`, `.xlsx`, `.avro`. No upload size limit.
@@ -551,6 +553,130 @@ many instances and non-database data — without changing what a user configures
 about a second and serves repeat views instantly; an XLSX upload is browsable and
 chartable like any table; two instances behind a load balancer share cache, invalidation
 and query limits through Redis; the Docker image contains no source code.
+
+### Phase 11 — DuckDB engine target (`LIZARD_DUCKDB_URL`) 🦆 *(11A–11B as built)*
+
+DuckDB 2.0 ships a server mode (the **Quack** protocol: `duckdb -serve` /
+`CALL quack_serve(...)`, clients `ATTACH 'quack:host:port' (TOKEN …)` then `CONNECT`). One
+setting decides where Lizard's DuckDB work runs, parsed with `env.url()` into a target
+(`lib/federation/duckdb-target.ts`) and applied in `lib/federation/duckdb-runtime.ts`:
+
+| `LIZARD_DUCKDB_URL` | Target | Effect |
+| --- | --- | --- |
+| `memory://` (default) | `memory` | Embedded, private in-memory DuckDB per query / per pooled connection — unchanged behaviour |
+| `file:///dir` | `file` | Embedded, `temp_directory=dir` so large joins/sorts spill to disk |
+| `http://host:port?token=…` | `server` | Quack server, plain HTTP (`ATTACH … (TOKEN …, DISABLE_SSL true)`) |
+| `https://host:port?token=…` | `server` | Quack server, TLS |
+
+**Facts established against DuckDB v2.0.0** (scratch probes + `tests/integration/duckdb-server.test.ts`):
+- Only `quack:host:port` is a valid client URI; `http://…` is read as a remote *file*.
+  Lizard accepts `http(s)://` (a real URL) and maps it. Local hosts default to HTTP, any
+  other host to HTTPS — `DISABLE_SSL true` on `ATTACH` is the only working override
+  (`SSL false` / `USE_SSL false` are silently ignored).
+- After `CONNECT`, `INSTALL`/`ATTACH` execute **on the server** and are **server-wide** —
+  visible to every client session.
+- **Driver-level bound parameters are not carried** over Quack (`$1`/`?` → "Values were not
+  provided"). SQL-level `PREPARE name AS …` + `EXECUTE name(<literals>)` + `DEALLOCATE`
+  **does** work (as separate calls — combined in one statement the `EXECUTE` result is lost).
+- **Client interrupts don't stop server work** — a cancelled statement runs to completion.
+- `SET SESSION` is per client session (timezone is inlined as a quoted literal).
+- **No per-session sandbox:** `disabled_filesystems` "cannot be set locally" and
+  `lock_configuration` "can only be set globally" — a shared server can't lock down one
+  client's session.
+- `json_serialize_sql(sql)` returns the parsed query: `BASE_TABLE` nodes carry
+  `catalog_name` / `schema_name` (a two-part `x.t` puts `x` in `schema_name`, which DuckDB
+  resolves as a database when one is attached), CTE references are one-part
+  `BASE_TABLE`s, and calls appear as `FUNCTION` / `TABLE_FUNCTION` nodes.
+
+**11A — as built:**
+- `env.url(name, fallback?): URL` in `config/env.ts` — cached per variable + value
+  (`env.url(X) === env.url(X)`), and a relative `file://` or `sqlite://` URL
+  (`file://./data`, `sqlite://../x.sqlite`, `sqlite://data/x.sqlite` — Node parses the first
+  segment as the host) resolves to an absolute `<scheme>:///…` against `process.cwd()` via
+  `resolveFromCwd`. `file:./data` (no slashes) can't be supported: the URL parser itself
+  turns it into `/data`. Path URLs (`file:`, `sqlite:`) must not contain a raw `?` or `#`
+  (the parser would silently cut the path there — a different folder) or an invalid `%`
+  escape: `env.url` throws asking for `%3F` / `%23` / `%25`. Spaces are fine. Invalid values throw with the variable name
+  and the percent-encoding hint, never the value. `DUCKDB_URL`, `METADATA_URL`
+  (default `sqlite://./data/lizard.sqlite`) and `CACHE_URL` are all read through it.
+  Validation fails startup for an unknown scheme, missing port, missing/short token
+  (< 4 chars), a path or unknown query parameters; the URL is only ever shown redacted
+  (`token=***`). `instrumentation.ts` validates and logs the mode at boot.
+- `file://` applies to every embedded instance (federation, Mongo-via-SQL pool,
+  file-connection pool) through `createLocalInstance()`.
+- **Federation on a server:** one shared client instance attaches the server as
+  `lizard_server` (re-attached automatically after a failure). Each query opens a bounded
+  session (`openServerSession(target, signal)`: connect under the federation timeout and
+  the caller's signal; a late connection is closed) and `CONNECT`s.
+- **Attach once per process, fresh:** `ensureAttachedOnServer` is a per-connection
+  `createSingleton` — the first use in a process runs `DETACH IF EXISTS` + `ATTACH`
+  (`READ_ONLY` for Postgres/MySQL) plus that engine's `INSTALL`/`LOAD`; later queries skip
+  all three; concurrent first uses share one attach. A restart, a second replica or a failed
+  `CONNECT` (which resets the singleton) therefore re-attaches with current credentials
+  instead of trusting what's on the server. `onConnectionChange` drops the entry and queues
+  the old name in `staleNames`, detached on the next server connection (retried until it
+  succeeds), so renames and password changes can't leave stale attachments.
+- **Query guard (`lib/federation/duckdb-guard.ts`):** before running on the server,
+  `assertAllowedOnServer` parses the wrapped SQL with `json_serialize_sql` and rejects any
+  catalog — or two-part name matching another attached database — outside the query's
+  connections, and any file/env/remote-access function (`read_*`, `parquet_*`, `glob`,
+  `getenv`, `*_scan`, `*_query`, `*_execute`, `*_attach`, `query`, `query_table`,
+  `duckdb_secrets`, …). This replaces the embedded lockdown, which can't exist per session.
+- **Sessions close after their work:** `DuckDBSession.bounded(work, signal, message)` races
+  work against the federation timeout and the caller's signal; disposal waits for the
+  in-flight work before closing, because closing a DuckDB connection mid-query crashes
+  natively. Remote queries always set a session timezone (UTC when none is given).
+- **Parameters on a server:** `readAll(conn, sql, params, remote)` in `duckdb-runtime.ts`
+  runs `PREPARE lz_<uuid> AS <sql>` → `EXECUTE lz_<uuid>(…)` → `DEALLOCATE`, with values
+  rendered by `toDuckDBLiteral` (`lib/federation/duckdb-literal.ts`: `NULL`, numbers,
+  bigints, booleans, escaped strings, `TIMESTAMPTZ` dates, lists; anything else is refused).
+  Embedded instances keep native binding.
+- **Stays embedded even in server mode:** only queries touching a file connection (cache
+  is on Lizard's disk) — see 11C.
+
+**11B — as built (Mongo SQL client on the server):**
+- `MongoDuckdbClient` (what `getClient()` returns for MongoDB) always runs on the server
+  when `LIZARD_DUCKDB_URL` is a server: it opens a server session (`openServerSession`),
+  attaches through federation's shared `attachConnections(db, connections, remote)` —
+  same attach-once singleton, same query guard (scoped to its own connection) — then
+  `USE <conn>.<db>` and runs through `readAll` (parameters included). With `memory://` /
+  `file://` it keeps the pooled, locked-down embedded instance (`mongo/duckdb-pool.ts`).
+- Callers: AI `preview_data` / `test_relation`, the relationship verifier and
+  computed-column validation. (Browsing and global search on
+  MongoDB use the native driver, not this client.) SQL mode on a MongoDB connection in
+  Explore/dashboards already went through federation in 11A.
+- With `using` + async: always `return await` inside a `using` scope — returning the
+  pending promise disposes the session mid-query (DuckDB surfaces it as `bad_weak_ptr`).
+
+**Rules (keep them):**
+- Never log or render `LIZARD_DUCKDB_URL` unredacted — use `DUCKDB_TARGET_LABEL` /
+  `redactDuckDBUrl`.
+- Read every URL-valued setting through `env.url` (metadata, cache, storage, DuckDB, AI
+  base URLs) — never `process.env` + string slicing or a second `resolveFromCwd`. The
+  returned `URL` is cached and shared: treat it as read-only and copy (`new URL(url)`)
+  before changing `searchParams`, `password`, etc.
+- With a server configured, use the server — no silent local fallback (file connections
+  are the only exception, until 11C). Parameters go through `readAll`, never driver binding
+  on a server session.
+- Attachments on a server are shared state: name them after the connection, attach fresh
+  once per process through `ensureAttachedOnServer`, detach on change — never per query,
+  never `ATTACH IF NOT EXISTS` (it silently keeps stale credentials).
+- Every query sent to a server goes through `assertAllowedOnServer` first; every server call
+  goes through `DuckDBSession.bounded`.
+
+**Next (not built):**
+- **11C — File connections on the server.** Build the `.duckdb` cache locally as today,
+  then copy its tables into a per-connection database on the server
+  (`CREATE TABLE srv.<conn>.<t> AS SELECT …` over Quack), refreshed on re-upload/widget
+  change and dropped on delete — so federation and previews over uploads also run remotely.
+- **11D — Server-side time limits.** Because client cancellation doesn't reach the server,
+  find and apply a server-side statement time limit before routing heavy workloads there.
+
+**Done when (11A):** with `LIZARD_DUCKDB_URL=http://localhost:9494?token=…` and
+`duckdb -serve` running, a cross-database Explore query and dashboard panels return the
+same results as embedded mode, `duckdb_databases()` on the server shows each connection
+attached once, editing a connection detaches it, and an invalid URL stops startup with a
+redacted message.
 
 ### Later / stretch
 - SQLite behind the same driver abstraction (relational, easiest engine after MySQL).

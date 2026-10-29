@@ -1,6 +1,5 @@
-import { pathToFileURL } from "node:url";
+import { env } from "@/config/env";
 import { CrudError } from "@/lib/errors";
-import { resolveFromCwd } from "@/lib/resolve-path";
 
 export interface LocalStorageConfig {
   kind: "file";
@@ -20,17 +19,12 @@ export interface S3StorageConfig {
 
 export type StorageConfig = LocalStorageConfig | S3StorageConfig;
 
-const FILE_PREFIX = "file://";
-
-function parseLocal(raw: string): LocalStorageConfig {
-  const location = decodeURIComponent(raw.slice(FILE_PREFIX.length));
-  if (!location) throw new CrudError("LIZARD_STORAGE_URL file:// location is empty", 500);
-  const root = pathToFileURL(resolveFromCwd(location)).href;
-  return { kind: "file", root: root.endsWith("/") ? root : `${root}/` };
+function parseLocal(url: URL): LocalStorageConfig {
+  if (url.pathname === "/") throw new CrudError("LIZARD_STORAGE_URL file:// location is empty", 500);
+  return { kind: "file", root: url.href.endsWith("/") ? url.href : `${url.href}/` };
 }
 
-function parseS3(raw: string): S3StorageConfig {
-  const url = new URL(raw);
+function parseS3(url: URL): S3StorageConfig {
   const bucket = decodeURIComponent(url.pathname.replace(/^\/+|\/+$/g, ""));
   if (!url.username || !url.password) throw new CrudError("LIZARD_STORAGE_URL s3:// is missing <key>:<secret>", 500);
   if (!url.host) throw new CrudError("LIZARD_STORAGE_URL s3:// is missing a domain", 500);
@@ -50,19 +44,22 @@ function parseS3(raw: string): S3StorageConfig {
   };
 }
 
-export function parseStorageUrl(raw: string): StorageConfig {
-  const value = raw.trim();
-  if (value.startsWith(FILE_PREFIX)) return parseLocal(value);
-  if (value.startsWith("s3://")) return parseS3(value);
+export function parseStorageUrl(url: URL): StorageConfig {
+  if (url.protocol === "file:") return parseLocal(url);
+  if (url.protocol === "s3:") return parseS3(url);
   throw new CrudError("LIZARD_STORAGE_URL must start with file:// or s3://", 500);
 }
 
+function storageUrl(): URL | undefined {
+  return env.url("LIZARD_STORAGE_URL") ?? env.url("LIZARD_STORAGE");
+}
+
 export function isStorageConfigured(): boolean {
-  return Boolean((process.env.LIZARD_STORAGE_URL ?? process.env.LIZARD_STORAGE)?.trim());
+  return storageUrl() !== undefined;
 }
 
 export function readStorageConfig(): StorageConfig {
-  const raw = process.env.LIZARD_STORAGE_URL ?? process.env.LIZARD_STORAGE;
-  if (!raw?.trim()) throw new CrudError("File storage is not configured — set LIZARD_STORAGE_URL", 503);
-  return parseStorageUrl(raw);
+  const url = storageUrl();
+  if (!url) throw new CrudError("File storage is not configured — set LIZARD_STORAGE_URL", 503);
+  return parseStorageUrl(url);
 }

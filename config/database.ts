@@ -1,9 +1,7 @@
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { env } from "./env";
 
-export const DEFAULT_METADATA_URL = `sqlite://${pathToFileURL(join(/*turbopackIgnore: true*/ process.cwd(), "data", "lizard.sqlite")).pathname}`;
-export const METADATA_URL = env("LIZARD_METADATA_URL", DEFAULT_METADATA_URL);
+export const DEFAULT_METADATA_URL = "sqlite://./data/lizard.sqlite";
+export const METADATA_URL = env.url("LIZARD_METADATA_URL", DEFAULT_METADATA_URL);
 export const METADATA_POOL_MAX = env.int("LIZARD_METADATA_POOL_MAX", 10, { min: 1 });
 
 export const POSTGRES_READ_STATEMENT_TIMEOUT_MS = env.int("LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT_MS", 30_000);
@@ -20,6 +18,8 @@ export const DB_CANCEL_TIMEOUT_MS = env.int("LIZARD_DB_CANCEL_TIMEOUT_MS", 2_000
 
 export const FEDERATED_QUERY_TIMEOUT_MS = env.int("LIZARD_FEDERATED_QUERY_TIMEOUT_MS", 45_000);
 export const FEDERATED_QUERY_CONCURRENCY = env.int("LIZARD_FEDERATED_QUERY_CONCURRENCY", 8);
+
+export const DUCKDB_URL = env.url("LIZARD_DUCKDB_URL", "memory://");
 
 export const POOL_IDLE_TTL_MS = env.int("LIZARD_POOL_IDLE_TTL_MS", 10 * 60_000);
 
