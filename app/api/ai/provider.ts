@@ -3,6 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import type { LanguageModel } from "ai";
+import { env } from "@/config/env";
 import {
   AI_API_KEY_ENV as API_KEY_ENV,
   AI_DEFAULT_MODEL as DEFAULT_MODEL,
@@ -31,7 +32,7 @@ function resolveOpenAiApi(): OpenAiApi {
 
 function providerSettings(apiKeyEnv: string, baseUrlEnv?: string): ProviderSettings {
   const apiKey = process.env[apiKeyEnv];
-  const baseURL = baseUrlEnv ? process.env[baseUrlEnv] || undefined : undefined;
+  const baseURL = baseUrlEnv ? env.url(baseUrlEnv)?.href : undefined;
   return { ...(apiKey ? { apiKey } : {}), ...(baseURL ? { baseURL } : {}) };
 }
 

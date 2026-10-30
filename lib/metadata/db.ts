@@ -20,23 +20,13 @@ export interface CountRow {
   n: number;
 }
 
-function parseMetadataUrl(raw: string): URL {
-  try {
-    return new URL(raw);
-  } catch (err) {
-    throw new Error("Invalid LIZARD_METADATA_URL — percent-encode special characters (@ # / ?) in the username and password", {
-      cause: err,
-    });
-  }
-}
-
 function dialectOf(url: URL): MetaDialect {
   if (url.protocol === "sqlite:") return "sqlite";
   if (url.protocol === "postgres:" || url.protocol === "postgresql:") return "postgres";
   throw new Error(`Unsupported LIZARD_METADATA_URL protocol "${url.protocol}" — use postgres:// or sqlite://`);
 }
 
-const METADATA = parseMetadataUrl(METADATA_URL);
+const METADATA = METADATA_URL;
 
 export const DIALECT: MetaDialect = dialectOf(METADATA);
 
@@ -68,8 +58,8 @@ const METADATA_SCOPE = DIALECT === "postgres" ? (METADATA_SCHEMA ?? "public") : 
 
 export const CACHE_CHANNEL = limit(`lizard_cache_${METADATA_SCOPE}`, POSTGRES_IDENTIFIER_MAX_LENGTH);
 
-function sqlitePath(url: URL = METADATA): string {
-  return decodeURIComponent(url.host + url.pathname);
+function sqlitePath(): string {
+  return decodeURIComponent(METADATA.pathname);
 }
 
 type Schema = Record<string, Record<string, unknown>>;

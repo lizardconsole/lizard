@@ -1,18 +1,22 @@
-import { DuckDBInstance } from "@duckdb/node-api";
+import type { DuckDBInstance } from "@duckdb/node-api";
+import { createLocalInstance } from "@/lib/federation/duckdb-runtime";
 import type { ConnectionConfig } from "@/lib/types";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { POOL_IDLE_TTL_MS } from "@/config";
+import { createSingleton } from "@/lib/promise";
 import { PoolRegistry } from "../pool/registry";
 import { onConnectionChange } from "@/lib/metadata/store";
 
-const instances = new PoolRegistry<Promise<DuckDBInstance>>({
-  idleMs: POOL_IDLE_TTL_MS,
-  dispose: (pending) => void pending.then((db) => db.closeSync()).catch(() => {}),
-});
+const getInstance = createSingleton<DuckDBInstance>(
+  new PoolRegistry<Promise<DuckDBInstance>>({
+    idleMs: POOL_IDLE_TTL_MS,
+    dispose: (pending) => void pending.then((db) => db.closeSync()).catch(() => {}),
+  }),
+);
 
 async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
-  const instance = await DuckDBInstance.create(":memory:");
+  const instance = await createLocalInstance();
   try {
     const setup = await instance.connect();
     try {
@@ -33,19 +37,11 @@ async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
 }
 
 export function getPooledMongoDuckDBInstance(conn: ConnectionConfig): Promise<DuckDBInstance> {
-  let pending = instances.get(conn.id);
-  if (!pending) {
-    pending = attachAndLock(conn).catch((e) => {
-      if (instances.get(conn.id) === pending) instances.delete(conn.id);
-      throw e;
-    });
-    instances.set(conn.id, pending);
-  }
-  return pending;
+  return getInstance(conn.id, () => attachAndLock(conn));
 }
 
 export function closePools(connectionId: string): void {
-  instances.delete(connectionId);
+  getInstance.delete(connectionId);
 }
 
 onConnectionChange(closePools);

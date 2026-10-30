@@ -1,5 +1,73 @@
 import { describe, expect, it } from "vitest";
-import { once } from "@/lib/promise";
+import { createSingleton, once } from "@/lib/promise";
+
+describe("createSingleton", () => {
+  it("creates once per key and keeps the value after it settles", async () => {
+    const getOrCreate = createSingleton<number>();
+    let calls = 0;
+    const create = async () => ++calls;
+    const [a, b] = [getOrCreate("x", create), getOrCreate("x", create)];
+    expect(b).toBe(a);
+    expect(await a).toBe(1);
+    expect(await getOrCreate("x", create)).toBe(1);
+    expect(await getOrCreate("y", create)).toBe(2);
+    expect(calls).toBe(2);
+  });
+
+  it("evicts a rejected value so the next call retries", async () => {
+    const getOrCreate = createSingleton<string>();
+    let calls = 0;
+    const flaky = async () => {
+      calls++;
+      if (calls === 1) throw new Error("boom");
+      return "ok";
+    };
+    await expect(getOrCreate("x", flaky)).rejects.toThrow("boom");
+    expect(getOrCreate.peek("x")).toBeUndefined();
+    expect(await getOrCreate("x", flaky)).toBe("ok");
+  });
+
+  it("also evicts when create throws synchronously", async () => {
+    const getOrCreate = createSingleton<string>();
+    await expect(
+      getOrCreate("x", () => {
+        throw new Error("sync");
+      }),
+    ).rejects.toThrow("sync");
+    expect(getOrCreate.peek("x")).toBeUndefined();
+  });
+
+  it("does not evict a newer value when an older one rejects late", async () => {
+    const getOrCreate = createSingleton<string>();
+    const { promise: gate, reject } = Promise.withResolvers<string>();
+    const stale = getOrCreate("x", () => gate);
+    getOrCreate.delete("x");
+    const fresh = getOrCreate("x", async () => "fresh");
+    reject(new Error("late"));
+    await expect(stale).rejects.toThrow("late");
+    expect(getOrCreate.peek("x")).toBe(fresh);
+  });
+
+  it("deletes only the expected value when one is given", async () => {
+    const getOrCreate = createSingleton<string>();
+    const old = getOrCreate("x", async () => "old");
+    getOrCreate.delete("x");
+    const current = getOrCreate("x", async () => "current");
+    getOrCreate.delete("x", old);
+    expect(getOrCreate.peek("x")).toBe(current);
+    getOrCreate.delete("x", current);
+    expect(getOrCreate.peek("x")).toBeUndefined();
+  });
+
+  it("peeks and deletes without creating", async () => {
+    const getOrCreate = createSingleton<string>();
+    expect(getOrCreate.peek("x")).toBeUndefined();
+    const value = getOrCreate("x", async () => "v");
+    expect(getOrCreate.peek("x")).toBe(value);
+    getOrCreate.delete("x");
+    expect(getOrCreate.peek("x")).toBeUndefined();
+  });
+});
 
 describe("once", () => {
   it("returns the same promise to every caller while the task is running", async () => {

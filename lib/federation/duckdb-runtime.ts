@@ -1,0 +1,175 @@
+import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
+import type { ConnectionConfig } from "@/lib/types";
+import { DUCKDB_URL, FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
+import { createGlobal } from "@/lib/global";
+import { createSingleton, type Singleton } from "@/lib/promise";
+import { logger } from "@/lib/logger";
+import { onConnectionChange } from "@/lib/metadata/store";
+import { withTimeout } from "@/lib/timeout";
+import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { v7 } from "@/lib/uuid";
+import { assertServerQueryAllowed, collectReferences } from "./duckdb-guard";
+import { toDuckDBLiteral } from "./duckdb-literal";
+import { parseDuckDBTarget, redactDuckDBUrl, type ServerTarget } from "./duckdb-target";
+
+export const DUCKDB_TARGET = parseDuckDBTarget(DUCKDB_URL);
+export const DUCKDB_TARGET_LABEL = redactDuckDBUrl(DUCKDB_URL);
+
+const SERVER_ALIAS = "lizard_server";
+
+const runtimeLog = logger.child({ component: "duckdb", target: DUCKDB_TARGET_LABEL });
+
+export function createLocalInstance(): Promise<DuckDBInstance> {
+  if (DUCKDB_TARGET.kind === "file") return DuckDBInstance.create(":memory:", { temp_directory: DUCKDB_TARGET.directory });
+  return DuckDBInstance.create(":memory:");
+}
+
+export interface DuckDBSession extends Disposable {
+  conn: DuckDBConnection;
+  bounded<T>(work: Promise<T>, signal: AbortSignal, message: string): Promise<T>;
+}
+
+function createSession(conn: DuckDBConnection, close: () => void): DuckDBSession {
+  let inFlight: Promise<unknown> = Promise.resolve();
+  return {
+    conn,
+    bounded(work, signal, message) {
+      inFlight = work.catch(() => {});
+      return withTimeout(work, FEDERATED_QUERY_TIMEOUT_MS, message, { signal });
+    },
+    [Symbol.dispose]() {
+      void inFlight.finally(close);
+    },
+  };
+}
+
+export async function openLocalSession(): Promise<DuckDBSession> {
+  const instance = await createLocalInstance();
+  const conn = await instance.connect();
+  return createSession(conn, () => {
+    try {
+      conn.closeSync();
+    } catch {}
+    try {
+      instance.closeSync();
+    } catch {}
+  });
+}
+
+interface ServerState {
+  getClient: Singleton<DuckDBInstance>;
+  attached: Singleton<string>;
+  staleNames: Set<string>;
+}
+
+const server = createGlobal<ServerState>("duckdb.server", () => ({
+  getClient: createSingleton(),
+  attached: createSingleton(),
+  staleNames: new Set(),
+}));
+
+async function attachServer(target: ServerTarget): Promise<DuckDBInstance> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const setup = await instance.connect();
+  try {
+    const ssl = target.ssl ? "" : ", DISABLE_SSL true";
+    await setup.run(`ATTACH ${quoteLiteral(target.uri)} AS ${SERVER_ALIAS} (TOKEN ${quoteLiteral(target.token)}${ssl})`);
+    return instance;
+  } catch (e) {
+    instance.closeSync();
+    throw e;
+  } finally {
+    setup.disconnectSync();
+  }
+}
+
+async function detachStaleNames(conn: DuckDBConnection): Promise<void> {
+  for (const name of [...server.staleNames]) {
+    server.staleNames.delete(name);
+    try {
+      await conn.run(`DETACH DATABASE IF EXISTS ${quoteIdentifier(name)}`);
+    } catch (err) {
+      server.staleNames.add(name);
+      runtimeLog.warn({ err, name }, "failed to detach a changed connection from the DuckDB server; will retry");
+    }
+  }
+}
+
+async function connectToServer(target: ServerTarget): Promise<DuckDBConnection> {
+  const pending = server.getClient(target.uri, () => attachServer(target));
+  const conn = await (await pending).connect();
+  try {
+    await conn.run(`CONNECT ${SERVER_ALIAS}`);
+  } catch (e) {
+    conn.disconnectSync();
+    server.getClient.delete(target.uri, pending);
+    server.attached = createSingleton();
+    runtimeLog.warn({ err: e instanceof Error ? e.message : String(e) }, "DuckDB server connection failed; will reattach");
+    throw e;
+  }
+  await detachStaleNames(conn);
+  return conn;
+}
+
+export async function openServerSession(target: ServerTarget, signal: AbortSignal): Promise<DuckDBSession> {
+  const connecting = connectToServer(target);
+  try {
+    const conn = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT_MS, "Timed out connecting to the DuckDB server", { signal });
+    return createSession(conn, () => {
+      try {
+        conn.closeSync();
+      } catch {}
+    });
+  } catch (e) {
+    connecting.then((conn) => conn.closeSync()).catch(() => {});
+    throw e;
+  }
+}
+
+export function ensureAttachedOnServer(db: DuckDBConnection, conn: ConnectionConfig, attach: () => Promise<void>): Promise<string> {
+  return server.attached(conn.id, async () => {
+    await db.run(`DETACH DATABASE IF EXISTS ${quoteIdentifier(conn.name)}`);
+    await attach();
+    return conn.name;
+  });
+}
+
+export async function assertAllowedOnServer(db: DuckDBConnection, sql: string, connections: string[]): Promise<void> {
+  const reader = await db.runAndReadAll(
+    `SELECT json_serialize_sql(${quoteLiteral(sql)}) AS ast, (SELECT list(database_name) FROM duckdb_databases()) AS databases`,
+  );
+  const [row] = reader.getRowObjectsJson() as { ast: string; databases: string[] }[];
+  const ast = JSON.parse(row?.ast ?? "{}") as { error?: boolean; error_message?: string };
+  if (ast.error) throw new Error(ast.error_message ?? "Could not parse the query");
+  assertServerQueryAllowed(collectReferences(ast), connections, row?.databases ?? []);
+}
+
+async function forgetOnServer(connectionId: string): Promise<void> {
+  if (DUCKDB_TARGET.kind !== "server") return;
+  const pending = server.attached.peek(connectionId);
+  if (!pending) return;
+  server.attached.delete(connectionId, pending);
+  const name = await pending.catch(() => null);
+  if (!name) return;
+  server.staleNames.add(name);
+  const conn = await connectToServer(DUCKDB_TARGET);
+  conn.closeSync();
+}
+
+onConnectionChange((connectionId) => {
+  forgetOnServer(connectionId).catch((err) =>
+    runtimeLog.warn({ err, connectionId }, "failed to detach changed connection from DuckDB server"),
+  );
+});
+
+export async function readAll(conn: DuckDBConnection, sql: string, params: unknown[] | undefined, remote: boolean) {
+  if (!params?.length) return conn.runAndReadAll(sql);
+  if (!remote) return conn.runAndReadAll(sql, params as DuckDBValue[]);
+  const name = `lz_${v7().replaceAll("-", "")}`;
+  await conn.run(`PREPARE ${name} AS ${sql}`);
+  try {
+    return await conn.runAndReadAll(`EXECUTE ${name}(${params.map(toDuckDBLiteral).join(", ")})`);
+  } finally {
+    await conn.run(`DEALLOCATE ${name}`).catch(() => {});
+  }
+}

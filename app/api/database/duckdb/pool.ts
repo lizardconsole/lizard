@@ -1,7 +1,9 @@
-import { DuckDBInstance } from "@duckdb/node-api";
+import type { DuckDBInstance } from "@duckdb/node-api";
+import { createLocalInstance } from "@/lib/federation/duckdb-runtime";
 import type { ConnectionConfig } from "@/lib/types";
 import { POOL_IDLE_TTL_MS } from "@/config";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
+import { createSingleton } from "@/lib/promise";
 import { PoolRegistry } from "../pool/registry";
 import { attachFileCache } from "./file-cache";
 import { fileColumnWidgets, widgetSignature } from "./file-tables";
@@ -26,19 +28,21 @@ function closeIfIdle(loaded: LoadedFile): void {
   } catch {}
 }
 
-const instances = new PoolRegistry<Promise<LoadedFile>>({
-  idleMs: POOL_IDLE_TTL_MS,
-  dispose: (pending) =>
-    void pending
-      .then((loaded) => {
-        loaded.retired = true;
-        closeIfIdle(loaded);
-      })
-      .catch(() => {}),
-});
+const getLoaded = createSingleton<LoadedFile>(
+  new PoolRegistry<Promise<LoadedFile>>({
+    idleMs: POOL_IDLE_TTL_MS,
+    dispose: (pending) =>
+      void pending
+        .then((loaded) => {
+          loaded.retired = true;
+          closeIfIdle(loaded);
+        })
+        .catch(() => {}),
+  }),
+);
 
 async function loadAndLock(conn: ConnectionConfig): Promise<LoadedFile> {
-  const instance = await DuckDBInstance.create(":memory:");
+  const instance = await createLocalInstance();
   try {
     const setup = await instance.connect();
     try {
@@ -57,23 +61,14 @@ async function loadAndLock(conn: ConnectionConfig): Promise<LoadedFile> {
   }
 }
 
-function load(conn: ConnectionConfig): Promise<LoadedFile> {
-  const pending: Promise<LoadedFile> = loadAndLock(conn).catch((e) => {
-    if (instances.get(conn.id) === pending) instances.delete(conn.id);
-    throw e;
-  });
-  instances.set(conn.id, pending);
-  return pending;
-}
-
 export async function acquireFileInstance(conn: ConnectionConfig): Promise<FileInstanceLease> {
   const signature = widgetSignature(await fileColumnWidgets(conn));
   for (;;) {
-    const pending = instances.get(conn.id);
-    const loaded = await (pending ?? load(conn));
+    const pending = getLoaded.peek(conn.id);
+    const loaded = await (pending ?? getLoaded(conn.id, () => loadAndLock(conn)));
     if (loaded.retired) continue;
     if (pending && loaded.signature !== signature) {
-      if (instances.get(conn.id) === pending) instances.delete(conn.id);
+      getLoaded.delete(conn.id, pending);
       const { invalidateCatalog } = await import("@/lib/introspect/catalog");
       invalidateCatalog(conn.id);
       continue;
@@ -100,15 +95,15 @@ export async function probeFileConnection(conn: ConnectionConfig): Promise<strin
 }
 
 export function closePools(connectionId: string): void {
-  instances.delete(connectionId);
+  getLoaded.delete(connectionId);
 }
 
 async function reloadIfWidgetsChanged(connectionId: string): Promise<void> {
-  const pending = instances.get(connectionId);
+  const pending = getLoaded.peek(connectionId);
   const loaded = await pending?.catch(() => null);
   if (!pending || !loaded) return;
   if (widgetSignature(await fileColumnWidgets(loaded.conn)) === loaded.signature) return;
-  if (instances.get(connectionId) === pending) instances.delete(connectionId);
+  getLoaded.delete(connectionId, pending);
   const { invalidateCatalog } = await import("@/lib/introspect/catalog");
   invalidateCatalog(connectionId);
 }
