@@ -172,7 +172,6 @@ export interface DashboardOptions {
 
   datetimeDefault?: TimeRange | null;
 
-  layout?: "grid" | "solo";
   rows?: DashboardRow[];
 }
 

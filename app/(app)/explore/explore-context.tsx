@@ -46,9 +46,6 @@ interface ExploreContextValue {
   recordHistory(entry: SearchHistoryEntry | SqlHistoryEntry): void;
   drawerOpen: boolean;
   setDrawerOpen(open: boolean): void;
-  drawerTab: "history" | "saved";
-  setDrawerTab(tab: "history" | "saved"): void;
-  openDrawer(tab: "history" | "saved"): void;
   restoreEntry(entry: HistoryEntry): void;
   pendingRestoreSearch: Pending<SearchHistoryEntry> | null;
   pendingRestoreSql: Pending<SqlHistoryEntry> | null;
@@ -81,11 +78,6 @@ export function ExploreProvider({ children }: ChildrenProps) {
   const [history, setHistory] = useHistoryStore();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<"history" | "saved">("history");
-  const openDrawer = (t: "history" | "saved") => {
-    setDrawerTab(t);
-    setDrawerOpen(true);
-  };
   useKey("h", () => setDrawerOpen((o) => !o), { meta: true });
 
   const recordHistory = (entry: SearchHistoryEntry | SqlHistoryEntry) => {
@@ -119,9 +111,6 @@ export function ExploreProvider({ children }: ChildrenProps) {
         recordHistory,
         drawerOpen,
         setDrawerOpen,
-        drawerTab,
-        setDrawerTab,
-        openDrawer,
         restoreEntry,
         pendingRestoreSearch,
         pendingRestoreSql,

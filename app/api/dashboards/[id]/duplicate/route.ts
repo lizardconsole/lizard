@@ -10,7 +10,6 @@ const bodySchema = z.object({
   tags: z.array(z.string()).optional(),
   shared: z.boolean().optional(),
   teamIds: z.array(z.string()).optional(),
-  layout: z.enum(["grid", "solo"]).optional(),
 });
 
 export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
@@ -39,7 +38,7 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
       tags: body.tags ?? source.tags,
       teamIds,
       variables: source.variables,
-      options: { ...source.options, rows, layout: body.layout ?? source.options.layout ?? "grid" },
+      options: { ...source.options, rows },
     });
     for (const panel of source.panels) {
       await addPanel(panelIdMap.get(panel.id) ?? v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });

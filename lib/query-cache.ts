@@ -22,7 +22,7 @@ function cacheKey(key: string): string {
 }
 
 export function cacheKeyFor(
-  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect" | "params" | "maxRows">,
+  req: Pick<QueryRequest, "target" | "connections" | "sql" | "dialect" | "params" | "maxRows" | "shape">,
   connectionIds?: string[],
   timezone?: string,
 ): string {
@@ -34,6 +34,7 @@ export function cacheKeyFor(
     timezone,
     params: req.params,
     maxRows: req.maxRows,
+    shape: req.shape,
   });
 }
 

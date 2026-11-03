@@ -4,12 +4,11 @@ import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NUL } from "@/lib/utils";
-import { History as HistoryIcon, LayoutDashboard, Search, Terminal } from "lucide-react";
+import { History as HistoryIcon, Search, Terminal } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { SavedDashboardsPanel } from "./saved-dashboards-panel";
 import { ExploreProvider, useExplore, type HistoryEntry, ALL_CONNECTIONS } from "./explore-context";
 
 interface HistoryListProps {
@@ -58,9 +57,9 @@ function HistoryList({ history, onSelect }: HistoryListProps) {
 
 function ExploreChrome({ children }: ChildrenProps) {
   const pathname = usePathname();
-  const { history, drawerOpen, setDrawerOpen, drawerTab, setDrawerTab, openDrawer, restoreEntry } = useExplore();
+  const { history, drawerOpen, setDrawerOpen, restoreEntry } = useExplore();
 
-  const activeTab = pathname.startsWith("/explore/sql") ? "sql" : pathname.startsWith("/explore/search") ? "search" : "";
+  const activeTab = ["sql", "search"].find((tab) => pathname.startsWith(`/explore/${tab}`)) ?? "";
 
   return (
     <div>
@@ -76,7 +75,7 @@ function ExploreChrome({ children }: ChildrenProps) {
             </TabsTrigger>
           </TabsList>
           <span className="flex-1" />
-          <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => openDrawer("history")}>
+          <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => setDrawerOpen(true)}>
             <HistoryIcon className="size-3.5" />
             History
             <span className="text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
@@ -94,26 +93,9 @@ function ExploreChrome({ children }: ChildrenProps) {
             <SheetTitle>History</SheetTitle>
             <SheetDescription>Past searches and queries you&apos;ve run.</SheetDescription>
           </SheetHeader>
-          <Tabs
-            value={drawerTab}
-            onValueChange={(v) => setDrawerTab(v as "history" | "saved")}
-            className="flex-1 min-h-0 flex flex-col px-4"
-          >
-            <TabsList className="mb-2 self-start">
-              <TabsTrigger value="history">
-                <HistoryIcon className="size-3.5" /> History
-              </TabsTrigger>
-              <TabsTrigger value="saved">
-                <LayoutDashboard className="size-3.5" /> Saved dashboards
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
-              <HistoryList history={history} onSelect={restoreEntry} />
-            </TabsContent>
-            <TabsContent value="saved" className="min-h-0 overflow-y-auto scrollbar-thin pb-4">
-              <SavedDashboardsPanel />
-            </TabsContent>
-          </Tabs>
+          <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4">
+            <HistoryList history={history} onSelect={restoreEntry} />
+          </div>
         </SheetContent>
       </Sheet>
     </div>

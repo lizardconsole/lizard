@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FilterSet } from "@/lib/data/filters";
 
 export type SortDirection = "asc" | "desc";
@@ -43,22 +43,24 @@ export function useGridState(key: string) {
     cache.set(key, state);
   }, [key, state]);
 
-  function makeSetter<K extends keyof GridState>(field: K) {
-    return (value: Updater<GridState[K]>) => {
-      setState((s) => ({
-        ...s,
-        [field]: typeof value === "function" ? (value as (prev: GridState[K]) => GridState[K])(s[field]) : value,
-      }));
+  const setters = useMemo(() => {
+    function makeSetter<K extends keyof GridState>(field: K) {
+      return (value: Updater<GridState[K]>) => {
+        setState((s) => ({
+          ...s,
+          [field]: typeof value === "function" ? (value as (prev: GridState[K]) => GridState[K])(s[field]) : value,
+        }));
+      };
+    }
+    return {
+      setPage: makeSetter("page"),
+      setSort: makeSetter("sort"),
+      setSortDir: makeSetter("sortDir"),
+      setFilterSet: makeSetter("filterSet"),
+      setFilterOpen: makeSetter("filterOpen"),
+      setSearch: makeSetter("search"),
     };
-  }
+  }, []);
 
-  return {
-    ...state,
-    setPage: makeSetter("page"),
-    setSort: makeSetter("sort"),
-    setSortDir: makeSetter("sortDir"),
-    setFilterSet: makeSetter("filterSet"),
-    setFilterOpen: makeSetter("filterOpen"),
-    setSearch: makeSetter("search"),
-  };
+  return { ...state, ...setters };
 }

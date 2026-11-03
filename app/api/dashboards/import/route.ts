@@ -13,7 +13,6 @@ const bodySchema = z.object({
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
   teamIds: z.array(z.string()).optional(),
-  layout: z.enum(["grid", "solo"]).optional(),
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: z.array(dashboardVariableSchema),
@@ -48,7 +47,6 @@ export async function POST(req: Request) {
       tags: body.tags,
       teamIds: body.teamIds,
       options: {
-        layout: body.layout ?? (body.panels.length === 1 ? "solo" : "grid"),
         showDatetime: body.showDatetime ?? false,
         ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
       },

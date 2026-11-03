@@ -253,7 +253,6 @@ export default function DashboardsPage() {
         onOpenChange={setCreating}
         title="New dashboard"
         defaultName="New dashboard"
-        defaultLayout="grid"
         submitLabel="Create"
         onSubmit={handleCreateDashboard}
       />

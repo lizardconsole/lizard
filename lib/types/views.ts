@@ -1,4 +1,17 @@
 import type { SavedViewConfig } from "@/lib/schemas/saved-view";
+import type { BlockSpec } from "./dashboard";
+
+export interface ExploreView {
+  id: string;
+  ownerId: string;
+  shared: boolean;
+  name: string;
+  tags: string[];
+  spec: BlockSpec;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface RecordComment {
   id: string;

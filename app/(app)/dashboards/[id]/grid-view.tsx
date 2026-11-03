@@ -3,7 +3,7 @@
 import { usePermission } from "@/hooks/permission";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import type { CreatedResponse } from "@/lib/types/route";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -19,6 +19,7 @@ import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";
 import { PanelCard } from "./panel-card";
 import { RowHeader } from "./row-header";
+import { usePrefetchWhenIdle } from "./use-prefetch-when-idle";
 import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -34,11 +35,29 @@ import { referencesVariable, referencedVariableNames, DATETIME_VARIABLE_NAME } f
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
 import { v7 } from "@/lib/uuid";
+import { cn } from "@/lib/utils";
 import { parsePanelExport } from "@/lib/dashboard-export";
 
 const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};
 const GRID_COLUMNS = 12;
 const MIN_PANEL_HEIGHT = 3;
+
+const PRINT_PAGE_WIDTH_PX = 980;
+
+const PRINT_GRID_CLASS =
+  "print:w-(--print-width) print:[zoom:var(--print-zoom)] print:[&_.react-grid-layout]:grid! print:[&_.react-grid-layout]:h-auto! print:[&_.react-grid-layout]:grid-cols-12 print:[&_.react-grid-layout]:auto-rows-[40px] print:[&_.react-grid-layout]:gap-2";
+
+const PRINT_ITEM_CLASS =
+  "print:relative! print:inset-auto! print:transform-none! print:w-auto! print:h-auto! print:break-inside-avoid print:[grid-column:var(--print-col)/span_var(--print-span)] print:[grid-row:var(--print-row)/span_var(--print-rows)]";
+
+interface GridItem {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  height: number;
+  node: ReactNode;
+}
 
 interface PanelSize {
   w: number;
@@ -173,6 +192,9 @@ export function GridDashboardView({
   };
 
   const { width, mounted, containerRef, measureWidth } = useContainerWidth({ measureBeforeMount: true });
+  const prefetch = usePrefetchWhenIdle();
+  const [placed, setPlaced] = useState<Layout>([]);
+  const placedSignature = useRef("");
 
   useEffect(() => {
     if (dash) measureWidth();
@@ -396,6 +418,7 @@ export function GridDashboardView({
         refreshSeconds={dash.refreshSeconds}
         variables={[...variables, datetime]}
         editable={editMode}
+        prefetch={prefetch}
         onDelete={() => deletePanelDraft(p)}
         onEdit={() => setEditParam({ panel: p.id })}
         onDuplicate={() => duplicatePanelDraft(p)}
@@ -421,10 +444,25 @@ export function GridDashboardView({
     />
   );
 
-  const items = [
-    ...rows.map((r) => ({ key: rowLayoutId(r.id), y: r.y, node: renderRow(r), height: 1 })),
-    ...visiblePanels.map((p) => ({ key: p.id, y: p.y, node: renderCard(p), height: p.h })),
-  ].sort((a, b) => a.y - b.y);
+  const items: GridItem[] = [
+    ...rows.map((r) => ({ key: rowLayoutId(r.id), x: 0, y: r.y, w: GRID_COLUMNS, node: renderRow(r), height: 1 })),
+    ...visiblePanels.map((p) => ({ key: p.id, x: p.x, y: p.y, w: p.w, node: renderCard(p), height: p.h })),
+  ].sort((a, b) => a.y - b.y || a.x - b.x);
+
+  const placedById = new Map(placed.map((l) => [String(l.i), l]));
+  const printPlacement = (item: GridItem): CSSProperties => {
+    const at = placedById.get(item.key) ?? { x: item.x, y: item.y, w: item.w, h: item.height };
+    return { "--print-col": at.x + 1, "--print-span": at.w, "--print-row": at.y + 1, "--print-rows": at.h } as CSSProperties;
+  };
+
+  const onLayoutChange = (next: Layout) => {
+    const signature = next.map((l) => `${l.i}:${l.x},${l.y},${l.w},${l.h}`).join("|");
+    if (signature !== placedSignature.current) {
+      placedSignature.current = signature;
+      setPlaced(next);
+    }
+    handleLayoutChange(next);
+  };
 
   const layout = useMemo<Layout>(
     () => [
@@ -449,16 +487,22 @@ export function GridDashboardView({
 
   return (
     <div>
-      <Breadcrumbs items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]} />
+      <Breadcrumbs
+        className="print:hidden"
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
+      />
       <div className="flex items-center gap-1 mb-1 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
-        <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
+        <span className="print:hidden">
+          <DashboardPinButton dashboardId={dash.id} pinned={!!dash.pinned} variant="ghost" size="icon-sm" />
+        </span>
         <span className="flex-1" />
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
             {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
             {canEdit && (
               <AutoRefreshSelect
+                className="print:hidden"
                 value={(dash.refreshSeconds ?? 0) * 1000}
                 onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
               />
@@ -466,7 +510,7 @@ export function GridDashboardView({
           </ButtonGroup>
           {editMode && (
             <>
-              <ButtonGroup>
+              <ButtonGroup className="print:hidden">
                 <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                   <Plus className="size-3.5" /> Add panel
                 </Button>
@@ -487,7 +531,7 @@ export function GridDashboardView({
             </>
           )}
           {canEdit && (
-            <ButtonGroup>
+            <ButtonGroup className="print:hidden">
               <Button
                 size="sm"
                 variant="secondary"
@@ -522,7 +566,7 @@ export function GridDashboardView({
             </ButtonGroup>
           )}
           {editMode && (
-            <ButtonGroup>
+            <ButtonGroup className="print:hidden">
               <Button size="sm" variant="secondary" onClick={() => exitEditMode(false)}>
                 Cancel
               </Button>
@@ -547,11 +591,15 @@ export function GridDashboardView({
         </div>
       )}
 
-      <div ref={containerRef} className={editMode ? undefined : "rgl-view"}>
+      <div
+        ref={containerRef}
+        className={cn(editMode ? undefined : "rgl-view", PRINT_GRID_CLASS)}
+        style={{ "--print-width": `${width}px`, "--print-zoom": Math.min(1, PRINT_PAGE_WIDTH_PX / Math.max(width, 1)) } as CSSProperties}
+      >
         {!mounted ? null : stacked ? (
           <div className="space-y-2">
             {items.map((item) => (
-              <div key={item.key} style={{ height: item.height * 40 }}>
+              <div key={item.key} className="print:break-inside-avoid" style={{ height: item.height * 40 }}>
                 {item.node}
               </div>
             ))}
@@ -563,10 +611,12 @@ export function GridDashboardView({
             gridConfig={{ cols: GRID_COLUMNS, rowHeight: 40, margin: [8, 8], containerPadding: [0, 0] }}
             dragConfig={{ enabled: editMode, handle: ".drag-handle" }}
             resizeConfig={{ enabled: editMode }}
-            onLayoutChange={handleLayoutChange}
+            onLayoutChange={onLayoutChange}
           >
             {items.map((item) => (
-              <div key={item.key}>{item.node}</div>
+              <div key={item.key} className={PRINT_ITEM_CLASS} style={printPlacement(item)}>
+                {item.node}
+              </div>
             ))}
           </GridLayout>
         )}
@@ -599,16 +649,13 @@ export function GridDashboardView({
         defaultTags={dash.tags}
         defaultShared={dash.shared}
         defaultTeamIds={dash.teamIds}
-        defaultLayout={dash.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid")}
-        layoutEditable={false}
         submitLabel="Duplicate"
-        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
+        onSubmit={async ({ name, tags, shared, teamIds }) => {
           const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, {
             name,
             tags,
             shared,
             teamIds,
-            layout,
           });
           qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
           window.location.href = `/dashboards/${body.id}?edit=true`;

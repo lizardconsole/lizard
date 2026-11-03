@@ -130,6 +130,7 @@ interface TagNameRow {
 export const CONNECTION_TAGS: TagJoin = { table: "connection_tags", column: "connection_id" };
 export const DASHBOARD_TAGS: TagJoin = { table: "dashboard_tags", column: "dashboard_id" };
 export const TEAM_TAGS: TagJoin = { table: "team_tags", column: "team_id" };
+export const EXPLORE_VIEW_TAGS: TagJoin = { table: "explore_view_tags", column: "view_id" };
 
 export function tagsColumn(join: TagJoin, alias: string): string {
   const ids = `SELECT tag_id FROM ${join.table} WHERE ${join.column} = ${alias}.id`;
@@ -219,6 +220,7 @@ export async function pruneOrphanTags(): Promise<number> {
        SELECT tag_id FROM connection_tags
        UNION SELECT tag_id FROM dashboard_tags
        UNION SELECT tag_id FROM team_tags
+       UNION SELECT tag_id FROM explore_view_tags
      )`,
   ).run();
   return res.changes;
@@ -1684,7 +1686,7 @@ export async function getConnectionCleanupStats(connectionIds?: string | string[
   const userPrefsCount = await count(`SELECT COUNT(*) AS n FROM user_prefs ${userWhere}`, ...userParams);
   const dashboardPinsCount = await count(`SELECT COUNT(*) AS n FROM dashboard_pins ${userWhere}`, ...userParams);
   const orphanTagsCount = await count(
-    `SELECT COUNT(*) AS n FROM tags WHERE id NOT IN (SELECT tag_id FROM connection_tags) AND id NOT IN (SELECT tag_id FROM dashboard_tags) AND id NOT IN (SELECT tag_id FROM team_tags)`,
+    `SELECT COUNT(*) AS n FROM tags WHERE id NOT IN (SELECT tag_id FROM connection_tags) AND id NOT IN (SELECT tag_id FROM dashboard_tags) AND id NOT IN (SELECT tag_id FROM team_tags) AND id NOT IN (SELECT tag_id FROM explore_view_tags)`,
   );
 
   let hasLabel = false;

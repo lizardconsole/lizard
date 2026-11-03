@@ -156,6 +156,10 @@ export async function assertDashboardHasReadablePanel(user: User, dashboard: Das
   }
 }
 
+export async function filterReadable<T extends PanelLike>(user: User, items: T[]): Promise<T[]> {
+  return items.filter(await canReadPanel(user, items));
+}
+
 export async function filterReadableExport<T extends { panels: PanelLike[] }>(user: User, snapshot: T): Promise<T> {
   return { ...snapshot, panels: snapshot.panels.filter(await canReadPanel(user, snapshot.panels)) };
 }

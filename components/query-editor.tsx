@@ -100,7 +100,7 @@ interface QueryLanguageToggleProps {
 function QueryLanguageToggle({ language, onChange }: QueryLanguageToggleProps) {
   return (
     <Tabs value={language} onValueChange={(v) => onChange(v as QueryLanguage)}>
-      <TabsList>
+      <TabsList size="sm">
         <TabsTrigger value="mongo">MongoDB</TabsTrigger>
         <TabsTrigger value="sql">SQL (DuckDB)</TabsTrigger>
       </TabsList>
