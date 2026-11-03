@@ -23,14 +23,25 @@ export interface ShapedQuery {
 
 export const EMPTY_VIEW_STATE: ViewQueryState = { filters: { combinator: "and", conditions: [] }, search: "", sort: null };
 
+export function isEmptyViewState(state: ViewQueryState): boolean {
+  return state.filters.conditions.length === 0 && !state.search.trim() && !state.sort;
+}
+
 const TIMESTAMP_TYPES = /^(date|datetime|timestamp|timestamptz|timestamp with time zone)$/i;
 
 function isTimestampType(type: string | undefined): boolean {
   return !!type && TIMESTAMP_TYPES.test(type);
 }
 
-export function buildViewShape(state: ViewQueryState, columns: QueryResultColumn[], dialect: Dialect): ShapedQuery {
+function uniqueColumns(columns: QueryResultColumn[]): QueryResultColumn[] {
+  const counts = new Map<string, number>();
+  for (const c of columns) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
+  return columns.filter((c) => counts.get(c.name) === 1);
+}
+
+export function buildViewShape(state: ViewQueryState, allColumns: QueryResultColumn[], dialect: Dialect): ShapedQuery {
   const params: unknown[] = [];
+  const columns = uniqueColumns(allColumns);
   const typeOf = new Map(columns.map((c) => [c.name, c.type]));
   const push = (value: unknown) => {
     params.push(value);
@@ -42,7 +53,8 @@ export function buildViewShape(state: ViewQueryState, columns: QueryResultColumn
   function condition(f: FilterCondition): string | null {
     if (!typeOf.has(f.column) || !isComplete(f)) return null;
     const col = dialect.quoteIdent(f.column);
-    const dateOnly = isTimestampType(typeOf.get(f.column)) && isDateOnly(f.value);
+    const timestamp = isTimestampType(typeOf.get(f.column));
+    const dateOnly = timestamp && isDateOnly(f.value);
     switch (f.op) {
       case "null":
         return `${col} IS NULL`;
@@ -78,8 +90,14 @@ export function buildViewShape(state: ViewQueryState, columns: QueryResultColumn
         }
         return `${col} ${{ gt: ">", gte: ">=", lt: "<", lte: "<=" }[f.op]} ${push(f.value)}`;
       }
-      case "between":
+      case "between": {
+        if (timestamp && (isDateOnly(f.value) || isDateOnly(f.value2))) {
+          const from = push(isDateOnly(f.value) ? dayStart(String(f.value)) : f.value);
+          if (isDateOnly(f.value2)) return `(${col} >= ${from} AND ${col} < ${push(dayStart(nextDay(String(f.value2))))})`;
+          return `(${col} >= ${from} AND ${col} <= ${push(f.value2)})`;
+        }
         return `${col} BETWEEN ${push(f.value)} AND ${push(f.value2)}`;
+      }
       case "in":
         return `${col} IN (${(f.values ?? []).map((v) => push(v)).join(", ")})`;
       default:

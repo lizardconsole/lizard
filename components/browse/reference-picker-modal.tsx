@@ -12,9 +12,8 @@ import { TableSearchBar } from "./table-search-bar";
 import type { FilterSet } from "@/lib/data/filters";
 import type { RowListResponse } from "@/lib/types";
 import { Pagination } from "@/components/pagination";
+import { EMPTY_ARRAY } from "@/lib/empty";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
-
-const NO_INDEXED_COLUMNS: string[] = [];
 
 interface ReferencePickerModalProps {
   target: ColumnTarget;
@@ -101,7 +100,7 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
           <TableSearchBar
             columns={visibleCols}
             target={{ connection: target.connection, schema: target.schema, table: target.table }}
-            indexedColumns={meta?.table.indexedColumns ?? NO_INDEXED_COLUMNS}
+            indexedColumns={meta?.table.indexedColumns ?? EMPTY_ARRAY}
             filterSet={filterSet}
             onFilterChange={(s) => {
               setFilterSet(s);

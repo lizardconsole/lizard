@@ -1,7 +1,7 @@
 "use client";
 
 import { useConnPref } from "@/hooks/pref";
-import { EMPTY_ARRAY } from "@/lib/utils";
+import { EMPTY_ARRAY } from "@/lib/empty";
 import { useConnection, useConnectionsByName, type ConnectionOption } from "@/components/connections/use-connections";
 import { genKey } from "@/lib/gen-key";
 

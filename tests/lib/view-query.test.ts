@@ -80,6 +80,33 @@ describe("buildViewShape", () => {
     expect(shape).toEqual({});
   });
 
+  it("skips columns whose name appears more than once in the result", () => {
+    const joined = [{ name: "id", type: "integer" }, { name: "id", type: "integer" }, ...columns.slice(0, 1)];
+    const { shape } = buildViewShape(
+      state({
+        filters: { combinator: "and", conditions: [{ column: "id", op: "eq", value: 1 }] },
+        search: "x",
+        sort: { column: "id", dir: "asc" },
+      }),
+      joined,
+      postgresDialect,
+    );
+    expect(shape).toEqual({ where: `("name"::text ILIKE $1)` });
+  });
+
+  it("includes the whole end day when a timestamp 'between' uses dates", () => {
+    const { shape, params } = buildViewShape(
+      state({
+        filters: { combinator: "and", conditions: [{ column: "created_at", op: "between", value: "2026-11-01", value2: "2026-11-03" }] },
+      }),
+      columns,
+      postgresDialect,
+    );
+    expect(shape.where).toBe(`((("created_at" >= $1 AND "created_at" < $2)))`);
+    expect(params).toHaveLength(2);
+    expect(String(params[1])).toContain("2026-11-04");
+  });
+
   it("orders by a known column with the dialect's quoting", () => {
     expect(buildViewShape(state({ sort: { column: "amount", dir: "desc" } }), columns, mysqlDialect).shape).toEqual({
       orderBy: "`amount` DESC",

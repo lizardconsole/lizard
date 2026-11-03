@@ -46,8 +46,3 @@ export const viewQueryStateSchema = z.object({
   search: z.string().max(500),
   sort: viewSortSchema.nullable(),
 });
-
-export const resultColumnSchema = z.object({
-  name: z.string().min(1),
-  type: z.string(),
-});

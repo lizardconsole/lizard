@@ -7,8 +7,6 @@ export function cn(...inputs: ClassValue[]) {
 
 export const NUL = String.fromCharCode(0);
 
-export const EMPTY_ARRAY: never[] = [];
-
 export function range(start: number, end: number): number[] {
   return Array.from({ length: end - start }, (_, i) => start + i);
 }

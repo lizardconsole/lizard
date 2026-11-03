@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download, Lock, Pencil, RefreshCw, Users } from "lucide-react";
-import type { FkLabels, QueryResult, QueryResultColumn } from "@/lib/types";
+import type { QueryResult } from "@/lib/types";
+import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { FilterSet } from "@/lib/data/filters";
 import type { ViewSort } from "@/lib/data/view-query";
 import { request } from "@/lib/request";
@@ -27,7 +28,6 @@ import { ViewPinButton } from "../view-pin-button";
 import { resultColumnMeta } from "./result-column-meta";
 
 const PAGE_SIZE = 50;
-const NO_FK_LABELS: FkLabels = {};
 
 interface ViewPageProps {
   id: string;
@@ -38,7 +38,6 @@ export function ViewPage({ id }: ViewPageProps) {
   const { user, isAdmin } = useAuth();
   const grid = useGridState(`explore-view:${id}`);
   const { page, sort, sortDir, filterSet, filterOpen, search, setPage, setSort, setSortDir, setFilterSet, setFilterOpen, setSearch } = grid;
-  const [columns, setColumns] = useState<QueryResultColumn[]>([]);
   const [exporting, setExporting] = useState(false);
   const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null);
 
@@ -83,15 +82,12 @@ export function ViewPage({ id }: ViewPageProps) {
     refetch,
   } = useQuery<QueryResult>({
     queryKey: ["explore-view-rows", id, view?.updatedAt, state],
-    queryFn: ({ signal }) => request.post<QueryResult>(`/api/explore/views/${id}/rows`, { state, columns }, { signal }),
+    queryFn: ({ signal }) => request.post<QueryResult>(`/api/explore/views/${id}/rows`, { state }, { signal }),
     enabled: !!view,
     placeholderData: keepPreviousData,
   });
 
-  useEffect(() => {
-    if (result && result.columns.length > 0) setColumns(result.columns);
-  }, [result]);
-
+  const columns = result?.columns ?? EMPTY_ARRAY;
   const columnMeta = useMemo(() => resultColumnMeta(columns), [columns]);
   const pageRows = useMemo(() => result?.rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) ?? [], [result, page]);
 
@@ -169,7 +165,7 @@ export function ViewPage({ id }: ViewPageProps) {
           <DataGrid
             columns={columnMeta}
             rows={pageRows}
-            fkLabels={NO_FK_LABELS}
+            fkLabels={EMPTY_OBJECT}
             isLoading={isLoading}
             isFetching={isFetching}
             sort={sort}

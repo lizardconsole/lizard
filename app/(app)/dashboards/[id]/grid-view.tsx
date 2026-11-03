@@ -36,9 +36,9 @@ import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
 import { v7 } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
+import { EMPTY_OBJECT } from "@/lib/empty";
 import { parsePanelExport } from "@/lib/dashboard-export";
 
-const EMPTY_ROW_COLLAPSE_PREFS: Record<string, boolean> = {};
 const GRID_COLUMNS = 12;
 const MIN_PANEL_HEIGHT = 3;
 
@@ -120,10 +120,7 @@ export function GridDashboardView({
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
 
-  const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(
-    `dashboard.rows.collapsed.${dash.id}`,
-    EMPTY_ROW_COLLAPSE_PREFS,
-  );
+  const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(`dashboard.rows.collapsed.${dash.id}`, EMPTY_OBJECT);
   const viewRows = useMemo(() => {
     let state = { rows: savedRows, panels: sortedPanels };
     for (const [rowId, wantCollapsed] of Object.entries(rowCollapsePrefs)) {

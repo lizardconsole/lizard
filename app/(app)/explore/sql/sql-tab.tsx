@@ -12,6 +12,7 @@ import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
+import { NUL } from "@/lib/utils";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
 import type { BlockSpec, BlockView, ExploreView, QueryLanguage, QuerySpec, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -24,6 +25,10 @@ const QUERY_LANGUAGE_PREF_KEY = "explore.query-language";
 
 export interface SqlTabProps {
   savedView?: ExploreView;
+}
+
+function isSameQuery(a: QuerySpec, b: QuerySpec): boolean {
+  return a.sql.trim() === b.sql.trim() && a.dialect === b.dialect && a.connections.join(NUL) === b.connections.join(NUL);
 }
 
 export function SqlTab({ savedView }: SqlTabProps) {
@@ -64,6 +69,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
+  const [resultFromSaved, setResultFromSaved] = useState(false);
 
   useEffect(() => {
     setPickedViewKey(null);
@@ -76,11 +82,11 @@ export function SqlTab({ savedView }: SqlTabProps) {
 
   const activeView = useMemo<BlockView | null>(() => {
     if (!result) return null;
-    if (pickedViewKey === null && savedView) return savedView.spec.view;
+    if (pickedViewKey === null && savedView && resultFromSaved) return savedView.spec.view;
     const tableSuggestion = suggestions.find((s) => s.view.kind === "table") ?? suggestions.at(-1);
     const picked = pickedViewKey === null ? undefined : suggestions.find((s) => blockViewKey(s.view) === pickedViewKey);
     return (picked ?? tableSuggestion)?.view ?? null;
-  }, [result, suggestions, pickedViewKey, savedView]);
+  }, [result, suggestions, pickedViewKey, savedView, resultFromSaved]);
 
   const savingSpec: BlockSpec | null = result && canRun && activeView ? { title: savedView?.name ?? "", query, view: activeView } : null;
 
@@ -96,6 +102,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
   function onResult(next: QueryResult, run: QuerySpec) {
     remember(run);
     setError(null);
+    setResultFromSaved(!!saved && isSameQuery(run, saved));
     setResult(next);
   }
 
