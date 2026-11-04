@@ -39,7 +39,7 @@ import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid
 import { SectionLabel } from "@/components/charts/panel-editor-sections";
 import { PanelShell } from "@/components/charts/panel-shell";
 import { SqlCode } from "@/components/ui/sql-editor";
-import { EMPTY_ARRAY } from "@/lib/utils";
+import { EMPTY_ARRAY } from "@/lib/empty";
 import { validatePanelSpec } from "./validate-panel-spec";
 
 interface BlockPreview {

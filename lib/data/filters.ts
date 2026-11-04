@@ -29,9 +29,9 @@ export type FilterOp =
 export interface FilterCondition {
   column: string;
   op: FilterOp;
-  value?: string | boolean | number;
-  value2?: string | number;
-  values?: string[];
+  value?: string | boolean | number | undefined;
+  value2?: string | number | undefined;
+  values?: string[] | undefined;
 }
 
 export type Combinator = "and" | "or";

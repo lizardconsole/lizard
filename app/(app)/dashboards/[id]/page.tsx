@@ -1,38 +1,27 @@
 "use client";
 
 import type { DashboardNamePatch, IdParams } from "@/lib/types";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { z } from "zod";
 import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboards } from "@/components/charts/use-dashboards";
-import { createQuerySchema } from "@/hooks/query-schema";
 import {
   applySearchParamsToVariables,
   withVariablesInSearchParams,
   applySearchParamsToDatetime,
   withDatetimeInSearchParams,
   defaultDatetimeVariable,
-  referencesVariable,
-  DATETIME_VARIABLE_NAME,
 } from "@/lib/dashboard-variables";
 
-import { SoloDashboardView } from "./solo-view";
 import { GridDashboardView } from "./grid-view";
-import { EditPanelModal } from "./edit-panel-modal";
-import { AddPanelModal } from "./add-panel-modal";
-import { v7 } from "@/lib/uuid";
-
-const useEditParams = createQuerySchema({ edit: z.coerce.boolean(), panel: z.string().default("") });
 
 export default function DashboardPage() {
   const { id } = useParams<IdParams>();
   const router = useRouter();
   const qc = useQueryClient();
-  const [addingPanel, setAddingPanel] = useState(false);
   const searchParams = useSearchParams();
 
   const [varValues, setVarValues] = useState<any[]>([]);
@@ -47,26 +36,6 @@ export default function DashboardPage() {
     if (!dash) return [];
     return dash.panels.toSorted((a, b) => a.y - b.y || a.x - b.x);
   }, [dash]);
-
-  const editorVariables = useMemo(() => {
-    const usesDatetimeToken = sortedPanels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME));
-    return dash?.options.showDatetime || usesDatetimeToken ? [...varValues, datetime] : varValues;
-  }, [sortedPanels, dash?.options.showDatetime, varValues, datetime]);
-
-  const layout = dash?.options.layout ?? (sortedPanels.length === 1 ? "solo" : "grid");
-
-  const isPageSolo = layout === "solo";
-
-  const [{ edit: openEdit, panel: editingPanelId }, setEditParam] = useEditParams();
-  const editing = isPageSolo && editingPanelId && sortedPanels[0]?.id === editingPanelId ? sortedPanels[0] : null;
-  const autoAddedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!dash || !isPageSolo || sortedPanels.length > 0 || !openEdit) return;
-    if (autoAddedFor.current === dash.id) return;
-    autoAddedFor.current = dash.id;
-    setAddingPanel(true);
-    setEditParam({ edit: null });
-  }, [dash, isPageSolo, sortedPanels.length, openEdit, setEditParam]);
 
   useEffect(() => {
     if (!dash) return;
@@ -112,57 +81,16 @@ export default function DashboardPage() {
     );
 
   return (
-    <>
-      {isPageSolo ? (
-        <SoloDashboardView
-          dash={dash}
-          panel={sortedPanels[0] ?? null}
-          variables={varValues}
-          datetime={datetime}
-          updateVar={updateVar}
-          updateDatetime={updateDatetime}
-          onCrossFilter={crossFilter}
-          onTimeRangeSelect={handleTimeRangeSelect}
-          onEditPanel={() => setEditParam({ panel: sortedPanels[0]?.id ?? null })}
-          onAddPanel={() => setAddingPanel(true)}
-          onPatch={patch}
-        />
-      ) : (
-        <GridDashboardView
-          dash={dash}
-          sortedPanels={sortedPanels}
-          variables={varValues}
-          datetime={datetime}
-          updateVar={updateVar}
-          updateDatetime={updateDatetime}
-          onCrossFilter={crossFilter}
-          onTimeRangeSelect={handleTimeRangeSelect}
-          onPatch={patch}
-        />
-      )}
-
-      {editing && (
-        <EditPanelModal
-          panel={editing}
-          variables={editorVariables}
-          onClose={() => setEditParam({ panel: null })}
-          onSave={async (spec) => {
-            await request.patch(`/api/panels/${editing.id}`, { spec });
-            qc.invalidateQueries({ queryKey: ["dashboard", id] });
-          }}
-        />
-      )}
-
-      {addingPanel && (
-        <AddPanelModal
-          variables={editorVariables}
-          onClose={() => setAddingPanel(false)}
-          onAdd={async (spec) => {
-            await request.post(`/api/dashboards/${dash.id}/panels`, { id: v7(), spec });
-            qc.invalidateQueries({ queryKey: ["dashboard", id] });
-          }}
-        />
-      )}
-    </>
+    <GridDashboardView
+      dash={dash}
+      sortedPanels={sortedPanels}
+      variables={varValues}
+      datetime={datetime}
+      updateVar={updateVar}
+      updateDatetime={updateDatetime}
+      onCrossFilter={crossFilter}
+      onTimeRangeSelect={handleTimeRangeSelect}
+      onPatch={patch}
+    />
   );
 }

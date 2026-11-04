@@ -31,6 +31,7 @@ interface PanelCardProps {
   refreshSeconds: number | null;
   variables: DashboardVariable[];
   editable: boolean;
+  prefetch: boolean;
   onDelete(): void;
   onEdit(): void;
   onDuplicate(): void;
@@ -43,6 +44,7 @@ export function PanelCard({
   refreshSeconds,
   variables,
   editable,
+  prefetch,
   onDelete,
   onEdit,
   onDuplicate,
@@ -61,7 +63,7 @@ export function PanelCard({
   );
   const [viewportRef, inView] = useInView<HTMLDivElement>();
   const { data, error, isLoading } = useQuery<QueryResult>({
-    enabled: inView,
+    enabled: inView || prefetch,
     queryKey: ["panel", panel.id, spec.query.sql, spec.query.connections, spec.cacheSeconds, variables],
     queryFn: ({ signal }) =>
       loadQuery(
@@ -75,7 +77,7 @@ export function PanelCard({
         { signal },
       ),
     staleTime: 30_000,
-    refetchInterval: refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
+    refetchInterval: refreshSeconds && inView ? refreshSeconds * 1000 + refreshJitterMs : false,
   });
 
   const canExportImage = spec.view.kind === "chart" && spec.view.chartType !== "stat";
@@ -101,7 +103,7 @@ export function PanelCard({
       <div className="flex items-center gap-1.5 mb-2">
         {editable && (
           <span
-            className="drag-handle shrink-0 cursor-grab active:cursor-grabbing"
+            className="drag-handle shrink-0 cursor-grab active:cursor-grabbing print:hidden"
             style={{ color: "var(--muted-foreground-faint)", touchAction: "none" }}
             aria-label="Drag to move panel"
           >
@@ -113,7 +115,7 @@ export function PanelCard({
         </span>
         <span className="flex-1" />
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Panel options" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Panel options" className="print:hidden" />}>
             <MoreVertical className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
@@ -153,7 +155,7 @@ export function PanelCard({
         </DropdownMenu>
       </div>
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
-        {(isLoading || !inView) && <Skeleton className="h-full w-full" />}
+        {(isLoading || (!inView && !data)) && <Skeleton className="h-full w-full" />}
         {error && (
           <p className="text-[12.5px] px-1" style={{ color: "var(--destructive)" }}>
             {(error as Error).message}

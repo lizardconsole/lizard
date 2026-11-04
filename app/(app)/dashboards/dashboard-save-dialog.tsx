@@ -3,26 +3,20 @@
 import { useId, useState } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, Rows3 } from "lucide-react";
-import type { DashboardOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { TeamOption } from "../settings/teams-combobox";
 import { DashboardShareControl } from "./dashboard-share-control";
 import { Switch } from "@/components/ui/switch";
-
-type Layout = NonNullable<DashboardOptions["layout"]>;
 
 export interface DashboardSaveDialogValues {
   name: string;
   tags: string[];
   shared: boolean;
   teamIds: string[];
-  layout: Layout | undefined;
   showDatetime?: boolean;
 }
 
@@ -35,9 +29,7 @@ export interface DashboardSaveDialogProps {
   defaultTags?: string[];
   defaultShared?: boolean;
   defaultTeamIds?: string[];
-  defaultLayout?: Layout;
   defaultShowDatetime?: boolean;
-  layoutEditable?: boolean;
   submitLabel: string;
   onSubmit(values: DashboardSaveDialogValues): Promise<void>;
 }
@@ -51,9 +43,7 @@ export function DashboardSaveDialog({
   defaultTags = [],
   defaultShared = true,
   defaultTeamIds = [],
-  defaultLayout,
   defaultShowDatetime = false,
-  layoutEditable = true,
   submitLabel,
   onSubmit,
 }: DashboardSaveDialogProps) {
@@ -69,27 +59,18 @@ export function DashboardSaveDialog({
   const [tags, setTags] = useState(defaultTags);
   const [shared, setShared] = useState(defaultShared);
   const [teamIds, setTeamIds] = useState(defaultTeamIds);
-  const [layout, setLayout] = useState<Layout | undefined>(defaultLayout);
   const [showDatetime, setShowDatetime] = useState(defaultShowDatetime ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [seededFor, setSeededFor] = useState<string | null>(null);
-  const seedKey = JSON.stringify([
-    defaultName,
-    defaultTags,
-    defaultShared,
-    defaultTeamIds,
-    defaultLayout ?? null,
-    defaultShowDatetime ?? false,
-  ]);
+  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultTeamIds, defaultShowDatetime ?? false]);
   if (open && seededFor !== seedKey) {
     setSeededFor(seedKey);
     setName(defaultName);
     setTags(defaultTags);
     setShared(defaultShared);
     setTeamIds(defaultTeamIds);
-    setLayout(defaultLayout);
     setShowDatetime(defaultShowDatetime ?? false);
     setError(null);
   }
@@ -99,7 +80,7 @@ export function DashboardSaveDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({ name: name.trim(), tags, shared, teamIds, layout, showDatetime });
+      await onSubmit({ name: name.trim(), tags, shared, teamIds, showDatetime });
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -137,35 +118,6 @@ export function DashboardSaveDialog({
             <label className="label">Tags</label>
             <TagsInput value={tags} onChange={setTags} suggestions={allTags} />
           </div>
-          {layout !== undefined && layoutEditable && (
-            <div>
-              <label className="label">Layout</label>
-              <Tabs value={layout} onValueChange={(v) => setLayout(v as Layout)}>
-                <TabsList size="sm">
-                  <TabsTrigger value="solo">
-                    <Rows3 className="size-3" /> Solo panel
-                  </TabsTrigger>
-                  <TabsTrigger value="grid">
-                    <LayoutGrid className="size-3" /> Grid
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-              <p className="text-[11.5px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
-                {layout === "solo"
-                  ? "One panel fills the whole page — best for a single saved result or a kanban board."
-                  : "Panels are arranged on a resizable grid. Adding a second panel switches to this automatically."}
-              </p>
-            </div>
-          )}
-          {layout !== undefined && !layoutEditable && (
-            <div>
-              <label className="label">Layout</label>
-              <p className="flex items-center gap-1.5 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-                {layout === "solo" ? <Rows3 className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
-                {layout === "solo" ? "Solo panel" : "Grid"} — matches what&apos;s being copied in.
-              </p>
-            </div>
-          )}
           <div className="flex items-center justify-between py-1 border-t border-b border-dashed" style={{ borderColor: "var(--border)" }}>
             <div>
               <label className="label mb-0.5">Enable date-range picker</label>

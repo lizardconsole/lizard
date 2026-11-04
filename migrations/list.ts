@@ -25,6 +25,7 @@ import * as dashboard_tags from "./1790622179419_dashboard_tags";
 import * as team_tags from "./1790622179420_team_tags";
 import * as audit_log from "./1790622179421_audit_log";
 import * as histories from "./1790622179422_histories";
+import * as explore_views from "./1790622179423_explore_views";
 
 export const MIGRATIONS: Record<string, Migration> = {
   "1790622179397_users": users,
@@ -53,4 +54,5 @@ export const MIGRATIONS: Record<string, Migration> = {
   "1790622179420_team_tags": team_tags,
   "1790622179421_audit_log": audit_log,
   "1790622179422_histories": histories,
+  "1790622179423_explore_views": explore_views,
 };

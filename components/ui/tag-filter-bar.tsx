@@ -12,8 +12,8 @@ interface TagFilterBarProps {
 export function TagFilterBar({ tags, value, onChange, className }: TagFilterBarProps) {
   if (tags.length === 0) return null;
   return (
-    <div className={cn("flex items-center gap-2 mb-4", className)}>
-      <span className="text-[12.5px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
+    <div className={cn("flex items-start gap-2 mb-4", className)}>
+      <span className="text-[12.5px] shrink-0 leading-7" style={{ color: "var(--muted-foreground)" }}>
         Filter by tag
       </span>
       <ChipSelect
@@ -27,11 +27,16 @@ export function TagFilterBar({ tags, value, onChange, className }: TagFilterBarP
         scrollOnMobile
         filterThreshold={Infinity}
       />
-      {value.length > 0 && (
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={() => onChange([])}>
-          Clear
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn("shrink-0", value.length === 0 && "invisible")}
+        aria-hidden={value.length === 0}
+        tabIndex={value.length === 0 ? -1 : undefined}
+        onClick={() => onChange([])}
+      >
+        Clear
+      </Button>
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { SchemaScopePicker } from "@/components/connections/schema-scope-picker"
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
-import { EMPTY_ARRAY } from "@/lib/utils";
+import { EMPTY_ARRAY } from "@/lib/empty";
 import { ActiveTurnTrace } from "./active-turn-trace";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";

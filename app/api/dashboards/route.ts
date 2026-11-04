@@ -47,7 +47,6 @@ export async function POST(req: Request) {
         shared: z.boolean().optional(),
         tags: z.array(z.string()).optional(),
         teamIds: z.array(z.string()).optional(),
-        layout: z.enum(["grid", "solo"]).optional(),
         showDatetime: z.boolean().optional(),
         datetimeDefault: datetimeRangeSchema.optional(),
       })
@@ -61,7 +60,6 @@ export async function POST(req: Request) {
       tags: body.tags ?? [],
       teamIds: body.teamIds ?? [],
       options: {
-        layout: body.layout ?? "grid",
         showDatetime: body.showDatetime ?? false,
         ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
       },

@@ -132,7 +132,6 @@ export default function ImportDashboardPage() {
         title="Import dashboard"
         description="Name it and settle who can see it — everything else comes from the file."
         defaultName={parsed?.name ?? ""}
-        defaultLayout="grid"
         defaultShowDatetime={parsed?.showDatetime ?? false}
         submitLabel="Import"
         onSubmit={doImport}

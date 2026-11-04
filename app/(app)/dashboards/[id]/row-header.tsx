@@ -26,7 +26,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
     <div className="flex items-center gap-1.5 h-full w-full min-w-0">
       {editable && (
         <span
-          className="drag-handle shrink-0 cursor-grab active:cursor-grabbing"
+          className="drag-handle shrink-0 cursor-grab active:cursor-grabbing print:hidden"
           style={{ color: "var(--muted-foreground-faint)", touchAction: "none" }}
           aria-label="Drag to move row"
         >
@@ -44,7 +44,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
       </button>
       <span className="h-px flex-1 min-w-4" style={{ background: "var(--border)" }} />
       {editable && (
-        <>
+        <span className="contents print:hidden">
           {!row.collapsed && (
             <>
               <Button
@@ -79,7 +79,7 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
           <Button variant="ghost" size="icon-xs" aria-label={`Delete row ${row.title}`} title="Delete row" onClick={onDelete}>
             <Trash2 className="size-3.5" />
           </Button>
-        </>
+        </span>
       )}
 
       <Dialog

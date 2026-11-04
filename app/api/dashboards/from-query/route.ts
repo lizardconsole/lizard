@@ -12,7 +12,6 @@ const bodySchema = z.object({
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
   teamIds: z.array(z.string()).optional(),
-  layout: z.enum(["grid", "solo"]).optional(),
 });
 
 export async function POST(req: Request) {
@@ -28,7 +27,7 @@ export async function POST(req: Request) {
       shared: body.shared ?? true,
       tags: body.tags ?? [],
       teamIds: body.teamIds ?? [],
-      options: { layout: body.layout ?? "solo" },
+      options: {},
     });
     await addPanel(v7(), dashboard.id, body.spec, {
       x: 0,

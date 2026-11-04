@@ -17,6 +17,13 @@ export interface QueryRequest {
   maxRows?: number;
 
   params?: unknown[];
+
+  shape?: QueryShape;
+}
+
+export interface QueryShape {
+  where?: string | undefined;
+  orderBy?: string | undefined;
 }
 
 export interface QueryResultColumn {

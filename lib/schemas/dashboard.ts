@@ -91,7 +91,6 @@ export const dashboardRowSchema = z.object({
 export const dashboardOptionsSchema = z.object({
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
-  layout: z.enum(["grid", "solo"]).optional(),
   rows: z.array(dashboardRowSchema).optional(),
 });
 

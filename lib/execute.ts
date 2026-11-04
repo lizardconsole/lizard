@@ -193,7 +193,7 @@ function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: Quer
         withConnectionPermit(primary, signal, () => runMongoShell(primary, req.sql, { signal, timezone, maxRows: req.maxRows })),
     };
   }
-  const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows });
+  const guarded = guardSql(req.sql, dialect, { maxRows: req.maxRows, shape: req.shape });
   if (req.target !== "single") {
     return {
       action: "federated_query",
@@ -205,7 +205,7 @@ function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: Quer
     action: "query",
     sql: guarded.cleanSql,
     run: (signal) =>
-      withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, guarded.cleanSql, signal, timezone)),
+      withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params)),
   };
 }
 
@@ -274,6 +274,7 @@ async function runSingle(
   originalSql: string,
   signal: AbortSignal,
   timezone: string,
+  params?: unknown[],
 ): Promise<QueryResult> {
   if (signal.aborted) throw new QueryCancelledError();
   const started = Date.now();
@@ -284,7 +285,7 @@ async function runSingle(
     for (const stmt of statements) {
       await client.query(stmt, undefined, { signal });
     }
-    const res = await client.query(wrappedSql, undefined, { signal });
+    const res = await client.query(wrappedSql, params, { signal });
     await client.commit();
     const truncated = res.rows.length > MAX_ROWS;
     const rows = truncated ? res.rows.slice(0, MAX_ROWS) : res.rows;

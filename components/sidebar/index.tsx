@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CommandPaletteTrigger } from "@/components/command-palette";
 import {
+  Bookmark,
   ChevronRight,
   CircleUser,
   Compass,
@@ -45,7 +46,8 @@ import { ConnectionPicker, useConnectionSearch, type ConnectionOption } from "@/
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
-import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY } from "./pref-keys";
+import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, SIDEBAR_VIEW_PINS_OPEN_PREF_KEY } from "./pref-keys";
+import { useExploreViews } from "@/components/use-explore-views";
 import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { config } from "@/config/client";
@@ -54,8 +56,61 @@ import { SchemaSection, TableListSkeleton } from "./schema-section";
 
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
+  { href: "/views", label: "Views", icon: <Bookmark className="size-3.5" /> },
   { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
+
+interface PinnedLink {
+  id: string;
+  name: string;
+  href: string;
+}
+
+interface PinnedGroup {
+  noun: string;
+  items: PinnedLink[];
+  open: boolean;
+  setOpen(open: boolean): void;
+}
+
+interface PinnedSubmenuProps {
+  group: PinnedGroup;
+  max: number;
+  moreHref: string;
+  pathname: string;
+}
+
+function PinnedSubmenu({ group, max, moreHref, pathname }: PinnedSubmenuProps) {
+  if (group.items.length === 0) return null;
+  return (
+    <>
+      <SidebarMenuAction
+        aria-label={group.open ? `Collapse pinned ${group.noun}` : `Expand pinned ${group.noun}`}
+        onClick={() => group.setOpen(!group.open)}
+      >
+        <ChevronRight className={`transition-transform ${group.open ? "rotate-90" : ""}`} />
+      </SidebarMenuAction>
+      {group.open && (
+        <SidebarMenuSub>
+          {group.items.slice(0, max).map((item) => (
+            <SidebarMenuSubItem key={item.id}>
+              <SidebarMenuSubButton size="sm" isActive={pathname === item.href} render={<Link href={item.href} />}>
+                <span>{item.name}</span>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          ))}
+          {group.items.length > max && (
+            <SidebarMenuSubItem>
+              <SidebarMenuSubButton size="sm" render={<Link href={moreHref} />}>
+                <span style={{ color: "var(--muted-foreground-faint)" }}>More pinned…</span>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          )}
+        </SidebarMenuSub>
+      )}
+    </>
+  );
+}
 
 type SidebarParams = { connection?: string; schema?: string };
 
@@ -94,6 +149,22 @@ export function Sidebar() {
   const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
   const pinnedDashboards = pinnedDashboardsPage?.rows ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
+  const [viewPinsOpen, setViewPinsOpen] = usePref<boolean>(SIDEBAR_VIEW_PINS_OPEN_PREF_KEY, true);
+  const { data: exploreViews } = useExploreViews();
+  const pinnedGroups: Record<string, PinnedGroup> = {
+    "/dashboards": {
+      noun: "dashboards",
+      items: pinnedDashboards.map((d) => ({ id: d.id, name: d.name, href: `/dashboards/${d.id}` })),
+      open: pinsOpen,
+      setOpen: setPinsOpen,
+    },
+    "/views": {
+      noun: "views",
+      items: (exploreViews ?? []).filter((v) => v.pinned).map((v) => ({ id: v.id, name: v.name, href: `/views/${v.id}` })),
+      open: viewPinsOpen,
+      setOpen: setViewPinsOpen,
+    },
+  };
 
   const [lastConnection, setLastConnection] = usePref<string>(SIDEBAR_CONNECTION_PREF_KEY, "");
   const [selected, setSelected] = useState<string>("");
@@ -250,35 +321,8 @@ export function Sidebar() {
                       </span>
                     )}
                   </SidebarMenuButton>
-                  {item.href === "/dashboards" && pinnedDashboards.length > 0 && (
-                    <SidebarMenuAction
-                      aria-label={pinsOpen ? "Collapse pinned dashboards" : "Expand pinned dashboards"}
-                      onClick={() => setPinsOpen(!pinsOpen)}
-                    >
-                      <ChevronRight className={`transition-transform ${pinsOpen ? "rotate-90" : ""}`} />
-                    </SidebarMenuAction>
-                  )}
-                  {item.href === "/dashboards" && pinsOpen && pinnedDashboards.length > 0 && (
-                    <SidebarMenuSub>
-                      {pinnedDashboards.slice(0, MAX_PINNED_DASHBOARDS).map((d) => (
-                        <SidebarMenuSubItem key={d.id}>
-                          <SidebarMenuSubButton
-                            size="sm"
-                            isActive={pathname === `/dashboards/${d.id}`}
-                            render={<Link href={`/dashboards/${d.id}`} />}
-                          >
-                            <span>{d.name}</span>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                      {pinnedDashboards.length > MAX_PINNED_DASHBOARDS && (
-                        <SidebarMenuSubItem>
-                          <SidebarMenuSubButton size="sm" render={<Link href="/dashboards" />}>
-                            <span style={{ color: "var(--muted-foreground-faint)" }}>More pinned…</span>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      )}
-                    </SidebarMenuSub>
+                  {pinnedGroups[item.href] && (
+                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={MAX_PINNED_DASHBOARDS} moreHref={item.href} pathname={pathname} />
                   )}
                 </SidebarMenuItem>
               );

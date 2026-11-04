@@ -22,6 +22,7 @@ interface Props {
   onSearchChange(committed: string): void;
   isLoading?: boolean;
   displayColumn?: string | null;
+  searchPlaceholder?: string;
 }
 
 export function TableSearchBar({
@@ -36,11 +37,12 @@ export function TableSearchBar({
   onSearchChange,
   isLoading = false,
   displayColumn,
+  searchPlaceholder,
 }: Props) {
   const [searchInput, setSearchInput] = useState(search);
 
   const indexedColSet = new Set(indexedColumns);
-  const searchableColCount = columns.filter((c) => indexedColSet.has(c.col.name)).length;
+  const searchableColCount = searchPlaceholder ? columns.length : columns.filter((c) => indexedColSet.has(c.col.name)).length;
   const activeCount = filterSet.conditions.filter(isComplete).length;
 
   const commit = () => onSearchChange(searchInput);
@@ -75,9 +77,10 @@ export function TableSearchBar({
             </InputGroupAddon>
             <InputGroupInput
               placeholder={
-                searchableColCount === 0
+                searchPlaceholder ??
+                (searchableColCount === 0
                   ? "No indexed columns to search"
-                  : `Search ${searchableColCount} indexed column${searchableColCount !== 1 ? "s" : ""}…`
+                  : `Search ${searchableColCount} indexed column${searchableColCount !== 1 ? "s" : ""}…`)
               }
               disabled={searchableColCount === 0}
               value={searchInput}

@@ -1,35 +1,49 @@
 "use client";
 
-import { usePermission } from "@/hooks/permission";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { QueryComposer, useQueryTarget } from "@/components/query-editor";
+import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
-import { SaveDashboardDialog } from "../../save-dashboard-dialog";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { useResultRowClick } from "@/components/browse/use-result-row-click";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
+import { NUL } from "@/lib/utils";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
-import type { BlockSpec, QueryLanguage, QuerySpec, QueryResult } from "@/lib/types";
+import type { BlockSpec, BlockView, ExploreView, QueryLanguage, QuerySpec, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
+import { SaveViewDialog } from "../../save-view-dialog";
 
 const QUERY_LANGUAGE_PREF_KEY = "explore.query-language";
 
-export function SqlTab() {
-  const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
-  const { canEdit } = usePermission();
+export interface SqlTabProps {
+  savedView?: ExploreView;
+}
 
-  const [selectedNames, setSelectedNames, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
-  const [language, setLanguage] = usePref<QueryLanguage>(QUERY_LANGUAGE_PREF_KEY, "mongo");
-  const [sql, setSql] = useState("");
-  const [script, setScript] = useState("");
+function isSameQuery(a: QuerySpec, b: QuerySpec): boolean {
+  return a.sql.trim() === b.sql.trim() && a.dialect === b.dialect && a.connections.join(NUL) === b.connections.join(NUL);
+}
+
+export function SqlTab({ savedView }: SqlTabProps) {
+  const router = useRouter();
+  const { recordHistory, pendingRestoreSql, consumeRestoreSql } = useExplore();
+  const saved = savedView?.spec.query;
+
+  const [prefNames, setPrefNames, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, []);
+  const [prefLanguage, setPrefLanguage] = usePref<QueryLanguage>(QUERY_LANGUAGE_PREF_KEY, "mongo");
+  const [viewNames, setViewNames] = useState(saved?.connections ?? []);
+  const [viewLanguage, setViewLanguage] = useState<QueryLanguage>(saved ? languageOf(saved.dialect) : "sql");
+  const [selectedNames, setSelectedNames] = saved ? [viewNames, setViewNames] : [prefNames, setPrefNames];
+  const [language, setLanguage] = saved ? [viewLanguage, setViewLanguage] : [prefLanguage, setPrefLanguage];
+  const [sql, setSql] = useState(saved && saved.dialect !== "mongo" ? saved.sql : "");
+  const [script, setScript] = useState(saved?.dialect === "mongo" ? saved.sql : "");
 
   useConsumeRestore(pendingRestoreSql, consumeRestoreSql, (entry: SqlHistoryEntry) => {
     setSelectedNames(entry.connections);
@@ -53,8 +67,9 @@ export function SqlTab() {
   const [result, setResult] = useState<QueryResult | null>(null);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saveOpen, setSaveOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
+  const [resultFromSaved, setResultFromSaved] = useState(false);
 
   useEffect(() => {
     setPickedViewKey(null);
@@ -65,14 +80,15 @@ export function SqlTab() {
   const singleConnection = target === "single" && selectedNames.length === 1 ? selectedNames[0] : undefined;
   const onResultRowClick = useResultRowClick(singleConnection, result);
 
-  const active = useMemo(() => {
+  const activeView = useMemo<BlockView | null>(() => {
     if (!result) return null;
+    if (pickedViewKey === null && savedView && resultFromSaved) return savedView.spec.view;
     const tableSuggestion = suggestions.find((s) => s.view.kind === "table") ?? suggestions.at(-1);
-    if (pickedViewKey === null) return tableSuggestion;
-    return suggestions.find((s) => blockViewKey(s.view) === pickedViewKey) ?? tableSuggestion;
-  }, [result, suggestions, pickedViewKey]);
+    const picked = pickedViewKey === null ? undefined : suggestions.find((s) => blockViewKey(s.view) === pickedViewKey);
+    return (picked ?? tableSuggestion)?.view ?? null;
+  }, [result, suggestions, pickedViewKey, savedView, resultFromSaved]);
 
-  const savingSpec: BlockSpec | null = result && canRun && active ? { title: "", query, view: active.view } : null;
+  const savingSpec: BlockSpec | null = result && canRun && activeView ? { title: savedView?.name ?? "", query, view: activeView } : null;
 
   function remember(run: QuerySpec) {
     recordHistory({
@@ -86,6 +102,7 @@ export function SqlTab() {
   function onResult(next: QueryResult, run: QuerySpec) {
     remember(run);
     setError(null);
+    setResultFromSaved(!!saved && isSameQuery(run, saved));
     setResult(next);
   }
 
@@ -95,6 +112,10 @@ export function SqlTab() {
     setResult(null);
   }
 
+  function onSaved(view: ExploreView) {
+    router.push(`/views/${view.id}`);
+  }
+
   return (
     <div className="space-y-3">
       <Card>
@@ -102,7 +123,7 @@ export function SqlTab() {
           <QueryComposer
             connections={selectedNames}
             onConnectionsChange={setSelectedNames}
-            autoSelectFirst={!scopeLoading}
+            autoSelectFirst={!saved && !scopeLoading}
             language={language}
             onLanguageChange={setLanguage}
             aiSettingsKey={genKey("ai", "explore-sql-settings", selectedNames)}
@@ -112,13 +133,12 @@ export function SqlTab() {
             onError={onError}
             minRows={3}
             autoFocus
+            {...(saved && { runOnMount: saved })}
             actions={
-              canEdit && (
-                <Button size="sm" variant="secondary" onClick={() => setSaveOpen(true)} disabled={!canRun}>
-                  <Star className="size-3.5" />
-                  Save
-                </Button>
-              )
+              <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!savingSpec}>
+                <Star className="size-3.5" />
+                Save
+              </Button>
             }
           />
         </CardContent>
@@ -128,13 +148,13 @@ export function SqlTab() {
           {error}
         </p>
       )}
-      {result && active && (
+      {result && activeView && (
         <Card className="mt-3">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-center gap-2 mb-2 -mt-6">
               <ViewSelector
                 suggestions={suggestions}
-                activeViewKey={blockViewKey(active.view)}
+                activeViewKey={blockViewKey(activeView)}
                 onViewKeyChange={setPickedViewKey}
                 size="md"
               />
@@ -145,17 +165,19 @@ export function SqlTab() {
                 </Button>
               )}
             </div>
-            <div className="h-[65vh] min-h-[340px] flex flex-col">
-              {active.view.kind === "table" ? (
+            <div className="h-[65vh] min-h-85 flex flex-col">
+              {activeView.kind === "table" ? (
                 <ResultGrid result={result} maxHeight="65vh" {...(onResultRowClick && { onRowClick: onResultRowClick })} />
               ) : (
-                <BlockRenderer spec={{ title: "", query, view: active.view }} result={result} height="100%" />
+                <BlockRenderer spec={{ title: "", query, view: activeView }} result={result} height="100%" />
               )}
             </div>
           </CardContent>
         </Card>
       )}
-      <SaveDashboardDialog open={saveOpen} onOpenChange={setSaveOpen} spec={savingSpec} />
+      {saving && savingSpec && (
+        <SaveViewDialog spec={savingSpec} existing={savedView ?? null} onClose={() => setSaving(false)} onSaved={onSaved} />
+      )}
       {exporting && result && (
         <ExportDialog source={{ kind: "result", result, filename: "query-result.csv" }} onClose={() => setExporting(false)} />
       )}

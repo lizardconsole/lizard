@@ -15,11 +15,9 @@ import {
   Copy,
   Download,
   History,
-  LayoutGrid,
   Pencil,
   Plus,
   RotateCcw,
-  Rows3,
   SlidersHorizontal,
   Stethoscope,
   Trash2,
@@ -168,7 +166,6 @@ export default function DashboardSettingsPage() {
   const [shared, setShared] = useState(true);
   const [teamIds, setTeamIds] = useState<string[]>([]);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
-  const [layout, setLayout] = useState<NonNullable<DashboardOptions["layout"]>>("grid");
   const [editing, setEditing] = useState<EditingVariable | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -222,22 +219,19 @@ export default function DashboardSettingsPage() {
     setShared(dash.shared);
     setTeamIds(dash.teamIds);
     setRefreshSeconds(dash.refreshSeconds);
-    setLayout(dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"));
   }, [dash]);
 
   useEffect(() => {
     resetGeneral();
   }, [resetGeneral]);
 
-  const layoutEditable = !!dash && dash.panels.length <= 1;
   const generalDirty =
     !!dash &&
     (name !== dash.name ||
       shared !== dash.shared ||
       refreshSeconds !== dash.refreshSeconds ||
       tags.join(" ") !== dash.tags.join(" ") ||
-      teamIds.join(" ") !== dash.teamIds.join(" ") ||
-      (layoutEditable && layout !== (dash.options.layout ?? (dash.panels.length === 1 ? "solo" : "grid"))));
+      teamIds.join(" ") !== dash.teamIds.join(" "));
 
   const exportedJson = useMemo(() => (dash ? toDashboardExport.json(dash) : ""), [dash]);
 
@@ -442,24 +436,6 @@ export default function DashboardSettingsPage() {
                   />
                 </div>
               </Field>
-              {layoutEditable && (
-                <Field>
-                  <FieldLabel>Layout</FieldLabel>
-                  <Tabs value={layout} onValueChange={(v) => setLayout(v as typeof layout)} className="w-fit">
-                    <TabsList>
-                      <TabsTrigger value="solo">
-                        <Rows3 className="size-3.5" /> Solo panel
-                      </TabsTrigger>
-                      <TabsTrigger value="grid">
-                        <LayoutGrid className="size-3.5" /> Grid
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                    {layout === "solo" ? "This panel fills the whole page — no grid, no drag." : "Panels arrange on a resizable grid."}
-                  </p>
-                </Field>
-              )}
             </FieldGroup>
           </Card>
 
@@ -472,7 +448,6 @@ export default function DashboardSettingsPage() {
                   shared,
                   teamIds,
                   refreshSeconds,
-                  ...(layoutEditable && { options: { layout } }),
                 })
               }
             >
@@ -683,17 +658,14 @@ export default function DashboardSettingsPage() {
         defaultTags={dash.tags}
         defaultShared={dash.shared}
         defaultTeamIds={dash.teamIds}
-        defaultLayout={creatingFromVersion?.panelCount === 1 ? "solo" : "grid"}
-        layoutEditable={false}
         submitLabel="Create"
-        onSubmit={async ({ name, tags, shared, teamIds, layout }) => {
+        onSubmit={async ({ name, tags, shared, teamIds }) => {
           if (!creatingFromVersion) return;
           const newId = await createDashboardFromExport(creatingFromVersion.snapshot, {
             name,
             tags,
             shared,
             teamIds,
-            layout,
           });
           useDashboards.invalidate(qc);
           router.push(`/dashboards/${newId}`);

@@ -22,15 +22,18 @@ export function AppShell({ children }: ChildrenProps) {
         <SidebarProvider
           open={sidebarOpen}
           onOpenChange={setSidebarOpen}
-          className="h-svh overflow-hidden"
+          className="h-svh overflow-hidden print:h-auto print:overflow-visible"
           style={{ "--sidebar-width": "17rem" } as React.CSSProperties}
         >
           <Sidebar />
           <SidebarInset
-            className={cn("relative h-svh scrollbar-thin", fullBleed ? "overflow-hidden p-0" : "overflow-auto p-4")}
+            className={cn(
+              "relative h-svh scrollbar-thin print:h-auto print:overflow-visible print:p-0",
+              fullBleed ? "overflow-hidden p-0" : "overflow-auto p-4",
+            )}
             style={{ scrollbarGutter: "stable" }}
           >
-            <CommandPaletteTrigger className="absolute right-4 top-2 z-20 max-md:hidden" />
+            <CommandPaletteTrigger className="absolute right-4 top-2 z-20 max-md:hidden print:hidden" />
             {children}
           </SidebarInset>
         </SidebarProvider>

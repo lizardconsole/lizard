@@ -34,7 +34,8 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import type { FkLabels, RowListResponse } from "@/lib/types";
+import type { RowListResponse } from "@/lib/types";
+import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { SavedViewConfig } from "@/lib/schemas/saved-view";
 import type { FilterSet } from "@/lib/data/filters";
 import { Button } from "@/components/ui/button";
@@ -51,8 +52,6 @@ import type { RawQueryParams } from "@/lib/query-string";
 import { request } from "@/lib/request";
 import { useConnectionTableParams } from "./use-connection-table-params";
 
-const EMPTY_ROWS: Record<string, unknown>[] = [];
-const EMPTY_FK_LABELS: FkLabels = {};
 const useCalendarQuery = createQuerySchema({
   "cal-y": z.coerce.number().default(0),
   "cal-m": z.coerce.number().default(0),
@@ -521,8 +520,8 @@ export function TableClient() {
       {viewType === "table" && (
         <DataGrid
           columns={visibleCols}
-          rows={data?.rows ?? EMPTY_ROWS}
-          fkLabels={data?.fkLabels ?? EMPTY_FK_LABELS}
+          rows={data?.rows ?? EMPTY_ARRAY}
+          fkLabels={data?.fkLabels ?? EMPTY_OBJECT}
           isLoading={isLoading}
           isFetching={isFetching}
           sort={sort}
@@ -552,7 +551,7 @@ export function TableClient() {
       {viewType === "gallery" && (
         <div className="relative">
           <RefetchBar isFetching={isFetching} isLoading={isLoading} />
-          <GalleryView meta={meta} rows={data?.rows ?? EMPTY_ROWS} onOpen={openRow} />
+          <GalleryView meta={meta} rows={data?.rows ?? EMPTY_ARRAY} onOpen={openRow} />
         </div>
       )}
       {viewType === "kanban" && activeGroupBy && (
@@ -560,8 +559,8 @@ export function TableClient() {
           <RefetchBar isFetching={groupedFetching} isLoading={groupedLoading} />
           <KanbanView
             meta={meta}
-            rows={groupedData?.rows ?? EMPTY_ROWS}
-            fkLabels={groupedData?.fkLabels ?? EMPTY_FK_LABELS}
+            rows={groupedData?.rows ?? EMPTY_ARRAY}
+            fkLabels={groupedData?.fkLabels ?? EMPTY_OBJECT}
             groupBy={activeGroupBy}
             groupCounts={groupedData?.groupCounts}
             onOpen={openRow}
@@ -574,7 +573,7 @@ export function TableClient() {
           <RefetchBar isFetching={groupedFetching} isLoading={groupedLoading} />
           <CalendarView
             meta={meta}
-            rows={groupedData?.rows ?? EMPTY_ROWS}
+            rows={groupedData?.rows ?? EMPTY_ARRAY}
             dateField={activeDateField}
             groupCounts={groupedData?.groupCounts}
             cursor={calendarCursor}
@@ -586,7 +585,7 @@ export function TableClient() {
       {viewType === "tree" && parentField && (
         <div className="relative">
           <RefetchBar isFetching={isFetching} isLoading={isLoading} />
-          <TreeView meta={meta} rows={data?.rows ?? EMPTY_ROWS} parentField={parentField} onOpen={openRow} />
+          <TreeView meta={meta} rows={data?.rows ?? EMPTY_ARRAY} parentField={parentField} onOpen={openRow} />
         </div>
       )}
       {(() => {

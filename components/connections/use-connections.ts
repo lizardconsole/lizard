@@ -6,12 +6,12 @@ import type { ConnectionOption } from "@/lib/metadata/connection-option";
 import type { AbortOptions } from "@/lib/types";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
 import { config } from "@/config/client";
+import { EMPTY_ARRAY } from "@/lib/empty";
 
 export type { ConnectionOption };
 
 const CONNECTIONS_STALE_TIME_MS = 60 * 60_000;
 
-const NO_DATA: ConnectionOption[] = [];
 export interface UseConnectionsOptions {
   term?: string;
   tags?: string[];
@@ -27,7 +27,7 @@ export function useConnections({ term = "", tags = [], limit = config.DEFAULT_PA
     staleTime: CONNECTIONS_STALE_TIME_MS,
   });
 
-  return { ...result, data: result.data ?? NO_DATA };
+  return { ...result, data: result.data ?? EMPTY_ARRAY };
 }
 
 async function fetchConnectionByName(name: string, signal: AbortSignal | undefined): Promise<ConnectionOption | null> {

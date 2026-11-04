@@ -2,7 +2,8 @@
 
 import { usePermission } from "@/hooks/permission";
 import { useState, useEffect } from "react";
-import { EMPTY_ARRAY, NUL } from "@/lib/utils";
+import { NUL } from "@/lib/utils";
+import { EMPTY_ARRAY } from "@/lib/empty";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, Sparkles, TriangleAlert } from "lucide-react";

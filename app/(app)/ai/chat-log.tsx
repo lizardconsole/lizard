@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import type { BlockSpec } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { Button } from "@/components/ui/button";
 import { UserMessage } from "./user-message";
@@ -13,13 +12,12 @@ import type { Turn } from "./use-ai-conversation";
 
 export interface ChatLogProps {
   turns: Turn[];
-  onSave(turn: Turn, view: BlockSpec["view"]): void;
   rerun(id: number, sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
   updateTurnPlan?(id: number, plan: AiQueryPlan): void;
   onStop(): void;
 }
 
-export function ChatLog({ turns, onSave, rerun, updateTurnPlan, onStop }: ChatLogProps) {
+export function ChatLog({ turns, rerun, updateTurnPlan, onStop }: ChatLogProps) {
   const [openId, setOpenId] = useState<number | null>(null);
   const prevLen = useRef(0);
   const scrollRef = useScrollToLatest<HTMLDivElement>(turns.at(-1)?.id);
@@ -62,9 +60,7 @@ export function ChatLog({ turns, onSave, rerun, updateTurnPlan, onStop }: ChatLo
                   </Button>
                 </div>
               )}
-              {resultOpen && turn.result && turn.plan && (
-                <ResultCard question={turn.question} plan={turn.plan} result={turn.result} onSave={(view) => onSave(turn, view)} />
-              )}
+              {resultOpen && turn.result && turn.plan && <ResultCard question={turn.question} plan={turn.plan} result={turn.result} />}
             </div>
           );
         })}

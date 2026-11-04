@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import type { DashboardVariable, QueryDialect, QueryLanguage, QueryResult, QuerySpec, QueryTarget } from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
@@ -12,7 +12,7 @@ import { Button as AsyncButton } from "@/components/button";
 import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
@@ -98,13 +98,12 @@ interface QueryLanguageToggleProps {
 }
 
 function QueryLanguageToggle({ language, onChange }: QueryLanguageToggleProps) {
+  const id = useId();
   return (
-    <Tabs value={language} onValueChange={(v) => onChange(v as QueryLanguage)}>
-      <TabsList>
-        <TabsTrigger value="mongo">MongoDB</TabsTrigger>
-        <TabsTrigger value="sql">SQL (DuckDB)</TabsTrigger>
-      </TabsList>
-    </Tabs>
+    <label htmlFor={id} className="flex items-center gap-2 text-[12.5px] cursor-pointer" style={{ color: "var(--muted-foreground)" }}>
+      <Switch id={id} size="sm" checked={language === "sql"} onCheckedChange={(sql) => onChange(sql ? "sql" : "mongo")} />
+      Use SQL (DuckDB)
+    </label>
   );
 }
 
