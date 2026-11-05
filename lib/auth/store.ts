@@ -4,6 +4,7 @@ import { LIKE, lockKeys, placeholders, statement, transaction, type CountRow, ty
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
 import { ADMIN_TEAM } from "./admin-team";
+import { random } from "../random";
 
 export type Access = "read" | "write";
 
@@ -317,7 +318,7 @@ export async function deleteUser(id: string): Promise<void> {
 }
 
 export async function createSession(userId: string): Promise<NewSession> {
-  const token = randomBytes(32).toString("hex");
+  const token = random(32);
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
   await statement("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
   return { token, expiresAt };

@@ -4,7 +4,7 @@ import type { IdParams } from "@/lib/types/route";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Pencil, ShieldCheck, Trash2 } from "lucide-react";
+import { Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 import { ADMIN_TEAM } from "@/lib/auth/admin-team";
-import { TeamMembersEditor, useTeamMembers } from "../../team-members-editor";
+import { TeamMembersEditor, totalMembers, useTeamRoleCounts } from "../../team-members-editor";
 import { ConnectionGrantsEditor, useTeamGrants } from "../../access-grants-editor";
 import { TEAM_TABS, useTeamPageParams, type TeamTab } from "../../team-page-params";
 import { request } from "@/lib/request";
@@ -76,59 +76,49 @@ export default function TeamDetailPage() {
 
   return (
     <div className="container space-y-6">
-      <div>
-        <Link
-          href="/settings/teams"
-          className="mb-2 inline-flex items-center gap-1 text-[12.5px] hover:underline"
-          style={{ color: "var(--muted-foreground)" }}
-        >
-          <ChevronLeft className="size-3.5" />
-          Teams
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              {isAdminTeam && <ShieldCheck className="size-5 shrink-0" style={{ color: "var(--primary)" }} />}
-              <h2 className="truncate text-xl font-semibold">{team.label}</h2>
-              {team.label !== team.name && (
-                <code className="rounded bg-muted px-1.5 py-0.5 text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
-                  {team.name}
-                </code>
-              )}
-            </div>
-            {team.tags.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1">
-                {team.tags.map((tag) => (
-                  <span key={tag} className="tag" style={{ ...tagChipStyle(tag), fontSize: 11 }}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdminTeam && <ShieldCheck className="size-5 shrink-0" style={{ color: "var(--primary)" }} />}
+            <h2 className="truncate text-xl font-semibold">{team.label}</h2>
+            {team.label !== team.name && (
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+                {team.name}
+              </code>
             )}
           </div>
-          {isAdmin && (
-            <div className="flex items-center gap-1">
-              <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/teams/${team.id}/edit`} />}>
-                <Pencil className="size-3.5" />
-                Edit
-              </Button>
-              {!isAdminTeam && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  style={{ color: "var(--destructive)" }}
-                  onClick={async () => {
-                    if (!(await confirmDelete(`Delete "${team.label}"?`))) return;
-                    del.mutate();
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                  Delete
-                </Button>
-              )}
+          {team.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              {team.tags.map((tag) => (
+                <span key={tag} className="tag" style={{ ...tagChipStyle(tag), fontSize: 11 }}>
+                  {tag}
+                </span>
+              ))}
             </div>
           )}
         </div>
+        {isAdmin && (
+          <div className="flex items-center gap-1">
+            <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/teams/${team.id}/edit`} />}>
+              <Pencil className="size-3.5" />
+              Edit
+            </Button>
+            {!isAdminTeam && (
+              <Button
+                variant="ghost"
+                size="sm"
+                style={{ color: "var(--destructive)" }}
+                onClick={async () => {
+                  if (!(await confirmDelete(`Delete "${team.label}"?`))) return;
+                  del.mutate();
+                }}
+              >
+                <Trash2 className="size-3.5" />
+                Delete
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -151,9 +141,12 @@ interface TeamTabsProps {
 
 function TeamTabs({ teamId }: TeamTabsProps) {
   const [{ tab }, setParams] = useTeamPageParams();
-  const { data: members } = useTeamMembers(teamId);
+  const { data: roleCounts } = useTeamRoleCounts(teamId);
   const { data: grants } = useTeamGrants(teamId);
-  const counts: Record<TeamTab, number | undefined> = { members: members?.length, connections: grants?.length };
+  const counts: Record<TeamTab, number | undefined> = {
+    members: roleCounts && totalMembers(roleCounts),
+    connections: grants?.length,
+  };
 
   function switchTab(next: TeamTab) {
     if (next === tab) return;

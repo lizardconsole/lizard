@@ -20,7 +20,7 @@ import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { useAsyncSubmit } from "@/hooks/async-submit";
 import { useConfirm } from "@/hooks/alert";
-import { EmptyState, FilterChip, ShowMore } from "./team-list-ui";
+import { EmptyState, FilterChip, ListFooter } from "./team-list-ui";
 import { SEARCH_DEBOUNCE_MS, teamPageHref, useTeamPageParams } from "./team-page-params";
 
 export type Access = "read" | "write";
@@ -275,7 +275,8 @@ export function ConnectionGrantsEditor({ teamId, invalidateQueryKey }: Connectio
       .filter((g) => (!accessFilter || g.access === accessFilter) && (!term || g.connectionName.toLowerCase().includes(term)))
       .toSorted((a, b) => a.connectionName.localeCompare(b.connectionName));
   }, [grants, q, accessFilter]);
-  const shown = matched.slice(0, page * pageSize);
+  const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+  const shown = matched.slice((page - 1) * pageSize, page * pageSize);
 
   const createHref = isAdmin
     ? `/settings/connections/create?redirect=${encodeURIComponent(teamPageHref(teamId, { tab: "connections", grant: "true" }))}`
@@ -345,7 +346,7 @@ export function ConnectionGrantsEditor({ teamId, invalidateQueryKey }: Connectio
             ))}
           </ul>
         )}
-        <ShowMore shown={shown.length} total={matched.length} pageSize={pageSize} onMore={() => setParams({ page: page + 1 })} />
+        <ListFooter page={page} pageSize={pageSize} total={matched.length} totalPages={totalPages} onPage={(p) => setParams({ page: p })} />
       </div>
 
       <AddConnectionsDialog

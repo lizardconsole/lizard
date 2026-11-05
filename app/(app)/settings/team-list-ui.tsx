@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { cn } from "@/lib/utils";
 
 export interface FilterChipProps {
@@ -41,23 +41,23 @@ export function EmptyState({ children }: EmptyStateProps) {
   );
 }
 
-export interface ShowMoreProps {
-  shown: number;
-  total: number;
+export interface ListFooterProps {
+  page: number;
   pageSize: number;
-  onMore(): void;
+  total: number;
+  totalPages: number;
+  onPage(page: number): void;
 }
 
-export function ShowMore({ shown, total, pageSize, onMore }: ShowMoreProps) {
-  if (total <= shown) return null;
+export function ListFooter({ page, pageSize, total, totalPages, onPage }: ListFooterProps) {
+  if (totalPages <= 1) return null;
   return (
-    <div className="mt-2 flex items-center justify-between gap-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
       <span>
-        Showing {shown.toLocaleString()} of {total.toLocaleString()}
+        Showing {((page - 1) * pageSize + 1).toLocaleString()}–{Math.min(page * pageSize, total).toLocaleString()} of{" "}
+        {total.toLocaleString()}
       </span>
-      <Button variant="ghost" size="sm" onClick={onMore}>
-        Show {Math.min(pageSize, total - shown)} more
-      </Button>
+      <Pagination page={page} total={totalPages} onChange={onPage} />
     </div>
   );
 }

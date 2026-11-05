@@ -8,3 +8,9 @@ export function sha256(first: HashPart, ...rest: HashPart[]): string {
   for (const part of rest) hash.update(NUL).update(part);
   return hash.digest("hex");
 }
+
+export function sha1(first: HashPart, ...rest: HashPart[]) {
+  const hash = createHash("sha1").update(first);
+  for (const part of rest) hash.update(NUL).update(part);
+  return hash.digest("hex");
+}

@@ -1,9 +1,10 @@
 "use client";
 
 import type { ValueOption } from "@/lib/types/options";
-import { memo, useMemo, useState } from "react";
+import type { PagedRows } from "@/lib/types/route";
+import { memo, useState } from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Search, UserPlus, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { UserAvatar, UsersCombobox, type UserOption } from "./user-combobox";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { EmptyState, FilterChip, ShowMore } from "./team-list-ui";
+import { EmptyState, FilterChip, ListFooter } from "./team-list-ui";
 import { useAsyncSubmit } from "@/hooks/async-submit";
 import { useConfirm } from "@/hooks/alert";
 import { SEARCH_DEBOUNCE_MS, teamPageHref, useTeamPageParams } from "./team-page-params";
@@ -165,7 +166,6 @@ function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions
   const [role, setRole] = useState<TeamMemberRole>("reader");
   const [seededFor, setSeededFor] = useState("");
   const { busy, error, setError, run } = useAsyncSubmit();
-  const picked = users;
 
   const { data: createdUser } = useQuery<UserOption>({
     queryKey: ["users", "byId", createdUserId],
@@ -188,7 +188,7 @@ function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions
   const submit = () =>
     run(async () => {
       await actions.add(
-        picked.map((u) => u.id),
+        users.map((u) => u.id),
         fullAccess ? "manager" : role,
       );
       close();
@@ -206,8 +206,8 @@ function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions
           <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
-          <AsyncButton disabled={busy || picked.length === 0} onClick={submit}>
-            {busy ? "Adding…" : picked.length > 1 ? `Add ${picked.length} members` : "Add member"}
+          <AsyncButton disabled={busy || users.length === 0} onClick={submit}>
+            {busy ? "Adding…" : users.length > 1 ? `Add ${users.length} members` : "Add member"}
           </AsyncButton>
         </>
       }
@@ -216,11 +216,9 @@ function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions
         <div>
           <label className="label">People</label>
           <UsersCombobox value={users} onChange={setUsers} placeholder="Search by name or email…" className="w-full" />
-          {users.length > picked.length && (
-            <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Already-members are skipped.
-            </p>
-          )}
+          <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            People already on this team keep their current role.
+          </p>
           <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
             Not in the list?{" "}
             <Link href={inviteHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
@@ -340,38 +338,57 @@ export interface TeamMembersEditorProps {
   invalidateQueryKey: unknown[];
 }
 
-export function useTeamMembers(teamId: string) {
-  return useQuery<TeamMember[]>({
-    queryKey: ["teams", teamId, "members"],
-    queryFn: ({ signal }) => request<TeamMember[]>(`/api/teams/${teamId}/members`, { signal }),
+export type RoleCounts = Record<TeamMemberRole, number>;
+
+export function useTeamRoleCounts(teamId: string) {
+  return useQuery<RoleCounts>({
+    queryKey: ["teams", teamId, "members", "summary"],
+    queryFn: ({ signal }) => request<RoleCounts>(`/api/teams/${teamId}/members/summary`, { signal }),
+  });
+}
+
+export function totalMembers(counts: RoleCounts): number {
+  return counts.manager + counts.editor + counts.reader;
+}
+
+interface TeamMembersPageQuery {
+  teamId: string;
+  q: string;
+  role: TeamMemberRole | null;
+  page: number;
+  pageSize: number;
+}
+
+function useTeamMembersPage({ teamId, q, role, page, pageSize }: TeamMembersPageQuery) {
+  return useQuery<PagedRows<TeamMember>>({
+    queryKey: ["teams", teamId, "members", "page", q, role, page, pageSize],
+    queryFn: ({ signal }) => request.page<TeamMember>(`/api/teams/${teamId}/members`, { params: { q, role, page, pageSize }, signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+function useTeamMember(teamId: string, userId: string) {
+  return useQuery<TeamMember>({
+    queryKey: ["teams", teamId, "members", "byId", userId],
+    queryFn: ({ signal }) => request<TeamMember>(`/api/teams/${teamId}/members/${userId}`, { signal }),
+    enabled: !!userId,
   });
 }
 
 export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryKey }: TeamMembersEditorProps) {
-  const { data: members = [], isLoading } = useTeamMembers(teamId);
   const actions = useMemberActions(teamId, invalidateQueryKey);
 
   const pageSize = config.DEFAULT_PAGE_SIZE;
   const [{ q, page, role: roleFilter, add: adding, edit: editingId, created: createdUserId }, setParams] = useTeamPageParams();
   const [{ q: searchInput }, setSearchParams] = useTeamPageParams({ debounce: SEARCH_DEBOUNCE_MS });
-  const editing = editingId ? (members.find((m) => m.id === editingId) ?? null) : null;
 
-  const memberIds = useMemo(() => new Set(members.map((m) => m.id)), [members]);
-  const roleCounts = useMemo(() => {
-    const counts: Record<TeamMemberRole, number> = { manager: 0, editor: 0, reader: 0 };
-    for (const m of members) counts[m.teamRole]++;
-    return counts;
-  }, [members]);
-
-  const matched = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return members.filter(
-      (m) =>
-        (!roleFilter || m.teamRole === roleFilter) &&
-        (!term || (m.name || "").toLowerCase().includes(term) || m.email.toLowerCase().includes(term)),
-    );
-  }, [members, q, roleFilter]);
-  const shown = matched.slice(0, page * pageSize);
+  const { data: roleCounts } = useTeamRoleCounts(teamId);
+  const { data, isLoading } = useTeamMembersPage({ teamId, q: q.trim(), role: roleFilter, page, pageSize });
+  const { data: editing } = useTeamMember(teamId, editingId);
+  const members = data?.rows ?? [];
+  const matchedTotal = data?.total ?? 0;
+  const teamTotal = roleCounts ? totalMembers(roleCounts) : 0;
+  const totalPages = Math.max(1, Math.ceil(matchedTotal / pageSize));
 
   const inviteHref = `/settings/users/create?redirect=${encodeURIComponent(teamPageHref(teamId, { add: "true" }))}`;
 
@@ -407,9 +424,9 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
         </Button>
       </div>
 
-      {!fullAccess && members.length > 0 && (
+      {!fullAccess && roleCounts && teamTotal > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-1">
-          <FilterChip label="All" count={members.length} active={!roleFilter} onClick={() => setParams({ role: null, page: null })} />
+          <FilterChip label="All" count={teamTotal} active={!roleFilter} onClick={() => setParams({ role: null, page: null })} />
           {ROLE_ORDER.map((role) => (
             <FilterChip
               key={role}
@@ -430,24 +447,23 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
               <Skeleton key={i} className="h-12 rounded-lg" />
             ))}
           </div>
-        ) : members.length === 0 ? (
+        ) : teamTotal === 0 && matchedTotal === 0 ? (
           <EmptyState>No members yet. Add people who already have an account, or invite someone new.</EmptyState>
-        ) : matched.length === 0 ? (
+        ) : matchedTotal === 0 ? (
           <EmptyState>No members match.</EmptyState>
         ) : (
           <ul className="divide-y overflow-hidden rounded-lg border">
-            {shown.map((m) => (
+            {members.map((m) => (
               <MemberRow key={m.id} member={m} fullAccess={fullAccess} onEdit={(member) => setParams({ edit: member.id })} />
             ))}
           </ul>
         )}
-        <ShowMore shown={shown.length} total={matched.length} pageSize={pageSize} onMore={() => setParams({ page: page + 1 })} />
+        <ListFooter page={page} pageSize={pageSize} total={matchedTotal} totalPages={totalPages} onPage={(p) => setParams({ page: p })} />
       </div>
 
       <AddMembersDialog
         open={adding}
         fullAccess={fullAccess}
-        memberIds={memberIds}
         createdUserId={createdUserId}
         inviteHref={inviteHref}
         actions={actions}
