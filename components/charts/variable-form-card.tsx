@@ -22,6 +22,7 @@ import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
 import { cn } from "@/lib/utils";
+import { slugify } from "@/lib/slug";
 
 const VAR_TYPE_OPTIONS: ValueOption<DashboardVariable["type"]>[] = [
   { value: "text", label: "Text" },
@@ -35,14 +36,6 @@ const AUTOCOMPLETE_PREVIEW_VARIABLES: DashboardVariable[] = [{ name: "q", label:
 interface PreviewState {
   result?: QueryResult;
   error?: string;
-}
-
-function slugify(label: string): string {
-  return label
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
 }
 
 function defaultStaticSource(): SelectSource {

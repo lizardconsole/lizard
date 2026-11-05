@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { v7 } from "@/lib/uuid";
 import { testMetadataUrl } from "../support/metadata-url";
+import { createAdmin } from "../support/admin-user";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("cleanup");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
-const auth = await import("@/lib/auth/store");
 
 describe("metadata cleanup and reset", () => {
   beforeAll(async () => await store.initMetadataDb());
 
   it("calculates cleanup stats and cleans user preferences in global scope", async () => {
-    const user = await auth.createUser({ email: "cleanuser@corp.com", password: "pw12345678", role: "admin" });
+    const user = await createAdmin({ email: "cleanuser@corp.com", password: "pw12345678" });
 
     await store.setUserPref(user.id, "theme", "dark");
     await store.setUserPref(user.id, "editor.fontSize", 14);
@@ -35,7 +35,7 @@ describe("metadata cleanup and reset", () => {
   });
 
   it("resets a connection with labels, tags, overrides, preferences, and virtual FKs", async () => {
-    const user = await auth.createUser({ email: "admin2@corp.com", password: "pw12345678", role: "admin" });
+    const user = await createAdmin({ email: "admin2@corp.com", password: "pw12345678" });
 
     const c1 = await store.addConnection({
       name: "reset_db",

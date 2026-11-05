@@ -2,7 +2,7 @@ import type { ColumnPair } from "@/lib/types/options";
 import { z } from "zod";
 import { handler } from "@/lib/handler";
 import { AI_DOCTOR_MAX_TAGS_PER_TABLE } from "@/config";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -65,7 +65,7 @@ function virtualFkKey(fk: VirtualFkIdentity): string {
 
 export const POST = handler(async function POST(req) {
   const body = bodySchema.parse(await req.json());
-  const user = await requireConnectionAccess(body.connectionId, "write");
+  const user = await permission.connection(body.connectionId, "write");
 
   const relationships = await transaction(async () => {
     const storedOverrides = await listTableOverridesForConnection(body.connectionId);

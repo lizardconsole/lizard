@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel } from "@/lib/metadata/store";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { requireAnyTeamEditor, requireAllReadable, assertOwnTeams } from "@/lib/auth/session";
+import { assertOwnTeams } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
 import { v7 } from "@/lib/uuid";
 
@@ -16,9 +17,9 @@ const bodySchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireAnyTeamEditor();
+    const user = await permission.anyTeam("editor");
     const body = bodySchema.parse(await req.json());
-    await requireAllReadable(body.spec.query.connections);
+    await permission.connections(body.spec.query.connections);
     await assertOwnTeams(user, body.teamIds ?? []);
 
     const dashboard = await addDashboard({

@@ -3,7 +3,7 @@ import type { DbEngine } from "@/lib/types";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { runGuardedQuery } from "@/lib/execute";
-import { requireAllReadable, requireUser } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { getDialect } from "@/app/api/database/registry";
 import { applyViewStateLocally, buildViewShape, EMPTY_VIEW_STATE, isEmptyViewState } from "@/lib/data/view-query";
 import { viewQueryStateSchema } from "@/lib/schemas/view-query";
@@ -15,9 +15,9 @@ const bodySchema = z.object({
 
 export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const view = await findVisibleView(user, (await params).id);
-    await requireAllReadable(view.spec.query.connections);
+    await permission.connections(view.spec.query.connections);
     const { state } = bodySchema.parse(await req.json().catch(() => ({})));
     const query = view.spec.query;
     const options = { actor: user.id, signal: req.signal };

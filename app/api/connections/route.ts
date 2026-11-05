@@ -1,13 +1,13 @@
 import { ok, fail } from "@/lib/api";
 import { listConnectionOptions } from "@/lib/metadata/store";
-import { requireUser } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds, canWrite } from "@/lib/auth/store";
 import { toConnectionOption } from "@/lib/metadata/connection-option";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const readable = await readableConnectionIds(user);
     const url = new URL(req.url);
 

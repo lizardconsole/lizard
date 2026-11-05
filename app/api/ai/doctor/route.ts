@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { DOCTOR_PHASES, type DoctorPhase } from "@/lib/types";
 import { AI_TEMPERATURE_DEFAULT } from "@/config";
 import { RELATIONSHIP_DEFAULTS, RELATIONSHIP_LIMITS } from "@/lib/ai/doctor-settings";
@@ -37,7 +37,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
     const body = bodySchema.parse(await req.json());
-    await requireConnectionAccess(body.connectionId, "write");
+    await permission.connection(body.connectionId, "write");
     return sse(guardStream(diagnoseConnection({ ...body, signal: req.signal })));
   } catch (e) {
     return fail(e);

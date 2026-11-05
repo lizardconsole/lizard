@@ -18,6 +18,7 @@ import { useTimeout } from "@/hooks/timer";
 interface MyTeam {
   id: string;
   name: string;
+  label: string;
   tags: string[];
   managers: ManagerSummary[];
   myRole: "reader" | "editor" | "manager";
@@ -104,7 +105,7 @@ export default function ProfilePage() {
   });
 
   async function leaveTeam(team: MyTeam) {
-    if (!(await confirmLeave(`Leave "${team.name}"?`))) return;
+    if (!(await confirmLeave(`Leave "${team.label}"?`))) return;
     await request.del(`/api/teams/${team.id}/members/me`);
     qc.invalidateQueries({ queryKey: ["me", "teams"] });
   }
@@ -125,7 +126,7 @@ export default function ProfilePage() {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold truncate">{user.name || user.email}</h1>
           <p className="text-[13px] truncate" style={{ color: "var(--muted-foreground)" }}>
-            {user.email} · <span className="capitalize">{user.role}</span>
+            {user.email}
           </p>
         </div>
       </div>
@@ -245,7 +246,7 @@ export default function ProfilePage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[13px] font-medium truncate">{team.name}</span>
+                      <span className="text-[13px] font-medium truncate">{team.label}</span>
                       <Badge variant={team.myRole === "manager" ? "secondary" : "outline"}>
                         {team.myRole === "manager" ? "Manager" : team.myRole === "editor" ? "Editor" : "Reader"}
                       </Badge>

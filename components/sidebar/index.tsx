@@ -521,9 +521,11 @@ export function Sidebar() {
             <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
               {user?.name || user?.email}
             </p>
-            <p className="text-[11px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
-              {user?.role}
-            </p>
+            {user?.name && (
+              <p className="text-[11px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                {user.email}
+              </p>
+            )}
           </div>
           <Tooltip>
             <TooltipTrigger render={<SidebarTrigger variant="secondary" size="sm" className="shrink-0" />} />

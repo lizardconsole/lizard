@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { ConnectionConfig, IndexApplyEvent, IndexInfo, IndexToApply, TableInfo } from "@/lib/types";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
-import { AuthError, requireConnectionAccess } from "@/lib/auth/session";
+import { AuthError } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog, invalidateCatalog } from "@/lib/introspect/catalog";
 import { createIndexSql, dropInvalidIndexSql, existingCoveringIndex, INDEX_APPLY_BATCH_SIZE, indexName } from "@/lib/ai/index-coverage";
@@ -101,7 +102,7 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
 export async function POST(req: Request) {
   try {
     const body = bodySchema.parse(await req.json());
-    const user = await requireConnectionAccess(body.connection, "write");
+    const user = await permission.connection(body.connection, "write");
     const conn = await getConnection(body.connection);
     if (!conn) return fail(new Error("Connection not found"));
     if (conn.readOnly) throw new AuthError(`Connection "${conn.name}" is read-only`, 403);

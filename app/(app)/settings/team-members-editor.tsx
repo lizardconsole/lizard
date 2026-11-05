@@ -1,0 +1,467 @@
+"use client";
+
+import type { ValueOption } from "@/lib/types/options";
+import { memo, useMemo, useState } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Pencil, Search, UserPlus, X } from "lucide-react";
+import { Button as AsyncButton } from "@/components/button";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/dialog";
+import { DataSelect } from "@/components/ui/data-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { UserAvatar, UsersCombobox, type UserOption } from "./user-combobox";
+import { request } from "@/lib/request";
+import { config } from "@/config/client";
+import { EmptyState, FilterChip, ShowMore } from "./team-list-ui";
+import { useAsyncSubmit } from "@/hooks/async-submit";
+import { useConfirm } from "@/hooks/alert";
+import { SEARCH_DEBOUNCE_MS, teamPageHref, useTeamPageParams } from "./team-page-params";
+
+export type TeamMemberRole = "reader" | "editor" | "manager";
+
+const ROLE_COLOR: Record<TeamMemberRole, string> = {
+  reader: "var(--muted-foreground-faint)",
+  editor: "var(--success)",
+  manager: "var(--primary)",
+};
+
+const ROLE_NAME: Record<TeamMemberRole, string> = {
+  reader: "Reader",
+  editor: "Editor",
+  manager: "Manager",
+};
+
+const ROLE_PLURAL: Record<TeamMemberRole, string> = {
+  reader: "Readers",
+  editor: "Editors",
+  manager: "Managers",
+};
+
+const ROLE_ORDER: TeamMemberRole[] = ["manager", "editor", "reader"];
+
+interface RoleDotProps {
+  role: TeamMemberRole;
+}
+
+function RoleDot({ role }: RoleDotProps) {
+  return <span className="size-1.5 shrink-0 rounded-full" style={{ background: ROLE_COLOR[role] }} />;
+}
+
+interface RoleBadgeProps {
+  role: TeamMemberRole;
+}
+
+function RoleBadge({ role }: RoleBadgeProps) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+      <RoleDot role={role} />
+      {ROLE_NAME[role]}
+    </span>
+  );
+}
+
+export const ROLE_OPTIONS: ValueOption<TeamMemberRole, React.ReactNode>[] = ROLE_ORDER.map((role) => ({
+  value: role,
+  label: (
+    <span className="flex items-center gap-1.5">
+      <RoleDot role={role} />
+      {ROLE_NAME[role]}
+    </span>
+  ),
+}));
+
+export interface TeamMember {
+  id: string;
+  email: string;
+  name: string | null;
+  teamRole: TeamMemberRole;
+}
+
+interface MemberRowProps {
+  member: TeamMember;
+  fullAccess: boolean;
+  onEdit(member: TeamMember): void;
+}
+
+const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: MemberRowProps) {
+  const display = member.name || member.email;
+  return (
+    <li className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40">
+      <UserAvatar user={member} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-medium">{display}</p>
+        {member.name && (
+          <p className="truncate text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            {member.email}
+          </p>
+        )}
+      </div>
+      {fullAccess ? (
+        <span className="shrink-0 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+          Full access
+        </span>
+      ) : (
+        <RoleBadge role={member.teamRole} />
+      )}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="shrink-0"
+        aria-label={`Edit ${display}`}
+        title="Edit member"
+        onClick={() => onEdit(member)}
+      >
+        <Pencil className="size-3.5" />
+      </Button>
+    </li>
+  );
+});
+
+interface MemberActions {
+  add(userIds: string[], role: TeamMemberRole): Promise<void>;
+  setRole(userId: string, role: TeamMemberRole): Promise<void>;
+  remove(userId: string): Promise<void>;
+}
+
+function useMemberActions(teamId: string, invalidateQueryKey: unknown[]): MemberActions {
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["teams", teamId, "members"] });
+    qc.invalidateQueries({ queryKey: invalidateQueryKey });
+    qc.invalidateQueries({ queryKey: ["users"] });
+  };
+  return {
+    async add(userIds, role) {
+      try {
+        for (const userId of userIds) await request.post(`/api/teams/${teamId}/members`, { userId, role });
+      } finally {
+        refresh();
+      }
+    },
+    async setRole(userId, role) {
+      await request.patch(`/api/teams/${teamId}/members`, { userId, role });
+      refresh();
+    },
+    async remove(userId) {
+      await request.del(`/api/teams/${teamId}/members?userId=${encodeURIComponent(userId)}`);
+      refresh();
+    },
+  };
+}
+
+interface AddMembersDialogProps {
+  open: boolean;
+  fullAccess: boolean;
+  createdUserId: string;
+  inviteHref: string;
+  actions: MemberActions;
+  onClose(): void;
+}
+
+function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions, onClose }: AddMembersDialogProps) {
+  const [users, setUsers] = useState<UserOption[]>([]);
+  const [role, setRole] = useState<TeamMemberRole>("reader");
+  const [seededFor, setSeededFor] = useState("");
+  const { busy, error, setError, run } = useAsyncSubmit();
+  const picked = users;
+
+  const { data: createdUser } = useQuery<UserOption>({
+    queryKey: ["users", "byId", createdUserId],
+    queryFn: ({ signal }) => request<UserOption>(`/api/users/${createdUserId}`, { signal }),
+    enabled: open && !!createdUserId,
+  });
+  if (createdUser && seededFor !== createdUser.id) {
+    setSeededFor(createdUser.id);
+    setUsers((prev) => (prev.some((u) => u.id === createdUser.id) ? prev : [...prev, createdUser]));
+  }
+
+  const close = () => {
+    setUsers([]);
+    setRole("reader");
+    setSeededFor("");
+    setError(null);
+    onClose();
+  };
+
+  const submit = () =>
+    run(async () => {
+      await actions.add(
+        picked.map((u) => u.id),
+        fullAccess ? "manager" : role,
+      );
+      close();
+    });
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && close()}
+      title="Add members"
+      description={fullAccess ? "Admins get full access to everything." : "Pick people and the role they'll have on this team."}
+      size="md"
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            Cancel
+          </Button>
+          <AsyncButton disabled={busy || picked.length === 0} onClick={submit}>
+            {busy ? "Adding…" : picked.length > 1 ? `Add ${picked.length} members` : "Add member"}
+          </AsyncButton>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <label className="label">People</label>
+          <UsersCombobox value={users} onChange={setUsers} placeholder="Search by name or email…" className="w-full" />
+          {users.length > picked.length && (
+            <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              Already-members are skipped.
+            </p>
+          )}
+          <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            Not in the list?{" "}
+            <Link href={inviteHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
+              Create a new user
+            </Link>
+          </p>
+        </div>
+        {!fullAccess && (
+          <div>
+            <label className="label">Role</label>
+            <DataSelect
+              items={ROLE_OPTIONS}
+              value={ROLE_OPTIONS.find((o) => o.value === role) ?? null}
+              onChange={(o) => o && setRole(o.value)}
+              className="w-full"
+            />
+          </div>
+        )}
+        {error && (
+          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+            {error}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+interface EditMemberDialogProps {
+  member: TeamMember;
+  fullAccess: boolean;
+  actions: MemberActions;
+  onClose(): void;
+}
+
+function EditMemberDialog({ member, fullAccess, actions, onClose }: EditMemberDialogProps) {
+  const [role, setRole] = useState(member.teamRole);
+  const { busy, error, run } = useAsyncSubmit();
+  const confirmRemove = useConfirm({ confirmLabel: "Remove" });
+  const display = member.name || member.email;
+
+  const save = () =>
+    run(async () => {
+      if (role !== member.teamRole) await actions.setRole(member.id, role);
+      onClose();
+    });
+
+  const remove = () =>
+    run(async () => {
+      if (!(await confirmRemove(`Remove ${display} from this team?`))) return;
+      await actions.remove(member.id);
+      onClose();
+    });
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="Edit member"
+      size="md"
+      footer={
+        <>
+          <Button variant="ghost" className="mr-auto" style={{ color: "var(--destructive)" }} disabled={busy} onClick={remove}>
+            Remove from team
+          </Button>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          {!fullAccess && (
+            <AsyncButton disabled={busy || role === member.teamRole} onClick={save}>
+              Save
+            </AsyncButton>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex items-center gap-3">
+          <UserAvatar user={member} />
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium">{display}</p>
+            {member.name && (
+              <p className="truncate text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                {member.email}
+              </p>
+            )}
+          </div>
+        </div>
+        {fullAccess ? (
+          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+            Admins have full access. Remove them from this team to take it away.
+          </p>
+        ) : (
+          <div>
+            <label className="label">Role</label>
+            <DataSelect
+              items={ROLE_OPTIONS}
+              value={ROLE_OPTIONS.find((o) => o.value === role) ?? null}
+              onChange={(o) => o && setRole(o.value)}
+              className="w-full"
+            />
+          </div>
+        )}
+        {error && (
+          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+            {error}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+export interface TeamMembersEditorProps {
+  teamId: string;
+  fullAccess?: boolean;
+  invalidateQueryKey: unknown[];
+}
+
+export function useTeamMembers(teamId: string) {
+  return useQuery<TeamMember[]>({
+    queryKey: ["teams", teamId, "members"],
+    queryFn: ({ signal }) => request<TeamMember[]>(`/api/teams/${teamId}/members`, { signal }),
+  });
+}
+
+export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryKey }: TeamMembersEditorProps) {
+  const { data: members = [], isLoading } = useTeamMembers(teamId);
+  const actions = useMemberActions(teamId, invalidateQueryKey);
+
+  const pageSize = config.DEFAULT_PAGE_SIZE;
+  const [{ q, page, role: roleFilter, add: adding, edit: editingId, created: createdUserId }, setParams] = useTeamPageParams();
+  const [{ q: searchInput }, setSearchParams] = useTeamPageParams({ debounce: SEARCH_DEBOUNCE_MS });
+  const editing = editingId ? (members.find((m) => m.id === editingId) ?? null) : null;
+
+  const memberIds = useMemo(() => new Set(members.map((m) => m.id)), [members]);
+  const roleCounts = useMemo(() => {
+    const counts: Record<TeamMemberRole, number> = { manager: 0, editor: 0, reader: 0 };
+    for (const m of members) counts[m.teamRole]++;
+    return counts;
+  }, [members]);
+
+  const matched = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return members.filter(
+      (m) =>
+        (!roleFilter || m.teamRole === roleFilter) &&
+        (!term || (m.name || "").toLowerCase().includes(term) || m.email.toLowerCase().includes(term)),
+    );
+  }, [members, q, roleFilter]);
+  const shown = matched.slice(0, page * pageSize);
+
+  const inviteHref = `/settings/users/create?redirect=${encodeURIComponent(teamPageHref(teamId, { add: "true" }))}`;
+
+  return (
+    <section className="flex min-w-0 flex-col">
+      <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        {fullAccess
+          ? "Everyone here is an admin with full access to every connection."
+          : "Managers edit this team, editors can write where the team has write access, readers can only read."}
+      </p>
+
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <InputGroup className="sm:flex-1">
+          <InputGroupAddon>
+            <Search className="size-3.5" />
+          </InputGroupAddon>
+          <InputGroupInput
+            value={searchInput}
+            onChange={(e) => setSearchParams({ q: e.target.value, page: null })}
+            placeholder="Search members…"
+          />
+          {searchInput && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton aria-label="Clear search" title="Clear search" onClick={() => setSearchParams({ q: null, page: null })}>
+                <X className="size-3" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
+        <Button onClick={() => setParams({ add: true })}>
+          <UserPlus className="size-3.5" />
+          Add members
+        </Button>
+      </div>
+
+      {!fullAccess && members.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1">
+          <FilterChip label="All" count={members.length} active={!roleFilter} onClick={() => setParams({ role: null, page: null })} />
+          {ROLE_ORDER.map((role) => (
+            <FilterChip
+              key={role}
+              label={ROLE_PLURAL[role]}
+              count={roleCounts[role]}
+              color={ROLE_COLOR[role]}
+              active={roleFilter === role}
+              onClick={() => setParams({ role, page: null })}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3">
+        {isLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-12 rounded-lg" />
+            ))}
+          </div>
+        ) : members.length === 0 ? (
+          <EmptyState>No members yet. Add people who already have an account, or invite someone new.</EmptyState>
+        ) : matched.length === 0 ? (
+          <EmptyState>No members match.</EmptyState>
+        ) : (
+          <ul className="divide-y overflow-hidden rounded-lg border">
+            {shown.map((m) => (
+              <MemberRow key={m.id} member={m} fullAccess={fullAccess} onEdit={(member) => setParams({ edit: member.id })} />
+            ))}
+          </ul>
+        )}
+        <ShowMore shown={shown.length} total={matched.length} pageSize={pageSize} onMore={() => setParams({ page: page + 1 })} />
+      </div>
+
+      <AddMembersDialog
+        open={adding}
+        fullAccess={fullAccess}
+        memberIds={memberIds}
+        createdUserId={createdUserId}
+        inviteHref={inviteHref}
+        actions={actions}
+        onClose={() => setParams({ add: null, created: null })}
+      />
+      {editing && (
+        <EditMemberDialog
+          key={editing.id}
+          member={editing}
+          fullAccess={fullAccess}
+          actions={actions}
+          onClose={() => setParams({ edit: null })}
+        />
+      )}
+    </section>
+  );
+}

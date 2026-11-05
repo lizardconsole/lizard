@@ -10,7 +10,13 @@ export function useCurrentLocation(): string {
 }
 
 function safeRedirect(target: string | null | undefined, fallback: string): string {
-  return target && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
+  return target && target.startsWith("/") && !target.startsWith("//") && !target.startsWith("/\\") ? target : fallback;
+}
+
+export function withSearchParam(path: string, key: string, value: string): string {
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set(key, value);
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export function useRedirectTarget(fallback: string, param = "redirect"): string {

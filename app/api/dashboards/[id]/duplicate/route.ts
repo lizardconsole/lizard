@@ -3,7 +3,8 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/store";
 import { v7 } from "@/lib/uuid";
-import { AuthError, requireAnyTeamEditor, filterReadablePanels, canAccessDashboard, assertOwnTeams } from "@/lib/auth/session";
+import { AuthError, filterReadablePanels, canAccessDashboard, assertOwnTeams } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 const bodySchema = z.object({
   name: z.string().min(1).optional(),
@@ -14,7 +15,7 @@ const bodySchema = z.object({
 
 export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
   try {
-    const user = await requireAnyTeamEditor();
+    const user = await permission.anyTeam("editor");
     const { id } = await params;
     const raw = await getDashboard(id);
     if (!raw) return fail(new Error("Page not found"));

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { PassThrough, Readable } from "node:stream";
 import { ok, fail } from "@/lib/api";
 import { runExport, type ExportSpec } from "@/app/api/data/crud";
-import { AuthError, requireConnectionAccess } from "@/lib/auth/session";
+import { AuthError } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import type { FilterCondition } from "@/lib/data/filters";
 import { createExportStream, claimExportStream, reportExportProgress, finishExportStream } from "@/lib/exports/streams";
 
@@ -24,7 +25,7 @@ const bodySchema = z.object({
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection } = await params;
-    const user = await requireConnectionAccess(connection, "read");
+    const user = await permission.connection(connection, "read");
     const token = new URL(req.url).searchParams.get("token") ?? "";
     const claimed = await claimExportStream(token, user.id);
     if (!claimed || claimed.spec.connection !== connection) throw new AuthError("Export link expired", 404);
@@ -58,7 +59,7 @@ export async function GET(req: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    const user = await requireConnectionAccess(connection, "read");
+    const user = await permission.connection(connection, "read");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const body = bodySchema.parse(await req.json());

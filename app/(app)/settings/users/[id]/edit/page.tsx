@@ -11,15 +11,13 @@ import { useAsyncSubmit } from "@/hooks/async-submit";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { DataSelect } from "@/components/ui/data-select";
 import { request } from "@/lib/request";
-import { ROLE_OPTIONS, TeamMembershipsEditor, type Role, type TeamMembershipSummary, type UserRow } from "../../../users-tab";
+import type { UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
 interface UserEditFields {
   name?: string | null;
   password?: string;
-  role?: Role;
 }
 
 export default function EditUserPage() {
@@ -41,15 +39,11 @@ export default function EditUserPage() {
   const [seeded, setSeeded] = useState<UserRow | null>(null);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("user");
-  const [selectedTeams, setSelectedTeams] = useState<TeamMembershipSummary[]>([]);
   const { busy, error, run } = useAsyncSubmit();
 
   if (user && seeded !== user) {
     setSeeded(user);
     setName(user.name ?? "");
-    setRole(user.role);
-    setSelectedTeams(user.teams);
   }
 
   function submit() {
@@ -58,32 +52,10 @@ export default function EditUserPage() {
       const fields: UserEditFields = {};
       if (name !== (seeded.name ?? "")) fields.name = name || null;
       if (password) fields.password = password;
-      if (role !== seeded.role) fields.role = role;
       if (Object.keys(fields).length > 0) {
         await request.patch(`/api/users/${id}`, fields);
       }
-
-      const originalById = new Map(seeded.teams.map((t) => [t.id, t]));
-      const selectedIds = new Set(selectedTeams.map((t) => t.id));
-      const added = selectedTeams.filter((t) => !originalById.has(t.id));
-      const removed = seeded.teams.filter((t) => !selectedIds.has(t.id));
-      const roleChanged = selectedTeams.filter((t) => {
-        const original = originalById.get(t.id);
-        return !!original && original.role !== t.role;
-      });
-      await Promise.all([
-        ...added.map(async (t) => {
-          await request.post(`/api/teams/${t.id}/members`, { userId: id });
-          if (t.role !== "reader") {
-            await request.patch(`/api/teams/${t.id}/members`, { userId: id, role: t.role });
-          }
-        }),
-        ...removed.map((t) => request.del(`/api/teams/${t.id}/members?userId=${encodeURIComponent(id)}`)),
-        ...roleChanged.map((t) => request.patch(`/api/teams/${t.id}/members`, { userId: id, role: t.role })),
-      ]);
-
       qc.invalidateQueries({ queryKey: ["users"] });
-      qc.invalidateQueries({ queryKey: ["teams"] });
       router.push("/settings/users");
     });
   }
@@ -107,7 +79,7 @@ export default function EditUserPage() {
                 {seeded.email}
               </p>
             </div>
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid sm:grid-cols-2 gap-3">
               <div>
                 <label className="label" htmlFor={nameId}>
                   Name
@@ -128,26 +100,28 @@ export default function EditUserPage() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
-              <div>
-                <label className="label">Role</label>
-                <DataSelect
-                  items={ROLE_OPTIONS}
-                  value={ROLE_OPTIONS.find((o) => o.value === role) ?? null}
-                  onChange={(o) => {
-                    if (!o) return;
-                    setRole(o.value);
-                    if (o.value === "admin") setSelectedTeams([]);
-                  }}
-                  className="w-full"
-                />
-              </div>
             </div>
-            {role === "user" && (
-              <div>
-                <label className="label">Teams</label>
-                <TeamMembershipsEditor value={selectedTeams} onChange={setSelectedTeams} />
-              </div>
-            )}
+            <div>
+              <label className="label">Teams</label>
+              {seeded.teams.length === 0 ? (
+                <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                  Not in any team yet. Add this user from a team&apos;s page.
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-1.5">
+                  {seeded.teams.map((t) => (
+                    <li key={t.id}>
+                      <Link href={`/settings/teams/${t.id}`} className="tag hover:underline">
+                        {t.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-[11.5px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+                Team membership is managed on each team&apos;s page.
+              </p>
+            </div>
             {error && (
               <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
                 {error}

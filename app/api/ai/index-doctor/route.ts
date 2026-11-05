@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
-import { AuthError, canAccessDashboard, filterReadablePanels, requireUser } from "@/lib/auth/session";
+import { AuthError, canAccessDashboard, filterReadablePanels } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { getDashboard } from "@/lib/metadata/store";
 import { guardStream } from "../sse";
 import { analyzeDashboardIndexes } from "./analyze";
@@ -14,7 +15,7 @@ export const maxDuration = 300;
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { dashboardId } = bodySchema.parse(await req.json());
     const dashboard = await getDashboard(dashboardId);
     if (!dashboard) return fail(new Error("Dashboard not found"));

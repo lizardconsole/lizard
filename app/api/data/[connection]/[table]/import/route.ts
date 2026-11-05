@@ -2,7 +2,7 @@ import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { importRows } from "@/app/api/data/crud";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { CrudError } from "@/lib/errors";
 import { readImportRecords, readImportMapping, jsonTooLarge, IMPORT_MAPPING_MAX_BYTES } from "@/lib/imports/readers";
 import { IMPORT_JSON_MAX_BYTES } from "@/config";
@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: Params) {
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   try {
     const { connection, table } = await params;
-    const user = await requireConnectionAccess(connection, "write");
+    const user = await permission.connection(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const { format } = querySchema.parse({ format: url.searchParams.get("format") });

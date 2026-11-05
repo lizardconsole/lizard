@@ -6,7 +6,7 @@ import { connectionBaseSchema, redact } from "@/lib/connections-shared";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { testConnection } from "@/app/api/database/postgres/pool";
 import { closePools } from "@/app/api/database/pool/pools";
-import { requireAdmin, requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { connectionFileExtension } from "@/lib/connection-files";
 import { removeFileCaches } from "@/app/api/database/duckdb/file-cache";
 import { cached } from "@/lib/cache";
@@ -18,7 +18,7 @@ type Params = ParamsProps<IdParams>;
 export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
-    await requireConnectionAccess(id, "read");
+    await permission.connection(id, "read");
     const conn = await getConnection(id);
     if (!conn) return fail(new Error("Connection not found"));
     return ok(redact(conn));
@@ -29,7 +29,7 @@ export async function GET(_req: Request, { params }: Params) {
 
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    await requireAdmin();
+    await permission.admin();
     const { id } = await params;
     const existing = await getConnection(id);
     if (!existing) return fail(new Error("Connection not found"));
@@ -68,7 +68,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    await requireAdmin();
+    await permission.admin();
     const { id } = await params;
     const existing = await getConnection(id);
     await deleteConnection(id);

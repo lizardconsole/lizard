@@ -4,7 +4,7 @@ import { createSearchParams } from "@/lib/handler";
 import { listRecordComments, addRecordComment } from "@/lib/metadata/store";
 import { canonicalPkKey } from "@/lib/data/pk-key";
 import { publish, commentTopic } from "@/lib/live-broadcast";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 const getQuery = createSearchParams({
   connectionId: z.string().optional(),
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
     if (!query.connectionId || !query.schema || !query.table || !query.pk) {
       return fail(new Error("connectionId, schema, table and pk are required"));
     }
-    await requireConnectionAccess(query.connectionId, "read");
+    await permission.connection(query.connectionId, "read");
     const pkKey = canonicalPkKey(JSON.parse(query.pk));
     return ok(await listRecordComments(query.connectionId, query.schema, query.table, pkKey));
   } catch (e) {
@@ -38,7 +38,7 @@ const postSchema = z.object({
 export async function POST(req: Request) {
   try {
     const b = postSchema.parse(await req.json());
-    const user = await requireConnectionAccess(b.connectionId, "read");
+    const user = await permission.connection(b.connectionId, "read");
     const created = await addRecordComment({
       authorId: user.id,
       authorName: user.name ?? user.email,

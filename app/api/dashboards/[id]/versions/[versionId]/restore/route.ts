@@ -1,13 +1,14 @@
 import type { DashboardVersionParams, ParamsProps } from "@/lib/types/route";
 import { fail, ok } from "@/lib/api";
 import { getDashboard, restoreDashboardVersion } from "@/lib/metadata/store";
-import { requireUser, assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertDashboardEditAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<DashboardVersionParams>;
 
 export async function POST(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id, versionId } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));

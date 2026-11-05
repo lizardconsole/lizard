@@ -1,11 +1,12 @@
 import { ok, fail } from "@/lib/api";
-import { requireUser, AuthError } from "@/lib/auth/session";
+import { AuthError } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { searchUsers, listManagedTeams } from "@/lib/auth/store";
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
-    if (user.role !== "admin" && (await listManagedTeams(user.id)).length === 0) {
+    const user = await permission();
+    if (!user.isAdmin && (await listManagedTeams(user.id)).length === 0) {
       throw new AuthError("You do not manage any team", 403);
     }
     const url = new URL(req.url);

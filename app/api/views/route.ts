@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { listSavedViews, addSavedView } from "@/lib/metadata/store";
-import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { savedViewConfigSchema } from "@/lib/schemas/saved-view";
 
 const getQuery = createSearchParams({
@@ -13,12 +13,12 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const query = getQuery(req);
     if (!query.connectionId || !query.schema || !query.table) {
       return fail(new Error("connectionId, schema and table are required"));
     }
-    await requireConnectionAccess(query.connectionId, "read");
+    await permission.connection(query.connectionId, "read");
     return ok(await listSavedViews(user.id, query.connectionId, query.schema, query.table));
   } catch (e) {
     return fail(e);
@@ -37,8 +37,8 @@ const postSchema = z.object({
 export async function POST(req: Request) {
   try {
     const b = postSchema.parse(await req.json());
-    const user = await requireUser();
-    await requireConnectionAccess(b.connectionId, b.config.builtIn || b.shared ? "write" : "read");
+    const user = await permission();
+    await permission.connection(b.connectionId, b.config.builtIn || b.shared ? "write" : "read");
     const created = await addSavedView({
       ownerId: user.id,
       shared: b.shared,

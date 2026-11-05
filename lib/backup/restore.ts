@@ -7,7 +7,8 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { z } from "zod";
-import { DIALECT, statement, transaction, type Param } from "@/lib/metadata/db";
+import { DIALECT, statement, transaction, type CountRow, type Param } from "@/lib/metadata/db";
+import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 import { flushAudit, resetMetadataCaches } from "@/lib/metadata/store";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { closePools } from "@/app/api/database/pool/pools";
@@ -219,7 +220,11 @@ async function verifyLoaded(tables: string[], expected: Record<string, number>):
     const orphans = await statement("PRAGMA foreign_key_check").all();
     if (orphans.length > 0) throw new CrudError("Restore verification found rows with missing parents, so nothing was changed");
   }
-  const admins = await statement("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get<{ n: number }>();
+  const admins = await statement(
+    `SELECT COUNT(*) AS n FROM users u
+     JOIN team_members tm ON tm.user_id = u.id JOIN teams t ON t.id = tm.team_id
+     WHERE t.name = ? AND u.disabled = 0`,
+  ).get<CountRow>(ADMIN_TEAM);
   if (Number(admins?.n ?? 0) === 0) {
     throw new CrudError("This backup has no active admin user, so restoring it would lock everyone out. Nothing was changed.");
   }

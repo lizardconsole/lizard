@@ -37,7 +37,7 @@ export async function listDashboardsFor(
   { q = "", tags = [], limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
 ): Promise<DashboardListPage> {
   const pinned = await listPinnedDashboardIds(user.id);
-  const page = await listDashboards({ userId: user.id, isAdmin: user.role === "admin", q, tags, pinnedOnly, limit, offset });
+  const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, pinnedOnly, limit, offset });
   const rows = await Promise.all(page.rows.map(async (d) => toDashboardSummary(await filterReadablePanels(user, d), pinned.has(d.id))));
   return { rows, total: page.total };
 }

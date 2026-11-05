@@ -1,7 +1,8 @@
 "use client";
 
 import type { IdParams } from "@/lib/types/route";
-import { useId, useState } from "react";
+import { useId, useState as useReactState } from "react";
+import { useState } from "@/hooks/immer";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,13 +19,23 @@ import { request } from "@/lib/request";
 interface TeamRow {
   id: string;
   name: string;
+  label: string;
+  tags: string[];
+}
+
+interface TeamForm {
+  name: string;
+  label: string;
   tags: string[];
 }
 
 interface TeamEditFields {
   name?: string;
+  label?: string;
   tags?: string[];
 }
+
+const EMPTY_FORM: TeamForm = { name: "", label: "", tags: [] };
 
 export default function EditTeamPage() {
   const { id } = useParams<IdParams>();
@@ -34,6 +45,7 @@ export default function EditTeamPage() {
   useRequireAccess(isAdmin, { loading, fallback: "/settings/teams" });
 
   const nameId = useId();
+  const labelId = useId();
 
   const { data: team, isLoading } = useQuery<TeamRow>({
     queryKey: ["teams", "byId", id],
@@ -41,24 +53,29 @@ export default function EditTeamPage() {
     enabled: isAdmin,
   });
 
-  const [seeded, setSeeded] = useState<TeamRow | null>(null);
-  const [name, setName] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
+  const [seeded, setSeeded] = useReactState<TeamRow | null>(null);
+  const [form, update] = useState(EMPTY_FORM);
   const { busy, error, run } = useAsyncSubmit();
   const allTags = useTags();
 
   if (team && seeded !== team) {
     setSeeded(team);
-    setName(team.name);
-    setTags(team.tags);
+    update((f) => {
+      f.name = team.name;
+      f.label = team.label;
+      f.tags = team.tags;
+    });
   }
 
   function submit() {
     return run(async () => {
       if (!seeded) return;
       const fields: TeamEditFields = {};
-      if (name.trim() && name !== seeded.name) fields.name = name.trim();
-      if (JSON.stringify(tags) !== JSON.stringify(seeded.tags)) fields.tags = tags;
+      const name = form.name.trim();
+      const label = form.label.trim();
+      if (name && name !== seeded.name) fields.name = name;
+      if (label !== seeded.label) fields.label = label;
+      if (JSON.stringify(form.tags) !== JSON.stringify(seeded.tags)) fields.tags = form.tags;
       if (Object.keys(fields).length > 0) {
         await request.patch(`/api/teams/${id}`, fields);
         qc.invalidateQueries({ queryKey: ["teams"] });
@@ -82,14 +99,48 @@ export default function EditTeamPage() {
           <Card className="p-4 space-y-3">
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
+                <label className="label" htmlFor={labelId}>
+                  Label
+                </label>
+                <Input
+                  id={labelId}
+                  value={form.label}
+                  placeholder={form.name}
+                  onChange={(e) =>
+                    update((f) => {
+                      f.label = e.target.value;
+                    })
+                  }
+                />
+              </div>
+              <div>
                 <label className="label" htmlFor={nameId}>
                   Name
                 </label>
-                <Input id={nameId} value={name} onChange={(e) => setName(e.target.value)} />
+                <Input
+                  id={nameId}
+                  value={form.name}
+                  onChange={(e) =>
+                    update((f) => {
+                      f.name = e.target.value;
+                    })
+                  }
+                />
+                <p className="text-[11.5px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+                  Unique identifier, e.g. for SSO group mapping.
+                </p>
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="label">Tags</label>
-                <TagsInput value={tags} onChange={setTags} suggestions={allTags} />
+                <TagsInput
+                  value={form.tags}
+                  onChange={(tags) =>
+                    update((f) => {
+                      f.tags = tags;
+                    })
+                  }
+                  suggestions={allTags}
+                />
               </div>
             </div>
             {error && (
@@ -101,7 +152,7 @@ export default function EditTeamPage() {
               <Button variant="secondary" nativeButton={false} render={<Link href={`/settings/teams/${id}`} />}>
                 Cancel
               </Button>
-              <Button disabled={busy || !name.trim()} onClick={submit}>
+              <Button disabled={busy || !form.name.trim() || !form.label.trim()} onClick={submit}>
                 {busy ? "Saving…" : "Save changes"}
               </Button>
             </div>

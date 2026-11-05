@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { testMetadataUrl } from "../support/metadata-url";
+import { createAdmin } from "../support/admin-user";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("user-search");
 
@@ -11,9 +12,9 @@ const emails = (users: { email: string }[]) => users.map((u) => u.email).sort();
 describe("searchUsers", () => {
   beforeAll(async () => {
     await store.initMetadataDb();
-    await auth.createUser({ email: "ana@corp.com", password: "pw12345678", name: "Ana Ortiz", role: "admin" });
-    await auth.createUser({ email: "bob@corp.com", password: "pw12345678", name: "Bob Reyes", role: "user" });
-    await auth.createUser({ email: "svc_bot@other.io", password: "pw12345678", name: null, role: "user" });
+    await createAdmin({ email: "ana@corp.com", password: "pw12345678", name: "Ana Ortiz" });
+    await auth.createUser({ email: "bob@corp.com", password: "pw12345678", name: "Bob Reyes" });
+    await auth.createUser({ email: "svc_bot@other.io", password: "pw12345678", name: null });
   });
 
   it("matches on email", async () => {

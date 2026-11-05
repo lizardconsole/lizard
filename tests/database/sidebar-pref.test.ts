@@ -21,26 +21,26 @@ describe("sidebar open pref", () => {
   beforeAll(async () => await store.initMetadataDb());
 
   it("seeds expanded when the user has never set it", async () => {
-    const user = await auth.createUser({ email: "fresh@corp.com", password: "pw12345678", role: "user" });
+    const user = await auth.createUser({ email: "fresh@corp.com", password: "pw12345678" });
     expect(await seedFor(user)).toBe(true);
   });
 
   it("seeds collapsed server-side once saved, so SSR renders it collapsed", async () => {
-    const user = await auth.createUser({ email: "collapsed@corp.com", password: "pw12345678", role: "user" });
+    const user = await auth.createUser({ email: "collapsed@corp.com", password: "pw12345678" });
     await store.setUserPref(user.id, SIDEBAR_OPEN_PREF_KEY, false);
     expect(await seedFor(user)).toBe(false);
   });
 
   it("round-trips back to expanded", async () => {
-    const user = await auth.createUser({ email: "reopened@corp.com", password: "pw12345678", role: "user" });
+    const user = await auth.createUser({ email: "reopened@corp.com", password: "pw12345678" });
     await store.setUserPref(user.id, SIDEBAR_OPEN_PREF_KEY, false);
     await store.setUserPref(user.id, SIDEBAR_OPEN_PREF_KEY, true);
     expect(await seedFor(user)).toBe(true);
   });
 
   it("keeps the preference per user", async () => {
-    const a = await auth.createUser({ email: "a-pref@corp.com", password: "pw12345678", role: "user" });
-    const b = await auth.createUser({ email: "b-pref@corp.com", password: "pw12345678", role: "user" });
+    const a = await auth.createUser({ email: "a-pref@corp.com", password: "pw12345678" });
+    const b = await auth.createUser({ email: "b-pref@corp.com", password: "pw12345678" });
     await store.setUserPref(a.id, SIDEBAR_OPEN_PREF_KEY, false);
     expect(await seedFor(a)).toBe(false);
     expect(await seedFor(b)).toBe(true);

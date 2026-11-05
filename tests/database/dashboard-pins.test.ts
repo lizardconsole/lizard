@@ -12,7 +12,7 @@ describe("pinned dashboard listing", () => {
   beforeAll(async () => await store.initMetadataDb());
 
   it("finds a pin that falls outside the requested page", async () => {
-    const user = await auth.createUser({ email: "pinner@corp.com", password: "pw12345678", role: "user" });
+    const user = await auth.createUser({ email: "pinner@corp.com", password: "pw12345678" });
 
     const oldest = await store.addDashboard({ name: "Pinned but old", ownerId: user.id, shared: true });
     for (let i = 0; i < 10; i++) {
@@ -27,14 +27,14 @@ describe("pinned dashboard listing", () => {
   });
 
   it("returns nothing when the user has no pins", async () => {
-    const user = await auth.createUser({ email: "nopins@corp.com", password: "pw12345678", role: "user" });
+    const user = await auth.createUser({ email: "nopins@corp.com", password: "pw12345678" });
     await store.addDashboard({ name: "Unpinned", ownerId: user.id, shared: true });
     expect((await listDashboardsFor(user, { limit: 6, pinnedOnly: true })).rows).toEqual([]);
   });
 
   it("keeps pins per user", async () => {
-    const a = await auth.createUser({ email: "pin-a@corp.com", password: "pw12345678", role: "user" });
-    const b = await auth.createUser({ email: "pin-b@corp.com", password: "pw12345678", role: "user" });
+    const a = await auth.createUser({ email: "pin-a@corp.com", password: "pw12345678" });
+    const b = await auth.createUser({ email: "pin-b@corp.com", password: "pw12345678" });
     const d = await store.addDashboard({ name: "Shared board", ownerId: a.id, shared: true });
     await store.setDashboardPinned(a.id, d.id, true);
 
@@ -43,7 +43,7 @@ describe("pinned dashboard listing", () => {
   });
 
   it("unpinning removes it from the pinned listing", async () => {
-    const user = await auth.createUser({ email: "unpin@corp.com", password: "pw12345678", role: "user" });
+    const user = await auth.createUser({ email: "unpin@corp.com", password: "pw12345678" });
     const d = await store.addDashboard({ name: "Toggle", ownerId: user.id, shared: true });
     await store.setDashboardPinned(user.id, d.id, true);
     expect((await listDashboardsFor(user, { limit: 6, pinnedOnly: true })).rows).toHaveLength(1);
@@ -53,8 +53,8 @@ describe("pinned dashboard listing", () => {
   });
 
   it("does not surface a pin on a dashboard the user cannot see", async () => {
-    const owner = await auth.createUser({ email: "owner-priv@corp.com", password: "pw12345678", role: "user" });
-    const other = await auth.createUser({ email: "other-priv@corp.com", password: "pw12345678", role: "user" });
+    const owner = await auth.createUser({ email: "owner-priv@corp.com", password: "pw12345678" });
+    const other = await auth.createUser({ email: "other-priv@corp.com", password: "pw12345678" });
     const priv = await store.addDashboard({ name: "Private", ownerId: owner.id, shared: false });
     await store.setDashboardPinned(other.id, priv.id, true);
 

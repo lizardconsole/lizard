@@ -26,6 +26,7 @@ const TEAMS_QUERY_KEY = ["teams"] as const;
 interface TeamRow {
   id: string;
   name: string;
+  label: string;
   tags: string[];
   createdAt: string;
   memberCount: number;
@@ -56,8 +57,13 @@ function TeamCard({ team, onTagClick }: TeamCardProps) {
       >
         <div className="min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
-            {team.name}
+            {team.label}
           </span>
+          {team.label !== team.name && (
+            <span className="code text-[11px] ml-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+              {team.name}
+            </span>
+          )}
           <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
             {team.memberCount} member{team.memberCount !== 1 ? "s" : ""} · {team.grantCount} connection
             {team.grantCount !== 1 ? "s" : ""} granted
@@ -151,11 +157,7 @@ export function TeamsTab() {
             <InputGroupAddon>
               <Search className="size-3.5" />
             </InputGroupAddon>
-            <InputGroupInput
-              value={search}
-              onChange={(e) => setParams({ q: e.target.value, page: null })}
-              placeholder="Search teams by name…"
-            />
+            <InputGroupInput value={search} onChange={(e) => setParams({ q: e.target.value, page: null })} placeholder="Search teams…" />
           </InputGroup>
           <ConnectionPicker
             value={connectionFilterInfo}

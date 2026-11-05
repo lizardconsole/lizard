@@ -3,22 +3,29 @@ import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "
 import { LIKE, lockKeys, placeholders, statement, transaction, type CountRow, type Row } from "@/lib/metadata/db";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
+import { ADMIN_TEAM } from "./admin-team";
 
-export type Role = "admin" | "user";
 export type Access = "read" | "write";
+
+export { ADMIN_TEAM };
 
 export interface User {
   id: string;
   email: string;
   name: string | null;
-  role: Role;
+  isAdmin: boolean;
   disabled: boolean;
   createdAt: string;
 }
 
+const IS_ADMIN = `EXISTS (SELECT 1 FROM team_members adm_m JOIN teams adm_t ON adm_t.id = adm_m.team_id
+  WHERE adm_t.name = '${ADMIN_TEAM}' AND adm_m.user_id = u.id) AS is_admin`;
+const USER_COLUMNS = `u.*, ${IS_ADMIN}`;
+
 export interface Team {
   id: string;
   name: string;
+  label: string;
   tags: string[];
   createdAt: string;
 }
@@ -78,8 +85,13 @@ interface NewSession {
 interface TeamRoleSummary {
   id: string;
   name: string;
+  label: string;
   role: TeamRole;
 }
+
+const TEAM_LABEL = "t.label";
+const TEAM_ORDER = `${TEAM_LABEL}, t.name`;
+const TEAM_MATCH = `(t.name ${LIKE} ? ESCAPE '\\' OR t.label ${LIKE} ? ESCAPE '\\')`;
 
 export interface TeamRoleRef {
   id: string;
@@ -89,6 +101,11 @@ export interface TeamRoleRef {
 interface TeamRoleRow {
   team_id: string;
   role: TeamRole;
+}
+
+interface RoleCountRow {
+  role: TeamRole;
+  n: number | string;
 }
 
 interface TeamGrantRow {
@@ -131,7 +148,7 @@ function rowToUser(r: Row): User {
     id: r.id as string,
     email: r.email as string,
     name: (r.name as string) || null,
-    role: r.role as Role,
+    isAdmin: !!r.is_admin,
     disabled: !!r.disabled,
     createdAt: r.created_at as string,
   };
@@ -150,23 +167,22 @@ export async function userCount(): Promise<number> {
 }
 
 export async function listUsers(): Promise<User[]> {
-  const rows = await statement("SELECT * FROM users ORDER BY created_at").all();
+  const rows = await statement(`SELECT ${USER_COLUMNS} FROM users u ORDER BY u.created_at`).all();
   return rows.map(rowToUser);
 }
 
 export async function searchUsers(q: string, limit = 20): Promise<User[]> {
   const term = likeTerm(q);
   const rows = await statement(
-    `SELECT * FROM users
-     WHERE email ${LIKE} ? ESCAPE '\\' OR COALESCE(name, '') ${LIKE} ? ESCAPE '\\'
-     ORDER BY email LIMIT ?`,
+    `SELECT ${USER_COLUMNS} FROM users u
+     WHERE u.email ${LIKE} ? ESCAPE '\\' OR COALESCE(u.name, '') ${LIKE} ? ESCAPE '\\'
+     ORDER BY u.email LIMIT ?`,
   ).all(term, term, limit);
   return rows.map(rowToUser);
 }
 
 export interface ListUsersPageOptions {
   q?: string;
-  role: Role | undefined;
   teamId: string | undefined;
   teamRole: TeamRole | undefined;
   limit: number;
@@ -195,12 +211,8 @@ export async function listUsersPage(opts: ListUsersPageOptions): Promise<UsersPa
     clauses.push(`(u.email ${LIKE} ? ESCAPE '\\' OR COALESCE(u.name, '') ${LIKE} ? ESCAPE '\\')`);
     params.push(term, term);
   }
-  if (opts.role) {
-    clauses.push("u.role = ?");
-    params.push(opts.role);
-  }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = await statement(`SELECT DISTINCT u.* FROM users u ${join} ${where} ORDER BY u.created_at LIMIT ? OFFSET ?`).all(
+  const rows = await statement(`SELECT DISTINCT ${USER_COLUMNS} FROM users u ${join} ${where} ORDER BY u.created_at LIMIT ? OFFSET ?`).all(
     ...params,
     opts.limit,
     opts.offset,
@@ -210,12 +222,12 @@ export async function listUsersPage(opts: ListUsersPageOptions): Promise<UsersPa
 }
 
 export async function getUserById(id: string): Promise<User | null> {
-  const r = await statement("SELECT * FROM users WHERE id = ?").get(id);
+  const r = await statement(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).get(id);
   return r ? rowToUser(r) : null;
 }
 
 export async function getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
-  const r = await statement("SELECT * FROM users WHERE email = ?").get(email.toLowerCase());
+  const r = await statement(`SELECT ${USER_COLUMNS} FROM users u WHERE u.email = ?`).get(email.toLowerCase());
   return r ? { ...rowToUser(r), passwordHash: r.password_hash as string } : null;
 }
 
@@ -228,36 +240,56 @@ export interface CreateUserInput {
   email: string;
   password: string;
   name?: string | null;
-  role: Role;
 }
 
 export async function createUser(input: CreateUserInput): Promise<User> {
   const id = v7();
-  await statement("INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, ?)").run(
+  await statement("INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)").run(
     id,
     input.email.toLowerCase(),
     input.name ?? null,
     hashPassword(input.password),
-    input.role,
   );
   return (await getUserById(id))!;
 }
 
 export interface UpdateUserFields {
   name: string | null | undefined;
-  role: Role | undefined;
   disabled: boolean | undefined;
   password: string | undefined;
 }
 
+interface TeamIdRow {
+  id: string;
+}
+
+export async function addToTeam(userId: string, teamName: string, role: TeamRole = "reader"): Promise<void> {
+  const team = await statement("SELECT id FROM teams WHERE name = ?").get<TeamIdRow>(teamName);
+  if (!team) throw new CrudError(`Team "${teamName}" not found`, 404);
+  await addTeamMember(team.id, userId, role);
+}
+
 async function countEnabledAdmins(): Promise<number> {
-  return (await statement("SELECT count(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get<CountRow>())?.n ?? 0;
+  return (
+    (
+      await statement(
+        `SELECT count(*) AS n FROM users u
+         JOIN team_members tm ON tm.user_id = u.id JOIN teams t ON t.id = tm.team_id
+         WHERE t.name = ? AND u.disabled = 0`,
+      ).get<CountRow>(ADMIN_TEAM)
+    )?.n ?? 0
+  );
+}
+
+async function assertNotLastAdmin(userId: string, message: string): Promise<void> {
+  const user = await getUserById(userId);
+  if (!user?.isAdmin || user.disabled) return;
+  if ((await countEnabledAdmins()) <= 1) throw new CrudError(message, 409);
 }
 
 async function assertKeepsAdmin(user: User, fields: UpdateUserFields): Promise<void> {
-  const losesAdmin = (fields.role !== undefined && fields.role !== "admin") || fields.disabled === true;
-  if (!losesAdmin || user.role !== "admin" || user.disabled) return;
-  if ((await countEnabledAdmins()) <= 1) throw new CrudError("Cannot demote or disable the last admin", 409);
+  if (fields.disabled !== true) return;
+  await assertNotLastAdmin(user.id, "Cannot disable the last admin");
 }
 
 export async function updateUser(id: string, fields: UpdateUserFields): Promise<User | null> {
@@ -268,7 +300,6 @@ export async function updateUser(id: string, fields: UpdateUserFields): Promise<
     if (!u) return;
     await assertKeepsAdmin(u, fields);
     if (fields.name !== undefined) await statement("UPDATE users SET name = ? WHERE id = ?").run(fields.name, id);
-    if (fields.role !== undefined) await statement("UPDATE users SET role = ? WHERE id = ?").run(fields.role, id);
     if (fields.disabled !== undefined) await statement("UPDATE users SET disabled = ? WHERE id = ?").run(fields.disabled ? 1 : 0, id);
     if (fields.password) await statement("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(fields.password), id);
   });
@@ -277,6 +308,8 @@ export async function updateUser(id: string, fields: UpdateUserFields): Promise<
 
 export async function deleteUser(id: string): Promise<void> {
   await transaction(async () => {
+    await lockKeys("users:admins");
+    await assertNotLastAdmin(id, "Cannot delete the last admin");
     await statement("DELETE FROM sessions WHERE user_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE user_id = ?").run(id);
     await statement("DELETE FROM users WHERE id = ?").run(id);
@@ -311,20 +344,21 @@ function rowToTeam(r: Row): Team {
   return {
     id: r.id as string,
     name: r.name as string,
+    label: r.label as string,
     tags: r.tags ? (JSON.parse(r.tags as string) as string[]) : [],
     createdAt: r.created_at as string,
   };
 }
 
 export async function listTeams(): Promise<Team[]> {
-  const rows = await statement(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ORDER BY t.name`).all();
+  const rows = await statement(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ORDER BY ${TEAM_ORDER}`).all();
   return rows.map(rowToTeam);
 }
 
 export async function searchTeams(q: string, limit = 20): Promise<Team[]> {
   const rows = await statement(
-    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE t.name ${LIKE} ? ESCAPE '\\' ORDER BY t.name LIMIT ?`,
-  ).all(likeTerm(q), limit);
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE ${TEAM_MATCH} ORDER BY ${TEAM_ORDER} LIMIT ?`,
+  ).all(likeTerm(q), likeTerm(q), limit);
   return rows.map(rowToTeam);
 }
 
@@ -355,8 +389,8 @@ export async function listTeamsPage(opts: ListTeamsPageOptions): Promise<TeamsPa
     params.push(opts.memberUserId);
   }
   if (opts.q) {
-    clauses.push(`t.name ${LIKE} ? ESCAPE '\\'`);
-    params.push(likeTerm(opts.q));
+    clauses.push(TEAM_MATCH);
+    params.push(likeTerm(opts.q), likeTerm(opts.q));
   }
   for (const tag of opts.tags ?? []) {
     clauses.push(tagFilterClause(TEAM_TAGS, "t"));
@@ -368,7 +402,7 @@ export async function listTeamsPage(opts: ListTeamsPageOptions): Promise<TeamsPa
   }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = await statement(
-    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${where} ORDER BY t.name LIMIT ? OFFSET ?`,
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")},${COUNT_COLUMNS} FROM teams t ${where} ORDER BY ${TEAM_ORDER} LIMIT ? OFFSET ?`,
   ).all(...params, opts.limit, opts.offset);
   const total = (await statement(`SELECT COUNT(*) AS n FROM teams t ${where}`).get<CountRow>(...params))?.n ?? 0;
   return { rows: rows.map(rowToTeamWithCounts), total };
@@ -385,13 +419,14 @@ export function listTeamTags(): Promise<string[]> {
 
 export interface CreateTeamInput {
   name: string;
+  label?: string | undefined;
   tags?: string[];
 }
 
 export async function createTeam(input: CreateTeamInput, creatorId: string, managerIds?: string[]): Promise<Team> {
   const id = v7();
   await transaction(async () => {
-    await statement("INSERT INTO teams (id, name) VALUES (?, ?)").run(id, input.name);
+    await statement("INSERT INTO teams (id, name, label) VALUES (?, ?, ?)").run(id, input.name, input.label || input.name);
     await setTags(TEAM_TAGS, id, input.tags ?? []);
     const managers = managerIds && managerIds.length > 0 ? managerIds : [creatorId];
     for (const uid of managers) await addTeamMember(id, uid, "manager");
@@ -401,18 +436,28 @@ export async function createTeam(input: CreateTeamInput, creatorId: string, mana
 
 export interface UpdateTeamFields {
   name: string | undefined;
+  label: string | undefined;
   tags: string[] | undefined;
+}
+
+async function isAdminTeam(teamId: string): Promise<boolean> {
+  return exists("SELECT 1 FROM teams WHERE id = ? AND name = ? LIMIT 1", teamId, ADMIN_TEAM);
 }
 
 export async function updateTeam(id: string, fields: UpdateTeamFields): Promise<Team | null> {
   await transaction(async () => {
+    if (fields.name !== undefined && fields.name !== ADMIN_TEAM && (await isAdminTeam(id))) {
+      throw new CrudError(`The "${ADMIN_TEAM}" team grants admin access and cannot be renamed`, 409);
+    }
     if (fields.name !== undefined) await statement("UPDATE teams SET name = ? WHERE id = ?").run(fields.name, id);
+    if (fields.label !== undefined) await statement("UPDATE teams SET label = ? WHERE id = ?").run(fields.label, id);
     if (fields.tags !== undefined) await setTags(TEAM_TAGS, id, fields.tags);
   });
   return getTeamById(id);
 }
 
 export async function deleteTeam(id: string): Promise<void> {
+  if (await isAdminTeam(id)) throw new CrudError(`The "${ADMIN_TEAM}" team grants admin access and cannot be deleted`, 409);
   await transaction(async () => {
     await statement("DELETE FROM team_connections WHERE team_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE team_id = ?").run(id);
@@ -427,16 +472,66 @@ function rowToTeamMember(r: Row): TeamMember {
 
 export async function listTeamMembers(teamId: string): Promise<TeamMember[]> {
   const rows = await statement(
-    `SELECT u.*, tm.role AS team_role FROM users u JOIN team_members tm ON tm.user_id = u.id
+    `SELECT ${USER_COLUMNS}, tm.role AS team_role FROM users u JOIN team_members tm ON tm.user_id = u.id
      WHERE tm.team_id = ? ORDER BY u.email`,
   ).all(teamId);
   return rows.map(rowToTeamMember);
 }
 
+export interface ListTeamMembersPageOptions {
+  teamId: string;
+  q?: string;
+  role: TeamRole | undefined;
+  limit: number;
+  offset: number;
+}
+
+export interface TeamMembersPage {
+  rows: TeamMember[];
+  total: number;
+}
+
+export async function listTeamMembersPage(opts: ListTeamMembersPageOptions): Promise<TeamMembersPage> {
+  const clauses = ["tm.team_id = ?"];
+  const params: string[] = [opts.teamId];
+  if (opts.role) {
+    clauses.push("tm.role = ?");
+    params.push(opts.role);
+  }
+  if (opts.q) {
+    const term = likeTerm(opts.q);
+    clauses.push(`(u.email ${LIKE} ? ESCAPE '\\' OR COALESCE(u.name, '') ${LIKE} ? ESCAPE '\\')`);
+    params.push(term, term);
+  }
+  const from = `FROM users u JOIN team_members tm ON tm.user_id = u.id WHERE ${clauses.join(" AND ")}`;
+  const rows = await statement(`SELECT ${USER_COLUMNS}, tm.role AS team_role ${from} ORDER BY u.email LIMIT ? OFFSET ?`).all(
+    ...params,
+    opts.limit,
+    opts.offset,
+  );
+  const total = (await statement(`SELECT COUNT(*) AS n ${from}`).get<CountRow>(...params))?.n ?? 0;
+  return { rows: rows.map(rowToTeamMember), total };
+}
+
+export async function getTeamMember(teamId: string, userId: string): Promise<TeamMember | null> {
+  const r = await statement(
+    `SELECT ${USER_COLUMNS}, tm.role AS team_role FROM users u JOIN team_members tm ON tm.user_id = u.id
+     WHERE tm.team_id = ? AND tm.user_id = ?`,
+  ).get(teamId, userId);
+  return r ? rowToTeamMember(r) : null;
+}
+
+export async function countTeamMembersByRole(teamId: string): Promise<Record<TeamRole, number>> {
+  const rows = await statement("SELECT role, COUNT(*) AS n FROM team_members WHERE team_id = ? GROUP BY role").all<RoleCountRow>(teamId);
+  const counts: Record<TeamRole, number> = { manager: 0, editor: 0, reader: 0 };
+  for (const r of rows) counts[r.role] = Number(r.n);
+  return counts;
+}
+
 export async function listTeamMembersFor(teamIds: string[]): Promise<Map<string, TeamMember[]>> {
   if (teamIds.length === 0) return new Map();
   const rows = await statement(
-    `SELECT u.*, tm.team_id AS team_id, tm.role AS team_role FROM users u JOIN team_members tm ON tm.user_id = u.id
+    `SELECT ${USER_COLUMNS}, tm.team_id AS team_id, tm.role AS team_role FROM users u JOIN team_members tm ON tm.user_id = u.id
      WHERE tm.team_id IN (${placeholders(teamIds.length)}) ORDER BY u.email`,
   ).all<Row & { team_id: string }>(...teamIds);
   return new Map(
@@ -448,22 +543,22 @@ export async function listTeamMembersFor(teamIds: string[]): Promise<Map<string,
 
 export async function listTeamsForUser(userId: string): Promise<Team[]> {
   const rows = await statement(
-    `SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id WHERE tm.user_id = ? ORDER BY t.name`,
+    `SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id WHERE tm.user_id = ? ORDER BY ${TEAM_ORDER}`,
   ).all(userId);
   return rows.map(rowToTeam);
 }
 
 export function listTeamsWithRoleForUser(userId: string): Promise<TeamRoleSummary[]> {
   return statement(
-    `SELECT t.id, t.name, tm.role FROM teams t JOIN team_members tm ON tm.team_id = t.id
-     WHERE tm.user_id = ? ORDER BY t.name`,
+    `SELECT t.id, t.name, ${TEAM_LABEL} AS label, tm.role FROM teams t JOIN team_members tm ON tm.team_id = t.id
+     WHERE tm.user_id = ? ORDER BY ${TEAM_ORDER}`,
   ).all<TeamRoleSummary>(userId);
 }
 
 export async function listManagedTeams(userId: string): Promise<Team[]> {
   const rows = await statement(
     `SELECT t.* FROM teams t JOIN team_members tm ON tm.team_id = t.id
-     WHERE tm.user_id = ? AND tm.role = 'manager' ORDER BY t.name`,
+     WHERE tm.user_id = ? AND tm.role = 'manager' ORDER BY ${TEAM_ORDER}`,
   ).all(userId);
   return rows.map(rowToTeam);
 }
@@ -477,6 +572,7 @@ export async function addTeamMember(teamId: string, userId: string, role: TeamRo
 }
 
 async function assertKeepsManager(teamId: string, userId: string): Promise<void> {
+  if (await isAdminTeam(teamId)) return;
   if ((await isTeamManager(teamId, userId)) && (await countTeamManagers(teamId)) <= 1) {
     throw new CrudError("This team needs at least one manager — promote someone else first", 409);
   }
@@ -484,8 +580,9 @@ async function assertKeepsManager(teamId: string, userId: string): Promise<void>
 
 export async function removeTeamMember(teamId: string, userId: string): Promise<void> {
   await transaction(async () => {
-    await lockKeys(`team_managers:${teamId}`);
+    await lockKeys(`team_managers:${teamId}`, "users:admins");
     await assertKeepsManager(teamId, userId);
+    if (await isAdminTeam(teamId)) await assertNotLastAdmin(userId, "Cannot remove the last admin");
     await statement("DELETE FROM team_members WHERE team_id = ? AND user_id = ?").run(teamId, userId);
   });
 }
@@ -500,6 +597,25 @@ export function isTeamManager(teamId: string, userId: string): Promise<boolean> 
 
 export function isTeamEditor(teamId: string, userId: string): Promise<boolean> {
   return exists("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1", teamId, userId);
+}
+
+interface TeamMemberRoleRow {
+  role: TeamRole;
+}
+
+export async function teamRoleById(teamId: string, userId: string): Promise<TeamRole | null> {
+  const row = await statement("SELECT role FROM team_members WHERE team_id = ? AND user_id = ? LIMIT 1").get<TeamMemberRoleRow>(
+    teamId,
+    userId,
+  );
+  return row?.role ?? null;
+}
+
+export async function teamRoleByName(teamName: string, userId: string): Promise<TeamRole | null> {
+  const row = await statement(
+    "SELECT tm.role FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.name = ? AND tm.user_id = ? LIMIT 1",
+  ).get<TeamMemberRoleRow>(teamName, userId);
+  return row?.role ?? null;
 }
 
 export async function countTeamManagers(teamId: string): Promise<number> {
@@ -552,8 +668,8 @@ export async function listTeamGrantsFor(teamIds: string[]): Promise<Map<string, 
 
 export async function listTeamsForConnection(connectionId: string): Promise<ConnectionTeamGrant[]> {
   const rows = await statement(
-    `SELECT tc.team_id, tc.access, t.name AS team_name FROM team_connections tc
-     JOIN teams t ON t.id = tc.team_id WHERE tc.connection_id = ? ORDER BY t.name`,
+    `SELECT tc.team_id, tc.access, ${TEAM_LABEL} AS team_name FROM team_connections tc
+     JOIN teams t ON t.id = tc.team_id WHERE tc.connection_id = ? ORDER BY ${TEAM_ORDER}`,
   ).all<ConnectionTeamGrantRow>(connectionId);
   return rows.map((r) => ({ teamId: r.team_id, teamName: r.team_name, access: r.access }));
 }
@@ -570,7 +686,7 @@ export async function setTeamGrant(teamId: string, connectionId: string, access:
 }
 
 export async function canRead(user: User, connectionId: string): Promise<boolean> {
-  if (user.role === "admin") return true;
+  if (user.isAdmin) return true;
   return exists(
     `SELECT 1 FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
      WHERE tm.user_id = ? AND tc.connection_id = ? LIMIT 1`,
@@ -580,7 +696,7 @@ export async function canRead(user: User, connectionId: string): Promise<boolean
 }
 
 export async function canWrite(user: User, connectionId: string): Promise<boolean> {
-  if (user.role === "admin") return true;
+  if (user.isAdmin) return true;
   return exists(
     `SELECT 1 FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
      WHERE tm.user_id = ? AND tc.connection_id = ? AND tc.access = 'write'
@@ -591,7 +707,7 @@ export async function canWrite(user: User, connectionId: string): Promise<boolea
 }
 
 export async function readableConnectionIds(user: User): Promise<"all" | Set<string>> {
-  if (user.role === "admin") return "all";
+  if (user.isAdmin) return "all";
   const rows = await statement(
     `SELECT DISTINCT tc.connection_id FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
      WHERE tm.user_id = ?`,
@@ -605,7 +721,7 @@ export interface AuditScope {
 }
 
 export async function auditScopeFor(user: User): Promise<AuditScope | null> {
-  if (user.role === "admin") return null;
+  if (user.isAdmin) return null;
   const teamIds = (await listManagedTeams(user.id)).map((t) => t.id);
   const [membersByTeam, grantsByTeam] = await Promise.all([listTeamMembersFor(teamIds), listTeamGrantsFor(teamIds)]);
   const actorIds = [...new Set([...membersByTeam.values()].flat().map((m) => m.id))];

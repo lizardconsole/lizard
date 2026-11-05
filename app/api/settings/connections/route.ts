@@ -5,7 +5,7 @@ import { addConnection, listConnections, listConnectionsByTags, getConnection } 
 import { testConnection } from "../../database/postgres/pool";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { connectionSchema, redact } from "@/lib/connections-shared";
-import { requireUser, requireAdmin } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { assertStoredFile, claimStorageKey } from "./file-connection";
@@ -18,7 +18,7 @@ const getQuery = createSearchParams({
 });
 
 export const GET = handler.schema(getQuery, async function GET(_req, { q, limit, offset, tags }) {
-  const user = await requireUser();
+  const user = await permission();
   const readable = await readableConnectionIds(user);
 
   let conns = (await listConnectionsByTags(tags)).filter((c) => readable === "all" || readable.has(c.id));
@@ -35,7 +35,7 @@ export const GET = handler.schema(getQuery, async function GET(_req, { q, limit,
 
 export async function POST(req: Request) {
   try {
-    await requireAdmin();
+    await permission.admin();
     const rawBody = await req.json();
     const body = connectionSchema.parse(rawBody);
     if ((await listConnections()).some((c) => c.name === body.name)) {

@@ -3,14 +3,14 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { handler, createSearchParams, createBody, createParams, type RouteContext } from "@/lib/handler";
 import { getRow, updateRow, deleteRow, type UpdateRowOptions } from "@/app/api/data/crud";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 type Params = RouteContext<ConnectionTableParams>;
 
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const pk = JSON.parse(url.searchParams.get("pk") ?? "{}");
@@ -36,7 +36,7 @@ const patchBodySchema = createBody(
 export const PATCH = handler.schema(querySchema, patchBodySchema, routeParamsSchema, async function PATCH(req, qs, body, params) {
   const { schema } = qs;
   const { connection, table } = params;
-  const user = await requireConnectionAccess(connection, "write");
+  const user = await permission.connection(connection, "write");
   const opts: UpdateRowOptions = { signal: req.signal, actor: user.id };
   if (body.expectedUpdatedAt !== undefined) opts.expectedUpdatedAt = body.expectedUpdatedAt;
   const row = await updateRow(connection, schema, table, body.pk, body.data, opts);
@@ -48,6 +48,6 @@ const getDeleteBody = createBody(z.object({ pk: z.record(z.string(), z.unknown()
 export const DELETE = handler.schema(querySchema, getDeleteBody, routeParamsSchema, async function DELETE(req, qs, body, params) {
   const { schema } = qs;
   const { connection, table } = params;
-  const user = await requireConnectionAccess(connection, "write");
+  const user = await permission.connection(connection, "write");
   return deleteRow(connection, schema, table, body.pk, { signal: req.signal, actor: user.id });
 });

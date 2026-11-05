@@ -2,21 +2,15 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getDashboard, listDashboardVersions, addDashboardVersion } from "@/lib/metadata/store";
 import { toDashboardExport } from "@/lib/dashboard-export";
-import {
-  AuthError,
-  requireUser,
-  canAccessDashboard,
-  assertDashboardEditAccess,
-  filterReadableExport,
-  getUserById,
-} from "@/lib/auth/session";
+import { AuthError, canAccessDashboard, assertDashboardEditAccess, filterReadableExport, getUserById } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 
 type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
@@ -43,7 +37,7 @@ export async function GET(_req: Request, { params }: Params) {
 
 export async function POST(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));

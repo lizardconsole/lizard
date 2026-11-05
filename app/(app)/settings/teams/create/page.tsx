@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
@@ -13,11 +13,23 @@ import { Input } from "@/components/ui/input";
 import { TagsInput } from "@/components/ui/tags-input";
 import { UsersCombobox, type UserOption } from "../../user-combobox";
 import { request } from "@/lib/request";
+import { slugify } from "@/lib/slug";
+import { useState } from "@/hooks/immer";
 
 interface CreatedTeam {
   id: string;
   name: string;
 }
+
+interface TeamForm {
+  label: string;
+  name: string;
+  nameEdited: boolean;
+  tags: string[];
+  managers: UserOption[];
+}
+
+const EMPTY_FORM: TeamForm = { label: "", name: "", nameEdited: false, tags: [], managers: [] };
 
 export default function CreateTeamPage() {
   const { isAdmin, loading } = useAuth();
@@ -25,18 +37,32 @@ export default function CreateTeamPage() {
   useRequireAccess(isAdmin, { loading, fallback: "/settings/teams" });
 
   const nameId = useId();
-  const [name, setName] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [managers, setManagers] = useState<UserOption[]>([]);
+  const labelId = useId();
+  const [form, update] = useState(EMPTY_FORM);
   const { busy, error, run } = useAsyncSubmit();
   const allTags = useTags();
+
+  function setLabel(label: string) {
+    update((f) => {
+      f.label = label;
+      if (!f.nameEdited) f.name = slugify(label);
+    });
+  }
+
+  function setName(name: string) {
+    update((f) => {
+      f.name = name;
+      f.nameEdited = true;
+    });
+  }
 
   function submit() {
     return run(async () => {
       const created = await request.post<CreatedTeam>("/api/teams", {
-        name,
-        tags,
-        managerIds: managers.map((m) => m.id),
+        name: form.name.trim(),
+        label: form.label.trim(),
+        tags: form.tags,
+        managerIds: form.managers.map((m) => m.id),
       });
       router.push(`/settings/teams/${created.id}`);
     });
@@ -49,19 +75,47 @@ export default function CreateTeamPage() {
       <div className="space-y-6">
         <h2 className="text-lg font-semibold">New team</h2>
         <Card className="p-4 space-y-3">
-          <div>
-            <label className="label" htmlFor={nameId}>
-              Name *
-            </label>
-            <Input id={nameId} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor={labelId}>
+                Label
+              </label>
+              <Input id={labelId} autoFocus value={form.label} placeholder="Data Platform" onChange={(e) => setLabel(e.target.value)} />
+            </div>
+            <div>
+              <label className="label" htmlFor={nameId}>
+                Name *
+              </label>
+              <Input id={nameId} value={form.name} placeholder="data_platform" onChange={(e) => setName(e.target.value)} />
+              <p className="text-[11.5px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+                Unique identifier, e.g. for SSO group mapping. Suggested from the label.
+              </p>
+            </div>
           </div>
           <div>
             <label className="label">Tags</label>
-            <TagsInput value={tags} onChange={setTags} suggestions={allTags} placeholder="e.g. revenue, on-call…" />
+            <TagsInput
+              value={form.tags}
+              onChange={(tags) =>
+                update((f) => {
+                  f.tags = tags;
+                })
+              }
+              suggestions={allTags}
+              placeholder="e.g. revenue, on-call…"
+            />
           </div>
           <div>
             <label className="label">Managers</label>
-            <UsersCombobox value={managers} onChange={setManagers} placeholder="Search users… (defaults to you)" />
+            <UsersCombobox
+              value={form.managers}
+              onChange={(managers) =>
+                update((f) => {
+                  f.managers = managers;
+                })
+              }
+              placeholder="Search users… (defaults to you)"
+            />
           </div>
           {error && (
             <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
@@ -72,7 +126,7 @@ export default function CreateTeamPage() {
             <Button variant="secondary" nativeButton={false} render={<Link href="/settings/teams" />}>
               Cancel
             </Button>
-            <Button disabled={busy || !name.trim()} onClick={submit}>
+            <Button disabled={busy || !form.name.trim()} onClick={submit}>
               {busy ? "Creating…" : "Create team"}
             </Button>
           </div>

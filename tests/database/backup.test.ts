@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { testMetadataUrl } from "../support/metadata-url";
+import { createAdmin } from "../support/admin-user";
 import type { BlockSpec, ConnectionInput } from "@/lib/types";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("backup");
@@ -81,8 +82,8 @@ function panelSpec(title: string, conn: string): BlockSpec {
 }
 
 async function seed(): Promise<void> {
-  const owner = await auth.createUser({ email: "owner@corp.com", password: "pw12345678", role: "admin" });
-  const member = await auth.createUser({ email: "member@corp.com", password: "pw12345678", role: "user" });
+  const owner = await createAdmin({ email: "owner@corp.com", password: "pw12345678" });
+  const member = await auth.createUser({ email: "member@corp.com", password: "pw12345678" });
   const team = await auth.createTeam({ name: "Platform", tags: ["infra"] }, owner.id);
   await auth.addTeamMember(team.id, member.id, "editor");
   const conn = await store.addConnection(connection("main_db"));
