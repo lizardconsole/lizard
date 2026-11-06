@@ -24,15 +24,9 @@ interface ParsedRole {
 
 function parseRole(value: string): ParsedRole | null {
   const split = value.lastIndexOf(":");
-  const suffix =
-    split >= 0
-      ? value
-          .slice(split + 1)
-          .trim()
-          .toLowerCase()
-      : "";
+  const suffix = split >= 0 ? value.slice(split + 1).trim() : "";
   const hasRole = isTeamRole(suffix);
-  const team = (hasRole ? value.slice(0, split) : value).trim().toLowerCase();
+  const team = (hasRole ? value.slice(0, split) : value).trim();
   if (!team) return null;
   if (team === ADMIN_TEAM) return { team, role: "manager" };
   return { team, role: hasRole ? suffix : DEFAULT_ROLE };

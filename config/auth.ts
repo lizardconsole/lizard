@@ -9,7 +9,7 @@ const DEFAULT_SCOPE = "openid email profile";
 
 const DEFAULT_PROVIDER_NAME = "SSO";
 
-export interface SsoSettings {
+export interface SSOSettings {
   issuer: URL;
   clientId: string;
   clientSecret: string;
@@ -20,7 +20,7 @@ export interface SsoSettings {
 
 export interface AuthSettings {
   mode: AuthMode;
-  sso: SsoSettings | null;
+  sso: SSOSettings | null;
   publicUrl: URL | null;
 }
 
@@ -42,7 +42,7 @@ function decode(part: string, what: string, host: string): string {
   }
 }
 
-export function parseSsoUrl(raw: string): SsoSettings {
+export function parseSSOUrl(raw: string): SSOSettings {
   let url: URL;
   try {
     url = new URL(raw);
@@ -100,7 +100,7 @@ export function parseAuthSettings(vars: AuthEnv): AuthSettings {
   }
   return {
     mode,
-    sso: vars.ssoUrl === undefined ? null : parseSsoUrl(vars.ssoUrl),
+    sso: vars.ssoUrl === undefined ? null : parseSSOUrl(vars.ssoUrl),
     publicUrl: parsePublicUrl(vars.publicUrl),
   };
 }

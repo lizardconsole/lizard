@@ -704,7 +704,9 @@ everything controlled by environment variables.
   domain, at least one role matching an existing team, not disabled.
 - **Roles from the provider** (`lib/auth/sso-roles.ts`): the ID token's `roles` claim — `admin`,
   `<team>:<reader|editor|manager>`, or `<team>` (reader). Fixed claim name, full overwrite at every
-  sign-in (`syncUserTeams`), never removing the last admin. Connection grants stay in Lizard.
+  sign-in (`syncTeams`): memberships not in the claim are deleted, admin included; when no role
+  matches a team, an existing user loses every membership and their sessions. Connection grants
+  stay in Lizard.
 - **Enforcement** (`lib/auth/auth-mode.ts`): in `sso` mode password login, setup, user creation and
   password changes are rejected server-side, and team membership is read-only for everyone; in
   `hybrid` the same lock applies per SSO user. The UI mirrors it (read-only Members tab with the

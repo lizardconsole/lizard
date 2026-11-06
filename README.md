@@ -151,7 +151,7 @@ The part after `@` is the issuer — it must serve `<issuer>/.well-known/openid-
 | `finance:reader` / `:editor` / `:manager` | the `finance` team with that role  |
 | `finance`                                 | the `finance` team as reader       |
 
-Team names match case-insensitively and use the team's **name** (its system identifier), not its label; the highest role wins if a team appears twice. At every sign-in the user's memberships are replaced with exactly what the claim says — except that sync never removes the last admin. Values naming a team that doesn't exist are logged and skipped, and a sign-in whose roles match no team is refused, so nobody gets an account without a Lizard role. Connection grants stay configured per team in Lizard.
+Team names and roles match exactly, case included, and use the team's **name** (its system identifier), not its label; the highest role wins if a team appears twice. At every sign-in the user's memberships are replaced with exactly what the claim says: a team or role removed at the provider is removed in Lizard, including `admin`. Values naming a team that doesn't exist are ignored and logged. A sign-in whose roles match no team is refused, so nobody gets an account without a Lizard role. If that person already had an account, their existing sessions are signed out; their memberships are removed too when the token carries a `roles` claim that matches nothing, but kept when the claim is missing altogether, so a broken claim mapping at the provider can't wipe everyone's teams. Connection grants stay configured per team in Lizard.
 
 Each provider puts roles in the ID token differently:
 

@@ -31,13 +31,13 @@ function ErrorText({ message }: ErrorTextProps) {
   );
 }
 
-interface SsoButtonProps {
+interface SSOButtonProps {
   href: string;
   providerName: string;
   variant: "default" | "secondary";
 }
 
-function SsoButton({ href, providerName, variant }: SsoButtonProps) {
+function SSOButton({ href, providerName, variant }: SSOButtonProps) {
   return (
     <Button variant={variant} className="w-full justify-center" nativeButton={false} render={<a href={href} />}>
       <KeyRound />
@@ -134,20 +134,20 @@ function PasswordForm({ initialError }: PasswordFormProps) {
   );
 }
 
-interface SsoOnlyProps {
+interface SSOOnlyProps {
   providerName: string;
   ssoHref: string;
   error: string | null;
   signedOut: boolean;
 }
 
-function SsoOnly({ providerName, ssoHref, error, signedOut }: SsoOnlyProps) {
+function SSOOnly({ providerName, ssoHref, error, signedOut }: SSOOnlyProps) {
   return (
     <>
       <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
         {signedOut && !error ? "You're signed out." : `Sign in with ${providerName} to continue.`}
       </p>
-      <SsoButton href={ssoHref} providerName={providerName} variant="default" />
+      <SSOButton href={ssoHref} providerName={providerName} variant="default" />
       <ErrorText message={error} />
     </>
   );
@@ -171,7 +171,7 @@ export function LoginForm({ mode, providerName, ssoHref, error, signedOut }: Log
         </div>
 
         {mode === "sso" ? (
-          <SsoOnly providerName={providerName} ssoHref={ssoHref} error={error} signedOut={signedOut} />
+          <SSOOnly providerName={providerName} ssoHref={ssoHref} error={error} signedOut={signedOut} />
         ) : (
           <>
             <PasswordForm initialError={error} />
@@ -182,7 +182,7 @@ export function LoginForm({ mode, providerName, ssoHref, error, signedOut }: Log
                   or
                   <span className="h-px flex-1 bg-border" />
                 </div>
-                <SsoButton href={ssoHref} providerName={providerName} variant="secondary" />
+                <SSOButton href={ssoHref} providerName={providerName} variant="secondary" />
               </>
             )}
           </>

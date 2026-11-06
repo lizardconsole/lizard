@@ -13,7 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { canSetPasswords, membershipManagedBySso } from "@/lib/auth/membership";
+import { canSetPasswords, membershipManagedBySSO } from "@/lib/auth/membership";
 import type { UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
@@ -130,7 +130,7 @@ export default function EditUserPage() {
                 </ul>
               )}
               <p className="text-[11.5px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
-                {membershipManagedBySso(config.auth.mode, seeded)
+                {membershipManagedBySSO(config.auth.mode, seeded)
                   ? "Teams come from the identity provider's roles and update at each sign-in."
                   : "Team membership is managed on each team's page."}
               </p>

@@ -15,7 +15,7 @@ import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/request";
 import { useTimeout } from "@/hooks/timer";
 import { config } from "@/config/client";
-import { canChangeOwnPassword, membershipManagedBySso } from "@/lib/auth/membership";
+import { canChangeOwnPassword, membershipManagedBySSO } from "@/lib/auth/membership";
 
 interface MyTeam {
   id: string;
@@ -63,7 +63,7 @@ export default function ProfilePage() {
   const qc = useQueryClient();
   const authMode = config.auth.mode;
   const usesPassword = !!user && canChangeOwnPassword(authMode, user);
-  const teamsFromSso = membershipManagedBySso(authMode, user);
+  const teamsFromSSO = membershipManagedBySSO(authMode, user);
 
   const [name, setName] = useState(user?.name ?? "");
   const [nameSuccess, setNameSuccess] = useState(false);
@@ -229,7 +229,7 @@ export default function ProfilePage() {
           <div className="mb-4">
             <p className="text-[13.5px] font-medium">Teams</p>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
-              {teamsFromSso ? "Teams you belong to, assigned by your identity provider." : "Teams you belong to, and who manages them."}
+              {teamsFromSSO ? "Teams you belong to, assigned by your identity provider." : "Teams you belong to, and who manages them."}
             </p>
           </div>
           {teamsPending ? (
@@ -267,7 +267,7 @@ export default function ProfilePage() {
                       {team.managers.length > 0 ? `Managed by ${team.managers.map((m) => m.name || m.email).join(", ")}` : "No managers"}
                     </p>
                   </div>
-                  {!teamsFromSso && (
+                  {!teamsFromSSO && (
                     <AsyncButton variant="ghost" size="sm" className="hover:text-destructive" onClick={() => leaveTeam(team)}>
                       <LogOut className="size-3.5" /> Leave
                     </AsyncButton>

@@ -7,7 +7,7 @@ import {
   loginErrorUrl,
   oidcConfiguration,
   publicOrigin,
-  requireSso,
+  requireSSO,
   safeReturnPath,
   setFlowCookie,
 } from "@/lib/auth/oidc";
@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   if (!ssoEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const origin = publicOrigin(req);
   try {
-    const sso = requireSso();
+    const sso = requireSSO();
     const config = await oidcConfiguration();
     const state = client.randomState();
     const nonce = client.randomNonce();

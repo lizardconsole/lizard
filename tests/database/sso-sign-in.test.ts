@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import type { SsoClaims } from "@/lib/auth/sso";
+import type { SSOClaims } from "@/lib/auth/sso";
 import { testMetadataUrl } from "../support/metadata-url";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("sso_sign_in");
@@ -7,12 +7,12 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
-const { signInWithSso, SsoError } = await import("@/lib/auth/sso");
+const { signInWithSSO, SSOError } = await import("@/lib/auth/sso");
 
 const ISSUER = "https://idp.example.com";
 const NO_DOMAINS = { domains: [] };
 
-function claims(overrides: Partial<SsoClaims>): SsoClaims {
+function claims(overrides: Partial<SSOClaims>): SSOClaims {
   return {
     issuer: ISSUER,
     subject: "sub-default",
@@ -35,9 +35,12 @@ beforeAll(async () => {
   await auth.createTeam({ name: "Ops" }, owner.id, []);
 });
 
-describe("signInWithSso", () => {
+describe("signInWithSSO", () => {
   it("creates an SSO user without a usable password and syncs roles", async () => {
-    const user = await signInWithSso(claims({ subject: "sub-new", email: "New@Acme.io", roles: ["finance:editor", "ops"] }), NO_DOMAINS);
+    const user = await signInWithSSO(
+      claims({ subject: "sub-new", email: "New@Acme.io", roles: ["finance:editor", "Ops", "ops:manager"] }),
+      NO_DOMAINS,
+    );
     expect(user.email).toBe("new@acme.io");
     expect(user.sso).toBe(true);
     expect(user.name).toBe("Default User");
@@ -47,14 +50,14 @@ describe("signInWithSso", () => {
   });
 
   it("overwrites teams and roles at every sign-in", async () => {
-    const first = await signInWithSso(
-      claims({ subject: "sub-sync", email: "sync@acme.io", roles: ["finance:manager", "ops:editor"] }),
+    const first = await signInWithSSO(
+      claims({ subject: "sub-sync", email: "sync@acme.io", roles: ["finance:manager", "Ops:editor"] }),
       NO_DOMAINS,
     );
     const ops = (await auth.listTeamsWithRoleForUser(first.id)).find((t) => t.name === "Ops")!;
     await auth.setTeamMemberRole(ops.id, first.id, "manager");
     expect(await teamsOf(first.id)).toEqual({ finance: "manager", Ops: "manager" });
-    const again = await signInWithSso(claims({ subject: "sub-sync", email: "sync@acme.io", roles: ["ops:reader"] }), NO_DOMAINS);
+    const again = await signInWithSSO(claims({ subject: "sub-sync", email: "sync@acme.io", roles: ["Ops:reader"] }), NO_DOMAINS);
     expect(again.id).toBe(first.id);
     expect(await teamsOf(again.id)).toEqual({ Ops: "reader" });
   });
@@ -63,15 +66,15 @@ describe("signInWithSso", () => {
     await auth
       .createUser({ email: "keeper@acme.io", password: "password123" })
       .then((u) => auth.addToTeam(u.id, auth.ADMIN_TEAM, "manager"));
-    const admin = await signInWithSso(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["admin"] }), NO_DOMAINS);
+    const admin = await signInWithSSO(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["admin"] }), NO_DOMAINS);
     expect(admin.isAdmin).toBe(true);
-    const demoted = await signInWithSso(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["finance"] }), NO_DOMAINS);
+    const demoted = await signInWithSSO(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["finance"] }), NO_DOMAINS);
     expect(demoted.isAdmin).toBe(false);
   });
 
   it("links an existing password account with the same email", async () => {
     const existing = await auth.createUser({ email: "linked@acme.io", password: "password123" });
-    const user = await signInWithSso(claims({ subject: "sub-linked", email: "linked@acme.io" }), NO_DOMAINS);
+    const user = await signInWithSSO(claims({ subject: "sub-linked", email: "linked@acme.io" }), NO_DOMAINS);
     expect(user.id).toBe(existing.id);
     expect(user.sso).toBe(true);
     expect((await auth.getUserByIdentity({ issuer: ISSUER, subject: "sub-linked" }))?.id).toBe(existing.id);
@@ -81,55 +84,79 @@ describe("signInWithSso", () => {
   it("links an existing account only when the email is verified", async () => {
     const victim = await auth.createUser({ email: "victim@acme.io", password: "password123" });
     await expect(
-      signInWithSso(claims({ subject: "sub-attacker", email: "victim@acme.io", emailVerified: undefined }), NO_DOMAINS),
+      signInWithSSO(claims({ subject: "sub-attacker", email: "victim@acme.io", emailVerified: undefined }), NO_DOMAINS),
     ).rejects.toThrow(/must mark the email as verified/);
     expect(await auth.getUserByIdentity({ issuer: ISSUER, subject: "sub-attacker" })).toBeNull();
     expect((await auth.getUserById(victim.id))?.sso).toBe(false);
   });
 
   it("never links a second identity from the same provider to one account", async () => {
-    await signInWithSso(claims({ subject: "sub-first", email: "shared@acme.io" }), NO_DOMAINS);
-    await expect(signInWithSso(claims({ subject: "sub-second", email: "shared@acme.io" }), NO_DOMAINS)).rejects.toThrow(
+    await signInWithSSO(claims({ subject: "sub-first", email: "shared@acme.io" }), NO_DOMAINS);
+    await expect(signInWithSSO(claims({ subject: "sub-second", email: "shared@acme.io" }), NO_DOMAINS)).rejects.toThrow(
       /already linked to a different/,
     );
   });
 
   it("creates a new account when the provider omits email_verified", async () => {
-    const user = await signInWithSso(claims({ subject: "sub-entra", email: "entra@acme.io", emailVerified: undefined }), NO_DOMAINS);
+    const user = await signInWithSSO(claims({ subject: "sub-entra", email: "entra@acme.io", emailVerified: undefined }), NO_DOMAINS);
     expect(user.sso).toBe(true);
     expect(user.hasPassword).toBe(false);
   });
 
   it("returns the same account when two first sign-ins race", async () => {
     const both = await Promise.all([
-      signInWithSso(claims({ subject: "sub-race", email: "race@acme.io" }), NO_DOMAINS),
-      signInWithSso(claims({ subject: "sub-race", email: "race@acme.io" }), NO_DOMAINS),
+      signInWithSSO(claims({ subject: "sub-race", email: "race@acme.io" }), NO_DOMAINS),
+      signInWithSSO(claims({ subject: "sub-race", email: "race@acme.io" }), NO_DOMAINS),
     ]);
     expect(both[0].id).toBe(both[1].id);
   });
 
   it("rejects unverified emails, other domains, missing roles and disabled users", async () => {
-    await expect(signInWithSso(claims({ subject: "x1", emailVerified: false }), NO_DOMAINS)).rejects.toThrow(/isn't verified/);
-    await expect(signInWithSso(claims({ subject: "x2", email: undefined }), NO_DOMAINS)).rejects.toThrow(/didn't share an email/);
-    await expect(signInWithSso(claims({ subject: "x3", email: "eve@evil.io" }), { domains: ["acme.io"] })).rejects.toThrow(
+    await expect(signInWithSSO(claims({ subject: "x1", emailVerified: false }), NO_DOMAINS)).rejects.toThrow(/isn't verified/);
+    await expect(signInWithSSO(claims({ subject: "x2", email: undefined }), NO_DOMAINS)).rejects.toThrow(/didn't share an email/);
+    await expect(signInWithSSO(claims({ subject: "x3", email: "eve@evil.io" }), { domains: ["acme.io"] })).rejects.toThrow(
       /domain isn't allowed/,
     );
-    await expect(signInWithSso(claims({ subject: "x4", roles: [] }), NO_DOMAINS)).rejects.toThrow(/don't have access/);
-    await expect(signInWithSso(claims({ subject: "x5", roles: ["ghost-team:editor"] }), NO_DOMAINS)).rejects.toBeInstanceOf(SsoError);
+    await expect(signInWithSSO(claims({ subject: "x4", roles: [] }), NO_DOMAINS)).rejects.toThrow(/don't have access/);
+    await expect(signInWithSSO(claims({ subject: "x5", roles: ["ghost-team:editor"] }), NO_DOMAINS)).rejects.toBeInstanceOf(SSOError);
     expect(await auth.getUserByIdentity({ issuer: ISSUER, subject: "x5" })).toBeNull();
 
-    const user = await signInWithSso(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS);
+    const user = await signInWithSSO(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS);
     await auth.updateUser(user.id, { name: undefined, disabled: true, password: undefined });
-    await expect(signInWithSso(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS)).rejects.toThrow(/disabled/);
+    await expect(signInWithSSO(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS)).rejects.toThrow(/disabled/);
   });
 
-  it("never removes the last admin through sync", async () => {
-    const solo = await import("@/lib/metadata/db");
-    await solo.statement(`DELETE FROM team_members WHERE team_id = (SELECT id FROM teams WHERE name = '${auth.ADMIN_TEAM}')`).run();
-    const admin = await signInWithSso(claims({ subject: "sub-last", email: "last@acme.io", roles: ["admin"] }), NO_DOMAINS);
+  it("removes admin when the provider drops the admin role", async () => {
+    const admin = await signInWithSSO(claims({ subject: "sub-last", email: "last@acme.io", roles: ["admin"] }), NO_DOMAINS);
     expect(admin.isAdmin).toBe(true);
-    const still = await signInWithSso(claims({ subject: "sub-last", email: "last@acme.io", roles: ["finance"] }), NO_DOMAINS);
-    expect(still.isAdmin).toBe(true);
-    expect(await teamsOf(still.id)).toMatchObject({ finance: "reader", admin: "manager" });
+    const demoted = await signInWithSSO(claims({ subject: "sub-last", email: "last@acme.io", roles: ["finance"] }), NO_DOMAINS);
+    expect(demoted.isAdmin).toBe(false);
+    expect(await teamsOf(demoted.id)).toEqual({ finance: "reader" });
+  });
+
+  it("removes every team and signs the user out when all roles are removed", async () => {
+    const user = await signInWithSSO(
+      claims({ subject: "sub-revoked", email: "revoked@acme.io", roles: ["finance:editor", "ops"] }),
+      NO_DOMAINS,
+    );
+    const { token } = await auth.createSession(user.id);
+    await expect(signInWithSSO(claims({ subject: "sub-revoked", email: "revoked@acme.io", roles: [] }), NO_DOMAINS)).rejects.toThrow(
+      /don't have access/,
+    );
+    expect(await teamsOf(user.id)).toEqual({});
+    expect(await auth.getSessionUser(token)).toBeNull();
+  });
+
+  it("keeps teams but signs the user out when the roles claim is missing", async () => {
+    const user = await signInWithSSO(
+      claims({ subject: "sub-misconfig", email: "misconfig@acme.io", roles: ["finance:editor"] }),
+      NO_DOMAINS,
+    );
+    const { token } = await auth.createSession(user.id);
+    await expect(
+      signInWithSSO(claims({ subject: "sub-misconfig", email: "misconfig@acme.io", roles: undefined }), NO_DOMAINS),
+    ).rejects.toThrow(/don't have access/);
+    expect(await teamsOf(user.id)).toEqual({ finance: "editor" });
+    expect(await auth.getSessionUser(token)).toBeNull();
   });
 });

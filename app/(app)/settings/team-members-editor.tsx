@@ -15,7 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { UserAvatar, UsersCombobox, type UserOption } from "./user-combobox";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { membershipManagedBySso } from "@/lib/auth/membership";
+import { membershipManagedBySSO } from "@/lib/auth/membership";
 import { EmptyState, FilterChip, ListFooter } from "./team-list-ui";
 import { useAsyncSubmit } from "@/hooks/async-submit";
 import { useConfirm } from "@/hooks/alert";
@@ -84,10 +84,10 @@ export interface TeamMember {
 }
 
 function membershipLocked(member: Pick<TeamMember, "sso">): boolean {
-  return membershipManagedBySso(config.auth.mode, member);
+  return membershipManagedBySSO(config.auth.mode, member);
 }
 
-function SsoBadge() {
+function SSOBadge() {
   return (
     <span
       className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10.5px] font-medium"
@@ -114,7 +114,7 @@ const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: Member
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
           <span className="truncate">{display}</span>
-          {member.sso && config.auth.mode === "hybrid" && <SsoBadge />}
+          {member.sso && config.auth.mode === "hybrid" && <SSOBadge />}
         </p>
         {member.name && (
           <p className="truncate text-[12px]" style={{ color: "var(--muted-foreground)" }}>

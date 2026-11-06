@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger";
 import { logAudit } from "@/lib/metadata/store";
 import { createSession } from "@/lib/auth/store";
 import { setSessionCookie } from "@/lib/auth/cookie";
-import { SsoError, signInWithSso, type SsoClaims } from "@/lib/auth/sso";
+import { SSOError, signInWithSSO, type SSOClaims } from "@/lib/auth/sso";
 import {
   SSO_FLOW_COOKIE,
   clearFlowCookie,
@@ -14,7 +14,7 @@ import {
   oidcConfiguration,
   publicOrigin,
   readFlowCookie,
-  requireSso,
+  requireSSO,
 } from "@/lib/auth/oidc";
 
 function stringClaim(value: unknown): string | undefined {
@@ -29,7 +29,7 @@ function booleanClaim(value: unknown): boolean | undefined {
 }
 
 function failureMessage(e: unknown): string {
-  if (e instanceof SsoError) return e.message;
+  if (e instanceof SSOError) return e.message;
   if (e instanceof client.AuthorizationResponseError) {
     return e.error === "access_denied"
       ? "Sign-in was cancelled or denied by your identity provider."
@@ -52,7 +52,7 @@ export async function GET(req: Request) {
   if (!flow) return failWith("Your sign-in session expired. Try again.");
 
   try {
-    const sso = requireSso();
+    const sso = requireSSO();
     const config = await oidcConfiguration();
     const current = new URL(flow.callback);
     current.search = new URL(req.url).search;
@@ -63,8 +63,8 @@ export async function GET(req: Request) {
       idTokenExpected: true,
     });
     const idToken = tokens.claims();
-    if (!idToken) throw new SsoError("Your identity provider didn't return an ID token.");
-    const claims: SsoClaims = {
+    if (!idToken) throw new SSOError("Your identity provider didn't return an ID token.");
+    const claims: SSOClaims = {
       issuer: idToken.iss,
       subject: idToken.sub,
       email: stringClaim(idToken.email),
@@ -72,7 +72,7 @@ export async function GET(req: Request) {
       name: stringClaim(idToken.name),
       roles: idToken.roles,
     };
-    const user = await signInWithSso(claims, { domains: sso.domains });
+    const user = await signInWithSSO(claims, { domains: sso.domains });
     const { token } = await createSession(user.id);
     logAudit({ actor: user.id, action: "sso_login", sql: user.email });
     const res = NextResponse.redirect(new URL(flow.redirect, origin));
@@ -80,7 +80,7 @@ export async function GET(req: Request) {
     setSessionCookie(res, token);
     return res;
   } catch (e) {
-    if (!(e instanceof SsoError)) logger.warn({ err: e instanceof Error ? e.message : String(e) }, "SSO callback failed");
+    if (!(e instanceof SSOError)) logger.warn({ err: e instanceof Error ? e.message : String(e) }, "SSO callback failed");
     return failWith(failureMessage(e));
   }
 }

@@ -5,7 +5,7 @@ export interface SignInKind {
   hasPassword: boolean;
 }
 
-export function membershipManagedBySso(mode: AuthMode, user: Pick<SignInKind, "sso"> | null): boolean {
+export function membershipManagedBySSO(mode: AuthMode, user: Pick<SignInKind, "sso"> | null): boolean {
   return mode === "sso" || (mode === "hybrid" && !!user?.sso);
 }
 

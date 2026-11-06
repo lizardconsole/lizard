@@ -2,7 +2,7 @@ import "server-only";
 import * as client from "openid-client";
 import { z } from "zod";
 import type { NextResponse } from "next/server";
-import { authSettings, type SsoSettings } from "@/config/auth";
+import { authSettings, type SSOSettings } from "@/config/auth";
 import { secure } from "./cookie";
 import { once } from "@/lib/promise";
 
@@ -22,16 +22,16 @@ const flowSchema = z.object({
   redirect: z.string(),
 });
 
-export type SsoFlow = z.infer<typeof flowSchema>;
+export type SSOFlow = z.infer<typeof flowSchema>;
 
-export function requireSso(): SsoSettings {
+export function requireSSO(): SSOSettings {
   const { sso } = authSettings();
   if (!sso) throw new Error("SSO is not configured");
   return sso;
 }
 
 function discover(): Promise<client.Configuration> {
-  const sso = requireSso();
+  const sso = requireSSO();
   return client.discovery(
     sso.issuer,
     sso.clientId,
@@ -68,7 +68,7 @@ export function safeReturnPath(raw: string | null): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-export function setFlowCookie(res: NextResponse, flow: SsoFlow): void {
+export function setFlowCookie(res: NextResponse, flow: SSOFlow): void {
   res.cookies.set(SSO_FLOW_COOKIE, Buffer.from(JSON.stringify(flow)).toString("base64url"), {
     httpOnly: true,
     sameSite: "lax",
@@ -82,7 +82,7 @@ export function clearFlowCookie(res: NextResponse): void {
   res.cookies.set(SSO_FLOW_COOKIE, "", { httpOnly: true, sameSite: "lax", secure, path: SSO_FLOW_PATH, maxAge: 0 });
 }
 
-export function readFlowCookie(value: string | undefined): SsoFlow | null {
+export function readFlowCookie(value: string | undefined): SSOFlow | null {
   if (!value) return null;
   try {
     const parsed = flowSchema.safeParse(JSON.parse(Buffer.from(value, "base64url").toString("utf8")));

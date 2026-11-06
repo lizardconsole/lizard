@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { parseAuthSettings, parseSsoUrl } from "@/config/auth";
+import { parseAuthSettings, parseSSOUrl } from "@/config/auth";
 import { env } from "@/config/env";
 import { safeReturnPath } from "@/lib/auth/oidc";
 import { parseRoleClaim } from "@/lib/auth/sso-roles";
 
 const SSO_URL = "https://client-id:s3cr%40t@acme.okta.com/oauth2/default/?name=Okta&domain=Acme.io&domain=acme2.io&domain=acme.io";
 
-describe("parseSsoUrl", () => {
+describe("parseSSOUrl", () => {
   it("splits issuer, credentials and options", () => {
-    const sso = parseSsoUrl(SSO_URL);
+    const sso = parseSSOUrl(SSO_URL);
     expect(sso.issuer.href).toBe("https://acme.okta.com/oauth2/default");
     expect(sso.clientId).toBe("client-id");
     expect(sso.clientSecret).toBe("s3cr@t");
@@ -18,21 +18,21 @@ describe("parseSsoUrl", () => {
   });
 
   it("defaults the provider name and accepts a custom scope", () => {
-    const sso = parseSsoUrl("https://id:secret@login.example.com/realms/acme?scope=openid%20email");
+    const sso = parseSSOUrl("https://id:secret@login.example.com/realms/acme?scope=openid%20email");
     expect(sso.name).toBe("SSO");
     expect(sso.domains).toEqual([]);
     expect(sso.scope).toBe("openid email");
   });
 
   it("requires credentials without echoing the secret", () => {
-    expect(() => parseSsoUrl("https://acme.okta.com")).toThrow(/needs credentials/);
-    expect(() => parseSsoUrl("https://id@acme.okta.com")).toThrow(/needs credentials/);
+    expect(() => parseSSOUrl("https://acme.okta.com")).toThrow(/needs credentials/);
+    expect(() => parseSSOUrl("https://id@acme.okta.com")).toThrow(/needs credentials/);
   });
 
   it("requires https except on localhost", () => {
-    expect(() => parseSsoUrl("http://id:topsecret@acme.okta.com")).toThrow(/must use https/);
-    expect(() => parseSsoUrl("http://id:topsecret@acme.okta.com")).not.toThrow(/topsecret/);
-    expect(parseSsoUrl("http://id:secret@localhost:8080/realms/dev").issuer.href).toBe("http://localhost:8080/realms/dev");
+    expect(() => parseSSOUrl("http://id:topsecret@acme.okta.com")).toThrow(/must use https/);
+    expect(() => parseSSOUrl("http://id:topsecret@acme.okta.com")).not.toThrow(/topsecret/);
+    expect(parseSSOUrl("http://id:secret@localhost:8080/realms/dev").issuer.href).toBe("http://localhost:8080/realms/dev");
   });
 });
 
@@ -104,14 +104,24 @@ describe("env.oneOf", () => {
 
 describe("parseRoleClaim", () => {
   it("maps admin and team:role values", () => {
-    expect(parseRoleClaim(["admin", "finance:reader", "Ops:Editor", "growth"])).toEqual(
+    expect(parseRoleClaim(["admin", "finance:reader", "Ops:editor", "growth"])).toEqual(
       new Map([
         ["admin", "manager"],
         ["finance", "reader"],
-        ["ops", "editor"],
+        ["Ops", "editor"],
         ["growth", "reader"],
       ]),
     );
+  });
+
+  it("matches team names and roles exactly as written", () => {
+    expect(parseRoleClaim(["Ops", "ops:editor"])).toEqual(
+      new Map([
+        ["Ops", "reader"],
+        ["ops", "editor"],
+      ]),
+    );
+    expect(parseRoleClaim(["finance:Editor"])).toEqual(new Map([["finance:Editor", "reader"]]));
   });
 
   it("keeps the highest role per team", () => {
@@ -127,7 +137,7 @@ describe("parseRoleClaim", () => {
   });
 
   it("accepts a single string and ignores junk", () => {
-    expect(parseRoleClaim("Data Team:editor")).toEqual(new Map([["data team", "editor"]]));
+    expect(parseRoleClaim("Data Team:editor")).toEqual(new Map([["Data Team", "editor"]]));
     expect(parseRoleClaim([1, null, "", "  ", ":reader"]).size).toBe(0);
     expect(parseRoleClaim(undefined).size).toBe(0);
   });
