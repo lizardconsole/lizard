@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { parseAuthSettings, parseSsoUrl } from "@/config/auth";
 import { env } from "@/config/env";
+import { safeReturnPath } from "@/lib/auth/oidc";
 import { parseRoleClaim } from "@/lib/auth/sso-roles";
 
 const SSO_URL = "https://client-id:s3cr%40t@acme.okta.com/oauth2/default/?name=Okta&domain=Acme.io&domain=acme2.io&domain=acme.io";
@@ -62,6 +63,24 @@ describe("parseAuthSettings", () => {
     const settings = parseAuthSettings({ mode: undefined, ssoUrl: SSO_URL, publicUrl: "https://lizard.acme.io/some/path" });
     expect(settings.publicUrl?.origin).toBe("https://lizard.acme.io");
     expect(() => parseAuthSettings({ mode: undefined, ssoUrl: undefined, publicUrl: "ftp://x" })).toThrow(/http\(s\)/);
+  });
+});
+
+describe("safeReturnPath", () => {
+  it("keeps same-origin paths", () => {
+    expect(safeReturnPath("/dashboards/1?tab=x#top")).toBe("/dashboards/1?tab=x#top");
+    expect(safeReturnPath("/a/../b")).toBe("/b");
+  });
+
+  it("rejects anything that resolves off-site", () => {
+    for (const raw of ["//evil.com", "/\\evil.com", "/\t/evil.com/x", "/\n/evil.com", "https://evil.com", "evil.com", "", null]) {
+      expect(safeReturnPath(raw)).toBe("/");
+    }
+  });
+
+  it("never returns to the login page or an API route", () => {
+    expect(safeReturnPath("/login?redirect=/x")).toBe("/");
+    expect(safeReturnPath("/api/auth/sso/start")).toBe("/");
   });
 });
 

@@ -5,7 +5,7 @@ import { permission } from "@/lib/auth/permission";
 import { publicUser } from "@/lib/auth/public-user";
 import { updateUser, verifyPassword, listTeamRolesForUser, getUserPasswordHash, type UpdateUserFields } from "@/lib/auth/store";
 import { clearSessionCookie } from "@/lib/auth/cookie";
-import { assertPasswordUser } from "@/lib/auth/auth-mode";
+import { assertCanChangeOwnPassword } from "@/lib/auth/auth-mode";
 import { fail, ok } from "@/lib/api";
 
 export async function GET() {
@@ -29,7 +29,7 @@ export async function PATCH(req: Request) {
     }
 
     if (body.newPassword) {
-      assertPasswordUser(user);
+      assertCanChangeOwnPassword(user);
       if (!body.currentPassword) throw new Error("Current password is required to set a new password");
       if (body.newPassword.length < 8) throw new Error("New password must be at least 8 characters");
       const hash = await getUserPasswordHash(user.id);

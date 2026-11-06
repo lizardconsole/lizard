@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { TagsInput } from "@/components/ui/tags-input";
 import { UsersCombobox, type UserOption } from "../../user-combobox";
 import { request } from "@/lib/request";
+import { config } from "@/config/client";
 import { slugify } from "@/lib/slug";
 import { useState } from "@/hooks/immer";
 
@@ -105,18 +106,25 @@ export default function CreateTeamPage() {
               placeholder="e.g. revenue, on-call…"
             />
           </div>
-          <div>
-            <label className="label">Managers</label>
-            <UsersCombobox
-              value={form.managers}
-              onChange={(managers) =>
-                update((f) => {
-                  f.managers = managers;
-                })
-              }
-              placeholder="Search users… (defaults to you)"
-            />
-          </div>
+          {config.auth.mode === "sso" ? (
+            <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+              Members come from your identity provider: give people a <code>{form.name || "<name>"}:manager</code>, <code>:editor</code> or{" "}
+              <code>:reader</code> role there.
+            </p>
+          ) : (
+            <div>
+              <label className="label">Managers</label>
+              <UsersCombobox
+                value={form.managers}
+                onChange={(managers) =>
+                  update((f) => {
+                    f.managers = managers;
+                  })
+                }
+                placeholder="Search users… (defaults to you)"
+              />
+            </div>
+          )}
           {error && (
             <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
               {error}

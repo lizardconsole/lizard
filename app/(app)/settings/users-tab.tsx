@@ -42,6 +42,7 @@ export interface UserRow {
   email: string;
   name: string | null;
   sso: boolean;
+  hasPassword: boolean;
   disabled: boolean;
   createdAt: string;
   teams: TeamMembershipSummary[];

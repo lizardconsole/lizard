@@ -58,10 +58,14 @@ export function publicOrigin(req: Request): string {
   return `${proto}://${host}`;
 }
 
+const RETURN_PATH_BASE = "http://lizard.invalid";
+
 export function safeReturnPath(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  if (raw === "/login" || raw.startsWith("/login?") || raw.startsWith("/api/")) return "/";
-  return raw;
+  if (!raw?.startsWith("/")) return "/";
+  const url = URL.parse(raw, RETURN_PATH_BASE);
+  if (!url || url.origin !== RETURN_PATH_BASE) return "/";
+  if (url.pathname === "/login" || url.pathname.startsWith("/api/")) return "/";
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export function setFlowCookie(res: NextResponse, flow: SsoFlow): void {

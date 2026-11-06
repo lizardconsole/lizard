@@ -75,6 +75,37 @@ describe("signInWithSso", () => {
     expect(user.id).toBe(existing.id);
     expect(user.sso).toBe(true);
     expect((await auth.getUserByIdentity({ issuer: ISSUER, subject: "sub-linked" }))?.id).toBe(existing.id);
+    expect(user.hasPassword).toBe(true);
+  });
+
+  it("links an existing account only when the email is verified", async () => {
+    const victim = await auth.createUser({ email: "victim@acme.io", password: "password123" });
+    await expect(
+      signInWithSso(claims({ subject: "sub-attacker", email: "victim@acme.io", emailVerified: undefined }), NO_DOMAINS),
+    ).rejects.toThrow(/must mark the email as verified/);
+    expect(await auth.getUserByIdentity({ issuer: ISSUER, subject: "sub-attacker" })).toBeNull();
+    expect((await auth.getUserById(victim.id))?.sso).toBe(false);
+  });
+
+  it("never links a second identity from the same provider to one account", async () => {
+    await signInWithSso(claims({ subject: "sub-first", email: "shared@acme.io" }), NO_DOMAINS);
+    await expect(signInWithSso(claims({ subject: "sub-second", email: "shared@acme.io" }), NO_DOMAINS)).rejects.toThrow(
+      /already linked to a different/,
+    );
+  });
+
+  it("creates a new account when the provider omits email_verified", async () => {
+    const user = await signInWithSso(claims({ subject: "sub-entra", email: "entra@acme.io", emailVerified: undefined }), NO_DOMAINS);
+    expect(user.sso).toBe(true);
+    expect(user.hasPassword).toBe(false);
+  });
+
+  it("returns the same account when two first sign-ins race", async () => {
+    const both = await Promise.all([
+      signInWithSso(claims({ subject: "sub-race", email: "race@acme.io" }), NO_DOMAINS),
+      signInWithSso(claims({ subject: "sub-race", email: "race@acme.io" }), NO_DOMAINS),
+    ]);
+    expect(both[0].id).toBe(both[1].id);
   });
 
   it("rejects unverified emails, other domains, missing roles and disabled users", async () => {

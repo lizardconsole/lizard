@@ -6,9 +6,11 @@ import {
   getUserById,
   getUserByEmail,
   getUserByIdentity,
+  hasIdentityFrom,
   linkIdentity,
   setUserNameIfEmpty,
   syncUserTeams,
+  type SsoIdentity,
   type User,
 } from "./store";
 import { parseRoleClaim } from "./sso-roles";
@@ -37,16 +39,30 @@ function emailDomain(email: string): string {
   return email.slice(email.lastIndexOf("@") + 1).toLowerCase();
 }
 
+async function linkExisting(existing: User, claims: SsoClaims, identity: SsoIdentity): Promise<User> {
+  if (claims.emailVerified !== true) {
+    throw new SsoError("An account with your email already exists. Your identity provider must mark the email as verified to link it.");
+  }
+  if (await hasIdentityFrom(existing.id, identity.issuer)) {
+    throw new SsoError("Your email is already linked to a different single sign-on account. Ask your admin for help.");
+  }
+  await linkIdentity(existing.id, identity);
+  return existing;
+}
+
 async function findOrCreateUser(claims: SsoClaims, email: string): Promise<User> {
   const identity = { issuer: claims.issuer, subject: claims.subject };
   const linked = await getUserByIdentity(identity);
   if (linked) return linked;
   const existing = await getUserByEmail(email);
-  if (existing) {
-    await linkIdentity(existing.id, identity);
-    return existing;
+  if (existing) return linkExisting(existing, claims, identity);
+  try {
+    return await createSsoUser({ email, name: claims.name?.trim() || null, identity });
+  } catch (e) {
+    const raced = await getUserByIdentity(identity);
+    if (raced) return raced;
+    throw e;
   }
-  return createSsoUser({ email, name: claims.name?.trim() || null, identity });
 }
 
 export async function signInWithSso(claims: SsoClaims, { domains }: SsoSignInOptions): Promise<User> {

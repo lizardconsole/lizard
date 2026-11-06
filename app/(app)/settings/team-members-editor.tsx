@@ -15,6 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { UserAvatar, UsersCombobox, type UserOption } from "./user-combobox";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
+import { membershipManagedBySso } from "@/lib/auth/membership";
 import { EmptyState, FilterChip, ListFooter } from "./team-list-ui";
 import { useAsyncSubmit } from "@/hooks/async-submit";
 import { useConfirm } from "@/hooks/alert";
@@ -78,11 +79,12 @@ export interface TeamMember {
   email: string;
   name: string | null;
   sso: boolean;
+  hasPassword: boolean;
   teamRole: TeamMemberRole;
 }
 
 function membershipLocked(member: Pick<TeamMember, "sso">): boolean {
-  return config.auth.mode === "sso" || (config.auth.mode === "hybrid" && member.sso);
+  return membershipManagedBySso(config.auth.mode, member);
 }
 
 function SsoBadge() {

@@ -5,7 +5,7 @@ import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { updateUser, deleteUser, getUserById, listManagedTeams, listTeamsWithRoleForUser } from "@/lib/auth/store";
 import { countOwnedResources } from "@/lib/metadata/store";
-import { assertPasswordUser } from "@/lib/auth/auth-mode";
+import { assertPasswordAuth } from "@/lib/auth/auth-mode";
 
 type Params = ParamsProps<IdParams>;
 
@@ -38,7 +38,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const target = await getUserById(id);
     if (!target) return fail(new Error("User not found"));
     const body = patchSchema.parse(await req.json());
-    if (body.password) assertPasswordUser(target);
+    if (body.password) assertPasswordAuth();
     const updated = await updateUser(id, {
       name: body.name,
       disabled: body.disabled,

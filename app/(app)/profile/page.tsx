@@ -15,6 +15,7 @@ import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/request";
 import { useTimeout } from "@/hooks/timer";
 import { config } from "@/config/client";
+import { canChangeOwnPassword, membershipManagedBySso } from "@/lib/auth/membership";
 
 interface MyTeam {
   id: string;
@@ -61,8 +62,8 @@ export default function ProfilePage() {
   const { user, refresh } = useAuth();
   const qc = useQueryClient();
   const authMode = config.auth.mode;
-  const usesPassword = authMode !== "sso" && !user?.sso;
-  const teamsFromSso = authMode === "sso" || (authMode === "hybrid" && !!user?.sso);
+  const usesPassword = !!user && canChangeOwnPassword(authMode, user);
+  const teamsFromSso = membershipManagedBySso(authMode, user);
 
   const [name, setName] = useState(user?.name ?? "");
   const [nameSuccess, setNameSuccess] = useState(false);

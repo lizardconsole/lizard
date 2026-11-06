@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
+import { canSetPasswords, membershipManagedBySso } from "@/lib/auth/membership";
 import type { UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
@@ -87,7 +88,7 @@ export default function EditUserPage() {
                 </label>
                 <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
-              {seeded.sso || config.auth.mode === "sso" ? (
+              {!canSetPasswords(config.auth.mode) ? (
                 <div>
                   <label className="label">Sign-in</label>
                   <p className="text-[12.5px] pt-1.5" style={{ color: "var(--muted-foreground)" }}>
@@ -104,7 +105,7 @@ export default function EditUserPage() {
                     name="new-password"
                     type="password"
                     autoComplete="new-password"
-                    placeholder="leave blank to keep current"
+                    placeholder={seeded.hasPassword ? "leave blank to keep current" : "none yet — signs in with SSO"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
@@ -129,7 +130,7 @@ export default function EditUserPage() {
                 </ul>
               )}
               <p className="text-[11.5px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
-                {seeded.sso && config.auth.mode !== "password"
+                {membershipManagedBySso(config.auth.mode, seeded)
                   ? "Teams come from the identity provider's roles and update at each sign-in."
                   : "Team membership is managed on each team's page."}
               </p>

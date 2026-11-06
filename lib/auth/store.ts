@@ -16,6 +16,7 @@ export interface User {
   name: string | null;
   isAdmin: boolean;
   sso: boolean;
+  hasPassword: boolean;
   disabled: boolean;
   createdAt: string;
 }
@@ -23,7 +24,8 @@ export interface User {
 const IS_ADMIN = `EXISTS (SELECT 1 FROM team_members adm_m JOIN teams adm_t ON adm_t.id = adm_m.team_id
   WHERE adm_t.name = '${ADMIN_TEAM}' AND adm_m.user_id = u.id) AS is_admin`;
 const IS_SSO = "EXISTS (SELECT 1 FROM user_identities sso_i WHERE sso_i.user_id = u.id) AS is_sso";
-const USER_COLUMNS = `u.*, ${IS_ADMIN}, ${IS_SSO}`;
+const HAS_PASSWORD = "(u.password_hash <> '') AS has_password";
+const USER_COLUMNS = `u.id, u.email, u.name, u.disabled, u.created_at, ${IS_ADMIN}, ${IS_SSO}, ${HAS_PASSWORD}`;
 
 export interface Team {
   id: string;
@@ -153,6 +155,7 @@ function rowToUser(r: Row): User {
     name: (r.name as string) || null,
     isAdmin: !!r.is_admin,
     sso: !!r.is_sso,
+    hasPassword: !!r.has_password,
     disabled: !!r.disabled,
     createdAt: r.created_at as string,
   };
@@ -230,8 +233,14 @@ export async function getUserById(id: string): Promise<User | null> {
   return r ? rowToUser(r) : null;
 }
 
+export async function getUsersByIds(ids: string[]): Promise<User[]> {
+  if (ids.length === 0) return [];
+  const rows = await statement(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id IN (${placeholders(ids.length)})`).all(...ids);
+  return rows.map(rowToUser);
+}
+
 export async function getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
-  const r = await statement(`SELECT ${USER_COLUMNS} FROM users u WHERE u.email = ?`).get(email.toLowerCase());
+  const r = await statement(`SELECT ${USER_COLUMNS}, u.password_hash FROM users u WHERE u.email = ?`).get(email.toLowerCase());
   return r ? { ...rowToUser(r), passwordHash: r.password_hash as string } : null;
 }
 
@@ -332,6 +341,10 @@ interface IdentityUserRow {
 export async function getUserByIdentity({ issuer, subject }: SsoIdentity): Promise<User | null> {
   const row = await statement("SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?").get<IdentityUserRow>(issuer, subject);
   return row ? getUserById(row.user_id) : null;
+}
+
+export function hasIdentityFrom(userId: string, issuer: string): Promise<boolean> {
+  return exists("SELECT 1 FROM user_identities WHERE user_id = ? AND issuer = ? LIMIT 1", userId, issuer);
 }
 
 export async function linkIdentity(userId: string, { issuer, subject }: SsoIdentity): Promise<void> {

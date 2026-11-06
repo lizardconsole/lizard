@@ -2,7 +2,15 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
-import { listTeamsPage, listTeamsForUser, listTeamMembersFor, createTeam, getUserById, type ListTeamsPageOptions } from "@/lib/auth/store";
+import {
+  listTeamsPage,
+  listTeamsForUser,
+  listTeamMembersFor,
+  createTeam,
+  getUsersByIds,
+  type ListTeamsPageOptions,
+} from "@/lib/auth/store";
+import { CrudError } from "@/lib/errors";
 import { logAudit, getConnection } from "@/lib/metadata/store";
 import { membershipManagedBySso } from "@/lib/auth/auth-mode";
 
@@ -66,11 +74,13 @@ export async function POST(req: Request) {
   try {
     const user = await permission.admin();
     const body = createSchema.parse(await req.json());
-    const requested = body.managerIds && body.managerIds.length > 0 ? body.managerIds : [user.id];
-    const managerIds: string[] = [];
-    for (const id of requested) {
-      if (!membershipManagedBySso(await getUserById(id))) managerIds.push(id);
+    const requested = body.managerIds ?? [];
+    const ssoManaged = (await getUsersByIds(requested)).filter(membershipManagedBySso);
+    if (ssoManaged.length > 0) {
+      const who = ssoManaged.map((u) => u.email).join(", ");
+      throw new CrudError(`${who} get their teams from your identity provider — assign them a "${body.name}:manager" role there`, 400);
     }
+    const managerIds = requested.length > 0 ? requested : membershipManagedBySso(user) ? [] : [user.id];
     const team = await createTeam({ name: body.name, label: body.label, tags: body.tags ?? [] }, user.id, managerIds);
     logAudit({ actor: user.id, action: "team_created" });
     return ok(team, { status: 201 });

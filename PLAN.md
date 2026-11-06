@@ -54,7 +54,7 @@ Chosen for fast "vibecoding," type-safety, and runtime-dynamic schema (the schem
 - **AI:** Claude (Anthropic SDK, `@anthropic-ai/sdk`). Default model: **Claude Sonnet 5** for interactive text-to-SQL/chart specs (fast, cheap enough); allow config to Opus 4.8 for hard cases. Use **tool use / structured outputs** — the model returns a validated JSON object, never raw text you `eval`.
 - **Charts:** **ECharts** (via `echarts-for-react`) or **Recharts**. Recommend ECharts for the Grafana-like breadth (time series, bar, pie, heatmap, big-number stat panels). Follow the `dataviz` design guidance when styling.
 - **Validation:** Zod for all boundaries (API inputs, AI tool outputs, config).
-- **Auth (v1):** Auth.js (NextAuth) with a single admin login, or basic env-based auth. Keep it minimal; RBAC is a later phase.
+- **Auth:** built in — scrypt password accounts and DB-backed session cookies, plus OpenID Connect single sign-on via `openid-client` (Phase 12). Access is team-based RBAC; admin = membership of the built-in `admin` team.
 - **State/config store:** a Lizard-owned metadata database, reached through **Kysely** — SQLite (`better-sqlite3`) by default, or a dedicated Postgres database when `LIZARD_METADATA_URL=postgres://…` (required to run more than one instance). Holds connections, users, overrides, dashboards and the audit log, so Lizard never has to write DDL to the user's schema. **Keep it separate from every target database; never mutate a target DB's structure.**
 - **Cache & shared state:** **Keyv** over one store picked by `LIZARD_CACHE_URL` — `sqlite://<path>` (`@keyv/sqlite`, default in the OS temp dir) for a single instance, or `redis://` / `rediss://` (`@keyv/redis`) to share it across instances. With Redis, **ioredis** also carries the event bus (pub/sub), per-connection query permits (Lua leases) and export-stream claims. Cache data is disposable: losing it must never lose user state.
 - **File storage:** `@minimajs/disk` behind `LIZARD_STORAGE_URL` — `file://<dir>` (local) or `s3://<key>:<secret>@<host>/<bucket>` (S3 / MinIO, via `@minimajs/aws-s3`). Holds uploaded files for file connections (§5.7); nothing else.
@@ -253,7 +253,10 @@ A separate database chosen by `LIZARD_METADATA_URL`: SQLite (`sqlite://path`, de
 - `dashboards` — id, name, layout (json).
 - `panels` — id, dashboard_id, chart_spec (json, includes target + connections), position.
 - `audit_log` — id, actor, action, sql, row_count, duration_ms, created_at.
-- `users` / `roles` (later phase).
+- `users` — id, email, name, password_hash (`''` for SSO-only accounts), disabled. No role column: admin = membership of the `admin` team.
+- `sessions` — token, user_id, expires_at.
+- `teams` / `team_members` / `team_connections` — team name (system identifier) + label; member role `reader | editor | manager`; per-team connection grant `read | write`.
+- `user_identities` — (issuer, subject) → user_id, linking an OIDC identity to a Lizard user.
 
 **Never write to the target database's schema.** All Lizard state lives here.
 
@@ -321,8 +324,9 @@ layer (labels, widgets, hidden/readonly, display column, sort order) with **mult
 schema-pattern overrides** (`org_*`); **virtual FKs** (composite, value transforms,
 constant predicates, `$schema` templating for tenant-local joins, cross-connection);
 a dedicated per-table **customize page**; AI text-to-SQL + text-to-chart (single &
-federated via DuckDB); charts + dashboards; auth (viewer/editor/admin) + per-connection
-grants; audit log. UI is on shadcn (Base UI) with a next-themes light/dark system.
+federated via DuckDB); charts + dashboards; auth with team-based access (reader/editor/manager
+per team, per-team connection grants, admins = the `admin` team) and optional OIDC single sign-on
+(Phase 12); audit log. UI is on shadcn (Base UI) with a next-themes light/dark system.
 
 ### Local dev fleet (`seed/`) — delivers Phase 7's "one-command self-host"
 
@@ -677,6 +681,44 @@ setting decides where Lizard's DuckDB work runs, parsed with `env.url()` into a 
 same results as embedded mode, `duckdb_databases()` on the server shows each connection
 attached once, editing a connection detaches it, and an invalid URL stops startup with a
 redacted message.
+
+### Phase 12 — Single sign-on (OIDC) 🔑 *(as built)*
+
+**Goal:** let a company sign in with its identity provider and drive team membership from it, with
+everything controlled by environment variables.
+
+- **Three modes** (`LIZARD_AUTH_MODE`, `config/auth.ts`): `password` (default), `sso` (inferred when
+  `LIZARD_SSO_URL` is set — `/login` redirects straight to the provider), `hybrid` (password form + an
+  SSO button). Contradictory combinations stop startup (`instrumentation.ts`).
+- **One URL per provider:** `LIZARD_SSO_URL=https://CLIENT_ID:CLIENT_SECRET@<issuer>?name=&domain=&domain=&scope=`,
+  parsed once; the secret is never logged. The redirect URI comes from `LIZARD_PUBLIC_URL` or the
+  forwarded headers and is pinned in the flow cookie so start and callback always agree.
+- **Flow** (`app/api/auth/sso/{start,callback}`, `lib/auth/oidc.ts`): authorization code + PKCE, state and
+  nonce in a 10-minute httpOnly cookie scoped to `/api/auth/sso`; discovery cached with `once.cached`.
+  The ID token is verified once and discarded — the user then gets an ordinary Lizard session, so
+  `permission.*` and every route guard are unchanged.
+- **Users stay local** (`lib/auth/sso.ts`): found by `user_identities (issuer, subject)`, else linked by
+  email (only with `email_verified: true`, and never to an account already linked from the same
+  issuer), else created without a password; a racing duplicate first sign-in reuses the winner.
+  Redirect targets are resolved against a probe origin, so `/\t/evil.com`-style paths are rejected. Checks in order: email present and verified, allowed
+  domain, at least one role matching an existing team, not disabled.
+- **Roles from the provider** (`lib/auth/sso-roles.ts`): the ID token's `roles` claim — `admin`,
+  `<team>:<reader|editor|manager>`, or `<team>` (reader). Fixed claim name, full overwrite at every
+  sign-in (`syncUserTeams`), never removing the last admin. Connection grants stay in Lizard.
+- **Enforcement** (`lib/auth/auth-mode.ts`): in `sso` mode password login, setup, user creation and
+  password changes are rejected server-side, and team membership is read-only for everyone; in
+  `hybrid` the same lock applies per SSO user. The UI mirrors it (read-only Members tab with the
+  roles format, "SSO" badge in hybrid, password fields hidden).
+
+**Open follow-ups:**
+- Role sync is authoritative, so it can leave a team with no manager when the provider removes the
+  last one; admins can still manage such a team. Revisit if non-admin team management matters
+  under SSO.
+- Deprovisioning: SSO sessions last the normal 30 days — consider a shorter SSO session lifetime and,
+  later, SCIM 2.0 (Entra, Okta) for immediate deactivation.
+- More than one provider at a time (e.g. Entra + Google), and Google, which sends no roles: needs
+  either Lizard-managed membership for that provider or the Workspace Directory API.
+- RP-initiated logout at the provider.
 
 ### Later / stretch
 - SQLite behind the same driver abstraction (relational, easiest engine after MySQL).
