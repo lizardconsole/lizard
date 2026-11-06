@@ -15,13 +15,15 @@ export interface User {
   email: string;
   name: string | null;
   isAdmin: boolean;
+  sso: boolean;
   disabled: boolean;
   createdAt: string;
 }
 
 const IS_ADMIN = `EXISTS (SELECT 1 FROM team_members adm_m JOIN teams adm_t ON adm_t.id = adm_m.team_id
   WHERE adm_t.name = '${ADMIN_TEAM}' AND adm_m.user_id = u.id) AS is_admin`;
-const USER_COLUMNS = `u.*, ${IS_ADMIN}`;
+const IS_SSO = "EXISTS (SELECT 1 FROM user_identities sso_i WHERE sso_i.user_id = u.id) AS is_sso";
+const USER_COLUMNS = `u.*, ${IS_ADMIN}, ${IS_SSO}`;
 
 export interface Team {
   id: string;
@@ -150,6 +152,7 @@ function rowToUser(r: Row): User {
     email: r.email as string,
     name: (r.name as string) || null,
     isAdmin: !!r.is_admin,
+    sso: !!r.is_sso,
     disabled: !!r.disabled,
     createdAt: r.created_at as string,
   };
@@ -317,6 +320,103 @@ export async function deleteUser(id: string): Promise<void> {
   });
 }
 
+export interface SsoIdentity {
+  issuer: string;
+  subject: string;
+}
+
+interface IdentityUserRow {
+  user_id: string;
+}
+
+export async function getUserByIdentity({ issuer, subject }: SsoIdentity): Promise<User | null> {
+  const row = await statement("SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?").get<IdentityUserRow>(issuer, subject);
+  return row ? getUserById(row.user_id) : null;
+}
+
+export async function linkIdentity(userId: string, { issuer, subject }: SsoIdentity): Promise<void> {
+  await statement("INSERT INTO user_identities (issuer, subject, user_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(
+    issuer,
+    subject,
+    userId,
+  );
+}
+
+export interface CreateSsoUserInput {
+  email: string;
+  name: string | null;
+  identity: SsoIdentity;
+}
+
+export async function createSsoUser({ email, name, identity }: CreateSsoUserInput): Promise<User> {
+  const id = v7();
+  await transaction(async () => {
+    await statement("INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, '')").run(id, email.toLowerCase(), name);
+    await linkIdentity(id, identity);
+  });
+  return (await getUserById(id))!;
+}
+
+interface TeamNameRow {
+  id: string;
+  name: string;
+}
+
+export async function countTeamsNamed(names: string[]): Promise<number> {
+  if (names.length === 0) return 0;
+  const row = await statement(`SELECT count(*) AS n FROM teams WHERE lower(name) IN (${placeholders(names.length)})`).get<CountRow>(
+    ...names.map((n) => n.toLowerCase()),
+  );
+  return Number(row?.n ?? 0);
+}
+
+export async function setUserNameIfEmpty(userId: string, name: string): Promise<void> {
+  await statement("UPDATE users SET name = ? WHERE id = ? AND (name IS NULL OR name = '')").run(name, userId);
+}
+
+export interface TeamSyncResult {
+  unknownTeams: string[];
+  keptLastAdmin: boolean;
+}
+
+export async function syncUserTeams(userId: string, desired: Map<string, TeamRole>): Promise<TeamSyncResult> {
+  return transaction(async () => {
+    await lockKeys("users:admins");
+    const teams = await statement("SELECT id, name FROM teams").all<TeamNameRow>();
+    const byName = new Map(teams.map((t) => [t.name.toLowerCase(), t]));
+    const target = new Map<string, TeamRole>();
+    const unknownTeams: string[] = [];
+    for (const [name, role] of desired) {
+      const team = byName.get(name);
+      if (team) target.set(team.id, role);
+      else unknownTeams.push(name);
+    }
+
+    const adminTeam = byName.get(ADMIN_TEAM);
+    let keptLastAdmin = false;
+    if (adminTeam && !target.has(adminTeam.id)) {
+      const user = await getUserById(userId);
+      if (user?.isAdmin && !user.disabled && (await countEnabledAdmins()) <= 1) {
+        target.set(adminTeam.id, "manager");
+        keptLastAdmin = true;
+      }
+    }
+
+    const ids = [...target.keys()];
+    if (ids.length === 0) {
+      await statement("DELETE FROM team_members WHERE user_id = ?").run(userId);
+    } else {
+      await statement(`DELETE FROM team_members WHERE user_id = ? AND team_id NOT IN (${placeholders(ids.length)})`).run(userId, ...ids);
+    }
+    for (const [teamId, role] of target) {
+      await statement(
+        "INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (team_id, user_id) DO UPDATE SET role = excluded.role",
+      ).run(teamId, userId, role);
+    }
+    return { unknownTeams, keptLastAdmin };
+  });
+}
+
 export async function createSession(userId: string): Promise<NewSession> {
   const token = random(32);
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
@@ -429,8 +529,7 @@ export async function createTeam(input: CreateTeamInput, creatorId: string, mana
   await transaction(async () => {
     await statement("INSERT INTO teams (id, name, label) VALUES (?, ?, ?)").run(id, input.name, input.label || input.name);
     await setTags(TEAM_TAGS, id, input.tags ?? []);
-    const managers = managerIds && managerIds.length > 0 ? managerIds : [creatorId];
-    for (const uid of managers) await addTeamMember(id, uid, "manager");
+    for (const uid of managerIds ?? [creatorId]) await addTeamMember(id, uid, "manager");
   });
   return (await getTeamById(id))!;
 }

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
+import { config } from "@/config/client";
 
 interface CreatedUser {
   id: string;
@@ -21,7 +22,7 @@ export default function CreateUserPage() {
   const { isAdmin, isTeamManager, loading } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
-  const canCreate = isAdmin || isTeamManager;
+  const canCreate = (isAdmin || isTeamManager) && config.auth.mode !== "sso";
   const backHref = useRedirectTarget(isAdmin ? "/settings/users" : "/settings/teams");
   useRequireAccess(canCreate, { loading, fallback: "/settings/teams" });
 

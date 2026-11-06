@@ -2,8 +2,9 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
-import { listTeamsPage, listTeamsForUser, listTeamMembersFor, createTeam, type ListTeamsPageOptions } from "@/lib/auth/store";
+import { listTeamsPage, listTeamsForUser, listTeamMembersFor, createTeam, getUserById, type ListTeamsPageOptions } from "@/lib/auth/store";
 import { logAudit, getConnection } from "@/lib/metadata/store";
+import { membershipManagedBySso } from "@/lib/auth/auth-mode";
 
 const createSchema = z.object({
   name: z.string().trim().min(1),
@@ -65,7 +66,12 @@ export async function POST(req: Request) {
   try {
     const user = await permission.admin();
     const body = createSchema.parse(await req.json());
-    const team = await createTeam({ name: body.name, label: body.label, tags: body.tags ?? [] }, user.id, body.managerIds);
+    const requested = body.managerIds && body.managerIds.length > 0 ? body.managerIds : [user.id];
+    const managerIds: string[] = [];
+    for (const id of requested) {
+      if (!membershipManagedBySso(await getUserById(id))) managerIds.push(id);
+    }
+    const team = await createTeam({ name: body.name, label: body.label, tags: body.tags ?? [] }, user.id, managerIds);
     logAudit({ actor: user.id, action: "team_created" });
     return ok(team, { status: 201 });
   } catch (e) {

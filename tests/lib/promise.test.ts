@@ -120,3 +120,29 @@ describe("once", () => {
     expect(await Promise.all([once(a), once(b)])).toEqual(["a", "b"]);
   });
 });
+
+describe("once.cached", () => {
+  it("runs the task once and reuses the result after it settles", async () => {
+    let calls = 0;
+    async function task() {
+      calls++;
+      return calls;
+    }
+    expect(await Promise.all([once.cached(task), once.cached(task)])).toEqual([1, 1]);
+    expect(await once.cached(task)).toBe(1);
+    expect(calls).toBe(1);
+  });
+
+  it("forgets a failure so the next call retries", async () => {
+    let calls = 0;
+    async function flaky() {
+      calls++;
+      if (calls === 1) throw new Error("down");
+      return "up";
+    }
+    await expect(once.cached(flaky)).rejects.toThrow("down");
+    expect(await once.cached(flaky)).toBe("up");
+    expect(await once.cached(flaky)).toBe("up");
+    expect(calls).toBe(2);
+  });
+});

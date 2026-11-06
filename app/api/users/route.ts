@@ -15,9 +15,10 @@ import {
   getTeamById,
 } from "@/lib/auth/store";
 import { logAudit } from "@/lib/metadata/store";
+import { assertPasswordAuth } from "@/lib/auth/auth-mode";
 
 const createSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
   password: z.string().min(8),
   name: z.string().optional(),
   teams: z.array(z.object({ id: z.string(), role: z.enum(["reader", "editor", "manager"]) })).optional(),
@@ -52,6 +53,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const actor = await permission();
+    assertPasswordAuth();
     const isAdmin = actor.isAdmin;
     const managedTeamIds = isAdmin ? null : new Set((await listManagedTeams(actor.id)).map((t) => t.id));
     if (!isAdmin && managedTeamIds!.size === 0) {

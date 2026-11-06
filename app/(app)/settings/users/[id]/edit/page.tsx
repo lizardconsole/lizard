@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
+import { config } from "@/config/client";
 import type { UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
@@ -86,20 +87,29 @@ export default function EditUserPage() {
                 </label>
                 <Input id={nameId} name="name" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
-              <div>
-                <label className="label" htmlFor={passwordId}>
-                  New password
-                </label>
-                <Input
-                  id={passwordId}
-                  name="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="leave blank to keep current"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
+              {seeded.sso || config.auth.mode === "sso" ? (
+                <div>
+                  <label className="label">Sign-in</label>
+                  <p className="text-[12.5px] pt-1.5" style={{ color: "var(--muted-foreground)" }}>
+                    Single sign-on; no Lizard password.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label className="label" htmlFor={passwordId}>
+                    New password
+                  </label>
+                  <Input
+                    id={passwordId}
+                    name="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="leave blank to keep current"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
             <div>
               <label className="label">Teams</label>
@@ -119,7 +129,9 @@ export default function EditUserPage() {
                 </ul>
               )}
               <p className="text-[11.5px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
-                Team membership is managed on each team&apos;s page.
+                {seeded.sso && config.auth.mode !== "password"
+                  ? "Teams come from the identity provider's roles and update at each sign-in."
+                  : "Team membership is managed on each team's page."}
               </p>
             </div>
             {error && (

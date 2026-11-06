@@ -77,7 +77,24 @@ export interface TeamMember {
   id: string;
   email: string;
   name: string | null;
+  sso: boolean;
   teamRole: TeamMemberRole;
+}
+
+function membershipLocked(member: Pick<TeamMember, "sso">): boolean {
+  return config.auth.mode === "sso" || (config.auth.mode === "hybrid" && member.sso);
+}
+
+function SsoBadge() {
+  return (
+    <span
+      className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10.5px] font-medium"
+      style={{ color: "var(--muted-foreground)" }}
+      title="Signs in with single sign-on; teams and roles come from the identity provider"
+    >
+      SSO
+    </span>
+  );
 }
 
 interface MemberRowProps {
@@ -88,11 +105,15 @@ interface MemberRowProps {
 
 const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: MemberRowProps) {
   const display = member.name || member.email;
+  const locked = membershipLocked(member);
   return (
     <li className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40">
       <UserAvatar user={member} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium">{display}</p>
+        <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
+          <span className="truncate">{display}</span>
+          {member.sso && config.auth.mode === "hybrid" && <SsoBadge />}
+        </p>
         {member.name && (
           <p className="truncate text-[12px]" style={{ color: "var(--muted-foreground)" }}>
             {member.email}
@@ -106,16 +127,20 @@ const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: Member
       ) : (
         <RoleBadge role={member.teamRole} />
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="shrink-0"
-        aria-label={`Edit ${display}`}
-        title="Edit member"
-        onClick={() => onEdit(member)}
-      >
-        <Pencil className="size-3.5" />
-      </Button>
+      {locked ? (
+        <span className="size-6 shrink-0" />
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0"
+          aria-label={`Edit ${display}`}
+          title="Edit member"
+          onClick={() => onEdit(member)}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+      )}
     </li>
   );
 });
@@ -156,7 +181,7 @@ interface AddMembersDialogProps {
   open: boolean;
   fullAccess: boolean;
   createdUserId: string;
-  inviteHref: string;
+  inviteHref: string | null;
   actions: MemberActions;
   onClose(): void;
 }
@@ -219,12 +244,14 @@ function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions
           <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
             People already on this team keep their current role.
           </p>
-          <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-            Not in the list?{" "}
-            <Link href={inviteHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
-              Create a new user
-            </Link>
-          </p>
+          {inviteHref && (
+            <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+              Not in the list?{" "}
+              <Link href={inviteHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
+                Create a new user
+              </Link>
+            </p>
+          )}
         </div>
         {!fullAccess && (
           <div>
@@ -390,7 +417,8 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
   const teamTotal = roleCounts ? totalMembers(roleCounts) : 0;
   const totalPages = Math.max(1, Math.ceil(matchedTotal / pageSize));
 
-  const inviteHref = `/settings/users/create?redirect=${encodeURIComponent(teamPageHref(teamId, { add: "true" }))}`;
+  const ssoOnly = config.auth.mode === "sso";
+  const inviteHref = ssoOnly ? null : `/settings/users/create?redirect=${encodeURIComponent(teamPageHref(teamId, { add: "true" }))}`;
 
   return (
     <section className="flex min-w-0 flex-col">
@@ -399,6 +427,13 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
           ? "Everyone here is an admin with full access to every connection."
           : "Managers edit this team, editors can write where the team has write access, readers can only read."}
       </p>
+      {ssoOnly && (
+        <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+          Membership is managed by your identity provider. Assign the <code>roles</code> value{" "}
+          <code>{fullAccess ? "admin" : "<team name>:<reader|editor|manager>"}</code> there; changes apply at each person&apos;s next
+          sign-in.
+        </p>
+      )}
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <InputGroup className="sm:flex-1">
@@ -418,10 +453,12 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
             </InputGroupAddon>
           )}
         </InputGroup>
-        <Button onClick={() => setParams({ add: true })}>
-          <UserPlus className="size-3.5" />
-          Add members
-        </Button>
+        {!ssoOnly && (
+          <Button onClick={() => setParams({ add: true })}>
+            <UserPlus className="size-3.5" />
+            Add members
+          </Button>
+        )}
       </div>
 
       {!fullAccess && roleCounts && teamTotal > 0 && (
@@ -448,7 +485,11 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
             ))}
           </div>
         ) : teamTotal === 0 && matchedTotal === 0 ? (
-          <EmptyState>No members yet. Add people who already have an account, or invite someone new.</EmptyState>
+          <EmptyState>
+            {ssoOnly
+              ? "No members yet. People with a matching role join when they sign in."
+              : "No members yet. Add people who already have an account, or invite someone new."}
+          </EmptyState>
         ) : matchedTotal === 0 ? (
           <EmptyState>No members match.</EmptyState>
         ) : (
@@ -462,14 +503,14 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
       </div>
 
       <AddMembersDialog
-        open={adding}
+        open={adding && !ssoOnly}
         fullAccess={fullAccess}
         createdUserId={createdUserId}
         inviteHref={inviteHref}
         actions={actions}
         onClose={() => setParams({ add: null, created: null })}
       />
-      {editing && (
+      {editing && !membershipLocked(editing) && (
         <EditMemberDialog
           key={editing.id}
           member={editing}

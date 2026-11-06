@@ -48,3 +48,22 @@ export function once<T>(task: Task<T>): Promise<T> {
   }
   return promise;
 }
+
+const resolved = new WeakMap<Task<unknown>, Promise<unknown>>();
+
+export namespace once {
+  export function cached<T>(task: Task<T>): Promise<T> {
+    let promise = resolved.get(task) as Promise<T> | undefined;
+    if (!promise) {
+      const pending: Promise<T> = Promise.resolve()
+        .then(task)
+        .catch((e: unknown) => {
+          if (resolved.get(task) === pending) resolved.delete(task);
+          throw e;
+        });
+      promise = pending;
+      resolved.set(task, promise);
+    }
+    return promise;
+  }
+}

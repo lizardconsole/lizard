@@ -14,6 +14,7 @@ import {
   getTeamById,
 } from "@/lib/auth/store";
 import { logAudit } from "@/lib/metadata/store";
+import { assertMembershipEditable } from "@/lib/auth/auth-mode";
 
 type Params = ParamsProps<IdParams>;
 
@@ -56,6 +57,7 @@ export async function POST(req: Request, { params }: Params) {
     const body = postSchema.parse(await req.json());
     const target = await getUserById(body.userId);
     if (!target) return fail(new Error("User not found"));
+    assertMembershipEditable(target);
     await addTeamMember(id, body.userId, body.role);
     logAudit({ actor: user.id, action: "team_member_added", sql: `${target.email} → ${team.name}` });
     return ok(await getTeamMember(id, body.userId), { status: 201 });
@@ -69,6 +71,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const { id } = await params;
     const user = await permission.teamById(id, "manager");
     const body = patchSchema.parse(await req.json());
+    assertMembershipEditable(await getUserById(body.userId));
     await setTeamMemberRole(id, body.userId, body.role);
     logAudit({ actor: user.id, action: "team_member_role_changed", sql: `${body.userId} → ${body.role}` });
     return ok(await getTeamMember(id, body.userId));
@@ -85,6 +88,7 @@ export async function DELETE(req: Request, { params }: Params) {
     if (!userId) return fail(new Error("userId is required"));
     const team = await getTeamById(id);
     const target = await getUserById(userId);
+    assertMembershipEditable(target);
     await removeTeamMember(id, userId);
     logAudit({
       actor: user.id,

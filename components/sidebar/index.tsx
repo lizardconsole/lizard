@@ -552,7 +552,7 @@ export function Sidebar() {
                     await request.post("/api/auth/logout").catch(() => undefined);
                     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
                     qc.setQueryData(["me"], { user: null });
-                    router.replace("/login");
+                    router.replace("/login?signedOut=1");
                   }}
                 >
                   <LogOut className="size-3.5" />

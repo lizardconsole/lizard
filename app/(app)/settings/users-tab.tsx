@@ -41,6 +41,7 @@ export interface UserRow {
   id: string;
   email: string;
   name: string | null;
+  sso: boolean;
   disabled: boolean;
   createdAt: string;
   teams: TeamMembershipSummary[];
@@ -276,7 +277,7 @@ export function UsersTab() {
             className="w-full sm:w-auto bg-card"
           />
         </div>
-        {isAdmin && (
+        {isAdmin && config.auth.mode !== "sso" && (
           <Button className="w-full sm:w-auto" nativeButton={false} render={<Link href="/settings/users/create" />}>
             + New user
           </Button>
