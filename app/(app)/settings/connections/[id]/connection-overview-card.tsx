@@ -13,8 +13,7 @@ function FileDetails({ connection }: ConnectionOverviewCardProps) {
     <>
       <DetailRow label="File">{filename ?? connection.database}</DetailRow>
       <DetailRow label="Stored as">{connection.host}</DetailRow>
-      {hasHeaderRow(connection.host) && <DetailRow label="Header row">{header ? "First row is column names" : "None"}</DetailRow>}
-      <DetailRow label="Access">Read only</DetailRow>
+      {hasHeaderRow(connection.host) && <DetailRow label="Header row">{header ? "Column names" : "None"}</DetailRow>}
     </>
   );
 }
@@ -22,13 +21,10 @@ function FileDetails({ connection }: ConnectionOverviewCardProps) {
 function ServerDetails({ connection }: ConnectionOverviewCardProps) {
   return (
     <>
-      <DetailRow label="Host">{connection.host}</DetailRow>
-      <DetailRow label="Port">{connection.port}</DetailRow>
+      <DetailRow label="Address">{connection.port ? `${connection.host}:${connection.port}` : connection.host}</DetailRow>
       <DetailRow label="Database">{connection.database}</DetailRow>
-      <DetailRow label="Read user">{connection.readUser}</DetailRow>
-      {connection.writeUser && <DetailRow label="Write user">{connection.writeUser}</DetailRow>}
-      <DetailRow label="SSL">{connection.ssl ? "Enabled" : "Disabled"}</DetailRow>
-      <DetailRow label="Access">{connection.hasWrite ? "Read and write" : "Read only"}</DetailRow>
+      <DetailRow label="Reads as">{connection.readUser}</DetailRow>
+      {connection.writeUser && <DetailRow label="Writes as">{connection.writeUser}</DetailRow>}
       {connection.options && <DetailRow label="Options">{connection.options}</DetailRow>}
     </>
   );
@@ -36,11 +32,11 @@ function ServerDetails({ connection }: ConnectionOverviewCardProps) {
 
 export function ConnectionOverviewCard({ connection }: ConnectionOverviewCardProps) {
   return (
-    <Card className="p-4 gap-1">
-      <p className="font-medium text-[14px] mb-1" style={{ color: "var(--foreground)" }}>
-        Connection
-      </p>
-      {connection.engine === "duckdb" ? <FileDetails connection={connection} /> : <ServerDetails connection={connection} />}
+    <Card className="gap-0 p-5">
+      <h3 className="mb-1 text-[14px] font-semibold">Connection</h3>
+      <dl className="divide-y">
+        {connection.engine === "duckdb" ? <FileDetails connection={connection} /> : <ServerDetails connection={connection} />}
+      </dl>
     </Card>
   );
 }

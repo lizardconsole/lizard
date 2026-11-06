@@ -23,10 +23,13 @@ export default function ConnectionDetailPage() {
 
   if (isLoading) {
     return (
-      <Card className="p-4 gap-3">
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-10 w-full" />
-      </Card>
+      <div className="space-y-6">
+        <Skeleton className="h-12 w-72" />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+          <Skeleton className="h-80 rounded-xl" />
+          <Skeleton className="h-96 rounded-xl" />
+        </div>
+      </div>
     );
   }
 
@@ -42,24 +45,15 @@ export default function ConnectionDetailPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <ConnectionHeader connection={connection} />
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <ConnectionOverviewCard connection={connection} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <ConnectionOverviewCard connection={connection} />
+          <ConnectionTeamAccessCard connectionId={connection.id} />
+        </div>
         <ConnectionActivityCard connectionId={connection.id} createdAt={connection.createdAt} />
-        <ConnectionTeamAccessCard connectionId={connection.id} />
-
-        {connection.description && (
-          <Card className="p-4 gap-2">
-            <p className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
-              Description
-            </p>
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              {connection.description}
-            </p>
-          </Card>
-        )}
       </div>
     </div>
   );
