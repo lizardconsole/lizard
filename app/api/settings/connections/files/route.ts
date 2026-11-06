@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { partition } from "@minimajs/disk/plugins";
 import { handler, createSearchParams } from "@/lib/handler";
-import { requireAdmin } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { CrudError } from "@/lib/errors";
 import { createGlobal } from "@/lib/global";
 import { createStorageDisk } from "@/lib/storage";
@@ -25,7 +25,7 @@ function connectionFilesDisk() {
 }
 
 export const POST = handler.schema(uploadQuery, async function POST(req, { filename }): Promise<UploadedConnectionFile> {
-  await requireAdmin();
+  await permission.admin();
   const extension = connectionFileExtension(filename);
   if (!extension) throw new CrudError(UNSUPPORTED_FILE_MESSAGE);
   if (!req.body) throw new CrudError("Missing file");
@@ -47,7 +47,7 @@ const discardQuery = createSearchParams({
 });
 
 export const DELETE = handler.schema(discardQuery, async function DELETE(_req, { key }) {
-  await requireAdmin();
+  await permission.admin();
   assertStorageKeyShape(key);
   await deleteStoredFileIfUnused(key);
   return { discarded: true };

@@ -4,19 +4,19 @@ import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
 import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/store";
 import {
   AuthError,
-  requireUser,
   filterReadablePanels,
   canAccessDashboard,
   assertDashboardHasReadablePanel,
   assertDashboardEditAccess,
   assertOwnTeams,
 } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<IdParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
@@ -30,7 +30,7 @@ export async function GET(_req: Request, { params }: Params) {
 
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id } = await params;
     const existing = await getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
@@ -46,7 +46,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id } = await params;
     const existing = await getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));

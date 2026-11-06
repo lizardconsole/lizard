@@ -2,7 +2,7 @@ import type { ConnectionParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { getConnection } from "@/lib/metadata/store";
 import { testConnection } from "@/app/api/database/postgres/pool";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { isAbortError } from "@/lib/errors";
 import { cached } from "@/lib/cache";
 import { connectionStatusTtl, connectionStatusKey } from "@/app/api/connection-status";
@@ -15,7 +15,7 @@ export async function GET(req: Request, { params }: Params) {
     if (req.signal.aborted) {
       return fail.closed("Request cancelled");
     }
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const conn = await getConnection(connection);
     if (!conn) return fail(new Error("Connection not found"));
     if (req.signal.aborted) {

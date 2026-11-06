@@ -3,7 +3,7 @@ import { z } from "zod";
 import { fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { resolveTable } from "@/app/api/data/crud";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { sse } from "@/lib/sse";
 import { subscribe, rowTopic, commentTopic } from "@/lib/live-broadcast";
 import { canonicalPkKey } from "@/lib/data/pk-key";
@@ -34,7 +34,7 @@ async function* liveEvents(topics: string[], signal: AbortSignal): AsyncGenerato
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const { schema, pk: pkParam } = getQuery(req);
 
     const { conn, table: resolved } = await resolveTable(connection, schema, table);

@@ -4,7 +4,7 @@ import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { listRows, listGroupedRows, createRow, type ListParams, type GroupedListParams } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<ConnectionTableParams>;
 
@@ -30,7 +30,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const query = getQuery(req);
     const filters: FilterCondition[] = query.filters ? JSON.parse(query.filters) : [];
     const combinator: Combinator = query.combinator;
@@ -82,7 +82,7 @@ export async function GET(req: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    const user = await requireConnectionAccess(connection, "write");
+    const user = await permission.connection(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const data = await req.json();

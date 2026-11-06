@@ -2,7 +2,8 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { getDashboard, updatePanelLayout } from "@/lib/metadata/store";
-import { requireUser, assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertDashboardEditAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 const bodySchema = z.object({
   panels: z
@@ -20,7 +21,7 @@ const bodySchema = z.object({
 
 export async function PATCH(req: Request, { params }: ParamsProps<IdParams>) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { id } = await params;
     const dash = await getDashboard(id);
     if (!dash) return fail(new Error("Dashboard not found"));

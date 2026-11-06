@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
-import { requireUser } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { listConnections } from "@/lib/metadata/store";
 import { runTableSearch } from "@/lib/data/table-search";
@@ -14,7 +14,7 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const { q, connection: connectionPrefix, schema } = getQuery(req);
 
     if (q.length < 2 && !connectionPrefix) return ok({ hits: [], scannedConnections: 0 });

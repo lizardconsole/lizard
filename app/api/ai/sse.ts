@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requireUser, requireAllReadable } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import { errorMessage } from "@/lib/errors";
 
@@ -16,9 +16,9 @@ export async function validateRequest<T extends { connections: string[] }>(
   req: Request,
   schema: z.ZodType<T>,
 ): Promise<ValidatedRequest<T>> {
-  const user = await requireUser();
+  const user = await permission();
   const body = schema.parse(await req.json());
-  await requireAllReadable(body.connections);
+  await permission.connections(body.connections);
   return { user, body };
 }
 

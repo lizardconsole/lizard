@@ -5,7 +5,7 @@ import { resolveTable } from "@/app/api/data/crud";
 import { CrudError } from "@/lib/errors";
 import { getClient } from "@/app/api/database";
 import { getDialect } from "@/app/api/database/registry";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { requestTimezone } from "@/lib/timezone";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 import { GuardError } from "@/lib/guard/guard";
@@ -15,7 +15,7 @@ type Params = ParamsProps<ConnectionTableParams>;
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "write");
+    await permission.connection(connection, "write");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const { expression } = z.object({ expression: z.string().min(1) }).parse(await req.json());

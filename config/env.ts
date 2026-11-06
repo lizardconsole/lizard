@@ -41,6 +41,16 @@ export namespace env {
     return fallback;
   }
 
+  export function oneOf<T extends string>(name: string, options: readonly T[]): T | undefined;
+  export function oneOf<T extends string>(name: string, options: readonly T[], fallback: T): T;
+  export function oneOf<T extends string>(name: string, options: readonly T[], fallback?: T): T | undefined {
+    const v = env(name)?.toLowerCase();
+    if (v === undefined) return fallback;
+    const match = options.find((o) => o.toLowerCase() === v);
+    if (match === undefined) throw new Error(`${name} must be one of ${options.join(", ")} (got "${env(name)}")`);
+    return match;
+  }
+
   const urls = new Map<string, URL>();
 
   const PATH_PROTOCOLS = new Set(["file:", "sqlite:"]);

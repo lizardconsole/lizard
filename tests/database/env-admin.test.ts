@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { testMetadataUrl } from "../support/metadata-url";
+import { createAdmin } from "../support/admin-user";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("env-admin");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -16,13 +17,13 @@ async function sessionCount(userId: string): Promise<number> {
 describe("admin account from LIZARD_ADMIN_PASSWORD", () => {
   beforeAll(async () => {
     await store.initMetadataDb();
-    await auth.createUser({ email: "someone@corp.com", password: "pw12345678", role: "admin" });
+    await createAdmin({ email: "someone@corp.com", password: "pw12345678" });
   });
 
   it("creates the account even when other users exist", async () => {
     expect(await ensureEnvAdmin("Admin@Lizard.Local", "first-password")).toBe("created");
     const admin = (await auth.getUserByEmail("admin@lizard.local"))!;
-    expect(admin.role).toBe("admin");
+    expect(admin.isAdmin).toBe(true);
     expect(auth.verifyPassword("first-password", admin.passwordHash)).toBe(true);
   });
 
@@ -44,11 +45,12 @@ describe("admin account from LIZARD_ADMIN_PASSWORD", () => {
 
   it("re-enables and re-promotes the account without touching a matching password", async () => {
     const admin = (await auth.getUserByEmail("admin@lizard.local"))!;
-    await statement("UPDATE users SET role = 'viewer', disabled = 1 WHERE id = ?").run(admin.id);
+    await statement("DELETE FROM team_members WHERE user_id = ?").run(admin.id);
+    await statement("UPDATE users SET disabled = 1 WHERE id = ?").run(admin.id);
     await auth.createSession(admin.id);
     expect(await ensureEnvAdmin("admin@lizard.local", "new-password")).toBe("reset");
     const updated = (await auth.getUserByEmail("admin@lizard.local"))!;
-    expect(updated.role).toBe("admin");
+    expect(updated.isAdmin).toBe(true);
     expect(updated.disabled).toBe(false);
     expect(await sessionCount(admin.id)).toBe(1);
   });

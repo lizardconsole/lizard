@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 export interface TeamOption {
   id: string;
   name: string;
+  label: string;
 }
 
 async function fetchTeamById(id: string, signal: AbortSignal | undefined): Promise<TeamOption | null> {
@@ -64,7 +65,7 @@ export function TeamPicker({ value, onChange, placeholder = "Any team…", class
       value={value}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={onChange}
-      inputValue={open ? search : (value?.name ?? "")}
+      inputValue={open ? search : (value?.label ?? "")}
       onInputValueChange={setSearch}
       open={open}
       onOpenChange={(next) => {
@@ -73,7 +74,7 @@ export function TeamPicker({ value, onChange, placeholder = "Any team…", class
       }}
       filter={null}
       autoHighlight
-      itemToStringLabel={(t) => t.name}
+      itemToStringLabel={(t) => t.label}
     >
       <ComboboxInput placeholder={placeholder} className={className} showClear>
         {loading && (
@@ -85,7 +86,7 @@ export function TeamPicker({ value, onChange, placeholder = "Any team…", class
         <ComboboxList>
           {(t: TeamOption) => (
             <ComboboxItem key={t.id} value={t}>
-              <span className="min-w-0 flex-1 truncate">{t.name}</span>
+              <span className="min-w-0 flex-1 truncate">{t.label}</span>
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -122,11 +123,11 @@ export function TeamsCombobox({ teams, value, onChange, placeholder = "Search te
         onInputValueChange={setSearch}
         open={open}
         onOpenChange={setOpen}
-        itemToStringLabel={(t) => t.name}
+        itemToStringLabel={(t) => t.label}
       >
         <ComboboxChips>
           {value.map((t) => (
-            <ComboboxChip key={t.id}>{t.name}</ComboboxChip>
+            <ComboboxChip key={t.id}>{t.label}</ComboboxChip>
           ))}
           <ComboboxChipsInput placeholder={value.length ? "" : placeholder} />
         </ComboboxChips>
@@ -135,7 +136,7 @@ export function TeamsCombobox({ teams, value, onChange, placeholder = "Search te
           <ComboboxList>
             {(t: TeamOption) => (
               <ComboboxItem key={t.id} value={t}>
-                <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                <span className="min-w-0 flex-1 truncate">{t.label}</span>
               </ComboboxItem>
             )}
           </ComboboxList>

@@ -12,7 +12,7 @@ import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
-import { TagFilterBar } from "@/components/ui/tag-filter-bar";
+import { TagsFilter } from "@/components/ui/tags-filter";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
@@ -26,6 +26,7 @@ const TEAMS_QUERY_KEY = ["teams"] as const;
 interface TeamRow {
   id: string;
   name: string;
+  label: string;
   tags: string[];
   createdAt: string;
   memberCount: number;
@@ -56,8 +57,13 @@ function TeamCard({ team, onTagClick }: TeamCardProps) {
       >
         <div className="min-w-0">
           <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
-            {team.name}
+            {team.label}
           </span>
+          {team.label !== team.name && (
+            <span className="code text-[11px] ml-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+              {team.name}
+            </span>
+          )}
           <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
             {team.memberCount} member{team.memberCount !== 1 ? "s" : ""} · {team.grantCount} connection
             {team.grantCount !== 1 ? "s" : ""} granted
@@ -151,11 +157,7 @@ export function TeamsTab() {
             <InputGroupAddon>
               <Search className="size-3.5" />
             </InputGroupAddon>
-            <InputGroupInput
-              value={search}
-              onChange={(e) => setParams({ q: e.target.value, page: null })}
-              placeholder="Search teams by name…"
-            />
+            <InputGroupInput value={search} onChange={(e) => setParams({ q: e.target.value, page: null })} placeholder="Search teams…" />
           </InputGroup>
           <ConnectionPicker
             value={connectionFilterInfo}
@@ -179,7 +181,7 @@ export function TeamsTab() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
+      <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>

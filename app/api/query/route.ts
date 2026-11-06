@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { runGuardedQuery } from "@/lib/execute";
-import { requireAllReadable } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import type { QueryRequest } from "@/lib/types";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
 
@@ -17,7 +17,7 @@ const querySchema = z.object({
 export async function POST(req: Request) {
   try {
     const { cacheSeconds, maxRows, ...body } = querySchema.parse(await req.json());
-    const user = await requireAllReadable(body.connections);
+    const user = await permission.connections(body.connections);
     const request: QueryRequest = { ...body };
     if (cacheSeconds !== undefined) request.cacheSeconds = cacheSeconds;
     if (maxRows !== undefined) request.maxRows = maxRows;

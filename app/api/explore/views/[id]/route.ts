@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { deleteExploreView, updateExploreView } from "@/lib/metadata/explore-views";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { requireAllReadable, requireUser } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { assertViewOwner, findVisibleView } from "../visible-view";
 
 type Params = ParamsProps<IdParams>;
@@ -17,9 +17,9 @@ const patchSchema = z.object({
 
 export async function GET(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const view = await findVisibleView(user, (await params).id);
-    await requireAllReadable(view.spec.query.connections);
+    await permission.connections(view.spec.query.connections);
     return ok(view);
   } catch (e) {
     return fail(e);
@@ -28,11 +28,11 @@ export async function GET(_req: Request, { params }: Params) {
 
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const view = await findVisibleView(user, (await params).id);
     assertViewOwner(user, view);
     const body = patchSchema.parse(await req.json());
-    if (body.spec) await requireAllReadable(body.spec.query.connections);
+    if (body.spec) await permission.connections(body.spec.query.connections);
     return ok(await updateExploreView(view, body, user.id));
   } catch (e) {
     return fail(e);
@@ -41,7 +41,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const view = await findVisibleView(user, (await params).id);
     assertViewOwner(user, view);
     await deleteExploreView(view.id);

@@ -26,7 +26,7 @@ describe("normalized tags", () => {
       options: null,
       tags: ["billing", "prod"],
     });
-    const owner = await auth.createUser({ email: "t@corp.com", password: "pw12345678", role: "user" });
+    const owner = await auth.createUser({ email: "t@corp.com", password: "pw12345678" });
     const d = await store.addDashboard({ name: "D", ownerId: owner.id, tags: ["prod", "weekly"] });
 
     expect((await store.getConnection(c.id))?.tags).toEqual(["billing", "prod"]);
@@ -38,7 +38,7 @@ describe("normalized tags", () => {
   });
 
   it("dedupes tag names case-insensitively", async () => {
-    const owner = await auth.createUser({ email: "t2@corp.com", password: "pw12345678", role: "user" });
+    const owner = await auth.createUser({ email: "t2@corp.com", password: "pw12345678" });
     const a = await store.addDashboard({ name: "A", ownerId: owner.id, tags: ["Staging"] });
     const b = await store.addDashboard({ name: "B", ownerId: owner.id, tags: ["staging"] });
     expect((await store.getDashboard(a.id))?.tags).toEqual(["Staging"]);
@@ -84,7 +84,7 @@ describe("normalized tags", () => {
   });
 
   it("clears tags and prunes orphans", async () => {
-    const owner = await auth.createUser({ email: "t3@corp.com", password: "pw12345678", role: "user" });
+    const owner = await auth.createUser({ email: "t3@corp.com", password: "pw12345678" });
     const d = await store.addDashboard({ name: "Orphan", ownerId: owner.id, tags: ["lonely"] });
     expect(await store.searchTags()).toContain("lonely");
     await store.updateDashboard(d.id, { tags: [] });
@@ -95,7 +95,7 @@ describe("normalized tags", () => {
   });
 
   it("prefix-searches the shared vocabulary, bounded by limit", async () => {
-    const owner = await auth.createUser({ email: "t4@corp.com", password: "pw12345678", role: "user" });
+    const owner = await auth.createUser({ email: "t4@corp.com", password: "pw12345678" });
     await store.addDashboard({ name: "P", ownerId: owner.id, tags: ["alpha-one", "alpha-two", "beta"] });
     expect(await store.searchTags("alpha")).toEqual(["alpha-one", "alpha-two"]);
     expect(await store.searchTags("ALPHA")).toEqual(["alpha-one", "alpha-two"]);

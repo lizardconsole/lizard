@@ -1,9 +1,9 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
-import { useRedirect } from "@/hooks/redirect";
+import { useRedirect, useRedirectTarget, withSearchParam } from "@/hooks/redirect";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { config } from "@/config/client";
@@ -13,8 +13,12 @@ import type { ConnectionRow } from "../../connection-form-state";
 
 export function CreateConnectionClient() {
   const { isAdmin, loading } = useAuth();
-  const from = useSearchParams().get("from");
+  const params = useSearchParams();
+  const from = params.get("from");
+  const returnsWithCreated = params.has("redirect") && !from;
   const redirect = useRedirect();
+  const backHref = useRedirectTarget("/settings/connections");
+  const router = useRouter();
   useRequireAccess(isAdmin, { loading, fallback: "/settings/connections" });
 
   const { data: source, isLoading } = useConnection(from ?? undefined, { enabled: isAdmin });
@@ -39,11 +43,12 @@ export function CreateConnectionClient() {
       description="Paste a connection URI or fill the fields, test it, then Lizard introspects every schema and makes the database browsable, editable and queryable."
       initial={initial}
       onCancel={() => redirect("/settings/connections")}
-      onSaved={(connection) =>
-        redirect(
+      onSaved={(connection) => {
+        if (returnsWithCreated) return router.push(withSearchParam(backHref, "created", connection.name));
+        return redirect(
           config.features.ai && connection.engine !== "duckdb" ? `/settings/connections/${connection.id}/doctor` : "/settings/connections",
-        )
-      }
+        );
+      }}
     />
   );
 }

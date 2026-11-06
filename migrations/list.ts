@@ -26,6 +26,9 @@ import * as team_tags from "./1790622179420_team_tags";
 import * as audit_log from "./1790622179421_audit_log";
 import * as histories from "./1790622179422_histories";
 import * as explore_views from "./1790622179423_explore_views";
+import * as team_labels from "./1790622179424_team_labels";
+import * as admin_team from "./1790622179425_admin_team";
+import * as user_identities from "./1790622179426_user_identities";
 
 export const MIGRATIONS: Record<string, Migration> = {
   "1790622179397_users": users,
@@ -55,4 +58,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   "1790622179421_audit_log": audit_log,
   "1790622179422_histories": histories,
   "1790622179423_explore_views": explore_views,
+  "1790622179424_team_labels": team_labels,
+  "1790622179425_admin_team": admin_team,
+  "1790622179426_user_identities": user_identities,
 };

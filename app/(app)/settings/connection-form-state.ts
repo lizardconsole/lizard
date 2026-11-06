@@ -19,6 +19,7 @@ import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
 import { useConnectionFileUpload } from "./use-connection-file-upload";
 import { connectionFileExtension, formatFileOptions, parseFileOptions } from "@/lib/connection-files";
+import { slugify } from "@/lib/slug";
 
 export interface ConnectionRow {
   id: string;
@@ -109,13 +110,8 @@ const useConnectionFormParams = createQuerySchema({
   tab: z.enum(["uri", "manual", "file"]).optional(),
 });
 
-function slugify(s: string): string {
-  const slug = s
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return slug.slice(0, 40) || "connection";
+function connectionSlug(label: string): string {
+  return slugify(label).slice(0, 40) || "connection";
 }
 
 function toCurrentFile(initial: ConnectionRow): CurrentConnectionFile {
@@ -199,7 +195,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   function onLabelChange(e: React.ChangeEvent<HTMLInputElement>) {
     setLabelTouched(true);
     const label = e.target.value;
-    setForm((f) => ({ ...f, label, name: nameTouched ? f.name : slugify(label) }));
+    setForm((f) => ({ ...f, label, name: nameTouched ? f.name : connectionSlug(label) }));
   }
 
   function onHeaderChange(header: boolean) {
@@ -209,7 +205,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   function onDatabaseChange(database: string) {
     setForm((f) => {
       const label = labelTouched ? f.label : database;
-      return { ...f, database, label, name: nameTouched ? f.name : slugify(label) };
+      return { ...f, database, label, name: nameTouched ? f.name : connectionSlug(label) };
     });
   }
 
@@ -228,7 +224,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       setForm((f) => ({
         ...f,
         label: labelTouched ? f.label : label,
-        name: nameTouched ? f.name : slugify(labelTouched ? f.label : label),
+        name: nameTouched ? f.name : connectionSlug(labelTouched ? f.label : label),
       }));
     },
   });

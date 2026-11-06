@@ -9,8 +9,18 @@ export function useCurrentLocation(): string {
   return qs ? `${pathname}?${qs}` : pathname;
 }
 
+const REDIRECT_BASE = "http://lizard.invalid";
+
 function safeRedirect(target: string | null | undefined, fallback: string): string {
-  return target && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
+  if (!target?.startsWith("/")) return fallback;
+  const url = URL.parse(target, REDIRECT_BASE);
+  return url && url.origin === REDIRECT_BASE ? `${url.pathname}${url.search}${url.hash}` : fallback;
+}
+
+export function withSearchParam(path: string, key: string, value: string): string {
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set(key, value);
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export function useRedirectTarget(fallback: string, param = "redirect"): string {

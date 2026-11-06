@@ -521,9 +521,11 @@ export function Sidebar() {
             <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
               {user?.name || user?.email}
             </p>
-            <p className="text-[11px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
-              {user?.role}
-            </p>
+            {user?.name && (
+              <p className="text-[11px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                {user.email}
+              </p>
+            )}
           </div>
           <Tooltip>
             <TooltipTrigger render={<SidebarTrigger variant="secondary" size="sm" className="shrink-0" />} />
@@ -550,7 +552,7 @@ export function Sidebar() {
                     await request.post("/api/auth/logout").catch(() => undefined);
                     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
                     qc.setQueryData(["me"], { user: null });
-                    router.replace("/login");
+                    router.replace("/login?signedOut=1");
                   }}
                 >
                   <LogOut className="size-3.5" />

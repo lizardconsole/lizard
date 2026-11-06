@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -55,105 +55,119 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
   });
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex items-start gap-3 min-w-0">
-        <div
-          className="shrink-0 grid place-items-center size-11 rounded-lg border"
-          style={{ borderColor: "var(--border)", background: "var(--muted)" }}
-        >
-          <EngineIcon engine={connection.engine} className="size-6" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg font-semibold">{connection.label}</h2>
-            {connection.label !== connection.name && (
-              <span className="text-[13px] code" style={{ color: "var(--muted-foreground-faint)" }}>
-                {connection.name}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2 flex-wrap mt-1.5">
-            <Badge variant="secondary">{ENGINE_LABELS[connection.engine]}</Badge>
-            {connection.disabled ? (
-              <Badge variant="destructive">disabled</Badge>
-            ) : (
-              <ConnectionStatusBadges id={connection.id} hasWrite={connection.hasWrite} />
-            )}
-            {!connection.hasWrite && <Badge variant="secondary">read-only</Badge>}
-            {connection.ssl && (
-              <Badge variant="secondary">
-                <Lock /> SSL
-              </Badge>
-            )}
-          </div>
-          {connection.tags.length > 0 && (
-            <div className="flex items-center gap-1 flex-wrap mt-1.5">
-              {connection.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" style={tagChipStyle(tag)}>
-                  {tag}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {!connection.disabled && <ConnectionStatusFailure id={connection.id} />}
-        </div>
-      </div>
-
-      <ButtonGroup className="shrink-0">
-        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
-          <ArrowUpRight /> Browse data
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          nativeButton={false}
-          render={<Link href={`/settings/connections/${connection.id}/edit${search({ redirect })}`} />}
-        >
-          <Pencil /> Edit
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="secondary" size="icon-sm" aria-label="More connection actions" title="More actions" />}
+    <div>
+      <Link
+        href="/settings/connections"
+        className="mb-2 inline-flex items-center gap-1 text-[12.5px] hover:underline"
+        style={{ color: "var(--muted-foreground)" }}
+      >
+        <ChevronLeft className="size-3.5" />
+        Connections
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div
+            className="shrink-0 grid place-items-center size-11 rounded-lg border"
+            style={{ borderColor: "var(--border)", background: "var(--muted)" }}
           >
-            <MoreHorizontal />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Inspect</DropdownMenuLabel>
-              {config.features.ai && !isFile && (
-                <DropdownMenuItem render={<Link href={`/settings/connections/${connection.id}/doctor`} />}>
-                  <Sparkles /> AI doctor
-                </DropdownMenuItem>
+            <EngineIcon engine={connection.engine} className="size-6" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg font-semibold">{connection.label}</h2>
+              {connection.label !== connection.name && (
+                <span className="text-[13px] code" style={{ color: "var(--muted-foreground-faint)" }}>
+                  {connection.name}
+                </span>
               )}
-              <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
-                <ScrollText /> Audit log
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Manage</DropdownMenuLabel>
-              <DropdownMenuItem render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}>
-                <Copy /> Duplicate
-              </DropdownMenuItem>
-              {!isFile && (
-                <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
-                  <Eraser /> Cleanup
-                </DropdownMenuItem>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap mt-1.5">
+              <Badge variant="secondary">{ENGINE_LABELS[connection.engine]}</Badge>
+              {connection.disabled ? (
+                <Badge variant="destructive">disabled</Badge>
+              ) : (
+                <ConnectionStatusBadges id={connection.id} hasWrite={connection.hasWrite} />
               )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={async () => {
-                if (!(await confirmRemove(`Remove "${connection.label}"?`))) return;
-                deleteMutation.mutate();
-              }}
+              {connection.ssl && (
+                <Badge variant="secondary">
+                  <Lock /> SSL
+                </Badge>
+              )}
+            </div>
+            {connection.tags.length > 0 && (
+              <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                {connection.tags.map((tag) => (
+                  <Badge key={tag} variant="secondary" style={tagChipStyle(tag)}>
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {!connection.disabled && <ConnectionStatusFailure id={connection.id} />}
+            {connection.description && (
+              <p className="mt-2 max-w-2xl text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+                {connection.description}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <ButtonGroup className="shrink-0">
+          <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
+            <ArrowUpRight /> Browse data
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            nativeButton={false}
+            render={<Link href={`/settings/connections/${connection.id}/edit${search({ redirect })}`} />}
+          >
+            <Pencil /> Edit
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="secondary" size="icon-sm" aria-label="More connection actions" title="More actions" />}
             >
-              <Trash2 /> Remove
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
+              <MoreHorizontal />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Inspect</DropdownMenuLabel>
+                {config.features.ai && !isFile && (
+                  <DropdownMenuItem render={<Link href={`/settings/connections/${connection.id}/doctor`} />}>
+                    <Sparkles /> AI doctor
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
+                  <ScrollText /> Audit log
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Manage</DropdownMenuLabel>
+                <DropdownMenuItem render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}>
+                  <Copy /> Duplicate
+                </DropdownMenuItem>
+                {!isFile && (
+                  <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
+                    <Eraser /> Cleanup
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={async () => {
+                  if (!(await confirmRemove(`Remove "${connection.label}"?`))) return;
+                  deleteMutation.mutate();
+                }}
+              >
+                <Trash2 /> Remove
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
+      </div>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { handler } from "@/lib/handler";
 import { listDashboardTags } from "@/lib/metadata/store";
-import { requireUser } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 export const GET = handler(async function GET() {
-  await requireUser();
+  await permission();
   return await listDashboardTags();
 });

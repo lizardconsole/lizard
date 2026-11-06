@@ -3,10 +3,10 @@
 import type { ChildrenProps } from "@/lib/types";
 import { createContext, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AuthUser, Role } from "@/lib/auth/public-user";
+import type { AuthUser } from "@/lib/auth/public-user";
 import { ME_QUERY_KEY } from "@/lib/query-keys";
 
-export type { AuthUser, Role };
+export type { AuthUser };
 
 interface AuthValue {
   user: AuthUser | null;
@@ -49,7 +49,7 @@ export function AuthProvider({ children }: ChildrenProps) {
       value={{
         user,
         loading: isLoading,
-        isAdmin: user?.role === "admin",
+        isAdmin: user?.isAdmin ?? false,
         isTeamEditor: teamRoles.includes("editor"),
         isTeamManager: teamRoles.includes("manager"),
         refresh: () => qc.invalidateQueries({ queryKey: ME_QUERY_KEY }),

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ok } from "@/lib/api";
 import { handler, createBody, createParams, type RouteContext } from "@/lib/handler";
 import { deleteVirtualFk, updateVirtualFk, getVirtualFk } from "@/lib/metadata/store";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { vfkSchema } from "../schema";
 import { requireBothEnds } from "../access";
 
@@ -14,10 +14,10 @@ export const PUT = handler.schema(getBody, getRouteParams, async function PUT(_r
   const existing = await getVirtualFk(id);
   if (existing) {
     await requireBothEnds(existing);
-    await requireConnectionAccess(existing.fromConnection, "write");
+    await permission.connection(existing.fromConnection, "write");
   }
   await requireBothEnds(body);
-  await requireConnectionAccess(body.fromConnection, "write");
+  await permission.connection(body.fromConnection, "write");
   return ok(await updateVirtualFk(id, body));
 });
 
@@ -26,7 +26,7 @@ export const DELETE = handler(async function DELETE(_req, ctx: RouteContext<IdPa
   const existing = await getVirtualFk(id);
   if (existing) {
     await requireBothEnds(existing);
-    await requireConnectionAccess(existing.fromConnection, "write");
+    await permission.connection(existing.fromConnection, "write");
   }
   await deleteVirtualFk(id);
   return { deleted: true };

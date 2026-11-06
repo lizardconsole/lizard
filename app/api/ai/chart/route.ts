@@ -11,7 +11,7 @@ import {
 import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { substituteVariables } from "@/lib/dashboard-variables";
-import { requireAllReadable } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
@@ -71,7 +71,7 @@ async function* runChart(
 
     yield { type: "phase", phase: "executing" };
     try {
-      await requireAllReadable(spec.query.connections);
+      await permission.connections(spec.query.connections);
       const { target, connections, sql, dialect } = spec.query;
       const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[], dialect);
       const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor: actorId, signal });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { patchColumnOverride } from "@/lib/metadata/store";
-import { requireAnyTeamManager, requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { widgets } from "@/lib/data/widgets";
 
 const patchSchema = z.object({
@@ -29,8 +29,8 @@ const bodySchema = z.object({
 export async function PATCH(req: Request) {
   try {
     const body = bodySchema.parse(await req.json());
-    await requireAnyTeamManager();
-    await requireConnectionAccess(body.connectionId, "read");
+    await permission.anyTeam("manager");
+    await permission.connection(body.connectionId, "read");
     const { label, ...rest } = body.patch;
     await patchColumnOverride({ ...body, patch: label === undefined ? rest : { ...rest, label: label || null } });
     return ok({ saved: true });

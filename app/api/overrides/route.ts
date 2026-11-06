@@ -9,7 +9,7 @@ import {
   deleteColumnOverride,
   getColumnOverrideById,
 } from "@/lib/metadata/store";
-import { requireUser, requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 
@@ -54,7 +54,7 @@ const columnOverrideSchema = z.object({
 
 export async function GET() {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const readable = await readableConnectionIds(user);
     const tables = await listTableOverrides();
     const columns = await listColumnOverrides();
@@ -71,7 +71,7 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
-    await requireConnectionAccess(body.connectionId, "write");
+    await permission.connection(body.connectionId, "write");
     if (body.kind === "table") {
       await setTableOverride(body);
       invalidateSearchTargets();
@@ -94,7 +94,7 @@ export async function DELETE(req: Request) {
     if (ids.length === 0) return fail(new Error("ids is required"));
     const rows = (await Promise.all(ids.map((id) => getColumnOverrideById(id)))).filter((r) => r !== undefined);
     const connectionIds = new Set(rows.map((r) => r.connectionId));
-    for (const connectionId of connectionIds) await requireConnectionAccess(connectionId, "write");
+    for (const connectionId of connectionIds) await permission.connection(connectionId, "write");
     await deleteColumnOverride(ids);
     return ok({ deleted: true });
   } catch (e) {

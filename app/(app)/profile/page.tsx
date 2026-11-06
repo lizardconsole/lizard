@@ -14,10 +14,13 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/request";
 import { useTimeout } from "@/hooks/timer";
+import { config } from "@/config/client";
+import { canChangeOwnPassword, membershipManagedBySSO } from "@/lib/auth/membership";
 
 interface MyTeam {
   id: string;
   name: string;
+  label: string;
   tags: string[];
   managers: ManagerSummary[];
   myRole: "reader" | "editor" | "manager";
@@ -58,6 +61,9 @@ const SUCCESS_FLASH_MS = 3000;
 export default function ProfilePage() {
   const { user, refresh } = useAuth();
   const qc = useQueryClient();
+  const authMode = config.auth.mode;
+  const usesPassword = !!user && canChangeOwnPassword(authMode, user);
+  const teamsFromSSO = membershipManagedBySSO(authMode, user);
 
   const [name, setName] = useState(user?.name ?? "");
   const [nameSuccess, setNameSuccess] = useState(false);
@@ -104,7 +110,7 @@ export default function ProfilePage() {
   });
 
   async function leaveTeam(team: MyTeam) {
-    if (!(await confirmLeave(`Leave "${team.name}"?`))) return;
+    if (!(await confirmLeave(`Leave "${team.label}"?`))) return;
     await request.del(`/api/teams/${team.id}/members/me`);
     qc.invalidateQueries({ queryKey: ["me", "teams"] });
   }
@@ -125,7 +131,7 @@ export default function ProfilePage() {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold truncate">{user.name || user.email}</h1>
           <p className="text-[13px] truncate" style={{ color: "var(--muted-foreground)" }}>
-            {user.email} · <span className="capitalize">{user.role}</span>
+            {user.email}
           </p>
         </div>
       </div>
@@ -161,67 +167,69 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      <Card className="mb-4">
-        <CardContent>
-          <SettingsRow label="Password" description="Change your sign-in password.">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                passwordMutation.mutate();
-              }}
-              className="space-y-2.5"
-            >
-              <Input
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                autoComplete="current-password"
-                placeholder="Current password"
-              />
-              <Input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-                placeholder="New password (min. 8 characters)"
-              />
-              <Input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                autoComplete="new-password"
-                placeholder="Confirm new password"
-              />
-              {passwordMutation.error && (
-                <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-                  {(passwordMutation.error as Error).message}
-                </p>
-              )}
-              <div className="flex items-center justify-end gap-3">
-                {passwordSuccess && (
-                  <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--success)" }}>
-                    Updated <Check className="size-3.5" />
-                  </span>
+      {usesPassword && (
+        <Card className="mb-4">
+          <CardContent>
+            <SettingsRow label="Password" description="Change your sign-in password.">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  passwordMutation.mutate();
+                }}
+                className="space-y-2.5"
+              >
+                <Input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Current password"
+                />
+                <Input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="New password (min. 8 characters)"
+                />
+                <Input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Confirm new password"
+                />
+                {passwordMutation.error && (
+                  <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                    {(passwordMutation.error as Error).message}
+                  </p>
                 )}
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={passwordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
-                >
-                  {passwordMutation.isPending ? "Updating…" : "Update password"}
-                </Button>
-              </div>
-            </form>
-          </SettingsRow>
-        </CardContent>
-      </Card>
+                <div className="flex items-center justify-end gap-3">
+                  {passwordSuccess && (
+                    <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--success)" }}>
+                      Updated <Check className="size-3.5" />
+                    </span>
+                  )}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={passwordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
+                  >
+                    {passwordMutation.isPending ? "Updating…" : "Update password"}
+                  </Button>
+                </div>
+              </form>
+            </SettingsRow>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardContent>
           <div className="mb-4">
             <p className="text-[13.5px] font-medium">Teams</p>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
-              Teams you belong to, and who manages them.
+              {teamsFromSSO ? "Teams you belong to, assigned by your identity provider." : "Teams you belong to, and who manages them."}
             </p>
           </div>
           {teamsPending ? (
@@ -245,7 +253,7 @@ export default function ProfilePage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[13px] font-medium truncate">{team.name}</span>
+                      <span className="text-[13px] font-medium truncate">{team.label}</span>
                       <Badge variant={team.myRole === "manager" ? "secondary" : "outline"}>
                         {team.myRole === "manager" ? "Manager" : team.myRole === "editor" ? "Editor" : "Reader"}
                       </Badge>
@@ -259,9 +267,11 @@ export default function ProfilePage() {
                       {team.managers.length > 0 ? `Managed by ${team.managers.map((m) => m.name || m.email).join(", ")}` : "No managers"}
                     </p>
                   </div>
-                  <AsyncButton variant="ghost" size="sm" className="hover:text-destructive" onClick={() => leaveTeam(team)}>
-                    <LogOut className="size-3.5" /> Leave
-                  </AsyncButton>
+                  {!teamsFromSSO && (
+                    <AsyncButton variant="ghost" size="sm" className="hover:text-destructive" onClick={() => leaveTeam(team)}>
+                      <LogOut className="size-3.5" /> Leave
+                    </AsyncButton>
+                  )}
                 </div>
               ))}
             </div>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
-import { requireUser } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { searchTags, TAG_SUGGESTION_LIMIT } from "@/lib/metadata/store";
 
 const getQuery = createSearchParams({
@@ -11,7 +11,7 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    await requireUser();
+    await permission();
     const { q, limit } = getQuery(req);
     return ok(await searchTags(q, limit));
   } catch (e) {

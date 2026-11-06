@@ -15,7 +15,7 @@ import { tagChipStyle, tagColorFor } from "@/lib/data/tag-colors";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
-import { TagFilterBar } from "@/components/ui/tag-filter-bar";
+import { TagsFilter } from "@/components/ui/tags-filter";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useConfirm } from "@/hooks/alert";
@@ -139,7 +139,7 @@ export function SavedViewsList() {
         </Button>
       </div>
 
-      <TagFilterBar tags={viewTags(views ?? [])} value={filters.tags} onChange={(next) => setFilters({ tags: next })} />
+      <TagsFilter tags={viewTags(views ?? [])} value={filters.tags} onChange={(next) => setFilters({ tags: next })} />
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createBody, createSearchParams } from "@/lib/handler";
-import { requireAdmin } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { getConnectionCleanupStats, cleanMetadata } from "@/lib/metadata/store";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 
@@ -33,7 +33,7 @@ const getBody = createBody(cleanupBodySchema);
 
 export async function GET(req: Request) {
   try {
-    const user = await requireAdmin();
+    const user = await permission.admin();
     const query = getQuery(req);
     const connectionIds = query.connection?.length
       ? query.connection
@@ -51,7 +51,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireAdmin();
+    const user = await permission.admin();
     const body = await getBody(req);
 
     const targetIds = body.connectionIds?.length ? body.connectionIds : body.connectionId ? [body.connectionId] : [];

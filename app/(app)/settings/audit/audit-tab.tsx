@@ -91,6 +91,7 @@ const ACTIONS = [
   { value: "team_member_role_changed", label: "team member role changed" },
   { value: "team_grant_changed", label: "team grant changed" },
   { value: "user_created", label: "user created" },
+  { value: "sso_login", label: "SSO sign-in" },
   { value: "user_role_changed", label: "user role changed" },
 ];
 

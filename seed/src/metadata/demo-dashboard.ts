@@ -12,14 +12,21 @@ async function resolveOwner(db: MetadataDb): Promise<string | null> {
   const password = process.env.LIZARD_ADMIN_PASSWORD?.trim();
   if (!password) return null;
   await db.run(
-    "INSERT INTO users (id, email, name, password_hash, role) VALUES (?, ?, ?, ?, 'admin') ON CONFLICT (email) DO NOTHING",
+    "INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING",
     newId(),
     ADMIN_EMAIL,
     "Admin",
     hashPassword(password),
   );
+  const adminId = await findAdmin(db);
+  if (adminId) {
+    await db.run(
+      "INSERT INTO team_members (team_id, user_id, role) SELECT id, ?, 'manager' FROM teams WHERE name = 'admin' ON CONFLICT DO NOTHING",
+      adminId,
+    );
+  }
   console.log(`[seed] admin ${ADMIN_EMAIL}: created from LIZARD_ADMIN_PASSWORD`);
-  return findAdmin(db);
+  return adminId;
 }
 
 type ViewSpec =

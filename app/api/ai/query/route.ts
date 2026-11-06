@@ -12,7 +12,7 @@ import {
 import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runGuardedQuery } from "@/lib/execute";
-import { requireAllReadable } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
@@ -78,7 +78,7 @@ async function* runQuery(
 
     yield { type: "phase", phase: "executing" };
     try {
-      await requireAllReadable(plan.connections);
+      await permission.connections(plan.connections);
       const { target, connections, sql, dialect } = plan;
       const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
       yield {

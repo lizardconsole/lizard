@@ -1,7 +1,7 @@
 import type { ConnectionTableParams, ParamsProps, SearchParamsProps } from "@/lib/types/route";
 import type { Metadata } from "next";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { getRow } from "@/app/api/data/crud";
 import { EditRowPageClient } from "./edit-row-client";
 
@@ -24,7 +24,7 @@ export default async function EditRowPage({ params, searchParams }: Params) {
 
   if (pkParam) {
     try {
-      await requireConnectionAccess(connection, "read");
+      await permission.connection(connection, "read");
       const pk = JSON.parse(pkParam) as Record<string, unknown>;
       const { signal } = new AbortController();
       const { row } = await getRow(connection, schema, table, pk, { signal });

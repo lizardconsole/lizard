@@ -17,7 +17,9 @@ const WAIT_SECONDS = Number(process.env.SEED_METADATA_WAIT_SECONDS ?? 600);
 const REQUIRED_COLUMNS = [
   "SELECT id, name, host, port, database, read_user, read_password, write_user, write_password, ssl, engine, read_only FROM connections",
   "SELECT id, from_connection, from_schema, from_table, to_connection, to_schema, to_table, pairs, constants, label FROM virtual_fks",
-  "SELECT id, email, name, password_hash, role FROM users",
+  "SELECT id, email, name, password_hash FROM users",
+  "SELECT id, name, label FROM teams",
+  "SELECT team_id, user_id, role FROM team_members",
   "SELECT id, name, owner_id, shared, variables, options FROM dashboards",
   "SELECT id, dashboard_id, chart_spec, x, y, w, h FROM panels",
 ];

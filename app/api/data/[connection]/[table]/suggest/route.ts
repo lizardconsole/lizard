@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { columnSuggestions } from "@/app/api/data/crud";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { cachedDistinctValues } from "@/lib/data/distinct-values-cache";
 
 type Params = ParamsProps<ConnectionTableParams>;
@@ -19,7 +19,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const query = getQuery(req);
     if (!query.column) return fail(new Error("column query param is required"));
     const mode = query.mode === "prefix" ? "prefix" : "contains";

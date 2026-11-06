@@ -1,4 +1,5 @@
 import { readFeatureFlags } from "@/lib/flags";
+import { authSettings, type AuthMode } from "./auth";
 import {
   DEFAULT_PAGE_SIZE,
   PAGE_MAX_SIZE,
@@ -25,9 +26,20 @@ import {
   SCHEMA_META_STALE_TIME_MS,
 } from "@/config";
 
+export interface ClientAuthConfig {
+  mode: AuthMode;
+  providerName: string;
+}
+
+function readClientAuth(): ClientAuthConfig {
+  const { mode, sso } = authSettings();
+  return { mode, providerName: sso?.name ?? "" };
+}
+
 export function readClientConfig() {
   return {
     features: readFeatureFlags(),
+    auth: readClientAuth(),
     DEFAULT_PAGE_SIZE,
     PAGE_MAX_SIZE,
     QUERY_BATCH_MAX,

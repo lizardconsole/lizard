@@ -15,7 +15,7 @@ import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { TagFilterBar } from "@/components/ui/tag-filter-bar";
+import { TagsFilter } from "@/components/ui/tags-filter";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useAction } from "@/hooks/action";
@@ -122,7 +122,7 @@ export default function DashboardsPage() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags ?? []} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
+      <TagsFilter tags={allTags ?? []} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

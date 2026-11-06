@@ -10,6 +10,10 @@ export async function register() {
       );
     }
 
+    const { authSettings } = await import("@/config/auth");
+    const auth = authSettings();
+    logger.info({ mode: auth.mode, provider: auth.sso?.issuer.host }, "Authentication");
+
     const { DUCKDB_TARGET, DUCKDB_TARGET_LABEL } = await import("@/lib/federation/duckdb-runtime");
     logger.info({ mode: DUCKDB_TARGET.kind, url: DUCKDB_TARGET_LABEL }, "DuckDB engine");
 

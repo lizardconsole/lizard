@@ -3,7 +3,7 @@ import { z } from "zod";
 import { listLinkedRows } from "@/app/api/data/crud";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<ConnectionTableParams>;
 
@@ -19,7 +19,7 @@ const getQuery = createSearchParams({
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const query = getQuery(req);
     if (!query.selfFkColumn || !query.otherFkColumn || !query.otherTable) {
       return fail(new Error("selfFkColumn, otherFkColumn and otherTable are required"));

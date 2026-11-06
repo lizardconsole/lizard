@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { addExploreView, listExploreViews } from "@/lib/metadata/explore-views";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
-import { filterReadable, requireAllReadable, requireUser } from "@/lib/auth/session";
+import { filterReadable } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 const postSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -13,7 +14,7 @@ const postSchema = z.object({
 
 export async function GET() {
   try {
-    const user = await requireUser();
+    const user = await permission();
     return ok(await filterReadable(user, await listExploreViews(user.id)));
   } catch (e) {
     return fail(e);
@@ -22,9 +23,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const body = postSchema.parse(await req.json());
-    await requireAllReadable(body.spec.query.connections);
+    await permission.connections(body.spec.query.connections);
     const created = await addExploreView({ ownerId: user.id, ...body });
     return ok(created, { status: 201 });
   } catch (e) {

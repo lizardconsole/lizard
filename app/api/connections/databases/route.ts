@@ -3,7 +3,7 @@ import { ok, fail } from "@/lib/api";
 import { discoverDatabases } from "@/app/api/database/postgres/pool";
 import { getConnection } from "@/lib/metadata/store";
 import { NETWORK_ENGINES, DEFAULT_PORTS, type DbEngine, type NetworkEngine } from "@/lib/types";
-import { requireAdmin } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 const schema = z.object({
   connectionId: z.string().optional(),
@@ -19,7 +19,7 @@ const schema = z.object({
 
 export async function POST(req: Request) {
   try {
-    await requireAdmin();
+    await permission.admin();
     const b = schema.parse(await req.json());
     let engine: DbEngine;
     let host: string;

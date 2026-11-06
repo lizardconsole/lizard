@@ -2,33 +2,27 @@
 
 import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
-import { Loader2, Pencil, Search, X } from "lucide-react";
+import { Pencil, Search } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataSelect } from "@/components/ui/data-select";
-import { Combobox, ComboboxInput, ComboboxContent, ComboboxEmpty, ComboboxList, ComboboxItem } from "@/components/ui/combobox";
-import { TeamPicker, useTeam, type TeamOption } from "./teams-combobox";
+import { TeamPicker, useTeam } from "./teams-combobox";
 import { UserAvatar } from "./user-combobox";
 import { request } from "@/lib/request";
 import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/timer";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { config } from "@/config/client";
+import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 
-export type Role = "admin" | "user";
 export type TeamRole = "reader" | "editor" | "manager";
-
-export const ROLE_OPTIONS: ValueOption<Role>[] = [
-  { value: "admin", label: "admin" },
-  { value: "user", label: "user" },
-];
 
 const TEAM_ROLE_COLOR: Record<TeamRole, string> = {
   reader: "var(--muted-foreground)",
@@ -39,6 +33,7 @@ const TEAM_ROLE_COLOR: Record<TeamRole, string> = {
 export interface TeamMembershipSummary {
   id: string;
   name: string;
+  label: string;
   role: TeamRole;
 }
 
@@ -46,47 +41,23 @@ export interface UserRow {
   id: string;
   email: string;
   name: string | null;
-  role: Role;
+  sso: boolean;
+  hasPassword: boolean;
   disabled: boolean;
   createdAt: string;
   teams: TeamMembershipSummary[];
 }
 
-interface RoleBadgeProps {
-  role: Role;
-}
-
 interface UserPatch {
-  role: Role;
   disabled: boolean;
   password: string;
 }
 
-function RoleBadge({ role }: RoleBadgeProps) {
-  if (role !== "admin") return null;
-  return (
-    <span
-      className="text-[11px] font-semibold px-1.5 py-0.5 rounded"
-      style={{ background: "var(--primary-soft)", color: "var(--primary)" }}
-    >
-      admin
-    </span>
-  );
-}
-
 interface TeamSummaryProps {
-  role: Role;
   teams: TeamMembershipSummary[];
 }
 
-function TeamSummary({ role, teams }: TeamSummaryProps) {
-  if (role === "admin") {
-    return (
-      <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-        All connections (admin)
-      </p>
-    );
-  }
+function TeamSummary({ teams }: TeamSummaryProps) {
   if (teams.length === 0) {
     return (
       <p className="text-[11.5px] mt-0.5" style={{ color: "var(--destructive)" }}>
@@ -98,7 +69,7 @@ function TeamSummary({ role, teams }: TeamSummaryProps) {
     <p className="text-[11.5px] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       {teams.map((t) => (
         <span key={t.id} style={{ color: "var(--muted-foreground-faint)" }}>
-          {t.name} <span style={{ color: TEAM_ROLE_COLOR[t.role] }}>({t.role})</span>
+          {t.label} {t.name !== ADMIN_TEAM && <span style={{ color: TEAM_ROLE_COLOR[t.role] }}>({t.role})</span>}
         </span>
       ))}
     </p>
@@ -124,95 +95,6 @@ const TEAM_ROLE_OPTIONS: ValueOption<TeamRole, React.ReactNode>[] = [
     ),
   },
 ];
-
-interface TeamMembershipsEditorProps {
-  value: TeamMembershipSummary[];
-  onChange(next: TeamMembershipSummary[]): void;
-}
-
-export function TeamMembershipsEditor({ value, onChange }: TeamMembershipsEditorProps) {
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const debounced = useDebounced(search, 250);
-  const selectedIds = useMemo(() => new Set(value.map((t) => t.id)), [value]);
-
-  const { data: found = [], isFetching } = useQuery<TeamOption[]>({
-    queryKey: ["teams", "search", debounced],
-    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams/search", { params: { q: debounced, limit: 20 }, signal }),
-    enabled: open,
-  });
-  const loading = useDebounced(isFetching, 250);
-  const pickable = useMemo(() => found.filter((t) => !selectedIds.has(t.id)), [found, selectedIds]);
-
-  const addTeam = (t: TeamOption) => onChange([...value, { id: t.id, name: t.name, role: "reader" }]);
-  const removeTeam = (id: string) => onChange(value.filter((t) => t.id !== id));
-  const setRole = (id: string, role: TeamRole) => onChange(value.map((t) => (t.id === id ? { ...t, role } : t)));
-
-  return (
-    <div className="space-y-1.5">
-      {value.length > 0 && (
-        <ul className="divide-y rounded-lg border">
-          {value.map((t) => (
-            <li key={t.id} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 text-[13px]">
-              <span className="min-w-0 flex-1 truncate">{t.name}</span>
-              <DataSelect
-                items={TEAM_ROLE_OPTIONS}
-                value={TEAM_ROLE_OPTIONS.find((o) => o.value === t.role) ?? null}
-                onChange={(o) => o && setRole(t.id, o.value)}
-                getValue={(o) => o.value}
-                getLabel={(o) => o.label}
-                color={TEAM_ROLE_COLOR[t.role]}
-                size="sm"
-                className="w-auto"
-              />
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove ${t.name}`}
-                title="Remove from team"
-                onClick={() => removeTeam(t.id)}
-              >
-                <X className="size-3.5" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Combobox<TeamOption>
-        items={pickable}
-        value={null}
-        isItemEqualToValue={(a, b) => a.id === b.id}
-        onValueChange={(t) => t && addTeam(t)}
-        inputValue={search}
-        onInputValueChange={setSearch}
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (next) setSearch("");
-        }}
-        filter={null}
-        autoHighlight
-        itemToStringLabel={(t) => t.name}
-      >
-        <ComboboxInput placeholder="Add a team…" className="w-full" showClear>
-          {loading && (
-            <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
-          )}
-        </ComboboxInput>
-        <ComboboxContent>
-          <ComboboxEmpty>No matching teams</ComboboxEmpty>
-          <ComboboxList>
-            {(t: TeamOption) => (
-              <ComboboxItem key={t.id} value={t}>
-                <span className="min-w-0 flex-1 truncate">{t.name}</span>
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-    </div>
-  );
-}
 
 interface UserCardProps {
   user: UserRow;
@@ -253,7 +135,6 @@ function UserCard({ user, currentUserId }: UserCardProps) {
                 {user.email}
               </span>
             )}
-            <RoleBadge role={user.role} />
             {user.disabled && (
               <span
                 className="text-[11px] font-semibold px-1.5 py-0.5 rounded"
@@ -271,7 +152,7 @@ function UserCard({ user, currentUserId }: UserCardProps) {
               </span>
             )}
           </div>
-          <TeamSummary role={user.role} teams={user.teams} />
+          <TeamSummary teams={user.teams} />
         </div>
       </div>
 
@@ -320,12 +201,10 @@ function UserCard({ user, currentUserId }: UserCardProps) {
   );
 }
 
-const ROLE_FILTER_OPTIONS = ROLE_OPTIONS;
 const TEAM_ROLE_FILTER_OPTIONS = TEAM_ROLE_OPTIONS;
 
 const useUsersParams = createQuerySchema({
   q: z.string().default(""),
-  role: z.enum(["admin", "user"]).nullable().default(null),
   teamRole: z.enum(["reader", "editor", "manager"]).nullable().default(null),
   teamId: z.string().default(""),
   page: z.coerce.number().default(0),
@@ -335,7 +214,7 @@ export function UsersTab() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { user: self, isAdmin } = useAuth();
 
-  const [{ q: urlQ, role: roleFilter, teamRole: teamRoleFilter, teamId: teamFilter, page: pageParam }, setParams] = useUsersParams();
+  const [{ q: urlQ, teamRole: teamRoleFilter, teamId: teamFilter, page: pageParam }, setParams] = useUsersParams();
   const { team: teamFilterInfo } = useTeam(teamFilter || undefined);
   const page = Math.max(1, pageParam || 1);
 
@@ -346,12 +225,11 @@ export function UsersTab() {
   }, [debouncedSearch]);
 
   const { data, isLoading: usersLoading } = useQuery<PagedRows<UserRow>>({
-    queryKey: ["users", urlQ, roleFilter, teamRoleFilter, teamFilter, page],
+    queryKey: ["users", urlQ, teamRoleFilter, teamFilter, page],
     queryFn: ({ signal }) =>
       request.page<UserRow>("/api/users", {
         params: {
           q: urlQ,
-          role: roleFilter,
           teamId: teamFilter || undefined,
           teamRole: teamRoleFilter,
           page,
@@ -385,15 +263,6 @@ export function UsersTab() {
             <InputGroupInput value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search by name or email…" />
           </InputGroup>
           <DataSelect
-            items={ROLE_FILTER_OPTIONS}
-            value={ROLE_FILTER_OPTIONS.find((o) => o.value === roleFilter) ?? null}
-            onChange={(o) => setParams({ role: o?.value ?? null, page: null })}
-            placeholder="Any role"
-            clearable
-            clearLabel="Any role"
-            className="w-full sm:w-auto bg-card"
-          />
-          <DataSelect
             items={TEAM_ROLE_FILTER_OPTIONS}
             value={TEAM_ROLE_FILTER_OPTIONS.find((o) => o.value === teamRoleFilter) ?? null}
             onChange={(o) => setParams({ teamRole: o?.value ?? null, page: null })}
@@ -409,7 +278,7 @@ export function UsersTab() {
             className="w-full sm:w-auto bg-card"
           />
         </div>
-        {isAdmin && (
+        {isAdmin && config.auth.mode !== "sso" && (
           <Button className="w-full sm:w-auto" nativeButton={false} render={<Link href="/settings/users/create" />}>
             + New user
           </Button>

@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { addDashboard } from "@/lib/metadata/store";
-import { requireUser, requireAnyTeamEditor, assertOwnTeams } from "@/lib/auth/session";
+import { assertOwnTeams } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard-list";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
@@ -20,7 +21,7 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
+    const user = await permission();
     const query = getQuery(req);
 
     const listQuery: DashboardListQuery = {
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireAnyTeamEditor();
+    const user = await permission.anyTeam("editor");
     const body = z
       .object({
         name: z.string().min(1),

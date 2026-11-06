@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { handler, createSearchParams } from "@/lib/handler";
-import { requireAllReadable } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { describeTable } from "@/app/api/ai/tools/describe-table";
 
@@ -12,7 +12,7 @@ const getQuery = createSearchParams({
 
 export const GET = handler.schema(getQuery, async function GET(req, qs) {
   const { schema, table } = qs;
-  await requireAllReadable(qs.connection);
+  await permission.connections(qs.connection);
   const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
   return { result: describeTable(catalog, [{ connection: qs.connection[0] ?? "", schema, table }]).split("\n") };
 });

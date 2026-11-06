@@ -107,7 +107,11 @@ Settings that take a path are written as URLs (`LIZARD_METADATA_URL`, `LIZARD_CA
 | `LIZARD_SCHEMA_META_STALE_TIME_MS`  | how long the browser keeps a connection's schema before refetching (default `3600000`); column edits refresh it immediately                                                                                                                                   |
 | `LIZARD_TABLE_SSR_TIMEOUT_MS`       | longest the table page waits server-side for its schema before rendering without it (default `1500`)                                                                                                                                                          |
 | `LIZARD_TABLE_SSR_MAX_COLUMNS`      | skip server-side schema loading for schemas with more columns than this (default `5000`)                                                                                                                                                                      |
-| `LIZARD_ADMIN_PASSWORD`             | optional single admin password; if set, the UI requires it to log in                                                                                                                                                                                          |
+| `LIZARD_AUTH_MODE`                  | `password` \| `sso` \| `hybrid` — how people sign in (default `password`, or `sso` when `LIZARD_SSO_URL` is set) — see [Sign-in and single sign-on](#sign-in-and-single-sign-on)                                                                              |
+| `LIZARD_SSO_URL`                    | OpenID Connect provider as `https://CLIENT_ID:CLIENT_SECRET@<issuer>?name=…&domain=…` — required for `sso` / `hybrid`                                                                                                                                         |
+| `LIZARD_PUBLIC_URL`                 | optional public URL used for the SSO redirect URI; defaults to the `X-Forwarded-*` / `Host` headers                                                                                                                                                           |
+| `COOKIE_SECURE`                     | `true` marks the session cookie Secure (HTTPS only) — set it in production                                                                                                                                                                                    |
+| `LIZARD_ADMIN_PASSWORD`             | optional; at startup creates (or resets) the password admin `LIZARD_ADMIN_EMAIL` (default `admin@lizard.local`) with this password — for bootstrapping or recovering `password` / `hybrid` installs                                                           |
 | `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace` (default `info`)                                                                                                                                                                                           |
 | `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                                                                                                                                         |
 | `LIZARD_LOG_QUERY_PARAMS`           | include bound parameter values in those logs (off by default — row data)                                                                                                                                                                                      |
@@ -120,6 +124,43 @@ Settings that take a path are written as URLs (`LIZARD_METADATA_URL`, `LIZARD_CA
 | `LIZARD_AUDIT_PRUNE_EVERY_N_WRITES` | how often pruning runs, in audit writes (default `500`, `0` = disable pruning)                                                                                                                                                                                |
 
 Numeric tuning that isn't an env var (query/connection timeouts, the AI agent's exploration step limit, catalog cache TTL) lives in `config/` — see `config/database.ts`, `config/ai.ts` and `config/audit.ts`.
+
+### Sign-in and single sign-on
+
+Access in Lizard is by team: each team is granted connections (read, or read & write), and each member has a role on the team — **reader**, **editor** (can write where the team has write access) or **manager** (manages the team). Admins are simply the members of the built-in `admin` team. How people get into those teams depends on `LIZARD_AUTH_MODE`:
+
+| Mode       | Sign-in                                               | Team membership                                                                     |
+| ---------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `password` | Email + password; the first visitor creates the admin | Managed in Lizard, from each team's page                                            |
+| `sso`      | `/login` goes straight to the identity provider       | From the provider's `roles` claim, re-applied at every sign-in; read-only in Lizard |
+| `hybrid`   | Password form plus a **Continue with …** button       | SSO users from the provider; password users managed in Lizard                       |
+
+SSO is OpenID Connect (authorization code + PKCE) against any standards-compliant provider, configured with one URL:
+
+```
+LIZARD_SSO_URL=https://CLIENT_ID:CLIENT_SECRET@keycloak.acme.io/realms/corporate?name=Keycloak&domain=acme.io
+```
+
+The part after `@` is the issuer — it must serve `<issuer>/.well-known/openid-configuration` (Keycloak: `…/realms/<realm>`, Entra ID: `https://login.microsoftonline.com/<tenant-id>/v2.0`, Okta: `https://<org>.okta.com/oauth2/default`). Options: `name` labels the sign-in button, `domain` (repeatable) restricts which email domains may sign in, `scope` overrides the default `openid email profile`. Register `<your Lizard URL>/api/auth/sso/callback` as the redirect URI; Lizard derives its own URL from `X-Forwarded-Proto`/`X-Forwarded-Host` unless `LIZARD_PUBLIC_URL` is set.
+
+**Roles.** The provider decides which teams a user is in through a `roles` claim in the **ID token** — an array of strings:
+
+| Value                                     | Result                             |
+| ----------------------------------------- | ---------------------------------- |
+| `admin`                                   | admin (member of the `admin` team) |
+| `finance:reader` / `:editor` / `:manager` | the `finance` team with that role  |
+| `finance`                                 | the `finance` team as reader       |
+
+Team names and roles match exactly, case included, and use the team's **name** (its system identifier), not its label; the highest role wins if a team appears twice. At every sign-in the user's memberships are replaced with exactly what the claim says: a team or role removed at the provider is removed in Lizard, including `admin`. Values naming a team that doesn't exist are ignored and logged. A sign-in whose roles match no team is refused, so nobody gets an account without a Lizard role. If that person already had an account, their existing sessions are signed out; their memberships are removed too when the token carries a `roles` claim that matches nothing, but kept when the claim is missing altogether, so a broken claim mapping at the provider can't wipe everyone's teams. Connection grants stay configured per team in Lizard.
+
+Each provider puts roles in the ID token differently:
+
+- **Entra ID** — define app roles (`admin`, `finance:reader`, …) on the app registration and assign them under _Enterprise applications → Users and groups_; Entra emits them as `roles` by default. Enable the optional `email` claim.
+- **Keycloak** — create client roles on the Lizard client, then add a _User Client Role_ mapper (client = your Lizard client, token claim name `roles`, multivalued, **Add to ID token** on) under _Client scopes → <client>-dedicated_. Check it with _Client scopes → Evaluate → Generated ID token_.
+- **Okta** — add a `roles` claim to the authorization server, included in the ID token.
+- **Google** — Google's OIDC never sends roles or groups, so it can't drive team membership on its own.
+
+Other rules: an email the provider marks unverified is refused; an SSO sign-in links to an existing account with the same email only when the provider marks it verified (`email_verified: true`), and never to an account already linked to a different identity from the same provider; a linked account keeps its password, which the user and admins can still change in `hybrid`; a user disabled in Lizard can't sign in; and in `sso` mode creating users, setting passwords and the first-run setup form are all switched off. Signing out lands on `/login?signedOut=1` rather than bouncing straight back to the provider. Because roles are only read at sign-in, removing someone at the provider takes effect at their next sign-in — disable them in Lizard to cut access immediately.
 
 ### Metadata database
 

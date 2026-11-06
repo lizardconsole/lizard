@@ -1,8 +1,8 @@
 import { handler } from "@/lib/handler";
-import { requireAdmin } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import { listTeamTags } from "@/lib/auth/store";
 
 export const GET = handler(async function GET() {
-  await requireAdmin();
+  await permission.admin();
   return await listTeamTags();
 });

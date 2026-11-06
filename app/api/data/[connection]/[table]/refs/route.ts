@@ -1,14 +1,14 @@
 import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { referenceOptions } from "@/app/api/data/crud";
-import { requireConnectionAccess } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<ConnectionTableParams>;
 
 export async function GET(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await requireConnectionAccess(connection, "read");
+    await permission.connection(connection, "read");
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const column = url.searchParams.get("column");

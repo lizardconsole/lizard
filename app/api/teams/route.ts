@@ -1,12 +1,22 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
-import { requireUser, requireAdmin } from "@/lib/auth/session";
-import { listTeamsPage, listTeamsForUser, listTeamMembersFor, createTeam, type ListTeamsPageOptions } from "@/lib/auth/store";
+import { permission } from "@/lib/auth/permission";
+import {
+  listTeamsPage,
+  listTeamsForUser,
+  listTeamMembersFor,
+  createTeam,
+  getUsersByIds,
+  type ListTeamsPageOptions,
+} from "@/lib/auth/store";
+import { CrudError } from "@/lib/errors";
 import { logAudit, getConnection } from "@/lib/metadata/store";
+import { membershipManagedBySSO } from "@/lib/auth/auth-mode";
 
 const createSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1),
+  label: z.string().trim().optional(),
   tags: z.array(z.string()).optional(),
   managerIds: z.array(z.string()).optional(),
 });
@@ -28,7 +38,7 @@ export async function GET(req: Request) {
   try {
     const query = getQuery(req);
     if (query.mine) {
-      const user = await requireUser();
+      const user = await permission();
       const teams = await listTeamsForUser(user.id);
       const membersByTeam = await listTeamMembersFor(teams.map((t) => t.id));
       return ok(
@@ -42,12 +52,12 @@ export async function GET(req: Request) {
         }),
       );
     }
-    const user = await requireUser();
+    const user = await permission();
     const connectionId = query.connection ? ((await getConnection(query.connection))?.id ?? "__none__") : undefined;
     const pageOptions: ListTeamsPageOptions = {
       q: query.q,
-      managerUserId: user.role === "admin" ? undefined : user.id,
-      memberUserId: user.role === "admin" ? (query.member ?? undefined) : undefined,
+      managerUserId: user.isAdmin ? undefined : user.id,
+      memberUserId: user.isAdmin ? (query.member ?? undefined) : undefined,
       tags: query.tags ?? [],
       connectionId,
       limit: query.pageSize,
@@ -62,9 +72,16 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireAdmin();
+    const user = await permission.admin();
     const body = createSchema.parse(await req.json());
-    const team = await createTeam({ name: body.name, tags: body.tags ?? [] }, user.id, body.managerIds);
+    const requested = body.managerIds ?? [];
+    const ssoManaged = (await getUsersByIds(requested)).filter(membershipManagedBySSO);
+    if (ssoManaged.length > 0) {
+      const who = ssoManaged.map((u) => u.email).join(", ");
+      throw new CrudError(`${who} get their teams from your identity provider — assign them a "${body.name}:manager" role there`, 400);
+    }
+    const managerIds = requested.length > 0 ? requested : membershipManagedBySSO(user) ? [] : [user.id];
+    const team = await createTeam({ name: body.name, label: body.label, tags: body.tags ?? [] }, user.id, managerIds);
     logAudit({ actor: user.id, action: "team_created" });
     return ok(team, { status: 201 });
   } catch (e) {
