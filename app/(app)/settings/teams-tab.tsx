@@ -12,7 +12,7 @@ import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
-import { TagFilterBar } from "@/components/ui/tag-filter-bar";
+import { TagsFilter } from "@/components/ui/tags-filter";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
@@ -181,7 +181,7 @@ export function TeamsTab() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
+      <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>

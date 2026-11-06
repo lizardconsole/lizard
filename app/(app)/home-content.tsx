@@ -13,7 +13,7 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { TagFilterBar } from "@/components/ui/tag-filter-bar";
+import { TagsFilter } from "@/components/ui/tags-filter";
 import { ConnectionCardSkeleton } from "@/components/skeleton";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -131,7 +131,7 @@ export function HomeContent() {
         </InputGroup>
       </div>
 
-      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next })} />
+      <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next })} />
 
       {isLoading && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" aria-hidden>

@@ -18,7 +18,7 @@ import { useConnectionSchemas } from "@/components/browse/use-connection-schemas
 import { useConnections } from "../use-connections";
 import { useConnectionTags } from "../use-connection-tags";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { TagFilterBar } from "@/components/ui/tag-filter-bar";
+import { TagsFilter } from "@/components/ui/tags-filter";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Pagination } from "@/components/pagination";
 import { config } from "@/config/client";
@@ -279,7 +279,7 @@ export function ConnectionsTab() {
         )}
       </div>
 
-      <TagFilterBar tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
+      <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
