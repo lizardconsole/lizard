@@ -569,8 +569,8 @@ setting decides where Lizard's DuckDB work runs, parsed with `env.url()` into a 
 | --- | --- | --- |
 | `memory://` (default) | `memory` | Embedded, private in-memory DuckDB per query / per pooled connection — unchanged behaviour |
 | `file:///dir` | `file` | Embedded, `temp_directory=dir` so large joins/sorts spill to disk |
-| `http://host:port?token=…` | `server` | Quack server, plain HTTP (`ATTACH … (TOKEN …, DISABLE_SSL true)`) |
-| `https://host:port?token=…` | `server` | Quack server, TLS |
+| `http://:<token>@host:port` | `server` | Quack server, plain HTTP (`ATTACH … (TOKEN …, DISABLE_SSL true)`); token in the password slot, username ignored |
+| `https://:<token>@host:port` | `server` | Quack server, TLS |
 
 **Facts established against DuckDB v2.0.0** (scratch probes + `tests/integration/duckdb-server.test.ts`):
 - Only `quack:host:port` is a valid client URI; `http://…` is read as a remote *file*.
@@ -604,8 +604,9 @@ setting decides where Lizard's DuckDB work runs, parsed with `env.url()` into a 
   and the percent-encoding hint, never the value. `DUCKDB_URL`, `METADATA_URL`
   (default `sqlite://./data/lizard.sqlite`) and `CACHE_URL` are all read through it.
   Validation fails startup for an unknown scheme, missing port, missing/short token
-  (< 4 chars), a path or unknown query parameters; the URL is only ever shown redacted
-  (`token=***`). `instrumentation.ts` validates and logs the mode at boot.
+  (< 4 chars), a path or any query parameter; `env.url` also rejects an invalid `%` escape
+  in the username or password, so consumers can `decodeURIComponent` them safely. The URL
+  is only ever shown redacted (`:***@`). `instrumentation.ts` validates and logs the mode at boot.
 - `file://` applies to every embedded instance (federation, Mongo-via-SQL pool,
   file-connection pool) through `createLocalInstance()`.
 - **Federation on a server:** one shared client instance attaches the server as
@@ -676,7 +677,7 @@ setting decides where Lizard's DuckDB work runs, parsed with `env.url()` into a 
 - **11D — Server-side time limits.** Because client cancellation doesn't reach the server,
   find and apply a server-side statement time limit before routing heavy workloads there.
 
-**Done when (11A):** with `LIZARD_DUCKDB_URL=http://localhost:9494?token=…` and
+**Done when (11A):** with `LIZARD_DUCKDB_URL=http://:<token>@localhost:9494` and
 `duckdb -serve` running, a cross-database Explore query and dashboard panels return the
 same results as embedded mode, `duckdb_databases()` on the server shows each connection
 attached once, editing a connection detaches it, and an invalid URL stops startup with a

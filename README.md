@@ -103,7 +103,7 @@ Settings that take a path are written as URLs (`LIZARD_METADATA_URL`, `LIZARD_CA
 | `LIZARD_QUERY_STALE_SECONDS`        | how long an expired cached query result is still served (instantly, refreshed in the background) after its `cacheSeconds` (default `86400`, `0` = off)                                                                                                        |
 | `LIZARD_FILE_CACHE_SHARE_MAX_BYTES` | largest prepared file-connection copy shared between instances through Redis (default `268435456` = 256 MB); larger ones are built per instance                                                                                                               |
 | `LIZARD_STORAGE_URL`                | persistent file storage: `file://./data` (local directory) or `s3://<key>:<secret>@<host>/<bucket>` (Amazon S3 / MinIO for file uploads and DuckDB connections)                                                                                               |
-| `LIZARD_DUCKDB_URL`                 | DuckDB engine: `memory://` (default, embedded), `file:///dir` (embedded, spills to disk) or `http(s)://host:port?token=…` (DuckDB server, runs federated queries and MongoDB SQL) — see [DuckDB engine](#duckdb-engine)                                       |
+| `LIZARD_DUCKDB_URL`                 | DuckDB engine: `memory://` (default, embedded), `file:///dir` (embedded, spills to disk) or `http(s)://:<token>@host:port` (DuckDB server, runs federated queries and MongoDB SQL) — see [DuckDB engine](#duckdb-engine)                                      |
 | `LIZARD_SCHEMA_META_STALE_TIME_MS`  | how long the browser keeps a connection's schema before refetching (default `3600000`); column edits refresh it immediately                                                                                                                                   |
 | `LIZARD_TABLE_SSR_TIMEOUT_MS`       | longest the table page waits server-side for its schema before rendering without it (default `1500`)                                                                                                                                                          |
 | `LIZARD_TABLE_SSR_MAX_COLUMNS`      | skip server-side schema loading for schemas with more columns than this (default `5000`)                                                                                                                                                                      |
@@ -202,10 +202,10 @@ Lizard separates caching and file storage from its relational metadata:
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `memory://` (default)                                     | Embedded, in-memory — a private DuckDB per query, locked down (no local file access, configuration frozen)                                                                |
 | `file:///var/lib/lizard/duckdb` or `file://./data/duckdb` | Embedded, but large queries **spill to disk** in that directory (`temp_directory`) instead of running out of memory; relative paths resolve against the working directory |
-| `http://localhost:9494?token=<token>`                     | A **DuckDB server** (DuckDB ≥ 2.0, Quack protocol) over plain HTTP                                                                                                        |
-| `https://duck.internal:9494?token=<token>`                | The same over HTTPS                                                                                                                                                       |
+| `http://:<token>@localhost:9494`                          | A **DuckDB server** (DuckDB ≥ 2.0, Quack protocol) over plain HTTP                                                                                                        |
+| `https://:<token>@duck.internal:9494`                     | The same over HTTPS                                                                                                                                                       |
 
-Start a server with `duckdb -serve` (it prints its address and token) or `CALL quack_serve('quack:localhost:9494', token = '…')`. Lizard maps `http(s)://host:port` to DuckDB's `quack:host:port`; the scheme you write is the one used, for any host. The value is validated at startup — a missing port, a missing or short token, a path or an unknown parameter stops the server with a clear message — and the token is never logged (it appears as `token=***`).
+Start a server with `duckdb -serve` (it prints its address and token) or `CALL quack_serve('quack:localhost:9494', token = '…')`. The token goes in the URL's password slot, like the credentials in the other `*_URL` settings; the username is ignored, so `http://default:<token>@…` works too, and `@ : / ? # %` in the token must be percent-encoded. Lizard maps `http(s)://host:port` to DuckDB's `quack:host:port`; the scheme you write is the one used, for any host. The value is validated at startup — a missing port, a missing or short token, a path or any query parameter stops the server with a clear message — and the token is never logged (it appears as `:***@`).
 
 With a server:
 
@@ -251,7 +251,7 @@ LIZARD_TEST_POSTGRES_URL=postgres://postgres:postgres@localhost:54321/postgres \
                           # one throwaway lizard_test_* database per test file on that server
 npm run test:integration # end-to-end test — needs two reachable Postgres databases
                           # matching tests/integration/core.test.ts's connection details
-LIZARD_TEST_DUCKDB_URL="http://localhost:9494?token=…" \
+LIZARD_TEST_DUCKDB_URL="http://:…@localhost:9494" \
   npx vitest run tests/integration/duckdb-server.test.ts
                           # federation on a running `duckdb -serve` (seed fleet databases);
                           # skipped when the variable is unset

@@ -70,6 +70,15 @@ export namespace env {
     return new URL(`${parsed.protocol}//${pathToFileURL(resolveFromCwd(path)).pathname}`);
   }
 
+  function assertDecodableCredentials(name: string, parsed: URL): void {
+    try {
+      decodeURIComponent(parsed.username);
+      decodeURIComponent(parsed.password);
+    } catch {
+      throw new Error(`${name} has a "%" in its username or password that isn't a valid escape — write a literal % as %25`);
+    }
+  }
+
   export function url(name: string): URL | undefined;
   export function url(name: string, fallback: string): URL;
   export function url(name: string, fallback?: string): URL | undefined {
@@ -84,6 +93,7 @@ export namespace env {
     } catch {
       throw new Error(`${name} is not a valid URL — percent-encode special characters (@ # / ?) in usernames and passwords`);
     }
+    assertDecodableCredentials(name, parsed);
     const resolved = resolvePathUrl(name, parsed);
     urls.set(key, resolved);
     return resolved;
