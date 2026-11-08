@@ -42,11 +42,13 @@ export function parseDuckDBTarget(url: URL): DuckDBTarget {
     }
     case "http:":
     case "https:": {
-      assertOnlyParams(url, ["token"]);
-      if (!url.port) fail(url, "needs a port, e.g. http://localhost:9494?token=…");
+      assertOnlyParams(url, []);
+      if (!url.port) fail(url, "needs a port, e.g. http://:<token>@localhost:9494");
       if (url.pathname !== "/") fail(url, "must not have a path");
-      const token = url.searchParams.get("token") ?? "";
-      if (token.length < MIN_TOKEN_LENGTH) fail(url, `needs ?token= of at least ${MIN_TOKEN_LENGTH} characters`);
+      const token = decodeURIComponent(url.password);
+      if (token.length < MIN_TOKEN_LENGTH) {
+        fail(url, `needs a token of at least ${MIN_TOKEN_LENGTH} characters as the password, e.g. http://:<token>@localhost:9494`);
+      }
       return { kind: "server", uri: `quack:${url.hostname}:${url.port}`, token, ssl: url.protocol === "https:" };
     }
     default:
@@ -56,7 +58,6 @@ export function parseDuckDBTarget(url: URL): DuckDBTarget {
 
 export function redactDuckDBUrl(url: URL): string {
   const copy = new URL(url.href);
-  if (copy.searchParams.has("token")) copy.searchParams.set("token", "***");
   if (copy.password) copy.password = "***";
-  return copy.href.replace("token=%2A%2A%2A", "token=***");
+  return copy.href;
 }

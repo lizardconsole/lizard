@@ -104,41 +104,48 @@ describe("env.oneOf", () => {
 
 describe("parseRoleClaim", () => {
   it("maps admin and team:role values", () => {
-    expect(parseRoleClaim(["admin", "finance:reader", "Ops:editor", "growth"])).toEqual(
-      new Map([
+    expect(parseRoleClaim(["admin", "finance:reader", "Ops:editor"])).toEqual({
+      teams: new Map([
         ["admin", "manager"],
         ["finance", "reader"],
         ["Ops", "editor"],
-        ["growth", "reader"],
       ]),
-    );
+      invalid: [],
+    });
   });
 
-  it("matches team names and roles exactly as written", () => {
-    expect(parseRoleClaim(["Ops", "ops:editor"])).toEqual(
+  it("rejects a team without a role and a team with an unknown role", () => {
+    expect(parseRoleClaim(["growth", "finance:Editor", "ops:owner", "finance:reader"])).toEqual({
+      teams: new Map([["finance", "reader"]]),
+      invalid: ["growth", "finance:Editor", "ops:owner"],
+    });
+  });
+
+  it("matches team names exactly as written", () => {
+    expect(parseRoleClaim(["Ops:reader", "ops:editor"]).teams).toEqual(
       new Map([
         ["Ops", "reader"],
         ["ops", "editor"],
       ]),
     );
-    expect(parseRoleClaim(["finance:Editor"])).toEqual(new Map([["finance:Editor", "reader"]]));
   });
 
   it("keeps the highest role per team", () => {
-    expect(parseRoleClaim(["finance:reader", "finance:manager", "finance:editor"]).get("finance")).toBe("manager");
+    expect(parseRoleClaim(["finance:reader", "finance:manager", "finance:editor"]).teams.get("finance")).toBe("manager");
   });
 
-  it("only treats a known role suffix as a role", () => {
-    expect(parseRoleClaim(["ops:eu", "ops:eu:editor"])).toEqual(new Map([["ops:eu", "editor"]]));
+  it("allows colons inside team names when the last part is a role", () => {
+    expect(parseRoleClaim(["ops:eu", "ops:eu:editor"])).toEqual({ teams: new Map([["ops:eu", "editor"]]), invalid: ["ops:eu"] });
   });
 
-  it("gives admin full access regardless of suffix", () => {
-    expect(parseRoleClaim(["admin:reader"]).get("admin")).toBe("manager");
+  it("gives admin full access, with or without a valid role", () => {
+    expect(parseRoleClaim(["admin:reader"]).teams.get("admin")).toBe("manager");
+    expect(parseRoleClaim(["admin:owner"])).toEqual({ teams: new Map(), invalid: ["admin:owner"] });
   });
 
   it("accepts a single string and ignores junk", () => {
-    expect(parseRoleClaim("Data Team:editor")).toEqual(new Map([["Data Team", "editor"]]));
-    expect(parseRoleClaim([1, null, "", "  ", ":reader"]).size).toBe(0);
-    expect(parseRoleClaim(undefined).size).toBe(0);
+    expect(parseRoleClaim("Data Team:editor").teams).toEqual(new Map([["Data Team", "editor"]]));
+    expect(parseRoleClaim([1, null, "", "  ", ":reader"])).toEqual({ teams: new Map(), invalid: [":reader"] });
+    expect(parseRoleClaim(undefined).teams.size).toBe(0);
   });
 });

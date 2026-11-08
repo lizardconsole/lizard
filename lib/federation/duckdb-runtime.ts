@@ -126,6 +126,19 @@ export async function openServerSession(target: ServerTarget, signal: AbortSigna
   }
 }
 
+export async function verifyDuckDBServer(): Promise<void> {
+  if (DUCKDB_TARGET.kind !== "server") return;
+  try {
+    using session = await openServerSession(DUCKDB_TARGET, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS));
+    await session.conn.run("SELECT 1");
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    throw new Error(`LIZARD_DUCKDB_URL (${DUCKDB_TARGET_LABEL}) — can't reach the DuckDB server or the token was rejected: ${reason}`, {
+      cause: e,
+    });
+  }
+}
+
 export function ensureAttachedOnServer(db: DuckDBConnection, conn: ConnectionConfig, attach: () => Promise<void>): Promise<string> {
   return server.attached(conn.id, async () => {
     await db.run(`DETACH DATABASE IF EXISTS ${quoteIdentifier(conn.name)}`);

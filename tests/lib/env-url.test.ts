@@ -67,6 +67,14 @@ describe("env.url", () => {
     expect(() => env.url(NAME)).not.toThrow(/100%/);
   });
 
+  it("accepts percent-encoded credentials and rejects a raw % in them without echoing the secret", () => {
+    process.env[NAME] = "http://user:p%40ss%25word@localhost:9494";
+    expect(decodeURIComponent(env.url(NAME)!.password)).toBe("p@ss%word");
+    process.env[NAME] = "http://user:50%off-secret@localhost:9494";
+    expect(() => env.url(NAME)).toThrow(/username or password that isn't a valid escape/);
+    expect(() => env.url(NAME)).not.toThrow(/off-secret/);
+  });
+
   it("leaves query strings on network URLs alone", () => {
     process.env[NAME] = "http://localhost:9494?token=abcd";
     expect(env.url(NAME)?.searchParams.get("token")).toBe("abcd");

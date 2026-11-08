@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { TagsInput } from "@/components/ui/tags-input";
 import { request } from "@/lib/request";
+import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 
 interface TeamRow {
   id: string;
@@ -58,6 +59,8 @@ export default function EditTeamPage() {
   const { busy, error, run } = useAsyncSubmit();
   const allTags = useTags();
 
+  const isAdminTeam = seeded?.name === ADMIN_TEAM;
+
   if (team && seeded !== team) {
     setSeeded(team);
     update((f) => {
@@ -73,7 +76,7 @@ export default function EditTeamPage() {
       const fields: TeamEditFields = {};
       const name = form.name.trim();
       const label = form.label.trim();
-      if (name && name !== seeded.name) fields.name = name;
+      if (!isAdminTeam && name && name !== seeded.name) fields.name = name;
       if (label !== seeded.label) fields.label = label;
       if (JSON.stringify(form.tags) !== JSON.stringify(seeded.tags)) fields.tags = form.tags;
       if (Object.keys(fields).length > 0) {
@@ -120,6 +123,7 @@ export default function EditTeamPage() {
                 <Input
                   id={nameId}
                   value={form.name}
+                  disabled={isAdminTeam}
                   onChange={(e) =>
                     update((f) => {
                       f.name = e.target.value;
@@ -127,7 +131,9 @@ export default function EditTeamPage() {
                   }
                 />
                 <p className="text-[11.5px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-                  Unique identifier, e.g. for SSO group mapping.
+                  {isAdminTeam
+                    ? `The "${ADMIN_TEAM}" name grants admin access and can't be changed.`
+                    : "Unique identifier, e.g. for SSO role mapping."}
                 </p>
               </div>
               <div className="sm:col-span-2">

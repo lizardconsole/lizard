@@ -3,8 +3,6 @@ import { ADMIN_TEAM } from "./admin-team";
 
 const ROLE_RANK: Record<TeamRole, number> = { reader: 0, editor: 1, manager: 2 };
 
-const DEFAULT_ROLE: TeamRole = "reader";
-
 function isTeamRole(value: string): value is TeamRole {
   return value in ROLE_RANK;
 }
@@ -23,22 +21,31 @@ interface ParsedRole {
 }
 
 function parseRole(value: string): ParsedRole | null {
+  if (value === ADMIN_TEAM) return { team: ADMIN_TEAM, role: "manager" };
   const split = value.lastIndexOf(":");
-  const suffix = split >= 0 ? value.slice(split + 1).trim() : "";
-  const hasRole = isTeamRole(suffix);
-  const team = (hasRole ? value.slice(0, split) : value).trim();
-  if (!team) return null;
-  if (team === ADMIN_TEAM) return { team, role: "manager" };
-  return { team, role: hasRole ? suffix : DEFAULT_ROLE };
+  if (split <= 0) return null;
+  const team = value.slice(0, split).trim();
+  const role = value.slice(split + 1).trim();
+  if (!team || !isTeamRole(role)) return null;
+  return { team, role: team === ADMIN_TEAM ? "manager" : role };
 }
 
-export function parseRoleClaim(claim: unknown): Map<string, TeamRole> {
+export interface RoleClaim {
+  teams: Map<string, TeamRole>;
+  invalid: string[];
+}
+
+export function parseRoleClaim(claim: unknown): RoleClaim {
   const teams = new Map<string, TeamRole>();
+  const invalid: string[] = [];
   for (const value of roleClaimValues(claim)) {
     const parsed = parseRole(value);
-    if (!parsed) continue;
+    if (!parsed) {
+      invalid.push(value);
+      continue;
+    }
     const current = teams.get(parsed.team);
     if (!current || ROLE_RANK[parsed.role] > ROLE_RANK[current]) teams.set(parsed.team, parsed.role);
   }
-  return teams;
+  return { teams, invalid };
 }
