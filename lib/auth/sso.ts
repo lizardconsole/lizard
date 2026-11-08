@@ -69,14 +69,19 @@ async function findOrCreateUser(claims: SSOClaims, email: string): Promise<User>
 }
 
 async function resolveRoles(email: string, claim: unknown): Promise<TeamAssignment[]> {
-  const roles = parseRoleClaim(claim);
+  const { teams: roles, invalid } = parseRoleClaim(claim);
   const teams = await teamsNamed([...roles.keys()]);
   const assignments = teams.map((t) => ({ teamId: t.id, role: roles.get(t.name)! }));
   const known = new Set(teams.map((t) => t.name));
   const unknownTeams = [...roles.keys()].filter((name) => !known.has(name));
   if (claim === undefined) {
     logger.warn({ email }, "SSO ID token has no roles claim");
-  } else if (unknownTeams.length > 0) {
+    return assignments;
+  }
+  if (invalid.length > 0) {
+    logger.warn({ email, invalid }, "SSO roles ignored: expected admin or <team>:<reader|editor|manager>");
+  }
+  if (unknownTeams.length > 0) {
     logger.warn({ email, unknownTeams }, "SSO roles name teams that don't exist in Lizard (names match exactly, case included)");
   }
   return assignments;

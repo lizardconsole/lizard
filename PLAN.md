@@ -704,7 +704,8 @@ everything controlled by environment variables.
   Redirect targets are resolved against a probe origin, so `/\t/evil.com`-style paths are rejected. Checks in order: email present and verified, allowed
   domain, at least one role matching an existing team, not disabled.
 - **Roles from the provider** (`lib/auth/sso-roles.ts`): the ID token's `roles` claim — `admin`,
-  `<team>:<reader|editor|manager>`, or `<team>` (reader). Fixed claim name, full overwrite at every
+  or `<team>:<reader|editor|manager>`; anything else (no role, unknown role, unknown team) is ignored
+  and logged, never defaulted. Fixed claim name, full overwrite at every
   sign-in (`syncTeams`): memberships not in the claim are deleted, admin included; when no role
   matches a team, an existing user loses every membership and their sessions. Connection grants
   stay in Lizard.

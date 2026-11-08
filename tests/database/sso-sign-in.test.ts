@@ -38,7 +38,7 @@ beforeAll(async () => {
 describe("signInWithSSO", () => {
   it("creates an SSO user without a usable password and syncs roles", async () => {
     const user = await signInWithSSO(
-      claims({ subject: "sub-new", email: "New@Acme.io", roles: ["finance:editor", "Ops", "ops:manager"] }),
+      claims({ subject: "sub-new", email: "New@Acme.io", roles: ["finance:editor", "Ops:reader", "Ops", "Ops:owner", "ops:manager"] }),
       NO_DOMAINS,
     );
     expect(user.email).toBe("new@acme.io");
@@ -68,7 +68,7 @@ describe("signInWithSSO", () => {
       .then((u) => auth.addToTeam(u.id, auth.ADMIN_TEAM, "manager"));
     const admin = await signInWithSSO(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["admin"] }), NO_DOMAINS);
     expect(admin.isAdmin).toBe(true);
-    const demoted = await signInWithSSO(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["finance"] }), NO_DOMAINS);
+    const demoted = await signInWithSSO(claims({ subject: "sub-admin", email: "boss@acme.io", roles: ["finance:reader"] }), NO_DOMAINS);
     expect(demoted.isAdmin).toBe(false);
   });
 
@@ -120,6 +120,10 @@ describe("signInWithSSO", () => {
     await expect(signInWithSSO(claims({ subject: "x4", roles: [] }), NO_DOMAINS)).rejects.toThrow(/don't have access/);
     await expect(signInWithSSO(claims({ subject: "x5", roles: ["ghost-team:editor"] }), NO_DOMAINS)).rejects.toBeInstanceOf(SSOError);
     expect(await auth.getUserByIdentity({ issuer: ISSUER, subject: "x5" })).toBeNull();
+    await expect(signInWithSSO(claims({ subject: "x6", roles: ["finance", "finance:owner"] }), NO_DOMAINS)).rejects.toThrow(
+      /don't have access/,
+    );
+    expect(await auth.getUserByIdentity({ issuer: ISSUER, subject: "x6" })).toBeNull();
 
     const user = await signInWithSSO(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS);
     await auth.updateUser(user.id, { name: undefined, disabled: true, password: undefined });
@@ -129,14 +133,14 @@ describe("signInWithSSO", () => {
   it("removes admin when the provider drops the admin role", async () => {
     const admin = await signInWithSSO(claims({ subject: "sub-last", email: "last@acme.io", roles: ["admin"] }), NO_DOMAINS);
     expect(admin.isAdmin).toBe(true);
-    const demoted = await signInWithSSO(claims({ subject: "sub-last", email: "last@acme.io", roles: ["finance"] }), NO_DOMAINS);
+    const demoted = await signInWithSSO(claims({ subject: "sub-last", email: "last@acme.io", roles: ["finance:reader"] }), NO_DOMAINS);
     expect(demoted.isAdmin).toBe(false);
     expect(await teamsOf(demoted.id)).toEqual({ finance: "reader" });
   });
 
   it("removes every team and signs the user out when all roles are removed", async () => {
     const user = await signInWithSSO(
-      claims({ subject: "sub-revoked", email: "revoked@acme.io", roles: ["finance:editor", "ops"] }),
+      claims({ subject: "sub-revoked", email: "revoked@acme.io", roles: ["finance:editor", "Ops:reader"] }),
       NO_DOMAINS,
     );
     const { token } = await auth.createSession(user.id);
