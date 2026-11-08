@@ -133,10 +133,9 @@ export async function verifyDuckDBServer(): Promise<void> {
     await session.conn.run("SELECT 1");
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
-    throw new Error(
-      `LIZARD_DUCKDB_URL (${DUCKDB_TARGET_LABEL}) — can't reach the DuckDB server or the token was rejected: ${reason}`,
-      { cause: e },
-    );
+    throw new Error(`LIZARD_DUCKDB_URL (${DUCKDB_TARGET_LABEL}) — can't reach the DuckDB server or the token was rejected: ${reason}`, {
+      cause: e,
+    });
   }
 }
 
