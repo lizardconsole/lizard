@@ -30,6 +30,19 @@ describe.skipIf(!SERVER_URL)("concurrent sessions on a remote DuckDB server", ()
     expect(results).toEqual([{ n: 28571429 }, { n: 28571429 }, { n: 42 }, { n: 28571429 }]);
   }, 120_000);
 
+  it("runs the next query normally after one is cancelled", async () => {
+    if (DUCKDB_TARGET.kind !== "server") throw new Error("not a server target");
+    for (let i = 0; i < 20; i++) {
+      await (async () => {
+        using session = await openServerSession(DUCKDB_TARGET, new AbortController().signal);
+        const running = session.bounded(session.conn.runAndReadAll(SLOW_SQL), new AbortController().signal, "timed out");
+        session.interrupt();
+        await running.catch(() => {});
+      })();
+      expect(await runOnServer("SELECT 42 AS n")).toEqual({ n: 42 });
+    }
+  }, 120_000);
+
   it("keeps session settings to the query that set them", async () => {
     const zones = await Promise.all([timeZoneAfterSetting("Asia/Kolkata"), timeZoneAfterSetting("UTC")]);
     expect(zones).toEqual([{ tz: "Asia/Kolkata" }, { tz: "UTC" }]);

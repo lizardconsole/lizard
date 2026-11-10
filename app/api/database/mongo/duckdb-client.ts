@@ -10,6 +10,8 @@ import { attachConnections } from "@/lib/federation/duckdb";
 import { getPooledMongoDuckDBInstance } from "./duckdb-pool";
 import { bindAbort, QueryCancelledError, type DbClient } from "../pool/pools-helper";
 
+type InterruptQuery = () => void;
+
 export class MongoDuckdbClient implements DbClient {
   constructor(private readonly conn: ConnectionConfig) {}
 
@@ -22,7 +24,7 @@ export class MongoDuckdbClient implements DbClient {
       const label = `mongo connection "${this.conn.name}"`;
       await server.bounded(attachConnections(server.conn, [this.conn], true), opts.signal, `Timed out attaching ${label}`);
       await server.bounded(assertAllowedOnServer(server.conn, wrappedSql, [this.conn.name]), opts.signal, `Timed out checking the query`);
-      return await server.bounded(this.run(server.conn, wrappedSql, params, opts.signal, true), opts.signal, `Query on ${label} timed out`);
+      return await server.bounded(this.run(server.conn, server.interrupt, wrappedSql, params, opts.signal, true), opts.signal, `Query on ${label} timed out`);
     }
 
     const instance = await withTimeout(
@@ -33,18 +35,25 @@ export class MongoDuckdbClient implements DbClient {
     );
     const session = await instance.connect();
     try {
-      return await this.run(session, wrappedSql, params, opts.signal, false);
+      return await this.run(session, () => session.interrupt(), wrappedSql, params, opts.signal, false);
     } finally {
       session.disconnectSync();
     }
   }
 
-  private async run(session: DuckDBConnection, wrappedSql: string, params: unknown[] | undefined, outer: AbortSignal, remote: boolean) {
+  private async run(
+    session: DuckDBConnection,
+    interrupt: InterruptQuery,
+    wrappedSql: string,
+    params: unknown[] | undefined,
+    outer: AbortSignal,
+    remote: boolean,
+  ) {
     const schema = getDriver(this.conn.engine).defaultSchema(this.conn);
     const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS)]);
     const detach = bindAbort(signal, () => {
       try {
-        session.interrupt();
+        interrupt();
       } catch {}
     });
     try {
