@@ -93,11 +93,7 @@ export async function runFederated(
   using session = serverTarget ? await openServerSession(serverTarget, signal) : await openLocalSession();
   const db = session.conn;
 
-  const interrupt = () => {
-    try {
-      db.interrupt();
-    } catch {}
-  };
+  const interrupt = () => session.interrupt();
   const timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
   signal.addEventListener("abort", interrupt);
 
