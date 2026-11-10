@@ -1,4 +1,4 @@
-import { llmSettings } from "@/lib/ai/config";
+import { llmSettings } from "@/config/ai";
 import { isStorageConfigured } from "@/lib/storage/config";
 
 function enabledFeatures(): Set<string> {

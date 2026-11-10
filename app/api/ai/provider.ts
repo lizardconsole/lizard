@@ -3,7 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import type { LanguageModel } from "ai";
-import { AiConfigError, LLM_URL_ENV, llmSettings, type LLMSettings } from "@/lib/ai/config";
+import { AiConfigError, llmSettings, type LLMSettings } from "@/config/ai";
 
 function createModel(settings: LLMSettings): LanguageModel {
   const options = { apiKey: settings.apiKey, baseURL: settings.baseURL };
@@ -22,6 +22,6 @@ function createModel(settings: LLMSettings): LanguageModel {
 const model = llmSettings ? createModel(llmSettings) : null;
 
 export function getAiModel(): LanguageModel {
-  if (!model) throw new AiConfigError(`Set ${LLM_URL_ENV} in the environment to enable AI querying (see .env.example).`);
+  if (!model) throw new AiConfigError(`Set LIZARD_LLM_URL in the environment to enable AI querying (see .env.example).`);
   return model;
 }

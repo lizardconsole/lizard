@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { parseLLMUrl } from "@/lib/ai/config";
+import { parseLLMUrl } from "@/config/ai";
 
 const KEY = "sk-s3cr3t";
 
@@ -107,20 +107,20 @@ describe("parseLLMUrl validation", () => {
 describe("llmSettings", () => {
   it("is null while LIZARD_LLM_URL is unset", async () => {
     vi.resetModules();
-    const { llmSettings } = await import("@/lib/ai/config");
+    const { llmSettings } = await import("@/config/ai");
     expect(llmSettings).toBeNull();
   });
 
   it("resolves LIZARD_LLM_URL when the module loads", async () => {
     process.env.LIZARD_LLM_URL = `https://:${KEY}@api.deepseek.com?model=deepseek-chat`;
     vi.resetModules();
-    const { llmSettings } = await import("@/lib/ai/config");
+    const { llmSettings } = await import("@/config/ai");
     expect(llmSettings).toMatchObject({ provider: "deepseek", apiKey: KEY });
   });
 
   it("fails to load on an invalid LIZARD_LLM_URL", async () => {
     process.env.LIZARD_LLM_URL = "https://ai.corp.net/v1?model=x";
     vi.resetModules();
-    await expect(import("@/lib/ai/config")).rejects.toThrow(/can't tell which provider/);
+    await expect(import("@/config/ai")).rejects.toThrow(/can't tell which provider/);
   });
 });

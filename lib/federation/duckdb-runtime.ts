@@ -62,25 +62,36 @@ interface ServerState {
   staleNames: Set<string>;
 }
 
+interface AliasPool {
+  idle: string[];
+  count: number;
+}
+
+interface ServerLease {
+  conn: DuckDBConnection;
+  release(): void;
+}
+
 const server = createGlobal<ServerState>("duckdb.server", () => ({
   getClient: createSingleton(),
   attached: createSingleton(),
   staleNames: new Set(),
 }));
 
-async function attachServer(target: ServerTarget): Promise<DuckDBInstance> {
-  const instance = await DuckDBInstance.create(":memory:");
-  const setup = await instance.connect();
-  try {
-    const ssl = target.ssl ? "" : ", DISABLE_SSL true";
-    await setup.run(`ATTACH ${quoteLiteral(target.uri)} AS ${SERVER_ALIAS} (TOKEN ${quoteLiteral(target.token)}${ssl})`);
-    return instance;
-  } catch (e) {
-    instance.closeSync();
-    throw e;
-  } finally {
-    setup.disconnectSync();
-  }
+const aliases = createGlobal<AliasPool>("duckdb.server.aliases", () => ({ idle: [], count: 0 }));
+
+function leaseAlias(): string {
+  return aliases.idle.pop() ?? `${SERVER_ALIAS}_${aliases.count++}`;
+}
+
+function returnAlias(alias: string): void {
+  aliases.idle.push(alias);
+}
+
+async function attachAlias(conn: DuckDBConnection, target: ServerTarget, alias: string): Promise<void> {
+  const ssl = target.ssl ? "" : ", DISABLE_SSL true";
+  await conn.run(`ATTACH IF NOT EXISTS ${quoteLiteral(target.uri)} AS ${alias} (TOKEN ${quoteLiteral(target.token)}${ssl})`);
+  await conn.run(`CONNECT ${alias}`);
 }
 
 async function detachStaleNames(conn: DuckDBConnection): Promise<void> {
@@ -95,33 +106,36 @@ async function detachStaleNames(conn: DuckDBConnection): Promise<void> {
   }
 }
 
-async function connectToServer(target: ServerTarget): Promise<DuckDBConnection> {
-  const pending = server.getClient(target.uri, () => attachServer(target));
+async function connectToServer(target: ServerTarget): Promise<ServerLease> {
+  const pending = server.getClient(target.uri, () => DuckDBInstance.create(":memory:"));
   const conn = await (await pending).connect();
+  const alias = leaseAlias();
+  function release(): void {
+    try {
+      conn.closeSync();
+    } catch {}
+    returnAlias(alias);
+  }
   try {
-    await conn.run(`CONNECT ${SERVER_ALIAS}`);
+    await attachAlias(conn, target, alias);
   } catch (e) {
-    conn.disconnectSync();
+    release();
     server.getClient.delete(target.uri, pending);
     server.attached = createSingleton();
     runtimeLog.warn({ err: e instanceof Error ? e.message : String(e) }, "DuckDB server connection failed; will reattach");
     throw e;
   }
   await detachStaleNames(conn);
-  return conn;
+  return { conn, release };
 }
 
 export async function openServerSession(target: ServerTarget, signal: AbortSignal): Promise<DuckDBSession> {
   const connecting = connectToServer(target);
   try {
-    const conn = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT_MS, "Timed out connecting to the DuckDB server", { signal });
-    return createSession(conn, () => {
-      try {
-        conn.closeSync();
-      } catch {}
-    });
+    const lease = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT_MS, "Timed out connecting to the DuckDB server", { signal });
+    return createSession(lease.conn, lease.release);
   } catch (e) {
-    connecting.then((conn) => conn.closeSync()).catch(() => {});
+    connecting.then((lease) => lease.release()).catch(() => {});
     throw e;
   }
 }
@@ -165,8 +179,8 @@ async function forgetOnServer(connectionId: string): Promise<void> {
   const name = await pending.catch(() => null);
   if (!name) return;
   server.staleNames.add(name);
-  const conn = await connectToServer(DUCKDB_TARGET);
-  conn.closeSync();
+  const lease = await connectToServer(DUCKDB_TARGET);
+  lease.release();
 }
 
 onConnectionChange((connectionId) => {
