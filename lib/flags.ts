@@ -1,4 +1,4 @@
-import { isAiConfigured } from "@/lib/ai/config";
+import { llmSettings } from "@/lib/ai/config";
 import { isStorageConfigured } from "@/lib/storage/config";
 
 function enabledFeatures(): Set<string> {
@@ -22,7 +22,7 @@ export interface FeatureFlags {
 export function readFeatureFlags(): FeatureFlags {
   const features = enabledFeatures();
   return {
-    ai: isAiConfigured(),
+    ai: llmSettings !== null,
     export: features.has("export"),
     import: features.has("import"),
     backup: features.has("backup"),
