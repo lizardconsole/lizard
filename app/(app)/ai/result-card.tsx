@@ -1,21 +1,18 @@
 "use client";
 
-import { usePermission } from "@/hooks/permission";
 import { useMemo, useState } from "react";
-import { Star, Download, LayoutDashboard } from "lucide-react";
+import { Star, Download } from "lucide-react";
 import type { BlockSpec, QueryResult } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { suggestCharts, type Suggestion } from "@/lib/charts/suggest";
 import { BlockRenderer } from "@/components/charts/block-renderer";
-import { VisualizeButton } from "@/components/charts/visualize-button";
 import { Button } from "@/components/ui/button";
 import { config } from "@/config/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 import { SaveViewDialog } from "../save-view-dialog";
-import { AddToDashboardDialog } from "../add-to-dashboard-dialog";
 
 const TABLE_DISPLAY_ROWS = 50;
 
@@ -34,11 +31,8 @@ export interface ResultCardProps {
 }
 
 export function ResultCard({ question, plan, result }: ResultCardProps) {
-  const { canEdit } = usePermission();
   const [exporting, setExporting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [addingToDashboard, setAddingToDashboard] = useState(false);
-  const source = { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect };
 
   const planSuggestion = useMemo<Suggestion | null>(() => {
     const chartType = plan.chartTypeHints[0];
@@ -83,15 +77,9 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
               size="md"
             />
             <span className="flex-1" />
-            <VisualizeButton result={result} source={source} />
             {config.features.export && (
               <Button variant="ghost" size="sm" onClick={() => setExporting(true)}>
                 <Download className="size-3.5" /> Export
-              </Button>
-            )}
-            {canEdit && (
-              <Button variant="secondary" size="sm" onClick={() => setAddingToDashboard(true)}>
-                <LayoutDashboard className="size-3.5" /> Add to dashboard
               </Button>
             )}
             <Button variant="secondary" size="sm" onClick={() => setSaving(true)}>
@@ -102,9 +90,6 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
         </CardContent>
         {exporting && <ExportDialog source={{ kind: "result", result, filename: "ai-result.csv" }} onClose={() => setExporting(false)} />}
         {saving && <SaveViewDialog spec={spec} defaultName={question.slice(0, 60)} onClose={() => setSaving(false)} />}
-        {addingToDashboard && (
-          <AddToDashboardDialog spec={spec} defaultTitle={question.slice(0, 60)} onClose={() => setAddingToDashboard(false)} />
-        )}
       </Card>
       <div className="flex gap-3 mt-1.5 px-1 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
         <span>
