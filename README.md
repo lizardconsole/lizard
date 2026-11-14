@@ -13,12 +13,25 @@ Lizard treats a fleet of databases (the microservices reality) as a single query
 
 ## Quickstart
 
-```bash
-npm install
-export LIZARD_ENCRYPTION_KEY=$(openssl rand -base64 32)   # required — encrypts stored database passwords at rest
-export LIZARD_LLM_URL='https://:sk-ant-…@api.anthropic.com/v1?model=claude-sonnet-5'   # enables AI querying & prompt charts (any provider or gateway — see Configuration)
-npm run dev                         # → http://localhost:3111
-```
+1. **Generate an encryption key once.** It encrypts stored database passwords at rest, and Lizard refuses to start without it. Keep it with your other secrets: a new key can't decrypt passwords saved under the old one.
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+2. **Save it in `.env`** in the project root. `LIZARD_LLM_URL` is optional and enables AI querying and prompt charts with any provider or gateway (see Configuration).
+
+   ```bash
+   LIZARD_ENCRYPTION_KEY=<the key from step 1>
+   LIZARD_LLM_URL=https://:sk-ant-…@api.anthropic.com/v1?model=claude-sonnet-5
+   ```
+
+3. **Run it.** Next.js loads `.env` automatically.
+
+   ```bash
+   npm install
+   npm run dev                         # → http://localhost:3111
+   ```
 
 Then add your own connection(s) in the UI (Settings → Connections) — Postgres, MySQL, and MongoDB are all supported side by side. The connection **name** doubles as the database alias in cross-database SQL (`users_service.public.customers`), so it must be a lowercase identifier.
 
@@ -252,3 +265,7 @@ npm run build             # production build
 ```
 
 Architecture, subsystem design, and the phased plan live in [PLAN.md](PLAN.md).
+
+## License
+
+Lizard is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and attribution.
