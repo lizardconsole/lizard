@@ -13,20 +13,13 @@ Lizard treats a fleet of databases (the microservices reality) as a single query
 
 ## Quickstart
 
-1. **Generate an encryption key once.** It encrypts stored database passwords at rest, and Lizard refuses to start without it. Keep it with your other secrets: a new key can't decrypt passwords saved under the old one.
+1. **Create `.env` with an encryption key.** It encrypts stored database passwords at rest, it's the only required setting, and Lizard refuses to start without it. Set it to any random string, and keep it with your other secrets. Never change it: a new key can't decrypt passwords saved under the old one.
 
    ```bash
-   openssl rand -base64 32
+   LIZARD_ENCRYPTION_KEY=<any random string>
    ```
 
-2. **Save it in `.env`** in the project root. `LIZARD_LLM_URL` is optional and enables AI querying and prompt charts with any provider or gateway (see Configuration).
-
-   ```bash
-   LIZARD_ENCRYPTION_KEY=<the key from step 1>
-   LIZARD_LLM_URL=https://:sk-ant-…@api.anthropic.com/v1?model=claude-sonnet-5
-   ```
-
-3. **Run it.** Next.js loads `.env` automatically.
+2. **Run it.** Next.js loads `.env` automatically.
 
    ```bash
    npm install
@@ -34,6 +27,12 @@ Lizard treats a fleet of databases (the microservices reality) as a single query
    ```
 
 Then add your own connection(s) in the UI (Settings → Connections) — Postgres, MySQL, and MongoDB are all supported side by side. The connection **name** doubles as the database alias in cross-database SQL (`users_service.public.customers`), so it must be a lowercase identifier.
+
+AI is optional: everything except plain-English queries, prompt charts and the AI setup tools works without it. To turn it on, add an LLM URL to `.env` and restart (any provider or gateway works; see Configuration):
+
+```bash
+LIZARD_LLM_URL=https://:sk-ant-…@api.anthropic.com/v1?model=claude-sonnet-5
+```
 
 ## Provisioning credentials on your own databases
 
@@ -103,7 +102,7 @@ Settings that take a path are written as URLs (`LIZARD_METADATA_URL`, `LIZARD_CA
 | Env var                             | Purpose                                                                                                                                                                                                                                                       |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `LIZARD_LLM_URL`                    | LLM endpoint for AI querying: `https://:<api-key>@<host>/<path>?model=<model>&provider=anthropic\|openai\|google\|deepseek&api=responses\|chat`. The path is used as written and `model` is always required. `provider` is detected on the official hosts (`api.anthropic.com/v1`, `api.openai.com/v1`, `generativelanguage.googleapis.com/v1beta`, `api.deepseek.com`); any other host (LiteLLM, Ollama, OpenRouter, …) needs it. `api` applies to `openai` only (default `responses`). AI is disabled while unset — see `.env.example` |
-| `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any non-empty string (`openssl rand -base64 32`). Lizard refuses to start without it                                                                                                               |
+| `LIZARD_ENCRYPTION_KEY`             | **required** — encrypts stored database passwords at rest; any random string. Lizard refuses to start without it                                                                                                               |
 | `LIZARD_METADATA_URL`               | metadata store: `postgres://…`, `sqlite://relative/path.sqlite` or `sqlite:///absolute/path.sqlite` (default SQLite at `./data/lizard.sqlite`)                                                                                                                |
 | `LIZARD_METADATA_POOL_MAX`          | max Postgres connections for the metadata store (default `10`)                                                                                                                                                                                                |
 | `LIZARD_CACHE_URL`                  | cache store: `sqlite://./data/cache.sqlite` (SQLite, default temp dir / `./data`) or `redis://…` / `rediss://…` (enables cross-instance bus & distributed cache)                                                                                              |

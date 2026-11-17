@@ -122,11 +122,6 @@ export interface DoctorScope {
   phases: DoctorPhase[];
 }
 
-export interface DoctorProgress {
-  labels: string | null;
-  relationships: string | null;
-}
-
 export type AiDoctorEvent =
   | { type: "scope"; scope: DoctorScope }
   | { type: "batch_start"; id: string; kind: DoctorPhase; tables: string[] }

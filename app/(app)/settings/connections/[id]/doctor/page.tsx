@@ -23,7 +23,7 @@ export default function ConnectionDoctorPage() {
       <Card className="px-6 py-10 text-center">
         <p className="text-[14px] mb-1">AI is not configured</p>
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          Set an AI provider API key in the environment to run the doctor (see .env.example).
+          Set LIZARD_LLM_URL in the environment to run the doctor (see .env.example).
         </p>
       </Card>
     );
