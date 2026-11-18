@@ -17,7 +17,6 @@ const bodySchema = z.object({
   temperature: z.number().min(0).max(1).optional(),
   maxExplorationSteps: z.number().int().min(1).max(AI_PANEL_FIX_MAX_STEPS_CEILING).optional(),
   autoDetectRelations: z.boolean().optional(),
-  expandScope: z.boolean().optional(),
   hasVariables: z.boolean().default(false),
 });
 
@@ -40,7 +39,6 @@ async function* runFixPanel(body: z.infer<typeof bodySchema>, signal: AbortSigna
       temperature: body.temperature,
       maxSteps: body.maxExplorationSteps,
       autoDetectRelations: body.autoDetectRelations,
-      expandScope: body.expandScope,
       hasVariables: body.hasVariables,
       signal,
     },

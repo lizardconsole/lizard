@@ -24,6 +24,7 @@ export interface DoctorScanState {
   relationshipsDone: number;
   completed: DoctorPhase[];
   rejected: number;
+  reused: number;
   tables: DoctorTableFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
@@ -34,6 +35,7 @@ export interface DoctorScanState {
 export interface StartOptions {
   phases?: DoctorPhase[] | undefined;
   relabelAll?: boolean | undefined;
+  fresh?: boolean | undefined;
   temperature?: number | undefined;
   relationships: RelationshipSettingsValue;
 }
@@ -46,6 +48,7 @@ const EMPTY: DoctorScanState = {
   relationshipsDone: 0,
   completed: [],
   rejected: 0,
+  reused: 0,
   tables: [],
   relationships: [],
   warnings: [],
@@ -76,6 +79,9 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
       return;
     case "connection_note":
       state.connectionNote = event.note;
+      return;
+    case "batch_reused":
+      state.reused += 1;
       return;
     case "batch_error":
       if (event.kind === "labels") state.labelsDone += 1;
@@ -111,7 +117,7 @@ export function useDoctorScan(connectionId: string) {
   }, []);
 
   const start = useCallback(
-    async ({ phases = DOCTOR_PHASES, relabelAll = false, temperature, relationships }: StartOptions) => {
+    async ({ phases = DOCTOR_PHASES, relabelAll = false, fresh = false, temperature, relationships }: StartOptions) => {
       controller.current?.abort();
       const ac = new AbortController();
       controller.current = ac;
@@ -123,6 +129,7 @@ export function useDoctorScan(connectionId: string) {
         s.running = phases;
         s.error = null;
         s.warnings = [];
+        s.reused = 0;
         s.scope = null;
         if (phases.includes("labels")) {
           s.labelsDone = 0;
@@ -143,6 +150,7 @@ export function useDoctorScan(connectionId: string) {
             connectionId,
             phases,
             relabelAll,
+            fresh,
             temperature,
             relationshipSteps: relationships.relationshipSteps,
             sampleRows: relationships.sampleRows,

@@ -44,7 +44,6 @@ export interface FixQueryButtonProps {
 
 const DEFAULT_FIX_SETTINGS: AiSettingsValue = {
   autoDetectRelations: false,
-  expandScope: false,
   maxExplorationSteps: FIX_DEFAULT_STEPS,
   temperature: 0,
 };
@@ -80,7 +79,6 @@ export function FixQueryButton({
           temperature: settings.temperature,
           maxExplorationSteps: Math.min(settings.maxExplorationSteps, config.AI_PANEL_FIX_MAX_STEPS_CEILING),
           autoDetectRelations: false,
-          expandScope: false,
           hasVariables,
         },
         { signal: signal() },

@@ -1,6 +1,4 @@
-import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo } from "@/lib/types";
-import { isRowEstimateKnown } from "@/lib/row-estimate";
-import { selectOptions } from "@/lib/introspect/heuristics";
+import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
 import { listConnections } from "@/lib/metadata/store";
 
@@ -54,25 +52,6 @@ export async function connectionNameResolver(catalog: Catalog): Promise<(id: str
   const { nameById } = catalogIndex(catalog);
   const allById = new Map((await listConnections()).map((c) => [c.id, c.name]));
   return (id) => nameById.get(id) ?? allById.get(id) ?? id;
-}
-
-export function tableHeader(t: TableInfo, qualifier = ""): string {
-  const comment = t.comment ? ` — ${t.comment}` : "";
-  const rows = isRowEstimateKnown(t.rowEstimate) ? `~${t.rowEstimate} rows` : "row count unknown";
-  return `${qualifier}${t.schema}.${t.name} (${rows}${t.kind === "view" ? ", view" : ""})${comment}`;
-}
-
-export function formatColumn(c: ColumnInfo, t: TableInfo, widget?: string | null): string {
-  const bits = [c.name, c.udtName];
-  if (t.primaryKey.includes(c.name)) bits.push("pk");
-  else if (t.indexedColumns.includes(c.name)) bits.push("idx");
-  const fk = t.foreignKeys.find((f) => f.columns.length === 1 && f.columns[0] === c.name);
-  if (fk) bits.push(`fk→${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns[0]}`);
-  const values = selectOptions(t, c);
-  if (values?.length) bits.push(`enum:${values.join("|")}`);
-  if (!c.nullable) bits.push("nn");
-  if (widget) bits.push(`widget:${widget}`);
-  return bits.join(" ");
 }
 
 export function* scopedTables(catalog: Catalog, scope?: string[]): Generator<FoundTable> {

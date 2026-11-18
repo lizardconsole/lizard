@@ -5,10 +5,7 @@ import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { findTable, type FoundTable } from "../catalog-text";
 
 export async function resolveScopedConnection(catalog: Catalog | OnDemandCatalog, connection: string): Promise<ConnectionConfig> {
-  if ("resolveScopedConnection" in catalog) {
-    await catalog.ensureConnection(connection);
-    return catalog.resolveScopedConnection(connection);
-  }
+  if ("resolveScopedConnection" in catalog) return catalog.resolveScopedConnection(connection);
   if (!catalogIndex(catalog).byName.has(connection)) {
     throw new Error(`Connection "${connection}" is not in scope for this query.`);
   }

@@ -12,6 +12,7 @@ const bodySchema = z.object({
   connectionId: z.string().min(1),
   phases: z.array(z.enum(DOCTOR_PHASES as [DoctorPhase, ...DoctorPhase[]])).default(DOCTOR_PHASES),
   relabelAll: z.boolean().default(false),
+  fresh: z.boolean().default(false),
   temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
   relationshipSteps: z
     .number()

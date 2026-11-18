@@ -8,7 +8,6 @@ import { lines } from "@/lib/str";
 
 export interface PlanQueryOptions {
   autoDetectRelations: boolean | undefined;
-  expandScope: boolean | undefined;
   signal: AbortSignal;
   actor: string | undefined;
   initialMessages: ModelMessage[] | undefined;
@@ -22,21 +21,11 @@ export async function* planQuery(
   scope: string[],
   opts: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
-  const {
-    autoDetectRelations = false,
-    expandScope = false,
-    signal,
-    actor,
-    initialMessages,
-    schemas,
-    maxExplorationSteps,
-    temperature,
-  } = opts;
+  const { autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature } = opts;
   return yield* runPlanningAgent({
     question,
     scope,
     autoDetectRelations,
-    expandScope,
     buildExtraRules(forced) {
       return lines(
         sqlRules(forced, autoDetectRelations),
@@ -57,7 +46,6 @@ export async function* planQuery(
 export interface PlanChartOptions {
   variables: AiPromptVariable[] | undefined;
   autoDetectRelations: boolean | undefined;
-  expandScope: boolean | undefined;
   signal: AbortSignal;
   actor: string | undefined;
   initialMessages: ModelMessage[] | undefined;
@@ -72,7 +60,6 @@ export async function* planChart(
   {
     variables,
     autoDetectRelations = false,
-    expandScope = false,
     signal,
     actor,
     initialMessages,
@@ -85,7 +72,6 @@ export async function* planChart(
     question: prompt,
     scope,
     autoDetectRelations,
-    expandScope,
     buildExtraRules: (forced) =>
       lines.dual(
         sqlRules(forced, autoDetectRelations, false),

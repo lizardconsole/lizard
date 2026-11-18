@@ -12,6 +12,8 @@ import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } fro
 import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
 import { cached, hashKey } from "@/lib/cache";
 import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
+import { previewDocuments } from "@/app/api/database/mongo/field-tree";
+import { isMongoScope } from "../mongo";
 
 const DEFAULT_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 20;
@@ -42,15 +44,37 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
         return e instanceof Error ? e.message : String(e);
       }
 
+      const native = conn.engine === "mongo" && isMongoScope(catalog);
       const s = schema || getDriver(conn.engine).defaultSchema(conn);
       const pageSize = limit ?? DEFAULT_PAGE_SIZE;
       const start = offset ?? 0;
 
       try {
         const found = await resolveScopedTable(catalog, connection, s, table);
-        if (columns && columns.length > 0) resolveScopedColumns(found, columns);
+        if (columns && columns.length > 0 && !native) resolveScopedColumns(found, columns);
       } catch (e) {
         return e instanceof Error ? e.message : String(e);
+      }
+
+      if (native) {
+        const mongoConn = conn;
+        try {
+          return await cached(
+            ["ai-preview-data", "native", hashKey(conn.id, s, table, columns ?? null, pageSize, start)],
+            async () => {
+              const docs = await previewDocuments(mongoConn, table, { columns, limit: pageSize, skip: start, signal });
+              if (docs.length === 0) {
+                return start > 0
+                  ? `No documents returned from ${table} at offset ${start} — the offset may be past the end. Try offset 0.`
+                  : `Collection ${table} is empty (0 documents found).`;
+              }
+              return `Rows ${start}-${start + docs.length - 1} from ${s}.${table} (one JSON document per line):\n\`\`\`json\n${docs.map((d) => JSON.stringify(d)).join("\n")}\n\`\`\``;
+            },
+            { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+          );
+        } catch (e) {
+          return `Failed to preview collection data with database error: ${e instanceof Error ? e.message : String(e)}`;
+        }
       }
 
       const quotedCols = columns && columns.length > 0 ? columns.map((c) => quoteTableIdent(conn.engine, c)).join(", ") : "*";

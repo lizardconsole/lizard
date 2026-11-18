@@ -233,101 +233,44 @@ export interface VirtualRefOptions {
   inScope(connectionName: string): boolean;
 }
 
-function vfkExtras(vfk: VirtualFk): string[] {
-  return [
-    vfk.label ? `labelled "${oneLine(vfk.label)}"` : null,
-    vfk.constants.length
-      ? `also require ${vfk.constants
-          .map((c) => `${c.side === "source" ? vfk.fromTable : vfk.toTable}.${c.toColumn} = '${c.value}'`)
-          .join(" AND ")}`
-      : null,
-    vfk.joinHint ? `hint: ${oneLine(vfk.joinHint)}` : null,
-  ].filter(Boolean) as string[];
+function refColumns(columns: string[]): string {
+  return columns.length === 1 ? `"${columns[0]}"` : `(${columns.map((c) => `"${c}"`).join(", ")})`;
 }
 
-export function virtualFkColumnNotes(
-  virtualFks: VirtualFk[],
-  connectionId: string,
-  { resolveConnectionName, inScope }: VirtualRefOptions,
-): Map<string, string> {
-  const notes = new Map<string, string>();
-  for (const vfk of virtualFks) {
-    if (vfk.pairs.length !== 1) continue;
-    const from = resolveConnectionName(vfk.fromConnection);
-    const to = resolveConnectionName(vfk.toConnection);
-    if (!inScope(from) || !inScope(to)) continue;
-    const [pair] = vfk.pairs;
-    if (!pair) continue;
-    const extras = vfkExtras(vfk);
-
-    if (vfk.fromConnection === connectionId) {
-      notes.set(
-        `${dbmlTableKey(vfk.fromSchema, vfk.fromTable)}.${pair.from}`,
-        [
-          "VIRTUAL RELATIONSHIP — no foreign key exists in the database",
-          `join to ${to}.${vfk.toSchema}.${vfk.toTable}.${pair.to}`,
-          ...extras,
-        ].join(" — "),
-      );
-    }
-    if (vfk.toConnection === connectionId) {
-      notes.set(
-        `${dbmlTableKey(vfk.toSchema, vfk.toTable)}.${pair.to}`,
-        [
-          "VIRTUAL RELATIONSHIP — no foreign key exists in the database",
-          `join to ${from}.${vfk.fromSchema}.${vfk.fromTable}.${pair.from}`,
-          ...extras,
-        ].join(" — "),
-      );
-    }
-  }
-  return notes;
+function refName(label: string | null): string {
+  const name = (label ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return name ? ` ${/^[0-9]/.test(name) ? `_${name}` : name}` : "";
 }
 
-function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, inScope }: VirtualRefOptions): string {
+function joinConditions(vfk: VirtualFk): string {
+  const required = vfk.constants.map((c) => `${c.side === "source" ? vfk.fromTable : vfk.toTable}.${c.toColumn} = '${c.value}'`);
+  const bits = [required.length ? `also require ${required.join(" AND ")}` : null, vfk.joinHint ? `hint: ${oneLine(vfk.joinHint)}` : null];
+  const text = bits.filter(Boolean).join("; ");
+  return text ? ` // ${text}` : "";
+}
+
+function virtualFkRef(vfk: VirtualFk, from: string, to: string): string {
+  const sameConnection = from === to;
+  const fromSchema = sameConnection ? vfk.fromSchema : `${from}.${vfk.fromSchema}`;
+  const toSchema = sameConnection ? vfk.toSchema : `${to}.${vfk.toSchema}`;
+  const source = `"${fromSchema}"."${vfk.fromTable}".${refColumns(vfk.pairs.map((p) => p.from))}`;
+  const target = `"${toSchema}"."${vfk.toTable}".${refColumns(vfk.pairs.map((p) => p.to))}`;
+  return `Ref${refName(vfk.label)}: ${source} > ${target}${joinConditions(vfk)}`;
+}
+
+export function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, inScope }: VirtualRefOptions): string {
   const lines: string[] = [];
   for (const vfk of virtualFks) {
-    if (vfk.pairs.length !== 1) continue;
-    const from = resolveConnectionName(vfk.fromConnection);
-    const to = resolveConnectionName(vfk.toConnection);
-    if (!inScope(from) || !inScope(to) || from !== to) continue;
-    const [pair] = vfk.pairs;
-    if (!pair) continue;
-    lines.push(`Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`);
-  }
-  return lines.join("\n");
-}
-
-export function virtualFksToDbml(virtualFks: VirtualFk[], { resolveConnectionName, inScope }: VirtualRefOptions): string {
-  const blocks: string[] = [];
-  for (const vfk of virtualFks) {
+    if (vfk.pairs.length === 0) continue;
     const from = resolveConnectionName(vfk.fromConnection);
     const to = resolveConnectionName(vfk.toConnection);
     if (!inScope(from) || !inScope(to)) continue;
-
-    const pairs = vfk.pairs.map((p) => `${p.from} = ${p.to}`).join(" AND ");
-    const extras = [
-      vfk.label ? `labelled "${oneLine(vfk.label)}"` : null,
-      vfk.constants.length
-        ? `also require ${vfk.constants
-            .map((c) => `${c.side === "source" ? vfk.fromTable : vfk.toTable}.${c.toColumn} = '${c.value}'`)
-            .join(" AND ")}`
-        : null,
-      vfk.joinHint ? `hint: ${oneLine(vfk.joinHint)}` : null,
-    ].filter(Boolean);
-
-    const lines = [
-      `// VIRTUAL RELATIONSHIP — declared in Lizard, no foreign key exists in the database`,
-      `// join ${from}.${vfk.fromSchema}.${vfk.fromTable} to ${to}.${vfk.toSchema}.${vfk.toTable} on ${pairs}`,
-    ];
-    if (extras.length) lines.push(`// ${extras.join("; ")}`);
-    const [pair] = vfk.pairs;
-    if (from === to && pair && vfk.pairs.length === 1) {
-      lines.push(`Ref: "${vfk.fromSchema}"."${vfk.fromTable}"."${pair.from}" > "${vfk.toSchema}"."${vfk.toTable}"."${pair.to}"`);
-    }
-    blocks.push(lines.join("\n"));
+    lines.push(virtualFkRef(vfk, from, to));
   }
-  return blocks.join("\n\n");
+  return lines.join("\n");
 }
 
 export interface CatalogDbmlOptions {
@@ -337,18 +280,9 @@ export interface CatalogDbmlOptions {
 
 export function catalogToDbml(catalog: Catalog, { scope, resolveConnectionName }: CatalogDbmlOptions): string {
   const inScope = (name: string) => !scope || scope.length === 0 || scope.includes(name);
-  const options = { resolveConnectionName, inScope };
-  const resolvable = catalog.virtualFks.filter((v) => v.pairs.length === 1);
-  const unexpressible = catalog.virtualFks.filter((v) => v.pairs.length !== 1);
-
-  const blocks = catalog.connections
-    .filter((conn) => inScope(conn.connectionName) && !conn.error)
-    .map((conn) => connectionToDbml(conn, undefined, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)));
-
-  const refs = virtualFkRefs(resolvable, options);
+  const blocks = catalog.connections.filter((conn) => inScope(conn.connectionName) && !conn.error).map((conn) => connectionToDbml(conn));
+  const refs = virtualFkRefs(catalog.virtualFks, { resolveConnectionName, inScope });
   if (refs) blocks.push(refs);
-  const virtual = virtualFksToDbml(unexpressible, options);
-  if (virtual) blocks.push(virtual);
   return blocks.join("\n\n");
 }
 
@@ -362,10 +296,6 @@ export function subgraphToDbml(
   { scope, resolveConnectionName, subgraphTableKeys, otherTableNames }: SubgraphDbmlOptions,
 ): string {
   const inScope = (name: string) => !scope || scope.length === 0 || scope.includes(name);
-  const options = { resolveConnectionName, inScope };
-  const resolvable = catalog.virtualFks.filter((v) => v.pairs.length === 1);
-  const unexpressible = catalog.virtualFks.filter((v) => v.pairs.length !== 1);
-
   const blocks: string[] = [];
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName) || conn.error) continue;
@@ -377,18 +307,14 @@ export function subgraphToDbml(
         )
       : allTables;
 
-    if (filteredTables.length > 0) {
-      blocks.push(connectionToDbml(conn, filteredTables, undefined, virtualFkColumnNotes(resolvable, conn.connectionId, options)));
-    }
+    if (filteredTables.length > 0) blocks.push(connectionToDbml(conn, filteredTables));
   }
 
-  const refs = virtualFkRefs(resolvable, options);
+  const refs = virtualFkRefs(catalog.virtualFks, { resolveConnectionName, inScope });
   if (refs) blocks.push(refs);
-  const virtual = virtualFksToDbml(unexpressible, options);
-  if (virtual) blocks.push(virtual);
 
   if (otherTableNames && otherTableNames.length > 0) {
-    blocks.push(`// Other available tables in scope: ${otherTableNames.join(", ")} (use search_tables or describe_table if needed)`);
+    blocks.push(`// Tables not shown here: ${otherTableNames.join(", ")}`);
   }
 
   return blocks.join("\n\n");

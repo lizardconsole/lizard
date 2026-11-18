@@ -35,7 +35,6 @@ const bodySchema = z
       .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     variables: z.array(variableSchema).default([]),
     autoDetectRelations: z.boolean().optional(),
-    expandScope: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
@@ -60,7 +59,6 @@ async function* runChart(
     const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
       variables: body.variables,
       autoDetectRelations: body.autoDetectRelations ?? false,
-      expandScope: body.expandScope ?? false,
       signal,
       actor: actorId,
       initialMessages,

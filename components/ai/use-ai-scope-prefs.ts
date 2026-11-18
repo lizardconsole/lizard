@@ -13,8 +13,6 @@ export interface AiScopePrefs {
   setSchemaScope(next: string[]): void;
   autoDetectRelations: boolean;
   setAutoDetectRelations(next: boolean): void;
-  expandScope: boolean;
-  setExpandScope(next: boolean): void;
 }
 
 export function useAiScopePrefs(scope: string[]): AiScopePrefs {
@@ -36,10 +34,6 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
     { enabled: !!connectionId },
   );
 
-  const [expandScope, setExpandScope] = useConnPref<boolean>(connectionId ?? "", genKey("expand.scope", schemaScope), false, {
-    enabled: !!connectionId,
-  });
-
   return {
     singleConnection,
     singleConnectionInfo,
@@ -48,7 +42,5 @@ export function useAiScopePrefs(scope: string[]): AiScopePrefs {
     setSchemaScope,
     autoDetectRelations,
     setAutoDetectRelations,
-    expandScope,
-    setExpandScope,
   };
 }

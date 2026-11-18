@@ -115,10 +115,11 @@ export function DoctorClient({ connection }: DoctorClientProps) {
     [apply, selectedRelationships],
   );
 
-  function run(phase: DoctorPhase) {
+  function run(phase: DoctorPhase, fresh: boolean) {
     showTab(phase);
     scan.start({
       phases: [phase],
+      fresh,
       relabelAll: phase === "labels" && labels.relabelAll,
       temperature: phase === "labels" ? labels.temperature : undefined,
       relationships,
@@ -132,7 +133,14 @@ export function DoctorClient({ connection }: DoctorClientProps) {
 
   function notices(phase: DoctorPhase) {
     if (!scan.phases.includes(phase)) return null;
-    return <ScanNotices error={scan.error} warnings={scan.warnings} />;
+    return (
+      <ScanNotices
+        error={scan.error}
+        warnings={scan.warnings}
+        reused={scan.busy ? 0 : scan.reused}
+        onRunFresh={() => run(phase, true)}
+      />
+    );
   }
 
   function taskAction(phase: DoctorPhase) {
@@ -144,7 +152,7 @@ export function DoctorClient({ connection }: DoctorClientProps) {
       );
     }
     return (
-      <Button size="sm" disabled={scan.busy} onClick={() => run(phase)}>
+      <Button size="sm" disabled={scan.busy} onClick={() => run(phase, false)}>
         <Sparkles /> Run
       </Button>
     );

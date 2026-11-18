@@ -184,6 +184,14 @@ export function ManualTabFields({
             <Checkbox checked={useSeparateReadWrite} onCheckedChange={(checked) => setUseSeparateReadWrite(checked === true)} />
             Use separate write credentials
           </label>
+
+          {form.engine === "mongo" && (
+            <p className="text-[12px] text-muted-foreground">
+              MongoDB has no read-only query mode, so the read user's role is the only thing stopping a query from writing. Use a user with
+              the built-in <code>read</code> role for reads, and separate write credentials (<code>readWrite</code>) only if you want to
+              edit documents in Lizard.
+            </p>
+          )}
         </div>
 
         <div className="border-t border-border pt-3 mt-4">

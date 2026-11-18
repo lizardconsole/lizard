@@ -1,18 +1,18 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { Searcher } from "fast-fuzzy";
-import Papa from "papaparse";
 import type { Catalog, ColumnOverride, ConnectionCatalog, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { scopedTables, formatColumn, connectionNameResolver, type FoundTable } from "../catalog-text";
+import { scopedTables, connectionNameResolver, type FoundTable } from "../catalog-text";
 import { listColumnOverridesForConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { findTableIn, incomingFksFor } from "@/lib/introspect/catalog-index";
-import { connectionToDbml, dbmlTableKey, estimateDbmlChars, virtualFksToDbml } from "@/lib/introspect/dbml";
+import { connectionToDbml, dbmlTableKey, estimateDbmlChars, virtualFkRefs } from "@/lib/introspect/dbml";
 import { vfkMatchesSource, matchesGlob, resolveToSchema, isPattern } from "@/lib/introspect/virtual-fk";
 import { AI_SEARCH_DBML_CHAR_BUDGET } from "@/config";
 
 const SEARCH_MIN_SCORE = 0.65;
 const RELATION_CONTEXT_NOTE = "included for relation context — not a search match";
+const KEY_SEPARATOR = "\u0000";
 
 interface TableEntry {
   key: string;
@@ -25,7 +25,7 @@ interface ColumnEntry {
 }
 
 export interface SearchTableOrColumnResult {
-  format: "dbml" | "csv";
+  format: "dbml" | "text";
   text: string;
 }
 
@@ -122,97 +122,34 @@ function buildDbmlResult(
   }
 
   const connectionsById = new Map(catalog.connections.map((c) => [c.connectionId, c]));
+  const loaded = new Set(catalog.connections.map((c) => c.connectionName));
   const { resolveConnectionName } = meta;
-  const vfkComments: string[] = [];
-  const vfkRefLines: string[] = [];
-  const seenVfkComment = new Set<string>();
-  const seenVfkRef = new Set<string>();
+  const touched = new Map<string, VirtualFk>();
 
-  const addVfkComment = (vfk: VirtualFk) => {
-    if (seenVfkComment.has(vfk.id)) return;
-    seenVfkComment.add(vfk.id);
-    const block = virtualFksToDbml([vfk], { resolveConnectionName, inScope: () => true });
-    if (block) vfkComments.push(block);
-  };
-
-  const addVfkColumnNote = (group: ConnectionGroup, schema: string, table: string, column: string, note: string) => {
-    const key = `${dbmlTableKey(schema, table)}.${column}`;
-    if (!group.columnNotes.has(key)) group.columnNotes.set(key, note);
-  };
-
-  const applyVfkEdge = (
-    vfk: VirtualFk,
-    fromConn: ConnectionCatalog,
-    fromTable: TableInfo,
-    fromCol: string,
-    toConn: ConnectionCatalog,
-    toTable: TableInfo,
-    toCol: string,
-  ) => {
-    addTable(fromConn, fromTable, RELATION_CONTEXT_NOTE);
-    addTable(toConn, toTable, RELATION_CONTEXT_NOTE);
-    addVfkColumnNote(
-      groupFor(fromConn),
-      fromTable.schema,
-      fromTable.name,
-      fromCol,
-      `VIRTUAL RELATIONSHIP — no foreign key exists in the database — join to ${toConn.connectionName}.${toTable.schema}.${toTable.name}.${toCol}`,
-    );
-    addVfkColumnNote(
-      groupFor(toConn),
-      toTable.schema,
-      toTable.name,
-      toCol,
-      `VIRTUAL RELATIONSHIP — no foreign key exists in the database — join to ${fromConn.connectionName}.${fromTable.schema}.${fromTable.name}.${fromCol}`,
-    );
-    if (fromConn.connectionId === toConn.connectionId && !seenVfkRef.has(vfk.id)) {
-      seenVfkRef.add(vfk.id);
-      vfkRefLines.push(`Ref: "${fromTable.schema}"."${fromTable.name}"."${fromCol}" > "${toTable.schema}"."${toTable.name}"."${toCol}"`);
-    }
-  };
+  function relate(vfk: VirtualFk, otherConn: ConnectionCatalog | undefined, other: TableInfo | undefined): void {
+    if (!otherConn) return;
+    touched.set(vfk.id, vfk);
+    if (other) addTable(otherConn, other, RELATION_CONTEXT_NOTE);
+  }
 
   for (const key of matchedKeys) {
     const { conn, table } = tableByKey.get(key)!;
 
     for (const vfk of catalog.virtualFks) {
       if (!vfkMatchesSource(vfk, conn.connectionId, table.schema, table.name)) continue;
-      if (vfk.pairs.length !== 1) {
-        addVfkComment(vfk);
-        continue;
-      }
       const targetConn = connectionsById.get(vfk.toConnection);
-      if (!targetConn || isPattern(vfk.toTable)) {
-        addVfkComment(vfk);
-        continue;
-      }
-      const targetSchema = resolveToSchema(vfk, table.schema);
-      const targetTable = findTableIn(targetConn, targetSchema, vfk.toTable);
-      if (!targetTable) continue;
-
-      const [pair] = vfk.pairs;
-      if (!pair) continue;
-      applyVfkEdge(vfk, conn, table, pair.from, targetConn, targetTable, pair.to);
+      const target = targetConn && !isPattern(vfk.toTable) ? findTableIn(targetConn, resolveToSchema(vfk, table.schema), vfk.toTable) : undefined;
+      relate(vfk, targetConn, target ?? undefined);
     }
 
     for (const vfk of catalog.virtualFks) {
       if (vfk.toConnection !== conn.connectionId || !matchesGlob(vfk.toTable, table.name)) continue;
-      if (vfk.pairs.length !== 1) {
-        addVfkComment(vfk);
-        continue;
-      }
       const sourceConn = connectionsById.get(vfk.fromConnection);
-      if (!sourceConn || isPattern(vfk.fromTable)) {
-        addVfkComment(vfk);
-        continue;
-      }
-      const sourceTable = findTableIn(sourceConn, vfk.fromSchema, vfk.fromTable);
-      if (!sourceTable) continue;
-
-      const [pair] = vfk.pairs;
-      if (!pair) continue;
-      applyVfkEdge(vfk, sourceConn, sourceTable, pair.from, conn, table, pair.to);
+      const source = sourceConn && !isPattern(vfk.fromTable) ? findTableIn(sourceConn, vfk.fromSchema, vfk.fromTable) : undefined;
+      relate(vfk, sourceConn, source ?? undefined);
     }
   }
+  const refs = virtualFkRefs([...touched.values()], { resolveConnectionName, inScope: (name: string) => loaded.has(name) });
 
   let totalChars = 0;
   for (const group of groups.values()) {
@@ -222,31 +159,9 @@ function buildDbmlResult(
 
   const text = [
     ...[...groups.values()].map((group) => connectionToDbml(group.conn, group.tables, group.notes, group.columnNotes)),
-    ...(vfkRefLines.length ? [vfkRefLines.join("\n")] : []),
-    ...vfkComments,
+    ...(refs ? [refs] : []),
   ].join("\n\n");
   return text.length > charBudget ? null : text;
-}
-
-function buildCsvResult(
-  meta: Metadata,
-  matchedKeys: string[],
-  matchedColumnsByTable: Map<string, Set<string>>,
-  bestScore: Map<string, number>,
-  tableByKey: Map<string, FoundTable>,
-): string {
-  const data = matchedKeys.map((key) => {
-    const { conn, table: t } = tableByKey.get(key)!;
-    const colNames = matchedColumnsByTable.get(key)!;
-    const widgets = new Map(columnOverridesFor(meta, conn.connectionId, t.schema, t.name).map((o) => [o.column, o.widget]));
-    const details = [...colNames].map((name) => {
-      const c = t.columns.find((col) => col.name === name)!;
-      const base = formatColumn(c, t, widgets.get(name));
-      return c.comment ? `${base} — ${c.comment}` : base;
-    });
-    return [key, bestScore.get(key)!.toFixed(2), details.join("; ")];
-  });
-  return Papa.unparse({ fields: ["table", "score", "columns"], data });
 }
 
 export async function searchTableOrColumn(
@@ -257,7 +172,7 @@ export async function searchTableOrColumn(
   dbmlCharBudget = AI_SEARCH_DBML_CHAR_BUDGET,
 ): Promise<SearchTableOrColumnResult> {
   const terms = queries.map((q) => q.trim()).filter(Boolean);
-  if (terms.length === 0) return { format: "csv", text: "no matches" };
+  if (terms.length === 0) return { format: "text", text: "no matches" };
 
   const tables = [...scopedTables(catalog, scope)];
   const tableByKey = new Map(tables.map((found) => [`${found.conn.connectionName}.${found.table.schema}.${found.table.name}`, found]));
@@ -271,11 +186,13 @@ export async function searchTableOrColumn(
     let byTable = tagsByConnection.get(conn.connectionId);
     if (!byTable) {
       byTable = new Map(
-        (meta.tableOverrides.get(conn.connectionId) ?? []).filter((o) => o.tags.length > 0).map((o) => [`${o.schema} ${o.table}`, o.tags]),
+        (meta.tableOverrides.get(conn.connectionId) ?? [])
+          .filter((o) => o.tags.length > 0)
+          .map((o) => [`${o.schema}${KEY_SEPARATOR}${o.table}`, o.tags]),
       );
       tagsByConnection.set(conn.connectionId, byTable);
     }
-    return byTable.get(`${schema} ${table}`) ?? [];
+    return byTable.get(`${schema}${KEY_SEPARATOR}${table}`) ?? [];
   };
 
   const tableEntries: TableEntry[] = tables.map(({ conn, table: t }) => ({
@@ -304,25 +221,29 @@ export async function searchTableOrColumn(
     }
   }
 
-  if (matchedColumnsByTable.size === 0) return { format: "csv", text: "no matches" };
+  if (matchedColumnsByTable.size === 0) return { format: "text", text: "no matches" };
 
   const matchedKeys = [...matchedColumnsByTable.keys()].sort((a, b) => bestScore.get(b)! - bestScore.get(a)!);
 
-  const dbml = buildDbmlResult(catalog, meta, {
-    matchedKeys,
-    matchedColumnsByTable,
-    bestScore,
-    tableByKey,
-    charBudget: dbmlCharBudget,
-  });
-  if (dbml !== null) return { format: "dbml", text: dbml };
-  return { format: "csv", text: buildCsvResult(meta, matchedKeys, matchedColumnsByTable, bestScore, tableByKey) };
+  for (let shown = matchedKeys.length; shown >= 1; shown = Math.floor(shown / 2)) {
+    const dbml = buildDbmlResult(catalog, meta, {
+      matchedKeys: matchedKeys.slice(0, shown),
+      matchedColumnsByTable,
+      bestScore,
+      tableByKey,
+      charBudget: dbmlCharBudget,
+    });
+    if (dbml === null) continue;
+    const rest = matchedKeys.slice(shown);
+    return { format: "dbml", text: rest.length ? `${dbml}\n\n// More matches not shown: ${rest.join(", ")}` : dbml };
+  }
+  return { format: "dbml", text: `// Matches, too large to show in full: ${matchedKeys.join(", ")}` };
 }
 
 export function createSearchTableOrColumnTool(catalog: Catalog | OnDemandCatalog, scope?: string[]) {
   return tool({
     description:
-      "Fuzzy-match table/column names and comments fleet-wide. Returns full DBML (matched tables plus their direct relations) when compact enough, otherwise falls back to a scored CSV summary. Results sorted by relevance score (1.0 = exact match) — prefer the top hit over a lower-scoring one when several tables match.",
+      "Fuzzy-match table/column names and comments fleet-wide. Returns DBML of the best-matching tables plus their direct relations, most relevant first (score 1.0 = exact match); matches that don't fit are listed by name.",
     inputSchema: z.object({ queries: z.array(z.string()).min(1) }),
     execute: async ({ queries }) => (await searchTableOrColumn("catalog" in catalog ? catalog.catalog : catalog, queries, scope)).text,
   });
@@ -335,10 +256,6 @@ export function searchTableOrColumnLabel(input: { queries?: string[] }): string 
 export function searchTableOrColumnSummary(output: unknown): string {
   const text = String(output);
   if (text === "no matches") return text;
-  if (text.startsWith("table,score,columns")) {
-    const n = text.trimEnd().split("\n").length - 1;
-    return `found ${n} match${n === 1 ? "" : "es"}`;
-  }
   const n = text.split("\n").filter((line) => line.startsWith("Table ")).length;
   return `found ${n} table${n === 1 ? "" : "s"}`;
 }

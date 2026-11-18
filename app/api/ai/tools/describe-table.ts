@@ -3,7 +3,17 @@ import { z } from "zod";
 import type { Catalog, TableInfo } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { connectionToDbml } from "@/lib/introspect/dbml";
+import { cached, hashKey } from "@/lib/cache";
+import {
+  collectionFieldTable,
+  FIELD_TREE_DEFAULT_DEPTH,
+  FIELD_TREE_MAX_DEPTH,
+  sampleCollection,
+} from "@/app/api/database/mongo/field-tree";
 import { findTable } from "../catalog-text";
+import { isMongoScope } from "../mongo";
+import { resolveScopedConnection, resolveScopedTable } from "./scoped-connection";
+import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 
 export interface TableRef {
   connection: string;
@@ -39,29 +49,65 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
 
 export type OverviewCovers = (ref: TableRef) => boolean;
 
+const tableRefSchema = z.object({ connection: z.string(), schema: z.string(), table: z.string() });
+
+const SQL_DESCRIPTION =
+  "Full DBML definition (columns, types, pk/unique/not-null, indexes, refs) for one or more tables — pass every table you need in one call rather than one at a time.";
+
+const MONGO_DESCRIPTION = `DBML definition of one or more MongoDB collections including their NESTED fields (dotted paths, array elements as items[].field), sampled from real documents — the schema above lists top-level fields only. depth = levels of nested objects/arrays to expand (default ${FIELD_TREE_DEFAULT_DEPTH}, max ${FIELD_TREE_MAX_DEPTH}); raise it only where a note says more fields are below. Pass every collection you need in one call.`;
+
+function coveredPointer(ref: TableRef): string {
+  return `// ${ref.connection}.${ref.schema}.${ref.table} — definition already shown in full in the schema above; it lists columns and types only, so use preview_data for actual stored values`;
+}
+
+async function describeSql(catalog: Catalog | OnDemandCatalog, refs: TableRef[], covers: OverviewCovers | undefined): Promise<string> {
+  const pointers: string[] = [];
+  const needed: TableRef[] = [];
+  for (const ref of refs) {
+    if (covers?.(ref)) pointers.push(coveredPointer(ref));
+    else needed.push(ref);
+  }
+  if (needed.length === 0) return pointers.join("\n");
+  const body = "describeTable" in catalog ? await catalog.describeTable(needed) : describeTable(catalog, needed);
+  return pointers.length ? `${body}\n\n${pointers.join("\n")}` : body;
+}
+
+async function describeCollection(catalog: Catalog | OnDemandCatalog, ref: TableRef, depth: number): Promise<string> {
+  const [conn, found] = await Promise.all([
+    resolveScopedConnection(catalog, ref.connection),
+    resolveScopedTable(catalog, ref.connection, ref.schema, ref.table),
+  ]);
+  return cached(
+    ["ai-describe-collection", hashKey(conn.id, ref.schema, ref.table, depth)],
+    async () => connectionToDbml(found.conn, [collectionFieldTable(found.table, await sampleCollection(conn, ref.table), depth)]),
+    { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+  );
+}
+
+async function describeCollections(catalog: Catalog | OnDemandCatalog, refs: TableRef[], depth: number): Promise<string> {
+  const blocks = await Promise.all(
+    refs.map((ref) =>
+      describeCollection(catalog, ref, depth).catch((e) => `// ${ref.connection}.${ref.table}: ${e instanceof Error ? e.message : String(e)}`),
+    ),
+  );
+  return blocks.join("\n\n");
+}
+
 export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, covers?: OverviewCovers) {
+  if (!isMongoScope(catalog)) {
+    return tool({
+      description: SQL_DESCRIPTION,
+      inputSchema: z.object({ tables: z.array(tableRefSchema).min(1) }),
+      execute: ({ tables }) => describeSql(catalog, tables, covers),
+    });
+  }
   return tool({
-    description:
-      "Full DBML definition (columns, types, pk/unique/not-null, indexes, refs) for one or more tables — pass every table you need in one call rather than one at a time.",
+    description: MONGO_DESCRIPTION,
     inputSchema: z.object({
-      tables: z.array(z.object({ connection: z.string(), schema: z.string(), table: z.string() })).min(1),
+      tables: z.array(tableRefSchema).min(1),
+      depth: z.number().int().min(1).max(FIELD_TREE_MAX_DEPTH).optional(),
     }),
-    execute: async ({ tables }) => {
-      const pointers: string[] = [];
-      const needed: TableRef[] = [];
-      for (const ref of tables) {
-        if (covers?.(ref)) {
-          pointers.push(
-            `// ${ref.connection}.${ref.schema}.${ref.table} — definition already shown in full in the schema above; it lists columns and types only, so use preview_data for actual stored values`,
-          );
-        } else {
-          needed.push(ref);
-        }
-      }
-      if (needed.length === 0) return pointers.join("\n");
-      const body = "describeTable" in catalog ? await catalog.describeTable(needed) : describeTable(catalog, needed);
-      return pointers.length ? `${body}\n\n${pointers.join("\n")}` : body;
-    },
+    execute: ({ tables, depth }) => describeCollections(catalog, tables, depth ?? FIELD_TREE_DEFAULT_DEPTH),
   });
 }
 

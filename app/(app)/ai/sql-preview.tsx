@@ -1,15 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Loader2, Copy, Check, Play, Database } from "lucide-react";
 import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import { resolveQueryTarget } from "@/lib/query-target";
-import { useConnectionsByName } from "@/components/connections/use-connections";
 import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
+import { languageOf, useQueryTarget } from "@/components/query-editor";
 import { Button } from "@/components/ui/button";
-import { SqlEditor } from "@/components/ui/sql-editor";
+import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
 import { useCopy } from "@/hooks/copy";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +23,7 @@ export interface SqlPreviewProps {
 const DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 
 function formatSql(sql: string, dialect: AiQueryPlan["dialect"]): string {
+  if (dialect === "mongo") return sql;
   try {
     return formatDialect(sql, { dialect: DIALECTS[dialect] });
   } catch {
@@ -36,12 +36,8 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
   const [connections, setConnections] = useState<string[]>(() => plan.connections ?? []);
   const [copyState, copy] = useCopy();
 
-  const byName = useConnectionsByName(connections);
-
-  const resolved = useMemo(() => {
-    if (connections.length === 0) return { target: plan.target, dialect: plan.dialect };
-    return resolveQueryTarget(connections, byName);
-  }, [connections, byName, plan.target, plan.dialect]);
+  const target = useQueryTarget(connections, languageOf(plan.dialect));
+  const resolved = connections.length === 0 || !target.ready ? { target: plan.target, dialect: plan.dialect } : target;
 
   const completion = useSqlCompletionSchema(connections);
 
@@ -87,22 +83,32 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
         </div>
       </div>
 
-      {/* Editor Main Canvas */}
       <div className="flex-1 min-h-0 p-4 flex flex-col overflow-hidden">
-        <SqlEditor
-          minRows={10}
-          value={sql}
-          onChange={setSql}
-          dialect={resolved.dialect}
-          autoFocus
-          {...completion}
-          containerClassName="flex-1 min-h-0 flex flex-col h-full"
-          className="flex-1 min-h-0 h-full max-h-none resize-none bg-card dark:bg-card"
-          style={{ maxHeight: "none", height: "100%", minHeight: "100%" }}
-        />
+        {resolved.dialect === "mongo" ? (
+          <MongoEditor
+            minRows={10}
+            value={sql}
+            onChange={setSql}
+            autoFocus
+            containerClassName="flex-1 min-h-0 flex flex-col h-full"
+            className="flex-1 min-h-0 h-full max-h-none resize-none bg-card dark:bg-card"
+            style={{ maxHeight: "none", height: "100%", minHeight: "100%" }}
+          />
+        ) : (
+          <SqlEditor
+            minRows={10}
+            value={sql}
+            onChange={setSql}
+            dialect={resolved.dialect}
+            autoFocus
+            {...completion}
+            containerClassName="flex-1 min-h-0 flex flex-col h-full"
+            className="flex-1 min-h-0 h-full max-h-none resize-none bg-card dark:bg-card"
+            style={{ maxHeight: "none", height: "100%", minHeight: "100%" }}
+          />
+        )}
       </div>
 
-      {/* Actions Footer */}
       <div className="px-4 py-3 border-t border-border/60 bg-card/60 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
           <Button size="sm" disabled={running || connections.length === 0 || !sql.trim()} onClick={handleRun} className="gap-1.5">
@@ -119,7 +125,7 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
 
         <Button variant="ghost" size="sm" onClick={() => copy(sql)} className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
           {copyState === copy.state.Copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-          {copyState === copy.state.Copied ? "Copied" : "Copy SQL"}
+          {copyState === copy.state.Copied ? "Copied" : "Copy query"}
         </Button>
       </div>
     </div>

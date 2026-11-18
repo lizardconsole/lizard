@@ -6,9 +6,10 @@ process.env.LIZARD_METADATA_URL = await testMetadataUrl("scope-test");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { OnDemandCatalog } = await import("@/lib/introspect/scope-expansion");
+const { getRelations } = await import("@/app/api/ai/tools/get-relations");
 const store = await import("@/lib/metadata/store");
 
-describe("OnDemandCatalog with limits", () => {
+describe("OnDemandCatalog keeps to the selected connections", () => {
   let mockCatalog: Catalog;
 
   beforeAll(async () => {
@@ -183,92 +184,40 @@ describe("OnDemandCatalog with limits", () => {
     };
   });
 
-  it("starts strictly with initial scope and does not load external connections upfront", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-    });
+  it("keeps to the selected connections", async () => {
+    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"]);
     expect(onDemand.initialScope).toEqual(["shop"]);
-    expect(onDemand.dynamicConnections.size).toBe(0);
     expect(await onDemand.allInScopeConnections()).toEqual(["shop"]);
   });
 
-  it("permits accessing external connection linked via virtual FK when expandScope is true", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-    });
-    expect(await onDemand.canAccessConnection("billing")).toBe(true);
+  it("never loads a connection outside the scope, even one linked by a virtual relationship", async () => {
+    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"]);
+    expect(await onDemand.findTable("billing", "public", "orders")).toBeNull();
+    expect(onDemand.catalog.connections.map((c) => c.connectionName)).toEqual(["shop"]);
   });
 
-  it("rejects accessing external connection when expandScope is false", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: false,
-      autoDetectRelations: false,
-    });
-    expect(await onDemand.canAccessConnection("billing")).toBe(false);
-  });
-
-  it("rejects accessing external connection when autoDetectRelations is true (guess relations on)", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: true,
-    });
-    expect(await onDemand.canAccessConnection("billing")).toBe(false);
-  });
-
-  it("rejects unlinked external connections", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-    });
-    expect(await onDemand.canAccessConnection("inventory")).toBe(false);
-  });
-
-  it("rejects disabled connections", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-    });
-    expect(await onDemand.canAccessConnection("disabled_conn")).toBe(false);
-  });
-
-  it("enforces maxDynamicConnections limit", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-      maxDynamicConnections: 1,
-    });
-    expect(await onDemand.canAccessConnection("billing")).toBe(true);
-    onDemand.dynamicConnections.add("billing");
-    expect(await onDemand.canAccessConnection("other_conn")).toBe(false);
+  it("doesn't offer a virtual relationship to a connection outside the selection", async () => {
+    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"]);
+    const result = await getRelations(onDemand.catalog, [{ connection: "shop", schema: "public", table: "invoices" }]);
+    expect(result).not.toContain("billing");
   });
 
   it("describes existing in-scope tables in DBML format", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-    });
+    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"]);
     const result = await onDemand.describeTable([{ connection: "shop", schema: "public", table: "invoices" }]);
     expect(result).toContain('Table "invoices"');
     expect(result).toContain('"order_id" int4');
   });
 
-  it("returns out-of-scope notice when expandScope is disabled and table is in other connection", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: false,
-      autoDetectRelations: false,
-    });
+  it("says a connection outside the selection has to be selected", async () => {
+    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"]);
     const result = await onDemand.describeTable([{ connection: "billing", schema: "public", table: "orders" }]);
-    expect(result).toContain('connection "billing" is outside of scope (enable expand scope to query cross-database)');
+    expect(result).toContain('connection "billing" is not in the selected scope — select it to query it');
   });
 
-  it("returns no such table notice for unlinked non-existent table", async () => {
-    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"], {
-      expandScope: true,
-      autoDetectRelations: false,
-    });
-    const result = await onDemand.describeTable([{ connection: "inventory", schema: "public", table: "ghost" }]);
-    expect(result).toContain("no such table: inventory.public.ghost");
+  it("reports a missing table on a selected connection", async () => {
+    const onDemand = new OnDemandCatalog(mockCatalog, ["shop"]);
+    const result = await onDemand.describeTable([{ connection: "shop", schema: "public", table: "ghost" }]);
+    expect(result).toContain("no such table: shop.public.ghost");
   });
 });

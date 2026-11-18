@@ -7,8 +7,12 @@ import {
   type DoctorBatchKind,
   type DoctorPhase,
   type TableInfo,
+  type VirtualFk,
 } from "@/lib/types";
 import {
+  AI_DOCTOR_BATCH_CHAR_BUDGET,
+  AI_DOCTOR_BATCH_TIMEOUT_MS,
+  AI_DOCTOR_CACHE_TTL_SECONDS,
   AI_DOCTOR_CANDIDATE_TABLES,
   AI_DOCTOR_CONCURRENCY,
   AI_DOCTOR_MAX_TAGS_PER_TABLE,
@@ -16,13 +20,15 @@ import {
   AI_DOCTOR_PROBE_TIMEOUT_MS,
   AI_DOCTOR_TABLE_BATCH,
   AI_TEMPERATURE_DEFAULT,
+  llmSettings,
 } from "@/config";
+import { cached, hashKey } from "@/lib/cache";
 import { requestTimezone } from "@/lib/timezone";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, isAbortError } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
-import { dbmlTableKey, tablesToDbml, virtualFkColumnNotes } from "@/lib/introspect/dbml";
+import { dbmlTableKey, tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
 import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
 import { RelationshipVerifier } from "@/lib/ai/relationship-verifier";
@@ -76,6 +82,7 @@ export interface DiagnoseOptions {
   connectionId: string;
   phases: DoctorPhase[];
   relabelAll?: boolean;
+  fresh?: boolean;
   signal: AbortSignal;
   temperature?: number;
   relationshipSteps: number;
@@ -92,6 +99,67 @@ interface ToolOutcome {
 interface LabelRunResult {
   event: AiDoctorEvent;
   connectionNote: string | null;
+  reused: boolean;
+}
+
+interface RelationshipRunResult {
+  event: AiDoctorEvent;
+  reused: boolean;
+}
+
+interface ModelCall<T extends z.ZodType> {
+  tool: string;
+  description: string;
+  schema: T;
+  system: string;
+  prompt: string;
+  temperature: number;
+  maxSteps: number;
+}
+
+interface Answer<T> {
+  value: T;
+  reused: boolean;
+}
+
+function answerKey(call: ModelCall<z.ZodType>): string[] {
+  return [
+    "ai-doctor",
+    hashKey(
+      llmSettings?.provider,
+    llmSettings?.api,
+    llmSettings?.model,
+    llmSettings?.baseURL,
+    call.tool,
+    call.system,
+    call.prompt,
+      call.temperature,
+      call.maxSteps,
+    ),
+  ];
+}
+
+async function ask<T extends z.ZodType>(call: ModelCall<T>, signal: AbortSignal, fresh: boolean): Promise<Answer<z.output<T>>> {
+  const key = answerKey(call);
+  const options = { ttl: AI_DOCTOR_CACHE_TTL_SECONDS };
+  let reused = true;
+  async function askModel(): Promise<z.output<T>> {
+    reused = false;
+    const result = await generateText({
+      model: getAiModel(),
+      abortSignal: signal,
+      temperature: call.temperature,
+      system: call.system,
+      prompt: call.prompt,
+      tools: { [call.tool]: tool({ description: call.description, inputSchema: call.schema }) },
+      stopWhen: [hasToolCall(call.tool), stepCountIs(call.maxSteps)],
+    });
+    return payload(result, call.tool, call.schema);
+  }
+  const value = fresh ? await cached.revalidate(key, askModel, options) : await cached(key, askModel, options);
+  const checked = call.schema.safeParse(value);
+  if (checked.success) return { value: checked.data, reused };
+  return { value: await cached.revalidate(key, askModel, options), reused: false };
 }
 
 function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema: T): z.output<T> {
@@ -126,30 +194,26 @@ async function runLabels(
   notes: Map<string, string>,
   knownTags: string[],
   review: ConnectionReview,
+  signal: AbortSignal,
   opts: DiagnoseOptions,
 ): Promise<LabelRunResult> {
-  const result = await generateText({
-    model: getAiModel(),
-    abortSignal: opts.signal,
-    temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
-    system: LABEL_SYSTEM,
-    prompt: labelPrompt(conn, {
-      dbml: tablesToDbml(batch.tables, notes),
-      knownTags,
-      review,
-    }),
-    tools: {
-      [LABELS_TOOL]: tool({
-        description: "Report a label, tags and a note for every table.",
-        inputSchema: labelsSchema,
-      }),
+  const { value: raw, reused } = await ask(
+    {
+      tool: LABELS_TOOL,
+      description: "Report a label, tags and a note for every table.",
+      schema: labelsSchema,
+      system: LABEL_SYSTEM,
+      prompt: labelPrompt(conn, { dbml: tablesToDbml(batch.tables, notes), knownTags, review }),
+      temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
+      maxSteps: 2,
     },
-    stopWhen: [hasToolCall(LABELS_TOOL), stepCountIs(2)],
-  });
-  const raw = payload(result, LABELS_TOOL, labelsSchema);
+    signal,
+    opts.fresh ?? false,
+  );
   return {
     event: { type: "tables", id: batch.id, tables: review === "only" ? [] : findings.acceptTables(raw.tables) },
     connectionNote: review === "skip" ? null : (raw.connectionNote ?? null),
+    reused,
   };
 }
 
@@ -159,32 +223,36 @@ async function runRelationships(
   findings: DoctorFindings,
   index: TableIndex,
   tableNotes: Map<string, string>,
-  columnNotes: Map<string, string>,
+  virtualFks: VirtualFk[],
   verifier: RelationshipVerifier,
   channel: Channel<AiDoctorEvent>,
+  signal: AbortSignal,
   opts: DiagnoseOptions,
-): Promise<AiDoctorEvent> {
+): Promise<RelationshipRunResult> {
   const scope = index.relationshipScope(batch.tables, {
     charBudget: AI_DOCTOR_NAME_INDEX_CHAR_BUDGET,
     perColumn: AI_DOCTOR_CANDIDATE_TABLES,
   });
-  const dbml = tablesToDbml(scope, tableNotes, columnNotes);
+  const inScope = new Set(scope.map((t) => dbmlTableKey(t.schema, t.name)));
+  const existing = virtualFkRefs(
+    virtualFks.filter((v) => inScope.has(dbmlTableKey(v.fromSchema, v.fromTable)) || inScope.has(dbmlTableKey(v.toSchema, v.toTable))),
+    { resolveConnectionName: () => conn.connectionName, inScope: () => true },
+  );
+  const dbml = [tablesToDbml(scope, tableNotes), existing].filter(Boolean).join("\n\n");
   const sources = batch.tables.map((t) => dbmlTableKey(t.schema, t.name));
-  const result = await generateText({
-    model: getAiModel(),
-    abortSignal: opts.signal,
-    temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
-    system: RELATIONSHIP_SYSTEM,
-    prompt: relationshipPrompt(conn, dbml, sources),
-    tools: {
-      [RELATIONSHIPS_TOOL]: tool({
-        description: "Report the undeclared relationships found, or none.",
-        inputSchema: relationshipsSchema,
-      }),
+  const { value: raw, reused } = await ask(
+    {
+      tool: RELATIONSHIPS_TOOL,
+      description: "Report the undeclared relationships found, or none.",
+      schema: relationshipsSchema,
+      system: RELATIONSHIP_SYSTEM,
+      prompt: relationshipPrompt(conn, dbml, sources),
+      temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
+      maxSteps: opts.relationshipSteps,
     },
-    stopWhen: [hasToolCall(RELATIONSHIPS_TOOL), stepCountIs(opts.relationshipSteps)],
-  });
-  const raw = payload(result, RELATIONSHIPS_TOOL, relationshipsSchema);
+    signal,
+    opts.fresh ?? false,
+  );
   const candidates = findings.acceptRelationships(
     raw.relationships.map((r) => ({ ...r, label: r.label ?? null, joinHint: r.joinHint ?? null })),
   );
@@ -195,7 +263,18 @@ async function runRelationships(
     channel.push({ type: "rejected", id: batch.id, count: rejected.length, minMatchRatio: opts.minMatchRatio });
   }
 
-  return { type: "relationships", id: batch.id, relationships: verified };
+  return { event: { type: "relationships", id: batch.id, relationships: verified }, reused };
+}
+
+function isBatchTimeout(e: unknown, timeout: AbortSignal): boolean {
+  if (!timeout.aborted) return false;
+  if (e === timeout.reason || isAbortError(e)) return true;
+  return e instanceof Error && e.name === "TimeoutError";
+}
+
+function batchFailure(e: unknown, timeout: AbortSignal): string {
+  if (isBatchTimeout(e, timeout)) return `Timed out after ${Math.round(AI_DOCTOR_BATCH_TIMEOUT_MS / 1000)}s — run again to retry just this batch.`;
+  return errorMessage(e);
 }
 
 export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator<AiDoctorEvent> {
@@ -212,9 +291,12 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   const phases = opts.phases.length ? opts.phases : DOCTOR_PHASES;
   const labelTargets = opts.relabelAll ? tables : unlabelledTables(tables, overrides, conn.id);
 
-  const labelBatches = phases.includes("labels") ? batchTables(labelTargets, AI_DOCTOR_TABLE_BATCH) : [];
-  const relationshipBatches = phases.includes("relationships") ? batchTables(tables, AI_DOCTOR_TABLE_BATCH) : [];
-  const reviewBatch = phases.includes("labels") && labelBatches.length === 0 ? batchTables(tables, AI_DOCTOR_TABLE_BATCH)[0] : undefined;
+  function pack(list: TableInfo[]): DoctorBatch[] {
+    return batchTables(list, AI_DOCTOR_TABLE_BATCH, AI_DOCTOR_BATCH_CHAR_BUDGET);
+  }
+  const labelBatches = phases.includes("labels") ? pack(labelTargets) : [];
+  const relationshipBatches = phases.includes("relationships") ? pack(tables) : [];
+  const reviewBatch = phases.includes("labels") && labelBatches.length === 0 ? pack(tables)[0] : undefined;
   const labelJobs = reviewBatch ? [reviewBatch] : labelBatches;
 
   yield {
@@ -243,10 +325,6 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     maxTagsPerTable: AI_DOCTOR_MAX_TAGS_PER_TABLE,
   });
   const tableNotes = await labelNotes(conn.id);
-  const columnNotes = virtualFkColumnNotes(virtualFks, conn.id, {
-    resolveConnectionName: () => conn.name,
-    inScope: () => true,
-  });
   const knownTags = await searchTags();
   const verifier = new RelationshipVerifier(conn, {
     sampleRows: opts.sampleRows,
@@ -280,18 +358,23 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
       kind,
       tables: batch.tables.map((t) => dbmlTableKey(t.schema, t.name)),
     });
+    const timeout = AbortSignal.timeout(AI_DOCTOR_BATCH_TIMEOUT_MS);
+    const signal = AbortSignal.any([opts.signal, timeout]);
     try {
       if (kind === "labels") {
-        const { event, connectionNote } = await runLabels(catalog, batch, findings, tableNotes, knownTags, reviewFor(batch), opts);
-        channel.push(event);
-        if (connectionNote) channel.push({ type: "connection_note", note: connectionNote });
+        const result = await runLabels(catalog, batch, findings, tableNotes, knownTags, reviewFor(batch), signal, opts);
+        channel.push(result.event);
+        if (result.connectionNote) channel.push({ type: "connection_note", note: result.connectionNote });
+        if (result.reused) channel.push({ type: "batch_reused", id: batch.id, kind });
       } else {
-        channel.push(await runRelationships(catalog, batch, findings, index, tableNotes, columnNotes, verifier, channel, opts));
+        const result = await runRelationships(catalog, batch, findings, index, tableNotes, virtualFks, verifier, channel, signal, opts);
+        channel.push(result.event);
+        if (result.reused) channel.push({ type: "batch_reused", id: batch.id, kind });
       }
     } catch (e) {
       if (opts.signal.aborted) throw e;
       logAiError(e);
-      channel.push({ type: "batch_error", id: batch.id, kind, message: errorMessage(e) });
+      channel.push({ type: "batch_error", id: batch.id, kind, message: batchFailure(e, timeout) });
     }
     const left = (remaining.get(kind) ?? 1) - 1;
     remaining.set(kind, left);

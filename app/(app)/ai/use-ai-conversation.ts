@@ -172,7 +172,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
           question: q,
           connections: options.connections,
           autoDetectRelations: options.autoDetectRelations,
-          expandScope: options.expandScope,
           maxExplorationSteps: options.maxExplorationSteps,
           temperature: options.temperature,
           schemas: options.schemas,

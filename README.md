@@ -52,7 +52,21 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lizard_write;
 ```
 
-MySQL and MongoDB follow the same shape — a read-only user/role for `lizard_read`, and (optionally) a read-write one for `lizard_write`; grant only what each needs.
+MySQL follows the same shape — a read-only user for `lizard_read`, and (optionally) a read-write one for `lizard_write`; grant only what each needs.
+
+### MongoDB: separate read and write users are required
+
+MongoDB has **no read-only transaction or session mode** — unlike Postgres and MySQL, Lizard can't ask the server to refuse writes for one query. The only thing MongoDB enforces is the user's role, so for MongoDB the read user's role _is_ the read-only guarantee:
+
+```js
+// run in mongosh against the admin database (or wherever your users live)
+db.createUser({ user: "lizard_read", pwd: "…", roles: [{ role: "read", db: "orders_service" }] });
+db.createUser({ user: "lizard_write", pwd: "…", roles: [{ role: "readWrite", db: "orders_service" }] });
+```
+
+- Give `lizard_read` the built-in **`read`** role only — never `readWrite`, `dbOwner`, `root` or a custom role with write actions. Every AI, chart, query-console and browse query on a MongoDB connection runs as this user.
+- Give `lizard_write` **`readWrite`** if you want to edit documents from Lizard; leave it out and tick **Read-only connection** otherwise.
+- In the connection form, turn on separate read/write credentials. With a single username, that one user serves both reads and writes — so if it can write, nothing on the database side stops a query from writing.
 
 Lizard **never issues DDL against your databases** and never stores anything in them — all Lizard state (connections, overrides, virtual relationships, saved queries, dashboards, audit log) lives in its own metadata database: a local SQLite file by default (`./data/lizard.sqlite`), or a Postgres database of your own when `LIZARD_METADATA_URL` points at one — the option to use when running more than one Lizard instance.
 
@@ -74,7 +88,7 @@ The AI can _generate_ SQL but can never act outside the sandbox:
 
 1. **Read-only role**: AI/chart/browse queries run on the `lizard_read` role. Writes (CRUD forms only) use `lizard_write` with parameterized queries — model SQL never reaches a write-capable connection.
 2. **SQL Guard**: every AI/chart/federated query is parsed and validated — single `SELECT` only; multi-statements, DML/DDL, comments, `pg_sleep`, file/dblink/backend-control functions, sequence manipulation, row locking, `COPY`, and (on the federation path) `ATTACH`/`INSTALL`/file readers are all rejected. A hard `LIMIT` wrapper caps every result.
-3. **Belt and suspenders**: guarded queries additionally run inside a read-only transaction with a statement timeout (30s for Postgres/MySQL, 45s for federated DuckDB queries — see `config/database.ts`); federation attaches every database `READ_ONLY` and locks DuckDB's configuration + filesystem access before model SQL runs. Cancelling a running query (client Stop button, or the request simply disconnecting) destroys the underlying connection rather than waiting it out, so the database stops working on it immediately instead of just being abandoned client-side.
+3. **Belt and suspenders**: guarded queries additionally run inside a read-only transaction with a statement timeout (30s for Postgres/MySQL, 45s for federated DuckDB queries — see `config/database.ts`). MongoDB has no read-only transaction, so there the read user's `read` role is what stops writes — see [MongoDB: separate read and write users are required](#mongodb-separate-read-and-write-users-are-required); federation attaches every database `READ_ONLY` and locks DuckDB's configuration + filesystem access before model SQL runs. Cancelling a running query (client Stop button, or the request simply disconnecting) destroys the underlying connection rather than waiting it out, so the database stops working on it immediately instead of just being abandoned client-side.
 4. **Transparency**: the generated SQL and the set of databases touched are always shown in the UI, editable and re-runnable, and everything is recorded in the audit log.
 5. **Credentials encrypted at rest**: the database passwords Lizard stores are encrypted with AES-256-GCM under `LIZARD_ENCRYPTION_KEY`, so the metadata file is useless on its own — see below.
 6. **Adversarial test suite**: `npm test` runs 30+ injection/escape vectors against the guard (`tests/guard/`).

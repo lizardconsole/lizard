@@ -1,59 +1,49 @@
 import type { SystemModelMessage } from "ai";
 import { AI_PROMPT_CACHE_TTL } from "@/config";
-import { DBML_MEDIA_TYPE } from "@/lib/introspect/dbml";
 import { lines } from "@/lib/str";
 import type { AiPromptVariable } from "@/lib/types";
 import type { ForcedConnection } from "./agent";
-import type { Skeleton, SkeletonDetail } from "./skeleton";
-
-export const HEADING: Record<SkeletonDetail, string> = {
-  dbml: `Schema as DBML (${DBML_MEDIA_TYPE}) — complete: every column with its type and settings, Ref lines for foreign keys. \`//\` lines are comments; a relation marked VIRTUAL RELATIONSHIP is joinable but has no foreign key in the database:`,
-  columns: "Schema (complete — every column, with type/pk/fk→ref/enum):",
-  names: "Schema (tables and column names, no types):",
-  tables: "Schema (table names only):",
-};
-
-const TOOL_GUIDANCE: Record<SkeletonDetail, string> = {
-  dbml: "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
-  columns: "Above complete. Call TOOL in turn 1. Tools only if a needed table looks absent, or to confirm a cross-connection relation.",
-  names:
-    "Column names above complete; types and enum values not. describe_table only where a type or enum value decides the SQL — else call TOOL in turn 1.",
-  tables:
-    "Look up tables via tools when column names or relations are ambiguous. If table structure clear from the skeleton or prompt, call TOOL immediately in turn 1.",
-};
-
-const TRUNCATED_GUIDANCE =
-  "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column (full catalog) first, then describe_table.";
+import type { Skeleton } from "./skeleton";
 
 export interface SystemPromptArgs {
   skeleton: Skeleton;
   rules: string;
   finalToolName: string;
   maxExplorationSteps: number;
+  forced?: ForcedConnection | null | undefined;
 }
 
-export function schemaHeading(skeleton: Skeleton): string {
-  return skeleton.truncated ? "Schema (PARTIAL listing of table names — not all tables shown):" : HEADING[skeleton.detail];
+export function isMongoPlan(forced: ForcedConnection | null | undefined): boolean {
+  return forced?.dialect === "mongo";
 }
 
-export function schemaBody(skeleton: Skeleton): string {
-  return skeleton.detail === "dbml" ? `\`\`\`dbml\n${skeleton.text}\n\`\`\`` : skeleton.text;
+const SQL_BASE_RULES = lines(
+  "- SELECT only. One statement. No comments. No semicolons.",
+  "- Never invent a literal filter value. Before filtering a text or enum column on a specific value, confirm how that value is actually stored (preview_data, or search_table_or_column) instead of assuming its spelling, casing or encoding.",
+  "- Never query or reference tables that do not exist in the provided Schema. Only use tables explicitly present in the schema skeleton or verified via exploration tools. If a requested entity/table is not in the active connection scope, never invent table names.",
+);
+
+const MONGO_BASE_RULES = lines(
+  "- sql: one read-only MongoDB shell command.",
+  "- Only collections and fields from the schema or tool results; never invent a filter value.",
+);
+
+export function schemaSection(skeleton: Skeleton): string {
+  return `Schema:\n\`\`\`dbml\n${skeleton.text}\n\`\`\``;
 }
 
-export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSteps }: SystemPromptArgs): string {
-  const guidance = skeleton.truncated ? TRUNCATED_GUIDANCE : TOOL_GUIDANCE[skeleton.detail].replaceAll("TOOL", finalToolName);
+function turnGuidance(skeleton: Skeleton, finalToolName: string, maxExplorationSteps: number): string {
+  const first = skeleton.complete ? `Schema is complete — call ${finalToolName} in turn 1 when it answers the question. ` : "";
+  return `${first}Batch tool calls per turn. Budget: ${maxExplorationSteps} turns max before calling ${finalToolName}.`;
+}
+
+export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSteps, forced }: SystemPromptArgs): string {
+  const mongo = isMongoPlan(forced);
   return lines.dual(
-    "Lizard SQL planner.",
-    schemaHeading(skeleton),
-    schemaBody(skeleton),
-    `${guidance} Batch tool calls per turn; skip tables not needed. Budget: ${maxExplorationSteps} turns max before calling ${finalToolName}.`,
-    lines(
-      "RULES (strict):",
-      "- SELECT only. One statement. No comments. No semicolons.",
-      "- Never invent a literal filter value. Before filtering a text or enum column on a specific value, confirm how that value is actually stored (preview_data, or search_table_or_column) instead of assuming its spelling, casing or encoding.",
-      "- Never query or reference tables that do not exist in the provided Schema. Only use tables explicitly present in the schema skeleton or verified via exploration tools. If a requested entity/table is not in the active connection scope, never invent table names.",
-      rules,
-    ),
+    mongo ? "Lizard MongoDB query planner." : "Lizard SQL planner.",
+    schemaSection(skeleton),
+    turnGuidance(skeleton, finalToolName, maxExplorationSteps),
+    lines("RULES (strict):", mongo ? MONGO_BASE_RULES : SQL_BASE_RULES, rules),
   );
 }
 
@@ -99,21 +89,21 @@ export function todayQuestion(today: string, question: string): string {
 
 export function healErrorMessage(error: string | undefined, finalToolName: string): string {
   return lines.dual(
-    lines("The generated SQL encountered a database execution error:", `"${error}"`),
-    `Please fix the SQL statement so it executes correctly without this error. Re-call ${finalToolName} with the corrected plan.`,
+    lines("The generated query encountered a database execution error:", `"${error}"`),
+    `Please fix the query so it executes correctly without this error. Re-call ${finalToolName} with the corrected plan.`,
   );
 }
 
 export function joinRule(autoDetectRelations: boolean): string {
   if (autoDetectRelations) return "- Joins: verify guessed relations using test_relation.";
-  return "- Joins: real FK or declared VIRTUAL FK only (Ref lines / fk → column notes / get_relations) — never match on column names alone. No relation → single table, or note in explanation.";
+  return "- Joins: only on Ref lines / get_relations — never match on column names alone. No relation → single table, or note in explanation.";
 }
 
 function sharedRules(autoDetectRelations: boolean, includeExplanation = true, includeMetadata = true): string {
   return lines(
     joinRule(autoDetectRelations),
     "- Enum values: exact match, as listed in enum notes.",
-    "- Top-N questions: explicit LIMIT. Keep result sets small, aggregate where sensible.",
+    "- Top-N questions: explicit limit. Keep result sets small, aggregate where sensible.",
     includeExplanation && "- explanation: 1-2 plain sentences — what the query does, which services touched.",
     includeMetadata && "- tablesUsed: list of table names touched in the query (e.g. ['orders', 'customers']).",
     includeMetadata && "- filtersApplied: list of filter conditions applied (e.g. [\"status = 'completed'\", 'date >= 2026-01-01']).",
@@ -122,6 +112,7 @@ function sharedRules(autoDetectRelations: boolean, includeExplanation = true, in
 }
 
 function tableRefRule({ dialect, target }: ForcedConnection): string {
+  if (dialect === "mongo") return "db.<collection>";
   if (dialect === "mysql") return "table only, no schema/db prefix";
   if (dialect === "postgres") return "schema.table (e.g. public.tablename — always qualify with the schema name)";
   if (dialect === "duckdb" && target === "single")
@@ -145,7 +136,6 @@ export function sqlRules(
   return lines(
     `- target: "single" (1 connection — dialect=that engine; postgres tables as schema.table, mysql as table only, no schema/db prefix) or "federated" (>1 connection — dialect="duckdb"; every table as connection.schema.table, mysql db maps to a same-named schema; file connections (duckdb engine) as connection.table).`,
     `- DuckDB ≈ Postgres — date_trunc/intervals/joins/CTEs all work; prefer ANSI SQL valid in both.`,
-    `- Cross-connection joins: no real FKs — use VIRTUAL FK hints / get_relations for join columns.`,
     sharedRules(autoDetectRelations, includeExplanation, includeMetadata),
   );
 }

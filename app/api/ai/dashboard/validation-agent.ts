@@ -3,7 +3,7 @@ import { tool, hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/lib/types";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
-import { sqlDialectSchema } from "@/lib/schemas/dashboard";
+import { queryDialectSchema } from "@/lib/schemas/dashboard";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
 import {
@@ -11,14 +11,13 @@ import {
   toolInput,
   canonicalizeAndValidateScope,
   prepareCachedStep,
-  initialSchemaDbml,
   countScopeTables,
   toolDbmlOutput,
 } from "../agent";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemMessages } from "./prompts";
-import { buildSkeleton, skeletonCovers } from "../skeleton";
+import { buildSkeleton, skeletonCovers, skeletonDetail } from "../skeleton";
 import { runGuardedQuery } from "@/lib/execute";
 import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
@@ -209,7 +208,7 @@ async function resolveRealisticVariables(variables: DashboardVariable[], actor: 
 }
 
 const fixesSchema = z.object({
-  fixes: z.array(querySpecSchema.extend({ id: z.string(), dialect: sqlDialectSchema })),
+  fixes: z.array(querySpecSchema.extend({ id: z.string(), dialect: queryDialectSchema })),
 });
 
 const FINAL_TOOL_NAME = "submit_fixes";
@@ -220,19 +219,17 @@ export interface FixAgentOptions {
   temperature: number | undefined;
   maxSteps: number | undefined;
   autoDetectRelations: boolean | undefined;
-  expandScope: boolean | undefined;
   hasVariables: boolean;
   signal: AbortSignal;
 }
 
 export async function* runFixAgent(
   failing: (QueryItem & { error: string })[],
-  { scope, schemas, temperature, maxSteps, autoDetectRelations = false, expandScope = false, hasVariables, signal }: FixAgentOptions,
+  { scope, schemas, temperature, maxSteps, autoDetectRelations = false, hasVariables, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
-  const onDemandCatalog = new OnDemandCatalog(catalog, scope, { expandScope, autoDetectRelations });
-  const forcedConnection = resolveForcedConnection(catalog, scope);
-  const forced = expandScope ? null : forcedConnection;
+  const onDemandCatalog = new OnDemandCatalog(catalog, scope, { autoDetectRelations });
+  const forced = resolveForcedConnection(catalog, scope);
   const resolveConnectionName = await connectionNameResolver(catalog);
 
   const failingContext = failing.map((f) => `${f.title} ${f.query.sql} ${f.error} ${f.requiredColumns?.join(" ") ?? ""}`).join(" ");
@@ -252,7 +249,7 @@ export async function* runFixAgent(
     }),
   };
 
-  const initialDbml = initialSchemaDbml({ skeleton, catalog, scope, resolveConnectionName });
+  const initialDbml = skeleton.text;
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
@@ -263,12 +260,11 @@ export async function* runFixAgent(
     type: "tool_result",
     id: "initial_schema_context",
     name: "initial_schema_feed",
-    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${scope.join(", ")}) to LLM`,
+    summary: `Fed ${skeletonDetail(skeleton)} DBML schema (${tableCount} tables across ${scope.join(", ")}) to LLM`,
     output: {
       scope,
       schemas: schemas ?? "all",
-      skeletonDetail: skeleton.detail,
-      skeletonText: skeleton.detail === "dbml" ? undefined : skeleton.text,
+      skeletonDetail: skeletonDetail(skeleton),
     },
     dbml: initialDbml || undefined,
   };
@@ -334,7 +330,7 @@ export async function* runFixAgent(
 
   const result = await resultPromise;
   logAiUsage(
-    { tool: FINAL_TOOL_NAME, steps: result.steps.length, skeleton: skeleton.detail },
+    { tool: FINAL_TOOL_NAME, steps: result.steps.length, skeleton: skeletonDetail(skeleton) },
     {
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
@@ -349,7 +345,6 @@ export async function* runFixAgent(
   if (call) {
     const parsed = toolInput(fixesSchema).safeParse(call.input);
     if (parsed.success) {
-      const forced = forcedConnection && onDemandCatalog.dynamicConnections.size === 0 ? forcedConnection : null;
       for (const f of parsed.data.fixes) {
         const candidate = {
           sql: f.sql,
@@ -358,7 +353,7 @@ export async function* runFixAgent(
           connections: forced ? [forced.name] : f.connections,
         };
         try {
-          await canonicalizeAndValidateScope(candidate, onDemandCatalog, scope, expandScope);
+          await canonicalizeAndValidateScope(candidate, onDemandCatalog);
         } catch (e) {
           logAiError(e);
           continue;
@@ -424,7 +419,6 @@ export async function* validateAndFixDashboard(
         temperature: undefined,
         maxSteps: undefined,
         autoDetectRelations: undefined,
-        expandScope: undefined,
         hasVariables: true,
         signal,
       });

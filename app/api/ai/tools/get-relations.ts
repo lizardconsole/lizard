@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Catalog, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { matchesGlob, vfkMatchesSource } from "@/lib/introspect/virtual-fk";
-import { virtualFksToDbml } from "@/lib/introspect/dbml";
+import { virtualFkRefs } from "@/lib/introspect/dbml";
 import { catalogIndex, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionNameResolver, findTable } from "../catalog-text";
 import type { TableRef } from "./describe-table";
@@ -44,9 +44,11 @@ function getRelationsForOne(
 
   const connId = found.conn.connectionId;
   const connName = found.conn.connectionName;
-  for (const v of catalogIndex(catalog).vfksByConnection.get(connId) ?? []) {
+  const index = catalogIndex(catalog);
+  for (const v of index.vfksByConnection.get(connId) ?? []) {
     if (!vfkTouchesTable(v, connId, connName, schema, table)) continue;
-    hits.push(virtualFksToDbml([v], { resolveConnectionName, inScope: () => true }));
+    const line = virtualFkRefs([v], { resolveConnectionName, inScope: (name: string) => index.byName.has(name) });
+    if (line) hits.push(line);
   }
   return hits.length ? hits.join("\n") : "// no relations found";
 }
