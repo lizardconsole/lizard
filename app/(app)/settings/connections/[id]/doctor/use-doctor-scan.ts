@@ -17,13 +17,14 @@ import { request } from "@/lib/request";
 import { relationshipKey, tableKey } from "./finding-rows";
 
 export interface DoctorScanState {
+  phases: DoctorPhase[];
   running: DoctorPhase[];
   scope: DoctorScope | null;
   labelsDone: number;
   relationshipsDone: number;
   completed: DoctorPhase[];
-  lastFinished: DoctorPhase | null;
   rejected: number;
+  reused: number;
   tables: DoctorTableFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
@@ -34,22 +35,20 @@ export interface DoctorScanState {
 export interface StartOptions {
   phases?: DoctorPhase[] | undefined;
   relabelAll?: boolean | undefined;
+  fresh?: boolean | undefined;
   temperature?: number | undefined;
   relationships: RelationshipSettingsValue;
 }
 
-export interface UseDoctorScanOptions {
-  onPhaseComplete?(phase: DoctorPhase, state: DoctorScanState): void;
-}
-
 const EMPTY: DoctorScanState = {
+  phases: [],
   running: [],
   scope: null,
   labelsDone: 0,
   relationshipsDone: 0,
   completed: [],
-  lastFinished: null,
   rejected: 0,
+  reused: 0,
   tables: [],
   relationships: [],
   warnings: [],
@@ -81,6 +80,9 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "connection_note":
       state.connectionNote = event.note;
       return;
+    case "batch_reused":
+      state.reused += 1;
+      return;
     case "batch_error":
       if (event.kind === "labels") state.labelsDone += 1;
       if (event.kind === "relationships") state.relationshipsDone += 1;
@@ -89,7 +91,6 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "phase_done":
       state.running = state.running.filter((p) => p !== event.phase);
       if (!state.completed.includes(event.phase)) state.completed.push(event.phase);
-      state.lastFinished = event.phase;
       return;
     case "error":
       state.error = event.message;
@@ -101,12 +102,10 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
   }
 }
 
-export function useDoctorScan(connectionId: string, options: UseDoctorScanOptions = {}) {
+export function useDoctorScan(connectionId: string) {
   const [state, setState] = useState<DoctorScanState>(EMPTY);
   const controller = useRef<AbortController | null>(null);
   const runId = useRef(0);
-  const onPhaseComplete = useRef(options.onPhaseComplete);
-  onPhaseComplete.current = options.onPhaseComplete;
 
   const stop = useCallback(() => {
     runId.current += 1;
@@ -118,34 +117,20 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
   }, []);
 
   const start = useCallback(
-    async ({ phases = DOCTOR_PHASES, relabelAll = false, temperature, relationships }: StartOptions) => {
+    async ({ phases = DOCTOR_PHASES, relabelAll = false, fresh = false, temperature, relationships }: StartOptions) => {
       controller.current?.abort();
       const ac = new AbortController();
       controller.current = ac;
       const id = (runId.current += 1);
       const current = () => runId.current === id;
 
-      const latestState: DoctorScanState = {
-        running: [...phases],
-        error: null,
-        warnings: [],
-        scope: null,
-        lastFinished: null,
-        labelsDone: 0,
-        relationshipsDone: 0,
-        rejected: 0,
-        tables: [],
-        relationships: [],
-        connectionNote: null,
-        completed: state.completed.filter((p) => !phases.includes(p)),
-      };
-
       setState((s) => {
+        s.phases = phases;
         s.running = phases;
         s.error = null;
         s.warnings = [];
+        s.reused = 0;
         s.scope = null;
-        s.lastFinished = null;
         if (phases.includes("labels")) {
           s.labelsDone = 0;
           s.connectionNote = null;
@@ -165,6 +150,7 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
             connectionId,
             phases,
             relabelAll,
+            fresh,
             temperature,
             relationshipSteps: relationships.relationshipSteps,
             sampleRows: relationships.sampleRows,
@@ -175,8 +161,6 @@ export function useDoctorScan(connectionId: string, options: UseDoctorScanOption
         for await (const event of events) {
           if (!current()) return;
           setState((s) => reduce(s, event));
-          reduce(latestState as Draft<DoctorScanState>, event);
-          if (event.type === "phase_done") onPhaseComplete.current?.(event.phase, latestState);
         }
       } catch (e) {
         if (current() && !isAbortError(e)) {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
-import { TableIndex, batchTables, unlabelledTables, unresolvedForeignKeyColumns } from "@/lib/ai/doctor-batches";
+import { TableIndex, batchTables, compactTable, unlabelledTables, unresolvedForeignKeyColumns } from "@/lib/ai/doctor-batches";
+import { estimateDbmlChars } from "@/lib/introspect/dbml";
 import type { ColumnInfo, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
 
 function column(name: string, udtName = "int8"): ColumnInfo {
@@ -174,6 +175,28 @@ describe("doctor batching", () => {
     expect(batches.flatMap((b) => b.tables.map((t) => t.name))).toEqual(tables.map((t) => t.name));
   });
 
+  it("starts a new batch once the next table would overflow the character budget", () => {
+    const wide = (name: string) =>
+      table(
+        "public",
+        name,
+        Array.from({ length: 40 }, (_, i) => `col_${i}`),
+      );
+    const tables = [wide("a"), wide("b"), wide("c"), table("public", "d", ["id"])];
+    const budget = estimateDbmlChars([tables[0]!]) + estimateDbmlChars([tables[3]!]);
+    const batches = batchTables(tables, 25, budget);
+    expect(batches.map((b) => b.tables.map((t) => t.name))).toEqual([["a"], ["b"], ["c", "d"]]);
+  });
+
+  it("still sends a table larger than the budget, on its own", () => {
+    const huge = table(
+      "public",
+      "huge",
+      Array.from({ length: 200 }, (_, i) => `col_${i}`),
+    );
+    expect(batchTables([huge, users], 25, 10).map((b) => b.tables.map((t) => t.name))).toEqual([["huge"], ["users"]]);
+  });
+
   it("treats undeclared id-suffixed columns as reference candidates", () => {
     expect(unresolvedForeignKeyColumns(orders)).toEqual(["user_id", "cust_id"]);
   });
@@ -231,5 +254,33 @@ describe("TableIndex.relationshipScope", () => {
     expect(names).toContain("orders");
     expect(names).toContain("users");
     expect(names).not.toContain("invoices");
+  });
+
+  it("sends matched targets as keys only, and the batch in full", () => {
+    const wideUsers = table("public", "users", ["id", "email", "name", "address", "phone"]);
+    const scope = new TableIndex([orders, wideUsers, invoices]).relationshipScope([orders], { charBudget: 1, perColumn: 5 });
+    expect(scope.find((t) => t.name === "users")?.columns.map((c) => c.name)).toEqual(["id"]);
+    expect(scope.find((t) => t.name === "orders")?.columns).toHaveLength(orders.columns.length);
+  });
+
+  it("stops adding lower-ranked targets once the budget is spent", () => {
+    const many = Array.from({ length: 30 }, (_, i) => table("public", `user_${i}`, ["id"]));
+    const index = new TableIndex([orders, ...many]);
+    const tight = index.relationshipScope([orders], { charBudget: 1, perColumn: 30 });
+    const loose = index.relationshipScope([orders], { charBudget: 1_000, perColumn: 30 });
+    expect(tight.length).toBeLessThan(loose.length);
+    expect(estimateDbmlChars(loose.filter((t) => t.name !== "orders"))).toBeLessThanOrEqual(1_000);
+  });
+});
+
+describe("compactTable", () => {
+  it("keeps primary and unique key columns and drops the rest", () => {
+    const t = table("public", "accounts", ["id", "code", "name", "notes"], { uniqueConstraints: [["code"]] });
+    expect(compactTable(t).columns.map((c) => c.name)).toEqual(["id", "code"]);
+  });
+
+  it("keeps the first column of a table with no keys", () => {
+    const t = table("public", "log", ["at", "message"], { primaryKey: [] });
+    expect(compactTable(t).columns.map((c) => c.name)).toEqual(["at"]);
   });
 });

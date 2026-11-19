@@ -165,7 +165,7 @@ function likeTerm(q: string): string {
   return `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 }
 
-async function exists(sql: string, ...params: string[]): Promise<boolean> {
+export async function exists(sql: string, ...params: string[]): Promise<boolean> {
   return !!(await statement(sql).get(...params));
 }
 
@@ -689,25 +689,6 @@ export function isTeamManager(teamId: string, userId: string): Promise<boolean> 
 
 export function isTeamEditor(teamId: string, userId: string): Promise<boolean> {
   return exists("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1", teamId, userId);
-}
-
-interface TeamMemberRoleRow {
-  role: TeamRole;
-}
-
-export async function teamRoleById(teamId: string, userId: string): Promise<TeamRole | null> {
-  const row = await statement("SELECT role FROM team_members WHERE team_id = ? AND user_id = ? LIMIT 1").get<TeamMemberRoleRow>(
-    teamId,
-    userId,
-  );
-  return row?.role ?? null;
-}
-
-export async function teamRoleByName(teamName: string, userId: string): Promise<TeamRole | null> {
-  const row = await statement(
-    "SELECT tm.role FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.name = ? AND tm.user_id = ? LIMIT 1",
-  ).get<TeamMemberRoleRow>(teamName, userId);
-  return row?.role ?? null;
 }
 
 export async function countTeamManagers(teamId: string): Promise<number> {

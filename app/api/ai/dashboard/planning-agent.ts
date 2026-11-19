@@ -12,9 +12,8 @@ import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
 import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "../provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
-import { buildSkeleton, skeletonCovers } from "../skeleton";
+import { buildSkeleton, skeletonCovers, skeletonDetail } from "../skeleton";
 import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
-import { catalogToDbml } from "@/lib/introspect/dbml";
 import { lines } from "@/lib/str";
 import { systemMessages, sqlRules, todayQuestion } from "../prompts";
 import { DASHBOARD_RULES, DATE_RANGE_RULE, NO_DATE_RANGE_RULE } from "./prompts";
@@ -75,7 +74,6 @@ function pinToForcedConnection(target: unknown, forced: ForcedConnection): void 
 
 export interface PlanningAgentOptions {
   autoDetectRelations: boolean | undefined;
-  expandScope: boolean | undefined;
   wantsDateRange: boolean;
   maxExplorationSteps: number | undefined;
   temperature: number | undefined;
@@ -102,7 +100,6 @@ export async function* runDashboardPlanningAgent(
   rawScope: string[],
   {
     autoDetectRelations = false,
-    expandScope = false,
     wantsDateRange,
     maxExplorationSteps = AI_DASHBOARD_MAX_EXPLORATION_STEPS,
     temperature,
@@ -113,13 +110,13 @@ export async function* runDashboardPlanningAgent(
 ): AsyncGenerator<AiAgentEvent<never>, PlanningAgentResult> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
-  const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
+  const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { autoDetectRelations });
   const resolveConnectionName = await connectionNameResolver(catalog);
   const skeleton = buildSkeleton({ catalog, scope: rawScope, resolveConnectionName });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const dateRangeRule = wantsDateRange ? DATE_RANGE_RULE : NO_DATE_RANGE_RULE;
   const extraSystemRules = lines.dual(
-    sqlRules(expandScope ? null : forcedConnection, autoDetectRelations, false),
+    sqlRules(forcedConnection, autoDetectRelations, false),
     lines("Planning a WHOLE DASHBOARD. Additional rules:", DASHBOARD_RULES, dateRangeRule),
   );
   const today = todayInZone(await requestTimezone());
@@ -134,10 +131,7 @@ export async function* runDashboardPlanningAgent(
     }),
   };
 
-  const initialDbml = catalogToDbml(catalog, {
-    scope: rawScope,
-    resolveConnectionName,
-  });
+  const initialDbml = skeleton.text;
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
@@ -148,12 +142,12 @@ export async function* runDashboardPlanningAgent(
     type: "tool_result",
     id: "initial_schema_context",
     name: "initial_schema_feed",
-    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
+    summary: `Fed ${skeletonDetail(skeleton)} DBML schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
     output: {
       prompt,
       scope: rawScope,
       schemas: schemas ?? "all",
-      skeletonDetail: skeleton.detail,
+      skeletonDetail: skeletonDetail(skeleton),
       skeletonText: skeleton.text,
       systemRules: extraSystemRules,
       today,
@@ -173,6 +167,7 @@ export async function* runDashboardPlanningAgent(
       maxExplorationSteps,
       today,
       followUp: !!initialMessages,
+      forced: forcedConnection,
     }),
     messages,
     tools,
@@ -208,7 +203,7 @@ export async function* runDashboardPlanningAgent(
 
   const result = await resultPromise;
   logAiUsage(
-    { tool: FINAL_TOOL_NAME, steps: result.steps.length, skeleton: skeleton.detail },
+    { tool: FINAL_TOOL_NAME, steps: result.steps.length, skeleton: skeletonDetail(skeleton) },
     {
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
@@ -226,7 +221,7 @@ export async function* runDashboardPlanningAgent(
   }
   yield { type: "phase", phase: "planning" };
   const rawInput = toolInputObject(finalCall.input, "dashboard plan");
-  if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
+  if (forcedConnection) {
     if (Array.isArray(rawInput.panels)) {
       for (const p of rawInput.panels) pinToForcedConnection(p, forcedConnection);
     }

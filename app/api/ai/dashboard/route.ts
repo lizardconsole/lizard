@@ -19,7 +19,6 @@ const bodySchema = z
       .min(1, "Pick at least one connection to plan against.")
       .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     autoDetectRelations: z.boolean().optional(),
-    expandScope: z.boolean().optional(),
     wantsDateRange: z.boolean().default(true),
     maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
@@ -39,7 +38,6 @@ async function* runDashboardGenerate(
 ): AsyncGenerator<AiDashboardEvent, void, unknown> {
   yield* planDashboard(body.prompt, body.connections, {
     autoDetectRelations: body.autoDetectRelations ?? false,
-    expandScope: body.expandScope ?? false,
     wantsDateRange: body.wantsDateRange,
     maxExplorationSteps: body.maxExplorationSteps,
     temperature: body.temperature,

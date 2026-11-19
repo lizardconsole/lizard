@@ -122,15 +122,11 @@ export interface DoctorScope {
   phases: DoctorPhase[];
 }
 
-export interface DoctorProgress {
-  labels: string | null;
-  relationships: string | null;
-}
-
 export type AiDoctorEvent =
   | { type: "scope"; scope: DoctorScope }
   | { type: "batch_start"; id: string; kind: DoctorPhase; tables: string[] }
   | { type: "batch_error"; id: string; kind: DoctorPhase; message: string }
+  | { type: "batch_reused"; id: string; kind: DoctorPhase }
   | { type: "tables"; id: string; tables: DoctorTableFinding[] }
   | { type: "relationships"; id: string; relationships: DoctorRelationshipFinding[] }
   | { type: "rejected"; id: string; count: number; minMatchRatio: number }

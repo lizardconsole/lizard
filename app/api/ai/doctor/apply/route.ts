@@ -65,7 +65,7 @@ function virtualFkKey(fk: VirtualFkIdentity): string {
 
 export const POST = handler(async function POST(req) {
   const body = bodySchema.parse(await req.json());
-  const user = await permission.connection(body.connectionId, "write");
+  const user = await permission.metadata(body.connectionId);
 
   const relationships = await transaction(async () => {
     const storedOverrides = await listTableOverridesForConnection(body.connectionId);

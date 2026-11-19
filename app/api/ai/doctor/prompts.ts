@@ -24,7 +24,7 @@ export const LABEL_SYSTEM = lines.dual(
 
 export const RELATIONSHIP_SYSTEM = lines.dual(
   "Find joins the schema implies but never declared.",
-  "Declared foreign keys are `Ref:` lines; existing virtual ones are in column notes. Propose neither.",
+  "Every `Ref:` line already exists — propose none of them.",
   lines(
     "Propose a relationship when a column is evidently a reference (*_id/*_key/*_code matching a target table, a shared natural key, a note saying so):",
     "- fromSchema/fromTable: a SOURCE table.",

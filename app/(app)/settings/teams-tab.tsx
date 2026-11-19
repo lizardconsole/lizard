@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
@@ -17,9 +17,11 @@ import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/use-connections";
 import { UserCombobox, useUser } from "./user-combobox";
+import { teamPageHref } from "./team-page-params";
 import { request } from "@/lib/request";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { config } from "@/config/client";
+import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 
 const TEAMS_QUERY_KEY = ["teams"] as const;
 
@@ -35,17 +37,15 @@ interface TeamRow {
 
 interface TeamCardProps {
   team: TeamRow;
+  href: string;
   onTagClick?(tag: string): void;
 }
 
-function TeamCard({ team, onTagClick }: TeamCardProps) {
+function TeamCard({ team, href, onTagClick }: TeamCardProps) {
   const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
 
   return (
-    <Link
-      href={`/settings/teams/${team.id}`}
-      className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
+    <Link href={href} className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <Card
         className="group h-full p-4 space-y-2 border border-l ring-0 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
         style={
@@ -98,15 +98,45 @@ const useTeamsParams = createQuerySchema({
   connection: z.string().default(""),
   member: z.string().default(""),
   page: z.coerce.number().default(0),
+  user: z.array(z.string()).default([]),
 });
+
+interface AddingUsersBannerProps {
+  userIds: string[];
+  onCancel(): void;
+}
+
+function AddingUsersBanner({ userIds, onCancel }: AddingUsersBannerProps) {
+  const { user } = useUser(userIds.length === 1 ? userIds[0] : undefined);
+  const who = userIds.length === 1 ? (user ? user.name || user.email : "this user") : `${userIds.length} users`;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-[12.5px]">
+      <span style={{ color: "var(--muted-foreground)" }}>
+        <UserPlus className="mr-1.5 inline size-3.5 align-[-2px]" />
+        Pick a team to add <span className="font-medium text-foreground">{who}</span> to.
+      </span>
+      <Button variant="ghost" size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
 
 export function TeamsTab() {
   const PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const { isAdmin } = useAuth();
 
-  const [{ q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam }, setParams] = useTeamsParams({
-    debounce: 200,
-  });
+  const [{ q: search, tags: tagFilter, connection: connectionFilter, member: memberFilter, page: pageParam, user: userParam }, setParams] =
+    useTeamsParams({
+      debounce: 200,
+    });
+  const [, setParamsNow] = useTeamsParams();
+  const addingUserIds = config.auth.mode === "sso" ? [] : userParam;
+  const teamHref = (team: TeamRow) =>
+    addingUserIds.length > 0 && team.name !== ADMIN_TEAM
+      ? teamPageHref(team.id, { add: "true", user: addingUserIds })
+      : `/settings/teams/${team.id}`;
   const page = Math.max(1, pageParam || 1);
   const { connection: connectionFilterInfo } = useConnection(connectionFilter || undefined);
   const { user: memberFilterInfo } = useUser(memberFilter || undefined);
@@ -181,6 +211,8 @@ export function TeamsTab() {
         )}
       </div>
 
+      {addingUserIds.length > 0 && <AddingUsersBanner userIds={addingUserIds} onCancel={() => setParamsNow({ user: null })} />}
+
       <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
@@ -198,7 +230,7 @@ export function TeamsTab() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {teams.map((t) => (
-            <TeamCard key={t.id} team={t} onTagClick={handleTagClick} />
+            <TeamCard key={t.id} team={t} href={teamHref(t)} onTagClick={handleTagClick} />
           ))}
         </div>
       )}

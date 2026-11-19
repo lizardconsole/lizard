@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { querySourceFieldsSchema, sqlDialectSchema, variableNameSchema } from "@/lib/schemas/dashboard";
+import { querySourceFieldsSchema, queryDialectSchema, variableNameSchema } from "@/lib/schemas/dashboard";
 import { chartPlanSchema } from "../chart-plan";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
 import type { DatetimeRange } from "@/lib/date-presets";
 
 const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
 
-const querySourceSchema = z.object({ ...querySourceFieldsSchema, dialect: sqlDialectSchema });
+const querySourceSchema = z.object({ ...querySourceFieldsSchema, dialect: queryDialectSchema });
 
 const variableName = variableNameSchema.refine((name) => !RESERVED_VARIABLE_NAMES.has(name), {
   message: `Reserved name — ${[...RESERVED_VARIABLE_NAMES].join(", ")} are the built-in date-range and autocomplete-search tokens.`,

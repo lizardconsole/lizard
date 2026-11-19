@@ -151,7 +151,7 @@ const catalog: Catalog = {
 
 describe("searchTableOrColumn", () => {
   it("returns no matches untouched", async () => {
-    expect(await searchTableOrColumn(catalog, ["zzz_nonexistent"])).toEqual({ format: "csv", text: "no matches" });
+    expect(await searchTableOrColumn(catalog, ["zzz_nonexistent"])).toEqual({ format: "text", text: "no matches" });
   });
 
   it("returns full DBML for a small match set, with score in the table Note", async () => {
@@ -179,11 +179,11 @@ describe("searchTableOrColumn", () => {
     expect(text).not.toContain("fk → public.customers.id");
   });
 
-  it("falls back to the scored CSV format once the DBML estimate is over budget", async () => {
+  it("stays DBML when the matches don't fit, naming the tables it couldn't show", async () => {
     const { format, text } = await searchTableOrColumn(catalog, ["revenue"], undefined, 15, 10);
-    expect(format).toBe("csv");
-    expect(text.startsWith("table,score,columns")).toBe(true);
+    expect(format).toBe("dbml");
     expect(text).toContain("mydb.public.orders");
+    expect(text).not.toContain("table,score,columns");
   });
 
   it("surfaces a table/column display-name override as a label, without renaming the real identifier", async () => {
@@ -257,15 +257,12 @@ describe("searchTableOrColumn", () => {
     expect(text).toMatch(/Ref "orders_customer_fk":"customers"."id" < "orders"."customer_id"/);
   });
 
-  it("finds a virtual FK between two independently-matched tables and emits a real bare Ref", async () => {
+  it("emits a virtual FK between two matched tables as a plain Ref, with no column notes", async () => {
     const { format, text } = await searchTableOrColumn(catalog, ["warehouse_stock", "products"]);
     expect(format).toBe("dbml");
     expect(text).toMatch(/^Ref: "public"\."warehouse_stock"\."product_sku" > "public"\."products"\."sku"$/m);
-    expect(text).not.toContain("// VIRTUAL RELATIONSHIP");
-    expect(text).toMatch(/"product_sku" text \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.products\.sku'\]/);
-    expect(text).toMatch(
-      /"sku" text \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.warehouse_stock\.product_sku'\]/,
-    );
+    expect(text).not.toMatch(/VIRTUAL/i);
+    expect(text).toMatch(/"product_sku" text \[not null\]/);
   });
 
   it("pulls in a virtual-FK neighbor even though it never matched the search itself", async () => {
@@ -276,15 +273,15 @@ describe("searchTableOrColumn", () => {
     expect(text).toMatch(/Ref: "public"\."warehouse_stock"\."product_sku" > "public"\."products"\."sku"/);
   });
 
-  it("falls back to a comment block for a multi-pair virtual FK instead of a fabricated Ref", async () => {
+  it("uses DBML's composite Ref syntax for a multi-pair virtual FK", async () => {
     const withComposite: Catalog = { ...catalog, virtualFks: [compositeVfk] };
     const { format, text } = await searchTableOrColumn(withComposite, ["warehouse_stock"]);
     expect(format).toBe("dbml");
-    expect(text).toContain("// VIRTUAL RELATIONSHIP");
-    expect(text).not.toMatch(/^Ref: "public"\."warehouse_stock"/m);
+    expect(text).toContain('Ref: "public"."warehouse_stock".("product_sku", "product_sku") > "public"."products".("sku", "sku")');
+    expect(text).not.toMatch(/VIRTUAL/i);
   });
 
-  it("finds an incoming virtual FK from a different, already-loaded connection", async () => {
+  it("emits an incoming virtual FK from another selected connection as a connection-qualified Ref", async () => {
     const withOrdersService: Catalog = {
       connections: [...catalog.connections, connection("orders_service", [externalOrders])],
       virtualFks: [crossConnVfk],
@@ -292,50 +289,15 @@ describe("searchTableOrColumn", () => {
     const { format, text } = await searchTableOrColumn(withOrdersService, ["customers"]);
     expect(format).toBe("dbml");
     expect(text).toContain('Table "orders"');
-    expect(text).not.toMatch(/^Ref:/m);
-    expect(text).toMatch(/"customer_id" int8 \[not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to mydb\.public\.customers\.id'\]/);
-    expect(text).toMatch(
-      /"id" int8 \[pk, not null, note: '[^']*VIRTUAL RELATIONSHIP[^']*join to orders_service\.public\.orders\.customer_id'\]/,
-    );
+    expect(text).toMatch(/^Ref: "orders_service\.public"\."orders"\."customer_id" > "mydb\.public"\."customers"\."id"$/m);
+    expect(text).not.toMatch(/VIRTUAL/i);
   });
 
-  it("still names an incoming virtual FK from a connection that isn't loaded at all, instead of going silent", async () => {
+  it("leaves out a virtual FK to a connection that isn't selected", async () => {
     const withoutOrdersService: Catalog = { connections: catalog.connections, virtualFks: [crossConnVfk] };
     const { format, text } = await searchTableOrColumn(withoutOrdersService, ["customers"]);
     expect(format).toBe("dbml");
-    expect(text).toContain("// VIRTUAL RELATIONSHIP");
-    expect(text).toContain("orders_service");
-  });
-
-  it("resolves an unloaded connection's real name from the store, not its raw id", async () => {
-    const registered = await store.addConnection({
-      name: "events_service",
-      engine: "postgres",
-      database: "events_db",
-      host: "localhost",
-      port: 5432,
-      readUser: "postgres",
-      readPassword: "pw",
-      writeUser: null,
-      writePassword: null,
-      ssl: false,
-      readOnly: false,
-      allowedSchemas: null,
-      options: null,
-    });
-    const unloadedVfk: VirtualFk = {
-      ...crossConnVfk,
-      id: "vfk-unloaded-name",
-      fromConnection: registered.id,
-      pairs: [
-        { from: "user.id", to: "id" },
-        { from: "user.id", to: "id" },
-      ],
-    };
-    const withUnloaded: Catalog = { connections: catalog.connections, virtualFks: [unloadedVfk] };
-    const { text } = await searchTableOrColumn(withUnloaded, ["customers"]);
-    expect(text).toContain("events_service.public.orders");
-    expect(text).not.toContain(registered.id);
+    expect(text).not.toContain("orders_service");
   });
 });
 

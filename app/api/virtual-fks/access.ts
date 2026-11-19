@@ -1,10 +1,13 @@
 import { permission } from "@/lib/auth/permission";
 
-type Ends = { fromConnection: string; toConnection: string };
+interface Ends {
+  fromConnection: string;
+  toConnection: string;
+}
 
-export async function requireBothEnds(fk: Ends): Promise<void> {
-  await permission.connection(fk.fromConnection, "read");
+export async function requireEditAccess(fk: Ends): Promise<void> {
   await permission.connection(fk.toConnection, "read");
+  await permission.metadata(fk.fromConnection);
 }
 
 export function bothEndsReadable(readable: "all" | Set<string>) {

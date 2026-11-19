@@ -24,7 +24,6 @@ export function LabelSettings({ settings, onChange, disabled, action }: LabelSet
       action={action}
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-        {/* Switch Card */}
         <div
           className={`flex items-start justify-between gap-4 p-3.5 rounded-lg border transition-all ${
             settings.relabelAll ? "bg-muted/40 border-primary/20" : "bg-card border-border/60"
@@ -48,7 +47,6 @@ export function LabelSettings({ settings, onChange, disabled, action }: LabelSet
           </div>
         </div>
 
-        {/* Temperature Slider */}
         <div className="p-3.5 rounded-lg border border-border/60 bg-card flex flex-col justify-center">
           <SliderField
             label="Model Temperature"

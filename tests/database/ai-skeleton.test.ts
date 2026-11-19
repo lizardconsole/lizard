@@ -85,68 +85,36 @@ const orders = table(
   },
 );
 
-describe("AI schema skeleton tiers", () => {
-  it("renders DBML when the scope fits the budget", () => {
-    const { detail, text } = buildSkeleton({ catalog: catalogOf([orders]) });
-    expect(detail).toBe("dbml");
+describe("AI schema skeleton", () => {
+  it("renders the whole scope as DBML when it fits the budget", () => {
+    const { complete, text } = buildSkeleton({ catalog: catalogOf([orders]) });
+    expect(complete).toBe(true);
     expect(text).toContain('Table "orders"');
     expect(text).toContain("int8");
     expect(text).toContain("enum: paid | refunded");
     expect(text).toContain("customers");
   });
 
-  it("falls back to the compact column format when DBML is too large", () => {
-    const budget = buildSkeleton({ catalog: catalogOf([orders]) }).text.length - 1;
-    const { detail, text } = buildSkeleton({ catalog: catalogOf([orders]), budget });
-    expect(detail).toBe("columns");
-    expect(text).toContain("id int8 pk");
-    expect(text).toContain("fk→public.customers.id");
-  });
-
-  it("falls back to bare column names when even the compact format is too large", () => {
-    const compact = buildSkeleton({
-      catalog: catalogOf([orders]),
-      budget: buildSkeleton({ catalog: catalogOf([orders]) }).text.length - 1,
-    });
-    const { detail, text } = buildSkeleton({ catalog: catalogOf([orders]), budget: compact.text.length - 1 });
-    expect(detail).toBe("names");
-    expect(text).toContain("id, customer_id, status");
-    expect(text).not.toContain("enum:paid|refunded");
-  });
-
-  it("falls back to table names only when even column names are too large", () => {
-    const { detail, text, truncated } = buildSkeleton({ catalog: catalogOf([orders]), budget: 80 });
-    expect(detail).toBe("tables");
-    expect(truncated).toBe(false);
-    expect(text).toContain("public.orders (~100 rows)");
-    expect(text).not.toContain("customer_id");
-  });
-
-  it("truncates rather than emitting a listing no context window could hold", () => {
-    const many = Array.from({ length: 20_000 }, (_, i) => table(`t${i}`, [column("id")]));
-    const { detail, text, truncated } = buildSkeleton({ catalog: catalogOf(many), budget: 2_000 });
-    expect(detail).toBe("tables");
-    expect(truncated).toBe(true);
-    expect(text.length).toBeLessThan(2_500);
-    expect(text).toContain("listing truncated");
-  });
-
-  it("reports a complete listing as not truncated", () => {
-    const { truncated } = buildSkeleton({ catalog: catalogOf([orders]) });
-    expect(truncated).toBe(false);
-  });
-
-  it("names every table when the floor tier fits", () => {
-    const many = Array.from({ length: 50 }, (_, i) =>
+  it("stays DBML when the scope is too large, listing the tables it couldn't fit by name", () => {
+    const wide = (name: string) =>
       table(
-        `t${i}`,
-        Array.from({ length: 12 }, (_, c) => column(`some_column_named_${c}`)),
-      ),
-    );
-    const { detail, text, truncated } = buildSkeleton({ catalog: catalogOf(many), budget: 2_000 });
-    expect(detail).toBe("tables");
-    expect(truncated).toBe(false);
-    for (let i = 0; i < 50; i++) expect(text).toContain(`public.t${i} `);
+        name,
+        Array.from({ length: 20 }, (_, c) => column(`some_column_named_${c}`)),
+      );
+    const many = Array.from({ length: 40 }, (_, i) => wide(`t${i}`));
+    const { complete, text } = buildSkeleton({ catalog: catalogOf(many), budget: 4_000 });
+    expect(complete).toBe(false);
+    expect(text).toContain('Table "t0"');
+    expect(text).toMatch(/\/\/ Tables not shown here: .*public\.t39/);
+    expect(text).not.toMatch(/\bnn\b|fk→|enum:/);
+  });
+
+  it("never builds a schema no context window could hold", () => {
+    const many = Array.from({ length: 30_000 }, (_, i) => table(`t${i}`, [column("id"), column("name"), column("created_at")]));
+    const { complete, text } = buildSkeleton({ catalog: catalogOf(many), budget: 2_000 });
+    expect(complete).toBe(false);
+    expect(text.length).toBeLessThan(2_500);
+    expect(text).toMatch(/… and \d+ more/);
   });
 
   it("skips connections outside the scope and ones that failed to introspect", () => {
@@ -155,24 +123,17 @@ describe("AI schema skeleton tiers", () => {
     expect(buildSkeleton({ catalog: catalogOf([orders]), scope: ["other"] }).text).toBe("");
     expect(buildSkeleton({ catalog: catalogOf([orders]), scope: ["shop"] }).text).toContain('Table "orders"');
   });
-
-  it("stops rendering once over budget instead of building the whole catalog", () => {
-    const many = Array.from({ length: 30_000 }, (_, i) => table(`t${i}`, [column("id"), column("name"), column("created_at")]));
-    const { detail, text } = buildSkeleton({ catalog: catalogOf(many), budget: 2_000 });
-    expect(detail).toBe("tables");
-    expect(text.length).toBeLessThan(2_500);
-  });
 });
 
 describe("describe_table deduping against the skeleton", () => {
   const ref = { connection: "shop", schema: "public", table: "orders" };
 
-  it("claims coverage only when the skeleton carries complete DBML", () => {
+  it("claims coverage only for tables the skeleton shows in full", () => {
     const catalog = catalogOf([orders]);
     expect(skeletonCovers({ skeleton: buildSkeleton({ catalog }), catalog })?.(ref)).toBe(true);
 
-    const lean = buildSkeleton({ catalog, budget: 200 });
-    expect(lean.detail).not.toBe("dbml");
+    const lean = buildSkeleton({ catalog, budget: 50 });
+    expect(lean.complete).toBe(false);
     expect(skeletonCovers({ skeleton: lean, catalog })).toBeUndefined();
   });
 
@@ -193,7 +154,7 @@ describe("describe_table deduping against the skeleton", () => {
   it("supports object parameters for buildSkeleton and skeletonCovers", () => {
     const catalog = catalogOf([orders]);
     const skeleton = buildSkeleton({ catalog, scope: ["shop"], question: "orders" });
-    expect(skeleton.detail).toBe("dbml");
+    expect(skeleton.text).toContain('Table "orders"');
     expect(skeletonCovers({ skeleton, catalog })?.(ref)).toBe(true);
     expect(skeletonCovers({ skeleton })?.(ref)).toBe(true);
   });

@@ -59,9 +59,9 @@ async function introspectCollection(
   };
 }
 
-type MongoCollection = ReturnType<Awaited<ReturnType<typeof getMongoDb>>["collection"]>;
+export type MongoCollection = ReturnType<Awaited<ReturnType<typeof getMongoDb>>["collection"]>;
 
-async function sampleDocuments(coll: MongoCollection, kind: "table" | "view"): Promise<Document[]> {
+export async function sampleDocuments(coll: MongoCollection, kind: "table" | "view"): Promise<Document[]> {
   try {
     return kind === "view"
       ? await coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray()

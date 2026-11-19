@@ -4,7 +4,7 @@ import { addVirtualFk, listVirtualFks } from "@/lib/metadata/store";
 import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { vfkSchema } from "./schema";
-import { requireBothEnds, bothEndsReadable } from "./access";
+import { requireEditAccess, bothEndsReadable } from "./access";
 
 export const GET = handler(async function GET() {
   const user = await permission();
@@ -14,7 +14,6 @@ export const GET = handler(async function GET() {
 const getBody = createBody(vfkSchema);
 
 export const POST = handler.schema(getBody, async function POST(_req, body) {
-  await requireBothEnds(body);
-  await permission.connection(body.fromConnection, "write");
+  await requireEditAccess(body);
   return ok(await addVirtualFk(body), { status: 201 });
 });

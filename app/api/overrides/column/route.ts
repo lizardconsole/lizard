@@ -29,8 +29,7 @@ const bodySchema = z.object({
 export async function PATCH(req: Request) {
   try {
     const body = bodySchema.parse(await req.json());
-    await permission.anyTeam("manager");
-    await permission.connection(body.connectionId, "read");
+    await permission.metadata(body.connectionId);
     const { label, ...rest } = body.patch;
     await patchColumnOverride({ ...body, patch: label === undefined ? rest : { ...rest, label: label || null } });
     return ok({ saved: true });

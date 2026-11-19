@@ -31,7 +31,6 @@ const bodySchema = z
       .min(1, "Pick at least one connection to query.")
       .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     autoDetectRelations: z.boolean().optional(),
-    expandScope: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
@@ -46,7 +45,8 @@ export const maxDuration = 120;
 
 function summarizePlan(plan: AiQueryPlan): string {
   const scope = plan.target === "federated" ? `federated: ${plan.connections.join(", ")}` : `${plan.connections[0]} (${plan.dialect})`;
-  return `${plan.explanation}\n\nSQL (${scope}):\n\`\`\`sql\n${plan.sql}\n\`\`\``;
+  const [label, fence] = plan.dialect === "mongo" ? ["MongoDB", "js"] : ["SQL", "sql"];
+  return `${plan.explanation}\n\n${label} (${scope}):\n\`\`\`${fence}\n${plan.sql}\n\`\`\``;
 }
 
 async function* runQuery(
@@ -67,7 +67,6 @@ async function* runQuery(
     if (signal.aborted) return;
     const { plan, responseMessages, finalToolCallId }: PlanQueryResult = yield* planQuery(body.question, body.connections, {
       autoDetectRelations: body.autoDetectRelations,
-      expandScope: body.expandScope,
       signal,
       actor: actorId,
       initialMessages,

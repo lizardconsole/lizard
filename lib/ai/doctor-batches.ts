@@ -1,4 +1,3 @@
-import { range } from "@/lib/utils";
 import { search } from "fast-fuzzy";
 import type { ConnectionCatalog, TableInfo, TableOverride } from "@/lib/types";
 import { estimateDbmlChars, dbmlTableKey } from "@/lib/introspect/dbml";
@@ -18,16 +17,43 @@ interface RelationshipScopeOptions {
   perColumn: number;
 }
 
+interface CandidateHit {
+  name: string;
+  score: number;
+  best: boolean;
+}
+
 export function allTables(catalog: ConnectionCatalog): TableInfo[] {
   return catalog.schemas.flatMap((s) => s.tables);
 }
 
-export function batchTables(tables: TableInfo[], size: number): DoctorBatch[] {
+export function batchTables(tables: TableInfo[], size: number, charBudget = Number.POSITIVE_INFINITY): DoctorBatch[] {
   const step = Math.max(1, size);
-  return range(0, Math.ceil(tables.length / step)).map((i) => ({
-    id: `b${i + 1}`,
-    tables: tables.slice(i * step, i * step + step),
-  }));
+  const groups: TableInfo[][] = [];
+  let current: TableInfo[] = [];
+  let chars = 0;
+  for (const table of tables) {
+    const tableChars = estimateDbmlChars([table]);
+    if (current.length > 0 && (current.length >= step || chars + tableChars > charBudget)) {
+      groups.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(table);
+    chars += tableChars;
+  }
+  if (current.length > 0) groups.push(current);
+  return groups.map((group, i) => ({ id: `b${i + 1}`, tables: group }));
+}
+
+export function compactTable(table: TableInfo): TableInfo {
+  const keys = new Set([
+    ...table.primaryKey,
+    ...table.uniqueConstraints.flat(),
+    ...table.indexes.filter((i) => i.unique || i.primary).flatMap((i) => i.columns),
+  ]);
+  const columns = keys.size > 0 ? table.columns.filter((c) => keys.has(c.name)) : table.columns.slice(0, 1);
+  return { ...table, columns, foreignKeys: [], indexes: [], checkConstraints: [] };
 }
 
 export function unlabelledTables(tables: TableInfo[], overrides: TableOverride[], connectionId: string): TableInfo[] {
@@ -68,24 +94,37 @@ export class TableIndex {
     return this.byName.get(name) ?? [];
   }
 
-  private fuzzyTargets(batch: TableInfo[], perColumn: number): TableInfo[] {
+  private fuzzyTargets(batch: TableInfo[], opts: RelationshipScopeOptions): TableInfo[] {
     const names = [...this.byName.keys()];
     const picked = new Map<string, TableInfo>();
     for (const t of batch) picked.set(dbmlTableKey(t.schema, t.name), t);
+    let chars = 0;
+
+    function add(target: TableInfo, required: boolean): void {
+      const key = dbmlTableKey(target.schema, target.name);
+      if (picked.has(key)) return;
+      const compact = compactTable(target);
+      const size = estimateDbmlChars([compact]);
+      if (!required && chars + size > opts.charBudget) return;
+      picked.set(key, compact);
+      chars += size;
+    }
+
+    const ranked: CandidateHit[] = [];
     for (const t of batch) {
       for (const column of unresolvedForeignKeyColumns(t)) {
-        const hits = search(stem(column), names, { threshold: FUZZY_MIN_SCORE }).slice(0, perColumn);
-        for (const name of hits) {
-          for (const target of this.named(name)) picked.set(dbmlTableKey(target.schema, target.name), target);
-        }
+        const hits = search(stem(column), names, { threshold: FUZZY_MIN_SCORE, returnMatchData: true }).slice(0, opts.perColumn);
+        hits.forEach((hit, rank) => ranked.push({ name: hit.item, score: hit.score, best: rank === 0 }));
       }
     }
+    for (const hit of ranked.filter((h) => h.best)) for (const target of this.named(hit.name)) add(target, true);
+    for (const hit of ranked.sort((a, b) => b.score - a.score)) for (const target of this.named(hit.name)) add(target, false);
     return [...picked.values()];
   }
 
   relationshipScope(batch: TableInfo[], opts: RelationshipScopeOptions): TableInfo[] {
     const all = this.all();
     if (estimateDbmlChars(all) <= opts.charBudget) return all;
-    return this.fuzzyTargets(batch, opts.perColumn);
+    return this.fuzzyTargets(batch, opts);
   }
 }

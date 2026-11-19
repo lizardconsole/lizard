@@ -2,7 +2,7 @@ import type { SystemModelMessage } from "ai";
 import { lines } from "@/lib/str";
 import { AI_PANEL_FIX_MAX_STEPS } from "@/config";
 import type { ForcedConnection } from "../agent";
-import { cachedSystemMessage, CHART_RULES, schemaBody, schemaHeading, sqlRules } from "../prompts";
+import { cachedSystemMessage, CHART_RULES, isMongoPlan, schemaSection, sqlRules } from "../prompts";
 import type { Skeleton } from "../skeleton";
 
 export const DASHBOARD_RULES = lines(
@@ -43,23 +43,19 @@ export function fixAgentSystemPrompt({
   maxSteps = AI_PANEL_FIX_MAX_STEPS,
   hasVariables = false,
 }: FixAgentPromptArgs): string {
-  const guidance = skeleton.truncated
-    ? "Listing INCOMPLETE — cut off, more tables not shown. Never treat absent tables as nonexistent. Use search_table_or_column first, then describe_table."
-    : skeleton.detail === "dbml" || skeleton.detail === "columns"
-      ? "Schema above is complete for relevant tables. If the error and fix (column name typos, table names, join keys, type casts, dialect syntax) are clear from the schema and failing query, call submit_fixes IMMEDIATELY in turn 1 without making any exploratory tool calls. Only if the fix depends on how a filtered value is actually stored, confirm it with preview_data first."
-      : "If table structure and column names are clear from the schema, call submit_fixes immediately in turn 1. Only use exploration tools if column names or literal values are ambiguous.";
+  const guidance = "If the fix is clear from the schema and the failing query, call submit_fixes in turn 1.";
 
+  const mongo = isMongoPlan(forced);
   return lines.dual(
-    "Lizard SQL Fix Agent.",
+    mongo ? "Lizard MongoDB Fix Agent." : "Lizard SQL Fix Agent.",
     lines(
       "Fix broken queries — each item below failed with a real execution error.",
       hasVariables && "- ${var} tokens are substituted before running — leave them untouched unless they are the bug.",
-      "- SELECT only, one statement, no comments, no semicolons.",
+      mongo ? "- sql: one read-only MongoDB shell command." : "- SELECT only, one statement, no comments, no semicolons.",
       "- Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken.",
       "- Keep existing target/connections/dialect unless multi-connection federated is needed.",
     ),
-    schemaHeading(skeleton),
-    schemaBody(skeleton),
+    schemaSection(skeleton),
     lines(guidance, `Budget: ${maxSteps} turns max, including the submit_fixes call.`),
     lines("RULES (strict):", sqlRules(forced, autoDetectRelations, false, false)),
   );

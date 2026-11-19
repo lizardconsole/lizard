@@ -1,21 +1,21 @@
 import { tool, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
 import { z } from "zod";
-import type { AiAgentEvent, Catalog, QueryTarget, SqlDialect } from "@/lib/types";
+import type { AiAgentEvent, Catalog, QueryDialect, QueryTarget } from "@/lib/types";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
 import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "./provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "./tools";
-import { buildSkeleton, skeletonCovers, type Skeleton } from "./skeleton";
+import { buildSkeleton, skeletonCovers, skeletonDetail, type Skeleton } from "./skeleton";
 import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "./catalog-text";
-import { catalogToDbml, type CatalogDbmlOptions } from "@/lib/introspect/dbml";
 import { CACHE_CONTROL, healErrorMessage, systemMessages, todayQuestion } from "./prompts";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
 import { runGuardedQuery } from "@/lib/execute";
 
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
+import { mongoScopeConnection } from "./mongo";
 import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
 
 export interface FinalTool<TPlan> {
@@ -26,7 +26,7 @@ export interface FinalTool<TPlan> {
 
 export interface BasePlan {
   target: QueryTarget;
-  dialect: SqlDialect;
+  dialect: QueryDialect;
   connections: string[];
   sql: string;
 }
@@ -47,7 +47,7 @@ interface PlanExtras {
 export interface ForcedConnection {
   name: string;
   target: QueryTarget;
-  dialect: SqlDialect;
+  dialect: QueryDialect;
 }
 
 function unwrapToolInput(input: unknown): unknown {
@@ -75,6 +75,8 @@ export function toolInputObject(input: unknown, label: string): Record<string, u
 }
 
 export function resolveForcedConnection(catalog: Catalog, scope?: string[]): ForcedConnection | null {
+  const mongo = mongoScopeConnection(catalog, scope);
+  if (mongo) return { name: mongo.connectionName, target: "single", dialect: "mongo" };
   if (!scope || scope.length !== 1) return null;
   const [only] = scope;
   const conn = only ? catalogIndex(catalog).byName.get(only) : undefined;
@@ -92,7 +94,6 @@ interface RunPlanningAgentOptions<TPlan> {
   actor: string | undefined;
   initialMessages: ModelMessage[] | undefined;
   autoDetectRelations: boolean;
-  expandScope: boolean;
   schemas: string[] | undefined;
   maxExplorationSteps: number;
   temperature: number | undefined;
@@ -104,16 +105,6 @@ export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
     const providerOptions = i === messages.length - 1 ? { ...rest, anthropic: { cacheControl: CACHE_CONTROL } } : rest;
     return { ...m, providerOptions } as ModelMessage;
   });
-}
-
-export interface InitialSchemaDbmlArgs extends CatalogDbmlOptions {
-  skeleton: Skeleton;
-  catalog: Catalog;
-}
-
-export function initialSchemaDbml({ skeleton, catalog, scope, resolveConnectionName }: InitialSchemaDbmlArgs): string {
-  if (skeleton.detail === "dbml") return skeleton.text;
-  return catalogToDbml(catalog, { scope, resolveConnectionName });
 }
 
 export function countScopeTables(catalog: Catalog, scope: string[]): number {
@@ -169,12 +160,7 @@ async function speculativelyValidate(plan: BasePlan, { signal, actor }: Speculat
   }
 }
 
-export async function canonicalizeAndValidateScope(
-  plan: BasePlan,
-  onDemandCatalog: OnDemandCatalog,
-  rawScope: string[],
-  expandScope: boolean,
-): Promise<void> {
+export async function canonicalizeAndValidateScope(plan: BasePlan, onDemandCatalog: OnDemandCatalog): Promise<void> {
   const nameToCanonical = new Map<string, string>();
   for (const c of onDemandCatalog.catalog.connections) {
     nameToCanonical.set(c.connectionId, c.connectionName);
@@ -192,9 +178,6 @@ export async function canonicalizeAndValidateScope(
   if (plan.connections.length > AI_MAX_SCOPE_CONNECTIONS) {
     throw new Error(`Query exceeded maximum of ${AI_MAX_SCOPE_CONNECTIONS} connections.`);
   }
-  if (!expandScope && plan.connections.some((c) => !rawScope.includes(c))) {
-    throw new Error(`Connection outside selected scope included when expand scope is disabled.`);
-  }
 }
 
 export interface HealPlanOptions<TPlan> {
@@ -210,10 +193,7 @@ export interface HealPlanOptions<TPlan> {
   signal: AbortSignal;
   actor: string | undefined;
   forcedConnection: ForcedConnection | null;
-  dynamicConnectionsEmpty: boolean;
   onDemandCatalog: OnDemandCatalog;
-  rawScope: string[];
-  expandScope: boolean;
 }
 
 export async function* healPlan<TPlan extends BasePlan>(
@@ -222,25 +202,11 @@ export async function* healPlan<TPlan extends BasePlan>(
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
-  const {
-    messages,
-    finalTool,
-    tools,
-    skeleton,
-    rules: extraSystemRules,
-    today,
-    signal,
-    actor,
-    forcedConnection,
-    dynamicConnectionsEmpty,
-    onDemandCatalog,
-    rawScope,
-    expandScope,
-  } = opts;
+  const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, actor, forcedConnection, onDemandCatalog } = opts;
 
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {
-    await canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
+    await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
     const validation = await speculativelyValidate(plan, { signal, actor });
     if (validation.ok) {
@@ -306,6 +272,7 @@ export async function* healPlan<TPlan extends BasePlan>(
         maxExplorationSteps: 3,
         today,
         followUp: true,
+        forced: forcedConnection,
       }),
       messages: repairMessages,
       tools,
@@ -342,7 +309,7 @@ export async function* healPlan<TPlan extends BasePlan>(
     if (!healCall) break;
 
     const rawHealInput = toolInputObject(healCall.input, `${finalTool.name} payload`);
-    if (forcedConnection && dynamicConnectionsEmpty) {
+    if (forcedConnection) {
       rawHealInput.target = forcedConnection.target;
       rawHealInput.dialect = forcedConnection.dialect;
       rawHealInput.connections = [forcedConnection.name];
@@ -362,7 +329,6 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     question,
     scope: rawScope,
     autoDetectRelations = false,
-    expandScope = false,
     buildExtraRules,
     finalTool,
     signal,
@@ -374,7 +340,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   } = opts;
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
-  const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { expandScope, autoDetectRelations });
+  const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { autoDetectRelations });
   const today = todayInZone(await requestTimezone());
 
   const historyTexts = (initialMessages ?? [])
@@ -386,7 +352,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   const resolveConnectionName = await connectionNameResolver(catalog);
   const skeleton = buildSkeleton({ catalog, scope: rawScope, question: combinedQuestionContext, resolveConnectionName });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
-  const extraSystemRules = buildExtraRules(expandScope ? null : forcedConnection);
+  const extraSystemRules = buildExtraRules(forcedConnection);
 
   const messages = initialMessages ?? [{ role: "user" as const, content: todayQuestion(today, question) }];
 
@@ -398,7 +364,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }),
   };
 
-  const initialDbml = initialSchemaDbml({ skeleton, catalog, scope: rawScope, resolveConnectionName });
+  const initialDbml = skeleton.text;
   if (initialDbml) {
     yield { type: "dbml", dbml: initialDbml };
   }
@@ -409,12 +375,12 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     type: "tool_result",
     id: "initial_schema_context",
     name: "initial_schema_feed",
-    summary: `Fed initial ${skeleton.detail} schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
+    summary: `Fed ${skeletonDetail(skeleton)} DBML schema (${tableCount} tables across ${rawScope.join(", ")}) to LLM`,
     output: {
       question,
       scope: rawScope,
       schemas: schemas ?? "all",
-      skeletonDetail: skeleton.detail,
+      skeletonDetail: skeletonDetail(skeleton),
       skeletonText: skeleton.text,
       systemRules: extraSystemRules,
       today,
@@ -434,6 +400,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
       maxExplorationSteps,
       today,
       followUp: !!initialMessages,
+      forced: forcedConnection,
     }),
     messages,
     tools,
@@ -469,7 +436,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
 
   const result = await resultPromise;
   logAiUsage(
-    { tool: finalTool.name, steps: result.steps.length, skeleton: skeleton.detail },
+    { tool: finalTool.name, steps: result.steps.length, skeleton: skeletonDetail(skeleton) },
     {
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
@@ -485,7 +452,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   }
   yield { type: "phase", phase: "planning" };
   const rawInput = toolInputObject(finalCall.input, `${finalTool.name} payload`);
-  if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
+  if (forcedConnection) {
     rawInput.target = forcedConnection.target;
     rawInput.dialect = forcedConnection.dialect;
     rawInput.connections = [forcedConnection.name];
@@ -505,13 +472,10 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     signal,
     actor,
     forcedConnection,
-    dynamicConnectionsEmpty: onDemandCatalog.dynamicConnections.size === 0,
     onDemandCatalog,
-    rawScope,
-    expandScope,
   });
 
-  if (forcedConnection && onDemandCatalog.dynamicConnections.size === 0) {
+  if (forcedConnection) {
     const namePattern = RegExp.escape(forcedConnection.name);
     const federatedQualification = new RegExp(`\\b${namePattern}\\.[\\w"\`]+\\.[\\w"\`]+`, "i");
     if (forcedConnection.target === "single" && federatedQualification.test(plan.sql)) {
@@ -521,7 +485,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }
   }
 
-  await canonicalizeAndValidateScope(plan, onDemandCatalog, rawScope, expandScope);
+  await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
   const planExtras = plan as PlanExtras;
   yield {

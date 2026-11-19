@@ -137,10 +137,10 @@ describe("AI Subgraph Pruning & Relevance", () => {
       question: "Count payments for orders",
     });
 
-    expect(skeleton.detail).toBe("dbml");
+    expect(skeleton.complete).toBe(false);
     expect(skeleton.text).toContain('"orders"');
     expect(skeleton.text).toContain('"payments"');
-    expect(skeleton.text).toContain("// Other available tables in scope: public.audit_logs");
+    expect(skeleton.text).toContain("// Tables not shown here: public.audit_logs");
   });
 
   it("preserves prior turn tables when combined conversation context is passed", () => {
@@ -154,8 +154,6 @@ describe("AI Subgraph Pruning & Relevance", () => {
       question: combined,
     });
 
-    expect(skeleton.detail).toBe("dbml");
-    // Must contain both payments from turn 1 and customers from turn 2
     expect(skeleton.text).toContain('"payments"');
     expect(skeleton.text).toContain('"customers"');
     expect(skeleton.text).toContain('"orders"');

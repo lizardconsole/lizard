@@ -12,16 +12,15 @@ import { config } from "@/config/client";
 
 export interface AiSettingsValue {
   autoDetectRelations: boolean;
-  expandScope: boolean;
   maxExplorationSteps: number;
   temperature: number;
 }
 
 export type PartialAiSettings<T extends AiSettingsValue> = Omit<T, keyof AiSettingsValue> & Partial<AiSettingsValue>;
 
-export type AiSettingsControl = "autoDetectRelations" | "expandScope" | "maxExplorationSteps" | "temperature";
+export type AiSettingsControl = "autoDetectRelations" | "maxExplorationSteps" | "temperature";
 
-const ALL_CONTROLS: Set<AiSettingsControl> = new Set(["autoDetectRelations", "expandScope", "maxExplorationSteps", "temperature"]);
+const ALL_CONTROLS: Set<AiSettingsControl> = new Set(["autoDetectRelations", "maxExplorationSteps", "temperature"]);
 
 export interface AiSettingsProps<T extends AiSettingsValue> {
   prefKey: string;
@@ -49,12 +48,10 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
   const [stored, setStored] = usePref<PartialAiSettings<T>>(prefKey, (defaults ?? {}) as PartialAiSettings<T>);
 
   const autoDetectRelations = stored.autoDetectRelations ?? false;
-  const expandScope = stored.expandScope ?? false;
   const defaultTemperature = autoDetectRelations ? config.AI_TEMPERATURE_DEFAULT : 0;
   const settings = {
     ...stored,
     autoDetectRelations,
-    expandScope,
     maxExplorationSteps: stored.maxExplorationSteps ?? config.AI_MAX_EXPLORATION_STEPS,
     temperature: stored.temperature ?? defaultTemperature,
   } as T;
@@ -106,30 +103,6 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
                   <span className="font-semibold text-background">Guess relations</span>
                   <span className="text-background/85 leading-normal">
                     Permits the AI to test and hypothesize unconstrained table joins based on matching column names.
-                  </span>
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          )}
-          {controls.has("expandScope") && (
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-[12.5px] select-none cursor-pointer flex-1">
-                <Switch checked={settings.expandScope} onCheckedChange={(checked) => update({ ...settings, expandScope: checked })} />
-                Expand scope
-              </label>
-              <Tooltip>
-                <TooltipTrigger
-                  delay={0}
-                  render={
-                    <span className="text-muted-foreground hover:text-foreground cursor-help p-0.5 inline-flex items-center transition-colors" />
-                  }
-                >
-                  <Info className="size-3.5" />
-                </TooltipTrigger>
-                <TooltipContent side="left" className="max-w-60 text-[11.5px] p-2.5 flex-col items-start gap-1">
-                  <span className="font-semibold text-background">Expand scope</span>
-                  <span className="text-background/85 leading-normal">
-                    Allows the AI to dynamically discover and include unselected connections when linked by virtual relationships.
                   </span>
                 </TooltipContent>
               </Tooltip>

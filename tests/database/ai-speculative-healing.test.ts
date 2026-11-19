@@ -87,16 +87,13 @@ describe("healPlan auto-healing repair prompt", () => {
       messages: originalMessages,
       finalTool: { name: "submit_plan", description: "submit the plan", schema: planSchema },
       tools: {},
-      skeleton: { text: "", detail: "tables", truncated: false },
+      skeleton: { text: "", complete: true, coveredTables: new Set() },
       rules: "",
       today: "2026-01-01",
       signal: new AbortController().signal,
       actor: "test-actor",
       forcedConnection: null,
-      dynamicConnectionsEmpty: true,
       onDemandCatalog,
-      rawScope: ["db"],
-      expandScope: false,
     });
 
     let step = await gen.next();

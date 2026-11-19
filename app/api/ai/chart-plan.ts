@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CHART_TYPE_HINTS, type BlockSpec, type BlockView, type ChartTypeHint } from "@/lib/types";
+import { queryDialectSchema } from "@/lib/schemas/dashboard";
 
 export const chartPlanSchema = z.object({
   title: z.string(),
@@ -7,7 +8,7 @@ export const chartPlanSchema = z.object({
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
-  dialect: z.enum(["postgres", "mysql", "duckdb"]),
+  dialect: queryDialectSchema,
   xField: z.string().optional(),
   yFields: z.array(z.string()),
   seriesField: z.string().optional(),

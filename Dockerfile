@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:26.10.0-slim AS node
+FROM node:26.13.1-slim AS node
 
 FROM node AS deps
 WORKDIR /app
@@ -18,7 +18,7 @@ RUN --mount=type=cache,id=next-cache-${TARGETARCH},target=/app/.next/cache,shari
   && rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img .next/standalone/data
 
 FROM node
-LABEL org.opencontainers.image.licenses="LicenseRef-Proprietary" \
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
   org.opencontainers.image.vendor="Lizard Console"
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -29,6 +29,7 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 COPY --chown=node:node LICENSE ./LICENSE
+COPY --chown=node:node NOTICE ./NOTICE
 RUN mkdir -p /app/data && chown node:node /app/data
 VOLUME /app/data
 USER node
