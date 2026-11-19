@@ -202,18 +202,7 @@ export async function* healPlan<TPlan extends BasePlan>(
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
-  const {
-    messages,
-    finalTool,
-    tools,
-    skeleton,
-    rules: extraSystemRules,
-    today,
-    signal,
-    actor,
-    forcedConnection,
-    onDemandCatalog,
-  } = opts;
+  const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, actor, forcedConnection, onDemandCatalog } = opts;
 
   const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {

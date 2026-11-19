@@ -134,12 +134,7 @@ export function DoctorClient({ connection }: DoctorClientProps) {
   function notices(phase: DoctorPhase) {
     if (!scan.phases.includes(phase)) return null;
     return (
-      <ScanNotices
-        error={scan.error}
-        warnings={scan.warnings}
-        reused={scan.busy ? 0 : scan.reused}
-        onRunFresh={() => run(phase, true)}
-      />
+      <ScanNotices error={scan.error} warnings={scan.warnings} reused={scan.busy ? 0 : scan.reused} onRunFresh={() => run(phase, true)} />
     );
   }
 
@@ -193,7 +188,10 @@ export function DoctorClient({ connection }: DoctorClientProps) {
               </div>
             )}
             {scan.connectionNote && (
-              <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
+              <div
+                className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3"
+                style={{ borderColor: "var(--border)" }}
+              >
                 <p className="text-[13px] flex items-center gap-1.5" style={{ color: "var(--muted-foreground)" }}>
                   <Info className="size-3.5 shrink-0" /> {scan.connectionNote}
                 </p>

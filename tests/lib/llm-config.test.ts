@@ -97,7 +97,11 @@ describe("parseLLMUrl validation", () => {
   });
 
   it("never echoes the key in errors", () => {
-    for (const raw of [`https://:${KEY}@ai.corp.net?model=m`, `https://:${KEY}@api.openai.com`, `https://:${KEY}@api.openai.com?api=soap&model=m`]) {
+    for (const raw of [
+      `https://:${KEY}@ai.corp.net?model=m`,
+      `https://:${KEY}@api.openai.com`,
+      `https://:${KEY}@api.openai.com?api=soap&model=m`,
+    ]) {
       expect(() => parse(raw)).toThrow();
       expect(() => parse(raw)).not.toThrow(new RegExp(KEY));
     }

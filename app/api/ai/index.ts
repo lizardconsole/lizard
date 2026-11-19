@@ -57,16 +57,7 @@ export interface PlanChartOptions {
 export async function* planChart(
   prompt: string,
   scope: string[],
-  {
-    variables,
-    autoDetectRelations = false,
-    signal,
-    actor,
-    initialMessages,
-    schemas,
-    maxExplorationSteps,
-    temperature,
-  }: PlanChartOptions,
+  { variables, autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature }: PlanChartOptions,
 ): AsyncGenerator<AiAgentEvent<BlockSpec>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: prompt,

@@ -76,7 +76,10 @@ describe("collectionFieldColumns", () => {
   });
 
   it("keeps nested fields under their parent even when a later document introduces them", () => {
-    const later = [{ a: 1, settings: { theme: "dark" } }, { a: 2, b: 3, settings: { name: "x" } }];
+    const later = [
+      { a: 1, settings: { theme: "dark" } },
+      { a: 2, b: 3, settings: { name: "x" } },
+    ];
     expect(collectionFieldColumns(later, 2).map((c) => c.name)).toEqual(["a", "settings", "settings.theme", "settings.name", "b"]);
   });
 

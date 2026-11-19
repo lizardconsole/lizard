@@ -96,7 +96,11 @@ describe("AI schema skeleton", () => {
   });
 
   it("stays DBML when the scope is too large, listing the tables it couldn't fit by name", () => {
-    const wide = (name: string) => table(name, Array.from({ length: 20 }, (_, c) => column(`some_column_named_${c}`)));
+    const wide = (name: string) =>
+      table(
+        name,
+        Array.from({ length: 20 }, (_, c) => column(`some_column_named_${c}`)),
+      );
     const many = Array.from({ length: 40 }, (_, i) => wide(`t${i}`));
     const { complete, text } = buildSkeleton({ catalog: catalogOf(many), budget: 4_000 });
     expect(complete).toBe(false);

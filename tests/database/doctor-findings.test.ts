@@ -176,7 +176,12 @@ describe("doctor batching", () => {
   });
 
   it("starts a new batch once the next table would overflow the character budget", () => {
-    const wide = (name: string) => table("public", name, Array.from({ length: 40 }, (_, i) => `col_${i}`));
+    const wide = (name: string) =>
+      table(
+        "public",
+        name,
+        Array.from({ length: 40 }, (_, i) => `col_${i}`),
+      );
     const tables = [wide("a"), wide("b"), wide("c"), table("public", "d", ["id"])];
     const budget = estimateDbmlChars([tables[0]!]) + estimateDbmlChars([tables[3]!]);
     const batches = batchTables(tables, 25, budget);
@@ -184,7 +189,11 @@ describe("doctor batching", () => {
   });
 
   it("still sends a table larger than the budget, on its own", () => {
-    const huge = table("public", "huge", Array.from({ length: 200 }, (_, i) => `col_${i}`));
+    const huge = table(
+      "public",
+      "huge",
+      Array.from({ length: 200 }, (_, i) => `col_${i}`),
+    );
     expect(batchTables([huge, users], 25, 10).map((b) => b.tables.map((t) => t.name))).toEqual([["huge"], ["users"]]);
   });
 

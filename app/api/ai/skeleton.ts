@@ -42,7 +42,9 @@ export function skeletonCovers({ skeleton }: SkeletonCoversArgs): OverviewCovers
   const covered = skeleton.coveredTables;
   if (covered.size === 0) return undefined;
   return function covers(ref) {
-    return covered.has(`${ref.connection}.${ref.schema}.${ref.table}`) || covered.has(`${ref.schema}.${ref.table}`) || covered.has(ref.table);
+    return (
+      covered.has(`${ref.connection}.${ref.schema}.${ref.table}`) || covered.has(`${ref.schema}.${ref.table}`) || covered.has(ref.table)
+    );
   };
 }
 
@@ -72,7 +74,13 @@ function tableLabel(scope: string[] | undefined, connectionName: string, schema:
   return scope?.length === 1 && scope[0] === connectionName ? `${schema}.${name}` : `${connectionName}.${schema}.${name}`;
 }
 
-function buildPrunedDbml(catalog: Catalog, scope: string[] | undefined, question: string, budget: number, resolve: NameResolver): Skeleton | null {
+function buildPrunedDbml(
+  catalog: Catalog,
+  scope: string[] | undefined,
+  question: string,
+  budget: number,
+  resolve: NameResolver,
+): Skeleton | null {
   const subgraph = findRelevantTableSubgraph(catalog, question, scope);
   if (!subgraph.isPruned || subgraph.subgraphTables.length === 0) return null;
 
@@ -95,7 +103,9 @@ function buildFullDbml(catalog: Catalog, scope: string[] | undefined, budget: nu
   if (estimateDbmlChars(tables.map((t) => t.table)) > budget) return null;
   const text = catalogToDbml(catalog, { scope, resolveConnectionName: resolve });
   if (text.length > budget) return null;
-  const coveredTables = collectTableKeys(tables.map((t) => ({ connectionName: t.conn.connectionName, schema: t.table.schema, name: t.table.name })));
+  const coveredTables = collectTableKeys(
+    tables.map((t) => ({ connectionName: t.conn.connectionName, schema: t.table.schema, name: t.table.name })),
+  );
   return { text, complete: true, coveredTables };
 }
 

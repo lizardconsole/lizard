@@ -45,10 +45,7 @@ function TeamCard({ team, href, onTagClick }: TeamCardProps) {
   const tagColor = team.tags.length > 0 ? tagColorFor(team.tags).border : null;
 
   return (
-    <Link
-      href={href}
-      className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
+    <Link href={href} className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <Card
         className="group h-full p-4 space-y-2 border border-l ring-0 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-(--card-tag)"
         style={

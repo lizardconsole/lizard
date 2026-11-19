@@ -127,12 +127,12 @@ function answerKey(call: ModelCall<z.ZodType>): string[] {
     "ai-doctor",
     hashKey(
       llmSettings?.provider,
-    llmSettings?.api,
-    llmSettings?.model,
-    llmSettings?.baseURL,
-    call.tool,
-    call.system,
-    call.prompt,
+      llmSettings?.api,
+      llmSettings?.model,
+      llmSettings?.baseURL,
+      call.tool,
+      call.system,
+      call.prompt,
       call.temperature,
       call.maxSteps,
     ),
@@ -273,7 +273,8 @@ function isBatchTimeout(e: unknown, timeout: AbortSignal): boolean {
 }
 
 function batchFailure(e: unknown, timeout: AbortSignal): string {
-  if (isBatchTimeout(e, timeout)) return `Timed out after ${Math.round(AI_DOCTOR_BATCH_TIMEOUT_MS / 1000)}s — run again to retry just this batch.`;
+  if (isBatchTimeout(e, timeout))
+    return `Timed out after ${Math.round(AI_DOCTOR_BATCH_TIMEOUT_MS / 1000)}s — run again to retry just this batch.`;
   return errorMessage(e);
 }
 

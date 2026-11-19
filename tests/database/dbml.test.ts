@@ -175,7 +175,9 @@ describe("virtual relationships in DBML", () => {
         { from: "tenant", to: "tenant" },
       ],
     };
-    expect(virtualFkRefs([composite], options)).toBe('Ref: "public"."invoices".("order_ref", "tenant") > "public"."orders".("id", "tenant")');
+    expect(virtualFkRefs([composite], options)).toBe(
+      'Ref: "public"."invoices".("order_ref", "tenant") > "public"."orders".("id", "tenant")',
+    );
   });
 
   it("keeps required constants and join hints, since they change the join", () => {

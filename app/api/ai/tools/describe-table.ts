@@ -87,7 +87,9 @@ async function describeCollection(catalog: Catalog | OnDemandCatalog, ref: Table
 async function describeCollections(catalog: Catalog | OnDemandCatalog, refs: TableRef[], depth: number): Promise<string> {
   const blocks = await Promise.all(
     refs.map((ref) =>
-      describeCollection(catalog, ref, depth).catch((e) => `// ${ref.connection}.${ref.table}: ${e instanceof Error ? e.message : String(e)}`),
+      describeCollection(catalog, ref, depth).catch(
+        (e) => `// ${ref.connection}.${ref.table}: ${e instanceof Error ? e.message : String(e)}`,
+      ),
     ),
   );
   return blocks.join("\n\n");

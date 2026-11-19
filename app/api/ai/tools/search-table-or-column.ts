@@ -138,7 +138,8 @@ function buildDbmlResult(
     for (const vfk of catalog.virtualFks) {
       if (!vfkMatchesSource(vfk, conn.connectionId, table.schema, table.name)) continue;
       const targetConn = connectionsById.get(vfk.toConnection);
-      const target = targetConn && !isPattern(vfk.toTable) ? findTableIn(targetConn, resolveToSchema(vfk, table.schema), vfk.toTable) : undefined;
+      const target =
+        targetConn && !isPattern(vfk.toTable) ? findTableIn(targetConn, resolveToSchema(vfk, table.schema), vfk.toTable) : undefined;
       relate(vfk, targetConn, target ?? undefined);
     }
 

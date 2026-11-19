@@ -15,7 +15,12 @@ export async function register() {
     logger.info({ mode: auth.mode, provider: auth.sso?.issuer.host }, "Authentication");
 
     const { llmSettings: llm } = await import("@/config/ai");
-    logger.info(llm ? { provider: llm.provider, api: llm.api, model: llm.model, endpoint: llm.baseURL, apiKey: llm.apiKey ? "*****" : undefined } : { enabled: false }, "LLM");
+    logger.info(
+      llm
+        ? { provider: llm.provider, api: llm.api, model: llm.model, endpoint: llm.baseURL, apiKey: llm.apiKey ? "*****" : undefined }
+        : { enabled: false },
+      "LLM",
+    );
 
     const { DUCKDB_TARGET, DUCKDB_TARGET_LABEL, verifyDuckDBServer } = await import("@/lib/federation/duckdb-runtime");
     await verifyDuckDBServer();
