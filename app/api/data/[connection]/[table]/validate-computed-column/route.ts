@@ -15,7 +15,7 @@ type Params = ParamsProps<ConnectionTableParams>;
 export async function POST(req: Request, { params }: Params) {
   try {
     const { connection, table } = await params;
-    await permission.connection(connection, "write");
+    await permission.metadata(connection);
     const url = new URL(req.url);
     const schema = url.searchParams.get("schema") ?? undefined;
     const { expression } = z.object({ expression: z.string().min(1) }).parse(await req.json());

@@ -4,7 +4,7 @@ import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
 import { memo, useState } from "react";
 import Link from "next/link";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryFunctionContext } from "@tanstack/react-query";
 import { Pencil, Search, UserPlus, X } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { Dialog } from "@/components/dialog";
 import { DataSelect } from "@/components/ui/data-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { UserAvatar, UsersCombobox, type UserOption } from "./user-combobox";
+import { UserAvatar, UsersCombobox, fetchUserById, type UserOption } from "./user-combobox";
+import { search } from "@/lib/query-string";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { membershipManagedBySSO } from "@/lib/auth/membership";
@@ -182,26 +183,30 @@ function useMemberActions(teamId: string, invalidateQueryKey: unknown[]): Member
 interface AddMembersDialogProps {
   open: boolean;
   fullAccess: boolean;
-  createdUserId: string;
+  seedUserIds: string[];
   inviteHref: string | null;
   actions: MemberActions;
   onClose(): void;
 }
 
-function AddMembersDialog({ open, fullAccess, createdUserId, inviteHref, actions, onClose }: AddMembersDialogProps) {
+function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, onClose }: AddMembersDialogProps) {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [role, setRole] = useState<TeamMemberRole>("reader");
   const [seededFor, setSeededFor] = useState("");
   const { busy, error, setError, run } = useAsyncSubmit();
 
-  const { data: createdUser } = useQuery<UserOption>({
-    queryKey: ["users", "byId", createdUserId],
-    queryFn: ({ signal }) => request<UserOption>(`/api/users/${createdUserId}`, { signal }),
-    enabled: open && !!createdUserId,
+  const seedUsers = useQueries({
+    queries: seedUserIds.map((id) => ({
+      queryKey: ["users", "byId", id],
+      queryFn: ({ signal }: QueryFunctionContext) => fetchUserById(id, signal),
+      enabled: open,
+    })),
   });
-  if (createdUser && seededFor !== createdUser.id) {
-    setSeededFor(createdUser.id);
-    setUsers((prev) => (prev.some((u) => u.id === createdUser.id) ? prev : [...prev, createdUser]));
+  const seedKey = seedUserIds.join(",");
+  if (open && seedKey && seededFor !== seedKey && seedUsers.every((s) => !s.isPending)) {
+    const loaded = seedUsers.flatMap((s) => (s.data ? [s.data] : []));
+    setSeededFor(seedKey);
+    setUsers((prev) => [...prev, ...loaded.filter((u) => !prev.some((p) => p.id === u.id))]);
   }
 
   const close = () => {
@@ -408,7 +413,9 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
   const actions = useMemberActions(teamId, invalidateQueryKey);
 
   const pageSize = config.DEFAULT_PAGE_SIZE;
-  const [{ q, page, role: roleFilter, add: adding, edit: editingId, created: createdUserId }, setParams] = useTeamPageParams();
+  const [{ q, page, role: roleFilter, add: adding, edit: editingId, created: createdUserId, user: presetUserIds }, setParams] =
+    useTeamPageParams();
+  const seedUserIds = createdUserId ? [createdUserId, ...presetUserIds] : presetUserIds;
   const [{ q: searchInput }, setSearchParams] = useTeamPageParams({ debounce: SEARCH_DEBOUNCE_MS });
 
   const { data: roleCounts } = useTeamRoleCounts(teamId);
@@ -420,7 +427,9 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
   const totalPages = Math.max(1, Math.ceil(matchedTotal / pageSize));
 
   const ssoOnly = config.auth.mode === "sso";
-  const inviteHref = ssoOnly ? null : `/settings/users/create?redirect=${encodeURIComponent(teamPageHref(teamId, { add: "true" }))}`;
+  const inviteHref = ssoOnly
+    ? null
+    : `/settings/users/create${search({ redirect: teamPageHref(teamId, { add: "true", user: presetUserIds }) })}`;
 
   return (
     <section className="flex min-w-0 flex-col">
@@ -507,10 +516,10 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
       <AddMembersDialog
         open={adding && !ssoOnly}
         fullAccess={fullAccess}
-        createdUserId={createdUserId}
+        seedUserIds={seedUserIds}
         inviteHref={inviteHref}
         actions={actions}
-        onClose={() => setParams({ add: null, created: null })}
+        onClose={() => setParams({ add: null, created: null, user: null })}
       />
       {editing && !membershipLocked(editing) && (
         <EditMemberDialog

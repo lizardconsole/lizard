@@ -1,8 +1,16 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import type { BlockSpec, ConnectionInput } from "@/lib/types";
 import { v7 } from "@/lib/uuid";
 import { testMetadataUrl } from "../support/metadata-url";
 import { createAdmin } from "../support/admin-user";
+
+const sessionCookie = vi.hoisted(() => ({ token: "" }));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => (sessionCookie.token ? { value: sessionCookie.token } : undefined),
+  }),
+}));
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("teams");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
@@ -10,7 +18,11 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
 const session = await import("@/lib/auth/session");
-const { hasTeamRole } = await import("@/lib/auth/permission");
+const { permission, hasTeamRole } = await import("@/lib/auth/permission");
+
+async function signInAs(userId: string): Promise<void> {
+  sessionCookie.token = (await auth.createSession(userId)).token;
+}
 
 function connection(name: string): ConnectionInput {
   return {
@@ -413,12 +425,19 @@ describe("grant delegation", () => {
     const team = await auth.createTeam({ name: "perm_team", label: "Permission Team" }, owner.id);
     await auth.addTeamMember(team.id, editor.id, "editor");
 
-    expect(await auth.teamRoleByName("perm_team", owner.id)).toBe("manager");
-    expect(await auth.teamRoleByName("perm_team", editor.id)).toBe("editor");
-    expect(await auth.teamRoleByName("perm_team", outsider.id)).toBeNull();
-    expect(await auth.teamRoleByName("Permission Team", owner.id)).toBeNull();
-    expect(await auth.teamRoleById(team.id, editor.id)).toBe("editor");
-    expect(await auth.teamRoleById(team.id, outsider.id)).toBeNull();
+    await signInAs(owner.id);
+    await expect(permission.team("perm_team", "manager")).resolves.toMatchObject({ id: owner.id });
+    await expect(permission.team("Permission Team", "reader")).rejects.toThrow();
+
+    await signInAs(editor.id);
+    await expect(permission.team("perm_team", "editor")).resolves.toMatchObject({ id: editor.id });
+    await expect(permission.team("perm_team", "manager")).rejects.toThrow();
+    await expect(permission.teamById(team.id, "editor")).resolves.toMatchObject({ id: editor.id });
+
+    await signInAs(outsider.id);
+    await expect(permission.team("perm_team", "reader")).rejects.toThrow();
+    await expect(permission.teamById(team.id, "reader")).rejects.toThrow();
+    sessionCookie.token = "";
 
     expect(hasTeamRole("editor", "reader")).toBe(true);
     expect(hasTeamRole("editor", "editor")).toBe(true);

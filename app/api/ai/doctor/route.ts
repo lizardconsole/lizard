@@ -38,7 +38,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
     const body = bodySchema.parse(await req.json());
-    await permission.connection(body.connectionId, "write");
+    await permission.metadata(body.connectionId);
     return sse(guardStream(diagnoseConnection({ ...body, signal: req.signal })));
   } catch (e) {
     return fail(e);

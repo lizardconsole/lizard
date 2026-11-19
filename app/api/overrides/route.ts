@@ -71,7 +71,7 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
-    await permission.connection(body.connectionId, "write");
+    await permission.metadata(body.connectionId);
     if (body.kind === "table") {
       await setTableOverride(body);
       invalidateSearchTargets();
@@ -94,7 +94,7 @@ export async function DELETE(req: Request) {
     if (ids.length === 0) return fail(new Error("ids is required"));
     const rows = (await Promise.all(ids.map((id) => getColumnOverrideById(id)))).filter((r) => r !== undefined);
     const connectionIds = new Set(rows.map((r) => r.connectionId));
-    for (const connectionId of connectionIds) await permission.connection(connectionId, "write");
+    await Promise.all([...connectionIds].map((connectionId) => permission.metadata(connectionId)));
     await deleteColumnOverride(ids);
     return ok({ deleted: true });
   } catch (e) {

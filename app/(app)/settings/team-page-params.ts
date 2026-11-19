@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
+import { search, type QueryParams } from "@/lib/query-string";
 
 export const TEAM_TABS = ["members", "connections"] as const;
 
@@ -17,10 +18,11 @@ export const useTeamPageParams = createQuerySchema({
   edit: z.string().default(""),
   grant: z.stringbool().default(false),
   created: z.string().default(""),
+  user: z.array(z.string()).default([]),
 });
 
 export const SEARCH_DEBOUNCE_MS = 200;
 
-export function teamPageHref(teamId: string, params: Record<string, string>): string {
-  return `/settings/teams/${teamId}?${new URLSearchParams(params).toString()}`;
+export function teamPageHref(teamId: string, params: QueryParams): string {
+  return `/settings/teams/${teamId}${search(params)}`;
 }

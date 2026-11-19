@@ -28,19 +28,19 @@ const patchSchema = z.object({ config: savedViewConfigSchema.partial() });
 
 export async function PATCH(req: Request, { params }: Params) {
   try {
+    const user = await permission();
     const { id } = await params;
     const existing = await getSavedView(id);
     if (!existing) return fail(new Error("No such view"));
-    if (existing.config.builtIn) {
-      await permission.connection(existing.connectionId, "write");
-    } else {
-      const user = await permission();
-      const owner = await getSavedViewOwner(id);
-      if (owner !== user.id && !user.isAdmin) {
-        throw new AuthError("You can only edit your own views", 403);
-      }
-    }
     const body = patchSchema.parse(await req.json());
+    const isOwner = user.isAdmin || (await getSavedViewOwner(id)) === user.id;
+    if (!existing.config.builtIn && !isOwner) {
+      throw new AuthError("You can only edit your own views", 403);
+    }
+    if (existing.config.builtIn && body.config.builtIn === false && !isOwner) {
+      throw new AuthError("Only the owner can turn a built-in view back into a personal view", 403);
+    }
+    if (existing.config.builtIn || body.config.builtIn) await permission.metadata(existing.connectionId);
     const updated = await patchSavedViewConfig(id, body.config);
     return ok(updated);
   } catch (e) {

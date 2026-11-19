@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { CommandPaletteTrigger } from "@/components/command-palette";
 import {
   Bookmark,
@@ -122,7 +121,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const params = useParams<SidebarParams>();
-  const qc = useQueryClient();
+  const [signingOut, setSigningOut] = useState(false);
   const { user } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();
   const aiEnabled = config.features.ai;
@@ -548,11 +547,11 @@ export function Sidebar() {
                   variant="secondary"
                   size="sm"
                   className="shrink-0"
+                  disabled={signingOut}
                   onClick={async () => {
+                    setSigningOut(true);
                     await request.post("/api/auth/logout").catch(() => undefined);
-                    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
-                    qc.setQueryData(["me"], { user: null });
-                    router.replace("/login?signedOut=1");
+                    window.location.replace("/login?signedOut=1");
                   }}
                 >
                   <LogOut className="size-3.5" />

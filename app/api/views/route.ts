@@ -38,7 +38,8 @@ export async function POST(req: Request) {
   try {
     const b = postSchema.parse(await req.json());
     const user = await permission();
-    await permission.connection(b.connectionId, b.config.builtIn || b.shared ? "write" : "read");
+    if (b.config.builtIn) await permission.metadata(b.connectionId);
+    else await permission.connection(b.connectionId, b.shared ? "write" : "read");
     const created = await addSavedView({
       ownerId: user.id,
       shared: b.shared,

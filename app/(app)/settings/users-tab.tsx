@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
-import { Pencil, Search } from "lucide-react";
+import { Pencil, Search, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
@@ -14,6 +14,8 @@ import { Card } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataSelect } from "@/components/ui/data-select";
 import { TeamPicker, useTeam } from "./teams-combobox";
+import { membershipManagedBySSO } from "@/lib/auth/membership";
+import { search } from "@/lib/query-string";
 import { UserAvatar } from "./user-combobox";
 import { request } from "@/lib/request";
 import { useConfirm } from "@/hooks/alert";
@@ -103,6 +105,7 @@ interface UserCardProps {
 
 function UserCard({ user, currentUserId }: UserCardProps) {
   const qc = useQueryClient();
+  const canAddToTeam = !membershipManagedBySSO(config.auth.mode, user);
   const confirmDelete = useConfirm({
     description:
       "This can't be undone. A user who still owns dashboards or saved views can't be deleted until those are reassigned or removed.",
@@ -159,6 +162,18 @@ function UserCard({ user, currentUserId }: UserCardProps) {
       {patch.isError && <p style={{ color: "var(--destructive)" }}>{patch.error?.message}</p>}
 
       <div className="flex items-center gap-1.5 self-end mt-auto">
+        {canAddToTeam && (
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            title="Add to team"
+            nativeButton={false}
+            render={<Link href={`/settings/teams${search({ user: user.id })}`} />}
+          >
+            <UserPlus className="size-3.5" />
+          </Button>
+        )}
+
         {!isSelf && (
           <Button
             variant="secondary"
