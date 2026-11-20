@@ -21,8 +21,12 @@ FROM node
 LABEL org.opencontainers.image.licenses="Apache-2.0" \
   org.opencontainers.image.vendor="Lizard Console"
 WORKDIR /app
+RUN apt update \
+  && apt install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
   NEXT_MANUAL_SIG_HANDLE=1 \
+  NODE_USE_SYSTEM_CA=1 \
   PORT=3111 \
   HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./

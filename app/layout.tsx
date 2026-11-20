@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: ChildrenProps) {
   return (
     <html lang="en" suppressHydrationWarning className={cn("font-sans", geist.variable)}>
-      <body className="antialiased">
+      <body className="antialiased" suppressHydrationWarning>
         <NextTopLoader color="var(--color-primary)" />
         <SerwistProvider swUrl="/sw.js" disable={process.env.NODE_ENV === "development"}>
           <TimezoneCookie />
