@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { debounce } from "@/lib/debounce";
 import { Star, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,6 +23,29 @@ import { ExportDialog } from "@/components/export-dialog";
 import { SaveViewDialog } from "../../save-view-dialog";
 
 const QUERY_LANGUAGE_PREF_KEY = "explore.query-language";
+const DRAFT_KEY = "explore.query-draft";
+const DRAFT_SAVE_DELAY_MS = 500;
+
+function readDraft(): string {
+  try {
+    return window.localStorage.getItem(DRAFT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeDraft(text: string): void {
+  try {
+    if (text) window.localStorage.setItem(DRAFT_KEY, text);
+    else window.localStorage.removeItem(DRAFT_KEY);
+  } catch {}
+}
+
+const saveDraft = debounce(writeDraft, { wait: DRAFT_SAVE_DELAY_MS });
+
+function flushDraft(): void {
+  debounce.flush(saveDraft);
+}
 
 export interface SqlTabProps {
   savedView?: ExploreView;
@@ -42,8 +66,27 @@ export function SqlTab({ savedView }: SqlTabProps) {
   const [viewLanguage, setViewLanguage] = useState<QueryLanguage>(saved ? languageOf(saved.dialect) : "sql");
   const [selectedNames, setSelectedNames] = saved ? [viewNames, setViewNames] : [prefNames, setPrefNames];
   const [language, setLanguage] = saved ? [viewLanguage, setViewLanguage] : [prefLanguage, setPrefLanguage];
-  const [sql, setSql] = useState(saved && saved.dialect !== "mongo" ? saved.sql : "");
-  const [script, setScript] = useState(saved?.dialect === "mongo" ? saved.sql : "");
+  const [sql, setSqlState] = useState(saved && saved.dialect !== "mongo" ? saved.sql : "");
+  const [script, setScriptState] = useState(saved?.dialect === "mongo" ? saved.sql : "");
+
+  function setSql(next: string) {
+    setSqlState(next);
+    if (!saved) saveDraft(next);
+  }
+
+  function setScript(next: string) {
+    setScriptState(next);
+    if (!saved) saveDraft(next);
+  }
+
+  useEffect(() => {
+    if (saved) return;
+    const draft = readDraft();
+    setSqlState(draft);
+    setScriptState(draft);
+    window.addEventListener("pagehide", flushDraft);
+    return () => window.removeEventListener("pagehide", flushDraft);
+  }, []);
 
   useConsumeRestore(pendingRestoreSql, consumeRestoreSql, (entry: SqlHistoryEntry) => {
     setSelectedNames(entry.connections);
@@ -90,7 +133,14 @@ export function SqlTab({ savedView }: SqlTabProps) {
 
   const savingSpec: BlockSpec | null = result && canRun && activeView ? { title: savedView?.name ?? "", query, view: activeView } : null;
 
+  function clearDraft() {
+    if (saved) return;
+    debounce.cancel(saveDraft);
+    writeDraft("");
+  }
+
   function remember(run: QuerySpec) {
+    clearDraft();
     recordHistory({
       type: "sql",
       text: run.sql,
