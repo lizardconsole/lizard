@@ -147,7 +147,7 @@ export interface ConnectionsPickerProps {
 export function ConnectionsPicker({
   value,
   onChange,
-  max = config.AI_MAX_SCOPE_CONNECTIONS,
+  max = config.LLM_MAX_SCOPE_CONNECTIONS,
   placeholder = "Add a connection",
   autoSelectFirst = false,
   className,

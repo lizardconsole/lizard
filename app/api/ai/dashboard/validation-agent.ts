@@ -22,7 +22,7 @@ import { runGuardedQuery } from "@/lib/execute";
 import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
-import { AI_PANEL_FIX_MAX_STEPS, AI_DASHBOARD_FIX_MAX_RETRIES, AI_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
+import { LLM_PANEL_FIX_MAX_STEPS, LLM_DASHBOARD_FIX_MAX_RETRIES, LLM_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
 import { generateText } from "../generate-text";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { VERIFIED_OK, verificationFor, warningFor, type BrokenVerification, type Verification } from "./verification";
@@ -146,7 +146,7 @@ async function heuristicCheckAll(
   signal: AbortSignal,
 ): Promise<Map<string, Verification>> {
   const problems = new Map<string, Verification>();
-  const checked = await mapWithConcurrency(items, AI_DASHBOARD_VALIDATION_CONCURRENCY, (item) =>
+  const checked = await mapWithConcurrency(items, LLM_DASHBOARD_VALIDATION_CONCURRENCY, (item) =>
     heuristicCheck(item.query, variables, actor, signal, item.requiredColumns),
   );
   items.forEach((item, i) => {
@@ -186,7 +186,7 @@ function multiTestValues(samples: string[]): MultiTestValues {
 }
 
 async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
-  return mapWithConcurrency(variables, AI_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
+  return mapWithConcurrency(variables, LLM_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
     if (v.type === "text") return v.value ? v : { ...v, value: v7() };
     if (v.type === "select" && v.source.kind === "static") {
       const options = v.source.options;
@@ -271,7 +271,7 @@ export async function* runFixAgent(
 
   yield { type: "phase", phase: "exploring" };
 
-  const effectiveMaxSteps = maxSteps ?? AI_PANEL_FIX_MAX_STEPS;
+  const effectiveMaxSteps = maxSteps ?? LLM_PANEL_FIX_MAX_STEPS;
 
   const [resultPromise, progress] = generateText({
     model: getAiModel(),
@@ -405,7 +405,7 @@ export async function* validateAndFixDashboard(
   yield { type: "phase", phase: "validating" };
   let problems = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
 
-  for (let attempt = 0; attempt < AI_DASHBOARD_FIX_MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt < LLM_DASHBOARD_FIX_MAX_RETRIES; attempt++) {
     const broken = problems
       .entries()
       .filter((entry): entry is [string, BrokenVerification] => entry[1].status === "broken")

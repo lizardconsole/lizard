@@ -1,6 +1,7 @@
 import type { SystemModelMessage } from "ai";
-import { AI_PROMPT_CACHE_TTL } from "@/config";
+import { LLM_PROMPT_CACHE_TTL } from "@/config";
 import { lines } from "@/lib/str";
+import { schema2prompt } from "@/lib/introspect/dbml";
 import type { AiPromptVariable } from "@/lib/types";
 import type { ForcedConnection } from "./agent";
 import type { Skeleton } from "./skeleton";
@@ -25,11 +26,16 @@ const SQL_BASE_RULES = lines(
 
 const MONGO_BASE_RULES = lines(
   "- sql: one read-only MongoDB shell command.",
+  "- <key> in a field path stands for any key of a dynamic-key object.",
   "- Only collections and fields from the schema or tool results; never invent a filter value.",
 );
 
 export function schemaSection(skeleton: Skeleton): string {
-  return `Schema:\n\`\`\`dbml\n${skeleton.text}\n\`\`\``;
+  return schema2prompt(lines.dual(skeleton.tableIndex, skeleton.text));
+}
+
+function stableSchemaSection(skeleton: Skeleton): string {
+  return skeleton.tableIndex ? schema2prompt(skeleton.tableIndex) : schemaSection(skeleton);
 }
 
 function turnGuidance(skeleton: Skeleton, finalToolName: string, maxExplorationSteps: number): string {
@@ -41,13 +47,13 @@ export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSte
   const mongo = isMongoPlan(forced);
   return lines.dual(
     mongo ? "Lizard MongoDB query planner." : "Lizard SQL planner.",
-    schemaSection(skeleton),
+    stableSchemaSection(skeleton),
     turnGuidance(skeleton, finalToolName, maxExplorationSteps),
     lines("RULES (strict):", mongo ? MONGO_BASE_RULES : SQL_BASE_RULES, rules),
   );
 }
 
-export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
+export const CACHE_CONTROL = { type: "ephemeral", ttl: LLM_PROMPT_CACHE_TTL } as const;
 
 export function cachedSystemMessage(content: string): SystemModelMessage {
   return {
@@ -60,10 +66,13 @@ export function cachedSystemMessage(content: string): SystemModelMessage {
 export interface SystemMessagesArgs extends SystemPromptArgs {
   today: string;
   followUp: boolean;
+  examples?: string | undefined;
 }
 
 export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
   const messages: SystemModelMessage[] = [cachedSystemMessage(systemPrompt(args))];
+  if (args.skeleton.tableIndex) messages.push({ role: "system", content: schema2prompt(args.skeleton.text) });
+  if (args.examples) messages.push({ role: "system", content: args.examples });
   if (args.followUp) {
     messages.push({
       role: "system",
@@ -89,8 +98,8 @@ export function todayQuestion(today: string, question: string): string {
 
 export function healErrorMessage(error: string | undefined, finalToolName: string): string {
   return lines.dual(
-    lines("The generated query encountered a database execution error:", `"${error}"`),
-    `Please fix the query so it executes correctly without this error. Re-call ${finalToolName} with the corrected plan.`,
+    lines("The generated query failed validation:", `"${error}"`),
+    `Please fix the query so it resolves this problem. Re-call ${finalToolName} with the corrected plan.`,
   );
 }
 

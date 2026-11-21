@@ -12,7 +12,8 @@ import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } fro
 import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
 import { cached, hashKey } from "@/lib/cache";
 import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
-import { previewDocuments } from "@/app/api/database/mongo/field-tree";
+import { previewDocuments, topFieldValues, TOP_VALUES_SAMPLE } from "@/app/api/database/mongo/field-tree";
+import { shellLiteral } from "@/lib/mongo";
 import { isMongoScope } from "../mongo";
 
 const DEFAULT_PAGE_SIZE = 5;
@@ -26,7 +27,7 @@ function safeSerialize(rows: Record<string, unknown>[]): string {
 
 export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
-    description: `Sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE}/page) on any engine — check column formats/values.`,
+    description: `Sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE}/page) on any engine — check column formats/values. On a MongoDB collection, one column (dotted path, items[].field) with no offset returns its most common stored values instead.`,
     inputSchema: z.object({
       connection: z.string(),
       schema: z.string().optional(),
@@ -58,7 +59,20 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
 
       if (native) {
         const mongoConn = conn;
+        const [onlyColumn, ...otherColumns] = columns ?? [];
         try {
+          if (onlyColumn && otherColumns.length === 0 && start === 0) {
+            return await cached(
+              ["ai-preview-data", "top-values", hashKey(conn.id, s, table, onlyColumn)],
+              async () => {
+                const values = await topFieldValues(mongoConn, table, onlyColumn, { signal });
+                if (values.length === 0) return `No values for ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${table}.`;
+                const lines = values.map(({ value, count }) => `${shellLiteral(value)} ×${count}`);
+                return `Most common stored values of ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${s}.${table}:\n${lines.join("\n")}`;
+              },
+              { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+            );
+          }
           return await cached(
             ["ai-preview-data", "native", hashKey(conn.id, s, table, columns ?? null, pageSize, start)],
             async () => {
@@ -68,7 +82,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
                   ? `No documents returned from ${table} at offset ${start} — the offset may be past the end. Try offset 0.`
                   : `Collection ${table} is empty (0 documents found).`;
               }
-              return `Rows ${start}-${start + docs.length - 1} from ${s}.${table} (one JSON document per line):\n\`\`\`json\n${docs.map((d) => JSON.stringify(d)).join("\n")}\n\`\`\``;
+              return `Rows ${start}-${start + docs.length - 1} from ${s}.${table} (one document per line, in shell syntax):\n${docs.map(shellLiteral).join("\n")}`;
             },
             { ttl: AI_TOOL_CACHE_TTL_SECONDS },
           );
@@ -125,6 +139,7 @@ export function previewDataSummary(output: unknown): string {
   if (text.includes("is empty")) return "empty table";
   if (text.includes("No rows returned")) return "offset past end";
   if (text.includes("Failed to preview")) return "failed preview";
+  if (text.startsWith("Most common stored values")) return "listed common values";
   const m = text.match(/^Rows (\d+)-(\d+) from/);
   return m ? `previewed ${Number(m[2]) - Number(m[1]) + 1} rows` : "previewed sample rows";
 }

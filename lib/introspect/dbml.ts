@@ -67,8 +67,19 @@ interface DbmlSchema {
   enums: never[];
 }
 
-export const dbmlTableKey = (schema: string, table: string) => `${schema}.${table}`;
-const tableKey = dbmlTableKey;
+const QUOTED_OR_LITERAL = /`[^`]*`|\/\/[^\n]*|'(?:[^'\\]|\\.)*'|"([^"\n]*)"/g;
+const SIMPLE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+export function schema2prompt(dbml: string): string {
+  const compact = dbml.replace(QUOTED_OR_LITERAL, function unquote(match, name: string | undefined) {
+    return name !== undefined && SIMPLE_IDENTIFIER.test(name) ? name : match;
+  });
+  return `\`\`\`dbml\n${compact}\n\`\`\``;
+}
+
+export function dbmlTableKey(schema: string, table: string): string {
+  return `${schema}.${table}`;
+}
 
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -108,14 +119,14 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
     refs: [],
     enums: [],
   };
-  const present = new Set(tables.map((t) => tableKey(t.schema, t.name)));
+  const present = new Set(tables.map((t) => dbmlTableKey(t.schema, t.name)));
 
   for (const table of tables) {
-    const id = tableKey(table.schema, table.name);
+    const id = dbmlTableKey(table.schema, table.name);
     const outOfScopeFks = new Map<string, string>();
     const unexpressible: string[] = [];
     for (const fk of table.foreignKeys) {
-      if (present.has(tableKey(fk.referencedSchema, fk.referencedTable))) continue;
+      if (present.has(dbmlTableKey(fk.referencedSchema, fk.referencedTable))) continue;
       const target = `${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns.join(",")}`;
       const single = fk.columns.length === 1 ? fk.columns[0] : undefined;
       if (single) outOfScopeFks.set(single, `fk → ${target}`);
@@ -179,7 +190,7 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
     schema.indexes[id] = indexes;
 
     for (const fk of table.foreignKeys) {
-      if (!present.has(tableKey(fk.referencedSchema, fk.referencedTable))) continue;
+      if (!present.has(dbmlTableKey(fk.referencedSchema, fk.referencedTable))) continue;
       schema.refs.push({
         name: fk.constraintName,
         endpoints: [

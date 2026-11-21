@@ -211,7 +211,7 @@ A connection can be a **file** instead of a database server: engine `duckdb`, of
 
 ### 5.9 Index doctor (AI, per dashboard)
 A **Doctor** tab in dashboard settings suggests indexes that would speed up the dashboard's panels.
-- Panel SQL is grouped per connection and **batched** to the model (`LIZARD_AI_INDEX_DOCTOR_BATCH_QUERIES`, `…_BATCH_CHARS`, `…_CONCURRENCY`), so dashboards with hundreds or thousands of panels stay within context and finish in parallel; progress streams over SSE.
+- Panel SQL is grouped per connection and **batched** to the model (`LIZARD_LLM_INDEX_DOCTOR_BATCH_QUERIES`, `…_BATCH_CHARS`, `…_CONCURRENCY`), so dashboards with hundreds or thousands of panels stay within context and finish in parallel; progress streams over SSE.
 - Every AI suggestion is then **re-checked deterministically** against the live catalog (`lib/ai/index-coverage.ts`): suggestions already covered by an existing index (same leading columns) are dropped, and redundant candidates are folded into the wider one. Only genuinely missing indexes are shown.
 - Output is one SQL script (copyable). If the user has write access to the connection, **Apply** runs it through the write role, one statement at a time with per-index results — the only place Lizard issues DDL, and only on explicit user action.
 

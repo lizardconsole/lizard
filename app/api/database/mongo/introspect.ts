@@ -2,6 +2,7 @@ import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, IndexInfo, TableI
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { ObjectId, Decimal128, Long, type Document } from "mongodb";
+import { objectIdLike } from "@/lib/mongo";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { MONGO_COLLECTION_INTROSPECT_CONCURRENCY, MONGO_MAX_DISTINCT_CHILD_KEYS } from "@/config";
@@ -39,15 +40,16 @@ async function introspectCollection(
 ): Promise<TableInfo> {
   const coll = db.collection(name);
 
-  const [docs, rowEstimate, indexes] = await Promise.all([sampleDocuments(coll, kind), estimateRowCount(coll, kind), listIndexes(coll)]);
+  const [docs, rowEstimate, indexes] = await Promise.all([sampleDocuments(coll), estimateRowCount(coll, kind), listIndexes(coll)]);
 
-  const columns = inferColumns(docs);
+  const dynamicKeys = detectDynamicRootKeys(docs);
+  const columns = inferColumns(docs, dynamicKeys);
 
   return {
     schema,
     name,
     kind,
-    comment: null,
+    comment: dynamicKeys ? `top-level ${dynamicKeysNote(dynamicKeys)}, not listed as columns` : null,
     rowEstimate,
     columns,
     primaryKey: ["_id"],
@@ -61,18 +63,16 @@ async function introspectCollection(
 
 export type MongoCollection = ReturnType<Awaited<ReturnType<typeof getMongoDb>>["collection"]>;
 
-export async function sampleDocuments(coll: MongoCollection, kind: "table" | "view"): Promise<Document[]> {
+export async function sampleDocuments(coll: MongoCollection): Promise<Document[]> {
   try {
-    return kind === "view"
-      ? await coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray()
-      : await coll.aggregate([{ $sample: { size: SAMPLE_SIZE } }], { maxTimeMS: READ_MAX_TIME_MS }).toArray();
+    return await coll.aggregate([{ $sample: { size: SAMPLE_SIZE } }], { maxTimeMS: READ_MAX_TIME_MS }).toArray();
   } catch {
     return coll.find({}, { limit: SAMPLE_SIZE, maxTimeMS: READ_MAX_TIME_MS }).toArray();
   }
 }
 
 async function estimateRowCount(coll: MongoCollection, kind: "table" | "view"): Promise<number> {
-  if (kind === "view") return 0;
+  if (kind === "view") return ROW_ESTIMATE_UNKNOWN;
   try {
     return await coll.estimatedDocumentCount({ maxTimeMS: READ_MAX_TIME_MS });
   } catch {
@@ -88,7 +88,7 @@ async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
       .filter(({ keys }) => keys.length > 0)
       .map(({ idx, keys }) => ({
         name: idx.name ?? keys.join("_"),
-        columns: keys.map((k) => k.split(".")[0] ?? k),
+        columns: [...new Set(keys.map((k) => k.split(".")[0] ?? k))],
         unique: idx.unique === true,
         primary: idx.name === "_id_",
         method: typeof idx.key?.[keys[0] ?? ""] === "string" ? String(idx.key[keys[0] ?? ""]) : "btree",
@@ -101,53 +101,86 @@ async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
 
 interface FieldAcc {
   udtCounts: Map<string, number>;
-  seen: number;
   firstOrdinal: number;
-  firstDepth: number;
 }
 
-function isPlainDocument(value: unknown): value is Document {
-  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date) && !("_bsontype" in value);
+export const DYNAMIC_KEY = "<key>";
+
+const MIN_OCCURRENCES = 10;
+const MIN_DYNAMIC_KEYS = 5;
+const FIXED_KEY_SHARE = 0.5;
+const MIN_KEY_RATIO = 5;
+const ID_KEY_RATIO = 3;
+const ID_KEY_SHARE = 0.8;
+const EXAMPLE_KEYS = 3;
+
+export interface DynamicKeys {
+  fixed: Set<string>;
+  distinct: number;
+  occurrences: number;
+  examples: string[];
+  idLike: boolean;
 }
 
-const MAX_NESTED_DEPTH = 4;
+export function detectDynamicKeys(objects: Document[]): DynamicKeys | undefined {
+  const occurrences = objects.length;
+  if (occurrences === 0) return undefined;
 
-export function inferColumns(docs: Document[]): ColumnInfo[] {
-  const fields = new Map<string, FieldAcc>();
-  const childKeysByParent = new Map<string, Set<string>>();
-  let ordinalCounter = 0;
-
-  function walk(doc: Document, prefix: string, depth: number): void {
-    let childKeys = prefix ? childKeysByParent.get(prefix) : undefined;
-    if (prefix && !childKeys) {
-      childKeys = new Set();
-      childKeysByParent.set(prefix, childKeys);
-    }
-
-    for (const [key, value] of Object.entries(doc)) {
-      if (childKeys && !childKeys.has(key)) {
-        if (childKeys.size >= MONGO_MAX_DISTINCT_CHILD_KEYS) continue;
-        childKeys.add(key);
-      }
-
-      const path = prefix ? `${prefix}.${key}` : key;
-      let acc = fields.get(path);
-      if (!acc) {
-        acc = { udtCounts: new Map(), seen: 0, firstOrdinal: ordinalCounter++, firstDepth: depth };
-        fields.set(path, acc);
-      }
-      if (value === null || value === undefined) continue;
-      acc.seen++;
-      const udt = inferUdt(value);
-      acc.udtCounts.set(udt, (acc.udtCounts.get(udt) ?? 0) + 1);
-
-      if (depth < MAX_NESTED_DEPTH && isPlainDocument(value)) {
-        walk(value, path, depth + 1);
-      }
-    }
+  const keyLists = objects.map((object) => Object.keys(object));
+  const counts = new Map<string, number>();
+  for (const keys of keyLists) {
+    for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
 
-  for (const doc of docs) walk(doc, "", 1);
+  const enoughSamples = occurrences >= MIN_OCCURRENCES;
+  const fixed = new Set(
+    [...counts]
+      .filter(([key, count]) => key === "_id" || (enoughSamples && count / occurrences >= FIXED_KEY_SHARE && !objectIdLike(key)))
+      .map(([key]) => key),
+  );
+  const dynamic = [...counts.keys()].filter((key) => !fixed.has(key));
+  if (dynamic.length < MIN_DYNAMIC_KEYS) return undefined;
+
+  const idKeys = dynamic.filter(objectIdLike);
+  const idLike = idKeys.length / dynamic.length >= ID_KEY_SHARE;
+  const mapKeys = idLike ? idKeys : dynamic;
+  if (idLike) for (const key of dynamic) if (!objectIdLike(key)) fixed.add(key);
+
+  const found = { fixed, distinct: mapKeys.length, occurrences, examples: mapKeys.slice(0, EXAMPLE_KEYS), idLike };
+  const perObject = keyLists.map((keys) => keys.filter((key) => !fixed.has(key)).length).filter((n) => n > 0);
+  if (idLike && perObject.some((n) => n > MONGO_MAX_DISTINCT_CHILD_KEYS)) return found;
+  if (perObject.length < MIN_OCCURRENCES) return undefined;
+
+  const keysPerObject = perObject.reduce((sum, n) => sum + n, 0) / perObject.length;
+  const threshold = idLike ? ID_KEY_RATIO : Math.max(MIN_KEY_RATIO, perObject.length / 4);
+  return mapKeys.length / keysPerObject >= threshold ? found : undefined;
+}
+
+export function dynamicKeysNote({ distinct, occurrences, examples }: DynamicKeys): string {
+  return `dynamic keys (${distinct} distinct in ${occurrences} sampled), e.g. ${examples.map((key) => JSON.stringify(key)).join(", ")}`;
+}
+
+export function detectDynamicRootKeys(docs: Document[]): DynamicKeys | undefined {
+  const found = detectDynamicKeys(docs);
+  return found?.idLike ? found : undefined;
+}
+
+export function inferColumns(docs: Document[], dynamicKeys = detectDynamicRootKeys(docs)): ColumnInfo[] {
+  const fields = new Map<string, FieldAcc>();
+
+  for (const doc of docs) {
+    for (const [key, value] of Object.entries(doc)) {
+      if (dynamicKeys && !dynamicKeys.fixed.has(key)) continue;
+      let acc = fields.get(key);
+      if (!acc) {
+        acc = { udtCounts: new Map(), firstOrdinal: fields.size };
+        fields.set(key, acc);
+      }
+      if (value === null || value === undefined) continue;
+      const udt = inferUdt(value);
+      acc.udtCounts.set(udt, (acc.udtCounts.get(udt) ?? 0) + 1);
+    }
+  }
 
   const columns: ColumnInfo[] = [];
   for (const [name, acc] of fields) {
@@ -204,8 +237,7 @@ export function inferColumns(docs: Document[]): ColumnInfo[] {
     columns.forEach((c, i) => (c.ordinal = i + 1));
   }
 
-  const nestedNames = new Set([...fields].filter(([, acc]) => acc.firstDepth > 1).map(([name]) => name));
-  return columns.filter((c) => !nestedNames.has(c.name));
+  return columns;
 }
 
 function inferUdt(value: unknown): string {

@@ -12,6 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run tests/database tests/guard tests/lib",
     "test:integration": "vitest run tests/integration",
+    "test:eval": "LIZARD_LLM_EVAL=1 vitest run tests/evals",
     "test:pg": "node -e \"if (!process.env.LIZARD_TEST_POSTGRES_URL) { console.error('Set LIZARD_TEST_POSTGRES_URL to a Postgres server URL whose user can create databases, e.g. postgres://postgres:postgres@localhost:54321/postgres'); process.exit(1); }\" && vitest run tests/database",
     "test:watch": "vitest",
     "db:up": "docker compose up -d --wait",

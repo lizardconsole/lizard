@@ -3,7 +3,7 @@ import type { ConnectionConfig, QueryResult, QueryResultColumn } from "@/lib/typ
 import { GuardError } from "@/lib/guard/guard-error";
 import { MAX_ROWS } from "@/lib/guard/guard";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
-import { serializeDoc } from "./bson";
+import { serializeDoc, shellLiteral } from "@/lib/mongo";
 
 const COLLECTION_METHODS = ["find", "findOne", "aggregate", "countDocuments", "estimatedDocumentCount", "distinct"] as const;
 const CURSOR_METHODS = ["sort", "limit", "skip", "project"] as const;
@@ -419,6 +419,71 @@ function resultColumns(docs: Document[]): QueryResultColumn[] {
     }
   }
   return [...types].map(([name, type]) => ({ name, type: type ?? "unknown" }));
+}
+
+const COMPARISON_OPERATORS = new Set(["$eq", "$ne", "$gt", "$gte", "$lt", "$lte", "$in", "$nin"]);
+const LOGICAL_OPERATORS = new Set(["$and", "$or", "$nor"]);
+const MAX_MISMATCH_CHECKS = 5;
+
+interface StringComparison {
+  path: string;
+  value: string;
+}
+
+function commandFilters(command: ShellCommand): unknown[] {
+  const [first, second] = command.args;
+  if (command.method === "estimatedDocumentCount") return [];
+  if (command.method === "distinct") return [second];
+  if (command.method !== "aggregate") return [first];
+  if (!Array.isArray(first)) return [];
+  const leading = first.findIndex((stage) => !isPlainObject(stage) || !("$match" in stage));
+  return first.slice(0, leading === -1 ? first.length : leading).map((stage) => (stage as Document).$match);
+}
+
+function comparedValues(condition: unknown): unknown[] {
+  if (!isPlainObject(condition)) return [condition];
+  return Object.entries(condition).flatMap(([op, value]) => (COMPARISON_OPERATORS.has(op) ? (Array.isArray(value) ? value : [value]) : []));
+}
+
+function stringComparisons(filter: unknown, found: StringComparison[]): void {
+  if (!isPlainObject(filter)) return;
+  for (const [key, condition] of Object.entries(filter)) {
+    if (LOGICAL_OPERATORS.has(key) && Array.isArray(condition)) condition.forEach((nested) => stringComparisons(nested, found));
+    if (key.startsWith("$")) continue;
+    for (const value of comparedValues(condition)) if (typeof value === "string") found.push({ path: key, value });
+  }
+}
+
+function valueAt(doc: unknown, path: string): unknown {
+  let current = doc;
+  for (const part of path.split(".")) {
+    if (Array.isArray(current)) current = current[0];
+    if (!isPlainObject(current)) return undefined;
+    current = current[part];
+  }
+  return Array.isArray(current) ? current[0] : current;
+}
+
+export async function explainEmptyMongoResult(conn: ConnectionConfig, script: string, signal: AbortSignal): Promise<string[]> {
+  const command = parseMongoShell(script);
+  const comparisons: StringComparison[] = [];
+  for (const filter of commandFilters(command)) stringComparisons(filter, comparisons);
+  const byPath = new Map(comparisons.map((c) => [c.path, c.value]));
+  const coll = (await getMongoDb(conn, "read")).collection(command.collection);
+
+  const hints: string[] = [];
+  for (const [path, value] of [...byPath].slice(0, MAX_MISMATCH_CHECKS)) {
+    const stored = await coll.findOne(
+      { [path]: { $exists: true, $not: { $type: "string" } } },
+      { projection: { [path]: 1 }, maxTimeMS: READ_MAX_TIME_MS, signal },
+    );
+    const sample = valueAt(stored, path);
+    if (sample === undefined || sample === null || isPlainObject(sample)) continue;
+    hints.push(
+      `"${path}" is stored as values like ${shellLiteral(sample)}, but the query compares it with the string ${JSON.stringify(value)}.`,
+    );
+  }
+  return hints;
 }
 
 export async function runMongoShell(

@@ -1,5 +1,6 @@
 import type { ConnectionCatalog } from "@/lib/types";
 import { lines } from "@/lib/str";
+import { schema2prompt } from "@/lib/introspect/dbml";
 
 function describedAs(conn: ConnectionCatalog): string | null {
   return conn.description?.trim() || null;
@@ -45,16 +46,17 @@ export interface LabelPromptOptions {
 }
 
 export function labelPrompt(conn: ConnectionCatalog, opts: LabelPromptOptions): string {
+  const dbml = schema2prompt(opts.dbml);
   if (opts.review === "only") {
     return lines.dual(
       header(conn),
-      opts.dbml,
+      dbml,
       lines(describeTask(conn), "Every table above is already named — return an empty tables list and propose no labels."),
     );
   }
   return lines.dual(
     header(conn),
-    opts.dbml,
+    dbml,
     opts.knownTags.length > 0 && `Tag vocabulary: ${opts.knownTags.join(", ")}`,
     opts.review === "with-labels" && describeTask(conn),
   );
@@ -69,5 +71,5 @@ function describeTask(conn: ConnectionCatalog): string {
 }
 
 export function relationshipPrompt(conn: ConnectionCatalog, dbml: string, sourceTables: string[]): string {
-  return lines.dual(header(conn), `SOURCE tables: ${sourceTables.join(", ")}`, dbml);
+  return lines.dual(header(conn), `SOURCE tables: ${sourceTables.join(", ")}`, schema2prompt(dbml));
 }

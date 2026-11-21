@@ -12,11 +12,16 @@ import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver
 import { CACHE_CONTROL, healErrorMessage, systemMessages, todayQuestion } from "./prompts";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
-import { runGuardedQuery } from "@/lib/execute";
+import { explainGuardedQuery, runGuardedQuery } from "@/lib/execute";
+import { explainEmptySqlResult, literalComparisons } from "./sql-empty-result";
+import { savedQueryExamples } from "./saved-examples";
+import { lines } from "@/lib/str";
+import { getConnection } from "@/lib/metadata/store";
+import { explainEmptyMongoResult } from "@/app/api/database/mongo/shell";
 
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { mongoScopeConnection } from "./mongo";
-import { AI_MAX_SCOPE_CONNECTIONS, AI_MAX_QUERY_RETRIES } from "@/config";
+import { LLM_MAX_SCOPE_CONNECTIONS, LLM_MAX_QUERY_RETRIES } from "@/config";
 
 export interface FinalTool<TPlan> {
   name: string;
@@ -137,22 +142,40 @@ interface ValidationResult {
 interface SpeculativelyValidateOptions {
   signal: AbortSignal;
   actor: string | undefined;
+  catalog: Catalog;
 }
 
-async function speculativelyValidate(plan: BasePlan, { signal, actor }: SpeculativelyValidateOptions): Promise<ValidationResult> {
+interface EmptyResultHintsOptions {
+  catalog: Catalog;
+  signal: AbortSignal;
+}
+
+async function emptyResultHints(plan: BasePlan, sql: string, { catalog, signal }: EmptyResultHintsOptions): Promise<string[]> {
+  const [connection] = plan.connections;
+  if (!connection || plan.target !== "single") return [];
+  const conn = await getConnection(connection);
+  if (!conn) return [];
+  if (plan.dialect === "mongo") return explainEmptyMongoResult(conn, sql, signal);
+  const connCatalog = catalog.connections.find((c) => c.connectionName === conn.name);
+  if (!connCatalog) return [];
+  return explainEmptySqlResult(conn, connCatalog, sql, signal);
+}
+
+async function speculativelyValidate(plan: BasePlan, { signal, actor, catalog }: SpeculativelyValidateOptions): Promise<ValidationResult> {
   try {
     const rawSql = plan.sql.trim().replace(/;+$/, "");
-    await runGuardedQuery(
-      {
-        target: plan.target,
-        connections: plan.connections,
-        sql: rawSql,
-        dialect: plan.dialect,
-        maxRows: 1,
-      },
-      { signal, ...(actor !== undefined && { actor }) },
-    );
-    return { ok: true };
+    const request = { target: plan.target, connections: plan.connections, sql: rawSql, dialect: plan.dialect, maxRows: 1 };
+    const explained = await explainGuardedQuery(request, { signal });
+    if (explained && literalComparisons(rawSql).length === 0) return { ok: true };
+
+    const result = await runGuardedQuery(request, { signal, ...(actor !== undefined && { actor }) });
+    const [first] = result.rows;
+    const allZero = !!first && Object.values(first).every((v) => v === null || Number(v) === 0);
+    const empty = result.rowCount === 0 || (result.rowCount === 1 && allZero);
+    if (!empty) return { ok: true };
+    const hints = await emptyResultHints(plan, rawSql, { catalog, signal }).catch((): string[] => []);
+    const noun = plan.dialect === "mongo" ? "documents" : "rows";
+    return hints.length ? { ok: false, error: [`The query ran but matched no ${noun}.`, ...hints].join(" ") } : { ok: true };
   } catch (e) {
     if (signal.aborted) throw e;
     const errStr = e instanceof Error ? e.message : String(e);
@@ -175,8 +198,8 @@ export async function canonicalizeAndValidateScope(plan: BasePlan, onDemandCatal
       throw new Error(`Connection "${conn}" is not in scope for this query.`);
     }
   }
-  if (plan.connections.length > AI_MAX_SCOPE_CONNECTIONS) {
-    throw new Error(`Query exceeded maximum of ${AI_MAX_SCOPE_CONNECTIONS} connections.`);
+  if (plan.connections.length > LLM_MAX_SCOPE_CONNECTIONS) {
+    throw new Error(`Query exceeded maximum of ${LLM_MAX_SCOPE_CONNECTIONS} connections.`);
   }
 }
 
@@ -204,11 +227,11 @@ export async function* healPlan<TPlan extends BasePlan>(
   let finalToolCallId = opts.finalToolCallId;
   const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, actor, forcedConnection, onDemandCatalog } = opts;
 
-  const maxRetries = Math.min(AI_MAX_QUERY_RETRIES, 2);
+  const maxRetries = Math.min(LLM_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {
     await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
-    const validation = await speculativelyValidate(plan, { signal, actor });
+    const validation = await speculativelyValidate(plan, { signal, actor, catalog: onDemandCatalog.catalog });
     if (validation.ok) {
       yield {
         type: "tool_result",
@@ -353,6 +376,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   const skeleton = buildSkeleton({ catalog, scope: rawScope, question: combinedQuestionContext, resolveConnectionName });
   const forcedConnection = resolveForcedConnection(catalog, rawScope);
   const extraSystemRules = buildExtraRules(forcedConnection);
+  const examples = await savedQueryExamples(actor, rawScope, combinedQuestionContext).catch(() => "");
 
   const messages = initialMessages ?? [{ role: "user" as const, content: todayQuestion(today, question) }];
 
@@ -381,8 +405,9 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
       scope: rawScope,
       schemas: schemas ?? "all",
       skeletonDetail: skeletonDetail(skeleton),
-      skeletonText: skeleton.text,
+      skeletonText: lines.dual(skeleton.tableIndex, skeleton.text),
       systemRules: extraSystemRules,
+      savedExamples: examples || undefined,
       today,
     },
     dbml: initialDbml || undefined,
@@ -401,6 +426,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
       today,
       followUp: !!initialMessages,
       forced: forcedConnection,
+      examples,
     }),
     messages,
     tools,

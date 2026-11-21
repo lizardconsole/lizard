@@ -27,6 +27,9 @@ const VIRTUAL_FKS: VirtualFkRow[] = [
     toSchema: "public",
     toTable: "customers",
   },
+  { fromKey: "events_service", fromSchema: "events_service", fromTable: "sessions", toSchema: "public", toTable: "customers" },
+  { fromKey: "events_service", fromSchema: "events_service", fromTable: "carts", toSchema: "public", toTable: "customers" },
+  { fromKey: "events_service", fromSchema: "events_service", fromTable: "customer_activity", toSchema: "public", toTable: "customers" },
 ];
 
 export async function seedVirtualFks(db: MetadataDb, byName: Map<string, string>): Promise<void> {

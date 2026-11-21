@@ -36,12 +36,6 @@ export function capped<T>(items: T[], length: number, { fromEnd = false }: Cappe
   return items.slice(0, length);
 }
 
-const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
-
-export function isMongoId(value: unknown): value is string {
-  return typeof value === "string" && OBJECT_ID_RE.test(value);
-}
-
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

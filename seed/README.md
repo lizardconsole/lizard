@@ -62,7 +62,7 @@ comment out its service block in `docker-compose.yml` (and remove its
 | `SEED_USERS_SERVICE`   | `true`  | `users-db`: `public.customers` (with a real headshot `avatar_url` per row, for Gallery view), `crm.leads` |
 | `SEED_ORDERS_SERVICE`  | `true`  | `orders-db`: `public.products`, `orders`, `order_items`                                                   |
 | `SEED_SUPPORT_SERVICE` | `true`  | `support-db`: `tickets`                                                                                   |
-| `SEED_EVENTS_SERVICE`  | `true`  | `mongo`: `events_service.page_views`                                                                      |
+| `SEED_EVENTS_SERVICE`  | `true`  | `mongo`: `events_service.page_views`, `sessions`, `carts`, `customer_activity`, view `active_sessions`    |
 | `SEED_PAGILA`          | `false` | `pagila-db`, fetched from the official Pagila repo                                                        |
 | `SEED_SAKILA`          | `false` | `sakila-db`, fetched from MySQL's official Sakila release                                                 |
 | `SEED_DEMO_DASHBOARD`  | `true`  | Demo dashboards owned by the `LIZARD_ADMIN_EMAIL` admin (needs `SEED_USERS_SERVICE`)                      |
@@ -79,14 +79,14 @@ re-inserted or duplicated.
 
 ## Connections
 
-| Connection        | Engine   | Host      | Port  | Database          | Notes                                      |
-| ----------------- | -------- | --------- | ----- | ----------------- | ------------------------------------------ |
-| `users_service`   | postgres | localhost | 54321 | `users_service`   | `public.customers`, `crm.leads`            |
-| `orders_service`  | postgres | localhost | 54322 | `orders_service`  | `public.products`, `orders`, `order_items` |
-| `support_service` | mysql    | localhost | 33061 | `support_service` | `tickets`                                  |
-| `events_service`  | mongo    | localhost | 27018 | `events_service`  | `page_views`                               |
-| `pagila`          | postgres | localhost | 54323 | `pagila`          | read-only, fetched, off by default         |
-| `sakila`          | mysql    | localhost | 33062 | `sakila`          | read-only, fetched, off by default         |
+| Connection        | Engine   | Host      | Port  | Database          | Notes                                                                            |
+| ----------------- | -------- | --------- | ----- | ----------------- | -------------------------------------------------------------------------------- |
+| `users_service`   | postgres | localhost | 54321 | `users_service`   | `public.customers`, `crm.leads`                                                  |
+| `orders_service`  | postgres | localhost | 54322 | `orders_service`  | `public.products`, `orders`, `order_items`                                       |
+| `support_service` | mysql    | localhost | 33061 | `support_service` | `tickets`                                                                        |
+| `events_service`  | mongo    | localhost | 27018 | `events_service`  | `page_views`, `sessions`, `carts`, `customer_activity`, `active_sessions` (view) |
+| `pagila`          | postgres | localhost | 54323 | `pagila`          | read-only, fetched, off by default                                               |
+| `sakila`          | mysql    | localhost | 33062 | `sakila`          | read-only, fetched, off by default                                               |
 
 Mongo publishes on host port **27018**, not the default 27017 — many dev
 machines already have a local `mongod` bound to 27017, which silently
@@ -120,6 +120,7 @@ cross-connection/cross-engine joins:
 - `orders_service.public.orders.customer_id` → `users_service.public.customers.id` (Postgres ↔ Postgres, cross-database)
 - `support_service.tickets.customer_id` → `users_service.public.customers.id` (MySQL ↔ Postgres, cross-engine)
 - `events_service.page_views.customer_id` → `users_service.public.customers.id` (MongoDB ↔ Postgres, cross-engine)
+- `events_service.sessions`, `carts` and `customer_activity`, each by `customer_id`, → `users_service.public.customers.id` (MongoDB ↔ Postgres, cross-engine)
 
 ## How the seeder works
 

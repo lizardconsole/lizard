@@ -8,7 +8,7 @@ describe("singleSchemaName", () => {
   });
 
   it("is the database name for mysql and mongo", () => {
-    expect(singleSchemaName({ engine: "mysql", database: "kgs" })).toBe("kgs");
+    expect(singleSchemaName({ engine: "mysql", database: "shop" })).toBe("shop");
     expect(singleSchemaName({ engine: "mongo", database: "events" })).toBe("events");
   });
 });

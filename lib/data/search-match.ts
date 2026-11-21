@@ -2,7 +2,7 @@ import type { ColumnInfo, TableInfo } from "@/lib/types";
 import { NUMERIC_UDTS, TEXT_UDTS } from "@/lib/introspect/heuristics";
 import type { Dialect } from "@/app/api/database/driver";
 import { escapeLike } from "@/lib/data/filters";
-import { isMongoId } from "@/lib/utils";
+import { isMongoId } from "@/lib/mongo";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INT_RE = /^\d+$/;

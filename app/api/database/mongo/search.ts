@@ -3,7 +3,7 @@ import type { MatchTarget } from "@/lib/data/search-match";
 import { matchTargetFor, matchesTerm } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
-import { serializeDoc } from "./bson";
+import { serializeDoc } from "@/lib/mongo";
 import { coerceValue, escapeRegex } from "./filters";
 import { requestTimezone } from "@/lib/timezone";
 

@@ -1,6 +1,6 @@
 import type { TableInfo } from "@/lib/types";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
-import { coerceId } from "./bson";
+import { coerceId } from "@/lib/mongo";
 import { findColumn, hasColumn } from "@/lib/introspect/heuristics";
 
 type MongoFilter = Record<string, unknown>;

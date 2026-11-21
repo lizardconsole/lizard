@@ -12,7 +12,12 @@ import type {
   Panel,
   TableInfo,
 } from "@/lib/types";
-import { AI_INDEX_DOCTOR_BATCH_CHARS, AI_INDEX_DOCTOR_BATCH_QUERIES, AI_INDEX_DOCTOR_CONCURRENCY, AI_TEMPERATURE_DEFAULT } from "@/config";
+import {
+  LLM_INDEX_DOCTOR_BATCH_CHARS,
+  LLM_INDEX_DOCTOR_BATCH_QUERIES,
+  LLM_INDEX_DOCTOR_CONCURRENCY,
+  LLM_TEMPERATURE_DEFAULT,
+} from "@/config";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage } from "@/lib/errors";
@@ -187,7 +192,7 @@ async function analyzeBatch({ work, batch }: BatchJob, signal: AbortSignal): Pro
   const result = await generateText({
     model: getAiModel(),
     abortSignal: signal,
-    temperature: AI_TEMPERATURE_DEFAULT,
+    temperature: LLM_TEMPERATURE_DEFAULT,
     system: INDEX_DOCTOR_SYSTEM,
     prompt: indexDoctorPrompt(work.conn, tablesToDbml(tables, rowNotes(tables)), batch),
     tools: {
@@ -221,7 +226,7 @@ async function prepareConnection(conn: ConnectionConfig, panels: Panel[]): Promi
     conn,
     tables: catalog.schemas.flatMap((s) => s.tables),
     groups: new Map(groups.map((g) => [g.id, g])),
-    batches: batchQueryGroups(groups, { maxQueries: AI_INDEX_DOCTOR_BATCH_QUERIES, maxChars: AI_INDEX_DOCTOR_BATCH_CHARS }),
+    batches: batchQueryGroups(groups, { maxQueries: LLM_INDEX_DOCTOR_BATCH_QUERIES, maxChars: LLM_INDEX_DOCTOR_BATCH_CHARS }),
     reported: [],
     done: 0,
     failed: 0,
@@ -263,7 +268,7 @@ export async function* analyzeDashboardIndexes(dashboard: Dashboard, user: User,
 
   const channel = new Channel<IndexDoctorEvent>();
   const done = (async () => {
-    const prepared = await mapWithConcurrency(supported, AI_INDEX_DOCTOR_CONCURRENCY, async ([conn, panels]) => {
+    const prepared = await mapWithConcurrency(supported, LLM_INDEX_DOCTOR_CONCURRENCY, async ([conn, panels]) => {
       try {
         const work = await prepareConnection(conn, panels);
         channel.push({ type: "progress", connection: conn.name, done: 0, total: work.batches.length });
@@ -276,7 +281,7 @@ export async function* analyzeDashboardIndexes(dashboard: Dashboard, user: User,
     });
 
     const jobs = prepared.flatMap((work) => (work ? work.batches.map((batch) => ({ work, batch })) : []));
-    await mapWithConcurrency(jobs, AI_INDEX_DOCTOR_CONCURRENCY, async (job) => {
+    await mapWithConcurrency(jobs, LLM_INDEX_DOCTOR_CONCURRENCY, async (job) => {
       const { work } = job;
       try {
         work.reported.push(...(await analyzeBatch(job, signal)));

@@ -2,11 +2,11 @@ import { z } from "zod";
 import { planChart } from "@/app/api/ai";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import {
-  AI_MAX_SCOPE_CONNECTIONS,
-  AI_MAX_QUERY_RETRIES,
-  AI_MAX_EXPLORATION_STEPS,
-  AI_MAX_EXPLORATION_STEPS_CEILING,
-  AI_TEMPERATURE_DEFAULT,
+  LLM_MAX_SCOPE_CONNECTIONS,
+  LLM_MAX_QUERY_RETRIES,
+  LLM_MAX_EXPLORATION_STEPS,
+  LLM_MAX_EXPLORATION_STEPS_CEILING,
+  LLM_TEMPERATURE_DEFAULT,
 } from "@/config";
 import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
@@ -32,12 +32,12 @@ const bodySchema = z
     connections: z
       .array(z.string())
       .min(1, "Pick at least one connection to chart.")
-      .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
+      .max(LLM_MAX_SCOPE_CONNECTIONS, `Pick at most ${LLM_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     variables: z.array(variableSchema).default([]),
     autoDetectRelations: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),
-    maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_MAX_EXPLORATION_STEPS),
-    temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
+    maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_MAX_EXPLORATION_STEPS),
+    temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
     message: "schemas requires a single connection",
@@ -54,7 +54,7 @@ async function* runChart(
   let initialMessages: ModelMessage[] | undefined = undefined;
   let attempts = 0;
 
-  while (attempts <= AI_MAX_QUERY_RETRIES) {
+  while (attempts <= LLM_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
     const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
       variables: body.variables,
@@ -80,7 +80,7 @@ async function* runChart(
       attempts++;
       const errorMsg = e instanceof Error ? e.message : String(e);
 
-      if (attempts > AI_MAX_QUERY_RETRIES) {
+      if (attempts > LLM_MAX_QUERY_RETRIES) {
         yield { type: "error", message: errorMsg };
         return;
       }
@@ -89,7 +89,7 @@ async function* runChart(
         type: "tool_call",
         id: `retry_${attempts}`,
         name: "retry_query",
-        label: `Query failed: ${errorMsg}. Retrying (attempt ${attempts}/${AI_MAX_QUERY_RETRIES})…`,
+        label: `Query failed: ${errorMsg}. Retrying (attempt ${attempts}/${LLM_MAX_QUERY_RETRIES})…`,
       };
 
       const baseMessages: ModelMessage[] = initialMessages ?? [{ role: "user" as const, content: body.prompt }];

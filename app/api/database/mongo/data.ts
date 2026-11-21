@@ -17,7 +17,7 @@ import { getColumnOverrides, listTableOverridesForConnection, logAudit } from "@
 import { history } from "@/lib/metadata/history";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
-import { serializeDoc, serializeValue, coerceWriteValue } from "./bson";
+import { serializeDoc, serializeValue, coerceWriteValue } from "@/lib/mongo";
 import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filters";
 import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";

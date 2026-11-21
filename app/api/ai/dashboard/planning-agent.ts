@@ -8,7 +8,7 @@ import {
   type DashboardVariablePlan,
 } from "./plan-schema";
 import { packPanels } from "@/lib/dashboard-layout";
-import { AI_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
+import { LLM_DASHBOARD_MAX_EXPLORATION_STEPS } from "@/config";
 import { logAiUsage, logAiCall } from "@/lib/logger";
 import { getAiModel } from "../provider";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
@@ -101,7 +101,7 @@ export async function* runDashboardPlanningAgent(
   {
     autoDetectRelations = false,
     wantsDateRange,
-    maxExplorationSteps = AI_DASHBOARD_MAX_EXPLORATION_STEPS,
+    maxExplorationSteps = LLM_DASHBOARD_MAX_EXPLORATION_STEPS,
     temperature,
     signal,
     initialMessages,

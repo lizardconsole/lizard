@@ -1,6 +1,7 @@
 import type { Catalog } from "@/lib/types";
-import { catalogToDbml, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
-import { AI_SKELETON_CHAR_BUDGET } from "@/config";
+import { catalogToDbml, schema2prompt, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
+import { LLM_SKELETON_CHAR_BUDGET } from "@/config";
+import { lines } from "@/lib/str";
 import { catalogConnectionNameResolver, scopedTables } from "./catalog-text";
 import type { OverviewCovers } from "./tools/describe-table";
 import { findRelevantTableSubgraph } from "@/lib/introspect/relevance";
@@ -9,6 +10,7 @@ export interface Skeleton {
   text: string;
   complete: boolean;
   coveredTables: Set<string>;
+  tableIndex?: string | undefined;
 }
 
 export interface BuildSkeletonArgs {
@@ -49,7 +51,7 @@ export function skeletonCovers({ skeleton }: SkeletonCoversArgs): OverviewCovers
 }
 
 export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
-  const { catalog, scope, budget = AI_SKELETON_CHAR_BUDGET, question } = args;
+  const { catalog, scope, budget = LLM_SKELETON_CHAR_BUDGET, question } = args;
   const resolve = args.resolveConnectionName ?? catalogConnectionNameResolver(catalog);
 
   if (question?.trim()) {
@@ -88,21 +90,24 @@ function buildPrunedDbml(
     scope,
     resolveConnectionName: resolve,
     subgraphTableKeys: subgraph.subgraphTableKeys,
-    otherTableNames: subgraph.otherTables.map((t) => tableLabel(scope, t.conn.connectionName, t.table.schema, t.table.name)),
   });
-  if (text.length > budget) return null;
+  const allNames = [...scopedTables(catalog, scope)].map(({ conn, table }) =>
+    tableLabel(scope, conn.connectionName, table.schema, table.name),
+  );
+  const tableIndex = `// Tables in scope (full definitions below only for the most relevant): ${cappedNames(allNames, budget * NAME_LIST_SHARE).join(", ")}`;
+  if (schema2prompt(lines.dual(tableIndex, text)).length > budget) return null;
 
   const coveredTables = collectTableKeys(
     subgraph.subgraphTables.map((t) => ({ connectionName: t.conn.connectionName, schema: t.table.schema, name: t.table.name })),
   );
-  return { text, complete: false, coveredTables };
+  return { text, complete: false, coveredTables, tableIndex };
 }
 
 function buildFullDbml(catalog: Catalog, scope: string[] | undefined, budget: number, resolve: NameResolver): Skeleton | null {
   const tables = [...scopedTables(catalog, scope)];
   if (estimateDbmlChars(tables.map((t) => t.table)) > budget) return null;
   const text = catalogToDbml(catalog, { scope, resolveConnectionName: resolve });
-  if (text.length > budget) return null;
+  if (schema2prompt(text).length > budget) return null;
   const coveredTables = collectTableKeys(
     tables.map((t) => ({ connectionName: t.conn.connectionName, schema: t.table.schema, name: t.table.name })),
   );

@@ -10,16 +10,16 @@ import {
   type VirtualFk,
 } from "@/lib/types";
 import {
-  AI_DOCTOR_BATCH_CHAR_BUDGET,
-  AI_DOCTOR_BATCH_TIMEOUT_MS,
-  AI_DOCTOR_CACHE_TTL_SECONDS,
-  AI_DOCTOR_CANDIDATE_TABLES,
-  AI_DOCTOR_CONCURRENCY,
-  AI_DOCTOR_MAX_TAGS_PER_TABLE,
-  AI_DOCTOR_NAME_INDEX_CHAR_BUDGET,
-  AI_DOCTOR_PROBE_TIMEOUT_MS,
-  AI_DOCTOR_TABLE_BATCH,
-  AI_TEMPERATURE_DEFAULT,
+  LLM_DOCTOR_BATCH_CHAR_BUDGET,
+  LLM_DOCTOR_BATCH_TIMEOUT_MS,
+  LLM_DOCTOR_CACHE_TTL_SECONDS,
+  LLM_DOCTOR_CANDIDATE_TABLES,
+  LLM_DOCTOR_CONCURRENCY,
+  LLM_DOCTOR_MAX_TAGS_PER_TABLE,
+  LLM_DOCTOR_NAME_INDEX_CHAR_BUDGET,
+  LLM_DOCTOR_PROBE_TIMEOUT_MS,
+  LLM_DOCTOR_TABLE_BATCH,
+  LLM_TEMPERATURE_DEFAULT,
   llmSettings,
 } from "@/config";
 import { cached, hashKey } from "@/lib/cache";
@@ -141,7 +141,7 @@ function answerKey(call: ModelCall<z.ZodType>): string[] {
 
 async function ask<T extends z.ZodType>(call: ModelCall<T>, signal: AbortSignal, fresh: boolean): Promise<Answer<z.output<T>>> {
   const key = answerKey(call);
-  const options = { ttl: AI_DOCTOR_CACHE_TTL_SECONDS };
+  const options = { ttl: LLM_DOCTOR_CACHE_TTL_SECONDS };
   let reused = true;
   async function askModel(): Promise<z.output<T>> {
     reused = false;
@@ -204,7 +204,7 @@ async function runLabels(
       schema: labelsSchema,
       system: LABEL_SYSTEM,
       prompt: labelPrompt(conn, { dbml: tablesToDbml(batch.tables, notes), knownTags, review }),
-      temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
+      temperature: opts.temperature ?? LLM_TEMPERATURE_DEFAULT,
       maxSteps: 2,
     },
     signal,
@@ -230,8 +230,8 @@ async function runRelationships(
   opts: DiagnoseOptions,
 ): Promise<RelationshipRunResult> {
   const scope = index.relationshipScope(batch.tables, {
-    charBudget: AI_DOCTOR_NAME_INDEX_CHAR_BUDGET,
-    perColumn: AI_DOCTOR_CANDIDATE_TABLES,
+    charBudget: LLM_DOCTOR_NAME_INDEX_CHAR_BUDGET,
+    perColumn: LLM_DOCTOR_CANDIDATE_TABLES,
   });
   const inScope = new Set(scope.map((t) => dbmlTableKey(t.schema, t.name)));
   const existing = virtualFkRefs(
@@ -247,7 +247,7 @@ async function runRelationships(
       schema: relationshipsSchema,
       system: RELATIONSHIP_SYSTEM,
       prompt: relationshipPrompt(conn, dbml, sources),
-      temperature: opts.temperature ?? AI_TEMPERATURE_DEFAULT,
+      temperature: opts.temperature ?? LLM_TEMPERATURE_DEFAULT,
       maxSteps: opts.relationshipSteps,
     },
     signal,
@@ -274,7 +274,7 @@ function isBatchTimeout(e: unknown, timeout: AbortSignal): boolean {
 
 function batchFailure(e: unknown, timeout: AbortSignal): string {
   if (isBatchTimeout(e, timeout))
-    return `Timed out after ${Math.round(AI_DOCTOR_BATCH_TIMEOUT_MS / 1000)}s — run again to retry just this batch.`;
+    return `Timed out after ${Math.round(LLM_DOCTOR_BATCH_TIMEOUT_MS / 1000)}s — run again to retry just this batch.`;
   return errorMessage(e);
 }
 
@@ -293,7 +293,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   const labelTargets = opts.relabelAll ? tables : unlabelledTables(tables, overrides, conn.id);
 
   function pack(list: TableInfo[]): DoctorBatch[] {
-    return batchTables(list, AI_DOCTOR_TABLE_BATCH, AI_DOCTOR_BATCH_CHAR_BUDGET);
+    return batchTables(list, LLM_DOCTOR_TABLE_BATCH, LLM_DOCTOR_BATCH_CHAR_BUDGET);
   }
   const labelBatches = phases.includes("labels") ? pack(labelTargets) : [];
   const relationshipBatches = phases.includes("relationships") ? pack(tables) : [];
@@ -323,15 +323,15 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     connectionId: conn.id,
     overrides,
     virtualFks,
-    maxTagsPerTable: AI_DOCTOR_MAX_TAGS_PER_TABLE,
+    maxTagsPerTable: LLM_DOCTOR_MAX_TAGS_PER_TABLE,
   });
   const tableNotes = await labelNotes(conn.id);
   const knownTags = await searchTags();
   const verifier = new RelationshipVerifier(conn, {
     sampleRows: opts.sampleRows,
     minMatchRatio: opts.minMatchRatio,
-    concurrency: AI_DOCTOR_CONCURRENCY,
-    timeoutMs: AI_DOCTOR_PROBE_TIMEOUT_MS,
+    concurrency: LLM_DOCTOR_CONCURRENCY,
+    timeoutMs: LLM_DOCTOR_PROBE_TIMEOUT_MS,
     timezone: await requestTimezone(),
     signal: opts.signal,
   });
@@ -351,7 +351,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
   ]);
 
   const channel = new Channel<AiDoctorEvent>();
-  const run = mapWithConcurrency(jobs, AI_DOCTOR_CONCURRENCY, async ({ kind, batch }) => {
+  const run = mapWithConcurrency(jobs, LLM_DOCTOR_CONCURRENCY, async ({ kind, batch }) => {
     if (opts.signal.aborted) return;
     channel.push({
       type: "batch_start",
@@ -359,7 +359,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
       kind,
       tables: batch.tables.map((t) => dbmlTableKey(t.schema, t.name)),
     });
-    const timeout = AbortSignal.timeout(AI_DOCTOR_BATCH_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(LLM_DOCTOR_BATCH_TIMEOUT_MS);
     const signal = AbortSignal.any([opts.signal, timeout]);
     try {
       if (kind === "labels") {

@@ -1,5 +1,6 @@
 import type { ConnectionConfig } from "@/lib/types";
 import type { QueryGroup } from "@/lib/ai/index-doctor-batches";
+import { schema2prompt } from "@/lib/introspect/dbml";
 
 export const INDEX_DOCTOR_SYSTEM = `You are a database performance engineer reviewing the SQL behind a dashboard's panels.
 You may see only part of the dashboard's queries at a time; judge each batch on its own.
@@ -24,7 +25,7 @@ function queryBlock(group: QueryGroup): string {
 export function indexDoctorPrompt(conn: ConnectionConfig, dbml: string, queries: QueryGroup[]): string {
   return [
     `Connection "${conn.name}" (${conn.engine === "mysql" ? "MySQL" : "PostgreSQL"}).`,
-    `Schema (DBML, with existing indexes and approximate row counts as notes):\n${dbml}`,
+    `Schema (DBML, with existing indexes and approximate row counts as notes):\n${schema2prompt(dbml)}`,
     `Dashboard queries against this connection. Cite each suggestion's query ids (e.g. q1) in queryIds:\n\n${queries.map(queryBlock).join("\n\n")}`,
   ].join("\n\n");
 }

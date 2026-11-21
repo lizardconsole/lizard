@@ -25,7 +25,7 @@ export function FixAiSettings({ prefKey, onChange }: FixAiSettingsProps) {
       prefKey={prefKey}
       defaults={{ maxExplorationSteps: FIX_DEFAULT_STEPS }}
       controls={FIX_SETTINGS_CONTROLS}
-      explorationStepsCeiling={config.AI_PANEL_FIX_MAX_STEPS_CEILING}
+      explorationStepsCeiling={config.LLM_PANEL_FIX_MAX_STEPS_CEILING}
       explorationStepsFloor={2}
       onChange={onChange}
     />
@@ -77,7 +77,7 @@ export function FixQueryButton({
           error,
           connections: query.connections,
           temperature: settings.temperature,
-          maxExplorationSteps: Math.min(settings.maxExplorationSteps, config.AI_PANEL_FIX_MAX_STEPS_CEILING),
+          maxExplorationSteps: Math.min(settings.maxExplorationSteps, config.LLM_PANEL_FIX_MAX_STEPS_CEILING),
           autoDetectRelations: false,
           hasVariables,
         },
