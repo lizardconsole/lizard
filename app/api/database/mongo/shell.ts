@@ -479,7 +479,9 @@ export async function explainEmptyMongoResult(conn: ConnectionConfig, script: st
     );
     const sample = valueAt(stored, path);
     if (sample === undefined || sample === null || isPlainObject(sample)) continue;
-    hints.push(`"${path}" is stored as values like ${shellLiteral(sample)}, but the query compares it with the string ${JSON.stringify(value)}.`);
+    hints.push(
+      `"${path}" is stored as values like ${shellLiteral(sample)}, but the query compares it with the string ${JSON.stringify(value)}.`,
+    );
   }
   return hints;
 }

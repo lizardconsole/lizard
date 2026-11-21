@@ -5,10 +5,7 @@ import { quoteTableIdent, runReadOnlyQuery } from "./tools/safe-query";
 
 const SQL_STRING = String.raw`'(?:[^'\\]|''|\\.)*'`;
 const IDENT = String.raw`"?[A-Za-z_][\w$]*"?`;
-const COMPARISON = new RegExp(
-  String.raw`(?:${IDENT}\.)?(${IDENT})\s*(?:=|\bIN\s*\()\s*(${SQL_STRING}(?:\s*,\s*${SQL_STRING})*)`,
-  "gi",
-);
+const COMPARISON = new RegExp(String.raw`(?:${IDENT}\.)?(${IDENT})\s*(?:=|\bIN\s*\()\s*(${SQL_STRING}(?:\s*,\s*${SQL_STRING})*)`, "gi");
 const STRING_LITERAL = new RegExp(SQL_STRING, "g");
 const TABLE_REF = new RegExp(String.raw`\b(?:FROM|JOIN)\s+(${IDENT}(?:\.${IDENT})?)`, "gi");
 const MAX_PROBES = 5;

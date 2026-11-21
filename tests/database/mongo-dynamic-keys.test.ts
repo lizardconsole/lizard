@@ -79,7 +79,20 @@ describe("collectionFieldColumns", () => {
     const docs = range(100).map((i) => ({ _id: i, metadata: { [`u_${8000 + i}`]: i } }));
     const table = { schema: "events", name: "orders", columns: collectionFieldColumns(docs, 2) } as TableInfo;
     const conn = { connectionName: "events", engine: "mongo", database: "events" } as ConnectionCatalog;
-    const dbml = connectionToDbml(conn, [{ ...table, kind: "table", comment: null, rowEstimate: 100, primaryKey: ["_id"], foreignKeys: [], uniqueConstraints: [], checkConstraints: [], indexes: [], indexedColumns: [] } as TableInfo]);
+    const dbml = connectionToDbml(conn, [
+      {
+        ...table,
+        kind: "table",
+        comment: null,
+        rowEstimate: 100,
+        primaryKey: ["_id"],
+        foreignKeys: [],
+        uniqueConstraints: [],
+        checkConstraints: [],
+        indexes: [],
+        indexedColumns: [],
+      } as TableInfo,
+    ]);
 
     expect(dbml).toContain('"metadata" "map<string, int>"');
     expect(dbml).toContain('"metadata.<key>" int');
@@ -93,12 +106,20 @@ describe("inferColumns", () => {
   });
 
   it("keeps polymorphic top-level fields with plain names", () => {
-    const docs = range(100).map((i) => ({ _id: i, type: `t${i % 30}`, ts: i, ...Object.fromEntries(range(3).map((j) => [word((i % 30) * 3 + j), j])) }));
+    const docs = range(100).map((i) => ({
+      _id: i,
+      type: `t${i % 30}`,
+      ts: i,
+      ...Object.fromEntries(range(3).map((j) => [word((i % 30) * 3 + j), j])),
+    }));
     expect(inferColumns(docs)).toHaveLength(93);
   });
 
   it("keeps named fields next to many id keys in a tiny sample", () => {
-    const docs = [{ _id: 1, name: "a", email: "e", ...Object.fromEntries(range(60).map((d) => [day(d), d])) }, { _id: 2, name: "b" }];
+    const docs = [
+      { _id: 1, name: "a", email: "e", ...Object.fromEntries(range(60).map((d) => [day(d), d])) },
+      { _id: 2, name: "b" },
+    ];
     expect(inferColumns(docs).map((c) => c.name)).toEqual(["_id", "name", "email"]);
   });
 });
@@ -120,7 +141,10 @@ describe("detectDynamicKeys with named fields", () => {
 
 describe("collectionFieldColumns arrays of maps", () => {
   it("labels a field that is a map in some docs and an array of maps in others", () => {
-    const docs = range(100).map((i) => ({ _id: i, buckets: i % 2 ? { [day(i)]: i, [day(i + 40)]: i } : [{ [day(i)]: i, [day(i + 40)]: i }] }));
+    const docs = range(100).map((i) => ({
+      _id: i,
+      buckets: i % 2 ? { [day(i)]: i, [day(i + 40)]: i } : [{ [day(i)]: i, [day(i + 40)]: i }],
+    }));
     expect(collectionFieldColumns(docs, 3).find((c) => c.name === "buckets")?.udtName).toBe("map<string, int>|array<map<string, int>>");
   });
 

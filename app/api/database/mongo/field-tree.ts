@@ -306,7 +306,12 @@ export interface TopValuesOptions {
   signal: AbortSignal;
 }
 
-export async function topFieldValues(conn: ConnectionConfig, collection: string, path: string, { signal }: TopValuesOptions): Promise<TopValue[]> {
+export async function topFieldValues(
+  conn: ConnectionConfig,
+  collection: string,
+  path: string,
+  { signal }: TopValuesOptions,
+): Promise<TopValue[]> {
   const db = await getMongoDb(conn, "read");
   const field = mongoFieldPath(path);
   const unwinds: Document[] = [];

@@ -57,10 +57,15 @@ function dayKey(daysAgo: number): string {
 }
 
 function eventProps(type: EventType): Record<string, unknown> {
-  if (type === "click") return { element: faker.helpers.arrayElement(["button", "link", "card"]), x: faker.number.int(1920), y: faker.number.int(1080) };
+  if (type === "click")
+    return { element: faker.helpers.arrayElement(["button", "link", "card"]), x: faker.number.int(1920), y: faker.number.int(1080) };
   if (type === "search") return { query: faker.commerce.productAdjective(), results: faker.number.int(50) };
-  if (type === "add_to_cart") return { product_id: faker.number.int({ min: 1, max: PRODUCT_COUNT }), qty: faker.number.int({ min: 1, max: 4 }) };
-  return { order_id: faker.number.int({ min: 1, max: ORDER_COUNT }), amount: Decimal128.fromString(faker.commerce.price({ min: 5, max: 900 })) };
+  if (type === "add_to_cart")
+    return { product_id: faker.number.int({ min: 1, max: PRODUCT_COUNT }), qty: faker.number.int({ min: 1, max: 4 }) };
+  return {
+    order_id: faker.number.int({ min: 1, max: ORDER_COUNT }),
+    amount: Decimal128.fromString(faker.commerce.price({ min: 5, max: 900 })),
+  };
 }
 
 function experiments(): Record<string, string> {
@@ -89,7 +94,11 @@ function buildSessions(sessionIds: ObjectId[]): Record<string, unknown>[] {
         browser: { name: faker.helpers.arrayElement(["Chrome", "Safari", "Firefox", "Edge"]), version: faker.system.semver() },
         screen: { w: faker.helpers.arrayElement([390, 768, 1440, 1920]), h: faker.helpers.arrayElement([844, 1024, 900, 1080]) },
       },
-      geo: { country: faker.location.countryCode(), city: faker.location.city(), coords: [faker.location.longitude(), faker.location.latitude()] },
+      geo: {
+        country: faker.location.countryCode(),
+        city: faker.location.city(),
+        coords: [faker.location.longitude(), faker.location.latitude()],
+      },
       tags: faker.helpers.arrayElements(["returning", "vip", "trial", "mobile_app", "newsletter"], { min: 0, max: 3 }),
       experiments: experiments(),
       events,
@@ -106,7 +115,10 @@ function buildPageViews(sessionIds: ObjectId[]): Record<string, unknown>[] {
     duration_ms: faker.datatype.boolean(0.8) ? faker.number.int({ min: 200, max: 120_000 }) : null,
     load: { ttfb_ms: faker.number.int({ min: 20, max: 900 }), lcp_ms: faker.number.float({ min: 300, max: 6000, fractionDigits: 1 }) },
     ...(faker.datatype.boolean(0.3) && {
-      utm: { source: faker.helpers.arrayElement(["google", "newsletter", "twitter"]), campaign: faker.helpers.slugify(faker.commerce.productName()).toLowerCase() },
+      utm: {
+        source: faker.helpers.arrayElement(["google", "newsletter", "twitter"]),
+        campaign: faker.helpers.slugify(faker.commerce.productName()).toLowerCase(),
+      },
     }),
     ...(faker.datatype.boolean(0.4) && { referrer: faker.internet.url() }),
   }));
@@ -166,7 +178,10 @@ async function seedActiveSessionsView(db: Db): Promise<void> {
   if (await mongoCollectionExists(db, "active_sessions")) return;
   await db.createCollection("active_sessions", {
     viewOn: "sessions",
-    pipeline: [{ $match: { ended_at: null } }, { $project: { customer_id: 1, started_at: 1, device: 1, event_count: { $size: "$events" } } }],
+    pipeline: [
+      { $match: { ended_at: null } },
+      { $project: { customer_id: 1, started_at: 1, device: 1, event_count: { $size: "$events" } } },
+    ],
   });
   console.log("[seed] events_service.active_sessions: view created");
 }
