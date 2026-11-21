@@ -24,7 +24,7 @@ describe("schema2prompt", () => {
 
   it("leaves notes, default expressions and comments untouched", () => {
     const dbml = [
-      '// connection "kgs" — mysql database "kgs"',
+      '// connection "shop" — mysql database "shop"',
       'Table "orders" {',
       "  \"id\" int4 [default: `nextval('orders_id_seq'::regclass)`]",
       '  "meta" jsonb [note: \'e.g. {"a": 1} — it\\\'s sampled\']',
@@ -33,9 +33,9 @@ describe("schema2prompt", () => {
 
     expect(schema2prompt(dbml)).toBe(
       fenced(
-        '// connection "kgs" — mysql database "kgs"',
+        '// connection "shop" — mysql database "shop"',
         "Table orders {",
-        "  schema2promptault: `nextval('orders_id_seq'::regclass)`]",
+        "  id int4 [default: `nextval('orders_id_seq'::regclass)`]",
         "  meta jsonb [note: 'e.g. {\"a\": 1} — it\\'s sampled']",
         "}",
       ),
