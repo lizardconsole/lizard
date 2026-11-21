@@ -1,7 +1,7 @@
 import type { ColumnPair } from "@/lib/types/options";
 import type { ConnectionConfig, TableInfo } from "@/lib/types";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
-import { serializeValue } from "./bson";
+import { serializeValue } from "@/lib/mongo";
 import { coerceValue } from "./filters";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";

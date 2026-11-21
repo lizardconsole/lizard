@@ -1,8 +1,18 @@
-import { ObjectId, Decimal128, Long, Binary, type Document } from "mongodb";
+import "server-only";
+import { ObjectId, Decimal128, Long, Int32, Binary, type Document } from "mongodb";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 
-import { isMongoId } from "@/lib/utils";
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+const OTHER_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|\d{4}-\d{2}(?:-\d{2})?(?:[T ][\d:.]+Z?)?|[a-z]{0,8}[_-]?\d{2,})$/i;
+
+export function isMongoId(value: unknown): value is string {
+  return typeof value === "string" && OBJECT_ID.test(value);
+}
+
+export function objectIdLike(text: string): boolean {
+  return isMongoId(text) || OTHER_ID.test(text);
+}
 
 function formatDateInZone(d: Date, timezone: string): string {
   return format(new TZDate(d, timezone), "yyyy-MM-dd'T'HH:mm:ss.SSSXXX");
@@ -24,6 +34,23 @@ export function serializeValue(v: unknown, timezone = "UTC"): unknown {
     return out;
   }
   return v;
+}
+
+export function shellLiteral(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (value instanceof ObjectId) return `ObjectId("${value.toHexString()}")`;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "null" : `ISODate("${value.toISOString()}")`;
+  if (value instanceof Decimal128) return `NumberDecimal("${value.toString()}")`;
+  if (value instanceof Long || typeof value === "bigint") return `NumberLong("${value.toString()}")`;
+  if (value instanceof Int32) return `NumberInt(${value.valueOf()})`;
+  if (value instanceof Binary) return JSON.stringify(value.toString("base64"));
+  if (value instanceof RegExp) return value.toString();
+  if (Array.isArray(value)) return `[${value.map(shellLiteral).join(", ")}]`;
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).map(([key, val]) => `${JSON.stringify(key)}: ${shellLiteral(val)}`);
+    return `{${entries.join(", ")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
 }
 
 export function serializeDoc(doc: Document, timezone = "UTC"): Record<string, unknown> {

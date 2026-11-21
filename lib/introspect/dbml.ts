@@ -67,6 +67,16 @@ interface DbmlSchema {
   enums: never[];
 }
 
+const QUOTED_OR_LITERAL = /`[^`]*`|\/\/[^\n]*|'(?:[^'\\]|\\.)*'|"([^"\n]*)"/g;
+const SIMPLE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+export function dbmlForModel(dbml: string): string {
+  const compact = dbml.replace(QUOTED_OR_LITERAL, function unquote(match, name: string | undefined) {
+    return name !== undefined && SIMPLE_IDENTIFIER.test(name) ? name : match;
+  });
+  return `\`\`\`dbml\n${compact}\n\`\`\``;
+}
+
 export const dbmlTableKey = (schema: string, table: string) => `${schema}.${table}`;
 const tableKey = dbmlTableKey;
 

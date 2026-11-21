@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { coerceValue } from "@/app/api/database/mongo/filters";
 import { matchTargetFor } from "@/lib/data/search-match";
-import { isMongoId } from "@/lib/utils";
+import { isMongoId } from "@/lib/mongo";
 import type { ColumnInfo, TableInfo } from "@/lib/types";
 
 const HEX = "507f1f77bcf86cd799439011";

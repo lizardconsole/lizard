@@ -4,11 +4,15 @@ import { Searcher } from "fast-fuzzy";
 import type { Catalog, ColumnOverride, ConnectionCatalog, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { scopedTables, connectionNameResolver, type FoundTable } from "../catalog-text";
-import { listColumnOverridesForConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
+import { getConnection, listColumnOverridesForConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { findTableIn, incomingFksFor } from "@/lib/introspect/catalog-index";
-import { connectionToDbml, dbmlTableKey, estimateDbmlChars, virtualFkRefs } from "@/lib/introspect/dbml";
+import { connectionToDbml, dbmlForModel, dbmlTableKey, estimateDbmlChars, virtualFkRefs } from "@/lib/introspect/dbml";
 import { vfkMatchesSource, matchesGlob, resolveToSchema, isPattern } from "@/lib/introspect/virtual-fk";
-import { AI_SEARCH_DBML_CHAR_BUDGET } from "@/config";
+import { AI_SEARCH_DBML_CHAR_BUDGET, MONGO_COLLECTION_INTROSPECT_CONCURRENCY } from "@/config";
+import { mapWithConcurrency } from "@/lib/concurrency";
+import { cached, hashKey } from "@/lib/cache";
+import { collectionFieldColumns, FIELD_TREE_DEFAULT_DEPTH, sampleCollection } from "@/app/api/database/mongo/field-tree";
+import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 
 const SEARCH_MIN_SCORE = 0.65;
 const RELATION_CONTEXT_NOTE = "included for relation context — not a search match";
@@ -203,6 +207,21 @@ export async function searchTableOrColumn(
   const columnEntries: ColumnEntry[] = tables.flatMap(({ conn, table: t }) =>
     t.columns.map((c) => ({ key: `${conn.connectionName}.${t.schema}.${t.name}`, name: c.name })),
   );
+  const mongoTables = tables.filter(({ conn }) => conn.engine === "mongo");
+  const nestedEntries = await mapWithConcurrency(mongoTables, MONGO_COLLECTION_INTROSPECT_CONCURRENCY, async ({ conn, table: t }) => {
+    const paths = await cached(
+      ["ai-mongo-nested-paths", hashKey(conn.connectionId, t.name)],
+      async () => {
+        const config = await getConnection(conn.connectionName);
+        if (!config) return [];
+        const columns = collectionFieldColumns(await sampleCollection(config, t.name), FIELD_TREE_DEFAULT_DEPTH);
+        return columns.map((c) => c.name).filter((name) => name.includes(".") || name.includes("[]"));
+      },
+      { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+    ).catch((): string[] => []);
+    return paths.map((name) => ({ key: `${conn.connectionName}.${t.schema}.${t.name}`, name }));
+  });
+  columnEntries.push(...nestedEntries.flat());
   const tableSearcher = new Searcher(tableEntries, { keySelector: (e) => e.label, threshold: SEARCH_MIN_SCORE });
   const columnSearcher = new Searcher(columnEntries, { keySelector: (e) => e.name, threshold: SEARCH_MIN_SCORE });
 
@@ -247,6 +266,7 @@ export function createSearchTableOrColumnTool(catalog: Catalog | OnDemandCatalog
       "Fuzzy-match table/column names and comments fleet-wide. Returns DBML of the best-matching tables plus their direct relations, most relevant first (score 1.0 = exact match); matches that don't fit are listed by name.",
     inputSchema: z.object({ queries: z.array(z.string()).min(1) }),
     execute: async ({ queries }) => (await searchTableOrColumn("catalog" in catalog ? catalog.catalog : catalog, queries, scope)).text,
+    toModelOutput: ({ output }) => ({ type: "text", value: dbmlForModel(output) }),
   });
 }
 

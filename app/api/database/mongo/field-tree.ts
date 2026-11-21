@@ -2,8 +2,7 @@ import { Binary, Decimal128, Int32, Long, ObjectId, type Document } from "mongod
 import type { ColumnInfo, ConnectionConfig, TableInfo } from "@/lib/types";
 import { MONGO_MAX_DISTINCT_CHILD_KEYS } from "@/config";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
-import { serializeDoc } from "./bson";
-import { sampleDocuments } from "./introspect";
+import { DYNAMIC_KEY, detectDynamicKeys, detectDynamicRootKeys, dynamicKeysNote, sampleDocuments, type DynamicKeys } from "./introspect";
 
 export const FIELD_TREE_DEFAULT_DEPTH = 2;
 export const FIELD_TREE_MAX_DEPTH = 5;
@@ -36,18 +35,68 @@ function isDocument(value: unknown): value is Document {
   return typeName(value) === "object";
 }
 
+function childPath(prefix: string, key: string): string {
+  return prefix ? `${prefix}.${key}` : key;
+}
+
+function keyName(maps: Map<string, DynamicKeys>, prefix: string, key: string): string {
+  const map = maps.get(prefix);
+  return map && !map.fixed.has(key) ? DYNAMIC_KEY : key;
+}
+
+export function detectMaps(docs: Document[], depth: number): Map<string, DynamicKeys> {
+  const maps = new Map<string, DynamicKeys>();
+
+  function visit(objects: Document[], prefix: string, level: number): void {
+    const found = prefix ? detectDynamicKeys(objects) : detectDynamicRootKeys(objects);
+    if (found) maps.set(prefix, found);
+    if (level >= depth) return;
+
+    const children = new Map<string, unknown[]>();
+    for (const object of objects) {
+      for (const [key, value] of Object.entries(object)) {
+        const name = keyName(maps, prefix, key);
+        let values = children.get(name);
+        if (!values) {
+          if (children.size >= MONGO_MAX_DISTINCT_CHILD_KEYS) continue;
+          values = [];
+          children.set(name, values);
+        }
+        values.push(value);
+      }
+    }
+
+    for (const [name, values] of children) {
+      const path = childPath(prefix, name);
+      const nested = values.filter(isDocument);
+      if (nested.length) visit(nested, path, level + 1);
+      const items = values.flatMap((value) => (Array.isArray(value) ? value.filter(isDocument) : []));
+      if (items.length) visit(items, `${path}[]`, level + 1);
+    }
+  }
+
+  visit(docs, "", 1);
+  return maps;
+}
+
 class FieldCollector {
   readonly #fields = new Map<string, FieldStats>();
   readonly #children = new Map<string, Set<string>>();
   readonly #depth: number;
+  readonly #maps: Map<string, DynamicKeys>;
   #seenInDoc = new Set<string>();
 
-  constructor(depth: number) {
+  constructor(depth: number, maps: Map<string, DynamicKeys>) {
     this.#depth = depth;
+    this.#maps = maps;
   }
 
   get fields(): FieldStats[] {
     return [...this.#fields.values()];
+  }
+
+  field(path: string): FieldStats | undefined {
+    return this.#fields.get(path);
   }
 
   addDocument(doc: Document): void {
@@ -78,8 +127,9 @@ class FieldCollector {
 
   #walkObject(doc: Document, prefix: string, level: number): void {
     for (const [key, value] of Object.entries(doc)) {
-      if (!this.#admitChild(prefix, key)) continue;
-      this.#record(prefix ? `${prefix}.${key}` : key, value, level);
+      const name = keyName(this.#maps, prefix, key);
+      if (!this.#admitChild(prefix, name)) continue;
+      this.#record(childPath(prefix, name), value, level);
     }
   }
 
@@ -171,13 +221,36 @@ function treeOrder(fields: FieldStats[]): FieldStats[] {
   return ordered;
 }
 
+const DYNAMIC_SUFFIX = `.${DYNAMIC_KEY}`;
+
+function mapOwner(path: string): string | undefined {
+  if (path === DYNAMIC_KEY) return "";
+  return path.endsWith(DYNAMIC_SUFFIX) ? path.slice(0, -DYNAMIC_SUFFIX.length) : undefined;
+}
+
+function mapType(collector: FieldCollector, maps: Map<string, DynamicKeys>, path: string): string | undefined {
+  if (!maps.has(path)) return undefined;
+  const values = collector.field(childPath(path, DYNAMIC_KEY));
+  return values && `map<string, ${describeTypes(values.types)}>`;
+}
+
 export function collectionFieldColumns(docs: Document[], depth: number): ColumnInfo[] {
-  const collector = new FieldCollector(depth);
+  const maps = detectMaps(docs, depth);
+  const collector = new FieldCollector(depth, maps);
   for (const doc of docs) collector.addDocument(doc);
   const total = Math.max(1, docs.length);
   return treeOrder(collector.fields)
     .slice(0, MAX_FIELDS)
-    .map((field, i) => column(field.path, describeTypes(field.types), fieldNote(field, total, depth), i + 1));
+    .map((field, i) => {
+      const objectMap = mapType(collector, maps, field.path);
+      const itemMap = mapType(collector, maps, `${field.path}[]`);
+      const mapTypes = [objectMap, itemMap && `array<${itemMap}>`].filter(Boolean);
+      const type = mapTypes.length ? mapTypes.join("|") : describeTypes(field.types);
+      const owner = mapOwner(field.path);
+      const map = owner === undefined ? undefined : maps.get(owner);
+      const note = fieldNote(field, total, depth);
+      return column(field.path, type, map ? `${dynamicKeysNote(map)}; ${note}` : note, i + 1);
+    });
 }
 
 export function collectionFieldTable(table: TableInfo, docs: Document[], depth: number): TableInfo {
@@ -194,7 +267,7 @@ export function collectionFieldTable(table: TableInfo, docs: Document[], depth: 
 
 export async function sampleCollection(conn: ConnectionConfig, collection: string): Promise<Document[]> {
   const db = await getMongoDb(conn, "read");
-  return sampleDocuments(db.collection(collection), "table");
+  return sampleDocuments(db.collection(collection));
 }
 
 export interface PreviewDocumentsOptions {
@@ -204,16 +277,57 @@ export interface PreviewDocumentsOptions {
   signal: AbortSignal;
 }
 
+export function mongoFieldPath(path: string): string {
+  return path.replaceAll("[]", "");
+}
+
 export async function previewDocuments(
   conn: ConnectionConfig,
   collection: string,
   { columns, limit, skip, signal }: PreviewDocumentsOptions,
-): Promise<Record<string, unknown>[]> {
+): Promise<Document[]> {
   const db = await getMongoDb(conn, "read");
-  const projection = columns?.length ? Object.fromEntries(columns.map((c) => [c, 1])) : undefined;
-  const docs = await db
+  const projection = columns?.length ? Object.fromEntries(columns.map((c) => [mongoFieldPath(c), 1])) : undefined;
+  return db
     .collection(collection)
     .find({}, { ...(projection && { projection }), skip, limit, maxTimeMS: READ_MAX_TIME_MS, signal })
     .toArray();
-  return docs.map((doc) => serializeDoc(doc));
+}
+
+export const TOP_VALUES_SAMPLE = 1000;
+const TOP_VALUES_LIMIT = 20;
+
+export interface TopValue {
+  value: unknown;
+  count: number;
+}
+
+export interface TopValuesOptions {
+  signal: AbortSignal;
+}
+
+export async function topFieldValues(conn: ConnectionConfig, collection: string, path: string, { signal }: TopValuesOptions): Promise<TopValue[]> {
+  const db = await getMongoDb(conn, "read");
+  const field = mongoFieldPath(path);
+  const unwinds: Document[] = [];
+  let prefix = "";
+  for (const part of path.split(".")) {
+    prefix = prefix ? `${prefix}.${mongoFieldPath(part)}` : mongoFieldPath(part);
+    if (part.endsWith("[]")) unwinds.push({ $unwind: `$${prefix}` });
+  }
+  const rows = await db
+    .collection(collection)
+    .aggregate(
+      [
+        { $sample: { size: TOP_VALUES_SAMPLE } },
+        ...unwinds,
+        { $match: { [field]: { $exists: true } } },
+        { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: TOP_VALUES_LIMIT },
+      ],
+      { maxTimeMS: READ_MAX_TIME_MS, signal },
+    )
+    .toArray();
+  return rows.map((row) => ({ value: row._id, count: Number(row.count) }));
 }

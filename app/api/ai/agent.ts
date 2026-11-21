@@ -13,6 +13,8 @@ import { CACHE_CONTROL, healErrorMessage, systemMessages, todayQuestion } from "
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { generateText } from "./generate-text";
 import { runGuardedQuery } from "@/lib/execute";
+import { getConnection } from "@/lib/metadata/store";
+import { explainEmptyMongoResult } from "@/app/api/database/mongo/shell";
 
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { mongoScopeConnection } from "./mongo";
@@ -142,7 +144,7 @@ interface SpeculativelyValidateOptions {
 async function speculativelyValidate(plan: BasePlan, { signal, actor }: SpeculativelyValidateOptions): Promise<ValidationResult> {
   try {
     const rawSql = plan.sql.trim().replace(/;+$/, "");
-    await runGuardedQuery(
+    const result = await runGuardedQuery(
       {
         target: plan.target,
         connections: plan.connections,
@@ -152,7 +154,13 @@ async function speculativelyValidate(plan: BasePlan, { signal, actor }: Speculat
       },
       { signal, ...(actor !== undefined && { actor }) },
     );
-    return { ok: true };
+    const [first] = result.rows;
+    const empty = result.rowCount === 0 || (result.rowCount === 1 && first?.count === 0 && Object.keys(first).length === 1);
+    const [connection] = plan.connections;
+    if (plan.dialect !== "mongo" || !empty || !connection) return { ok: true };
+    const conn = await getConnection(connection);
+    const hints = conn ? await explainEmptyMongoResult(conn, rawSql, signal).catch(() => []) : [];
+    return hints.length ? { ok: false, error: ["The query ran but matched no documents.", ...hints].join(" ") } : { ok: true };
   } catch (e) {
     if (signal.aborted) throw e;
     const errStr = e instanceof Error ? e.message : String(e);

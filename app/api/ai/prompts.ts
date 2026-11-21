@@ -1,6 +1,7 @@
 import type { SystemModelMessage } from "ai";
 import { AI_PROMPT_CACHE_TTL } from "@/config";
 import { lines } from "@/lib/str";
+import { dbmlForModel } from "@/lib/introspect/dbml";
 import type { AiPromptVariable } from "@/lib/types";
 import type { ForcedConnection } from "./agent";
 import type { Skeleton } from "./skeleton";
@@ -25,11 +26,12 @@ const SQL_BASE_RULES = lines(
 
 const MONGO_BASE_RULES = lines(
   "- sql: one read-only MongoDB shell command.",
+  "- <key> in a field path stands for any key of a dynamic-key object.",
   "- Only collections and fields from the schema or tool results; never invent a filter value.",
 );
 
 export function schemaSection(skeleton: Skeleton): string {
-  return `Schema:\n\`\`\`dbml\n${skeleton.text}\n\`\`\``;
+  return dbmlForModel(skeleton.text);
 }
 
 function turnGuidance(skeleton: Skeleton, finalToolName: string, maxExplorationSteps: number): string {
@@ -89,8 +91,8 @@ export function todayQuestion(today: string, question: string): string {
 
 export function healErrorMessage(error: string | undefined, finalToolName: string): string {
   return lines.dual(
-    lines("The generated query encountered a database execution error:", `"${error}"`),
-    `Please fix the query so it executes correctly without this error. Re-call ${finalToolName} with the corrected plan.`,
+    lines("The generated query failed validation:", `"${error}"`),
+    `Please fix the query so it resolves this problem. Re-call ${finalToolName} with the corrected plan.`,
   );
 }
 
