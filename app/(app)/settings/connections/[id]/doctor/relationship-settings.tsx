@@ -7,12 +7,11 @@ import { SettingsPanel } from "./settings-panel";
 export interface RelationshipSettingsProps {
   settings: RelationshipSettingsValue;
   onChange(next: RelationshipSettingsValue): void;
-  verifiable: boolean;
   disabled: boolean;
   action: React.ReactNode;
 }
 
-export function RelationshipSettings({ settings, onChange, verifiable, disabled, action }: RelationshipSettingsProps) {
+export function RelationshipSettings({ settings, onChange, disabled, action }: RelationshipSettingsProps) {
   function patch(next: Partial<RelationshipSettingsValue>) {
     onChange({ ...settings, ...next });
   }
@@ -20,25 +19,10 @@ export function RelationshipSettings({ settings, onChange, verifiable, disabled,
   return (
     <SettingsPanel
       title="Relationship detection"
-      description={
-        verifiable
-          ? "Every proposal is joined against real rows before it reaches you — ones that rarely resolve are dropped."
-          : "Mongo connections can't be probed, so proposals are reported without a data check."
-      }
+      description="Every proposal is joined against real rows before it reaches you — ones that rarely resolve are dropped."
       action={action}
     >
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
-        <SliderField
-          label="Model steps"
-          hint="Per batch. More steps let it reconsider, at more tokens."
-          value={settings.relationshipSteps}
-          min={RELATIONSHIP_LIMITS.relationshipSteps.min}
-          max={RELATIONSHIP_LIMITS.relationshipSteps.max}
-          step={1}
-          unit="steps"
-          disabled={disabled}
-          onChange={(relationshipSteps) => patch({ relationshipSteps })}
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-1">
         <SliderField
           label="Rows sampled"
           hint="Read from the source table per candidate."
@@ -47,7 +31,7 @@ export function RelationshipSettings({ settings, onChange, verifiable, disabled,
           max={2000}
           step={50}
           unit="rows"
-          disabled={disabled || !verifiable}
+          disabled={disabled}
           onChange={(sampleRows) => patch({ sampleRows })}
         />
         <SliderField
@@ -58,7 +42,7 @@ export function RelationshipSettings({ settings, onChange, verifiable, disabled,
           max={RELATIONSHIP_LIMITS.minMatchPercent.max}
           step={5}
           suffix="%"
-          disabled={disabled || !verifiable}
+          disabled={disabled}
           onChange={(minMatchPercent) => patch({ minMatchPercent })}
         />
       </div>

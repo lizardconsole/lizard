@@ -1,4 +1,4 @@
-import { generateText, hasToolCall, stepCountIs, tool, type LanguageModelUsage } from "ai";
+import { parsePartialJson, stepCountIs, streamText, tool, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import {
   DOCTOR_PHASES,
@@ -6,6 +6,7 @@ import {
   type ConnectionCatalog,
   type DoctorBatchKind,
   type DoctorPhase,
+  type DoctorRelationshipFinding,
   type TableInfo,
   type VirtualFk,
 } from "@/lib/types";
@@ -30,48 +31,45 @@ import { errorMessage, isAbortError } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { dbmlTableKey, tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
 import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
-import { DoctorFindings } from "@/lib/ai/doctor-findings";
-import { RelationshipVerifier } from "@/lib/ai/relationship-verifier";
+import { DoctorFindings, type RawRelationshipFinding } from "@/lib/ai/doctor-findings";
+import { RelationshipVerifier, type VerifyResult } from "@/lib/ai/relationship-verifier";
 import { logAiError, logAiUsage } from "@/lib/logger";
 import { getConnection, listTableOverridesForConnection, listVirtualFksForConnection, searchTags } from "@/lib/metadata/store";
 import { getAiModel } from "../provider";
-import { toolInputObject } from "../agent";
+import { guidedToolInput, toolInputObject } from "../agent";
 import { LABEL_SYSTEM, RELATIONSHIP_SYSTEM, labelPrompt, relationshipPrompt, type ConnectionReview } from "./prompts";
 
+const tableItemSchema = z.object({
+  schema: z.string(),
+  table: z.string(),
+  label: z.string(),
+  tags: z.array(z.string()).catch([]),
+  note: z.string().nullish(),
+});
+
 const labelsSchema = z.object({
-  tables: z
-    .array(
-      z.object({
-        schema: z.string(),
-        table: z.string(),
-        label: z.string(),
-        tags: z.array(z.string()).catch([]),
-        note: z.string().catch(""),
-      }),
-    )
-    .catch([]),
-  connectionNote: z.string().optional(),
+  tables: z.array(tableItemSchema),
+  connectionNote: z.string().nullish(),
+});
+
+const relationshipItemSchema = z.object({
+  fromSchema: z.string(),
+  fromTable: z.string(),
+  toSchema: z.string(),
+  toTable: z.string(),
+  pairs: z.array(z.object({ from: z.string(), to: z.string() })),
+  label: z.string().nullish(),
+  joinHint: z.string().nullish(),
+  note: z.string().nullish(),
 });
 
 const relationshipsSchema = z.object({
-  relationships: z
-    .array(
-      z.object({
-        fromSchema: z.string(),
-        fromTable: z.string(),
-        toSchema: z.string(),
-        toTable: z.string(),
-        pairs: z.array(z.object({ from: z.string(), to: z.string() })).catch([]),
-        label: z.string().optional(),
-        joinHint: z.string().optional(),
-        note: z.string().catch(""),
-      }),
-    )
-    .catch([]),
+  relationships: z.array(relationshipItemSchema),
 });
 
 const LABELS_TOOL = "report_labels";
 const RELATIONSHIPS_TOOL = "report_relationships";
+const ANSWER_FORMAT_VERSION = 2;
 
 interface DoctorJob {
   kind: DoctorBatchKind;
@@ -85,7 +83,6 @@ export interface DiagnoseOptions {
   fresh?: boolean;
   signal: AbortSignal;
   temperature?: number;
-  relationshipSteps: number;
   sampleRows: number;
   minMatchRatio: number;
 }
@@ -96,36 +93,47 @@ interface ToolOutcome {
   toolCalls: readonly { toolName: string; input: unknown }[];
 }
 
-interface LabelRunResult {
-  event: AiDoctorEvent;
-  connectionNote: string | null;
-  reused: boolean;
-}
-
-interface RelationshipRunResult {
-  event: AiDoctorEvent;
-  reused: boolean;
-}
-
-interface ModelCall<T extends z.ZodType> {
+interface ModelCall {
   tool: string;
   description: string;
-  schema: T;
+  schema: z.ZodType;
   system: string;
   prompt: string;
   temperature: number;
-  maxSteps: number;
 }
 
-interface Answer<T> {
-  value: T;
+interface Answer {
+  value: Record<string, unknown>;
   reused: boolean;
 }
 
-function answerKey(call: ModelCall<z.ZodType>): string[] {
+interface ParsedItems<T> {
+  items: T[];
+  malformed: number;
+}
+
+type PartialAnswerHandler = (value: Record<string, unknown>) => void;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseItems<T extends z.ZodType>(raw: unknown, schema: T): ParsedItems<z.output<T>> {
+  const items: z.output<T>[] = [];
+  let malformed = 0;
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const parsed = schema.safeParse(entry);
+    if (parsed.success) items.push(parsed.data);
+    else malformed += 1;
+  }
+  return { items, malformed };
+}
+
+function answerKey(call: ModelCall): string[] {
   return [
     "ai-doctor",
     hashKey(
+      ANSWER_FORMAT_VERSION,
       llmSettings?.provider,
       llmSettings?.api,
       llmSettings?.model,
@@ -134,35 +142,47 @@ function answerKey(call: ModelCall<z.ZodType>): string[] {
       call.system,
       call.prompt,
       call.temperature,
-      call.maxSteps,
     ),
   ];
 }
 
-async function ask<T extends z.ZodType>(call: ModelCall<T>, signal: AbortSignal, fresh: boolean): Promise<Answer<z.output<T>>> {
+async function ask(call: ModelCall, signal: AbortSignal, fresh: boolean, onPartial?: PartialAnswerHandler): Promise<Answer> {
   const key = answerKey(call);
   const options = { ttl: LLM_DOCTOR_CACHE_TTL_SECONDS };
   let reused = true;
-  async function askModel(): Promise<z.output<T>> {
+  async function askModel(): Promise<Record<string, unknown>> {
     reused = false;
-    const result = await generateText({
-      model: getAiModel(),
-      abortSignal: signal,
-      temperature: call.temperature,
-      system: call.system,
-      prompt: call.prompt,
-      tools: { [call.tool]: tool({ description: call.description, inputSchema: call.schema }) },
-      stopWhen: [hasToolCall(call.tool), stepCountIs(call.maxSteps)],
-    });
-    return payload(result, call.tool, call.schema);
+    return streamAnswer(call, signal, onPartial);
   }
-  const value = fresh ? await cached.revalidate(key, askModel, options) : await cached(key, askModel, options);
-  const checked = call.schema.safeParse(value);
-  if (checked.success) return { value: checked.data, reused };
+  const value = fresh ? await cached.revalidate<unknown>(key, askModel, options) : await cached<unknown>(key, askModel, options);
+  if (isRecord(value)) return { value, reused };
   return { value: await cached.revalidate(key, askModel, options), reused: false };
 }
 
-function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema: T): z.output<T> {
+async function streamAnswer(call: ModelCall, signal: AbortSignal, onPartial?: PartialAnswerHandler): Promise<Record<string, unknown>> {
+  const result = streamText({
+    model: getAiModel(),
+    abortSignal: signal,
+    temperature: call.temperature,
+    system: call.system,
+    prompt: call.prompt,
+    tools: { [call.tool]: tool({ description: call.description, inputSchema: guidedToolInput(call.schema) }) },
+    toolChoice: { type: "tool", toolName: call.tool },
+    stopWhen: stepCountIs(1),
+  });
+  let input = "";
+  for await (const part of result.fullStream) {
+    if (part.type === "error") throw part.error;
+    if (part.type !== "tool-input-delta" || !onPartial) continue;
+    input += part.delta;
+    const { value } = await parsePartialJson(input);
+    if (isRecord(value)) onPartial(value);
+  }
+  signal.throwIfAborted();
+  return payload({ steps: await result.steps, usage: await result.usage, toolCalls: await result.toolCalls }, call.tool);
+}
+
+function payload(result: ToolOutcome, name: string): Record<string, unknown> {
   logAiUsage(
     { tool: name, steps: result.steps.length },
     {
@@ -175,7 +195,15 @@ function payload<T extends z.ZodType>(result: ToolOutcome, name: string, schema:
   );
   const call = result.toolCalls.find((c) => c.toolName === name);
   if (!call) throw new Error(`The model called no ${name} for this batch.`);
-  return schema.parse(toolInputObject(call.input, name));
+  return toolInputObject(call.input, name);
+}
+
+function droppedWarning(malformed: number, unresolved: number, what: string): string | null {
+  const reasons = [
+    malformed > 0 ? `${malformed} malformed` : null,
+    unresolved > 0 ? `${unresolved} naming a table or column that doesn't exist` : null,
+  ].filter(Boolean);
+  return reasons.length > 0 ? `Dropped ${malformed + unresolved} proposed ${what}: ${reasons.join(", ")}.` : null;
 }
 
 async function labelNotes(connectionId: string): Promise<Map<string, string>> {
@@ -194,9 +222,10 @@ async function runLabels(
   notes: Map<string, string>,
   knownTags: string[],
   review: ConnectionReview,
+  channel: Channel<AiDoctorEvent>,
   signal: AbortSignal,
   opts: DiagnoseOptions,
-): Promise<LabelRunResult> {
+): Promise<boolean> {
   const { value: raw, reused } = await ask(
     {
       tool: LABELS_TOOL,
@@ -205,16 +234,18 @@ async function runLabels(
       system: LABEL_SYSTEM,
       prompt: labelPrompt(conn, { dbml: tablesToDbml(batch.tables, notes), knownTags, review }),
       temperature: opts.temperature ?? LLM_TEMPERATURE_DEFAULT,
-      maxSteps: 2,
     },
     signal,
     opts.fresh ?? false,
   );
-  return {
-    event: { type: "tables", id: batch.id, tables: review === "only" ? [] : findings.acceptTables(raw.tables) },
-    connectionNote: review === "skip" ? null : (raw.connectionNote ?? null),
-    reused,
-  };
+  const { items, malformed } = parseItems(raw.tables, tableItemSchema);
+  const tables = review === "only" ? [] : findings.acceptTables(items.map((t) => ({ ...t, note: t.note ?? "" })));
+  channel.push({ type: "tables", id: batch.id, tables });
+  const note = typeof raw.connectionNote === "string" ? raw.connectionNote.trim() : "";
+  if (review !== "skip" && note) channel.push({ type: "connection_note", note });
+  const warning = droppedWarning(malformed, 0, "labels");
+  if (warning) channel.push({ type: "warning", id: batch.id, kind: "labels", message: warning });
+  return reused;
 }
 
 async function runRelationships(
@@ -228,7 +259,7 @@ async function runRelationships(
   channel: Channel<AiDoctorEvent>,
   signal: AbortSignal,
   opts: DiagnoseOptions,
-): Promise<RelationshipRunResult> {
+): Promise<boolean> {
   const scope = index.relationshipScope(batch.tables, {
     charBudget: LLM_DOCTOR_NAME_INDEX_CHAR_BUDGET,
     perColumn: LLM_DOCTOR_CANDIDATE_TABLES,
@@ -240,30 +271,73 @@ async function runRelationships(
   );
   const dbml = [tablesToDbml(scope, tableNotes), existing].filter(Boolean).join("\n\n");
   const sources = batch.tables.map((t) => dbmlTableKey(t.schema, t.name));
-  const { value: raw, reused } = await ask(
-    {
-      tool: RELATIONSHIPS_TOOL,
-      description: "Report the undeclared relationships found, or none.",
-      schema: relationshipsSchema,
-      system: RELATIONSHIP_SYSTEM,
-      prompt: relationshipPrompt(conn, dbml, sources),
-      temperature: opts.temperature ?? LLM_TEMPERATURE_DEFAULT,
-      maxSteps: opts.relationshipSteps,
-    },
-    signal,
-    opts.fresh ?? false,
-  );
-  const candidates = findings.acceptRelationships(
-    raw.relationships.map((r) => ({ ...r, label: r.label ?? null, joinHint: r.joinHint ?? null })),
-  );
 
-  const { verified, rejected, warnings } = await verifier.verify(candidates);
-  for (const message of warnings) channel.push({ type: "batch_error", id: batch.id, kind: "relationships", message });
-  if (rejected.length > 0) {
-    channel.push({ type: "rejected", id: batch.id, count: rejected.length, minMatchRatio: opts.minMatchRatio });
+  let handled = 0;
+  let malformed = 0;
+  let unresolved = 0;
+  let verifying = Promise.resolve();
+
+  async function checkAgainstData(candidates: DoctorRelationshipFinding[]): Promise<VerifyResult> {
+    try {
+      return await verifier.verify(candidates, signal);
+    } catch (e) {
+      if (opts.signal.aborted) throw e;
+      logAiError(e);
+      return verifier.unchecked(candidates, signal.aborted ? "the batch ran out of time" : errorMessage(e));
+    }
   }
 
-  return { event: { type: "relationships", id: batch.id, relationships: verified }, reused };
+  async function verifyAndSend(candidates: DoctorRelationshipFinding[]): Promise<void> {
+    const { verified, rejected, warnings } = await checkAgainstData(candidates);
+    for (const message of warnings) channel.push({ type: "warning", id: batch.id, kind: "relationships", message });
+    if (verified.length > 0) channel.push({ type: "relationships", id: batch.id, relationships: verified });
+    if (rejected.length > 0) {
+      channel.push({ type: "rejected", id: batch.id, count: rejected.length, minMatchRatio: opts.minMatchRatio });
+    }
+  }
+
+  function take(list: unknown, complete: boolean): void {
+    const entries = Array.isArray(list) ? list : [];
+    const end = complete ? entries.length : entries.length - 1;
+    const proposals: RawRelationshipFinding[] = [];
+    for (; handled < end; handled += 1) {
+      const parsed = relationshipItemSchema.safeParse(entries[handled]);
+      if (!parsed.success) {
+        malformed += 1;
+        continue;
+      }
+      const proposal = { ...parsed.data, label: parsed.data.label ?? null, joinHint: parsed.data.joinHint ?? null, note: parsed.data.note ?? "" };
+      if (findings.unresolved(proposal)) {
+        unresolved += 1;
+        continue;
+      }
+      proposals.push(proposal);
+    }
+    const candidates = findings.acceptRelationships(proposals);
+    if (candidates.length > 0) verifying = verifying.then(() => verifyAndSend(candidates));
+  }
+
+  try {
+    const { value, reused } = await ask(
+      {
+        tool: RELATIONSHIPS_TOOL,
+        description: "Report the undeclared relationships found, or none.",
+        schema: relationshipsSchema,
+        system: RELATIONSHIP_SYSTEM,
+        prompt: relationshipPrompt(conn, dbml, sources),
+        temperature: opts.temperature ?? LLM_TEMPERATURE_DEFAULT,
+      },
+      signal,
+      opts.fresh ?? false,
+      (partial) => take(partial.relationships, false),
+    );
+    take(value.relationships, true);
+    return reused;
+  } finally {
+    await verifying;
+    const warning = droppedWarning(malformed, unresolved, "relationships");
+    if (warning) channel.push({ type: "warning", id: batch.id, kind: "relationships", message: warning });
+  }
 }
 
 function isBatchTimeout(e: unknown, timeout: AbortSignal): boolean {
@@ -362,16 +436,12 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     const timeout = AbortSignal.timeout(LLM_DOCTOR_BATCH_TIMEOUT_MS);
     const signal = AbortSignal.any([opts.signal, timeout]);
     try {
-      if (kind === "labels") {
-        const result = await runLabels(catalog, batch, findings, tableNotes, knownTags, reviewFor(batch), signal, opts);
-        channel.push(result.event);
-        if (result.connectionNote) channel.push({ type: "connection_note", note: result.connectionNote });
-        if (result.reused) channel.push({ type: "batch_reused", id: batch.id, kind });
-      } else {
-        const result = await runRelationships(catalog, batch, findings, index, tableNotes, virtualFks, verifier, channel, signal, opts);
-        channel.push(result.event);
-        if (result.reused) channel.push({ type: "batch_reused", id: batch.id, kind });
-      }
+      const reused =
+        kind === "labels"
+          ? await runLabels(catalog, batch, findings, tableNotes, knownTags, reviewFor(batch), channel, signal, opts)
+          : await runRelationships(catalog, batch, findings, index, tableNotes, virtualFks, verifier, channel, signal, opts);
+      if (reused) channel.push({ type: "batch_reused", id: batch.id, kind });
+      channel.push({ type: "batch_done", id: batch.id, kind });
     } catch (e) {
       if (opts.signal.aborted) throw e;
       logAiError(e);

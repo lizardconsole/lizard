@@ -1,32 +1,122 @@
 import type { SystemModelMessage } from "ai";
+import type { DashboardPanelBrief, DashboardVariable } from "@/lib/types";
 import { lines } from "@/lib/str";
 import { LLM_PANEL_FIX_MAX_STEPS } from "@/config";
 import type { ForcedConnection } from "../agent";
 import { cachedSystemMessage, CHART_RULES, isMongoPlan, schemaSection, sqlRules } from "../prompts";
 import type { Skeleton } from "../skeleton";
 
-export const DASHBOARD_RULES = lines(
-  CHART_RULES,
-  "- Size: w2-12 (grid cols), h=40px rows. stat w2-4 h3-4; line/area/bar/pie w4-8 h6-8; table w6-12 h6-10.",
-  "- Same filter value across panels (status/date/region): one shared variable, not hardcoded per panel — ${var_name} in each SQL.",
-  '- Variable type: "text" free value. "select": staticOptions for an exactly-known fixed vocabulary (e.g. real enum), source (query, e.g. SELECT DISTINCT) for a small/bounded column value set. "autocomplete" (source required): large/unbounded values (names/emails/ids) to search, not pick from a list.',
+const PANEL_SIZE_RULE = "- Size: w2-12 (grid cols), h=40px rows. stat w2-4 h3-4; line/area/bar/pie w4-8 h6-8; table w6-12 h6-10.";
+const VARIABLE_TYPE_RULE =
+  '- Variable type: "text" free value. "select": staticOptions for an exactly-known fixed vocabulary (e.g. real enum), source (a query listing the distinct values) for a small/bounded value set. "autocomplete" (source required): large/unbounded values (names/emails/ids) to search, not pick from a list.';
+
+const BRIEF_RULES = lines(
+  "Plan the dashboard as panel briefs. Do NOT write panel queries — each brief is turned into a query separately, with only its own tables in view.",
+  "- One brief per question the dashboard should answer; no two briefs answering the same question. Cover the request: headline stats, trends over time, breakdowns, and a detail table where useful.",
+  "- title: what the panel shows. chartType: the visualization.",
+  "- intent: one precise sentence a query writer can follow — the measure, grouping, filters and time grain, naming exact tables and columns from the schema.",
+  "- tables: the tables the panel reads, exactly as named in the schema.",
+  PANEL_SIZE_RULE,
+  "- name: short, describes the dashboard as a whole.",
+  "- Variables: only filters shared across panels (status/region/customer). Every query-backed variable needs a working source query.",
+  VARIABLE_TYPE_RULE,
+);
+
+const SQL_VARIABLE_SOURCE_RULES = lines(
   "- source.valueField/labelField must be exact output column names of source.sql (alias with AS if the raw column/expression name differs) — a mismatch means the dropdown can't read its own options.",
   "- Autocomplete source SQL: filter on ${q} wrapped in [[ ... ]] — e.g. [[WHERE name ILIKE '%${q}%']] — never ${q} bare, so it's a no-op before any search text is typed.",
-  "- Quoting: non-multi substitutes bare (quote yourself: col = '${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (${var_name})).",
-  '- A text/non-multi-select/autocomplete filter the user can clear: wrap that clause in [[ ... ]] too — unset otherwise substitutes as the literal text "NULL", not "no filter".',
-  "- name: short, describes the dashboard as a whole.",
 );
 
-export const NO_DATE_RANGE_RULE =
-  "User turned the date range filter OFF: never emit '${datetime.from}'/'${datetime.to}' or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when a panel needs a time window.";
+const MONGO_VARIABLE_SOURCE_RULES = lines(
+  "- Select/autocomplete source: an aggregate returning one document per option, e.g. db.orders.aggregate([{ $group: { _id: '$status' } }, { $project: { _id: 0, value: '$_id' } }]). valueField/labelField must be exact field names of those documents.",
+  "- Autocomplete source: put the ${q} filter in its own optional stage — [[ { $match: { name: { $regex: '${q}', $options: 'i' } } }, ]] — never ${q} bare, so it's a no-op before any search text is typed.",
+);
 
-export const DATE_RANGE_RULE = lines(
-  "User turned on the date range filter. Use '${datetime.from}'/'${datetime.to}' (never a custom date variable) in every panel a date filter makes sense for — ALWAYS quoted, no exceptions: col BETWEEN '${datetime.from}' AND '${datetime.to}'. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.",
-  "Also set the range the dashboard opens on, as datetime={value,unit}:",
+const DATE_RANGE_DEFAULT_RULE = lines(
+  "The dashboard has a date range filter that panels use where a date filter makes sense. Set the range it opens on, as datetime={value,unit}:",
   '- A rolling window back from now: unit = minutes, hours, days, weeks, months or years, with an integer value — e.g. {value:30,unit:"days"} or {value:6,unit:"hours"}.',
   "- A calendar-anchored range: unit = today, this_year or last_year, value=null. Use these only when the dashboard is genuinely about a calendar period (year-to-date revenue, today's operations), since they re-anchor rather than staying a fixed length.",
-  "Size a rolling window to how often the data actually arrives, judging from the rows you previewed: daily/weekly business records (orders, invoices, signups, tickets) want days or weeks; high-frequency telemetry (events, page views, logs, metrics) wants hours; slow-moving or seasonal data wants months. Never open orders-style data on a minutes or hours window — it renders an empty dashboard.",
+  "Size a rolling window to how often the data actually arrives: daily/weekly business records (orders, invoices, signups, tickets) want days or weeks; high-frequency telemetry (events, page views, logs, metrics) wants hours; slow-moving or seasonal data wants months. Never open orders-style data on a minutes or hours window — it renders an empty dashboard.",
 );
+
+export function outlineRules(mongo: boolean, wantsDateRange: boolean): string {
+  return lines.dual(
+    BRIEF_RULES,
+    mongo ? MONGO_VARIABLE_SOURCE_RULES : SQL_VARIABLE_SOURCE_RULES,
+    wantsDateRange && DATE_RANGE_DEFAULT_RULE,
+  );
+}
+
+const SQL_PANEL_RULES = lines(
+  CHART_RULES,
+  "- Quoting: non-multi substitutes bare (quote yourself: col = '${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (${var_name})).",
+  '- A text/non-multi-select/autocomplete filter the user can clear: wrap that clause in [[ ... ]] — unset otherwise substitutes as the literal text "NULL", not "no filter".',
+);
+
+const MONGO_PANEL_RULES = lines(
+  '- stat: one aggregate — the command returns one document with one numeric field; chartType="stat", yFields=[that field].',
+  "- xField/yFields/seriesField: top-level field names of the documents the command returns. After $group, $project the key out of _id into a named field — { $project: { _id: 0, status: '$_id', total: 1 } } — never chart _id.",
+  "- pie only ≤8 categories. Bucket time with $dateTrunc to a sensible grain, then $sort by the x field.",
+  "- Quoting: non-multi substitutes bare text — quote it yourself: { status: '${var_name}' }. multi=true substitutes a comma list of JSON strings: { status: { $in: [${var_name}] } }.",
+  "- A text/non-multi-select/autocomplete filter the user can clear: wrap its whole $match stage in [[ ... ]] with the trailing comma inside — [[ { $match: { status: '${status}' } }, ]] — unset otherwise matches the literal null.",
+  "- Use aggregate(). No $out/$merge, no JavaScript ($where/$function).",
+);
+
+const SQL_NO_DATE_RANGE_RULE =
+  "The dashboard has no date range filter: never emit '${datetime.from}'/'${datetime.to}' or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when the panel needs a time window.";
+
+const MONGO_NO_DATE_RANGE_RULE =
+  "The dashboard has no date range filter: never emit '${datetime.from}'/'${datetime.to}' or any other date-range variable. Write fixed windows inline relative to now, e.g. { $match: { $expr: { $gte: ['$createdAt', { $dateSubtract: { startDate: '$$NOW', unit: 'day', amount: 30 } }] } } }.";
+
+const SQL_DATE_RANGE_USAGE =
+  "The dashboard has a date range filter. If a date filter makes sense for this panel, use '${datetime.from}'/'${datetime.to}' (never a custom date variable) — ALWAYS quoted, no exceptions: col BETWEEN '${datetime.from}' AND '${datetime.to}'. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";
+
+const MONGO_DATE_RANGE_USAGE = lines(
+  "The dashboard has a date range filter. If a date filter makes sense for this panel, use '${datetime.from}'/'${datetime.to}' (never a custom date variable). They substitute as text like 2023-10-10 12:00:00, so:",
+  "- Date-typed field: wrap in ISODate — { $match: { createdAt: { $gte: ISODate('${datetime.from}'), $lte: ISODate('${datetime.to}') } } }.",
+  "- Field stored as a date string (check with preview_data): compare as quoted strings — { createdAt: { $gte: '${datetime.from}', $lte: '${datetime.to}' } }.",
+  "A string compared with a Date never matches — it silently returns nothing.",
+);
+
+function dateRangeUsage(mongo: boolean, wantsDateRange: boolean): string {
+  if (wantsDateRange) return mongo ? MONGO_DATE_RANGE_USAGE : SQL_DATE_RANGE_USAGE;
+  return mongo ? MONGO_NO_DATE_RANGE_RULE : SQL_NO_DATE_RANGE_RULE;
+}
+
+function describeVariable(v: DashboardVariable): string {
+  const multi = v.type === "select" && v.multi ? ", multi" : "";
+  return `- \${${v.name}} — ${v.label} (${v.type}${multi})`;
+}
+
+function variablesSection(variables: DashboardVariable[]): string {
+  if (variables.length === 0) return "The dashboard has no filter variables — use none.";
+  return lines(
+    "Dashboard filter variables — use only these, and only where they apply to this panel:",
+    variables.map(describeVariable),
+  );
+}
+
+export interface PanelRulesArgs {
+  mongo: boolean;
+  wantsDateRange: boolean;
+  variables: DashboardVariable[];
+}
+
+export function panelRules({ mongo, wantsDateRange, variables }: PanelRulesArgs): string {
+  return lines.dual(
+    lines("Planning ONE PANEL of a dashboard. Additional rules:", mongo ? MONGO_PANEL_RULES : SQL_PANEL_RULES),
+    dateRangeUsage(mongo, wantsDateRange),
+    variablesSection(variables),
+  );
+}
+
+export function panelQuestion(dashboardPrompt: string, brief: DashboardPanelBrief): string {
+  return lines(
+    `Dashboard request: ${dashboardPrompt}`,
+    `Build only this panel — "${brief.title}" (${brief.chartType}): ${brief.intent}`,
+    brief.tables.length > 0 && `Tables: ${brief.tables.join(", ")}`,
+  );
+}
 
 export interface FixAgentPromptArgs {
   skeleton: Skeleton;
@@ -52,7 +142,9 @@ export function fixAgentSystemPrompt({
       "Fix broken queries — each item below failed with a real execution error.",
       hasVariables && "- ${var} tokens are substituted before running — leave them untouched unless they are the bug.",
       mongo ? "- sql: one read-only MongoDB shell command." : "- SELECT only, one statement, no comments, no semicolons.",
-      "- Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken.",
+      mongo
+        ? "- Some items list requiredColumns — the command's output documents must carry exactly those top-level field names ($project the _id of a $group into a named field); a command that runs but is missing one is still broken."
+        : "- Some items list requiredColumns — the query's output must include exactly those column names (alias with AS if needed); a query that runs but is missing one is still broken.",
       "- Keep existing target/connections/dialect unless multi-connection federated is needed.",
     ),
     schemaSection(skeleton),

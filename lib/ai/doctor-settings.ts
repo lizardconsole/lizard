@@ -13,19 +13,16 @@ export const LABEL_DEFAULTS: LabelSettingsValue = {
 };
 
 export interface RelationshipSettingsValue {
-  relationshipSteps: number;
   sampleRows: number;
   minMatchPercent: number;
 }
 
 export const RELATIONSHIP_LIMITS = {
-  relationshipSteps: { min: 1, max: 12 },
   sampleRows: { min: 1, max: 10_000 },
   minMatchPercent: { min: 0, max: 100 },
 } as const;
 
 export const RELATIONSHIP_DEFAULTS: RelationshipSettingsValue = {
-  relationshipSteps: 2,
   sampleRows: 500,
   minMatchPercent: 50,
 };
@@ -50,7 +47,6 @@ export function normalizeLabelSettings(stored: Partial<LabelSettingsValue> | nul
 
 export function normalizeRelationshipSettings(stored: Partial<RelationshipSettingsValue> | null): RelationshipSettingsValue {
   return {
-    relationshipSteps: inRange(stored?.relationshipSteps, RELATIONSHIP_LIMITS.relationshipSteps) ?? RELATIONSHIP_DEFAULTS.relationshipSteps,
     sampleRows: inRange(stored?.sampleRows, RELATIONSHIP_LIMITS.sampleRows) ?? RELATIONSHIP_DEFAULTS.sampleRows,
     minMatchPercent: inRange(stored?.minMatchPercent, RELATIONSHIP_LIMITS.minMatchPercent) ?? RELATIONSHIP_DEFAULTS.minMatchPercent,
   };

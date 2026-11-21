@@ -14,12 +14,6 @@ const bodySchema = z.object({
   relabelAll: z.boolean().default(false),
   fresh: z.boolean().default(false),
   temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
-  relationshipSteps: z
-    .number()
-    .int()
-    .min(RELATIONSHIP_LIMITS.relationshipSteps.min)
-    .max(RELATIONSHIP_LIMITS.relationshipSteps.max)
-    .catch(RELATIONSHIP_DEFAULTS.relationshipSteps),
   sampleRows: z
     .number()
     .int()

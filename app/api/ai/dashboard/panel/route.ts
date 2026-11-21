@@ -1,15 +1,17 @@
 import { z } from "zod";
-import { planDashboard } from "./plan";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import {
-  LLM_MAX_SCOPE_CONNECTIONS,
   LLM_DASHBOARD_MAX_EXPLORATION_STEPS,
-  LLM_MAX_EXPLORATION_STEPS_CEILING,
+  LLM_DASHBOARD_PANEL_STEPS_CEILING,
+  LLM_MAX_SCOPE_CONNECTIONS,
   LLM_TEMPERATURE_DEFAULT,
 } from "@/config";
-import type { AiDashboardEvent } from "@/lib/types";
+import type { AiDashboardPanelEvent } from "@/lib/types";
+import { dashboardVariableSchema } from "@/lib/schemas/dashboard";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
+import { panelBriefSchema } from "../plan-schema";
+import { generateDashboardPanel } from "./panel";
 
 const bodySchema = z
   .object({
@@ -18,9 +20,16 @@ const bodySchema = z
       .array(z.string())
       .min(1, "Pick at least one connection to plan against.")
       .max(LLM_MAX_SCOPE_CONNECTIONS, `Pick at most ${LLM_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
-    autoDetectRelations: z.boolean().optional(),
+    brief: panelBriefSchema.extend({ id: z.string() }),
+    variables: z.array(dashboardVariableSchema).default([]),
     wantsDateRange: z.boolean().default(true),
-    maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_DASHBOARD_MAX_EXPLORATION_STEPS),
+    autoDetectRelations: z.boolean().default(false),
+    maxExplorationSteps: z
+      .number()
+      .int()
+      .min(2)
+      .transform((steps) => Math.min(steps, LLM_DASHBOARD_PANEL_STEPS_CEILING))
+      .default(LLM_DASHBOARD_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
     schemas: z.array(z.string()).optional(),
   })
@@ -31,27 +40,27 @@ const bodySchema = z
 
 export const maxDuration = 300;
 
-async function* runDashboardGenerate(
-  body: z.infer<typeof bodySchema>,
-  actorId: string,
-  signal: AbortSignal,
-): AsyncGenerator<AiDashboardEvent, void, unknown> {
-  yield* planDashboard(body.prompt, body.connections, {
-    autoDetectRelations: body.autoDetectRelations ?? false,
+async function* runPanel(body: z.infer<typeof bodySchema>, actor: string, signal: AbortSignal): AsyncGenerator<AiDashboardPanelEvent> {
+  const panel = yield* generateDashboardPanel({
+    prompt: body.prompt,
+    brief: body.brief,
+    scope: body.connections,
+    schemas: body.schemas,
+    variables: body.variables,
     wantsDateRange: body.wantsDateRange,
+    autoDetectRelations: body.autoDetectRelations,
     maxExplorationSteps: body.maxExplorationSteps,
     temperature: body.temperature,
+    actor,
     signal,
-    initialMessages: undefined,
-    schemas: body.schemas,
-    actor: actorId,
   });
+  yield { type: "panel", panel };
 }
 
 export async function POST(req: Request) {
   try {
     const { user, body } = await validateRequest(req, bodySchema);
-    return sse(guardStream(runDashboardGenerate(body, user.id, req.signal)));
+    return sse(guardStream(runPanel(body, user.id, req.signal)));
   } catch (e) {
     return fail(e);
   }

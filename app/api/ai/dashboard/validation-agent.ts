@@ -1,31 +1,31 @@
-import type { VariableWarning } from "@/lib/types/ai";
 import { tool, hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
-import type { AiAgentEvent, AiDashboardPanelPlan, DashboardVariable } from "@/lib/types";
+import type { AiAgentEvent, BlockSpec, DashboardVariable } from "@/lib/types";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
 import {
   resolveForcedConnection,
-  toolInput,
   canonicalizeAndValidateScope,
-  prepareCachedStep,
+  prepareBudgetedStep,
   countScopeTables,
   toolDbmlOutput,
+  toolInputObject,
+  guidedToolInput,
 } from "../agent";
 import { createExplorationTools, explorationToolLabel, explorationToolSummary } from "../tools";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemMessages } from "./prompts";
 import { buildSkeleton, skeletonCovers, skeletonDetail } from "../skeleton";
 import { runGuardedQuery } from "@/lib/execute";
-import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes, referencesVariable } from "@/lib/dashboard-variables";
+import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
-import { LLM_PANEL_FIX_MAX_STEPS, LLM_DASHBOARD_FIX_MAX_RETRIES, LLM_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
+import { LLM_PANEL_FIX_MAX_STEPS, LLM_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
 import { generateText } from "../generate-text";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { VERIFIED_OK, verificationFor, warningFor, type BrokenVerification, type Verification } from "./verification";
+import { VERIFIED_OK, verificationFor, type Verification } from "./verification";
 import { v7 } from "@/lib/uuid";
 
 export type QueryItemQuery = z.infer<typeof querySpecSchema>;
@@ -42,8 +42,7 @@ interface MultiTestValues {
   value: string;
 }
 
-function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
-  const { view } = panel.spec;
+export function panelRequiredColumns({ view }: BlockSpec): string[] {
   if (view.kind === "chart") {
     return [view.xField, ...view.yFields, view.seriesField].filter((c): c is string => !!c);
   }
@@ -51,7 +50,7 @@ function panelRequiredColumns(panel: AiDashboardPanelPlan): string[] {
   return [];
 }
 
-function variableQuery(v: DashboardVariable): QueryItemQuery | null {
+export function variableQuery(v: DashboardVariable): QueryItemQuery | null {
   if (v.type === "autocomplete") return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
   if (v.type === "select" && v.source.kind === "query") {
     return { target: v.source.target, connections: v.source.connections, sql: v.source.sql, dialect: v.source.dialect };
@@ -59,7 +58,7 @@ function variableQuery(v: DashboardVariable): QueryItemQuery | null {
   return null;
 }
 
-function variableRequiredColumns(v: DashboardVariable): string[] {
+export function variableRequiredColumns(v: DashboardVariable): string[] {
   if (v.type === "autocomplete") return [v.valueField, v.labelField].filter((f): f is string => f != null);
   if (v.type === "select" && v.source.kind === "query") {
     return [v.source.valueField, v.source.labelField].filter((f): f is string => f != null);
@@ -67,35 +66,12 @@ function variableRequiredColumns(v: DashboardVariable): string[] {
   return [];
 }
 
-function withVariableQuery(v: DashboardVariable, query: QueryItemQuery): DashboardVariable {
+export function withVariableQuery(v: DashboardVariable, query: QueryItemQuery): DashboardVariable {
   if (v.type === "autocomplete") return { ...v, ...query };
   if (v.type === "select" && v.source.kind === "query") return { ...v, source: { ...v.source, ...query } };
   return v;
 }
 
-function variableSourceSql(v: DashboardVariable): string | null {
-  if (v.type === "autocomplete") return v.sql;
-  if (v.type === "select" && v.source.kind === "query") return v.source.sql;
-  return null;
-}
-
-function pruneUnusedVariables(variables: DashboardVariable[], panels: AiDashboardPanelPlan[]): DashboardVariable[] {
-  const byName = new Map(variables.map((v) => [v.name, v]));
-  const used = new Set(variables.filter((v) => panels.some((p) => referencesVariable(p.spec.query.sql, v.name))).map((v) => v.name));
-  const queue = [...used];
-  while (queue.length > 0) {
-    const variable = byName.get(queue.pop()!);
-    const sql = variable && variableSourceSql(variable);
-    if (!sql) continue;
-    for (const v of variables) {
-      if (!used.has(v.name) && referencesVariable(sql, v.name)) {
-        used.add(v.name);
-        queue.push(v.name);
-      }
-    }
-  }
-  return variables.filter((v) => used.has(v.name));
-}
 
 async function tryExecute(
   query: QueryItemQuery,
@@ -125,7 +101,7 @@ async function tryExecute(
   }
 }
 
-async function heuristicCheck(
+export async function heuristicCheck(
   query: QueryItemQuery,
   variables: DashboardVariable[],
   actor: string,
@@ -137,23 +113,6 @@ async function heuristicCheck(
   const empty = await tryExecute(query, withEmptyValidationProbes(variables), actor, signal, requiredColumns);
   if (empty.status === "broken") return empty;
   return engaged.status === "unverified" ? engaged : empty;
-}
-
-async function heuristicCheckAll(
-  items: QueryItem[],
-  variables: DashboardVariable[],
-  actor: string,
-  signal: AbortSignal,
-): Promise<Map<string, Verification>> {
-  const problems = new Map<string, Verification>();
-  const checked = await mapWithConcurrency(items, LLM_DASHBOARD_VALIDATION_CONCURRENCY, (item) =>
-    heuristicCheck(item.query, variables, actor, signal, item.requiredColumns),
-  );
-  items.forEach((item, i) => {
-    const result = checked[i];
-    if (result && result.status !== "ok") problems.set(item.id, result);
-  });
-  return problems;
 }
 
 async function fetchSampleValues(
@@ -176,16 +135,12 @@ async function fetchSampleValues(
   }
 }
 
-function withIds<T extends object>(items: T[]): (T & { id: string })[] {
-  return items.map((item) => ({ ...item, id: v7() }));
-}
-
 function multiTestValues(samples: string[]): MultiTestValues {
   const values = samples.length ? samples : [v7()];
   return { values, value: values[0] ?? "" };
 }
 
-async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
+export async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, LLM_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
     if (v.type === "text") return v.value ? v : { ...v, value: v7() };
     if (v.type === "select" && v.source.kind === "static") {
@@ -207,8 +162,10 @@ async function resolveRealisticVariables(variables: DashboardVariable[], actor: 
   });
 }
 
+const fixSchema = querySpecSchema.extend({ id: z.string(), dialect: queryDialectSchema });
+
 const fixesSchema = z.object({
-  fixes: z.array(querySpecSchema.extend({ id: z.string(), dialect: queryDialectSchema })),
+  fixes: z.array(fixSchema),
 });
 
 const FINAL_TOOL_NAME = "submit_fixes";
@@ -245,7 +202,7 @@ export async function* runFixAgent(
     ...createExplorationTools(onDemandCatalog, scope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [FINAL_TOOL_NAME]: tool({
       description: "Submit corrected target/connections/sql/dialect for every id listed below.",
-      inputSchema: fixesSchema,
+      inputSchema: guidedToolInput(fixesSchema),
     }),
   };
 
@@ -300,7 +257,7 @@ export async function* runFixAgent(
     ],
     tools,
     stopWhen: [hasToolCall(FINAL_TOOL_NAME), stepCountIs(effectiveMaxSteps)],
-    prepareStep: prepareCachedStep,
+    prepareStep: prepareBudgetedStep(FINAL_TOOL_NAME, effectiveMaxSteps),
   });
 
   for await (const s of progress) {
@@ -342,132 +299,25 @@ export async function* runFixAgent(
 
   const call = result.toolCalls.find((c) => c.toolName === FINAL_TOOL_NAME);
   const fixes = new Map<string, QueryItemQuery>();
-  if (call) {
-    const parsed = toolInput(fixesSchema).safeParse(call.input);
-    if (parsed.success) {
-      for (const f of parsed.data.fixes) {
-        const candidate = {
-          sql: f.sql,
-          target: forced?.target ?? f.target,
-          dialect: forced?.dialect ?? f.dialect,
-          connections: forced ? [forced.name] : f.connections,
-        };
-        try {
-          await canonicalizeAndValidateScope(candidate, onDemandCatalog);
-        } catch (e) {
-          logAiError(e);
-          continue;
-        }
-        fixes.set(f.id, candidate);
-      }
+  if (!call) return fixes;
+  const { fixes: proposed } = toolInputObject(call.input, "fix list");
+  for (const entry of Array.isArray(proposed) ? proposed : []) {
+    const parsed = fixSchema.safeParse(entry);
+    if (!parsed.success) continue;
+    const f = parsed.data;
+    const candidate = {
+      sql: f.sql,
+      target: forced?.target ?? f.target,
+      dialect: forced?.dialect ?? f.dialect,
+      connections: forced ? [forced.name] : f.connections,
+    };
+    try {
+      await canonicalizeAndValidateScope(candidate, onDemandCatalog);
+    } catch (e) {
+      logAiError(e);
+      continue;
     }
+    fixes.set(f.id, candidate);
   }
   return fixes;
-}
-
-export interface ValidateAndFixResult {
-  panels: AiDashboardPanelPlan[];
-  variables: DashboardVariable[];
-  variableWarnings: VariableWarning[];
-}
-
-export interface ValidateAndFixOptions {
-  scope: string[];
-  actor: string;
-  signal: AbortSignal;
-  schemas: string[] | undefined;
-}
-
-export async function* validateAndFixDashboard(
-  rawPanels: AiDashboardPanelPlan[],
-  variables: DashboardVariable[],
-  { scope, actor, signal, schemas }: ValidateAndFixOptions,
-): AsyncGenerator<AiAgentEvent<never>, ValidateAndFixResult> {
-  const variableEntries = variables
-    .map((v, i) => ({ i, title: v.label, query: variableQuery(v), requiredColumns: variableRequiredColumns(v) }))
-    .filter((e): e is { i: number; title: string; query: QueryItemQuery; requiredColumns: string[] } => e.query !== null);
-  const variableItems = withIds(variableEntries.map(({ title, query, requiredColumns }) => ({ title, query, requiredColumns })));
-  const variableItemIds = new Map(
-    variableEntries.flatMap((e, idx) => {
-      const item = variableItems[idx];
-      return item ? [[e.i, item.id] as const] : [];
-    }),
-  );
-
-  const panelItems = withIds(
-    rawPanels.map((p) => ({ title: p.spec.title, query: p.spec.query, requiredColumns: panelRequiredColumns(p) })),
-  );
-  const panelItemIds = panelItems.map((it) => it.id);
-
-  const testVariables = await resolveRealisticVariables(variables, actor, signal);
-
-  const current = new Map([...panelItems, ...variableItems].map((item) => [item.id, item]));
-  yield { type: "phase", phase: "validating" };
-  let problems = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
-
-  for (let attempt = 0; attempt < LLM_DASHBOARD_FIX_MAX_RETRIES; attempt++) {
-    const broken = problems
-      .entries()
-      .filter((entry): entry is [string, BrokenVerification] => entry[1].status === "broken")
-      .toArray();
-    if (broken.length === 0) break;
-    const failing = broken.map(([id, v]) => ({ ...current.get(id)!, error: v.error }));
-    try {
-      const fixes = yield* runFixAgent(failing, {
-        scope,
-        schemas,
-        temperature: undefined,
-        maxSteps: undefined,
-        autoDetectRelations: undefined,
-        hasVariables: true,
-        signal,
-      });
-      for (const [id, query] of fixes) {
-        const existing = current.get(id);
-        if (existing) current.set(id, { ...existing, query });
-      }
-    } catch (e) {
-      if (signal.aborted) throw e;
-      logAiError(e);
-    }
-    yield { type: "phase", phase: "validating" };
-    problems = await heuristicCheckAll([...current.values()], testVariables, actor, signal);
-  }
-
-  const byId = new Map(
-    current.values().map((item) => {
-      const problem = problems.get(item.id);
-      return [item.id, { query: item.query, ok: !problem, error: problem && warningFor(problem) }] as const;
-    }),
-  );
-
-  const fixedVariables = variables.map((v, i) => {
-    const id = variableItemIds.get(i);
-    const r = id && byId.get(id);
-    return r ? withVariableQuery(v, r.query) : v;
-  });
-
-  const panels: AiDashboardPanelPlan[] = rawPanels.map((p, i) => {
-    const itemId = panelItemIds[i];
-    const r = itemId ? byId.get(itemId) : undefined;
-    if (!r) return p;
-    return {
-      ...p,
-      spec: r.query === p.spec.query ? p.spec : { ...p.spec, query: r.query },
-      validationWarning: r.ok ? undefined : r.error,
-    };
-  });
-
-  const usedVariables = pruneUnusedVariables(fixedVariables, panels);
-  const usedNames = new Set(usedVariables.map((v) => v.name));
-
-  const variableWarnings: VariableWarning[] = [];
-  variables.forEach((v, i) => {
-    if (!usedNames.has(v.name)) return;
-    const id = variableItemIds.get(i);
-    const r = id && byId.get(id);
-    if (r && !r.ok) variableWarnings.push({ name: v.name, error: r.error ?? "still invalid" });
-  });
-
-  return { panels, variables: usedVariables, variableWarnings };
 }

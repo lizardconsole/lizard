@@ -10,7 +10,6 @@ import { RelationshipSettings } from "./relationship-settings";
 export interface RelationshipsPanelProps {
   settings: RelationshipSettingsValue;
   onSettingsChange(next: RelationshipSettingsValue): void;
-  verifiable: boolean;
   busy: boolean;
   action: React.ReactNode;
   notices: React.ReactNode;
@@ -28,7 +27,6 @@ export interface RelationshipsPanelProps {
 export function RelationshipsPanel({
   settings,
   onSettingsChange,
-  verifiable,
   busy,
   action,
   notices,
@@ -44,7 +42,7 @@ export function RelationshipsPanel({
 }: RelationshipsPanelProps) {
   return (
     <>
-      <RelationshipSettings settings={settings} onChange={onSettingsChange} verifiable={verifiable} disabled={busy} action={action} />
+      <RelationshipSettings settings={settings} onChange={onSettingsChange} disabled={busy} action={action} />
 
       {notices}
 

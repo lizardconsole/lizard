@@ -28,6 +28,7 @@ export interface DoctorScanState {
   tables: DoctorTableFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
+  failures: string[];
   error: string | null;
   connectionNote: string | null;
 }
@@ -52,6 +53,7 @@ const EMPTY: DoctorScanState = {
   tables: [],
   relationships: [],
   warnings: [],
+  failures: [],
   error: null,
   connectionNote: null,
 };
@@ -67,12 +69,14 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
       state.scope = event.scope;
       return;
     case "tables":
-      state.labelsDone += 1;
       state.tables = mergeBy(state.tables, event.tables, tableKey);
       return;
     case "relationships":
-      state.relationshipsDone += 1;
       state.relationships = mergeBy(state.relationships, event.relationships, relationshipKey);
+      return;
+    case "batch_done":
+      if (event.kind === "labels") state.labelsDone += 1;
+      if (event.kind === "relationships") state.relationshipsDone += 1;
       return;
     case "rejected":
       state.rejected += event.count;
@@ -83,10 +87,13 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "batch_reused":
       state.reused += 1;
       return;
+    case "warning":
+      state.warnings.push(event.message);
+      return;
     case "batch_error":
       if (event.kind === "labels") state.labelsDone += 1;
       if (event.kind === "relationships") state.relationshipsDone += 1;
-      state.warnings.push(event.message);
+      state.failures.push(event.message);
       return;
     case "phase_done":
       state.running = state.running.filter((p) => p !== event.phase);
@@ -129,6 +136,7 @@ export function useDoctorScan(connectionId: string) {
         s.running = phases;
         s.error = null;
         s.warnings = [];
+        s.failures = [];
         s.reused = 0;
         s.scope = null;
         if (phases.includes("labels")) {
@@ -152,7 +160,6 @@ export function useDoctorScan(connectionId: string) {
             relabelAll,
             fresh,
             temperature,
-            relationshipSteps: relationships.relationshipSteps,
             sampleRows: relationships.sampleRows,
             minMatchRatio: relationships.minMatchPercent / 100,
           },

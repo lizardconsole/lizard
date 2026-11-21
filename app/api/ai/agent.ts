@@ -1,4 +1,4 @@
-import { tool, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
+import { tool, hasToolCall, jsonSchema, stepCountIs, zodSchema, type ModelMessage, type Schema, type ToolSet } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, Catalog, QueryDialect, QueryTarget } from "@/lib/types";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
@@ -79,6 +79,15 @@ export function toolInputObject(input: unknown, label: string): Record<string, u
   return parsed.data;
 }
 
+export function guidedToolInput(schema: z.ZodType): Schema<Record<string, unknown>> {
+  return jsonSchema(() => zodSchema(schema).jsonSchema, {
+    validate(value) {
+      const parsed = toolInputRecord.safeParse(value);
+      return parsed.success ? { success: true, value: parsed.data } : { success: false, error: new Error("Tool input must be a JSON object.") };
+    },
+  });
+}
+
 export function resolveForcedConnection(catalog: Catalog, scope?: string[]): ForcedConnection | null {
   const mongo = mongoScopeConnection(catalog, scope);
   if (mongo) return { name: mongo.connectionName, target: "single", dialect: "mongo" };
@@ -102,6 +111,7 @@ interface RunPlanningAgentOptions<TPlan> {
   schemas: string[] | undefined;
   maxExplorationSteps: number;
   temperature: number | undefined;
+  prepareSql?: PrepareSql;
 }
 
 export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
@@ -134,15 +144,35 @@ export function prepareCachedStep({ messages }: PrepareCachedStepArgs): PrepareC
   return messages.length ? { messages: withCacheBreakpoint(messages) } : {};
 }
 
+export interface BudgetedStepArgs extends PrepareCachedStepArgs {
+  stepNumber: number;
+}
+
+export interface BudgetedStepResult<NAME extends string> extends PrepareCachedStepResult {
+  toolChoice?: { type: "tool"; toolName: NAME };
+  activeTools?: NAME[];
+}
+
+export function prepareBudgetedStep<NAME extends string>(finalToolName: NAME, maxSteps: number) {
+  return function prepareStep({ messages, stepNumber }: BudgetedStepArgs): BudgetedStepResult<NAME> {
+    const cached = prepareCachedStep({ messages });
+    if (stepNumber < maxSteps - 1) return cached;
+    return { ...cached, toolChoice: { type: "tool", toolName: finalToolName }, activeTools: [finalToolName] };
+  };
+}
+
 interface ValidationResult {
   ok: boolean;
   error?: string;
 }
 
+export type PrepareSql = (sql: string, dialect: QueryDialect) => string;
+
 interface SpeculativelyValidateOptions {
   signal: AbortSignal;
   actor: string | undefined;
   catalog: Catalog;
+  prepareSql: PrepareSql | undefined;
 }
 
 interface EmptyResultHintsOptions {
@@ -161,14 +191,20 @@ async function emptyResultHints(plan: BasePlan, sql: string, { catalog, signal }
   return explainEmptySqlResult(conn, connCatalog, sql, signal);
 }
 
-async function speculativelyValidate(plan: BasePlan, { signal, actor, catalog }: SpeculativelyValidateOptions): Promise<ValidationResult> {
+async function speculativelyValidate(
+  plan: BasePlan,
+  { signal, actor, catalog, prepareSql }: SpeculativelyValidateOptions,
+): Promise<ValidationResult> {
   try {
-    const rawSql = plan.sql.trim().replace(/;+$/, "");
+    const trimmed = plan.sql.trim().replace(/;+$/, "");
+    const rawSql = prepareSql ? prepareSql(trimmed, plan.dialect) : trimmed;
+    const filledByVariables = rawSql !== trimmed;
     const request = { target: plan.target, connections: plan.connections, sql: rawSql, dialect: plan.dialect, maxRows: 1 };
     const explained = await explainGuardedQuery(request, { signal });
-    if (explained && literalComparisons(rawSql).length === 0) return { ok: true };
+    if (explained && (filledByVariables || literalComparisons(rawSql).length === 0)) return { ok: true };
 
     const result = await runGuardedQuery(request, { signal, ...(actor !== undefined && { actor }) });
+    if (filledByVariables) return { ok: true };
     const [first] = result.rows;
     const allZero = !!first && Object.values(first).every((v) => v === null || Number(v) === 0);
     const empty = result.rowCount === 0 || (result.rowCount === 1 && allZero);
@@ -217,6 +253,7 @@ export interface HealPlanOptions<TPlan> {
   actor: string | undefined;
   forcedConnection: ForcedConnection | null;
   onDemandCatalog: OnDemandCatalog;
+  prepareSql?: PrepareSql | undefined;
 }
 
 export async function* healPlan<TPlan extends BasePlan>(
@@ -225,13 +262,14 @@ export async function* healPlan<TPlan extends BasePlan>(
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
-  const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, actor, forcedConnection, onDemandCatalog } = opts;
+  const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, actor, forcedConnection, onDemandCatalog, prepareSql } =
+    opts;
 
   const maxRetries = Math.min(LLM_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {
     await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
-    const validation = await speculativelyValidate(plan, { signal, actor, catalog: onDemandCatalog.catalog });
+    const validation = await speculativelyValidate(plan, { signal, actor, catalog: onDemandCatalog.catalog, prepareSql });
     if (validation.ok) {
       yield {
         type: "tool_result",
@@ -301,7 +339,7 @@ export async function* healPlan<TPlan extends BasePlan>(
       tools,
       temperature: 0,
       stopWhen: [hasToolCall(finalTool.name), stepCountIs(3)],
-      prepareStep: prepareCachedStep,
+      prepareStep: prepareBudgetedStep(finalTool.name, 3),
     });
 
     for await (const s of healProgress) {
@@ -360,6 +398,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     schemas,
     maxExplorationSteps,
     temperature,
+    prepareSql,
   } = opts;
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
@@ -384,7 +423,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     ...createExplorationTools(onDemandCatalog, rawScope, autoDetectRelations, skeletonCovers({ skeleton, catalog })),
     [finalTool.name]: tool({
       description: finalTool.description,
-      inputSchema: finalTool.schema,
+      inputSchema: guidedToolInput(finalTool.schema),
     }),
   };
 
@@ -432,7 +471,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     tools,
     temperature,
     stopWhen: [hasToolCall(finalTool.name), stepCountIs(maxExplorationSteps)],
-    prepareStep: prepareCachedStep,
+    prepareStep: prepareBudgetedStep(finalTool.name, maxExplorationSteps),
   });
 
   for await (const s of progress) {
@@ -499,6 +538,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     actor,
     forcedConnection,
     onDemandCatalog,
+    prepareSql,
   });
 
   if (forcedConnection) {

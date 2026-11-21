@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { querySourceFieldsSchema, queryDialectSchema, variableNameSchema } from "@/lib/schemas/dashboard";
-import { chartPlanSchema } from "../chart-plan";
+import { CHART_TYPE_HINTS, type ChartTypeHint } from "@/lib/types";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
 import type { DatetimeRange } from "@/lib/date-presets";
 
@@ -12,7 +12,11 @@ const variableName = variableNameSchema.refine((name) => !RESERVED_VARIABLE_NAME
   message: `Reserved name — ${[...RESERVED_VARIABLE_NAMES].join(", ")} are the built-in date-range and autocomplete-search tokens.`,
 });
 
-export const dashboardPanelPlanSchema = chartPlanSchema.extend({
+export const panelBriefSchema = z.object({
+  title: z.string().min(1),
+  chartType: z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]]),
+  intent: z.string().min(1),
+  tables: z.array(z.string()).catch([]),
   w: z.number().int().min(2).max(12),
   h: z.number().int().min(3).max(16),
 });
@@ -45,17 +49,20 @@ export const dashboardVariablePlanSchema = z
     },
   );
 
-export const dashboardPlanSchema = z.object({
+export const dashboardOutlineSchema = z.object({
   name: z.string(),
-  panels: z.array(dashboardPanelPlanSchema).min(1),
   variables: z.array(dashboardVariablePlanSchema),
+  panels: z.array(panelBriefSchema).min(1),
 });
 
-export const datedDashboardPlanSchema = dashboardPlanSchema.extend({
+export const datedDashboardOutlineSchema = z.object({
+  name: z.string(),
   datetime: datetimePlanSchema,
+  variables: z.array(dashboardVariablePlanSchema),
+  panels: z.array(panelBriefSchema).min(1),
 });
 
-export type DashboardPanelPlan = z.infer<typeof dashboardPanelPlanSchema>;
+export type PanelBriefPlan = z.infer<typeof panelBriefSchema>;
 export type DashboardVariablePlan = z.infer<typeof dashboardVariablePlanSchema>;
 
 const envelopeSchema = z.object({
@@ -65,15 +72,15 @@ const envelopeSchema = z.object({
   datetime: envelopeDatetimeSchema,
 });
 
-export interface ResolvedDashboardPlan {
+export interface ResolvedDashboardOutline {
   name: string;
-  panels: DashboardPanelPlan[];
+  panels: PanelBriefPlan[];
   variables: DashboardVariablePlan[];
   datetimeDefault: DatetimeRange | null;
 }
 
-export interface ParsedDashboardPlan {
-  plan: ResolvedDashboardPlan;
+export interface ParsedDashboardOutline {
+  outline: ResolvedDashboardOutline;
   warnings: string[];
 }
 
@@ -96,31 +103,16 @@ function titleOf(candidate: unknown, fallback: string): string {
   return fallback;
 }
 
-export function parseDashboardPlan(raw: unknown): ParsedDashboardPlan {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("AI returned a dashboard plan that wasn't an object.");
-  }
-  const envelope = envelopeSchema.parse(raw);
-  const warnings: string[] = [];
+export interface ParsedVariables {
+  variables: DashboardVariablePlan[];
+  warnings: string[];
+}
 
-  const panels: DashboardPanelPlan[] = [];
-  envelope.panels.forEach((candidate, i) => {
-    const parsed = dashboardPanelPlanSchema.safeParse(candidate);
-    if (parsed.success) panels.push(parsed.data);
-    else warnings.push(`Dropped panel "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
-  });
-
-  if (panels.length === 0) {
-    throw new Error(
-      warnings.length
-        ? `AI returned no usable panels. ${warnings.join(" ")}`
-        : "AI returned a dashboard plan with no panels — try a more specific prompt.",
-    );
-  }
-
+export function parseDashboardVariables(candidates: unknown[]): ParsedVariables {
   const variables: DashboardVariablePlan[] = [];
+  const warnings: string[] = [];
   const seenNames = new Set<string>();
-  envelope.variables.forEach((candidate, i) => {
+  candidates.forEach((candidate, i) => {
     const parsed = dashboardVariablePlanSchema.safeParse(candidate);
     if (!parsed.success) {
       warnings.push(`Dropped variable "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
@@ -133,12 +125,39 @@ export function parseDashboardPlan(raw: unknown): ParsedDashboardPlan {
     seenNames.add(parsed.data.name);
     variables.push(parsed.data);
   });
+  return { variables, warnings };
+}
+
+export function parseDashboardOutline(raw: unknown): ParsedDashboardOutline {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("AI returned a dashboard outline that wasn't an object.");
+  }
+  const envelope = envelopeSchema.parse(raw);
+  const warnings: string[] = [];
+
+  const panels: PanelBriefPlan[] = [];
+  envelope.panels.forEach((candidate, i) => {
+    const parsed = panelBriefSchema.safeParse(candidate);
+    if (parsed.success) panels.push(parsed.data);
+    else warnings.push(`Dropped panel "${titleOf(candidate, `#${i + 1}`)}" — ${issues(parsed.error)}`);
+  });
+
+  if (panels.length === 0) {
+    throw new Error(
+      warnings.length
+        ? `AI returned no usable panels. ${warnings.join(" ")}`
+        : "AI returned a dashboard outline with no panels — try a more specific prompt.",
+    );
+  }
+
+  const parsedVariables = parseDashboardVariables(envelope.variables);
+  warnings.push(...parsedVariables.warnings);
 
   return {
-    plan: {
+    outline: {
       name: envelope.name,
       panels,
-      variables,
+      variables: parsedVariables.variables,
       datetimeDefault: normalizeDefaultRange(envelope.datetime),
     },
     warnings,

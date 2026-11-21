@@ -6,11 +6,38 @@ import { Button } from "@/components/ui/button";
 export interface ScanNoticesProps {
   error: string | null;
   warnings: string[];
+  failures: string[];
   reused: number;
   onRunFresh(): void;
 }
 
-export function ScanNotices({ error, warnings, reused, onRunFresh }: ScanNoticesProps) {
+interface NoticeListProps {
+  heading: string;
+  messages: string[];
+}
+
+function NoticeList({ heading, messages }: NoticeListProps) {
+  if (messages.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-[13px] flex items-center gap-1.5">
+        <TriangleAlert className="size-3.5" /> {heading}
+      </p>
+      {messages.slice(0, 3).map((m, i) => (
+        <p key={i} className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          {m}
+        </p>
+      ))}
+      {messages.length > 3 && (
+        <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          …and {messages.length - 3} more
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function ScanNotices({ error, warnings, failures, reused, onRunFresh }: ScanNoticesProps) {
   return (
     <>
       {reused > 0 && (
@@ -29,19 +56,11 @@ export function ScanNotices({ error, warnings, reused, onRunFresh }: ScanNotices
           {error}
         </p>
       )}
-      {warnings.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          <p className="text-[13px] flex items-center gap-1.5">
-            <TriangleAlert className="size-3.5" /> {warnings.length} {warnings.length === 1 ? "batch" : "batches"} failed — the rest of the
-            scan is unaffected.
-          </p>
-          {warnings.slice(0, 3).map((w, i) => (
-            <p key={i} className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              {w}
-            </p>
-          ))}
-        </div>
-      )}
+      <NoticeList
+        heading={`${failures.length} ${failures.length === 1 ? "batch" : "batches"} failed — the rest of the scan is unaffected.`}
+        messages={failures}
+      />
+      <NoticeList heading={`${warnings.length} ${warnings.length === 1 ? "note" : "notes"} from the scan`} messages={warnings} />
     </>
   );
 }

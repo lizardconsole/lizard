@@ -45,6 +45,30 @@ export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
 }
 
+function variableSourceSql(v: DashboardVariable): string | null {
+  if (v.type === "autocomplete") return v.sql;
+  if (v.type === "select" && v.source.kind === "query") return v.source.sql;
+  return null;
+}
+
+export function pruneUnusedVariables(variables: DashboardVariable[], querySqls: string[]): DashboardVariable[] {
+  const byName = new Map(variables.map((v) => [v.name, v]));
+  const used = new Set(variables.filter((v) => querySqls.some((sql) => referencesVariable(sql, v.name))).map((v) => v.name));
+  const queue = [...used];
+  while (queue.length > 0) {
+    const variable = byName.get(queue.pop()!);
+    const sql = variable && variableSourceSql(variable);
+    if (!sql) continue;
+    for (const v of variables) {
+      if (!used.has(v.name) && referencesVariable(sql, v.name)) {
+        used.add(v.name);
+        queue.push(v.name);
+      }
+    }
+  }
+  return variables.filter((v) => used.has(v.name));
+}
+
 export function referencedVariableNames(sql: string): string[] {
   return [...new Set([...sql.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1] as string))];
 }
