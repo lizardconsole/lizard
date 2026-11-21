@@ -2,12 +2,12 @@ import { z } from "zod";
 import { planQuery } from "@/app/api/ai";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import {
-  AI_MAX_SCOPE_CONNECTIONS,
-  AI_MAX_QUERY_RETRIES,
-  AI_MAX_EXPLORATION_STEPS,
-  AI_MAX_EXPLORATION_STEPS_CEILING,
-  AI_TEMPERATURE_DEFAULT,
-  AI_QUERY_HISTORY_MESSAGES,
+  LLM_MAX_SCOPE_CONNECTIONS,
+  LLM_MAX_QUERY_RETRIES,
+  LLM_MAX_EXPLORATION_STEPS,
+  LLM_MAX_EXPLORATION_STEPS_CEILING,
+  LLM_TEMPERATURE_DEFAULT,
+  LLM_QUERY_HISTORY_MESSAGES,
 } from "@/config";
 import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
@@ -29,11 +29,11 @@ const bodySchema = z
     connections: z
       .array(z.string())
       .min(1, "Pick at least one connection to query.")
-      .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
+      .max(LLM_MAX_SCOPE_CONNECTIONS, `Pick at most ${LLM_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     autoDetectRelations: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),
-    maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_MAX_EXPLORATION_STEPS),
-    temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
+    maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_MAX_EXPLORATION_STEPS),
+    temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
     conversation: z.array(z.unknown()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
@@ -55,7 +55,7 @@ async function* runQuery(
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
   const priorConversation: ModelMessage[] = (body.conversation as ModelMessage[] | undefined) ?? [];
-  const cappedPrior = capped(priorConversation, AI_QUERY_HISTORY_MESSAGES, { fromEnd: true });
+  const cappedPrior = capped(priorConversation, LLM_QUERY_HISTORY_MESSAGES, { fromEnd: true });
   const today = todayInZone(await requestTimezone());
 
   let initialMessages: ModelMessage[] | undefined = body.conversation
@@ -63,7 +63,7 @@ async function* runQuery(
     : undefined;
   let attempts = 0;
 
-  while (attempts <= AI_MAX_QUERY_RETRIES) {
+  while (attempts <= LLM_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
     const { plan, responseMessages, finalToolCallId }: PlanQueryResult = yield* planQuery(body.question, body.connections, {
       autoDetectRelations: body.autoDetectRelations,
@@ -99,7 +99,7 @@ async function* runQuery(
       attempts++;
       const errorMsg = e instanceof Error ? e.message : String(e);
 
-      if (attempts > AI_MAX_QUERY_RETRIES) {
+      if (attempts > LLM_MAX_QUERY_RETRIES) {
         yield { type: "error", message: errorMsg };
         return;
       }
@@ -108,7 +108,7 @@ async function* runQuery(
         type: "tool_call",
         id: `retry_${attempts}`,
         name: "retry_query",
-        label: `Query failed: ${errorMsg}. Retrying (attempt ${attempts}/${AI_MAX_QUERY_RETRIES})…`,
+        label: `Query failed: ${errorMsg}. Retrying (attempt ${attempts}/${LLM_MAX_QUERY_RETRIES})…`,
       };
 
       const baseMessages: ModelMessage[] = initialMessages ?? [{ role: "user" as const, content: body.question }];

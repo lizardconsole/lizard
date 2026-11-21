@@ -7,6 +7,7 @@ import { testMetadataUrl } from "../support/metadata-url";
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("healing");
 
 vi.mock("@/lib/execute", () => ({
+  explainGuardedQuery: vi.fn().mockRejectedValue(new Error("syntax error near FROM")),
   runGuardedQuery: vi.fn().mockRejectedValue(new Error("syntax error near FROM")),
 }));
 

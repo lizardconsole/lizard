@@ -1,7 +1,7 @@
 import type { SystemModelMessage } from "ai";
-import { AI_PROMPT_CACHE_TTL } from "@/config";
+import { LLM_PROMPT_CACHE_TTL } from "@/config";
 import { lines } from "@/lib/str";
-import { dbmlForModel } from "@/lib/introspect/dbml";
+import { schema2prompt } from "@/lib/introspect/dbml";
 import type { AiPromptVariable } from "@/lib/types";
 import type { ForcedConnection } from "./agent";
 import type { Skeleton } from "./skeleton";
@@ -31,7 +31,11 @@ const MONGO_BASE_RULES = lines(
 );
 
 export function schemaSection(skeleton: Skeleton): string {
-  return dbmlForModel(skeleton.text);
+  return schema2prompt(lines.dual(skeleton.tableIndex, skeleton.text));
+}
+
+function stableSchemaSection(skeleton: Skeleton): string {
+  return skeleton.tableIndex ? schema2prompt(skeleton.tableIndex) : schemaSection(skeleton);
 }
 
 function turnGuidance(skeleton: Skeleton, finalToolName: string, maxExplorationSteps: number): string {
@@ -43,13 +47,13 @@ export function systemPrompt({ skeleton, rules, finalToolName, maxExplorationSte
   const mongo = isMongoPlan(forced);
   return lines.dual(
     mongo ? "Lizard MongoDB query planner." : "Lizard SQL planner.",
-    schemaSection(skeleton),
+    stableSchemaSection(skeleton),
     turnGuidance(skeleton, finalToolName, maxExplorationSteps),
     lines("RULES (strict):", mongo ? MONGO_BASE_RULES : SQL_BASE_RULES, rules),
   );
 }
 
-export const CACHE_CONTROL = { type: "ephemeral", ttl: AI_PROMPT_CACHE_TTL } as const;
+export const CACHE_CONTROL = { type: "ephemeral", ttl: LLM_PROMPT_CACHE_TTL } as const;
 
 export function cachedSystemMessage(content: string): SystemModelMessage {
   return {
@@ -62,10 +66,13 @@ export function cachedSystemMessage(content: string): SystemModelMessage {
 export interface SystemMessagesArgs extends SystemPromptArgs {
   today: string;
   followUp: boolean;
+  examples?: string | undefined;
 }
 
 export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
   const messages: SystemModelMessage[] = [cachedSystemMessage(systemPrompt(args))];
+  if (args.skeleton.tableIndex) messages.push({ role: "system", content: schema2prompt(args.skeleton.text) });
+  if (args.examples) messages.push({ role: "system", content: args.examples });
   if (args.followUp) {
     messages.push({
       role: "system",

@@ -37,7 +37,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
   prefKey,
   defaults,
   onChange,
-  explorationStepsCeiling = config.AI_MAX_EXPLORATION_STEPS_CEILING,
+  explorationStepsCeiling = config.LLM_MAX_EXPLORATION_STEPS_CEILING,
   explorationStepsFloor = 4,
   controls = ALL_CONTROLS,
   className,
@@ -48,11 +48,11 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
   const [stored, setStored] = usePref<PartialAiSettings<T>>(prefKey, (defaults ?? {}) as PartialAiSettings<T>);
 
   const autoDetectRelations = stored.autoDetectRelations ?? false;
-  const defaultTemperature = autoDetectRelations ? config.AI_TEMPERATURE_DEFAULT : 0;
+  const defaultTemperature = autoDetectRelations ? config.LLM_TEMPERATURE_DEFAULT : 0;
   const settings = {
     ...stored,
     autoDetectRelations,
-    maxExplorationSteps: stored.maxExplorationSteps ?? config.AI_MAX_EXPLORATION_STEPS,
+    maxExplorationSteps: stored.maxExplorationSteps ?? config.LLM_MAX_EXPLORATION_STEPS,
     temperature: stored.temperature ?? defaultTemperature,
   } as T;
 

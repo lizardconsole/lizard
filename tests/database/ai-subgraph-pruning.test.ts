@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
 import { findRelevantTableSubgraph, scoreTable, tokenizeQuestion } from "@/lib/introspect/relevance";
 import { buildSkeleton } from "@/app/api/ai/skeleton";
+import { systemMessages } from "@/app/api/ai/prompts";
 
 function makeTable(name: string, cols: string[] = ["id"], fks: { schema: string; table: string; col: string }[] = []): TableInfo {
   return {
@@ -140,7 +141,20 @@ describe("AI Subgraph Pruning & Relevance", () => {
     expect(skeleton.complete).toBe(false);
     expect(skeleton.text).toContain('"orders"');
     expect(skeleton.text).toContain('"payments"');
-    expect(skeleton.text).toContain("// Tables not shown here: public.audit_logs");
+    expect(skeleton.text).not.toContain("audit_logs");
+    expect(skeleton.tableIndex).toMatch(/^\/\/ Tables in scope .*public\.audit_logs/);
+    expect(skeleton.tableIndex).toContain("public.orders");
+  });
+
+  it("keeps the cached system message identical across questions when pruned", () => {
+    const first = buildSkeleton({ catalog: mockCatalog, scope: ["ecommerce_db"], question: "Count payments for orders" });
+    const second = buildSkeleton({ catalog: mockCatalog, scope: ["ecommerce_db"], question: "audit logs per day" });
+    const args = { rules: "", finalToolName: "submit_plan", maxExplorationSteps: 8, today: "2026-11-21", followUp: false };
+    const [firstCached] = systemMessages({ ...args, skeleton: first });
+    const [secondCached] = systemMessages({ ...args, skeleton: second });
+
+    expect(first.text).not.toBe(second.text);
+    expect(firstCached?.content).toBe(secondCached?.content);
   });
 
   it("preserves prior turn tables when combined conversation context is passed", () => {

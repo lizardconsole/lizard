@@ -1,7 +1,7 @@
 import type { ColumnPair } from "@/lib/types/options";
 import { z } from "zod";
 import { handler } from "@/lib/handler";
-import { AI_DOCTOR_MAX_TAGS_PER_TABLE } from "@/config";
+import { LLM_DOCTOR_MAX_TAGS_PER_TABLE } from "@/config";
 import { permission } from "@/lib/auth/permission";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
@@ -19,7 +19,7 @@ const tableSchema = z.object({
   schema: z.string().min(1),
   table: z.string().min(1),
   label: z.string().min(1).max(300),
-  tags: z.array(z.string().min(1).max(100)).max(Math.max(16, AI_DOCTOR_MAX_TAGS_PER_TABLE)).default([]),
+  tags: z.array(z.string().min(1).max(100)).max(Math.max(16, LLM_DOCTOR_MAX_TAGS_PER_TABLE)).default([]),
   note: z.string().max(4000).nullish().default(""),
 });
 

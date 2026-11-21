@@ -2,10 +2,10 @@ import { z } from "zod";
 import { planDashboard } from "./plan";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import {
-  AI_MAX_SCOPE_CONNECTIONS,
-  AI_DASHBOARD_MAX_EXPLORATION_STEPS,
-  AI_MAX_EXPLORATION_STEPS_CEILING,
-  AI_TEMPERATURE_DEFAULT,
+  LLM_MAX_SCOPE_CONNECTIONS,
+  LLM_DASHBOARD_MAX_EXPLORATION_STEPS,
+  LLM_MAX_EXPLORATION_STEPS_CEILING,
+  LLM_TEMPERATURE_DEFAULT,
 } from "@/config";
 import type { AiDashboardEvent } from "@/lib/types";
 import { fail } from "@/lib/api";
@@ -17,11 +17,11 @@ const bodySchema = z
     connections: z
       .array(z.string())
       .min(1, "Pick at least one connection to plan against.")
-      .max(AI_MAX_SCOPE_CONNECTIONS, `Pick at most ${AI_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
+      .max(LLM_MAX_SCOPE_CONNECTIONS, `Pick at most ${LLM_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     autoDetectRelations: z.boolean().optional(),
     wantsDateRange: z.boolean().default(true),
-    maxExplorationSteps: z.number().int().min(4).max(AI_MAX_EXPLORATION_STEPS_CEILING).default(AI_DASHBOARD_MAX_EXPLORATION_STEPS),
-    temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
+    maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_DASHBOARD_MAX_EXPLORATION_STEPS),
+    temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
     schemas: z.array(z.string()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {

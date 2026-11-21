@@ -257,6 +257,29 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
   return cached.result;
 }
 
+export interface ExplainOptions {
+  signal: AbortSignal;
+}
+
+export async function explainGuardedQuery(req: QueryRequest, { signal }: ExplainOptions): Promise<boolean> {
+  const conns = await resolveConnections(req.connections);
+  const dialect = resolveDialect(req, conns);
+  const [primary] = conns;
+  if (!primary || req.target !== "single" || (dialect !== "postgres" && dialect !== "mysql")) return false;
+  const { wrappedSql } = guardSql(req.sql, dialect, { maxRows: 1 });
+  const timezone = await requestTimezone();
+  await withConnectionPermit(primary, signal, async () => {
+    using client = await getClient(primary, "read", timezone, { signal });
+    try {
+      for (const stmt of getDialect(primary.engine).beginReadOnly()) await client.query(stmt, undefined, { signal });
+      await client.query(`EXPLAIN ${wrappedSql}`, req.params, { signal });
+    } finally {
+      await client.rollback().catch(() => {});
+    }
+  });
+  return true;
+}
+
 function logCachedHit(actor: string | undefined, sql: string, connectionIds: string[], result: QueryResult): void {
   logAudit({
     ...(actor !== undefined && { actor }),

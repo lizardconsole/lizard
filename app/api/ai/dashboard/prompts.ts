@@ -1,6 +1,6 @@
 import type { SystemModelMessage } from "ai";
 import { lines } from "@/lib/str";
-import { AI_PANEL_FIX_MAX_STEPS } from "@/config";
+import { LLM_PANEL_FIX_MAX_STEPS } from "@/config";
 import type { ForcedConnection } from "../agent";
 import { cachedSystemMessage, CHART_RULES, isMongoPlan, schemaSection, sqlRules } from "../prompts";
 import type { Skeleton } from "../skeleton";
@@ -40,7 +40,7 @@ export function fixAgentSystemPrompt({
   skeleton,
   forced,
   autoDetectRelations = false,
-  maxSteps = AI_PANEL_FIX_MAX_STEPS,
+  maxSteps = LLM_PANEL_FIX_MAX_STEPS,
   hasVariables = false,
 }: FixAgentPromptArgs): string {
   const guidance = "If the fix is clear from the schema and the failing query, call submit_fixes in turn 1.";

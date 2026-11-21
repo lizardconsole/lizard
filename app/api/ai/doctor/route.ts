@@ -3,7 +3,7 @@ import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { permission } from "@/lib/auth/permission";
 import { DOCTOR_PHASES, type DoctorPhase } from "@/lib/types";
-import { AI_TEMPERATURE_DEFAULT } from "@/config";
+import { LLM_TEMPERATURE_DEFAULT } from "@/config";
 import { RELATIONSHIP_DEFAULTS, RELATIONSHIP_LIMITS } from "@/lib/ai/doctor-settings";
 import { guardStream } from "../sse";
 import { diagnoseConnection } from "./diagnose";
@@ -13,7 +13,7 @@ const bodySchema = z.object({
   phases: z.array(z.enum(DOCTOR_PHASES as [DoctorPhase, ...DoctorPhase[]])).default(DOCTOR_PHASES),
   relabelAll: z.boolean().default(false),
   fresh: z.boolean().default(false),
-  temperature: z.number().min(0).max(1).default(AI_TEMPERATURE_DEFAULT),
+  temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
   relationshipSteps: z
     .number()
     .int()

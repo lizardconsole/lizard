@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import type { Catalog, TableInfo } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { connectionToDbml, dbmlForModel } from "@/lib/introspect/dbml";
+import { connectionToDbml, schema2prompt } from "@/lib/introspect/dbml";
 import { cached, hashKey } from "@/lib/cache";
 import {
   collectionFieldTable,
@@ -101,7 +101,7 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
       description: SQL_DESCRIPTION,
       inputSchema: z.object({ tables: z.array(tableRefSchema).min(1) }),
       execute: ({ tables }) => describeSql(catalog, tables, covers),
-      toModelOutput: ({ output }) => ({ type: "text", value: dbmlForModel(output) }),
+      toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
     });
   }
   return tool({
@@ -111,7 +111,7 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
       depth: z.number().int().min(1).max(FIELD_TREE_MAX_DEPTH).optional(),
     }),
     execute: ({ tables, depth }) => describeCollections(catalog, tables, depth ?? FIELD_TREE_DEFAULT_DEPTH),
-    toModelOutput: ({ output }) => ({ type: "text", value: dbmlForModel(output) }),
+    toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
   });
 }
 

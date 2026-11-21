@@ -176,7 +176,7 @@ export default function GenerateDashboardPage() {
             )}
             <AiSettings<DashboardAiSettings>
               prefKey={settingKey("settings")}
-              defaults={{ wantsDateRange: true, maxExplorationSteps: config.AI_DASHBOARD_MAX_EXPLORATION_STEPS }}
+              defaults={{ wantsDateRange: true, maxExplorationSteps: config.LLM_DASHBOARD_MAX_EXPLORATION_STEPS }}
               onChange={setSettings}
             >
               {(value, onChange) => (
