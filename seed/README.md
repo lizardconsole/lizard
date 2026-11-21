@@ -79,14 +79,14 @@ re-inserted or duplicated.
 
 ## Connections
 
-| Connection        | Engine   | Host      | Port  | Database          | Notes                                      |
-| ----------------- | -------- | --------- | ----- | ----------------- | ------------------------------------------ |
-| `users_service`   | postgres | localhost | 54321 | `users_service`   | `public.customers`, `crm.leads`            |
-| `orders_service`  | postgres | localhost | 54322 | `orders_service`  | `public.products`, `orders`, `order_items` |
-| `support_service` | mysql    | localhost | 33061 | `support_service` | `tickets`                                  |
+| Connection        | Engine   | Host      | Port  | Database          | Notes                                                                            |
+| ----------------- | -------- | --------- | ----- | ----------------- | -------------------------------------------------------------------------------- |
+| `users_service`   | postgres | localhost | 54321 | `users_service`   | `public.customers`, `crm.leads`                                                  |
+| `orders_service`  | postgres | localhost | 54322 | `orders_service`  | `public.products`, `orders`, `order_items`                                       |
+| `support_service` | mysql    | localhost | 33061 | `support_service` | `tickets`                                                                        |
 | `events_service`  | mongo    | localhost | 27018 | `events_service`  | `page_views`, `sessions`, `carts`, `customer_activity`, `active_sessions` (view) |
-| `pagila`          | postgres | localhost | 54323 | `pagila`          | read-only, fetched, off by default         |
-| `sakila`          | mysql    | localhost | 33062 | `sakila`          | read-only, fetched, off by default         |
+| `pagila`          | postgres | localhost | 54323 | `pagila`          | read-only, fetched, off by default                                               |
+| `sakila`          | mysql    | localhost | 33062 | `sakila`          | read-only, fetched, off by default                                               |
 
 Mongo publishes on host port **27018**, not the default 27017 — many dev
 machines already have a local `mongod` bound to 27017, which silently

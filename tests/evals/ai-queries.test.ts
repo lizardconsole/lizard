@@ -50,7 +50,8 @@ async function single(connection: string, dialect: QueryDialect, sql: string): P
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return "null";
-  const n = typeof value === "number" || (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value))) ? Number(value) : NaN;
+  const n =
+    typeof value === "number" || (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value))) ? Number(value) : NaN;
   return Number.isNaN(n) ? String(value).trim().toLowerCase() : String(Math.round(n * 100) / 100);
 }
 
@@ -168,7 +169,9 @@ const CASES: EvalCase[] = [
     scope: ["users_service", "support_service"],
     compare: "scalar",
     async reference() {
-      const ids = (await single("users_service", "postgres", "SELECT id FROM public.customers WHERE country = 'DE'")).map(([id]) => Number(id));
+      const ids = (await single("users_service", "postgres", "SELECT id FROM public.customers WHERE country = 'DE'")).map(([id]) =>
+        Number(id),
+      );
       return single("support_service", "mysql", `SELECT count(*) FROM tickets WHERE customer_id IN (${ids.join(", ") || "NULL"})`);
     },
   },
@@ -179,10 +182,38 @@ const outcomes: Outcome[] = [];
 describe.skipIf(!enabled)("AI query evals (LIZARD_LLM_EVAL=1, needs the seed fleet and LIZARD_LLM_URL)", () => {
   beforeAll(async () => {
     await initMetadataDb();
-    const users = await addConnection({ ...credentials, name: "users_service", engine: "postgres", host: "localhost", port: 54321, database: "users_service" });
-    await addConnection({ ...credentials, name: "orders_service", engine: "postgres", host: "localhost", port: 54322, database: "orders_service" });
-    const support = await addConnection({ ...credentials, name: "support_service", engine: "mysql", host: "localhost", port: 33061, database: "support_service" });
-    await addConnection({ ...credentials, name: "events_service", engine: "mongo", host: "localhost", port: 27018, database: "events_service" });
+    const users = await addConnection({
+      ...credentials,
+      name: "users_service",
+      engine: "postgres",
+      host: "localhost",
+      port: 54321,
+      database: "users_service",
+    });
+    await addConnection({
+      ...credentials,
+      name: "orders_service",
+      engine: "postgres",
+      host: "localhost",
+      port: 54322,
+      database: "orders_service",
+    });
+    const support = await addConnection({
+      ...credentials,
+      name: "support_service",
+      engine: "mysql",
+      host: "localhost",
+      port: 33061,
+      database: "support_service",
+    });
+    await addConnection({
+      ...credentials,
+      name: "events_service",
+      engine: "mongo",
+      host: "localhost",
+      port: 27018,
+      database: "events_service",
+    });
     await addVirtualFk({
       fromConnection: support.id,
       fromSchema: "support_service",
@@ -200,34 +231,42 @@ describe.skipIf(!enabled)("AI query evals (LIZARD_LLM_EVAL=1, needs the seed fle
   afterAll(() => {
     const passed = outcomes.filter((o) => o.pass).length;
     console.log(`\nAI eval: ${passed}/${outcomes.length} passed`);
-    for (const o of outcomes) console.log(`${o.pass ? "PASS" : "FAIL"}  ${o.question}${o.pass ? "" : `\n      ${o.detail}\n      ${o.sql}`}`);
+    for (const o of outcomes)
+      console.log(`${o.pass ? "PASS" : "FAIL"}  ${o.question}${o.pass ? "" : `\n      ${o.detail}\n      ${o.sql}`}`);
   });
 
   for (const c of CASES) {
-    it(c.question, async () => {
-      const outcome: Outcome = { question: c.question, pass: false, sql: "", detail: "" };
-      outcomes.push(outcome);
-      const gen = planQuery(c.question, c.scope, {
-        autoDetectRelations: false,
-        signal: NEVER_ABORTED,
-        actor: undefined,
-        initialMessages: undefined,
-        schemas: undefined,
-        maxExplorationSteps: 8,
-        temperature: 0,
-      });
-      let step = await gen.next();
-      while (!step.done) step = await gen.next();
-      const { plan } = step.value;
-      outcome.sql = plan.sql;
+    it(
+      c.question,
+      async () => {
+        const outcome: Outcome = { question: c.question, pass: false, sql: "", detail: "" };
+        outcomes.push(outcome);
+        const gen = planQuery(c.question, c.scope, {
+          autoDetectRelations: false,
+          signal: NEVER_ABORTED,
+          actor: undefined,
+          initialMessages: undefined,
+          schemas: undefined,
+          maxExplorationSteps: 8,
+          temperature: 0,
+        });
+        let step = await gen.next();
+        while (!step.done) step = await gen.next();
+        const { plan } = step.value;
+        outcome.sql = plan.sql;
 
-      const [actual, expected] = await Promise.all([
-        runGuardedQuery({ target: plan.target, connections: plan.connections, dialect: plan.dialect, sql: plan.sql }, { signal: NEVER_ABORTED }).then(values),
-        c.reference(),
-      ]);
-      outcome.pass = matches(c.compare, actual, expected);
-      outcome.detail = `expected ${JSON.stringify(expected.slice(0, 10))}, got ${JSON.stringify(actual.slice(0, 10))}`;
-      expect(outcome.pass, outcome.detail).toBe(true);
-    }, 180_000);
+        const [actual, expected] = await Promise.all([
+          runGuardedQuery(
+            { target: plan.target, connections: plan.connections, dialect: plan.dialect, sql: plan.sql },
+            { signal: NEVER_ABORTED },
+          ).then(values),
+          c.reference(),
+        ]);
+        outcome.pass = matches(c.compare, actual, expected);
+        outcome.detail = `expected ${JSON.stringify(expected.slice(0, 10))}, got ${JSON.stringify(actual.slice(0, 10))}`;
+        expect(outcome.pass, outcome.detail).toBe(true);
+      },
+      180_000,
+    );
   }
 });

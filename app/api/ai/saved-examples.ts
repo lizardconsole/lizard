@@ -15,7 +15,12 @@ interface ScoredSpec {
 }
 
 function words(text: string): Set<string> {
-  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= MIN_WORD_LENGTH));
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= MIN_WORD_LENGTH),
+  );
 }
 
 function exampleBlock({ title, query }: BlockSpec): string {

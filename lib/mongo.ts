@@ -4,7 +4,8 @@ import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
-const OTHER_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|\d{4}-\d{2}(?:-\d{2})?(?:[T ][\d:.]+Z?)?|[a-z]{0,8}[_-]?\d{2,})$/i;
+const OTHER_ID =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|\d{4}-\d{2}(?:-\d{2})?(?:[T ][\d:.]+Z?)?|[a-z]{0,8}[_-]?\d{2,})$/i;
 
 export function isMongoId(value: unknown): value is string {
   return typeof value === "string" && OBJECT_ID.test(value);

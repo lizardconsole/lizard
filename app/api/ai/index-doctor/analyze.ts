@@ -12,7 +12,12 @@ import type {
   Panel,
   TableInfo,
 } from "@/lib/types";
-import { LLM_INDEX_DOCTOR_BATCH_CHARS, LLM_INDEX_DOCTOR_BATCH_QUERIES, LLM_INDEX_DOCTOR_CONCURRENCY, LLM_TEMPERATURE_DEFAULT } from "@/config";
+import {
+  LLM_INDEX_DOCTOR_BATCH_CHARS,
+  LLM_INDEX_DOCTOR_BATCH_QUERIES,
+  LLM_INDEX_DOCTOR_CONCURRENCY,
+  LLM_TEMPERATURE_DEFAULT,
+} from "@/config";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage } from "@/lib/errors";
