@@ -38,7 +38,9 @@ describe("parseDashboardOutline", () => {
   });
 
   it("fails only when no brief is usable", () => {
-    expect(() => parseDashboardOutline({ name: "Ops", variables: [], panels: [{ title: "x" }], datetime: null })).toThrow(/no usable panels/);
+    expect(() => parseDashboardOutline({ name: "Ops", variables: [], panels: [{ title: "x" }], datetime: null })).toThrow(
+      /no usable panels/,
+    );
   });
 });
 
@@ -60,7 +62,9 @@ describe("dashboardExport", () => {
 
   it("keeps only the filters the saved panels use", () => {
     const briefs = [brief("A")];
-    const drafts = [{ ...queuedDraft(briefs[0]!), status: "ok" as const, spec: spec("A", "SELECT * FROM orders WHERE status = '${status}'") }];
+    const drafts = [
+      { ...queuedDraft(briefs[0]!), status: "ok" as const, spec: spec("A", "SELECT * FROM orders WHERE status = '${status}'") },
+    ];
     const exported = dashboardExport(outline([textVar("status"), textVar("unused")], briefs), drafts);
     expect(exported.variables.map((v) => v.name)).toEqual(["status"]);
   });

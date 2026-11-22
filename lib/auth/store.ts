@@ -201,7 +201,11 @@ export interface UsersPage {
 }
 
 function managedTeamIds(managerId: string) {
-  return db().selectFrom("team_members as mine").select("mine.team_id").where("mine.user_id", "=", managerId).where("mine.role", "=", "manager");
+  return db()
+    .selectFrom("team_members as mine")
+    .select("mine.team_id")
+    .where("mine.user_id", "=", managerId)
+    .where("mine.role", "=", "manager");
 }
 
 function userConditions(eb: ExpressionBuilder<MetadataSchema, "users">, opts: ListUsersPageOptions): Expression<SqlBool>[] {
@@ -247,7 +251,9 @@ export async function listUsersPage(opts: ListUsersPageOptions): Promise<UsersPa
             .whereRef("adm_m.user_id", "=", "users.id"),
         )
         .as("is_admin"),
-      eb.exists(eb.selectFrom("user_identities").select("user_identities.user_id").whereRef("user_identities.user_id", "=", "users.id")).as("is_sso"),
+      eb
+        .exists(eb.selectFrom("user_identities").select("user_identities.user_id").whereRef("user_identities.user_id", "=", "users.id"))
+        .as("is_sso"),
       sql<SqlBool>`(users.password_hash <> '')`.as("has_password"),
     ])
     .where((eb) => eb.and(userConditions(eb, opts)))
@@ -682,7 +688,10 @@ export interface TeamsWithRoleOptions {
   managerUserId?: string | undefined;
 }
 
-export async function listTeamsWithRoleForUsers(userIds: string[], { managerUserId }: TeamsWithRoleOptions = {}): Promise<Map<string, TeamRoleSummary[]>> {
+export async function listTeamsWithRoleForUsers(
+  userIds: string[],
+  { managerUserId }: TeamsWithRoleOptions = {},
+): Promise<Map<string, TeamRoleSummary[]>> {
   if (userIds.length === 0) return new Map();
   const rows = await db()
     .selectFrom("teams")
@@ -819,4 +828,3 @@ export async function readableConnectionIds(user: User): Promise<"all" | Set<str
   ).all<ConnectionIdRow>(user.id);
   return new Set(rows.map((r) => r.connection_id));
 }
-

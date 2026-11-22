@@ -119,7 +119,12 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
             <ArrowUpRight /> Browse data
           </Button>
           {config.features.ai && !isFile && (
-            <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/settings/connections/${connection.id}/doctor`} />}>
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/${connection.id}/doctor`} />}
+            >
               <Sparkles /> AI doctor
             </Button>
           )}

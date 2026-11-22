@@ -81,7 +81,10 @@ export function toConnectionOption(row: ConnectionPickerRow, actorCanWrite: bool
   };
 }
 
-function connectionOptionConditions(eb: ExpressionBuilder<MetadataSchema, "connections">, opts: ConnectionOptionQuery): Expression<SqlBool>[] {
+function connectionOptionConditions(
+  eb: ExpressionBuilder<MetadataSchema, "connections">,
+  opts: ConnectionOptionQuery,
+): Expression<SqlBool>[] {
   const conditions: Expression<SqlBool>[] = [eb("connections.disabled", "=", 0)];
   const term = opts.q?.trim();
   if (term) {

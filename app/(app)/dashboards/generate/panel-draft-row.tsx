@@ -36,10 +36,7 @@ export function PanelDraftRow({ draft, onRetry }: PanelDraftRowProps) {
         </div>
       )}
       {message && (
-        <div
-          className="flex items-start gap-1.5 text-[11.5px] mt-1"
-          style={{ color: failed ? "var(--destructive)" : "var(--warning)" }}
-        >
+        <div className="flex items-start gap-1.5 text-[11.5px] mt-1" style={{ color: failed ? "var(--destructive)" : "var(--warning)" }}>
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />
           <span className="min-w-0">{message}</span>
         </div>

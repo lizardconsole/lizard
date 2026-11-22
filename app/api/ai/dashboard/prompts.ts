@@ -90,10 +90,7 @@ function describeVariable(v: DashboardVariable): string {
 
 function variablesSection(variables: DashboardVariable[]): string {
   if (variables.length === 0) return "The dashboard has no filter variables — use none.";
-  return lines(
-    "Dashboard filter variables — use only these, and only where they apply to this panel:",
-    variables.map(describeVariable),
-  );
+  return lines("Dashboard filter variables — use only these, and only where they apply to this panel:", variables.map(describeVariable));
 }
 
 export interface PanelRulesArgs {

@@ -27,7 +27,8 @@ export default async function Page({ searchParams }: Params) {
 
     if (connectionId) {
       const conn = await getConnectionOption(connectionId);
-      const value = conn && (await permission.can.read(user, conn.id)) ? toConnectionOption(conn, await permission.can.write(user, conn.id)) : null;
+      const value =
+        conn && (await permission.can.read(user, conn.id)) ? toConnectionOption(conn, await permission.can.write(user, conn.id)) : null;
       qc.setQueryData(connectionByNameKey(connectionId), value);
     }
   } catch {}

@@ -83,7 +83,9 @@ export function guidedToolInput(schema: z.ZodType): Schema<Record<string, unknow
   return jsonSchema(() => zodSchema(schema).jsonSchema, {
     validate(value) {
       const parsed = toolInputRecord.safeParse(value);
-      return parsed.success ? { success: true, value: parsed.data } : { success: false, error: new Error("Tool input must be a JSON object.") };
+      return parsed.success
+        ? { success: true, value: parsed.data }
+        : { success: false, error: new Error("Tool input must be a JSON object.") };
     },
   });
 }
@@ -262,8 +264,19 @@ export async function* healPlan<TPlan extends BasePlan>(
   let plan = opts.plan;
   let responseMessages = opts.responseMessages;
   let finalToolCallId = opts.finalToolCallId;
-  const { messages, finalTool, tools, skeleton, rules: extraSystemRules, today, signal, actor, forcedConnection, onDemandCatalog, prepareSql } =
-    opts;
+  const {
+    messages,
+    finalTool,
+    tools,
+    skeleton,
+    rules: extraSystemRules,
+    today,
+    signal,
+    actor,
+    forcedConnection,
+    onDemandCatalog,
+    prepareSql,
+  } = opts;
 
   const maxRetries = Math.min(LLM_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {

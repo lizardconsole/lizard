@@ -72,7 +72,6 @@ export function withVariableQuery(v: DashboardVariable, query: QueryItemQuery): 
   return v;
 }
 
-
 async function tryExecute(
   query: QueryItemQuery,
   variables: DashboardVariable[],
@@ -140,7 +139,11 @@ function multiTestValues(samples: string[]): MultiTestValues {
   return { values, value: values[0] ?? "" };
 }
 
-export async function resolveRealisticVariables(variables: DashboardVariable[], actor: string, signal: AbortSignal): Promise<DashboardVariable[]> {
+export async function resolveRealisticVariables(
+  variables: DashboardVariable[],
+  actor: string,
+  signal: AbortSignal,
+): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, LLM_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
     if (v.type === "text") return v.value ? v : { ...v, value: v7() };
     if (v.type === "select" && v.source.kind === "static") {

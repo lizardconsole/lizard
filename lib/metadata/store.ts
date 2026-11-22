@@ -172,7 +172,6 @@ function invalidateConnections(): void {
   connectionsByKey.invalidate();
 }
 
-
 export async function listConnections(names?: string[]): Promise<ConnectionConfig[]> {
   const all = await allConnections();
   if (names && names.length > 0) {

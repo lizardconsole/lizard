@@ -1,13 +1,6 @@
 import { cookies } from "next/headers";
 import type { User } from "@/lib/auth/store";
-import {
-  getSessionUser,
-  getUserById,
-  readableConnectionIds,
-  isTeamMember,
-  isTeamEditor,
-  listTeamsForUser,
-} from "@/lib/auth/store";
+import { getSessionUser, getUserById, readableConnectionIds, isTeamMember, isTeamEditor, listTeamsForUser } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import type { Dashboard } from "@/lib/types";
 

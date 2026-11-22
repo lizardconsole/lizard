@@ -76,7 +76,9 @@ describe("catalog to DBML mapping", () => {
   it("renders an index that names the same column twice instead of throwing", () => {
     const sessions = table("sessions", [column("_id"), column("agent")], {
       primaryKey: ["_id"],
-      indexes: [{ name: "agent.id_1_agent.name_1", columns: ["agent", "agent"], unique: false, primary: false, method: "btree", partial: false }],
+      indexes: [
+        { name: "agent.id_1_agent.name_1", columns: ["agent", "agent"], unique: false, primary: false, method: "btree", partial: false },
+      ],
     });
     const dbml = tablesToDbml([sessions]);
     expect(dbml).toContain("agent.id_1_agent.name_1");

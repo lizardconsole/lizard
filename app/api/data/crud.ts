@@ -13,12 +13,7 @@ import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/timeout";
 import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
-import {
-  getConnection,
-  getColumnOverrides,
-  listTableOverridesForConnection,
-  listVirtualFksForConnection,
-} from "@/lib/metadata/store";
+import { getConnection, getColumnOverrides, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { history, type HistoryListQuery } from "@/lib/metadata/history";
 import { publishRowEvent } from "@/lib/live-broadcast";

@@ -89,7 +89,12 @@ async function seed(): Promise<void> {
   await auth.addTeamMember(team.id, member.id, "editor");
   const conn = await store.addConnection(connection("main_db"));
   for (let i = 0; i < 4; i++) {
-    const dash = await dashboard.addDashboard({ name: `Dashboard ${i}`, ownerId: owner.id, tags: ["ops", `team-${i}`], teamIds: [team.id] });
+    const dash = await dashboard.addDashboard({
+      name: `Dashboard ${i}`,
+      ownerId: owner.id,
+      tags: ["ops", `team-${i}`],
+      teamIds: [team.id],
+    });
     for (let p = 0; p < 3; p++) await dashboard.addPanel(v7(), dash.id, panelSpec(`Panel ${i}.${p}`, conn.name));
     const full = (await dashboard.getDashboard(dash.id))!;
     await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));

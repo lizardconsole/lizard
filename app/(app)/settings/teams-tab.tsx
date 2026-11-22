@@ -133,9 +133,7 @@ export function TeamsTab() {
   const [, setParamsNow] = useTeamsParams();
   const addingUserIds = config.auth.mode === "sso" ? [] : userParam;
   const teamHref = (team: TeamRow) =>
-    addingUserIds.length > 0
-      ? teamPageHref(team.id, { add: "true", user: addingUserIds })
-      : `/settings/teams/${team.id}`;
+    addingUserIds.length > 0 ? teamPageHref(team.id, { add: "true", user: addingUserIds }) : `/settings/teams/${team.id}`;
   const page = Math.max(1, pageParam || 1);
   const { connection: connectionFilterInfo } = useConnection(connectionFilter || undefined);
   const { user: memberFilterInfo } = useUser(memberFilter || undefined);

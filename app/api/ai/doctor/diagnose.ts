@@ -307,7 +307,12 @@ async function runRelationships(
         malformed += 1;
         continue;
       }
-      const proposal = { ...parsed.data, label: parsed.data.label ?? null, joinHint: parsed.data.joinHint ?? null, note: parsed.data.note ?? "" };
+      const proposal = {
+        ...parsed.data,
+        label: parsed.data.label ?? null,
+        joinHint: parsed.data.joinHint ?? null,
+        note: parsed.data.note ?? "",
+      };
       if (findings.unresolved(proposal)) {
         unresolved += 1;
         continue;
