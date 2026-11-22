@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
-import { addDashboard } from "@/lib/metadata/store";
 import { assertOwnTeams } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
-import { listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard-list";
+import { addDashboard, listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
 

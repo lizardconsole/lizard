@@ -1,7 +1,7 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { setExploreViewPinned } from "@/lib/metadata/explore-views";
+import { setExploreViewPinned } from "@/lib/metadata/views";
 import { permission } from "@/lib/auth/permission";
 import { findVisibleView } from "../../visible-view";
 

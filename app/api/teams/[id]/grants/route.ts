@@ -1,10 +1,10 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { assertGrantable } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { listTeamGrants, setTeamGrant, getTeamById } from "@/lib/auth/store";
-import { getConnection, logAudit } from "@/lib/metadata/store";
+import { getConnection } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 
 type Params = ParamsProps<IdParams>;
 
@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: Params) {
     const team = await getTeamById(id);
     if (!team) return fail(new Error("Team not found"));
     const body = schema.parse(await req.json());
-    await assertGrantable(user, body.connectionId, body.access);
+    await permission.grantable(user, body.connectionId, body.access);
     await setTeamGrant(id, body.connectionId, body.access);
     const connName = (await getConnection(body.connectionId))?.name ?? body.connectionId;
     logAudit({

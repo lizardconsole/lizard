@@ -128,6 +128,13 @@ describe("DoctorFindings.acceptRelationships", () => {
     expect(findings().acceptRelationships([{ ...proposal, pairs: [{ from: "user_id", to: "nope" }] }])).toEqual([]);
   });
 
+  it("flags proposals naming unknown tables or columns as unresolved", () => {
+    const filter = findings();
+    expect(filter.unresolved(proposal)).toBe(false);
+    expect(filter.unresolved({ ...proposal, toTable: "ghosts" })).toBe(true);
+    expect(filter.unresolved({ ...proposal, pairs: [{ from: "userId", to: "id" }] })).toBe(true);
+  });
+
   it("rejects a relationship the database already declares as a foreign key", () => {
     const declared = table("public", "orders", ["id", "user_id"], {
       foreignKeys: [
@@ -201,6 +208,22 @@ describe("doctor batching", () => {
     expect(unresolvedForeignKeyColumns(orders)).toEqual(["user_id", "cust_id"]);
   });
 
+  it("treats camelCase id columns as reference candidates", () => {
+    const camel = table("public", "orders", ["id", "userId", "customerID", "ID"]);
+    expect(unresolvedForeignKeyColumns(camel)).toEqual(["userId", "customerID"]);
+  });
+
+  it("treats a lowercase column glued onto id as a reference when that table exists", () => {
+    const legacy = table("public", "orders", ["id", "userid", "orgid", "paid"]);
+    expect(unresolvedForeignKeyColumns(legacy, new Set(["users", "org"]))).toEqual(["userid", "orgid"]);
+    expect(unresolvedForeignKeyColumns(legacy)).toEqual([]);
+  });
+
+  it("does not mistake words ending in -id for references", () => {
+    const words = table("public", "orders", ["id", "paid", "valid", "android", "uuid"]);
+    expect(unresolvedForeignKeyColumns(words)).toEqual([]);
+  });
+
   it("ignores a bare id and a column a real foreign key already claims", () => {
     const claimed = table("public", "orders", ["id", "user_id", "team_id"], {
       foreignKeys: [
@@ -254,6 +277,18 @@ describe("TableIndex.relationshipScope", () => {
     expect(names).toContain("orders");
     expect(names).toContain("users");
     expect(names).not.toContain("invoices");
+  });
+
+  it("matches a glued lowercase id column to its target table", () => {
+    const legacyOrders = table("public", "orders", ["id", "invoiceid"]);
+    const scope = new TableIndex([legacyOrders, users, invoices]).relationshipScope([legacyOrders], { charBudget: 1, perColumn: 5 });
+    expect(scope.map((t) => t.name)).toContain("invoices");
+  });
+
+  it("matches a camelCase column to its target table", () => {
+    const camelOrders = table("public", "orders", ["id", "invoiceId"]);
+    const scope = new TableIndex([camelOrders, users, invoices]).relationshipScope([camelOrders], { charBudget: 1, perColumn: 5 });
+    expect(scope.map((t) => t.name)).toContain("invoices");
   });
 
   it("sends matched targets as keys only, and the batch in full", () => {

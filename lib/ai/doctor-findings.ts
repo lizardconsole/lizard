@@ -121,6 +121,12 @@ export class DoctorFindings {
     return accepted;
   }
 
+  unresolved(finding: RawRelationshipFinding): boolean {
+    const from = this.index.get(finding.fromSchema, finding.fromTable);
+    const to = this.index.get(finding.toSchema, finding.toTable);
+    return !from || !to || this.validPairs(from, to, finding.pairs).length === 0;
+  }
+
   private normalizeTags(tags: string[]): string[] {
     const out: string[] = [];
     const seen = new Set<string>();

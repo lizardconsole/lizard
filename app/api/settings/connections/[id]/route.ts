@@ -18,10 +18,11 @@ type Params = ParamsProps<IdParams>;
 export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
-    await permission.connection(id, "read");
+    const user = await permission.connection(id, "read");
     const conn = await getConnection(id);
     if (!conn) return fail(new Error("Connection not found"));
-    return ok(redact(conn));
+    const managed = await permission.managed(user);
+    return ok({ ...redact(conn), managed: managed === "all" || managed.has(conn.id) });
   } catch (e) {
     return fail(e);
   }

@@ -1,13 +1,11 @@
 import "server-only";
 import type { Access, TeamRole, User } from "@/lib/auth/store";
-import { canRead, canWrite, exists, listTeamRolesForUser } from "@/lib/auth/store";
+import { listTeamRolesForUser } from "@/lib/auth/store";
 import { AuthError, currentUser } from "@/lib/auth/session";
 import { getConnection } from "@/lib/metadata/store";
-import { statement } from "@/lib/metadata/db";
-
-interface TeamMemberRoleRow {
-  role: TeamRole;
-}
+import type { ExpressionBuilder, ExpressionWrapper, SqlBool } from "kysely";
+import { db } from "@/lib/metadata/db";
+import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 
 const ROLE_RANK: Record<TeamRole, number> = { reader: 0, editor: 1, manager: 2 };
 
@@ -31,9 +29,14 @@ export namespace permission {
   export async function team(teamName: string, role: TeamRole): Promise<User> {
     const user = await permission();
     if (user.isAdmin) return user;
-    const row = await statement(
-      "SELECT tm.role FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.name = ? AND tm.user_id = ? LIMIT 1",
-    ).get<TeamMemberRoleRow>(teamName, user.id);
+    const row = await db()
+      .selectFrom("team_members as tm")
+      .innerJoin("teams as t", "t.id", "tm.team_id")
+      .select("tm.role")
+      .where("t.name", "=", teamName)
+      .where("tm.user_id", "=", user.id)
+      .limit(1)
+      .executeTakeFirst();
     if (!hasTeamRole(row?.role ?? null, role)) {
       throw new AuthError(`Requires ${role} access in team "${teamName}"`, 403);
     }
@@ -43,10 +46,13 @@ export namespace permission {
   export async function teamById(teamId: string, role: TeamRole): Promise<User> {
     const user = await permission();
     if (user.isAdmin) return user;
-    const row = await statement("SELECT role FROM team_members WHERE team_id = ? AND user_id = ? LIMIT 1").get<TeamMemberRoleRow>(
-      teamId,
-      user.id,
-    );
+    const row = await db()
+      .selectFrom("team_members")
+      .select("role")
+      .where("team_id", "=", teamId)
+      .where("user_id", "=", user.id)
+      .limit(1)
+      .executeTakeFirst();
     if (!hasTeamRole(row?.role ?? null, role)) {
       throw new AuthError(`Requires ${role} access in this team`, 403);
     }
@@ -62,12 +68,89 @@ export namespace permission {
     return user;
   }
 
+  export function granted(
+    eb: ExpressionBuilder<MetadataSchema, "connections">,
+    userId: string,
+    access: Access,
+  ): ExpressionWrapper<MetadataSchema, "connections", SqlBool> {
+    return eb.exists(
+      eb
+        .selectFrom("team_connections")
+        .innerJoin("team_members", "team_members.team_id", "team_connections.team_id")
+        .select("team_connections.team_id")
+        .whereRef("team_connections.connection_id", "=", "connections.id")
+        .where("team_members.user_id", "=", userId)
+        .$if(access === "write", (qb) =>
+          qb.where("team_connections.access", "=", "write").where("team_members.role", "in", ["editor", "manager"]),
+        ),
+    );
+  }
+
+  async function hasGrant(user: User, connectionId: string, access: Access): Promise<boolean> {
+    if (user.isAdmin) return true;
+    const row = await db()
+      .selectFrom("connections")
+      .select("connections.id")
+      .where("connections.id", "=", connectionId)
+      .where((eb) => granted(eb, user.id, access))
+      .executeTakeFirst();
+    return !!row;
+  }
+
+  export namespace can {
+    export async function view(user: User, userId: string): Promise<boolean> {
+      if (user.isAdmin || user.id === userId) return true;
+      const shared = await db()
+        .selectFrom("team_members as target")
+        .innerJoin("team_members as mine", "mine.team_id", "target.team_id")
+        .select("target.team_id")
+        .where("target.user_id", "=", userId)
+        .where("mine.user_id", "=", user.id)
+        .where("mine.role", "=", "manager")
+        .limit(1)
+        .executeTakeFirst();
+      return !!shared;
+    }
+
+    export function read(user: User, connectionId: string): Promise<boolean> {
+      return hasGrant(user, connectionId, "read");
+    }
+
+    export function write(user: User, connectionId: string): Promise<boolean> {
+      return hasGrant(user, connectionId, "write");
+    }
+  }
+
+  export async function grantable(user: User, connectionId: string, access: Access | null): Promise<void> {
+    if (user.isAdmin || access === null) return;
+    const ok = access === "write" ? await can.write(user, connectionId) : await can.read(user, connectionId);
+    if (!ok) throw new AuthError(`You cannot grant ${access} access that you do not have yourself`, 403);
+  }
+
   export async function connection(idOrName: string, access: Access = "read"): Promise<User> {
     const user = await permission();
     const conn = await getConnection(idOrName);
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
-    const allowed = access === "write" ? await canWrite(user, conn.id) : await canRead(user, conn.id);
+    const allowed = access === "write" ? await can.write(user, conn.id) : await can.read(user, conn.id);
     if (!allowed) throw new AuthError(`You do not have ${access} access to "${idOrName}"`, 403);
+    return user;
+  }
+
+  export async function manage(idOrName: string): Promise<User> {
+    const user = await permission();
+    const conn = await getConnection(idOrName);
+    if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
+    if (user.isAdmin) return user;
+    const grant = await db()
+      .selectFrom("team_connections as tc")
+      .innerJoin("team_members as tm", "tm.team_id", "tc.team_id")
+      .select("tc.team_id")
+      .where("tm.user_id", "=", user.id)
+      .where("tc.connection_id", "=", conn.id)
+      .where("tm.role", "=", "manager")
+      .limit(1)
+      .executeTakeFirst();
+    if (!grant) throw new AuthError(`"${idOrName}" can only be managed by an admin or a manager of a team with this connection`, 403);
     return user;
   }
 
@@ -76,17 +159,32 @@ export namespace permission {
     const conn = await getConnection(idOrName);
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
     if (user.isAdmin) return user;
-    const allowed = await exists(
-      `SELECT 1 FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
-       WHERE tm.user_id = ? AND tc.connection_id = ?
-         AND (tm.role = 'manager' OR (tc.access = 'write' AND tm.role = 'editor')) LIMIT 1`,
-      user.id,
-      conn.id,
-    );
-    if (!allowed) {
+    const grant = await db()
+      .selectFrom("team_connections as tc")
+      .innerJoin("team_members as tm", "tm.team_id", "tc.team_id")
+      .select("tc.team_id")
+      .where("tm.user_id", "=", user.id)
+      .where("tc.connection_id", "=", conn.id)
+      .where((eb) => eb.or([eb("tm.role", "=", "manager"), eb.and([eb("tc.access", "=", "write"), eb("tm.role", "=", "editor")])]))
+      .limit(1)
+      .executeTakeFirst();
+    if (!grant) {
       throw new AuthError(`Editing "${idOrName}" requires the manager role on a team with this connection, or write access`, 403);
     }
     return user;
+  }
+
+  export async function managed(user: User): Promise<"all" | Set<string>> {
+    if (user.isAdmin) return "all";
+    const rows = await db()
+      .selectFrom("team_connections as tc")
+      .innerJoin("team_members as tm", "tm.team_id", "tc.team_id")
+      .select("tc.connection_id")
+      .distinct()
+      .where("tm.user_id", "=", user.id)
+      .where("tm.role", "=", "manager")
+      .execute();
+    return new Set(rows.map((r) => r.connection_id));
   }
 
   export async function connections(names: string[]): Promise<User> {
@@ -94,7 +192,7 @@ export namespace permission {
     for (const name of names) {
       const conn = await getConnection(name);
       if (!conn) throw new AuthError(`Unknown connection: ${name}`, 404);
-      if (!(await canRead(user, conn.id))) throw new AuthError(`You do not have read access to "${name}"`, 403);
+      if (!(await can.read(user, conn.id))) throw new AuthError(`You do not have read access to "${name}"`, 403);
     }
     return user;
   }

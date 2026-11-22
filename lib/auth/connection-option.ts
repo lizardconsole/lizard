@@ -1,10 +1,9 @@
-import { canRead, canWrite } from "@/lib/auth/store";
 import type { User } from "@/lib/auth/store";
-import { getConnectionOption } from "@/lib/metadata/store";
-import { toConnectionOption, type ConnectionOption } from "@/lib/metadata/connection-option";
+import { permission } from "@/lib/auth/permission";
+import { getConnectionOption, toConnectionOption, type ConnectionOption } from "@/lib/metadata/connection";
 
 export async function loadConnectionOption(user: User, name: string): Promise<ConnectionOption | null> {
   const row = await getConnectionOption(name);
-  if (!row || !(await canRead(user, row.id))) return null;
-  return toConnectionOption(row, await canWrite(user, row.id));
+  if (!row || !(await permission.can.read(user, row.id))) return null;
+  return toConnectionOption(row, await permission.can.write(user, row.id));
 }

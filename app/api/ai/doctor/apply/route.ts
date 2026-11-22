@@ -10,10 +10,10 @@ import {
   addVirtualFk,
   listTableOverridesForConnection,
   listVirtualFksForConnection,
-  logAudit,
   setTableOverride,
   transaction,
 } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 
 const tableSchema = z.object({
   schema: z.string().min(1),
@@ -65,7 +65,7 @@ function virtualFkKey(fk: VirtualFkIdentity): string {
 
 export const POST = handler(async function POST(req) {
   const body = bodySchema.parse(await req.json());
-  const user = await permission.metadata(body.connectionId);
+  const user = await permission.manage(body.connectionId);
 
   const relationships = await transaction(async () => {
     const storedOverrides = await listTableOverridesForConnection(body.connectionId);

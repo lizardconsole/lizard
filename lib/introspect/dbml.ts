@@ -109,6 +109,10 @@ function tableNote(table: TableInfo): string | undefined {
   return bits.join(" — ");
 }
 
+function indexColumns(columns: string[]): DbmlIndexColumn[] {
+  return [...new Set(columns)].map((value) => ({ type: "column", value }));
+}
+
 function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): DbmlSchema {
   const schema: DbmlSchema = {
     tables: [],
@@ -164,7 +168,7 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
       indexes.push({
         name: `${table.name}_pk`,
         pk: true,
-        columns: table.primaryKey.map((value) => ({ type: "column" as const, value })),
+        columns: indexColumns(table.primaryKey),
       });
     }
 
@@ -173,7 +177,7 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
         indexes.push({
           name: `${table.name}_${unique.join("_")}_unique`,
           unique: true,
-          columns: unique.map((value) => ({ type: "column" as const, value })),
+          columns: indexColumns(unique),
         });
       }
     }
@@ -183,7 +187,7 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
         indexes.push({
           name: index.name,
           unique: index.unique,
-          columns: index.columns.map((value) => ({ type: "column" as const, value })),
+          columns: indexColumns(index.columns),
         });
       }
     }

@@ -2,6 +2,7 @@ import { ok, fail } from "@/lib/api";
 import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { searchUsers, listManagedTeams } from "@/lib/auth/store";
+import { pageLimit } from "@/config";
 
 export async function GET(req: Request) {
   try {
@@ -11,7 +12,7 @@ export async function GET(req: Request) {
     }
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? "";
-    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
+    const limit = pageLimit(Number(url.searchParams.get("limit")));
     const found = await searchUsers(q, limit);
     return ok(found.map((u) => ({ id: u.id, email: u.email, name: u.name })));
   } catch (e) {

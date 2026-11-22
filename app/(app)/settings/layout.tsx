@@ -1,6 +1,7 @@
 "use client";
 
-import { usePermission } from "@/hooks/permission";
+import { usePermission, type Permission } from "@/hooks/permission";
+import type { FeatureFlags } from "@/lib/flags";
 import type { BreadcrumbItem } from "@/components/breadcrumbs";
 import type { ChildrenProps } from "@/lib/types";
 import Link from "next/link";
@@ -9,20 +10,26 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Database, DatabaseBackup, Eraser, ScrollText, User, Users } from "lucide-react";
+import { Database, DatabaseBackup, Eraser, ScrollText, User, Users, type LucideIcon } from "lucide-react";
 import { config } from "@/config/client";
 import { useConnection } from "./use-connection";
 
-const TABS = [
-  { value: "connections", label: "Connections", icon: Database, adminOnly: false, managerOnly: false },
-  { value: "users", label: "Users", icon: User, adminOnly: true, managerOnly: false },
-  { value: "teams", label: "Teams", icon: Users, adminOnly: false, managerOnly: false },
-  { value: "audit", label: "Audit log", icon: ScrollText, adminOnly: false, managerOnly: true },
-  { value: "cleanup", label: "Cleanup", icon: Eraser, adminOnly: true, managerOnly: false },
-  { value: "backup", label: "Backup", icon: DatabaseBackup, adminOnly: true, managerOnly: false, feature: "backup" },
-] as const;
+interface SettingsTab {
+  value: string;
+  label: string;
+  icon: LucideIcon;
+  requires?: keyof Permission;
+  feature?: keyof FeatureFlags;
+}
 
-type SettingsTab = (typeof TABS)[number];
+const TABS: SettingsTab[] = [
+  { value: "connections", label: "Connections", icon: Database },
+  { value: "users", label: "Users", icon: User, requires: "canManage" },
+  { value: "teams", label: "Teams", icon: Users },
+  { value: "audit", label: "Audit log", icon: ScrollText, requires: "canManage" },
+  { value: "cleanup", label: "Cleanup", icon: Eraser, requires: "isAdmin" },
+  { value: "backup", label: "Backup", icon: DatabaseBackup, requires: "isAdmin", feature: "backup" },
+];
 
 const SEGMENT_LABELS: Record<string, string> = {
   connections: "Connections",
@@ -62,23 +69,20 @@ function breadcrumbItems(segments: string[], idLabels: Record<number, string> = 
 }
 
 export default function SettingsLayout({ children }: ChildrenProps) {
-  const { isAdmin, loading } = useAuth();
-  const { canManage } = usePermission();
+  const { loading } = useAuth();
+  const permission = usePermission();
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean).slice(1);
   const active = segments[0] ?? "connections";
   const activeTab = TABS.find((t) => t.value === active);
   function featureEnabled(t: SettingsTab): boolean {
-    return !("feature" in t) || config.features[t.feature];
+    return !t.feature || config.features[t.feature];
   }
   function allowed(t: SettingsTab): boolean {
-    if (!featureEnabled(t)) return false;
-    if (t.adminOnly && !isAdmin) return false;
-    if (t.managerOnly && !canManage) return false;
-    return true;
+    return featureEnabled(t) && (!t.requires || permission[t.requires]);
   }
   const isUsersCreateRoute = active === "users" && segments[1] === "create";
-  const routeAllowed = !activeTab || (activeTab.value === "users" && isUsersCreateRoute ? canManage : allowed(activeTab));
+  const routeAllowed = !activeTab || (isUsersCreateRoute ? permission.canManage : allowed(activeTab));
 
   useRequireAccess(routeAllowed, { loading, fallback: "/settings/connections" });
 

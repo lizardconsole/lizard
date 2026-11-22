@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, addPanel } from "@/lib/metadata/store";
+import { addDashboard, addPanel } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { assertOwnTeams } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";

@@ -96,7 +96,7 @@ export function UserCombobox({ value, onChange, placeholder = "Any user…", cla
 
   const { data: users = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);
@@ -156,7 +156,7 @@ export function UsersCombobox({ value, onChange, placeholder = "Search users…"
 
   const { data: found = [], isFetching } = useQuery<UserOption[]>({
     queryKey: ["users", "search", debounced],
-    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<UserOption[]>("/api/users/search", { params: { q: debounced }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { createSearchParams } from "@/lib/handler";
-import { AuthError } from "@/lib/auth/session";
-import { auditScopeFor, type User } from "@/lib/auth/store";
-import { listAudit, countAudit, type AuditFilters } from "@/lib/metadata/store";
+import type { User } from "@/lib/auth/store";
+import { permission } from "@/lib/auth/permission";
+import { listAudit, countAudit, type AuditFilters } from "@/lib/metadata/audit";
 import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 import type { AuditRow } from "@/lib/types";
 
@@ -30,10 +30,8 @@ export interface AuditPageResult {
 }
 
 export async function getAuditPage(user: User, query: AuditQuery): Promise<AuditPageResult> {
-  const scope = await auditScopeFor(user);
-  if (scope && scope.actorIds.length === 0 && scope.connectionIds.length === 0) {
-    throw new AuthError("Admins and team managers only", 403);
-  }
+  const managed = await permission.managed(user);
+  const scope = managed === "all" ? null : { connectionIds: [...managed] };
   const filters: AuditFilters = { errorsOnly: query.errorsOnly };
   if (query.actor) filters.actor = query.actor;
   if (query.action) filters.action = query.action;

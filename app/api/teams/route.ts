@@ -11,7 +11,8 @@ import {
   type ListTeamsPageOptions,
 } from "@/lib/auth/store";
 import { CrudError } from "@/lib/errors";
-import { logAudit, getConnection } from "@/lib/metadata/store";
+import { getConnection } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 import { membershipManagedBySSO } from "@/lib/auth/auth-mode";
 
 const createSchema = z.object({

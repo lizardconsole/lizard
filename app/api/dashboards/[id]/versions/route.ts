@@ -1,6 +1,6 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
-import { getDashboard, listDashboardVersions, addDashboardVersion } from "@/lib/metadata/store";
+import { getDashboard, listDashboardVersions, addDashboardVersion } from "@/lib/metadata/dashboard";
 import { toDashboardExport } from "@/lib/dashboard-export";
 import { AuthError, canAccessDashboard, assertDashboardEditAccess, filterReadableExport, getUserById } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";

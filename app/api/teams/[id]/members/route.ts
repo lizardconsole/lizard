@@ -13,7 +13,7 @@ import {
   getUserById,
   getTeamById,
 } from "@/lib/auth/store";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 import { assertMembershipEditable } from "@/lib/auth/auth-mode";
 
 type Params = ParamsProps<IdParams>;

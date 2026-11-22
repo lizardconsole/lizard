@@ -1,6 +1,6 @@
 import type { ExploreView } from "@/lib/types";
 import type { User } from "@/lib/auth/store";
-import { getExploreView } from "@/lib/metadata/explore-views";
+import { getExploreView } from "@/lib/metadata/views";
 import { AuthError } from "@/lib/auth/session";
 import { CrudError } from "@/lib/errors";
 

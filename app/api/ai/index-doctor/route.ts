@@ -3,7 +3,7 @@ import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { AuthError, canAccessDashboard, filterReadablePanels } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
-import { getDashboard } from "@/lib/metadata/store";
+import { getDashboard } from "@/lib/metadata/dashboard";
 import { guardStream } from "../sse";
 import { analyzeDashboardIndexes } from "./analyze";
 

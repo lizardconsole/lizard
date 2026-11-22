@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
-import { updateUser, deleteUser, getUserById, listManagedTeams, listTeamsWithRoleForUser } from "@/lib/auth/store";
+import { updateUser, deleteUser, getUserById, listManagedTeams, listTeamsWithRoleForUsers } from "@/lib/auth/store";
 import { countOwnedResources } from "@/lib/metadata/store";
 import { assertPasswordAuth } from "@/lib/auth/auth-mode";
 
@@ -19,7 +19,8 @@ export async function GET(_req: Request, { params }: Params) {
     const user = await getUserById(id);
     if (!user) return fail(new Error("User not found"));
     if (!requester.isAdmin) return ok({ id: user.id, email: user.email, name: user.name });
-    return ok({ ...user, teams: await listTeamsWithRoleForUser(user.id) });
+    const teams = await listTeamsWithRoleForUsers([user.id]);
+    return ok({ ...user, teams: teams.get(user.id) ?? [] });
   } catch (e) {
     return fail(e);
   }

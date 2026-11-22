@@ -20,6 +20,7 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useConfirm } from "@/hooks/alert";
+import { useAuth } from "@/components/auth-context";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { config } from "@/config/client";
 import { request } from "@/lib/request";
@@ -38,6 +39,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
   const qc = useQueryClient();
   const redirect = useCurrentLocation();
   const isFile = connection.engine === "duckdb";
+  const { isAdmin } = useAuth();
 
   const confirmRemove = useConfirm({
     description: "Lizard forgets this connection and the customizations saved against it. The database itself is never touched.",
@@ -116,14 +118,26 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
           <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
             <ArrowUpRight /> Browse data
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            nativeButton={false}
-            render={<Link href={`/settings/connections/${connection.id}/edit${search({ redirect })}`} />}
-          >
-            <Pencil /> Edit
-          </Button>
+          {config.features.ai && !isFile && (
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/${connection.id}/doctor`} />}
+            >
+              <Sparkles /> AI doctor
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/settings/connections/${connection.id}/edit${search({ redirect })}`} />}
+            >
+              <Pencil /> Edit
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button variant="secondary" size="icon-sm" aria-label="More connection actions" title="More actions" />}
@@ -133,37 +147,36 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Inspect</DropdownMenuLabel>
-                {config.features.ai && !isFile && (
-                  <DropdownMenuItem render={<Link href={`/settings/connections/${connection.id}/doctor`} />}>
-                    <Sparkles /> AI doctor
-                  </DropdownMenuItem>
-                )}
                 <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
                   <ScrollText /> Audit log
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Manage</DropdownMenuLabel>
-                <DropdownMenuItem render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}>
-                  <Copy /> Duplicate
-                </DropdownMenuItem>
-                {!isFile && (
-                  <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
-                    <Eraser /> Cleanup
+              {isAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Manage</DropdownMenuLabel>
+                    <DropdownMenuItem render={<Link href={`/settings/connections/create${search({ from: connection.id, redirect })}`} />}>
+                      <Copy /> Duplicate
+                    </DropdownMenuItem>
+                    {!isFile && (
+                      <DropdownMenuItem render={<Link href={`/settings/cleanup?connection=${connection.id}`} />}>
+                        <Eraser /> Cleanup
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={async () => {
+                      if (!(await confirmRemove(`Remove "${connection.label}"?`))) return;
+                      deleteMutation.mutate();
+                    }}
+                  >
+                    <Trash2 /> Remove
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={async () => {
-                  if (!(await confirmRemove(`Remove "${connection.label}"?`))) return;
-                  deleteMutation.mutate();
-                }}
-              >
-                <Trash2 /> Remove
-              </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </ButtonGroup>

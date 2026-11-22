@@ -1,7 +1,7 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
-import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/store";
+import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/dashboard";
 import {
   AuthError,
   filterReadablePanels,

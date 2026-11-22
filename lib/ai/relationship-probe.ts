@@ -34,6 +34,63 @@ export function probeSql(dialect: Dialect, target: ProbeTarget, sampleRows: numb
   return { sql, params: [] };
 }
 
+interface MongoPair {
+  from: string;
+  to: string;
+}
+
+function mongoPath(path: string): string | null {
+  if (path.includes("<")) return null;
+  return path.replaceAll("[]", "");
+}
+
+function mongoPairs(target: ProbeTarget): MongoPair[] | null {
+  const pairs: MongoPair[] = [];
+  for (const pair of target.pairs) {
+    const from = mongoPath(pair.from);
+    const to = mongoPath(pair.to);
+    if (!from || !to) return null;
+    pairs.push({ from, to });
+  }
+  return pairs.length > 0 ? pairs : null;
+}
+
+function mongoLookup(target: ProbeTarget, pairs: MongoPair[]): Record<string, unknown> {
+  const [only] = pairs;
+  if (pairs.length === 1 && only) {
+    return { from: target.toTable, localField: only.from, foreignField: only.to, as: "matches" };
+  }
+  return {
+    from: target.toTable,
+    let: Object.fromEntries(pairs.map((p, i) => [`c${i}`, `$${p.from}`])),
+    pipeline: [
+      { $match: { $expr: { $and: pairs.map((p, i) => ({ $eq: [`$${p.to}`, `$$c${i}`] })) } } },
+      { $limit: 1 },
+      { $project: { _id: 1 } },
+    ],
+    as: "matches",
+  };
+}
+
+export function mongoProbePipeline(target: ProbeTarget, sampleRows: number): Record<string, unknown>[] | null {
+  const pairs = mongoPairs(target);
+  if (!pairs) return null;
+  const present = pairs.map((p) => ({ [p.from]: { $exists: true, $ne: null } }));
+  return [
+    { $match: present.length === 1 ? present[0] : { $and: present } },
+    { $limit: Math.trunc(sampleRows) },
+    { $project: Object.fromEntries(pairs.map((p) => [p.from, 1])) },
+    { $lookup: mongoLookup(target, pairs) },
+    {
+      $group: {
+        _id: null,
+        sampled: { $sum: 1 },
+        matched: { $sum: { $cond: [{ $gt: [{ $size: "$matches" }, 0] }, 1, 0] } },
+      },
+    },
+  ];
+}
+
 export function readSample(row: Record<string, unknown> | undefined): RelationshipSample {
   const sampled = Number(row?.sampled ?? 0);
   const matched = Number(row?.matched ?? 0);

@@ -1,6 +1,6 @@
 import type { DashboardVersionParams, ParamsProps } from "@/lib/types/route";
 import { fail, ok } from "@/lib/api";
-import { getDashboard, restoreDashboardVersion } from "@/lib/metadata/store";
+import { getDashboard, restoreDashboardVersion } from "@/lib/metadata/dashboard";
 import { assertDashboardEditAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 

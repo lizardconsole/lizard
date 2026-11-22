@@ -134,7 +134,13 @@ export function DoctorClient({ connection }: DoctorClientProps) {
   function notices(phase: DoctorPhase) {
     if (!scan.phases.includes(phase)) return null;
     return (
-      <ScanNotices error={scan.error} warnings={scan.warnings} reused={scan.busy ? 0 : scan.reused} onRunFresh={() => run(phase, true)} />
+      <ScanNotices
+        error={scan.error}
+        warnings={scan.warnings}
+        failures={scan.failures}
+        reused={scan.busy ? 0 : scan.reused}
+        onRunFresh={() => run(phase, true)}
+      />
     );
   }
 
@@ -237,7 +243,6 @@ export function DoctorClient({ connection }: DoctorClientProps) {
             <RelationshipsPanel
               settings={relationships}
               onSettingsChange={setRelationshipSettings}
-              verifiable={connection.engine !== "mongo"}
               busy={scan.busy}
               action={taskAction("relationships")}
               notices={notices("relationships")}

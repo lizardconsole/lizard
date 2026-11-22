@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
-import { searchTags, TAG_SUGGESTION_LIMIT } from "@/lib/metadata/store";
+import { searchTags, TAG_SUGGESTION_LIMIT } from "@/lib/metadata/tags";
 
 const getQuery = createSearchParams({
   q: z.string().default(""),

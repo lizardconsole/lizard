@@ -8,6 +8,7 @@ process.env.LIZARD_AUDIT_MAX_ROWS = "0";
 process.env.LIZARD_AUDIT_PRUNE_EVERY_N_WRITES = "0";
 
 const store = await import("@/lib/metadata/store");
+const audit = await import("@/lib/metadata/audit");
 
 function daysAgo(n: number): string {
   return new Date(Date.now() - n * 86_400_000).toISOString().replace("T", " ").slice(0, 19);
@@ -20,7 +21,7 @@ async function seed(action: string, ageDays: number, error: string | null = null
 }
 
 async function actions(): Promise<string[]> {
-  return ((await store.listAudit(500)).map((r) => r.action) as string[]).sort();
+  return ((await audit.listAudit(500)).map((r) => r.action) as string[]).sort();
 }
 
 describe("audit retention", () => {
@@ -32,7 +33,7 @@ describe("audit retention", () => {
   it("keeps recent entries of every kind", async () => {
     await seed("query", 1);
     await seed("update", 1);
-    expect(await store.pruneAudit()).toBe(0);
+    expect(await audit.pruneAudit()).toBe(0);
     expect(await actions()).toEqual(["query", "update"]);
   });
 
@@ -45,32 +46,32 @@ describe("audit retention", () => {
     await seed("delete", 60);
     await seed("import", 60);
 
-    expect(await store.pruneAudit()).toBe(3);
+    expect(await audit.pruneAudit()).toBe(3);
     expect(await actions()).toEqual(["create", "delete", "import", "update"]);
   });
 
   it("keeps a failed read past the read window", async () => {
     await seed("query", 60, "permission denied");
     await seed("query", 60, null);
-    expect(await store.pruneAudit()).toBe(1);
-    expect((await store.listAudit(10)).map((r) => r.error)).toEqual(["permission denied"]);
+    expect(await audit.pruneAudit()).toBe(1);
+    expect((await audit.listAudit(10)).map((r) => r.error)).toEqual(["permission denied"]);
   });
 
   it("drops writes once they pass the long window", async () => {
     await seed("update", 400);
     await seed("update", 100);
-    expect(await store.pruneAudit()).toBe(1);
-    expect(await store.listAudit(10)).toHaveLength(1);
+    expect(await audit.pruneAudit()).toBe(1);
+    expect(await audit.listAudit(10)).toHaveLength(1);
   });
 
   it("is idempotent — a second run removes nothing", async () => {
     await seed("query", 60);
     await seed("update", 400);
-    expect(await store.pruneAudit()).toBe(2);
-    expect(await store.pruneAudit()).toBe(0);
+    expect(await audit.pruneAudit()).toBe(2);
+    expect(await audit.pruneAudit()).toBe(0);
   });
 
   it("does nothing on an empty log", async () => {
-    expect(await store.pruneAudit()).toBe(0);
+    expect(await audit.pruneAudit()).toBe(0);
   });
 });

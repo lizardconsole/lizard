@@ -8,7 +8,7 @@ export interface DoctorBatch {
   tables: TableInfo[];
 }
 
-const FK_SUFFIX_RE = /[_-]?[iI][dD]$/;
+const FK_SUFFIX_RE = /(?:[_-][iI][dD]|(?<=[a-z0-9])I[dD])$/;
 const BARE_ID_RE = /^[_-]?[iI][dD]$/;
 const FUZZY_MIN_SCORE = 0.6;
 
@@ -60,22 +60,50 @@ export function unlabelledTables(tables: TableInfo[], overrides: TableOverride[]
   return tables.filter((t) => !resolveTableOverride(overrides, connectionId, t.schema, t.name)?.label);
 }
 
-export function unresolvedForeignKeyColumns(table: TableInfo): string[] {
+export function unresolvedForeignKeyColumns(table: TableInfo, tableNames: ReadonlySet<string> = new Set()): string[] {
   const declared = new Set(table.foreignKeys.flatMap((fk) => fk.columns));
-  return table.columns.filter((c) => !declared.has(c.name) && FK_SUFFIX_RE.test(c.name) && !BARE_ID_RE.test(c.name)).map((c) => c.name);
+  return table.columns
+    .filter((c) => !declared.has(c.name) && !BARE_ID_RE.test(c.name) && (hasIdSuffix(c.name) || gluedTableId(c.name, tableNames) !== null))
+    .map((c) => c.name);
 }
 
+function gluedTableId(column: string, tableNames: ReadonlySet<string>): string | null {
+  const lower = column.toLowerCase();
+  if (!lower.endsWith("id") || lower.includes("_") || lower.includes("-")) return null;
+  const base = lower.slice(0, -2);
+  if (!base) return null;
+  return [base, `${base}s`, `${base}es`].some((name) => tableNames.has(name)) ? base : null;
+}
+
+function hasIdSuffix(column: string): boolean {
+  return FK_SUFFIX_RE.test(column);
+}
+
+/**
+ * Splits a column name into lowercase words with its id suffix removed, so it can be
+ * fuzzy-matched against table names whatever the naming style:
+ * `parentAccountId` → "parent account", `HTTPRequest_id` → "http request", `user-id` → "user".
+ * Words break at `_`/`-`, at a lowercase-to-uppercase change, and before the last capital of an acronym.
+ */
 function stem(column: string): string {
-  return column.replace(FK_SUFFIX_RE, "").replace(/[_-]+/g, " ").trim();
+  const base = hasIdSuffix(column) ? column.replace(FK_SUFFIX_RE, "") : column.slice(0, -2);
+  return base
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
 }
 
 export class TableIndex {
   private readonly byKey = new Map<string, TableInfo>();
   private readonly byName: Map<string, TableInfo[]>;
+  private readonly lowerNames: ReadonlySet<string>;
 
   constructor(tables: TableInfo[]) {
     for (const t of tables) this.byKey.set(dbmlTableKey(t.schema, t.name), t);
     this.byName = Map.groupBy(tables, (t) => t.name);
+    this.lowerNames = new Set(tables.map((t) => t.name.toLowerCase()));
   }
 
   get size(): number {
@@ -112,7 +140,7 @@ export class TableIndex {
 
     const ranked: CandidateHit[] = [];
     for (const t of batch) {
-      for (const column of unresolvedForeignKeyColumns(t)) {
+      for (const column of unresolvedForeignKeyColumns(t, this.lowerNames)) {
         const hits = search(stem(column), names, { threshold: FUZZY_MIN_SCORE, returnMatchData: true }).slice(0, opts.perColumn);
         hits.forEach((hit, rank) => ranked.push({ name: hit.item, score: hit.score, best: rank === 0 }));
       }

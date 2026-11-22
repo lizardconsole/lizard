@@ -8,13 +8,13 @@ import {
   listUsersPage,
   createUser,
   getUserByEmail,
-  listTeamsWithRoleForUser,
+  listTeamsWithRoleForUsers,
   listManagedTeams,
   addTeamMember,
   setTeamMemberRole,
   getTeamById,
 } from "@/lib/auth/store";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 import { assertPasswordAuth } from "@/lib/auth/auth-mode";
 
 const createSchema = z.object({
@@ -34,16 +34,22 @@ const getQuery = createSearchParams({
 
 export async function GET(req: Request) {
   try {
-    await permission.admin();
+    const actor = await permission.anyTeam("manager");
+    const managerUserId = actor.isAdmin ? undefined : actor.id;
     const query = getQuery(req);
     const { rows, total } = await listUsersPage({
       q: query.q,
       teamId: query.teamId,
       teamRole: query.teamRole,
+      managerUserId,
       limit: query.pageSize,
       offset: (query.page - 1) * query.pageSize,
     });
-    const users = await Promise.all(rows.map(async (u) => ({ ...u, teams: await listTeamsWithRoleForUser(u.id) })));
+    const teams = await listTeamsWithRoleForUsers(
+      rows.map((u) => u.id),
+      { managerUserId },
+    );
+    const users = rows.map((u) => ({ ...u, teams: teams.get(u.id) ?? [] }));
     return ok(users, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);

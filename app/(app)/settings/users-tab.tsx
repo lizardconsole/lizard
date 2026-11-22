@@ -8,6 +8,7 @@ import Link from "next/link";
 import { z } from "zod";
 import { Pencil, Search, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
+import { usePermission } from "@/hooks/permission";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
@@ -101,9 +102,10 @@ const TEAM_ROLE_OPTIONS: ValueOption<TeamRole, React.ReactNode>[] = [
 interface UserCardProps {
   user: UserRow;
   currentUserId: string;
+  isAdmin: boolean;
 }
 
-function UserCard({ user, currentUserId }: UserCardProps) {
+function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
   const qc = useQueryClient();
   const canAddToTeam = !membershipManagedBySSO(config.auth.mode, user);
   const confirmDelete = useConfirm({
@@ -123,6 +125,7 @@ function UserCard({ user, currentUserId }: UserCardProps) {
   });
 
   const isSelf = user.id === currentUserId;
+  const canModify = isAdmin && !isSelf;
 
   return (
     <Card className="p-4 space-y-2">
@@ -174,7 +177,7 @@ function UserCard({ user, currentUserId }: UserCardProps) {
           </Button>
         )}
 
-        {!isSelf && (
+        {canModify && (
           <Button
             variant="secondary"
             size="icon-sm"
@@ -186,7 +189,7 @@ function UserCard({ user, currentUserId }: UserCardProps) {
           </Button>
         )}
 
-        {!isSelf && (
+        {canModify && (
           <Button
             variant="secondary"
             size="sm"
@@ -198,7 +201,7 @@ function UserCard({ user, currentUserId }: UserCardProps) {
           </Button>
         )}
 
-        {!isSelf && (
+        {canModify && (
           <Button
             variant="secondary"
             size="sm"
@@ -227,7 +230,8 @@ const useUsersParams = createQuerySchema({
 
 export function UsersTab() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
-  const { user: self, isAdmin } = useAuth();
+  const { user: self } = useAuth();
+  const { isAdmin, canManage } = usePermission();
 
   const [{ q: urlQ, teamRole: teamRoleFilter, teamId: teamFilter, page: pageParam }, setParams] = useUsersParams();
   const { team: teamFilterInfo } = useTeam(teamFilter || undefined);
@@ -252,7 +256,7 @@ export function UsersTab() {
         },
         signal,
       }),
-    enabled: isAdmin,
+    enabled: canManage,
   });
   const users = data?.rows ?? [];
   const total = data?.total ?? 0;
@@ -293,7 +297,7 @@ export function UsersTab() {
             className="w-full sm:w-auto bg-card"
           />
         </div>
-        {isAdmin && config.auth.mode !== "sso" && (
+        {canManage && config.auth.mode !== "sso" && (
           <Button className="w-full sm:w-auto" nativeButton={false} render={<Link href="/settings/users/create" />}>
             + New user
           </Button>
@@ -311,7 +315,7 @@ export function UsersTab() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {users.map((u) => (
-            <UserCard key={u.id} user={u} currentUserId={self!.id} />
+            <UserCard key={u.id} user={u} currentUserId={self!.id} isAdmin={isAdmin} />
           ))}
         </div>
       )}

@@ -2,7 +2,7 @@
 
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
-import type { ConnectionOption } from "@/lib/metadata/connection-option";
+import type { ConnectionOption } from "@/lib/metadata/connection";
 import type { AbortOptions } from "@/lib/types";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
 import { config } from "@/config/client";

@@ -2,7 +2,6 @@ import type { ModelMessage } from "ai";
 import type { QueryResult } from "./query";
 import type { DatetimeRange } from "@/lib/date-presets";
 import { CHART_TYPES, type AiHintableChartType, type BlockSpec, type ChartType, type DashboardVariable } from "./dashboard";
-import type { PanelPosition } from "@/lib/dashboard-layout";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 
 export const CHART_TYPE_HINTS = [
@@ -36,27 +35,6 @@ export interface PlanChartResult {
   finalToolCallId: string;
 }
 
-export interface AiDashboardPanelPlan extends PanelPosition {
-  spec: BlockSpec;
-  validationWarning: string | undefined;
-}
-
-export interface AiDashboardPlan {
-  name: string;
-  panels: AiDashboardPanelPlan[];
-  variables: DashboardVariable[];
-  wantsDateRange: boolean;
-  datetimeDefault: DatetimeRange | null;
-  planWarnings: string[];
-  variableWarnings: VariableWarning[];
-}
-
-export interface PlanDashboardResult {
-  plan: AiDashboardPlan;
-  responseMessages: ModelMessage[];
-  finalToolCallId: string;
-}
-
 export type AiAgentEvent<TPlan> =
   | { type: "phase"; phase: "exploring" | "planning" | "validating" }
   | { type: "tool_call"; id: string; name: string; label: string; input?: unknown }
@@ -76,7 +54,33 @@ export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
 
 export type AiChartEvent = AiStreamEvent<BlockSpec>;
 
-export type AiDashboardEvent = AiStreamEvent<AiDashboardPlan>;
+export interface DashboardPanelBrief {
+  id: string;
+  title: string;
+  chartType: ChartTypeHint;
+  intent: string;
+  tables: string[];
+  w: number;
+  h: number;
+}
+
+export interface DashboardOutline {
+  name: string;
+  wantsDateRange: boolean;
+  datetimeDefault: DatetimeRange | null;
+  variables: DashboardVariable[];
+  panels: DashboardPanelBrief[];
+  warnings: string[];
+}
+
+export interface GeneratedPanel {
+  spec: BlockSpec;
+  warning: string | undefined;
+}
+
+export type AiDashboardOutlineEvent = AiAgentEvent<never> | { type: "outline"; outline: DashboardOutline };
+
+export type AiDashboardPanelEvent = AiAgentEvent<never> | { type: "panel"; panel: GeneratedPanel };
 
 export interface DoctorTableFinding {
   schema: string;
@@ -126,7 +130,9 @@ export type AiDoctorEvent =
   | { type: "scope"; scope: DoctorScope }
   | { type: "batch_start"; id: string; kind: DoctorPhase; tables: string[] }
   | { type: "batch_error"; id: string; kind: DoctorPhase; message: string }
+  | { type: "warning"; id: string; kind: DoctorPhase; message: string }
   | { type: "batch_reused"; id: string; kind: DoctorPhase }
+  | { type: "batch_done"; id: string; kind: DoctorPhase }
   | { type: "tables"; id: string; tables: DoctorTableFinding[] }
   | { type: "relationships"; id: string; relationships: DoctorRelationshipFinding[] }
   | { type: "rejected"; id: string; count: number; minMatchRatio: number }
