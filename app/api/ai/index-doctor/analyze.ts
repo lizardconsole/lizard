@@ -28,7 +28,8 @@ import { batchQueryGroups, groupPanelQueries, type QueryGroup } from "@/lib/ai/i
 import { logAiUsage } from "@/lib/logger";
 import { NUL } from "@/lib/utils";
 import { getConnection } from "@/lib/metadata/store";
-import { canWrite, type User } from "@/lib/auth/store";
+import type { User } from "@/lib/auth/store";
+import { permission } from "@/lib/auth/permission";
 import { getAiModel } from "../provider";
 import { toolInputObject } from "../agent";
 import { INDEX_DOCTOR_SYSTEM, indexDoctorPrompt } from "./prompts";
@@ -260,7 +261,7 @@ export async function* analyzeDashboardIndexes(dashboard: Dashboard, user: User,
       engine: conn?.engine ?? "postgres",
       panels: panels.map(panelRef),
       unsupportedReason: reason,
-      canApply: !!conn && !reason && !conn.readOnly && (await canWrite(user, conn.id)),
+      canApply: !!conn && !reason && !conn.readOnly && (await permission.can.write(user, conn.id)),
     });
     if (conn && !reason) supported.push([conn, panels]);
   }

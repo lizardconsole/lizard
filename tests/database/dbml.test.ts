@@ -73,6 +73,16 @@ describe("catalog to DBML mapping", () => {
     expect(dbml).toContain("not null");
   });
 
+  it("renders an index that names the same column twice instead of throwing", () => {
+    const sessions = table("sessions", [column("_id"), column("agent")], {
+      primaryKey: ["_id"],
+      indexes: [{ name: "agent.id_1_agent.name_1", columns: ["agent", "agent"], unique: false, primary: false, method: "btree", partial: false }],
+    });
+    const dbml = tablesToDbml([sessions]);
+    expect(dbml).toContain("agent.id_1_agent.name_1");
+    expect(dbml.match(/agent\.id_1_agent\.name_1/g)).toHaveLength(1);
+  });
+
   it("includes column defaults as DBML expressions", () => {
     const withDefaults = table("items", [
       column("id", { udtName: "int8", nullable: false }),

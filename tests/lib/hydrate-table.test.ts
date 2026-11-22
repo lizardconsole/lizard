@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { range } from "@/lib/utils";
 import type { User } from "@/lib/auth/store";
 import type { SchemaDetail, TableInfo } from "@/lib/types";
-import type { ConnectionOption } from "@/lib/metadata/connection-option";
+import type { ConnectionOption } from "@/lib/metadata/connection";
 
 process.env.LIZARD_TABLE_SSR_MAX_COLUMNS = "3";
 process.env.LIZARD_TABLE_SSR_TIMEOUT_MS = "50";

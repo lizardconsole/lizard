@@ -1,7 +1,10 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
-import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/store";
-import { LIKE, lockKeys, placeholders, statement, transaction, type CountRow, type Row } from "@/lib/metadata/db";
+import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/tags";
+import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
+import { LIKE, db, lockKeys, placeholders, statement, transaction, type CountRow, type Row } from "@/lib/metadata/db";
+import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 import { CrudError } from "@/lib/errors";
+import { DEFAULT_PAGE_SIZE } from "@/config";
 import { v7 } from "@/lib/uuid";
 import { ADMIN_TEAM } from "./admin-team";
 import { random } from "../random";
@@ -87,7 +90,7 @@ interface NewSession {
   expiresAt: string;
 }
 
-interface TeamRoleSummary {
+export interface TeamRoleSummary {
   id: string;
   name: string;
   label: string;
@@ -100,11 +103,6 @@ const TEAM_MATCH = `(t.name ${LIKE} ? ESCAPE '\\' OR t.label ${LIKE} ? ESCAPE '\
 
 export interface TeamRoleRef {
   id: string;
-  role: TeamRole;
-}
-
-interface TeamRoleRow {
-  team_id: string;
   role: TeamRole;
 }
 
@@ -178,7 +176,7 @@ export async function listUsers(): Promise<User[]> {
   return rows.map(rowToUser);
 }
 
-export async function searchUsers(q: string, limit = 20): Promise<User[]> {
+export async function searchUsers(q: string, limit = DEFAULT_PAGE_SIZE): Promise<User[]> {
   const term = likeTerm(q);
   const rows = await statement(
     `SELECT ${USER_COLUMNS} FROM users u
@@ -192,6 +190,7 @@ export interface ListUsersPageOptions {
   q?: string;
   teamId: string | undefined;
   teamRole: TeamRole | undefined;
+  managerUserId: string | undefined;
   limit: number;
   offset: number;
 }
@@ -201,31 +200,62 @@ export interface UsersPage {
   total: number;
 }
 
-export async function listUsersPage(opts: ListUsersPageOptions): Promise<UsersPage> {
-  const clauses: string[] = [];
-  const params: string[] = [];
-  const join = opts.teamId || opts.teamRole ? "JOIN team_members tm ON tm.user_id = u.id" : "";
-  if (opts.teamId) {
-    clauses.push("tm.team_id = ?");
-    params.push(opts.teamId);
-  }
-  if (opts.teamRole) {
-    clauses.push("tm.role = ?");
-    params.push(opts.teamRole);
+function managedTeamIds(managerId: string) {
+  return db().selectFrom("team_members as mine").select("mine.team_id").where("mine.user_id", "=", managerId).where("mine.role", "=", "manager");
+}
+
+function userConditions(eb: ExpressionBuilder<MetadataSchema, "users">, opts: ListUsersPageOptions): Expression<SqlBool>[] {
+  const conditions: Expression<SqlBool>[] = [];
+  if (opts.teamId || opts.teamRole || opts.managerUserId) {
+    conditions.push(
+      eb.exists(
+        eb
+          .selectFrom("team_members as theirs")
+          .select("theirs.team_id")
+          .whereRef("theirs.user_id", "=", "users.id")
+          .$if(!!opts.teamId, (qb) => qb.where("theirs.team_id", "=", opts.teamId!))
+          .$if(!!opts.teamRole, (qb) => qb.where("theirs.role", "=", opts.teamRole!))
+          .$if(!!opts.managerUserId, (qb) => qb.where("theirs.team_id", "in", managedTeamIds(opts.managerUserId!))),
+      ),
+    );
   }
   if (opts.q) {
     const term = likeTerm(opts.q);
-    clauses.push(`(u.email ${LIKE} ? ESCAPE '\\' OR COALESCE(u.name, '') ${LIKE} ? ESCAPE '\\')`);
-    params.push(term, term);
+    const like = sql.raw(LIKE);
+    conditions.push(sql<SqlBool>`(users.email ${like} ${term} ESCAPE '\\' OR COALESCE(users.name, '') ${like} ${term} ESCAPE '\\')`);
   }
-  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = await statement(`SELECT DISTINCT ${USER_COLUMNS} FROM users u ${join} ${where} ORDER BY u.created_at LIMIT ? OFFSET ?`).all(
-    ...params,
-    opts.limit,
-    opts.offset,
-  );
-  const total = (await statement(`SELECT COUNT(DISTINCT u.id) AS n FROM users u ${join} ${where}`).get<CountRow>(...params))?.n ?? 0;
-  return { rows: rows.map(rowToUser), total };
+  return conditions;
+}
+
+export async function listUsersPage(opts: ListUsersPageOptions): Promise<UsersPage> {
+  const counted = await db()
+    .selectFrom("users")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where((eb) => eb.and(userConditions(eb, opts)))
+    .executeTakeFirst();
+  const rows = await db()
+    .selectFrom("users")
+    .select(["users.id", "users.email", "users.name", "users.disabled", "users.created_at"])
+    .select((eb) => [
+      eb
+        .exists(
+          eb
+            .selectFrom("team_members as adm_m")
+            .innerJoin("teams as adm_t", "adm_t.id", "adm_m.team_id")
+            .select("adm_m.team_id")
+            .where("adm_t.name", "=", ADMIN_TEAM)
+            .whereRef("adm_m.user_id", "=", "users.id"),
+        )
+        .as("is_admin"),
+      eb.exists(eb.selectFrom("user_identities").select("user_identities.user_id").whereRef("user_identities.user_id", "=", "users.id")).as("is_sso"),
+      sql<SqlBool>`(users.password_hash <> '')`.as("has_password"),
+    ])
+    .where((eb) => eb.and(userConditions(eb, opts)))
+    .orderBy("users.created_at")
+    .limit(opts.limit)
+    .offset(opts.offset)
+    .execute();
+  return { rows: rows.map(rowToUser), total: Number(counted?.n ?? 0) };
 }
 
 export async function getUserById(id: string): Promise<User | null> {
@@ -448,10 +478,18 @@ export async function listTeams(): Promise<Team[]> {
   return rows.map(rowToTeam);
 }
 
-export async function searchTeams(q: string, limit = 20): Promise<Team[]> {
+export interface SearchTeamsOptions {
+  limit?: number;
+  managerUserId?: string | undefined;
+}
+
+export async function searchTeams(q: string, { limit = DEFAULT_PAGE_SIZE, managerUserId }: SearchTeamsOptions = {}): Promise<Team[]> {
+  const managed = managerUserId
+    ? " AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ? AND tm.role = 'manager')"
+    : "";
   const rows = await statement(
-    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE ${TEAM_MATCH} ORDER BY ${TEAM_ORDER} LIMIT ?`,
-  ).all(likeTerm(q), likeTerm(q), limit);
+    `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE ${TEAM_MATCH}${managed} ORDER BY ${TEAM_ORDER} LIMIT ?`,
+  ).all(likeTerm(q), likeTerm(q), ...(managerUserId ? [managerUserId] : []), limit);
   return rows.map(rowToTeam);
 }
 
@@ -640,11 +678,26 @@ export async function listTeamsForUser(userId: string): Promise<Team[]> {
   return rows.map(rowToTeam);
 }
 
-export function listTeamsWithRoleForUser(userId: string): Promise<TeamRoleSummary[]> {
-  return statement(
-    `SELECT t.id, t.name, ${TEAM_LABEL} AS label, tm.role FROM teams t JOIN team_members tm ON tm.team_id = t.id
-     WHERE tm.user_id = ? ORDER BY ${TEAM_ORDER}`,
-  ).all<TeamRoleSummary>(userId);
+export interface TeamsWithRoleOptions {
+  managerUserId?: string | undefined;
+}
+
+export async function listTeamsWithRoleForUsers(userIds: string[], { managerUserId }: TeamsWithRoleOptions = {}): Promise<Map<string, TeamRoleSummary[]>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db()
+    .selectFrom("teams")
+    .innerJoin("team_members", "team_members.team_id", "teams.id")
+    .select(["team_members.user_id", "teams.id", "teams.name", "teams.label", "team_members.role"])
+    .where("team_members.user_id", "in", userIds)
+    .$if(!!managerUserId, (qb) => qb.where("teams.id", "in", managedTeamIds(managerUserId!)))
+    .orderBy("teams.label")
+    .orderBy("teams.name")
+    .execute();
+  return new Map(
+    Map.groupBy(rows, (r) => r.user_id)
+      .entries()
+      .map(([userId, group]) => [userId, group.map(({ id, name, label, role }) => ({ id, name, label, role }))] as const),
+  );
 }
 
 export async function listManagedTeams(userId: string): Promise<Team[]> {
@@ -704,7 +757,7 @@ export async function setTeamMemberRole(teamId: string, userId: string, role: Te
 }
 
 export async function listTeamRolesForUser(userId: string): Promise<TeamRoleRef[]> {
-  const rows = await statement("SELECT team_id, role FROM team_members WHERE user_id = ?").all<TeamRoleRow>(userId);
+  const rows = await db().selectFrom("team_members").select(["team_id", "role"]).where("user_id", "=", userId).execute();
   return rows.map((r) => ({ id: r.team_id, role: r.role }));
 }
 
@@ -758,27 +811,6 @@ export async function setTeamGrant(teamId: string, connectionId: string, access:
   ).run(teamId, connectionId, access);
 }
 
-export async function canRead(user: User, connectionId: string): Promise<boolean> {
-  if (user.isAdmin) return true;
-  return exists(
-    `SELECT 1 FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
-     WHERE tm.user_id = ? AND tc.connection_id = ? LIMIT 1`,
-    user.id,
-    connectionId,
-  );
-}
-
-export async function canWrite(user: User, connectionId: string): Promise<boolean> {
-  if (user.isAdmin) return true;
-  return exists(
-    `SELECT 1 FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
-     WHERE tm.user_id = ? AND tc.connection_id = ? AND tc.access = 'write'
-       AND tm.role IN ('editor', 'manager') LIMIT 1`,
-    user.id,
-    connectionId,
-  );
-}
-
 export async function readableConnectionIds(user: User): Promise<"all" | Set<string>> {
   if (user.isAdmin) return "all";
   const rows = await statement(
@@ -788,16 +820,3 @@ export async function readableConnectionIds(user: User): Promise<"all" | Set<str
   return new Set(rows.map((r) => r.connection_id));
 }
 
-export interface AuditScope {
-  actorIds: string[];
-  connectionIds: string[];
-}
-
-export async function auditScopeFor(user: User): Promise<AuditScope | null> {
-  if (user.isAdmin) return null;
-  const teamIds = (await listManagedTeams(user.id)).map((t) => t.id);
-  const [membersByTeam, grantsByTeam] = await Promise.all([listTeamMembersFor(teamIds), listTeamGrantsFor(teamIds)]);
-  const actorIds = [...new Set([...membersByTeam.values()].flat().map((m) => m.id))];
-  const connectionIds = [...new Set([...grantsByTeam.values()].flat().map((g) => g.connectionId))];
-  return { actorIds, connectionIds };
-}

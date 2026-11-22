@@ -3,7 +3,7 @@ import { ok, fail } from "@/lib/api";
 import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { isTeamMember, removeTeamMember, getTeamById } from "@/lib/auth/store";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 import { assertMembershipEditable } from "@/lib/auth/auth-mode";
 
 type Params = ParamsProps<IdParams>;

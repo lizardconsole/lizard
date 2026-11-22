@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { createGzip, type Gzip } from "node:zlib";
 import { EXPORT_CHUNK_SIZE } from "@/config";
 import { DIALECT, snapshot, statement, type Row } from "@/lib/metadata/db";
-import { flushAudit } from "@/lib/metadata/store";
+import { flushAudit } from "@/lib/metadata/audit";
 import { logger } from "@/lib/logger";
 import { AbortError, isAbortError } from "@/lib/errors";
 import { MANIFEST_TABLE, listBackupTables, quoteIdentifier } from "./schema";

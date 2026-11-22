@@ -54,7 +54,7 @@ export function TeamPicker({ value, onChange, placeholder = "Any team…", class
 
   const { data: teams = [], isFetching } = useQuery<TeamOption[]>({
     queryKey: ["teams", "search", debounced],
-    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams/search", { params: { q: debounced, limit: 20 }, signal }),
+    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams/search", { params: { q: debounced }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);

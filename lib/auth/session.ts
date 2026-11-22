@@ -1,9 +1,7 @@
 import { cookies } from "next/headers";
-import type { User, Access } from "@/lib/auth/store";
+import type { User } from "@/lib/auth/store";
 import {
   getSessionUser,
-  canRead,
-  canWrite,
   getUserById,
   readableConnectionIds,
   isTeamMember,
@@ -27,12 +25,6 @@ export class AuthError extends Error {
 export async function currentUser(): Promise<User | null> {
   const store = await cookies();
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
-}
-
-export async function assertGrantable(user: User, connectionId: string, access: Access | null): Promise<void> {
-  if (user.isAdmin || access === null) return;
-  const ok = access === "write" ? await canWrite(user, connectionId) : await canRead(user, connectionId);
-  if (!ok) throw new AuthError(`You cannot grant ${access} access that you do not have yourself`, 403);
 }
 
 export async function assertOwnTeams(user: User, teamIds: string[]): Promise<void> {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import type { SSOClaims } from "@/lib/auth/sso";
+import type { TeamRoleSummary } from "@/lib/auth/store";
 import { testMetadataUrl } from "../support/metadata-url";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("sso_sign_in");
@@ -24,8 +25,12 @@ function claims(overrides: Partial<SSOClaims>): SSOClaims {
   };
 }
 
+async function teamListOf(userId: string): Promise<TeamRoleSummary[]> {
+  return (await auth.listTeamsWithRoleForUsers([userId])).get(userId) ?? [];
+}
+
 async function teamsOf(userId: string): Promise<Record<string, string>> {
-  return Object.fromEntries((await auth.listTeamsWithRoleForUser(userId)).map((t) => [t.name, t.role]));
+  return Object.fromEntries((await teamListOf(userId)).map((t) => [t.name, t.role]));
 }
 
 beforeAll(async () => {
@@ -54,7 +59,7 @@ describe("signInWithSSO", () => {
       claims({ subject: "sub-sync", email: "sync@acme.io", roles: ["finance:manager", "Ops:editor"] }),
       NO_DOMAINS,
     );
-    const ops = (await auth.listTeamsWithRoleForUser(first.id)).find((t) => t.name === "Ops")!;
+    const ops = (await teamListOf(first.id)).find((t) => t.name === "Ops")!;
     await auth.setTeamMemberRole(ops.id, first.id, "manager");
     expect(await teamsOf(first.id)).toEqual({ finance: "manager", Ops: "manager" });
     const again = await signInWithSSO(claims({ subject: "sub-sync", email: "sync@acme.io", roles: ["Ops:reader"] }), NO_DOMAINS);

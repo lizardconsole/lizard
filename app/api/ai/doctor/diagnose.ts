@@ -34,7 +34,8 @@ import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch 
 import { DoctorFindings, type RawRelationshipFinding } from "@/lib/ai/doctor-findings";
 import { RelationshipVerifier, type VerifyResult } from "@/lib/ai/relationship-verifier";
 import { logAiError, logAiUsage } from "@/lib/logger";
-import { getConnection, listTableOverridesForConnection, listVirtualFksForConnection, searchTags } from "@/lib/metadata/store";
+import { getConnection, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
+import { searchTags } from "@/lib/metadata/tags";
 import { getAiModel } from "../provider";
 import { guidedToolInput, toolInputObject } from "../agent";
 import { LABEL_SYSTEM, RELATIONSHIP_SYSTEM, labelPrompt, relationshipPrompt, type ConnectionReview } from "./prompts";

@@ -39,6 +39,7 @@ export interface ConnectionRow {
   tags: string[];
   description: string | null;
   createdAt: string;
+  managed: boolean;
 }
 
 export interface FormState {

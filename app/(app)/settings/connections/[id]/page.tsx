@@ -3,6 +3,7 @@
 import type { IdParams } from "@/lib/types/route";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
+import { usePermission } from "@/hooks/permission";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,12 +15,13 @@ import { ConnectionTeamAccessCard } from "./connection-team-access-card";
 
 export default function ConnectionDetailPage() {
   const { id } = useParams<IdParams>();
-  const { isAdmin, loading } = useAuth();
-  useRequireAccess(isAdmin, { loading, fallback: "/settings/connections" });
+  const { loading } = useAuth();
+  const { isAdmin, canManage } = usePermission();
+  useRequireAccess(canManage, { loading, fallback: "/settings/connections" });
 
-  const { data: connection, isLoading, error } = useConnection(id, { enabled: isAdmin });
+  const { data: connection, isLoading, error } = useConnection(id, { enabled: canManage });
 
-  if (loading || !isAdmin) return null;
+  if (loading || !canManage) return null;
 
   if (isLoading) {
     return (
@@ -44,6 +46,17 @@ export default function ConnectionDetailPage() {
     );
   }
 
+  if (!connection.managed) {
+    return (
+      <Card className="px-6 py-10 text-center">
+        <p className="text-[14px] mb-1">You don&apos;t manage this connection</p>
+        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          Connection settings are available to admins and to managers of a team that has this connection.
+        </p>
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <ConnectionHeader connection={connection} />
@@ -51,7 +64,7 @@ export default function ConnectionDetailPage() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="space-y-4">
           <ConnectionOverviewCard connection={connection} />
-          <ConnectionTeamAccessCard connectionId={connection.id} />
+          {isAdmin && <ConnectionTeamAccessCard connectionId={connection.id} />}
         </div>
         <ConnectionActivityCard connectionId={connection.id} createdAt={connection.createdAt} />
       </div>

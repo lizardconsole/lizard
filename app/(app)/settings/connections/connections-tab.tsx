@@ -1,6 +1,6 @@
 "use client";
 
-import { range } from "@/lib/utils";
+import { cn, range } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
@@ -139,17 +139,18 @@ export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatus
 
 function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled, isToggling, isAdmin }: ConnectionCardProps) {
   const [ref, inView] = useInView<HTMLDivElement>({ margin: "200px" });
+  const openable = isAdmin || c.managed;
 
   return (
     <Card
       ref={ref}
-      className={
-        isAdmin
-          ? "group relative h-full px-5 pt-4 pb-11 gap-3 transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary"
-          : "group relative h-full px-5 py-4 gap-3"
-      }
+      className={cn(
+        "group relative h-full px-5 gap-3",
+        isAdmin ? "pt-4 pb-11" : "py-4",
+        openable && "transition-shadow duration-200 ease-out hover:ring-1 hover:ring-primary",
+      )}
     >
-      {isAdmin && <Link href={`/settings/connections/${c.id}`} aria-label={c.label} className="absolute inset-0" />}
+      {openable && <Link href={`/settings/connections/${c.id}`} aria-label={c.label} className="absolute inset-0" />}
       <div className="pointer-events-none relative flex items-start gap-3">
         <div
           className="shrink-0 grid place-items-center size-10 rounded-lg border"

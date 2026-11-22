@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { ssoEnabled } from "@/config/auth";
 import { logger } from "@/lib/logger";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 import { createSession } from "@/lib/auth/store";
 import { setSessionCookie } from "@/lib/auth/cookie";
 import { SSOError, signInWithSSO, type SSOClaims } from "@/lib/auth/sso";

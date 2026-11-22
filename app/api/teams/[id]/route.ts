@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { permission } from "@/lib/auth/permission";
 import { updateTeam, deleteTeam, getTeamById } from "@/lib/auth/store";
-import { logAudit } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 
 type Params = ParamsProps<IdParams>;
 

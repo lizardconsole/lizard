@@ -1,7 +1,7 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { deleteExploreView, updateExploreView } from "@/lib/metadata/explore-views";
+import { deleteExploreView, updateExploreView } from "@/lib/metadata/views";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { permission } from "@/lib/auth/permission";
 import { assertViewOwner, findVisibleView } from "../visible-view";

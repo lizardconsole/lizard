@@ -19,7 +19,7 @@ const getQuery = createSearchParams({
 
 export const GET = handler.schema(getQuery, async function GET(_req, { q, limit, offset, tags }) {
   const user = await permission();
-  const readable = await readableConnectionIds(user);
+  const [readable, managed] = await Promise.all([readableConnectionIds(user), permission.managed(user)]);
 
   let conns = (await listConnectionsByTags(tags)).filter((c) => readable === "all" || readable.has(c.id));
 
@@ -29,7 +29,7 @@ export const GET = handler.schema(getQuery, async function GET(_req, { q, limit,
   }
 
   const total = conns.length;
-  const page = conns.slice(offset, offset + limit).map(redact);
+  const page = conns.slice(offset, offset + limit).map((c) => ({ ...redact(c), managed: managed === "all" || managed.has(c.id) }));
   return ok(page, { headers: { "X-Total-Count": String(total) } });
 });
 

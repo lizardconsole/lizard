@@ -1,8 +1,8 @@
 import type { BlockSpec } from "@/lib/types";
 import { getUserById } from "@/lib/auth/store";
 import { filterReadablePanels } from "@/lib/auth/session";
-import { listDashboards } from "@/lib/metadata/store";
-import { listExploreViews } from "@/lib/metadata/explore-views";
+import { listDashboards } from "@/lib/metadata/dashboard";
+import { listExploreViews } from "@/lib/metadata/views";
 import { lines } from "@/lib/str";
 
 const MAX_EXAMPLES = 3;

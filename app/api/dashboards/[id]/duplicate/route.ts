@@ -1,7 +1,7 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/store";
+import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/dashboard";
 import { v7 } from "@/lib/uuid";
 import { AuthError, filterReadablePanels, canAccessDashboard, assertOwnTeams } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";

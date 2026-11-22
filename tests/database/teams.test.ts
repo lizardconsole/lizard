@@ -16,8 +16,8 @@ process.env.LIZARD_METADATA_URL = await testMetadataUrl("teams");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
+const dashboard = await import("@/lib/metadata/dashboard");
 const auth = await import("@/lib/auth/store");
-const session = await import("@/lib/auth/session");
 const { permission, hasTeamRole } = await import("@/lib/auth/permission");
 
 async function signInAs(userId: string): Promise<void> {
@@ -78,6 +78,7 @@ describe("teams", () => {
     await auth.updateTeam(t.id, { name: undefined, label: "Data Platform", tags: undefined });
     expect(await auth.getTeamById(t.id)).toMatchObject({ name: "data-platform", label: "Data Platform" });
     expect((await auth.searchTeams("Data Plat")).map((x) => x.id)).toContain(t.id);
+    expect(await auth.searchTeams("Data Plat", { managerUserId: "someone-else" })).toEqual([]);
     expect((await auth.searchTeams("data-plat")).map((x) => x.id)).toContain(t.id);
 
     await auth.updateTeam(t.id, { name: "platform", label: undefined, tags: undefined });
@@ -194,9 +195,9 @@ describe("teams", () => {
     const readable = await auth.readableConnectionIds(user);
     expect(readable).not.toBe("all");
     expect([...(readable as Set<string>)].sort()).toEqual([connA.id, connB.id].sort());
-    expect(await auth.canRead(user, connA.id)).toBe(true);
-    expect(await auth.canWrite(user, connA.id)).toBe(false);
-    expect(await auth.canWrite(user, connB.id)).toBe(true);
+    expect(await permission.can.read(user, connA.id)).toBe(true);
+    expect(await permission.can.write(user, connA.id)).toBe(false);
+    expect(await permission.can.write(user, connB.id)).toBe(true);
   });
 
   it("gives a user on no team an empty set, never 'all'", async () => {
@@ -205,16 +206,16 @@ describe("teams", () => {
     expect(readable).not.toBe("all");
     expect((readable as Set<string>).size).toBe(0);
     const conn = await store.addConnection(connection("untouched_db"));
-    expect(await auth.canRead(user, conn.id)).toBe(false);
-    expect(await auth.canWrite(user, conn.id)).toBe(false);
+    expect(await permission.can.read(user, conn.id)).toBe(false);
+    expect(await permission.can.write(user, conn.id)).toBe(false);
   });
 
   it("always gives an admin 'all', regardless of team state", async () => {
     const admin = await createAdmin({ email: "admin@corp.com", password: "pw12345678" });
     expect(await auth.readableConnectionIds(admin)).toBe("all");
     const conn = await store.addConnection(connection("admin_probe_db"));
-    expect(await auth.canRead(admin, conn.id)).toBe(true);
-    expect(await auth.canWrite(admin, conn.id)).toBe(true);
+    expect(await permission.can.read(admin, conn.id)).toBe(true);
+    expect(await permission.can.write(admin, conn.id)).toBe(true);
   });
 
   it("a reader can never write, even with a write grant — role is a second, independent gate", async () => {
@@ -224,8 +225,8 @@ describe("teams", () => {
     const reader = await auth.createUser({ email: "reader@corp.com", password: "pw12345678" });
     await auth.addTeamMember(team.id, reader.id, "reader");
     await auth.setTeamGrant(team.id, conn.id, "write");
-    expect(await auth.canRead(reader, conn.id)).toBe(true);
-    expect(await auth.canWrite(reader, conn.id)).toBe(false);
+    expect(await permission.can.read(reader, conn.id)).toBe(true);
+    expect(await permission.can.write(reader, conn.id)).toBe(false);
   });
 
   it("deleteTeam cascades: grant, membership, and dashboard shares are all removed", async () => {
@@ -235,17 +236,17 @@ describe("teams", () => {
     const user = await auth.createUser({ email: "doomed@corp.com", password: "pw12345678" });
     await auth.addTeamMember(team.id, user.id);
     await auth.setTeamGrant(team.id, conn.id, "read");
-    const dashboard = await store.addDashboard({ name: "Doomed dash", ownerId: user.id, shared: false, teamIds: [team.id] });
+    const doomed = await dashboard.addDashboard({ name: "Doomed dash", ownerId: user.id, shared: false, teamIds: [team.id] });
 
-    expect(await auth.canRead(user, conn.id)).toBe(true);
-    expect((await store.getDashboard(dashboard.id))?.teamIds).toEqual([team.id]);
+    expect(await permission.can.read(user, conn.id)).toBe(true);
+    expect((await dashboard.getDashboard(doomed.id))?.teamIds).toEqual([team.id]);
 
     await auth.deleteTeam(team.id);
 
-    expect(await auth.canRead(user, conn.id)).toBe(false);
+    expect(await permission.can.read(user, conn.id)).toBe(false);
     expect(await auth.listTeamMembers(team.id)).toEqual([]);
     expect(await auth.listTeamGrants(team.id)).toEqual([]);
-    const after = await store.getDashboard(dashboard.id);
+    const after = await dashboard.getDashboard(doomed.id);
     expect(after).not.toBeNull();
     expect(after!.teamIds).toEqual([]);
     expect(after!.shared).toBe(false);
@@ -287,7 +288,7 @@ describe("dashboards: team visibility", () => {
     await auth.addTeamMember(teamA.id, memberA.id);
     await auth.addTeamMember(teamB.id, memberB.id);
 
-    const dash = await store.addDashboard({
+    const dash = await dashboard.addDashboard({
       name: "Federated revenue",
       ownerId: owner.id,
       shared: false,
@@ -295,10 +296,10 @@ describe("dashboards: team visibility", () => {
     });
 
     for (const viewer of [memberA, memberB]) {
-      const page = await store.listDashboards({ userId: viewer.id });
+      const page = await dashboard.listDashboards({ userId: viewer.id });
       expect(page.rows.map((d) => d.id)).toContain(dash.id);
     }
-    const outsiderPage = await store.listDashboards({ userId: outsider.id });
+    const outsiderPage = await dashboard.listDashboards({ userId: outsider.id });
     expect(outsiderPage.rows.map((d) => d.id)).not.toContain(dash.id);
   });
 
@@ -314,20 +315,20 @@ describe("dashboards: team visibility", () => {
     const conn = await store.addConnection(connection("billing_db"));
     await auth.setTeamGrant(granted.id, conn.id, "read");
 
-    const dash = await store.addDashboard({ name: "Billing", ownerId: owner.id, shared: true });
-    await store.addPanel(v7(), dash.id, panelSpec("billing_db"));
+    const dash = await dashboard.addDashboard({ name: "Billing", ownerId: owner.id, shared: true });
+    await dashboard.addPanel(v7(), dash.id, panelSpec("billing_db"));
 
-    expect((await store.listDashboards({ userId: insider.id })).rows.map((d) => d.id)).toContain(dash.id);
-    expect((await store.listDashboards({ userId: outsider.id })).rows.map((d) => d.id)).not.toContain(dash.id);
-    expect((await store.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
-    expect((await store.listDashboards({ userId: outsider.id, isAdmin: true })).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: insider.id })).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: outsider.id })).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: outsider.id, isAdmin: true })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
   it("keeps a panel-less dashboard visible — there is nothing to be denied yet", async () => {
     const owner = await auth.createUser({ email: "empty-owner@corp.com", password: "pw12345678" });
     const viewer = await auth.createUser({ email: "empty-viewer@corp.com", password: "pw12345678" });
-    const dash = await store.addDashboard({ name: "Blank slate", ownerId: owner.id, shared: true });
-    expect((await store.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).toContain(dash.id);
+    const dash = await dashboard.addDashboard({ name: "Blank slate", ownerId: owner.id, shared: true });
+    expect((await dashboard.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
   it("shows a dashboard when at least one of its panels is readable", async () => {
@@ -339,11 +340,11 @@ describe("dashboards: team visibility", () => {
     await store.addConnection(connection("mixed_secret"));
     await auth.setTeamGrant(team.id, readable.id, "read");
 
-    const dash = await store.addDashboard({ name: "Mixed", ownerId: owner.id, shared: true });
-    await store.addPanel(v7(), dash.id, panelSpec("mixed_secret"));
-    await store.addPanel(v7(), dash.id, panelSpec("mixed_readable"));
+    const dash = await dashboard.addDashboard({ name: "Mixed", ownerId: owner.id, shared: true });
+    await dashboard.addPanel(v7(), dash.id, panelSpec("mixed_secret"));
+    await dashboard.addPanel(v7(), dash.id, panelSpec("mixed_readable"));
 
-    expect((await store.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
   it("hides a multi-connection panel unless every connection is readable", async () => {
@@ -355,18 +356,18 @@ describe("dashboards: team visibility", () => {
     await store.addConnection(connection("fed_other"));
     await auth.setTeamGrant(team.id, half.id, "read");
 
-    const dash = await store.addDashboard({ name: "Federated", ownerId: owner.id, shared: true });
-    await store.addPanel(v7(), dash.id, panelSpec("fed_half", "fed_other"));
+    const dash = await dashboard.addDashboard({ name: "Federated", ownerId: owner.id, shared: true });
+    await dashboard.addPanel(v7(), dash.id, panelSpec("fed_half", "fed_other"));
 
-    expect((await store.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: viewer.id })).rows.map((d) => d.id)).not.toContain(dash.id);
   });
 
   it("a dashboard with no team share and shared=false is invisible to a non-owner", async () => {
     const owner = await auth.createUser({ email: "solo-owner@corp.com", password: "pw12345678" });
     const other = await auth.createUser({ email: "solo-other@corp.com", password: "pw12345678" });
-    const dash = await store.addDashboard({ name: "Solo private", ownerId: owner.id, shared: false });
-    expect((await store.listDashboards({ userId: other.id })).rows.map((d) => d.id)).not.toContain(dash.id);
-    expect((await store.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
+    const dash = await dashboard.addDashboard({ name: "Solo private", ownerId: owner.id, shared: false });
+    expect((await dashboard.listDashboards({ userId: other.id })).rows.map((d) => d.id)).not.toContain(dash.id);
+    expect((await dashboard.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
 });
 
@@ -376,7 +377,7 @@ describe("ownership integrity", () => {
   it("countOwnedResources reflects dashboards owned by a user", async () => {
     const user = await auth.createUser({ email: "owner-count@corp.com", password: "pw12345678" });
     expect(await store.countOwnedResources(user.id)).toEqual({ dashboards: 0, savedViews: 0 });
-    await store.addDashboard({ name: "Mine", ownerId: user.id, shared: false });
+    await dashboard.addDashboard({ name: "Mine", ownerId: user.id, shared: false });
     expect(await store.countOwnedResources(user.id)).toEqual({ dashboards: 1, savedViews: 0 });
   });
 });
@@ -387,8 +388,8 @@ describe("grant delegation", () => {
   it("refuses to grant access the actor does not have", async () => {
     const manager = await auth.createUser({ email: "grant-mgr@corp.com", password: "pw12345678" });
     const conn = await store.addConnection(connection("grant-unreachable"));
-    await expect(session.assertGrantable(manager, conn.id, "read")).rejects.toThrow(/do not have yourself/);
-    await expect(session.assertGrantable(manager, conn.id, "write")).rejects.toThrow(/do not have yourself/);
+    await expect(permission.grantable(manager, conn.id, "read")).rejects.toThrow(/do not have yourself/);
+    await expect(permission.grantable(manager, conn.id, "write")).rejects.toThrow(/do not have yourself/);
   });
 
   it("refuses to escalate read access into a write grant", async () => {
@@ -397,8 +398,8 @@ describe("grant delegation", () => {
     const team = await auth.createTeam({ name: "readers" }, manager.id);
     await auth.setTeamGrant(team.id, conn.id, "read");
 
-    await expect(session.assertGrantable(manager, conn.id, "read")).resolves.not.toThrow();
-    await expect(session.assertGrantable(manager, conn.id, "write")).rejects.toThrow(/do not have yourself/);
+    await expect(permission.grantable(manager, conn.id, "read")).resolves.not.toThrow();
+    await expect(permission.grantable(manager, conn.id, "write")).rejects.toThrow(/do not have yourself/);
   });
 
   it("allows passing on access the actor holds, and always allows revoking", async () => {
@@ -407,15 +408,15 @@ describe("grant delegation", () => {
     const team = await auth.createTeam({ name: "writers" }, manager.id);
     await auth.setTeamGrant(team.id, conn.id, "write");
 
-    await expect(session.assertGrantable(manager, conn.id, "write")).resolves.not.toThrow();
+    await expect(permission.grantable(manager, conn.id, "write")).resolves.not.toThrow();
     const stranger = await auth.createUser({ email: "grant-revoker@corp.com", password: "pw12345678" });
-    await expect(session.assertGrantable(stranger, conn.id, null)).resolves.not.toThrow();
+    await expect(permission.grantable(stranger, conn.id, null)).resolves.not.toThrow();
   });
 
   it("leaves admins unconstrained", async () => {
     const admin = await createAdmin({ email: "grant-admin@corp.com", password: "pw12345678" });
     const conn = await store.addConnection(connection("grant-admin-target"));
-    await expect(session.assertGrantable(admin, conn.id, "write")).resolves.not.toThrow();
+    await expect(permission.grantable(admin, conn.id, "write")).resolves.not.toThrow();
   });
 
   it("looks up a member's role by team name and ranks reader < editor < manager", async () => {

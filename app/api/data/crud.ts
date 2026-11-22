@@ -18,8 +18,8 @@ import {
   getColumnOverrides,
   listTableOverridesForConnection,
   listVirtualFksForConnection,
-  logAudit,
 } from "@/lib/metadata/store";
+import { logAudit } from "@/lib/metadata/audit";
 import { history, type HistoryListQuery } from "@/lib/metadata/history";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import type { HistoryRow } from "@/lib/types";

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addExploreView, listExploreViews } from "@/lib/metadata/explore-views";
+import { addExploreView, listExploreViews } from "@/lib/metadata/views";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { filterReadable } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";

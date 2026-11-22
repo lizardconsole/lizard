@@ -1,0 +1,133 @@
+import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
+import type { PagedRows } from "@/lib/types/route";
+import type { DbEngine } from "@/lib/types";
+import type { User } from "@/lib/auth/store";
+import { permission } from "@/lib/auth/permission";
+import { LIKE, db, likeEscape } from "./db";
+import type { Database as MetadataSchema } from "./schema";
+import { CONNECTION_TAGS, hasTag, tagNames } from "./tags";
+
+export interface ConnectionOption {
+  id: string;
+  name: string;
+  label: string;
+  engine: DbEngine;
+  database: string;
+  tags: string[];
+  canWrite: boolean;
+}
+
+export interface ConnectionPickerRow {
+  id: string;
+  name: string;
+  label: string;
+  engine: DbEngine;
+  database: string;
+  tags: string[];
+  readOnly: boolean;
+}
+
+export interface ListedConnection extends ConnectionPickerRow {
+  actorCanWrite: boolean;
+}
+
+export interface ConnectionOptionQuery {
+  user: User;
+  q: string | undefined;
+  tags: string[];
+  limit: number;
+}
+
+interface PickerSelection {
+  id: string;
+  name: string;
+  label: string | null;
+  engine: DbEngine;
+  database: string;
+  read_only: number;
+  tags: string | null;
+}
+
+const PICKER_COLUMNS = [
+  "connections.id",
+  "connections.name",
+  "connections.label",
+  "connections.engine",
+  "connections.database",
+  "connections.read_only",
+] as const;
+
+function toPickerRow(r: PickerSelection): ConnectionPickerRow {
+  return {
+    id: r.id,
+    name: r.name,
+    label: r.label || r.name,
+    engine: r.engine,
+    database: r.database,
+    tags: r.tags ? (JSON.parse(r.tags) as string[]) : [],
+    readOnly: !!r.read_only,
+  };
+}
+
+export function toConnectionOption(row: ConnectionPickerRow, actorCanWrite: boolean): ConnectionOption {
+  return {
+    id: row.id,
+    name: row.name,
+    label: row.label,
+    engine: row.engine,
+    database: row.database,
+    tags: row.tags,
+    canWrite: !row.readOnly && actorCanWrite,
+  };
+}
+
+function connectionOptionConditions(eb: ExpressionBuilder<MetadataSchema, "connections">, opts: ConnectionOptionQuery): Expression<SqlBool>[] {
+  const conditions: Expression<SqlBool>[] = [eb("connections.disabled", "=", 0)];
+  const term = opts.q?.trim();
+  if (term) {
+    const pattern = `%${likeEscape(term)}%`;
+    const like = sql.raw(LIKE);
+    conditions.push(
+      sql<SqlBool>`(connections.name ${like} ${pattern} ESCAPE '\\' OR connections.label ${like} ${pattern} ESCAPE '\\' OR connections.database ${like} ${pattern} ESCAPE '\\')`,
+    );
+  }
+  for (const tag of opts.tags.filter(Boolean)) conditions.push(hasTag(CONNECTION_TAGS, "connections", tag));
+  if (!opts.user.isAdmin) conditions.push(permission.granted(eb, opts.user.id, "read"));
+  return conditions;
+}
+
+export async function listConnectionOptions(opts: ConnectionOptionQuery): Promise<PagedRows<ListedConnection>> {
+  const counted = await db()
+    .selectFrom("connections")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where((eb) => eb.and(connectionOptionConditions(eb, opts)))
+    .executeTakeFirst();
+  const rows = await db()
+    .selectFrom("connections")
+    .select(PICKER_COLUMNS)
+    .select(tagNames(CONNECTION_TAGS, "connections").as("tags"))
+    .$if(!opts.user.isAdmin, (qb) => qb.select((eb) => permission.granted(eb, opts.user.id, "write").as("can_write")))
+    .where((eb) => eb.and(connectionOptionConditions(eb, opts)))
+    .orderBy("connections.created_at")
+    .limit(opts.limit)
+    .execute();
+  return {
+    rows: rows.map((r) => ({ ...toPickerRow(r), actorCanWrite: opts.user.isAdmin || !!r.can_write })),
+    total: Number(counted?.n ?? 0),
+  };
+}
+
+async function pickerRowWhere(column: "connections.id" | "connections.name", value: string): Promise<ConnectionPickerRow | null> {
+  const row = await db()
+    .selectFrom("connections")
+    .select(PICKER_COLUMNS)
+    .select(tagNames(CONNECTION_TAGS, "connections").as("tags"))
+    .where(column, "=", value)
+    .where("connections.disabled", "=", 0)
+    .executeTakeFirst();
+  return row ? toPickerRow(row) : null;
+}
+
+export async function getConnectionOption(idOrName: string): Promise<ConnectionPickerRow | null> {
+  return (await pickerRowWhere("connections.id", idOrName)) ?? (await pickerRowWhere("connections.name", idOrName));
+}

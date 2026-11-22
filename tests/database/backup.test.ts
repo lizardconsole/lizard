@@ -8,6 +8,7 @@ process.env.LIZARD_METADATA_URL = await testMetadataUrl("backup");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
+const dashboard = await import("@/lib/metadata/dashboard");
 const auth = await import("@/lib/auth/store");
 const { toStream: backupStream } = await import("@/lib/backup/export");
 const { restoreBackup, MAX_LINE_CHARS } = await import("@/lib/backup/restore");
@@ -88,11 +89,11 @@ async function seed(): Promise<void> {
   await auth.addTeamMember(team.id, member.id, "editor");
   const conn = await store.addConnection(connection("main_db"));
   for (let i = 0; i < 4; i++) {
-    const dash = await store.addDashboard({ name: `Dashboard ${i}`, ownerId: owner.id, tags: ["ops", `team-${i}`], teamIds: [team.id] });
-    for (let p = 0; p < 3; p++) await store.addPanel(v7(), dash.id, panelSpec(`Panel ${i}.${p}`, conn.name));
-    const full = (await store.getDashboard(dash.id))!;
-    await store.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));
-    await store.setDashboardPinned(member.id, dash.id, i % 2 === 0);
+    const dash = await dashboard.addDashboard({ name: `Dashboard ${i}`, ownerId: owner.id, tags: ["ops", `team-${i}`], teamIds: [team.id] });
+    for (let p = 0; p < 3; p++) await dashboard.addPanel(v7(), dash.id, panelSpec(`Panel ${i}.${p}`, conn.name));
+    const full = (await dashboard.getDashboard(dash.id))!;
+    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));
+    await dashboard.setDashboardPinned(member.id, dash.id, i % 2 === 0);
   }
 }
 
@@ -129,7 +130,7 @@ describe("backup", () => {
     const backup = await exportBackup();
 
     const extra = (await auth.listUsers())[0]!;
-    await store.addDashboard({ name: "Added after the backup", ownerId: extra.id, tags: ["late"] });
+    await dashboard.addDashboard({ name: "Added after the backup", ownerId: extra.id, tags: ["late"] });
     await statement("UPDATE dashboards SET name = ? WHERE name = ?").run("Renamed after the backup", "Dashboard 0");
     await statement("DELETE FROM dashboards WHERE name = ?").run("Dashboard 1");
     await auth.createSession(extra.id);
@@ -146,8 +147,8 @@ describe("backup", () => {
   it("lets new rows get fresh ids after a restore", async () => {
     await restore(await exportBackup());
     const owner = (await auth.listUsers())[0]!;
-    const dash = await store.addDashboard({ name: "After restore", ownerId: owner.id, tags: ["brand-new-tag"] });
-    await store.addDashboardVersion(dash.id, owner.id, toDashboardExport((await store.getDashboard(dash.id))!));
+    const dash = await dashboard.addDashboard({ name: "After restore", ownerId: owner.id, tags: ["brand-new-tag"] });
+    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport((await dashboard.getDashboard(dash.id))!));
     const versions = await statement("SELECT COUNT(*) AS n FROM dashboard_versions WHERE dashboard_id = ?").get<{ n: number }>(dash.id);
     expect(versions?.n).toBe(1);
   });
@@ -233,7 +234,7 @@ describe("backup", () => {
 
     async function diverge(): Promise<void> {
       const owner = (await auth.listUsers())[0]!;
-      await store.addDashboard({ name: `Diverged ${v7()}`, ownerId: owner.id });
+      await dashboard.addDashboard({ name: `Diverged ${v7()}`, ownerId: owner.id });
     }
 
     it.each(cases)("%s", async (_name, build, message) => {
@@ -263,7 +264,7 @@ describe("backup", () => {
   it("exports a consistent snapshot while rows are being written", async () => {
     const owner = (await auth.listUsers())[0]!;
     const exporting = exportBackup();
-    for (let i = 0; i < 20; i++) await store.addDashboard({ name: `Concurrent ${i}`, ownerId: owner.id });
+    for (let i = 0; i < 20; i++) await dashboard.addDashboard({ name: `Concurrent ${i}`, ownerId: owner.id });
     const entries = entriesOf(await exporting);
     const manifest = entries.at(-1)![1];
     const ids = entries.filter(([table]) => table === "dashboards").map(([, row]) => row.id);

@@ -9,6 +9,7 @@ import { METADATA_URL, METADATA_POOL_MAX } from "@/config";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { limit } from "@/lib/str";
+import type { Database as MetadataSchema } from "./schema";
 
 const POSTGRES_IDENTIFIER_MAX_LENGTH = 63;
 
@@ -62,7 +63,7 @@ function sqlitePath(): string {
   return decodeURIComponent(METADATA.pathname);
 }
 
-type Schema = Record<string, Record<string, unknown>>;
+type Schema = MetadataSchema;
 type Executor = Kysely<Schema> | Transaction<Schema>;
 type AfterCommitCallback = () => void;
 
@@ -129,7 +130,7 @@ export async function closeMetaDb(): Promise<void> {
   await db?.destroy();
 }
 
-function executor(): Executor {
+export function db(): Executor {
   const tx = txStorage.getStore();
   return tx?.open ? tx.trx : metaDb();
 }
@@ -198,15 +199,15 @@ export interface Statement {
 export function statement(text: string): Statement {
   return {
     async get<T = Row>(...params: Param[]) {
-      const { rows } = await compile(text, params).execute(executor());
+      const { rows } = await compile(text, params).execute(db());
       return rows[0] as T | undefined;
     },
     async all<T = Row>(...params: Param[]) {
-      const { rows } = await compile(text, params).execute(executor());
+      const { rows } = await compile(text, params).execute(db());
       return rows as T[];
     },
     async run(...params: Param[]) {
-      const result = await compile(text, params).execute(executor());
+      const result = await compile(text, params).execute(db());
       return { changes: Number(result.numAffectedRows ?? 0) };
     },
   };
@@ -297,6 +298,10 @@ export function placeholders(count: number): string {
 }
 
 export const LIKE = DIALECT === "postgres" ? "ILIKE" : "LIKE";
+
+export function likeEscape(s: string): string {
+  return s.replace(/[\\%_]/g, "\\$&");
+}
 
 export function jsonEach(json: string, alias: string): string {
   return DIALECT === "postgres"

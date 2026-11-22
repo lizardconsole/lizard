@@ -3,7 +3,7 @@ import { TZDate } from "@date-fns/tz";
 import type { BlockSpec, ExploreView } from "@/lib/types";
 import { v7 } from "@/lib/uuid";
 import { statement, transaction, type Row } from "./db";
-import { EXPLORE_VIEW_TAGS, setTags, tagsColumn } from "./store";
+import { EXPLORE_VIEW_TAGS, setTags, tagsColumn } from "./tags";
 
 export interface ExploreViewInput {
   ownerId: string;
