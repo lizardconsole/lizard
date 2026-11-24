@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# LLM schemas
+
+- Never use `.nullable()` or `.nullish()` in zod schemas sent to an LLM (tool `inputSchema`, `guidedToolInput`, final-tool schemas). They emit `"type": ["string", "null"]`, which Gemini/Vertex rejects. Use `optional()` from `@/lib/zod` for optional fields (accepts `null`, emits no `null` in the JSON schema), or `.catch("")` / `.catch([])` for an empty default.

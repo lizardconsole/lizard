@@ -24,6 +24,7 @@ import {
   llmSettings,
 } from "@/config";
 import { cached, hashKey } from "@/lib/cache";
+import { optional } from "@/lib/zod";
 import { requestTimezone } from "@/lib/timezone";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -45,12 +46,12 @@ const tableItemSchema = z.object({
   table: z.string(),
   label: z.string(),
   tags: z.array(z.string()).catch([]),
-  note: z.string().nullish(),
+  note: optional(z.string()),
 });
 
 const labelsSchema = z.object({
   tables: z.array(tableItemSchema),
-  connectionNote: z.string().nullish(),
+  connectionNote: optional(z.string()),
 });
 
 const relationshipItemSchema = z.object({
@@ -59,9 +60,9 @@ const relationshipItemSchema = z.object({
   toSchema: z.string(),
   toTable: z.string(),
   pairs: z.array(z.object({ from: z.string(), to: z.string() })),
-  label: z.string().nullish(),
-  joinHint: z.string().nullish(),
-  note: z.string().nullish(),
+  label: optional(z.string()),
+  joinHint: optional(z.string()),
+  note: optional(z.string()),
 });
 
 const relationshipsSchema = z.object({
