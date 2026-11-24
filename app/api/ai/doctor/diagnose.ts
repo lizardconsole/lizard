@@ -24,6 +24,7 @@ import {
   llmSettings,
 } from "@/config";
 import { cached, hashKey } from "@/lib/cache";
+import { optional } from "@/lib/zod";
 import { requestTimezone } from "@/lib/timezone";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -32,7 +33,7 @@ import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { dbmlTableKey, tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
 import { allTables, batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
 import { DoctorFindings, type RawRelationshipFinding } from "@/lib/ai/doctor-findings";
-import { RelationshipVerifier, type VerifyResult } from "@/lib/ai/relationship-verifier";
+import { RelationshipVerifier } from "@/lib/ai/relationship-verifier";
 import { logAiError, logAiUsage } from "@/lib/logger";
 import { getConnection, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
 import { searchTags } from "@/lib/metadata/tags";
@@ -45,12 +46,12 @@ const tableItemSchema = z.object({
   table: z.string(),
   label: z.string(),
   tags: z.array(z.string()).catch([]),
-  note: z.string().nullish(),
+  note: optional(z.string()),
 });
 
 const labelsSchema = z.object({
   tables: z.array(tableItemSchema),
-  connectionNote: z.string().nullish(),
+  connectionNote: optional(z.string()),
 });
 
 const relationshipItemSchema = z.object({
@@ -59,9 +60,9 @@ const relationshipItemSchema = z.object({
   toSchema: z.string(),
   toTable: z.string(),
   pairs: z.array(z.object({ from: z.string(), to: z.string() })),
-  label: z.string().nullish(),
-  joinHint: z.string().nullish(),
-  note: z.string().nullish(),
+  label: optional(z.string()),
+  joinHint: optional(z.string()),
+  note: optional(z.string()),
 });
 
 const relationshipsSchema = z.object({
@@ -276,20 +277,11 @@ async function runRelationships(
   let handled = 0;
   let malformed = 0;
   let unresolved = 0;
-  let verifying = Promise.resolve();
+  const verifying: Promise<void>[] = [];
+  using checks = verifier.batch(signal);
 
-  async function checkAgainstData(candidates: DoctorRelationshipFinding[]): Promise<VerifyResult> {
-    try {
-      return await verifier.verify(candidates, signal);
-    } catch (e) {
-      if (opts.signal.aborted) throw e;
-      logAiError(e);
-      return verifier.unchecked(candidates, signal.aborted ? "the batch ran out of time" : errorMessage(e));
-    }
-  }
-
-  async function verifyAndSend(candidates: DoctorRelationshipFinding[]): Promise<void> {
-    const { verified, rejected, warnings } = await checkAgainstData(candidates);
+  async function verifyAndSend(candidate: DoctorRelationshipFinding): Promise<void> {
+    const { verified, rejected, warnings } = await checks.verify(candidate);
     for (const message of warnings) channel.push({ type: "warning", id: batch.id, kind: "relationships", message });
     if (verified.length > 0) channel.push({ type: "relationships", id: batch.id, relationships: verified });
     if (rejected.length > 0) {
@@ -319,8 +311,7 @@ async function runRelationships(
       }
       proposals.push(proposal);
     }
-    const candidates = findings.acceptRelationships(proposals);
-    if (candidates.length > 0) verifying = verifying.then(() => verifyAndSend(candidates));
+    for (const candidate of findings.acceptRelationships(proposals)) verifying.push(verifyAndSend(candidate));
   }
 
   try {
@@ -340,7 +331,7 @@ async function runRelationships(
     take(value.relationships, true);
     return reused;
   } finally {
-    await verifying;
+    await Promise.all(verifying);
     const warning = droppedWarning(malformed, unresolved, "relationships");
     if (warning) channel.push({ type: "warning", id: batch.id, kind: "relationships", message: warning });
   }

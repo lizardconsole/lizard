@@ -6,7 +6,7 @@ import {
   poolKey,
   roleCredentials,
   type Role,
-  type DbClient,
+  type DBClient,
   type QueryResultField,
   instrument,
   acquireWithTimeout,
@@ -83,7 +83,7 @@ async function ensureSessionTimezone(connection: PoolConnection, timezone: strin
   stamped[CLIENT_TIMEZONE] = timezone;
 }
 
-export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
+export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DBClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getMysqlPool(conn, role);
   const acquireStartedAt = performance.now();

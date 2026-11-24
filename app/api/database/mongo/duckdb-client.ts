@@ -8,11 +8,11 @@ import { quoteIdentifier } from "@/lib/utils";
 import { DUCKDB_TARGET, assertAllowedOnServer, openServerSession, readAll } from "@/lib/federation/duckdb-runtime";
 import { attachConnections } from "@/lib/federation/duckdb";
 import { getPooledMongoDuckDBInstance } from "./duckdb-pool";
-import { bindAbort, QueryCancelledError, type DbClient } from "../pool/pools-helper";
+import { bindAbort, QueryCancelledError, type DBClient } from "../pool/pools-helper";
 
 type InterruptQuery = () => void;
 
-export class MongoDuckdbClient implements DbClient {
+export class MongoDuckdbClient implements DBClient {
   constructor(private readonly conn: ConnectionConfig) {}
 
   async query(sql: string, params: unknown[] | undefined, opts: AbortOptions) {

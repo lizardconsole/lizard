@@ -16,21 +16,25 @@ export namespace env {
   }
 
   export function int(name: string, fallback: number, opts: NumberBounds = {}): number {
-    const { min = 0, max = Number.MAX_SAFE_INTEGER } = opts;
-    const v = env(name);
-    if (v === undefined) return fallback;
-    const n = parseInt(v, 10);
-    if (!Number.isFinite(n) || n < min || n > max) return fallback;
-    return n;
-  }
-
-  export function number(name: string, fallback: number, opts: NumberBounds = {}): number {
-    const { min = 0, max = Number.MAX_VALUE } = opts;
     const v = env(name);
     if (v === undefined) return fallback;
     const n = Number(v);
-    if (!Number.isFinite(n) || n < min || n > max) return fallback;
-    return n;
+    if (!Number.isInteger(n)) throw new Error(`${name} must be a whole number (got "${v}")`);
+    return inRange(name, n, opts.min ?? 0, opts.max ?? Number.MAX_SAFE_INTEGER);
+  }
+
+  export function number(name: string, fallback: number, opts: NumberBounds = {}): number {
+    const v = env(name);
+    if (v === undefined) return fallback;
+    const n = Number(v);
+    if (!Number.isFinite(n)) throw new Error(`${name} must be a number (got "${v}")`);
+    return inRange(name, n, opts.min ?? 0, opts.max ?? Number.MAX_VALUE);
+  }
+
+  function inRange(name: string, n: number, min: number, max: number): number {
+    if (n >= min && n <= max) return n;
+    const bounds = max === Number.MAX_SAFE_INTEGER || max === Number.MAX_VALUE ? `at least ${min}` : `between ${min} and ${max}`;
+    throw new Error(`${name} must be ${bounds} (got ${n})`);
   }
 
   export function bool(name: string, fallback = false): boolean {

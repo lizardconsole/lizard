@@ -10,7 +10,7 @@ export function identifier(message = "Must start with a letter, followed by lett
 }
 
 export function optional<Schema extends z.ZodType>(schema: Schema) {
-  return schema.nullish().transform((v) => v ?? undefined);
+  return z.preprocess((v) => v ?? undefined, schema.optional());
 }
 
 export function json<Schema extends z.ZodType>(schema: Schema) {

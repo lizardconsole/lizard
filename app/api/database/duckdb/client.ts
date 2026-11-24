@@ -3,10 +3,10 @@ import { FILE_CONNECTION_SCHEMA, type ConnectionConfig, type AbortOptions } from
 import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
 import { withTimeout } from "@/lib/timeout";
 import { quoteIdentifier } from "@/lib/utils";
-import { bindAbort, QueryCancelledError, type DbClient } from "../pool/pools-helper";
+import { bindAbort, QueryCancelledError, type DBClient } from "../pool/pools-helper";
 import { acquireFileInstance } from "./pool";
 
-export class DuckdbFileClient implements DbClient {
+export class DuckdbFileClient implements DBClient {
   constructor(private readonly conn: ConnectionConfig) {}
 
   async query(sql: string, params: unknown[] | undefined, opts: AbortOptions) {

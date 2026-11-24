@@ -64,7 +64,7 @@ export interface QueryResultField {
   sourceColumn?: string;
 }
 
-export interface DbClient {
+export interface DBClient {
   query(sql: string, params: unknown[] | undefined, opts: AbortOptions): Promise<PooledQueryResult>;
   release(): void;
   [Symbol.dispose](): void;
@@ -74,13 +74,13 @@ export interface DbClient {
   rollback(): Promise<void>;
 }
 
-export function instrument(client: Omit<DbClient, typeof Symbol.dispose>, ctx: QueryLogContext): DbClient {
+export function instrument(client: Omit<DBClient, typeof Symbol.dispose>, ctx: QueryLogContext): DBClient {
   return {
     ...client,
     [Symbol.dispose]() {
       client.release();
     },
-    async query(...args: Parameters<DbClient["query"]>) {
+    async query(...args: Parameters<DBClient["query"]>) {
       const [sql, params] = args;
       const startedAt = performance.now();
       try {
