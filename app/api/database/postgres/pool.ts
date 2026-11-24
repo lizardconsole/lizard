@@ -14,7 +14,7 @@ import {
   poolKey,
   roleCredentials,
   type Role,
-  type DbClient,
+  type DBClient,
   instrument,
   acquireWithTimeout,
   CLIENT_TIMEZONE,
@@ -27,7 +27,7 @@ import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
 
-export type { DbClient } from "../pool/pools-helper";
+export type { DBClient } from "../pool/pools-helper";
 
 types.setTypeParser(1114, (v) => v);
 types.setTypeParser(1184, (v) => v);
@@ -116,7 +116,7 @@ function backendPid(client: PoolClient): number | null {
   return (client as unknown as ClientWithPid).processID ?? null;
 }
 
-export async function getPostgresClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
+export async function getPostgresClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DBClient> {
   const ctx: QueryLogContext = { connection: conn.name, engine: conn.engine, role };
   const pool = getPool(conn, role);
   const acquireStartedAt = performance.now();

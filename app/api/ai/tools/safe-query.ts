@@ -1,5 +1,5 @@
 import type { DbEngine } from "@/lib/types";
-import type { DbClient } from "@/app/api/database/pool/pools-helper";
+import type { DBClient } from "@/app/api/database/pool/pools-helper";
 import { getDialect } from "@/app/api/database/registry";
 import { quoteIdentifier } from "@/lib/utils";
 
@@ -8,11 +8,11 @@ export function quoteTableIdent(engine: DbEngine, name: string): string {
 }
 
 export async function runReadOnlyQuery(
-  client: DbClient,
+  client: DBClient,
   engine: DbEngine,
   sql: string,
   signal: AbortSignal,
-): Promise<Awaited<ReturnType<DbClient["query"]>>> {
+): Promise<Awaited<ReturnType<DBClient["query"]>>> {
   if (engine !== "postgres" && engine !== "mysql") {
     return client.query(sql, undefined, { signal });
   }

@@ -9,7 +9,7 @@ import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
 import { getConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { getClient } from "@/app/api/database";
-import { QueryCancelledError, type DbClient, type QueryResultField } from "@/app/api/database/pool/pools-helper";
+import { QueryCancelledError, type DBClient, type QueryResultField } from "@/app/api/database/pool/pools-helper";
 import { runFederated } from "@/lib/federation/duckdb";
 import { getDialect } from "@/app/api/database/registry";
 import { cacheKeyFor, getCached, setCached } from "@/lib/query-cache";
@@ -79,7 +79,7 @@ function resultColumns(engine: DbEngine, fields: QueryResultField[], pgProvenanc
 }
 
 async function resolvePgProvenance(
-  client: Pick<DbClient, "query">,
+  client: Pick<DBClient, "query">,
   fields: QueryResultField[],
   signal: AbortSignal,
 ): Promise<PgProvenanceMap> {
@@ -580,7 +580,7 @@ async function runQueueOnClient(
 }
 
 async function runQueuedItem(
-  client: DbClient,
+  client: DBClient,
   conn: ConnectionConfig,
   item: PreparedBatchQuery,
   savepoint: string,

@@ -1,8 +1,9 @@
 import type { ConnectionConfig, DoctorRelationshipFinding, RelationshipSample } from "@/lib/types";
+import type { DBClient } from "@/app/api/database/pool/pools-helper";
 import { getClient } from "@/app/api/database";
 import { getDialect } from "@/app/api/database/registry";
 import { getMongoDb } from "@/app/api/database/mongo/client";
-import { mapWithConcurrency } from "@/lib/concurrency";
+import { Semaphore } from "@/lib/federation/semaphore";
 import { TimeoutError, withTimeout } from "@/lib/timeout";
 import { errorMessage } from "@/lib/errors";
 import { logAiError } from "@/lib/logger";
@@ -23,7 +24,7 @@ export interface VerifyResult {
   warnings: string[];
 }
 
-type Probe = (finding: DoctorRelationshipFinding) => Promise<RelationshipSample | null>;
+const NOTHING: VerifyResult = { verified: [], rejected: [], warnings: [] };
 
 export class RelationshipVerifier {
   constructor(
@@ -31,75 +32,88 @@ export class RelationshipVerifier {
     private readonly options: VerifyOptions,
   ) {}
 
-  async verify(candidates: DoctorRelationshipFinding[], deadline: AbortSignal): Promise<VerifyResult> {
-    if (candidates.length === 0) return { verified: [], rejected: [], warnings: [] };
-    const { timezone, timeoutMs, sampleRows } = this.options;
-    const signal = AbortSignal.any([this.options.signal, deadline]);
-    if (signal.aborted) return this.unchecked(candidates, "the batch ran out of time");
-
-    if (this.conn.engine === "mongo") {
-      const db = await getMongoDb(this.conn, "read");
-      return this.run(candidates, signal, async (finding) => {
-        const pipeline = mongoProbePipeline(finding, sampleRows);
-        if (!pipeline) return null;
-        const [row] = await db.collection(finding.fromTable).aggregate(pipeline, { maxTimeMS: timeoutMs, signal }).toArray();
-        return readSample(row);
-      });
-    }
-
-    const dialect = getDialect(this.conn.engine);
-    using client = await getClient(this.conn, "read", timezone, { signal });
-    return await this.run(candidates, signal, async (finding) => {
-      const { sql } = probeSql(dialect, finding, sampleRows);
-      const res = await withTimeout(client.query(sql, undefined, { signal }), timeoutMs, "Relationship probe", { signal });
-      return readSample(res.rows[0]);
-    });
-  }
-
-  private failureReason(e: unknown, signal: AbortSignal): string {
-    if (signal.aborted) return "the batch ran out of time";
-    if (isProbeTimeout(e)) return `the check timed out after ${Math.round(this.options.timeoutMs / 1000)}s`;
-    return errorMessage(e);
-  }
-
-  unchecked(candidates: DoctorRelationshipFinding[], reason: string): VerifyResult {
-    return { verified: candidates, rejected: [], warnings: candidates.map((finding) => keptUnchecked(finding, reason)) };
-  }
-
-  private async run(candidates: DoctorRelationshipFinding[], signal: AbortSignal, probe: Probe): Promise<VerifyResult> {
-    const { concurrency, minMatchRatio } = this.options;
-    const warnings: string[] = [];
-    const sampled = await mapWithConcurrency(candidates, concurrency, async (finding) => {
-      if (signal.aborted) {
-        if (this.options.signal.aborted) return finding;
-        warnings.push(keptUnchecked(finding, "the batch ran out of time"));
-        return finding;
-      }
-      try {
-        const sample = await probe(finding);
-        if (sample) return { ...finding, sample };
-        warnings.push(keptUnchecked(finding, "this field path can't be checked against the data"));
-        return finding;
-      } catch (e) {
-        if (this.options.signal.aborted) throw e;
-        logAiError(e);
-        warnings.push(keptUnchecked(finding, this.failureReason(e, signal)));
-        return finding;
-      }
-    });
-
-    const verified: DoctorRelationshipFinding[] = [];
-    const rejected: DoctorRelationshipFinding[] = [];
-    for (const finding of sampled) {
-      if (finding.sample && matchRatio(finding.sample) < minMatchRatio) rejected.push(finding);
-      else verified.push(finding);
-    }
-    return { verified, rejected, warnings };
+  batch(deadline: AbortSignal): RelationshipBatchCheck {
+    return new RelationshipBatchCheck(this.conn, this.options, deadline);
   }
 }
 
-function keptUnchecked(finding: DoctorRelationshipFinding, reason: string): string {
-  return `Kept ${describe(finding)} without a data check — ${reason}.`;
+export class RelationshipBatchCheck implements Disposable {
+  private readonly permits: Semaphore;
+  private readonly signal: AbortSignal;
+  private readonly idle: DBClient[] = [];
+  private closed = false;
+
+  constructor(
+    private readonly conn: ConnectionConfig,
+    private readonly options: VerifyOptions,
+    deadline: AbortSignal,
+  ) {
+    this.permits = new Semaphore(options.concurrency);
+    this.signal = AbortSignal.any([options.signal, deadline]);
+  }
+
+  async verify(finding: DoctorRelationshipFinding): Promise<VerifyResult> {
+    if (this.options.signal.aborted) return NOTHING;
+    if (this.signal.aborted) return unchecked(finding, "the batch ran out of time");
+    let release: () => void;
+    try {
+      release = await this.permits.acquire(this.signal);
+    } catch {
+      return this.options.signal.aborted ? NOTHING : unchecked(finding, "the batch ran out of time");
+    }
+
+    const { timeoutMs, minMatchRatio } = this.options;
+    const probeSignal = AbortSignal.any([this.signal, AbortSignal.timeout(timeoutMs)]);
+    const probe = this.probe(finding, probeSignal);
+    probe.then(release, release);
+    try {
+      const sample = await withTimeout(probe, timeoutMs, "Relationship probe", { signal: this.signal });
+      if (!sample) return unchecked(finding, "this field path can't be checked against the data");
+      const sampled = { ...finding, sample };
+      if (matchRatio(sample) < minMatchRatio) return { verified: [], rejected: [sampled], warnings: [] };
+      return { verified: [sampled], rejected: [], warnings: [] };
+    } catch (e) {
+      if (this.options.signal.aborted) return NOTHING;
+      if (this.signal.aborted) return unchecked(finding, "the batch ran out of time");
+      if (!probeSignal.aborted && !isProbeTimeout(e)) {
+        logAiError(e);
+        return unchecked(finding, errorMessage(e));
+      }
+      return unchecked(finding, `the check timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+  }
+
+  [Symbol.dispose](): void {
+    this.closed = true;
+    for (const client of this.idle.splice(0)) client[Symbol.dispose]();
+  }
+
+  private async probe(finding: DoctorRelationshipFinding, signal: AbortSignal): Promise<RelationshipSample | null> {
+    const { timezone, timeoutMs, sampleRows } = this.options;
+    if (this.conn.engine === "mongo") {
+      const pipeline = mongoProbePipeline(finding, sampleRows);
+      if (!pipeline) return null;
+      const db = await getMongoDb(this.conn, "read");
+      const [row] = await db.collection(finding.fromTable).aggregate(pipeline, { maxTimeMS: timeoutMs, signal }).toArray();
+      return readSample(row);
+    }
+
+    const { sql } = probeSql(getDialect(this.conn.engine), finding, sampleRows);
+    const client = this.idle.pop() ?? (await getClient(this.conn, "read", timezone, { signal }));
+    try {
+      const res = await client.query(sql, undefined, { signal });
+      if (this.closed) client[Symbol.dispose]();
+      else this.idle.push(client);
+      return readSample(res.rows[0]);
+    } catch (e) {
+      client[Symbol.dispose]();
+      throw e;
+    }
+  }
+}
+
+function unchecked(finding: DoctorRelationshipFinding, reason: string): VerifyResult {
+  return { verified: [finding], rejected: [], warnings: [`Kept ${describe(finding)} without a data check — ${reason}.`] };
 }
 
 function isProbeTimeout(e: unknown): boolean {

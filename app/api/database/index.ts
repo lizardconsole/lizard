@@ -1,11 +1,11 @@
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
-import type { Role, DbClient } from "./pool/pools-helper";
+import type { Role, DBClient } from "./pool/pools-helper";
 import { getPostgresClient } from "./postgres/pool";
 import { getMysqlClient } from "@/app/api/database/mysql/pool";
 import { MongoDuckdbClient } from "./mongo/duckdb-client";
 import { DuckdbFileClient } from "./duckdb/client";
 
-export async function getClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DbClient> {
+export async function getClient(conn: ConnectionConfig, role: Role, timezone: string, opts: AbortOptions): Promise<DBClient> {
   if (conn.engine === "postgres") return getPostgresClient(conn, role, timezone, opts);
   if (conn.engine === "mysql") {
     return getMysqlClient(conn, role, timezone, opts);
