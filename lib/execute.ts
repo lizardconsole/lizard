@@ -1,4 +1,5 @@
 import { range } from "@/lib/utils";
+import { APP_SLUG } from "@/lib/brand";
 import type { ConnectionConfig, DbEngine, QueryDialect, QueryRequest, QueryResult, QueryResultColumn, QueryTarget } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
@@ -566,7 +567,8 @@ async function runQueueOnClient(
       for (const stmt of dialect.beginReadOnly()) await client.query(stmt, undefined, { signal });
       let index = 0;
       while ((current = queue.shift())) {
-        emit(await runQueuedItem(client, conn, current, `lizard_batch_${index++}`, actor, signal));
+        const savepoint = dialect.supportsSavepoints ? `${APP_SLUG}_batch_${index++}` : null;
+        emit(await runQueuedItem(client, conn, current, savepoint, actor, signal));
         current = undefined;
       }
       await client.commit();
@@ -583,15 +585,15 @@ async function runQueuedItem(
   client: DBClient,
   conn: ConnectionConfig,
   item: PreparedBatchQuery,
-  savepoint: string,
+  savepoint: string | null,
   actor: string | undefined,
   signal: AbortSignal,
 ): Promise<BatchResultItem> {
   const started = Date.now();
   try {
-    await client.query(`SAVEPOINT ${savepoint}`, undefined, { signal });
+    if (savepoint) await client.query(`SAVEPOINT ${savepoint}`, undefined, { signal });
     const res = await client.query(item.guarded.wrappedSql, undefined, { signal });
-    await client.query(`RELEASE SAVEPOINT ${savepoint}`, undefined, { signal });
+    if (savepoint) await client.query(`RELEASE SAVEPOINT ${savepoint}`, undefined, { signal });
     const truncated = res.rows.length > MAX_ROWS;
     const rows = truncated ? res.rows.slice(0, MAX_ROWS) : res.rows;
     const result: QueryResult = {
@@ -614,7 +616,7 @@ async function runQueuedItem(
     });
     return { id: item.spec.id, result, error: undefined };
   } catch (e) {
-    await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`, undefined, { signal }).catch(() => {});
+    if (savepoint) await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`, undefined, { signal }).catch(() => {});
     const message = errorMessage(e);
     logAudit({
       ...(actor !== undefined && { actor }),

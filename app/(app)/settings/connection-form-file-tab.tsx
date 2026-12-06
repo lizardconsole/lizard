@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { CONNECTION_FILE_ACCEPT, CONNECTION_FILE_EXTENSIONS, connectionFileExtension, hasHeaderRow } from "@/lib/connection-files";
 import { cn } from "@/lib/utils";
+import { humanize } from "@/lib/introspect/heuristics";
 import type { CurrentConnectionFile, FormState } from "./connection-form-state";
 import type { ConnectionFileUpload } from "./use-connection-file-upload";
 
@@ -33,12 +34,6 @@ interface FileDropZoneProps {
   onBrowse(): void;
   className?: string;
   children: ReactNode;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 function FileDropZone({ dropping, onDropping, onPick, onBrowse, className, children }: FileDropZoneProps) {
@@ -123,7 +118,7 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderC
         <div className="flex flex-col gap-2 rounded-lg border pb-2.5">
           <UploadedFileRow
             name={uploading.name}
-            detail={`Uploading… ${Math.round(progress * 100)}% of ${formatBytes(uploading.size)}`}
+            detail={`Uploading… ${Math.round(progress * 100)}% of ${humanize.bytes(uploading.size)}`}
             action={<RemoveButton label="Cancel upload" onClick={cancel} />}
           />
           <div className="mx-3 h-1 overflow-hidden rounded-full bg-muted">
@@ -136,8 +131,8 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderC
             name={uploaded.filename}
             detail={
               currentFile
-                ? `${formatBytes(uploaded.size)} · replaces ${currentFile.filename} when you save`
-                : `${formatBytes(uploaded.size)} · stored as ${uploaded.key}`
+                ? `${humanize.bytes(uploaded.size)} · replaces ${currentFile.filename} when you save`
+                : `${humanize.bytes(uploaded.size)} · stored as ${uploaded.key}`
             }
             action={<RemoveButton label={currentFile ? "Keep the current file" : "Remove file"} onClick={clear} />}
           />

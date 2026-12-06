@@ -14,6 +14,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     `SELECT table_name AS name,
             CASE table_type WHEN 'VIEW' THEN 'view' ELSE 'table' END AS kind,
             COALESCE(table_rows, -1) AS row_estimate,
+            CASE table_type WHEN 'VIEW' THEN NULL ELSE data_length + index_length END AS size_bytes,
             NULLIF(table_comment, '') AS comment
      FROM information_schema.tables
      WHERE table_schema = ?
@@ -69,6 +70,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
       kind: t.kind === "view" ? "view" : "table",
       comment: (t.comment as string) ?? null,
       rowEstimate: Number(t.row_estimate ?? ROW_ESTIMATE_UNKNOWN),
+      sizeBytes: t.size_bytes == null ? undefined : Number(t.size_bytes),
       columns: [],
       primaryKey: [],
       foreignKeys: [],

@@ -27,6 +27,7 @@ export interface Dialect {
   readonly supportsReturning: boolean;
   readonly supportsArrays: boolean;
   readonly supportsSchemas: boolean;
+  readonly supportsSavepoints: boolean;
 
   beginReadOnly(): string[];
 

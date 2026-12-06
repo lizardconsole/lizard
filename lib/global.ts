@@ -1,6 +1,6 @@
-import { APP_NAME } from "@/lib/brand";
+import { APP_SLUG } from "@/lib/brand";
 
-const NAMESPACE = APP_NAME.toLowerCase();
+const NAMESPACE = APP_SLUG;
 
 export function createGlobal<T>(key: string, create: () => T): T {
   const registry = globalThis as Record<symbol, unknown>;

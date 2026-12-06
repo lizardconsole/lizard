@@ -178,6 +178,40 @@ export function humanize(identifier: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+export namespace humanize {
+  const BYTE_UNITS = ["KB", "MB", "GB", "TB", "PB"];
+  const DURATION_UNITS: [number, string][] = [
+    [86_400, "day"],
+    [3_600, "hour"],
+    [60, "minute"],
+    [1, "second"],
+  ];
+
+  function roundBytes(value: number): number {
+    const digits = value < 10 ? 1 : 0;
+    return Number(value.toFixed(digits));
+  }
+
+  export function bytes(n: number): string {
+    if (n < 1024) return `${n} B`;
+    let value = n / 1024;
+    let unit = 0;
+    while (roundBytes(value) >= 1024 && unit < BYTE_UNITS.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return `${value.toFixed(value < 10 ? 1 : 0)} ${BYTE_UNITS[unit]}`;
+  }
+
+  export function duration(seconds: number): string {
+    for (const [size, name] of DURATION_UNITS) {
+      const value = Math.round((seconds / size) * 10) / 10;
+      if (value >= 1 || size === 1) return `${value} ${name}${value === 1 ? "" : "s"}`;
+    }
+    return `${seconds} seconds`;
+  }
+}
+
 const UPDATED_AT_RE = /^(last_?)?(updated|modified|changed)(_at|_date|_on|_time|_ts)?$/i;
 const TIMESTAMP_TYPES = new Set(["timestamp", "timestamptz"]);
 

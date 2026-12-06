@@ -36,6 +36,7 @@ export const duckdbDialect: Dialect = {
   supportsReturning: false,
   supportsArrays: false,
   supportsSchemas: false,
+  supportsSavepoints: false,
 
   beginReadOnly() {
     return [];

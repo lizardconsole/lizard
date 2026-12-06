@@ -270,12 +270,40 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   }
 
   const tablesRes = await pool.query(
-    `SELECT n.nspname AS schema, c.relname AS name,
+    `WITH RECURSIVE parts AS (
+       SELECT c.oid AS root, c.oid AS rel
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE c.relkind IN ('r', 'p', 'm') AND n.nspname = ANY($1)
+       UNION ALL
+       SELECT p.root, i.inhrelid
+       FROM parts p
+       JOIN pg_class pc ON pc.oid = p.rel AND pc.relkind = 'p'
+       JOIN pg_inherits i ON i.inhparent = p.rel
+     ),
+     sizes AS (
+       SELECT p.root,
+              sum(GREATEST(r.relpages, 0)::bigint + COALESCE(GREATEST(t.relpages, 0), 0) + COALESCE(ix.pages, 0))
+                * current_setting('block_size')::bigint AS size_bytes
+       FROM parts p
+       JOIN pg_class r ON r.oid = p.rel
+       LEFT JOIN pg_class t ON t.oid = r.reltoastrelid
+       LEFT JOIN LATERAL (
+         SELECT sum(GREATEST(ic.relpages, 0))::bigint AS pages
+         FROM pg_index x
+         JOIN pg_class ic ON ic.oid = x.indexrelid
+         WHERE x.indrelid = r.oid
+       ) ix ON true
+       GROUP BY p.root
+     )
+     SELECT n.nspname AS schema, c.relname AS name,
             CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END AS kind,
             c.reltuples::bigint AS row_estimate,
+            CASE WHEN c.relkind = 'v' OR (c.relkind <> 'p' AND c.reltuples < 0) THEN NULL ELSE s.size_bytes END AS size_bytes,
             obj_description(c.oid, 'pg_class') AS comment
      FROM pg_class c
      JOIN pg_namespace n ON n.oid = c.relnamespace
+     LEFT JOIN sizes s ON s.root = c.oid
      WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname = ANY($1)
      ORDER BY n.nspname, c.relname`,
     [schemaNames],
@@ -354,6 +382,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       kind: t.kind,
       comment: t.comment,
       rowEstimate: Number(t.row_estimate),
+      sizeBytes: t.size_bytes == null ? undefined : Number(t.size_bytes),
       columns: [],
       primaryKey: [],
       foreignKeys: [],

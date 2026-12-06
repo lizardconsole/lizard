@@ -3,6 +3,7 @@
 import { usePermission } from "@/hooks/permission";
 import Link from "next/link";
 import { formatRowEstimate } from "@/lib/row-estimate";
+import { humanize } from "@/lib/introspect/heuristics";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,8 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
     );
 
   const rowEstimate = formatRowEstimate(meta.table.rowEstimate);
+  const { sizeBytes } = meta.table;
+  const stats = [rowEstimate && `≈${rowEstimate} rows`, sizeBytes !== undefined && humanize.bytes(sizeBytes)].filter(Boolean).join(" · ");
 
   return (
     <div className={active.seg === "graph" ? undefined : "container"}>
@@ -86,9 +89,9 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
               {meta.table.comment}
             </p>
           )}
-          {rowEstimate && (
+          {stats && (
             <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-              ≈{rowEstimate} rows
+              {stats}
             </p>
           )}
         </div>
