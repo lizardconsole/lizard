@@ -44,7 +44,7 @@ async function introspectCollection(
     sampleDocuments(coll),
     estimateRowCount(coll, kind),
     collectionSize(coll, kind),
-    listIndexes(coll),
+    listIndexes(coll, kind),
   ]);
 
   const dynamicKeys = detectDynamicRootKeys(docs);
@@ -98,7 +98,8 @@ async function collectionSize(coll: MongoCollection, kind: "table" | "view"): Pr
   }
 }
 
-async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
+async function listIndexes(coll: MongoCollection, kind: "table" | "view"): Promise<IndexInfo[]> {
+  if (kind === "view") return [];
   try {
     const raw = await coll.indexes();
     return raw

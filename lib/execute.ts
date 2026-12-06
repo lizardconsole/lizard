@@ -547,6 +547,8 @@ async function runStandalone(
   }
 }
 
+const SAVEPOINT_PREFIX = `${APP_SLUG.replaceAll("-", "_")}_batch_`;
+
 async function runQueueOnClient(
   conn: ConnectionConfig,
   queue: PreparedBatchQuery[],
@@ -567,7 +569,7 @@ async function runQueueOnClient(
       for (const stmt of dialect.beginReadOnly()) await client.query(stmt, undefined, { signal });
       let index = 0;
       while ((current = queue.shift())) {
-        const savepoint = dialect.supportsSavepoints ? `${APP_SLUG}_batch_${index++}` : null;
+        const savepoint = dialect.supportsSavepoints ? `${SAVEPOINT_PREFIX}${index++}` : null;
         emit(await runQueuedItem(client, conn, current, savepoint, actor, signal));
         current = undefined;
       }

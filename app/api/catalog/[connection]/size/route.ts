@@ -5,39 +5,35 @@ import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import { logger } from "@/lib/logger";
-import { getPool } from "@/app/api/database/postgres/pool";
-import { getMysqlPool } from "@/app/api/database/mysql/pool";
-import { getMongoDb, READ_MAX_TIME_MS } from "@/app/api/database/mongo/client";
+import { requestTimezone } from "@/lib/timezone";
+import { DATABASE_SIZE_TIMEOUT_MS } from "@/config";
+import { getClient } from "@/app/api/database";
+import { getMongoDb } from "@/app/api/database/mongo/client";
 import { NextResponse } from "next/server";
 
 export interface DatabaseSize {
   sizeBytes: number | null;
 }
 
-interface SizeRow {
-  size: string | number | null;
-}
+const SIZE_SQL: Partial<Record<ConnectionConfig["engine"], string>> = {
+  postgres: `SELECT pg_database_size(current_database()) AS size`,
+  mysql: `SELECT SUM(data_length + index_length) AS size FROM information_schema.tables WHERE table_schema = ?`,
+};
 
 async function databaseSize(conn: ConnectionConfig): Promise<number | null> {
-  if (conn.engine === "postgres") {
-    const res = await getPool(conn, "read").query<SizeRow>(`SELECT pg_database_size(current_database()) AS size`);
-    return res.rows[0]?.size == null ? null : Number(res.rows[0].size);
-  }
-  if (conn.engine === "mysql") {
-    const [rows] = await getMysqlPool(conn, "read").query(
-      `SELECT SUM(data_length + index_length) AS size FROM information_schema.tables WHERE table_schema = ?`,
-      [conn.database],
-    );
-    const [row] = rows as SizeRow[];
-    return row?.size == null ? null : Number(row.size);
-  }
+  const signal = AbortSignal.timeout(DATABASE_SIZE_TIMEOUT_MS);
   if (conn.engine === "mongo") {
     const db = await getMongoDb(conn, "read");
-    const stats = await db.stats({ maxTimeMS: READ_MAX_TIME_MS });
+    const stats = await db.stats({ maxTimeMS: DATABASE_SIZE_TIMEOUT_MS });
     if (stats.storageSize == null && stats.indexSize == null) return null;
     return Number(stats.storageSize ?? 0) + Number(stats.indexSize ?? 0);
   }
-  return null;
+  const sql = SIZE_SQL[conn.engine];
+  if (!sql) return null;
+  using client = await getClient(conn, "read", await requestTimezone(), { signal });
+  const res = await client.query(sql, conn.engine === "mysql" ? [conn.database] : undefined, { signal });
+  const size = res.rows[0]?.size;
+  return size == null ? null : Number(size);
 }
 
 export async function GET(_req: Request, { params }: ParamsProps<ConnectionParams>) {

@@ -26,8 +26,8 @@ function sameColumns(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((c, i) => c === b[i]);
 }
 
-function enforcesWholeTable(row: KeyRow): boolean {
-  return row.role !== "Indexes" && !row.index?.partial && !row.index?.invalid;
+function enforcesUniqueness(row: KeyRow): boolean {
+  return row.role === "Unique" && !row.index?.partial && !row.index?.invalid;
 }
 
 function keyGroups(table: TableInfo): KeyGroup[] {
@@ -40,7 +40,7 @@ function keyGroups(table: TableInfo): KeyGroup[] {
     rows.push({ role: "Primary key", columns: table.primaryKey, index: null });
   }
   for (const columns of table.uniqueConstraints) {
-    if (rows.some((r) => enforcesWholeTable(r) && sameColumns(r.columns, columns))) continue;
+    if (rows.some((r) => enforcesUniqueness(r) && sameColumns(r.columns, columns))) continue;
     rows.push({ role: "Unique", columns, index: null });
   }
   return ROLES.map((role) => ({ role, rows: rows.filter((r) => r.role === role) })).filter((g) => g.rows.length > 0);
@@ -53,7 +53,7 @@ export default function ConstraintsTab() {
   const { table } = meta;
   const groups = keyGroups(table);
   const hasPrimaryKey = groups.some((g) => g.role === "Primary key");
-  const indexCount = table.indexes.length;
+  const rowCount = groups.reduce((sum, g) => sum + g.rows.length, 0);
 
   return (
     <div className="space-y-3">
@@ -61,7 +61,7 @@ export default function ConstraintsTab() {
         <div className="flex items-baseline justify-between gap-3 px-4 pt-3.5 pb-2.5">
           <SectionLabel>Keys &amp; indexes</SectionLabel>
           <span className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            {indexCount} {indexCount === 1 ? "index" : "indexes"}
+            {rowCount} total
           </span>
         </div>
 

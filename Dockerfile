@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:26.13.1-slim AS node
+FROM node:26.14.0-slim AS node
 
 FROM node AS deps
 WORKDIR /app

@@ -13,6 +13,7 @@ describe("humanize.bytes", () => {
   it("moves up a unit when rounding reaches the next one", () => {
     expect(humanize.bytes(1024 * 1024 - 1)).toBe("1.0 MB");
     expect(humanize.bytes(1024 ** 3 - 1)).toBe("1.0 GB");
+    expect(humanize.bytes(10_199)).toBe("10 KB");
   });
 });
 

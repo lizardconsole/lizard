@@ -284,7 +284,8 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
      sizes AS (
        SELECT p.root,
               sum(GREATEST(r.relpages, 0)::bigint + COALESCE(GREATEST(t.relpages, 0), 0) + COALESCE(ix.pages, 0))
-                * current_setting('block_size')::bigint AS size_bytes
+                * current_setting('block_size')::bigint AS size_bytes,
+              bool_or(r.relkind <> 'p' AND r.reltuples >= 0) AS analyzed
        FROM parts p
        JOIN pg_class r ON r.oid = p.rel
        LEFT JOIN pg_class t ON t.oid = r.reltoastrelid
@@ -292,14 +293,14 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
          SELECT sum(GREATEST(ic.relpages, 0))::bigint AS pages
          FROM pg_index x
          JOIN pg_class ic ON ic.oid = x.indexrelid
-         WHERE x.indrelid = r.oid
+         WHERE x.indrelid = r.oid OR x.indrelid = r.reltoastrelid
        ) ix ON true
        GROUP BY p.root
      )
      SELECT n.nspname AS schema, c.relname AS name,
             CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END AS kind,
             c.reltuples::bigint AS row_estimate,
-            CASE WHEN c.relkind = 'v' OR (c.relkind <> 'p' AND c.reltuples < 0) THEN NULL ELSE s.size_bytes END AS size_bytes,
+            CASE WHEN s.analyzed THEN s.size_bytes END AS size_bytes,
             obj_description(c.oid, 'pg_class') AS comment
      FROM pg_class c
      JOIN pg_namespace n ON n.oid = c.relnamespace

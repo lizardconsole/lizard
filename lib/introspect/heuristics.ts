@@ -200,7 +200,7 @@ export namespace humanize {
       value /= 1024;
       unit++;
     }
-    return `${value.toFixed(value < 10 ? 1 : 0)} ${BYTE_UNITS[unit]}`;
+    return `${value.toFixed(roundBytes(value) < 10 ? 1 : 0)} ${BYTE_UNITS[unit]}`;
   }
 
   export function duration(seconds: number): string {
