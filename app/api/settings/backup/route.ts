@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { format } from "date-fns";
 import { handler } from "@/lib/handler";
-import { APP_NAME } from "@/lib/brand";
+import { APP_SLUG } from "@/lib/brand";
 import { CrudError } from "@/lib/errors";
 import { toStream } from "@/lib/backup/export";
 import { restoreBackup } from "@/lib/backup/restore";
 import { requireBackupAdmin } from "./access";
 
 function backupFilename(): string {
-  return `${APP_NAME.toLowerCase()}-${format(new Date(), "yyyy-MM-dd-HHmmss")}.gzip`;
+  return `${APP_SLUG}-${format(new Date(), "yyyy-MM-dd-HHmmss")}.gzip`;
 }
 
 export const GET = handler(async function GET(req) {

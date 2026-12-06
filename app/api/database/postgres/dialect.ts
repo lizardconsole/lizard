@@ -37,6 +37,7 @@ export const postgresDialect: Dialect = {
   supportsReturning: true,
   supportsArrays: true,
   supportsSchemas: true,
+  supportsSavepoints: true,
 
   beginReadOnly() {
     return ["BEGIN TRANSACTION READ ONLY"];

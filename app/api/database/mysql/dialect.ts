@@ -51,6 +51,7 @@ export const mysqlDialect: Dialect = {
   supportsReturning: false,
   supportsArrays: false,
   supportsSchemas: false,
+  supportsSavepoints: true,
 
   beginReadOnly() {
     return ["START TRANSACTION READ ONLY"];

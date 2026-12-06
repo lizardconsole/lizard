@@ -7,7 +7,7 @@ import { useSignal } from "@/hooks/signal";
 import type { ImportFormat, ImportResult } from "@/lib/imports/result";
 import { importFormatOf } from "@/lib/imports/format";
 import { request } from "@/lib/request";
-import { formatBytes } from "@/lib/utils";
+import { humanize } from "@/lib/introspect/heuristics";
 import type { TableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ async function readPreview(file: File, format: ImportFormat): Promise<Preview> {
   if (format === "json") {
     if (file.size > config.IMPORT_JSON_MAX_BYTES) {
       throw new Error(
-        `JSON files over ${formatBytes(config.IMPORT_JSON_MAX_BYTES)} can't be imported — convert it to NDJSON (one object per line) or CSV`,
+        `JSON files over ${humanize.bytes(config.IMPORT_JSON_MAX_BYTES)} can't be imported — convert it to NDJSON (one object per line) or CSV`,
       );
     }
     const parsed: unknown = JSON.parse(await file.text());
@@ -181,13 +181,13 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
             />
             <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
               CSV and NDJSON (one JSON object per line) stream in at any size. JSON arrays are limited to{" "}
-              {formatBytes(config.IMPORT_JSON_MAX_BYTES)}.
+              {humanize.bytes(config.IMPORT_JSON_MAX_BYTES)}.
             </p>
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-auto scrollbar-thin space-y-3">
             <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-              {file?.name} · {formatBytes(file?.size ?? 0)}
+              {file?.name} · {humanize.bytes(file?.size ?? 0)}
               {preview.total !== null && ` · ${preview.total.toLocaleString()} row${preview.total === 1 ? "" : "s"}`} · map each field to a
               table column ({mappedCount} mapped)
             </p>
@@ -232,7 +232,7 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
                 <p className="text-[12px] tabular-nums" style={{ color: "var(--muted-foreground)" }}>
                   {finishing
                     ? "Finishing the last rows…"
-                    : `${formatBytes(progress.loaded)} of ${formatBytes(progress.total)} imported (${Math.floor(uploaded)}%)`}
+                    : `${humanize.bytes(progress.loaded)} of ${humanize.bytes(progress.total)} imported (${Math.floor(uploaded)}%)`}
                 </p>
               </div>
             )}

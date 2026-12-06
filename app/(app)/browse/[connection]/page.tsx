@@ -12,6 +12,12 @@ import { useConnection } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { SchemaPicker } from "@/components/connections/schema-picker";
 import { supportsSchemas, type TableInfo } from "@/lib/types";
+import type { ValueOption } from "@/lib/types/options";
+import { humanize } from "@/lib/introspect/heuristics";
+import { DataSelect } from "@/components/ui/data-select";
+import { createQuerySchema } from "@/hooks/query-schema";
+import { useDatabaseSize } from "./use-database-size";
+import { z } from "zod";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -28,6 +34,12 @@ interface TableCardProps {
 
 function TableCard({ connection, schema, table }: TableCardProps) {
   const href = tableHref({ connection, schema, table: table.name });
+  const stats = [
+    table.rowEstimate > 0 ? `≈${table.rowEstimate.toLocaleString()} rows` : null,
+    table.sizeBytes !== undefined ? humanize.bytes(table.sizeBytes) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="panel relative group flex text-[13px] font-medium overflow-hidden">
       <Link href={href} className="flex-1 px-4 py-3 min-w-0 pr-8">
@@ -39,9 +51,9 @@ function TableCard({ connection, schema, table }: TableCardProps) {
             </span>
           )}
         </div>
-        {table.rowEstimate > 0 && (
+        {stats && (
           <div className="text-[11px] font-normal mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-            ~{table.rowEstimate.toLocaleString()} rows
+            {stats}
           </div>
         )}
       </Link>
@@ -60,14 +72,40 @@ function TableCard({ connection, schema, table }: TableCardProps) {
   );
 }
 
+const TABLE_SORTS = ["name", "size", "rows"] as const;
+type TableSort = (typeof TABLE_SORTS)[number];
+
+const useBrowseParams = createQuerySchema({
+  sort: z.enum(TABLE_SORTS).default("name"),
+});
+
+const SORT_OPTIONS: ValueOption<TableSort>[] = [
+  { value: "name", label: "Name" },
+  { value: "size", label: "Size" },
+  { value: "rows", label: "Rows" },
+];
+
+function largestFirst(a: number | undefined, b: number | undefined): number {
+  const known = (n: number | undefined) => n !== undefined && n >= 0;
+  if (known(a) && known(b)) return b! - a!;
+  return Number(known(b)) - Number(known(a));
+}
+
+function compareTables(sort: TableSort, a: TableInfo, b: TableInfo): number {
+  if (sort === "size") return largestFirst(a.sizeBytes, b.sizeBytes) || a.name.localeCompare(b.name);
+  if (sort === "rows") return largestFirst(a.rowEstimate, b.rowEstimate) || a.name.localeCompare(b.name);
+  return a.name.localeCompare(b.name);
+}
+
 interface SchemaGridProps {
   connection: string;
   schemaName: string;
   search: string;
+  sort: TableSort;
   includeSchemaInUrl: boolean;
 }
 
-function SchemaGrid({ connection, schemaName, search, includeSchemaInUrl }: SchemaGridProps) {
+function SchemaGrid({ connection, schemaName, search, sort, includeSchemaInUrl }: SchemaGridProps) {
   const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schemaName);
   const q = search.trim().toLowerCase();
 
@@ -95,7 +133,7 @@ function SchemaGrid({ connection, schemaName, search, includeSchemaInUrl }: Sche
   const tables = schemaData.tables
     .filter((t) => !q || t.name.toLowerCase().includes(q))
     .slice()
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareTables(sort, a, b));
 
   if (tables.length === 0) {
     return (
@@ -119,8 +157,10 @@ export default function ConnectionPage() {
   const { connection: conn, isLoading, error } = useConnection(connection);
   const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
+  const [{ sort }, setParams] = useBrowseParams();
   const [activeSchema, setActiveSchema] = useState<string | null>(null);
   const { schemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
+  const databaseSize = useDatabaseSize(conn?.name);
 
   const sortedSchemas = useMemo(() => schemas.toSorted((a, b) => a.localeCompare(b)), [schemas]);
 
@@ -158,6 +198,7 @@ export default function ConnectionPage() {
       <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
         {conn.database}
         {!schemasLoading && !schemasError && ` · ${schemas.length} schema${schemas.length !== 1 ? "s" : ""}`}
+        {databaseSize !== null && ` · ${humanize.bytes(databaseSize)}`}
       </p>
 
       {schemasError && (
@@ -189,9 +230,17 @@ export default function ConnectionPage() {
             connectionName={conn.name}
             value={activeSchema}
             onChange={(name) => name && setActiveSchema(name)}
-            className="w-48"
+            className="w-48 bg-card"
           />
         )}
+
+        <DataSelect
+          items={SORT_OPTIONS}
+          value={SORT_OPTIONS.find((o) => o.value === sort) ?? null}
+          onChange={(o) => setParams({ sort: o?.value === "name" ? null : (o?.value ?? null) })}
+          getTriggerLabel={(o) => `Sort: ${o.label}`}
+          className="w-36 bg-card"
+        />
       </div>
 
       {schemasLoading && (
@@ -211,6 +260,7 @@ export default function ConnectionPage() {
           connection={connection}
           schemaName={activeSchema}
           search={search}
+          sort={sort}
           includeSchemaInUrl={supportsSchemas(conn.engine)}
         />
       )}

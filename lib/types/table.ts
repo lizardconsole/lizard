@@ -45,6 +45,7 @@ export interface TableInfo {
   kind: "table" | "view";
   comment: string | null;
   rowEstimate: number;
+  sizeBytes?: number | undefined;
   columns: ColumnInfo[];
 
   primaryKey: string[];
@@ -63,6 +64,7 @@ export interface IndexInfo {
   method: string;
   partial: boolean;
   invalid?: boolean;
+  ttlSeconds?: number | undefined;
 }
 
 export interface SchemaCatalog {

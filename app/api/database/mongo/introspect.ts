@@ -40,7 +40,12 @@ async function introspectCollection(
 ): Promise<TableInfo> {
   const coll = db.collection(name);
 
-  const [docs, rowEstimate, indexes] = await Promise.all([sampleDocuments(coll), estimateRowCount(coll, kind), listIndexes(coll)]);
+  const [docs, rowEstimate, sizeBytes, indexes] = await Promise.all([
+    sampleDocuments(coll),
+    estimateRowCount(coll, kind),
+    collectionSize(coll, kind),
+    listIndexes(coll, kind),
+  ]);
 
   const dynamicKeys = detectDynamicRootKeys(docs);
   const columns = inferColumns(docs, dynamicKeys);
@@ -51,6 +56,7 @@ async function introspectCollection(
     kind,
     comment: dynamicKeys ? `top-level ${dynamicKeysNote(dynamicKeys)}, not listed as columns` : null,
     rowEstimate,
+    sizeBytes,
     columns,
     primaryKey: ["_id"],
     foreignKeys: [],
@@ -80,7 +86,20 @@ async function estimateRowCount(coll: MongoCollection, kind: "table" | "view"): 
   }
 }
 
-async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
+async function collectionSize(coll: MongoCollection, kind: "table" | "view"): Promise<number | undefined> {
+  if (kind === "view") return undefined;
+  try {
+    const shards = await coll.aggregate([{ $collStats: { storageStats: {} } }], { maxTimeMS: READ_MAX_TIME_MS }).toArray();
+    const storages = shards.map((s) => s.storageStats).filter(Boolean);
+    if (storages.length === 0) return undefined;
+    return storages.reduce((sum, s) => sum + Number(s.storageSize ?? 0) + Number(s.totalIndexSize ?? 0), 0);
+  } catch {
+    return undefined;
+  }
+}
+
+async function listIndexes(coll: MongoCollection, kind: "table" | "view"): Promise<IndexInfo[]> {
+  if (kind === "view") return [];
   try {
     const raw = await coll.indexes();
     return raw
@@ -93,6 +112,7 @@ async function listIndexes(coll: MongoCollection): Promise<IndexInfo[]> {
         primary: idx.name === "_id_",
         method: typeof idx.key?.[keys[0] ?? ""] === "string" ? String(idx.key[keys[0] ?? ""]) : "btree",
         partial: idx.partialFilterExpression !== undefined,
+        ttlSeconds: typeof idx.expireAfterSeconds === "number" ? idx.expireAfterSeconds : undefined,
       }));
   } catch {
     return [{ name: "_id_", columns: ["_id"], unique: true, primary: true, method: "btree", partial: false }];

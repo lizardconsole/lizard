@@ -4,9 +4,8 @@ import Keyv from "keyv";
 import KeyvSqlite from "@keyv/sqlite";
 import KeyvRedis from "@keyv/redis";
 
-import { APP_NAME } from "@/lib/brand";
+import { APP_SLUG } from "@/lib/brand";
 import { createGlobal } from "@/lib/global";
-import { lower } from "@/lib/str";
 import { logger } from "@/lib/logger";
 import { cacheConfig, type CacheConfig } from "./config";
 
@@ -29,7 +28,7 @@ export function createKeyvStore(config: CacheConfig) {
 }
 
 export const cache = createGlobal("cache.keyv", () => {
-  const keyv = new Keyv({ store: createKeyvStore(cacheConfig), namespace: lower(APP_NAME) });
+  const keyv = new Keyv({ store: createKeyvStore(cacheConfig), namespace: APP_SLUG });
   keyv.on("error", (err: unknown) => logger.warn({ err }, "cache store error"));
   return keyv;
 });
