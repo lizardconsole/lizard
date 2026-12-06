@@ -49,4 +49,3 @@ export function getPath(obj: Record<string, unknown>, path: string): unknown {
   }
   return cur;
 }
-

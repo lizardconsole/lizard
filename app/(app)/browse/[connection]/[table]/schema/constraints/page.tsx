@@ -94,7 +94,10 @@ export default function ConstraintsTab() {
           ))
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5 border-t px-4 py-2.5 text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <div
+          className="flex flex-wrap items-center gap-1.5 border-t px-4 py-2.5 text-[11.5px]"
+          style={{ color: "var(--muted-foreground)" }}
+        >
           <span title="Columns that lead a full index, so sorting or filtering on them doesn't scan the whole table">
             Fast to sort &amp; filter by
           </span>
@@ -139,7 +142,10 @@ function KeyRowItem({ row }: KeyRowItemProps) {
   const composite = columns.length > 1;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[12.5px]">
-      <div className="flex min-w-0 flex-wrap items-center gap-1" title={composite ? `Only "${columns[0]}" is usable on its own for sorting or ranging` : undefined}>
+      <div
+        className="flex min-w-0 flex-wrap items-center gap-1"
+        title={composite ? `Only "${columns[0]}" is usable on its own for sorting or ranging` : undefined}
+      >
         {columns.map((c, i) => (
           <Fragment key={`${i}-${c}`}>
             {i > 0 && <ChevronRight className="size-3" style={{ color: "var(--muted-foreground-faint)" }} />}
