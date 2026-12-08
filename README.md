@@ -4,7 +4,7 @@
 
 Point Lizard at one or many databases — mix engines freely — and get:
 
-- **Auto-generated CRUD UI** — browse, filter, edit every table across every schema and database, derived entirely from schema introspection. Zero configuration.
+- **Auto-generated CRUD UI** — browse, filter, edit every table across every schema and database, derived entirely from schema introspection. Zero configuration. Every table shows its row estimate and on-disk size (sort by name, size or rows), the database total sits beside the schema count, and each table's keys, indexes and MongoDB TTLs are laid out on one page.
 - **Natural-language querying** — ask "top 10 customers by orders last month" and watch it work: an on-demand AI agent explores just the tables it needs (never a full schema dump), streams its progress live — which tables it's reading, the SQL it lands on — and can be stopped mid-run. The generated SQL is always shown and editable before/after it runs.
 - **One-click & prompt-driven charts** — visualize any result (auto-picked from the result's own shape — time series, comparison, single value, or a plain table when nothing's chartable), or describe a chart in words. A single chart can join data living in different microservice databases.
 - **Dashboards** — save charts as panels; each panel may pull from different databases. Panel edits are a draft until you hit Save, which snapshots a version (capped at 100 per dashboard) you can restore from later — nothing is written until you say so, and nothing is lost by accident.
@@ -74,7 +74,7 @@ Lizard **never issues DDL against your databases** and never stores anything in 
 
 The model is never handed your whole schema. Instead it gets a cheap, name-only skeleton (every connection/schema/table, no columns) and a small set of tools it calls on demand:
 
-- `search_schema` — fuzzy-match table/column names and comments fleet-wide, for business language that doesn't literally match a table name. Takes multiple terms in one call.
+- `search_table_or_column` — fuzzy-match table/column names and comments fleet-wide, for business language that doesn't literally match a table name. Takes multiple terms in one call.
 - `describe_table` — full column detail (types, PK/FK/enum/nullable) for exactly one table.
 - `get_relations` — real and virtual foreign keys touching one table, in either direction, so it can discover a related table it wasn't told about up front.
 
@@ -127,6 +127,8 @@ Settings that take a path are written as URLs (`LIZARD_METADATA_URL`, `LIZARD_CA
 | `LIZARD_SCHEMA_META_STALE_TIME_MS`  | how long the browser keeps a connection's schema before refetching (default `3600000`); column edits refresh it immediately                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `LIZARD_TABLE_SSR_TIMEOUT_MS`       | longest the table page waits server-side for its schema before rendering without it (default `1500`)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `LIZARD_TABLE_SSR_MAX_COLUMNS`      | skip server-side schema loading for schemas with more columns than this (default `5000`)                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `LIZARD_DATABASE_SIZE_TIMEOUT_MS`   | longest the browse page waits for a database's total size before showing it without one (default `5000`, minimum `100`)                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `LIZARD_LLM_DOCTOR_PROBE_TIMEOUT_MS` | longest a single AI doctor relationship check may run before it's reported as unchecked (default `15000`, `1000`–`30000`)                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `LIZARD_AUTH_MODE`                  | `password` \| `sso` \| `hybrid` — how people sign in (default `password`, or `sso` when `LIZARD_SSO_URL` is set) — see [Sign-in and single sign-on](#sign-in-and-single-sign-on)                                                                                                                                                                                                                                                                                                                                                         |
 | `LIZARD_SSO_URL`                    | OpenID Connect provider as `https://CLIENT_ID:CLIENT_SECRET@<issuer>?name=…&domain=…` — required for `sso` / `hybrid`                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `LIZARD_PUBLIC_URL`                 | optional public URL used for the SSO redirect URI; defaults to the `X-Forwarded-*` / `Host` headers                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -262,6 +264,12 @@ Retention is a security control here, not just disk hygiene: entries store the f
 
 ## Development
 
+### Local database fleet
+
+`npm run db:up` starts six seeded databases with Docker Compose: three Postgres, two MySQL and one MongoDB. They share one customer domain (`users_service` and `orders_service` on Postgres, `support_service` on MySQL, `events_service` on MongoDB) with virtual relationships between them, plus eight demo dashboards, including cross-engine ones. The seeder (`seed/`, its own package) registers the connections in the metadata database named by `LIZARD_METADATA_URL` once the app's migrations have created it; the dashboards belong to `LIZARD_ADMIN_EMAIL`. The Pagila and Sakila sample databases are opt-in. Connection details, logins and the `SEED_*` switches are in [seed/README.md](seed/README.md).
+
+### Commands
+
 ```bash
 npm run dev              # dev server on :3111
 npm test                 # guard adversarial suite + database unit tests (metadata on SQLite)
@@ -277,7 +285,7 @@ LIZARD_TEST_DUCKDB_URL="http://:…@localhost:9494" \
 npm run build             # production build
 ```
 
-Architecture, subsystem design, and the phased plan live in [PLAN.md](PLAN.md).
+How Lizard works inside is in [ARCHITECTURE.md](ARCHITECTURE.md); rules for contributors and coding agents are in [AGENTS.md](AGENTS.md).
 
 ## License
 

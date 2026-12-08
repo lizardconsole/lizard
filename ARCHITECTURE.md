@@ -1,0 +1,217 @@
+# Lizard architecture
+
+How Lizard works inside, for contributors and coding agents. What it does and how to run and configure it is in [README.md](README.md); this file never repeats that and links to it instead. Rules that must not be broken are in [AGENTS.md](AGENTS.md).
+
+## Principles
+
+- **A fleet is one surface.** Data is split across many databases (one per service). Reads and analytics may span connections and engines; **writes always target exactly one connection** — no cross-connection writes, no distributed transactions.
+- **Zero config.** Everything is derived from introspection. Overrides only refine; Lizard works with none.
+- **Never change a target database.** No DDL, no Lizard tables, nothing installed. All Lizard state lives in its own metadata store. The single exception is the index doctor's **Apply**, run by a user with write access.
+- **Model output is untrusted.** The database role and read-only execution are the security boundary, not the prompt.
+- **Three stores, three lifetimes.** The metadata DB is the source of truth (never lose it); file storage holds uploads (durable); the cache is disposable and every cached value must be recomputable.
+- **Stateless instances.** Anything two instances must agree on (cache, invalidation, query permits, export downloads) goes through the cache store and bus, so with Redis + Postgres metadata any number of instances can run behind a load balancer.
+- **Every path is bounded.** Queries have a row limit and a timeout, fan-out has concurrency limits, and a slow item never blocks a fast one.
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| App | Next.js 16 (App Router) + TypeScript, React 19, Node 26 |
+| UI | Tailwind + shadcn/ui on Base UI, next-themes; TanStack Table and Query; React Flow (`@xyflow/react`) for relationship diagrams |
+| Charts | ECharts (`echarts-for-react`) |
+| Target databases | `pg`, `mysql2`, `mongodb` — one pool per connection, separate read and write pools |
+| Dynamic SQL | Kysely (identifiers are only known at runtime, so no compile-time ORM) |
+| Federation | DuckDB (`@duckdb/node-api`), embedded or a DuckDB server |
+| AI | AI SDK (`ai`) with Anthropic, OpenAI, Google and DeepSeek providers, any OpenAI-compatible gateway |
+| Validation | zod 4 at every boundary (API input, AI tool input/output, config) |
+| Metadata store | Kysely over SQLite (`better-sqlite3`) or Postgres |
+| Cache & bus | Keyv over SQLite or Redis; `ioredis` for pub/sub and leases |
+| File storage | `@minimajs/disk` — local directory or S3/MinIO |
+| Auth | scrypt passwords, DB-backed sessions, OIDC via `openid-client` |
+
+## Repository layout
+
+```
+app/
+├─ (app)/                  # signed-in UI: browse, explore, ai, dashboards, views, settings, audit, profile
+├─ login/                  # sign-in, setup
+└─ api/                    # route handlers (thin HTTP adapters) + backend modules colocated with them
+   ├─ database/            # engine layer
+   │  ├─ driver.ts         #   Dialect / Driver interfaces — the seam every domain calls through
+   │  ├─ registry.ts       #   engine → driver / dialect
+   │  ├─ pool/             #   per-connection read/write pools, idle eviction
+   │  ├─ postgres/ mysql/  #   relational dialects, pools, cancellation
+   │  ├─ mongo/            #   native driver browse/CRUD/search + DuckDB SQL client
+   │  └─ duckdb/           #   file connections: pool, file tables, widget casts, .duckdb cache
+   ├─ ai/                  # agent, tools, prompts, provider, doctor, index doctor, chart/dashboard generation
+   └─ catalog/ data/ query/ dashboards/ …
+lib/
+├─ introspect/             # catalog, heuristics (humanize), overrides, virtual FKs, DBML
+├─ guard/                  # guardSql, expression fragment guard
+├─ federation/             # DuckDB runtime, target, server guard, literals, semaphore
+├─ ai/                     # doctor batching/findings, relationship verifier, index coverage
+├─ metadata/               # metadata store (Kysely)
+├─ cache/ bus/ storage/    # shared state (see Cache & shared state)
+├─ execute.ts              # guarded single and batch execution
+└─ query-cache.ts          # fresh / stale / expired result cache
+config/                    # every tunable, read from env (`LIZARD_<CONSTANT_NAME>`) through config/env.ts
+migrations/                # Kysely migrations for the metadata store, one file per table
+seed/                      # self-contained local dev fleet (own package.json) — see seed/README.md
+tests/                     # unit, database, guard, integration, evals
+```
+
+Files live with the route that uses them and move up only to the nearest shared parent. `lib/` holds what several areas share.
+
+## Engines
+
+All engines sit behind the `Dialect` / `Driver` interface in `app/api/database/driver.ts`. Domains (guard, AI, federation, introspection, CRUD) call through it, never into an engine folder.
+
+- **Postgres and MySQL** share the relational path; the dialect supplies the differences (quoting, parameters, `LIKE`/`ILIKE`, casts, error codes, `RETURNING`, savepoints). Both dialects set `supportsSavepoints: true`; DuckDB sets it to `false`.
+- **MongoDB** is a separate implementation: the catalog is inferred by sampling documents, browsing and search use the native driver, and every SQL path (AI, SQL mode, relationship checks, computed columns) goes through DuckDB's community `mongo` extension. Its write guard is the read user's `read` role — see README § MongoDB.
+- **DuckDB file connections** — see [File connections](#file-connections).
+- **The schema level is always present.** Data is addressed `connection → schema → table`. Engines without schemas report a synthetic one (MySQL: the database name; MongoDB: `default`; files: `main`).
+- **A MySQL connection is one database.** A server with several databases registers as several connections, so a cross-database join there goes through federation.
+- **Schema is optional only in the browse URL** (`/browse/<connection>/<table>?schema=…`): the UI resolves it (single schema → that one; Postgres → `public`; otherwise ask). API paths stay fully qualified (`/api/data/[connection]/[schema]/[table]`).
+
+## Introspection
+
+`lib/introspect/catalog.ts` builds a catalog per connection across all non-system schemas, cached per connection (see [Cache](#cache--shared-state)) and refreshed on demand. Introspection is scoped — only what a page needs — and the catalog cache is bounded by column count.
+
+Per table it captures columns (type, nullable, default, generated, position), primary key, foreign keys, unique and check constraints, indexes, enums, comments, a row estimate and:
+
+- **Size** (`sizeBytes`): table + TOAST + index pages × `block_size` from `pg_class`, summed over partitions through `pg_inherits` — never `pg_total_relation_size`, which takes locks. MySQL uses `data_length + index_length`; MongoDB sums `storageSize + totalIndexSize` across every `$collStats` shard. Empty for views and never-analyzed Postgres tables. The database total comes from `/api/catalog/[connection]/size` (`pg_database_size`, a MySQL `information_schema` sum, Mongo `dbStats`), bounded by `LIZARD_DATABASE_SIZE_TIMEOUT_MS`, `null` on failure.
+- **TTL** (`ttlSeconds`) from MongoDB's `expireAfterSeconds`.
+
+`lib/introspect/heuristics.ts` derives the UI from that: display column (first text non-PK column, or `name`/`title`/`label`/`email`), widget per type (FK → reference picker, enum / check-IN → select, boolean → toggle, dates → pickers, JSON → editor, long text → textarea), and readonly generated and `created_at`/`updated_at` columns. `humanize` (identifiers), `humanize.bytes` and `humanize.duration` live here too.
+
+## Overrides and virtual relationships
+
+Stored in the metadata store, keyed by connection / schema / table / column: label, widget, hidden, readonly, order, help, display column, hidden tables. Overrides can target a **schema pattern** (`org_*`) for multi-tenant databases.
+
+**Virtual foreign keys** declare relationships the database doesn't have, including across connections and engines: composite keys, value transforms, constant predicates, and `$schema` templating for tenant-local joins. They power reference pickers and labels, the relationship diagram, and are the **only** way the AI may join across connections.
+
+Label, widget and flag edits are gated by team role (`usePermission().canManage`), not by connection write access.
+
+## Data and CRUD
+
+- **List:** server-side filter, sort and search, keyset-friendly pagination; identifiers always go through Kysely references, never string concatenation.
+- **Read:** one record plus one level of related records, including cross-connection ones through virtual FKs (a second query to the other connection, merged — no join needed).
+- **Write:** forms built from the schema plus overrides, validated client- and server-side, run on the connection's write pool in a transaction. Constraint errors are mapped to readable messages.
+- **Timezones:** the browser's zone is validated server-side (`lib/timezone.ts` maps legacy IANA aliases) and set per session on Postgres, MySQL and DuckDB; UTC is the fallback. MySQL gets `+00:00`, never `Z`.
+- Every insert, update and delete publishes a row event (`publishRowEvent`) that clears the table's suggestion caches and drives live updates.
+
+## Query execution and safety
+
+The security model users rely on is in README § Security model. Internally:
+
+- **`guardSql`** (`lib/guard/guard.ts`) is intentionally small: it rejects empty input and more than one statement, and wraps the query as `SELECT * FROM (…) AS _lizard_q … LIMIT n` so every result is capped. It does **not** decide read-only — that is enforced underneath it.
+- **Read-only enforcement** is layered below the guard: Postgres and MySQL queries run on the read role inside a read-only transaction with a statement timeout (`config/database.ts`); DuckDB attaches every database `READ_ONLY` and locks its configuration and filesystem before any model SQL runs; MongoDB relies on the read user's role.
+- **`assertSafeFragment`** (`lib/guard/expr-guard.ts`) guards SQL fragments that users supply for computed columns and filters.
+- **On a DuckDB server**, `assertAllowedOnServer` (`lib/federation/duckdb-guard.ts`) replaces the embedded lockdown — see [DuckDB engine](#duckdb-engine).
+- **Cancellation** destroys the underlying connection (`postgres/cancel.ts`, `mysql/cancel.ts`) rather than abandoning the wait.
+- **Per-connection concurrency** is capped by permits (`LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION`), shared across instances through Redis leases.
+- Every query and write goes to the audit log (buffered, batched — see README § Audit log retention).
+
+## AI
+
+The provider is picked from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`). The model never receives the whole schema: it gets a name-only skeleton and calls tools (`app/api/ai/tools/`) — `search_table_or_column`, `describe_table`, `get_relations`, `preview_data`, `test_relation` — then a terminal tool (`submit_plan`, or a chart/dashboard plan) whose output is validated and executed through the same path as every other query. Progress streams over SSE and Stop aborts both the LLM call and the database work. Tool results are cached (`tool-cache.ts`).
+
+- **Schemas sent to the LLM** must not contain type arrays (Gemini/Vertex rejects `["string","null"]`). Use `optional()` from `lib/zod.ts` — it accepts `null` without emitting it.
+- **Connection doctor** (`app/api/ai/doctor/`): the model proposes relationships and labels in batches; each proposed relationship is test-queried by `lib/ai/relationship-verifier.ts`. Every batch has its own deadline, concurrency limit and client pool; each probe is capped by `LIZARD_LLM_DOCTOR_PROBE_TIMEOUT_MS` (default 15s, max 30s) and a timed-out probe is reported as unchecked, so one un-indexed table can't stall the phase. A permit is released only when its probe actually settles. Applying findings writes virtual FKs and labels to the metadata store only.
+- **Index doctor** (per dashboard): panel SQL is grouped per connection and batched to the model (`LIZARD_LLM_INDEX_DOCTOR_BATCH_*`), then every suggestion is re-checked deterministically against the live catalog (`lib/ai/index-coverage.ts`): indexes already covered (same leading columns) are dropped and overlapping ones merged. Output is one SQL script; **Apply** runs it statement by statement on the write role.
+- **Dashboard generation** plans panels, runs every query and sends failures back with the real error to be fixed.
+
+## Charts and dashboards
+
+A chart spec is declarative and serializable — query, connection set, chart type, fields — so it survives reloads and can be edited by hand or by the AI. One-click charts are picked from the result's shape (time series, comparison, single value, or a table). Dashboards are pages of blocks (table, chart, kanban, gallery) with URL-backed variables, an optional date range, tags, versions (capped at 100, restorable) and JSON import/export.
+
+Execution — keep these properties when changing it:
+
+- **One streamed batch per connection.** The browser groups panels by connection and posts each group to `/api/query/batch` (`query-batch-loader.ts`); the route streams one SSE event per panel as it finishes. Never return a batch as one all-or-nothing body.
+- **Shared work queue.** `runGuardedQueryBatch` (`lib/execute.ts`) runs up to the per-connection concurrency of workers, each holding one read connection in a read-only transaction and pulling the next query from a shared queue, so a slow query never strands others. Read pools must stay larger than the worker count.
+- **Savepoints isolate panels** on Postgres and MySQL (`<APP_SLUG>_batch_<n>`), so one failing panel doesn't abort the transaction. DuckDB has no savepoints and runs panels without them (`supportsSavepoints`).
+- **Fresh → stale → expired cache** (`lib/query-cache.ts`): fresh for the panel's `cacheSeconds`, then served instantly for `LIZARD_QUERY_STALE_SECONDS` while one background refresh runs. Only a cold cache makes a viewer wait.
+- **No duplicate cold runs.** Identical queries in a batch run once, a query already running for another batch is awaited (`batchFlights`), and single queries use `SingleFlight`. If the shared run fails, the waiter runs the query itself.
+
+## Federation
+
+A query spanning connections — or touching MongoDB at all — runs on DuckDB: each involved connection is `ATTACH`ed read-only with its read credentials (Postgres and MySQL natively, MongoDB through the community `mongo` extension), one statement runs across them, and filters are pushed down. The actor may only attach connections they can read. How it looks to users: README § Cross-database queries.
+
+The `mongo` extension is published per DuckDB release. Before upgrading `@duckdb/node-api`, check that `community-extensions.duckdb.org/v<version>/<platform>/mongo.duckdb_extension.gz` exists — 2.0.1 shipped without it, so the package is pinned to `2.0.0-r.1`.
+
+### DuckDB engine
+
+`LIZARD_DUCKDB_URL` is parsed into a target (`lib/federation/duckdb-target.ts`) and applied in `lib/federation/duckdb-runtime.ts`: `memory://` (embedded, private per query), `file:///dir` (embedded, spills to `temp_directory`), or `http(s)://:<token>@host:port` (a DuckDB server over the Quack protocol). User-facing behaviour: README § DuckDB engine.
+
+Facts established against DuckDB 2.0 (`tests/integration/duckdb-server.test.ts`):
+
+- Only `quack:host:port` is a client URI; `http://…` would be read as a remote file. Lizard maps `http(s)://` to it. Local hosts default to HTTP and others to HTTPS; `DISABLE_SSL true` on `ATTACH` is the only working override.
+- After `CONNECT`, `INSTALL` and `ATTACH` run on the server and are visible to every session.
+- Driver-bound parameters are not carried. `PREPARE` + `EXECUTE(<literals>)` + `DEALLOCATE` as separate calls works — `readAll` does that, rendering values with `toDuckDBLiteral` (`lib/federation/duckdb-literal.ts`).
+- Client interrupts don't stop server work; a cancelled statement runs to completion.
+- There's no per-session sandbox (`disabled_filesystems`, `lock_configuration` are global only), so every query is parsed with `json_serialize_sql` and rejected by `assertAllowedOnServer` if it names a catalog outside its connections or calls a file, environment or remote-access function.
+
+How the server is used:
+
+- One shared client attaches the server as `lizard_server` and re-attaches after a failure. Each query opens a bounded session (`openServerSession`) and `CONNECT`s.
+- **Attach once per process, fresh:** `ensureAttachedOnServer` is a per-connection singleton that runs `DETACH IF EXISTS` + `ATTACH` (+ the engine's `INSTALL`/`LOAD`) on first use. Restarts, replicas and failed `CONNECT`s therefore re-attach with current credentials. A connection change queues the old name for detaching on the next server connection.
+- `DuckDBSession.bounded` races work against the federation timeout and the caller's signal; disposal waits for in-flight work, because closing a DuckDB connection mid-query crashes natively.
+- `MongoDuckdbClient` runs on the server when one is configured (same attach and guard, then `USE <conn>.<db>`), otherwise on the pooled embedded instance (`mongo/duckdb-pool.ts`).
+- **Stays embedded in server mode:** only queries touching a file connection, because the file cache is on Lizard's disk.
+
+## File connections
+
+A connection can be an uploaded file (engine `duckdb`), offered only when `LIZARD_STORAGE_URL` is set. Accepted types are in `lib/connection-files.ts`.
+
+- Stored as `<extension>/<uuidv7>.<extension>`; the label defaults to the file name and the name to its snake_case. **Replace file** swaps the stored file; the old one is deleted when nothing references it.
+- Header-row choice for CSV/TSV/XLSX is stored in the connection's `options` (`filename=…&header=true|false`) and always passed to DuckDB — never auto-detected, which fails on all-text sheets.
+- One table per file; each XLSX sheet is a table. Tables live in schema `main` and are addressed `connection.table`. XLSX loads as `VARCHAR`; a column widget drives a cast (`duckdb/widget-casts.ts`).
+- The file is materialized once into a read-only `.duckdb` keyed by connection + file + widget signature (`file-cache.ts`); with Redis the built file is shared with other instances (up to `LIZARD_FILE_CACHE_SHARE_MAX_BYTES`). A leased per-connection instance (`duckdb/pool.ts`) is retired when the connection or its overrides change.
+- File connections are read-only: browse, AI, charts and dashboards work; writes don't.
+
+## Cache & shared state
+
+`lib/cache/` is the only cache API — use it instead of module-level `Map`s for anything that outlives a request or is shared across instances.
+
+- **`cache`** — the Keyv instance, namespace `APP_SLUG` (`lib/brand.ts`). Store failures are logged, never thrown into a request.
+- **`cached(key, fn, { ttl })`**, `cached.revalidate`, `cached.invalidate` — read-through; `ttl` may be a function of the value (connection status: 30s healthy, 5s failing). Hash unbounded inputs with `hashKey(...)`. A cache failure degrades to a miss.
+- **`cacheNamespace(name)`** — O(1) clear by bumping an epoch in the key (`ns:<name>:<epoch>:<key>`).
+- **Invalidation is part of the write path:** `invalidateCatalog` on connection edit or refresh (and bumps a generation so an in-flight introspection can't write a stale catalog back); per-table suggestion namespaces on every row write; connection status on save and delete.
+- **Bus** (`lib/bus`): an `EventTarget` that fans out over Redis pub/sub — live row events and cross-instance invalidation. With Postgres metadata, the in-memory metadata caches stay coherent through `LISTEN`/`NOTIFY`.
+- **Per-user client cache** (`request.cache`, `/api/cache`, capped by `LIZARD_CLIENT_CACHE_MAX_BYTES`) replaces `localStorage` for state that follows a user across devices.
+- Disposable data is never migrated: cache formats, client cache keys and old URLs just change.
+
+## Metadata store
+
+Chosen by `LIZARD_METADATA_URL` (README § Metadata database). All access goes through Kysely (`lib/metadata/db.ts`) so one set of queries serves SQLite and Postgres; the few dialect differences sit behind small helpers. Multi-statement writes run in transactions. Migrations in `migrations/` (one `<Date.now()>_<table>.ts` per table, registered in `migrations/list.ts`) run at startup on either backend, under an advisory lock on Postgres.
+
+Tables, by area:
+
+- **Connections:** `connections` (engine `postgres | mysql | mongo | duckdb`, read and write credentials encrypted with `lib/crypto.ts`; a file connection's `host` is its storage key), `connection_tags`.
+- **Console:** `table_overrides`, `column_overrides`, `columns` (computed columns), `virtual_fks`, `saved_views`, `explore_views`, `record_comments`, `histories`.
+- **Per-user preferences:** `user_prefs`, `user_conn_prefs`, `user_table_prefs`, `user_column_prefs`.
+- **Dashboards:** `dashboards`, `panels`, `dashboard_versions`, `dashboard_pins`, `dashboard_teams`, `dashboard_tags`, `tags`.
+- **Access:** `users` (no role column — admin is membership of the `admin` team; empty `password_hash` for SSO-only accounts), `sessions`, `user_identities` (OIDC issuer + subject), `teams`, `team_members` (`reader | editor | manager`), `team_connections` (`read | write`), `team_labels`, `team_tags`.
+- **Audit:** `audit_log`.
+
+## Auth and SSO
+
+Modes, provider setup and role mapping are in README § Sign-in and single sign-on. Internals:
+
+- `config/auth.ts` resolves the mode; contradictory settings stop startup (`instrumentation.ts`). `LIZARD_SSO_URL` is parsed once and its secret never logged.
+- Flow (`app/api/auth/sso/{start,callback}`, `lib/auth/oidc.ts`): authorization code + PKCE, state and nonce in a 10-minute httpOnly cookie scoped to `/api/auth/sso`, which also pins the redirect URI. Discovery is cached. The ID token is verified once and discarded; the user then gets an ordinary Lizard session, so `permission.*` and route guards don't know about SSO.
+- `lib/auth/sso.ts` finds the user by `user_identities`, else links by verified email (never to an account already linked from the same issuer), else creates one; a racing duplicate first sign-in reuses the winner. Redirect targets are resolved against a probe origin to reject `/\t/evil.com`-style paths.
+- `lib/auth/sso-roles.ts` parses the `roles` claim and `syncTeams` overwrites memberships at every sign-in. `lib/auth/auth-mode.ts` rejects password and membership changes server-side where SSO owns them.
+
+## Configuration
+
+- Every tunable lives in `config/` and is read from `LIZARD_<CONSTANT_NAME>` through `config/env.ts`.
+- `env.int` / `env.number` take `{ min, max }` and **throw at startup** with the variable name and the allowed range — never clamp or ignore.
+- `env.url` reads every URL-valued setting. It resolves relative `file://` / `sqlite://` paths against the working directory, rejects raw `?`, `#` and invalid `%` escapes in path URLs, never puts the value in an error, and returns a cached `URL` that callers must copy before changing.
+- `instrumentation.ts` validates settings and logs the resolved modes at boot.
+
+## Deployment
+
+- The Docker image (Node 26.14.0, `Dockerfile`) contains only the standalone build — no sources. Runtime paths go through `joinRuntimePath` / `resolveFromCwd` (`lib/resolve-path.ts`); a bare `path.join(runtimeDir, …)` makes Next's file tracer copy matching source files into the build.
+- `.github/workflows/docker-publish.yml` publishes the image when a GitHub release is published (from the CLI or a UI draft), or by manual dispatch.
+- The local dev fleet (`npm run db:up`) and its seeder are described in README § Development and `seed/README.md`.

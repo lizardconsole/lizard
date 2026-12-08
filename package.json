@@ -35,7 +35,7 @@
     "@dbml/core": "^13.1.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
-    "@duckdb/node-api": "^2.0.1-r.1",
+    "@duckdb/node-api": "2.0.0-r.1",
     "@keyv/redis": "^6.1.0",
     "@keyv/sqlite": "^6.1.0",
     "@lezer/highlight": "^1.2.5",
