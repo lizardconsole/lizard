@@ -163,7 +163,22 @@ SSO is OpenID Connect (authorization code + PKCE) against any standards-complian
 LIZARD_SSO_URL=https://CLIENT_ID:CLIENT_SECRET@keycloak.acme.io/realms/corporate?name=Keycloak&domain=acme.io
 ```
 
-The part after `@` is the issuer — it must serve `<issuer>/.well-known/openid-configuration` (Keycloak: `…/realms/<realm>`, Entra ID: `https://login.microsoftonline.com/<tenant-id>/v2.0`, Okta: `https://<org>.okta.com/oauth2/default`). Options: `name` labels the sign-in button, `domain` (repeatable) restricts which email domains may sign in, `scope` overrides the default `openid email profile`. Register `<your Lizard URL>/api/auth/sso/callback` as the redirect URI; Lizard derives its own URL from `X-Forwarded-Proto`/`X-Forwarded-Host` unless `LIZARD_PUBLIC_URL` is set.
+The part after `@` is the issuer — it must serve `<issuer>/.well-known/openid-configuration`. Its path differs per provider:
+
+| Provider | `LIZARD_SSO_URL` |
+| --- | --- |
+| Microsoft Entra ID | `https://<application-id>:<secret-value>@login.microsoftonline.com/<tenant-id>/v2.0?name=Microsoft` |
+| Okta | `https://<client-id>:<secret>@<org>.okta.com/oauth2/default?name=Okta` |
+| Keycloak | `https://<client-id>:<secret>@keycloak.acme.io/realms/<realm>?name=Keycloak` |
+
+For **Entra ID**, take every value from the app registration's _Overview_ and _Certificates & secrets_ pages:
+
+- `<application-id>` is the _Application (client) ID_ and `<tenant-id>` the _Directory (tenant) ID_ (a GUID; a verified domain such as `acme.onmicrosoft.com` works too).
+- Use the secret's **Value**, not its _Secret ID_. The value is shown only once, when you create it.
+- Keep `/v2.0` at the end. Without it Entra serves its v1 metadata, whose issuer (`https://sts.windows.net/<tenant-id>/`) doesn't match.
+- Use your own tenant, never `common`, `organizations` or `consumers` — their metadata has a `{tenantid}` placeholder as the issuer, so sign-in fails.
+
+Options: `name` labels the sign-in button, `domain` (repeatable) restricts which email domains may sign in, `scope` overrides the default `openid email profile`. Register `<your Lizard URL>/api/auth/sso/callback` as the redirect URI; Lizard derives its own URL from `X-Forwarded-Proto`/`X-Forwarded-Host` unless `LIZARD_PUBLIC_URL` is set.
 
 **Roles.** The provider decides which teams a user is in through a `roles` claim in the **ID token** — an array of strings:
 
@@ -176,7 +191,7 @@ Every value must be exactly one of these. A team without a role (`finance`), a t
 
 Each provider puts roles in the ID token differently:
 
-- **Entra ID** — define app roles (`admin`, `finance:reader`, …) on the app registration and assign them under _Enterprise applications → Users and groups_; Entra emits them as `roles` by default. Enable the optional `email` claim.
+- **Entra ID** — define app roles (`admin`, `finance:reader`, …) on the app registration and assign them under _Enterprise applications → Users and groups_; Entra emits them as `roles` by default. Enable the optional `email` claim. Entra doesn't send `email_verified`, so an Entra sign-in can create a new account but can't link to an existing Lizard account with the same email — delete that account first, or sign that person in with a password in `hybrid` mode.
 - **Keycloak** — create client roles on the Lizard client, then add a _User Client Role_ mapper (client = your Lizard client, token claim name `roles`, multivalued, **Add to ID token** on) under _Client scopes → <client>-dedicated_. Check it with _Client scopes → Evaluate → Generated ID token_.
 - **Okta** — add a `roles` claim to the authorization server, included in the ID token.
 - **Google** — Google's OIDC never sends roles or groups, so it can't drive team membership on its own.
