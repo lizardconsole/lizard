@@ -71,11 +71,7 @@ export async function mongoDisplayColumn(conn: ConnectionConfig, table: TableInf
   return guessDisplayColumn(table);
 }
 
-function rowProjection(
-  overrides: ColumnOverride[],
-  shape: RowShape,
-  keep: (string | null)[],
-): Record<string, 0 | 1> | undefined {
+function rowProjection(overrides: ColumnOverride[], shape: RowShape, keep: (string | null)[]): Record<string, 0 | 1> | undefined {
   const prunable = overrides.filter((o) => o.hidden || (shape === "rows" && o.hiddenInGrid)).map((o) => o.column);
   if (prunable.length === 0) return undefined;
   const keepSet = new Set(keep.filter((c): c is string => !!c));

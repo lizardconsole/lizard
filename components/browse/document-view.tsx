@@ -136,14 +136,7 @@ function DocumentCard({ doc, redacted, ejson, href }: DocumentCardProps) {
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </Button>
         {href && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="View"
-            title="View"
-            nativeButton={false}
-            render={<Link href={href} />}
-          >
+          <Button variant="ghost" size="icon-xs" aria-label="View" title="View" nativeButton={false} render={<Link href={href} />}>
             <Eye className="size-3.5" />
           </Button>
         )}

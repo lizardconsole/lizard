@@ -23,13 +23,7 @@ import { useGridState, type SortDirection } from "@/components/browse/use-grid-s
 import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
-import {
-  availableViews,
-  kanbanGroupColumns,
-  dateColumns,
-  selfRefColumn,
-  type ViewType,
-} from "@/components/browse/view-types";
+import { availableViews, kanbanGroupColumns, dateColumns, selfRefColumn, type ViewType } from "@/components/browse/view-types";
 import { DocumentView } from "@/components/browse/document-view";
 import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type CalendarCursor } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
@@ -616,7 +610,8 @@ export function TableClient() {
         return (
           empty && (
             <p className="px-1 py-6 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              No {rowNoun}{filterSet.conditions.length ? " match the filters" : ""}.
+              No {rowNoun}
+              {filterSet.conditions.length ? " match the filters" : ""}.
             </p>
           )
         );
@@ -628,7 +623,14 @@ export function TableClient() {
           onChange={setPage}
           total={data?.total}
           pageSize={pageSize}
-          suffix={data?.total != null && <> · {data.total.toLocaleString()} {rowNoun}</>}
+          suffix={
+            data?.total != null && (
+              <>
+                {" "}
+                · {data.total.toLocaleString()} {rowNoun}
+              </>
+            )
+          }
           className="mt-3"
         />
       )}
