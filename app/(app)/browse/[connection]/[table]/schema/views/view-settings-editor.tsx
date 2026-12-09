@@ -33,7 +33,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
-const TOGGLEABLE_VIEW_TYPES: Exclude<ViewType, "table">[] = ["gallery", "kanban", "calendar", "tree"];
+const TOGGLEABLE_VIEW_TYPES: Exclude<ViewType, "table">[] = ["documents", "gallery", "kanban", "calendar", "tree"];
 
 interface SaveViewVars {
   existing: SavedView | undefined;

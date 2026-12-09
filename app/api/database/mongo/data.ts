@@ -1,11 +1,11 @@
 import type { RowCountResponse } from "@/lib/types/route";
-import type { Document } from "mongodb";
+import { BSON, type Abortable, type Collection, type Document, type Filter, type FindOptions } from "mongodb";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
-import type { ListParams, GroupedListParams, ExportSpec, WriteOptions } from "@/app/api/data/crud";
+import type { ListParams, GroupedListParams, ExportSpec, WriteOptions, RowShape } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
@@ -23,6 +23,8 @@ import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filter
 import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
+
+interface ListFindOptions extends FindOptions, Abortable {}
 
 interface IdDocument {
   _id: unknown;
@@ -69,13 +71,12 @@ export async function mongoDisplayColumn(conn: ConnectionConfig, table: TableInf
   return guessDisplayColumn(table);
 }
 
-async function gridProjection(
-  conn: ConnectionConfig,
-  table: TableInfo,
+function rowProjection(
+  overrides: ColumnOverride[],
+  shape: RowShape,
   keep: (string | null)[],
-): Promise<Record<string, 0 | 1> | undefined> {
-  const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
-  const prunable = overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column);
+): Record<string, 0 | 1> | undefined {
+  const prunable = overrides.filter((o) => o.hidden || (shape === "rows" && o.hiddenInGrid)).map((o) => o.column);
   if (prunable.length === 0) return undefined;
   const keepSet = new Set(keep.filter((c): c is string => !!c));
   const projection: Record<string, 0 | 1> = {};
@@ -106,14 +107,22 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   const where = await whereFor(conn, table, params.filters, params.combinator, params.search);
   const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
   const skip = Math.max(params.page, 0) * pageSize;
-  const projection = await gridProjection(conn, table, [
+  const documents = params.shape === "documents";
+  const projection = rowProjection(overrides, params.shape ?? "rows", [
     ...effectiveKey(table),
     await mongoDisplayColumn(conn, table),
     params.sort ?? null,
   ]);
 
+  const findOptions: ListFindOptions = { maxTimeMS: READ_MAX_TIME_MS, signal };
+  if (projection) findOptions.projection = projection;
+  if (documents) {
+    findOptions.promoteValues = false;
+    findOptions.promoteLongs = false;
+  }
+
   const docs = await coll
-    .find(where, { ...(projection && { projection }), maxTimeMS: READ_MAX_TIME_MS, signal })
+    .find(where, findOptions)
     .sort(sortSpec(table, params.sort, params.sortDir))
     .skip(skip)
     .limit(pageSize + 1)
@@ -121,18 +130,24 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
 
   const hasMore = docs.length > pageSize;
   const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+  if (documents) {
+    const rows = pageDocs.map((d) => BSON.EJSON.serialize(d, { relaxed: false }));
+    return { rows, hasMore, total: await listTotal(coll, table, where, signal), fkLabels: {} };
+  }
   for (const d of pageDocs) flattenPromotedColumns(d, overrides);
   const rows = pageDocs.map((d) => serializeDoc(d, timezone));
 
-  let total: number | null = null;
-  if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
-    total = await coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS, signal });
-  } else if (Object.keys(where).length === 0 && isRowEstimateKnown(table.rowEstimate)) {
-    total = table.rowEstimate;
-  }
-
+  const total = await listTotal(coll, table, where, signal);
   const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
   return { rows, hasMore, total, fkLabels };
+}
+
+async function listTotal(coll: Collection, table: TableInfo, where: Filter<Document>, signal: AbortSignal): Promise<number | null> {
+  if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
+    return coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS, signal });
+  }
+  if (Object.keys(where).length === 0 && isRowEstimateKnown(table.rowEstimate)) return table.rowEstimate;
+  return null;
 }
 
 interface DayGroup {

@@ -5,6 +5,7 @@ import { SerwistProvider } from "@serwist/turbopack/react";
 
 import "./globals.css";
 import { Providers } from "./providers";
+import { UnregisterServiceWorkers } from "./unregister-service-workers";
 import { TimezoneCookie } from "@/components/timezone-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import localFont from "next/font/local";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: ChildrenProps) {
     <html lang="en" suppressHydrationWarning className={cn("font-sans", geist.variable)}>
       <body className="antialiased" suppressHydrationWarning>
         <NextTopLoader color="var(--color-primary)" />
+        {process.env.NODE_ENV === "development" && <UnregisterServiceWorkers />}
         <SerwistProvider swUrl="/sw.js" disable={process.env.NODE_ENV === "development"}>
           <TimezoneCookie />
           <Providers>{children}</Providers>

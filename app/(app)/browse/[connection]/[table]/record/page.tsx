@@ -20,6 +20,8 @@ import { LinkedRecordsCard } from "@/components/browse/linked-records-card";
 import { ReferenceHoverPreview } from "@/components/browse/reference-hover-preview";
 import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
+import { DocumentTree } from "@/components/browse/document-tree";
+import { isContainer } from "@/components/browse/bson-value";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
 import {
@@ -244,6 +246,10 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
               <pre className="code text-[12px] whitespace-pre-wrap" style={{ color: "var(--foreground)" }}>
                 <JsonSyntax text={pretty} />
               </pre>
+            ) : isContainer(parsed, false) ? (
+              <div className="font-mono text-[12.5px]">
+                <DocumentTree value={parsed} expandAll />
+              </div>
             ) : (
               <JsonView value={parsed} />
             )}
@@ -298,9 +304,10 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
   }
 
   if (cm.widget === "json") {
+    const parsed = parseJsonFieldValue(value);
     return (
-      <div className="max-h-56 overflow-auto scrollbar-thin text-[12.5px]">
-        <JsonView value={parseJsonFieldValue(value)} />
+      <div className="max-h-56 overflow-auto scrollbar-thin font-mono text-[12.5px]">
+        {isContainer(parsed, false) ? <DocumentTree value={parsed} expandAll={false} /> : <JsonView value={parsed} />}
       </div>
     );
   }

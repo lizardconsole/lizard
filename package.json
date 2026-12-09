@@ -76,6 +76,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-grid-layout": "^2.4.0",
+    "react-json-tree": "^0.20.1",
     "react-top-loading-bar": "^3.0.2",
     "server-only": "^0.0.1",
     "shadcn": "^4.24.1",
