@@ -6,7 +6,7 @@ export const savedViewConfigSchema = z.object({
   sortDir: z.enum(["asc", "desc"]).optional(),
   search: z.string().optional(),
   columnVisibility: z.record(z.string(), z.boolean()).optional(),
-  viewType: z.enum(["table", "kanban", "gallery", "calendar", "tree"]).optional(),
+  viewType: z.enum(["table", "documents", "kanban", "gallery", "calendar", "tree"]).optional(),
   groupBy: z.string().nullable().optional(),
   refreshMs: z.number().optional(),
   builtIn: z.boolean().optional(),

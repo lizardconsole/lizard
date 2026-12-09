@@ -1,14 +1,15 @@
 "use client";
 
-import { Table, Kanban, GalleryHorizontal, Calendar, ListTree, type LucideIcon } from "lucide-react";
+import { Table, Kanban, GalleryHorizontal, Calendar, ListTree, Braces, type LucideIcon } from "lucide-react";
 import { isSmallTable } from "@/lib/row-estimate";
 import type { SavedView } from "@/lib/types";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
 
-export type ViewType = "table" | "kanban" | "gallery" | "calendar" | "tree";
+export type ViewType = "table" | "documents" | "kanban" | "gallery" | "calendar" | "tree";
 
 export const VIEW_LABELS: Record<ViewType, string> = {
   table: "Table",
+  documents: "Documents",
   kanban: "Kanban",
   gallery: "Gallery",
   calendar: "Calendar",
@@ -17,6 +18,7 @@ export const VIEW_LABELS: Record<ViewType, string> = {
 
 export const VIEW_ICONS: Record<ViewType, LucideIcon> = {
   table: Table,
+  documents: Braces,
   kanban: Kanban,
   gallery: GalleryHorizontal,
   calendar: Calendar,
@@ -50,7 +52,7 @@ export function selfRefColumn(meta: TableMeta): string | null {
 }
 
 export function candidateViews(meta: TableMeta): ViewType[] {
-  const v: ViewType[] = ["table", "gallery"];
+  const v: ViewType[] = ["table", "documents", "gallery"];
   if (kanbanGroupColumns(meta).length) v.push("kanban");
   if (dateColumns(meta).length) v.push("calendar");
   if (selfRefColumn(meta)) v.push("tree");

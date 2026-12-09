@@ -3,7 +3,7 @@
 import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { ColumnHeaderMenu } from "@/components/browse/column-header-menu";
 import { TableSkeleton } from "@/components/browse/table-skeleton";
@@ -24,6 +24,7 @@ import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
 import { availableViews, kanbanGroupColumns, dateColumns, selfRefColumn, type ViewType } from "@/components/browse/view-types";
+import { DocumentView } from "@/components/browse/document-view";
 import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type CalendarCursor } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportDialog } from "@/components/browse/import-dialog";
@@ -35,6 +36,7 @@ import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { RowListResponse } from "@/lib/types";
+import type { RowShape } from "@/app/api/data/crud";
 import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { SavedViewConfig } from "@/lib/schemas/saved-view";
 import type { FilterSet } from "@/lib/data/filters";
@@ -187,6 +189,8 @@ export function TableClient() {
     return meta.columns.map((cm) => cm.col.name).filter((name) => !hiddenNames.has(name));
   }, [meta, viewType, columnVisibility]);
 
+  const rowShape: RowShape = viewType === "documents" ? "documents" : "rows";
+
   const visibleCols = useMemo(() => meta?.columns.filter((c) => !c.hidden && !c.hiddenInGrid) ?? [], [meta]);
 
   const {
@@ -204,9 +208,10 @@ export function TableClient() {
       filterSet,
       search,
       visibleColumns?.join(NUL),
+      rowShape,
     ],
     queryFn: async ({ signal }) => {
-      const qs: RawQueryParams = { page: String(page), pageSize: String(pageSize) };
+      const qs: RawQueryParams = { page: String(page), pageSize: String(pageSize), shape: rowShape };
       if (sort) {
         qs.sort = sort;
         qs.sortDir = sortDir;
@@ -228,7 +233,7 @@ export function TableClient() {
         { signal },
       );
     },
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.at(-1) === rowShape ? previous : undefined),
 
     enabled: !!meta && columnPrefsLoaded && tablePrefsLoaded,
   });
@@ -269,6 +274,7 @@ export function TableClient() {
     );
 
   const parentField = selfRefColumn(meta);
+  const rowNoun = meta.engine === "mongo" ? "documents" : "rows";
 
   const groupColItems = groupCols.map((c) => ({ ...c, name: c.label }));
   const activeGroupColItem = groupColItems.find((c) => c.col.name === activeGroupBy) ?? null;
@@ -548,6 +554,16 @@ export function TableClient() {
           columnsButtonContainer={columnsButtonSlot}
         />
       )}
+      {viewType === "documents" && (
+        <div className="relative">
+          <RefetchBar isFetching={isFetching} isLoading={isLoading} />
+          {isLoading ? (
+            <TableSkeleton />
+          ) : (
+            <DocumentView meta={meta} rows={data?.rows ?? EMPTY_ARRAY} viewHref={rowKey.length > 0 ? viewHrefFor : undefined} />
+          )}
+        </div>
+      )}
       {viewType === "gallery" && (
         <div className="relative">
           <RefetchBar isFetching={isFetching} isLoading={isLoading} />
@@ -594,7 +610,8 @@ export function TableClient() {
         return (
           empty && (
             <p className="px-1 py-6 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              No rows{filterSet.conditions.length ? " match the filters" : ""}.
+              No {rowNoun}
+              {filterSet.conditions.length ? " match the filters" : ""}.
             </p>
           )
         );
@@ -606,7 +623,14 @@ export function TableClient() {
           onChange={setPage}
           total={data?.total}
           pageSize={pageSize}
-          suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
+          suffix={
+            data?.total != null && (
+              <>
+                {" "}
+                · {data.total.toLocaleString()} {rowNoun}
+              </>
+            )
+          }
           className="mt-3"
         />
       )}

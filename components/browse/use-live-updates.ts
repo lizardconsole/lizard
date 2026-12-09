@@ -9,6 +9,9 @@ import { useRowHistory } from "./use-row-history";
 import { useComments } from "./use-comments";
 import { invalidateRows, invalidateRecordEntry } from "./data-queries";
 import type { LiveEvent } from "@/lib/types";
+import { usePageVisible } from "@/hooks/visibility";
+
+const HIDDEN_GRACE_MS = 30_000;
 
 export interface UseLiveUpdatesArgs {
   connection: string;
@@ -23,9 +26,17 @@ export interface UseLiveUpdatesArgs {
 export function useLiveUpdates({ connection, connectionId, schema, resolvedSchema, table, pk, enabled = true }: UseLiveUpdatesArgs): void {
   const qc = useQueryClient();
   const pkParam = pk && Object.keys(pk).length > 0 ? JSON.stringify(pk) : undefined;
+  const visible = usePageVisible((isVisible) => {
+    if (!isVisible || !enabled || !connectionId) return;
+    invalidateRows(qc, { connection, schema, table });
+    if (!pk) return;
+    invalidateRecordEntry(qc, { connection, schema, table, pk });
+    useRowHistory.invalidate(qc, { connection, schema, table, pk });
+    if (resolvedSchema) useComments.invalidate(qc, { connectionId, schema: resolvedSchema, table, pk });
+  }, HIDDEN_GRACE_MS);
 
   useEffect(() => {
-    if (!enabled || !connectionId) return;
+    if (!enabled || !connectionId || !visible) return;
     const controller = new AbortController();
 
     (async () => {
@@ -47,5 +58,5 @@ export function useLiveUpdates({ connection, connectionId, schema, resolvedSchem
     })();
 
     return () => controller.abort();
-  }, [enabled, connection, connectionId, schema, resolvedSchema, table, pkParam, qc]);
+  }, [enabled, visible, connection, connectionId, schema, resolvedSchema, table, pkParam, qc]);
 }

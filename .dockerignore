@@ -5,7 +5,7 @@
 /.dockerignore
 /docker
 /docker-compose.yaml
-/PLAN.md
+/ARCHITECTURE.md
 
 .env
 .env.*

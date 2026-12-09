@@ -68,7 +68,10 @@ export interface ListParams {
   combinator?: Combinator;
   search?: string;
   columns?: string[];
+  shape?: RowShape;
 }
+
+export type RowShape = "rows" | "documents";
 
 async function searchClauseFor(
   conn: ConnectionConfig,
@@ -157,9 +160,10 @@ async function selectColumnsFor(
   table: Table,
   alwaysInclude: (string | null)[],
   requested?: string[],
+  shape: RowShape = "rows",
 ): Promise<Column[]> {
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
-  const prunable = new Set(overrides.filter((o) => o.hidden || o.hiddenInGrid).map((o) => o.column));
+  const prunable = new Set(overrides.filter((o) => o.hidden || (shape === "rows" && o.hiddenInGrid)).map((o) => o.column));
   const keep = new Set(alwaysInclude.filter((c): c is string => !!c));
   const wanted = requested?.length ? new Set(requested) : null;
 
@@ -224,6 +228,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
         ...(await labelInputColumns(conn, table)),
       ],
       params.columns,
+      params.shape,
     );
     const selectSql = selectCols.map((c) => c.toSelect()).join(", ");
 

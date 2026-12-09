@@ -3,5 +3,5 @@ node_modules
 out
 /data
 *.sqlite
-PLAN.md
+ARCHITECTURE.md
 *.json
