@@ -17,9 +17,10 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const dashboard = await import("@/lib/metadata/dashboard");
+const views = await import("@/lib/metadata/views");
 const auth = await import("@/lib/auth/store");
 const { permission, hasTeamRole } = await import("@/lib/auth/permission");
-const { assertDashboardEditAccess } = await import("@/lib/auth/session");
+const { assertCanReadPanels, assertDashboardEditAccess } = await import("@/lib/auth/session");
 
 async function signInAs(userId: string): Promise<void> {
   sessionCookie.token = (await auth.createSession(userId)).token;
@@ -289,6 +290,20 @@ describe("dashboards: visibility", () => {
     expect((await dashboard.listDashboards({ userId: reader.id, isAdmin: true })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
+  it("refuses panel changes when the caller can't read every panel involved", async () => {
+    const owner = await auth.createUser({ email: "partial-owner@corp.com", password: "pw12345678" });
+    const team = await auth.createTeam({ name: "PartialReaders" }, owner.id);
+    const readable = await store.addConnection(connection("partial_readable_db"));
+    await store.addConnection(connection("partial_hidden_db"));
+    await auth.setTeamGrant(team.id, readable.id, "read");
+    const dash = await dashboard.addDashboard({ name: "Partial", ownerId: owner.id, shared: true });
+    const visible = await dashboard.addPanel(v7(), dash.id, panelSpec("partial_readable_db"));
+    const hidden = await dashboard.addPanel(v7(), dash.id, panelSpec("partial_hidden_db"));
+
+    await expect(assertCanReadPanels(owner, [visible])).resolves.toBeUndefined();
+    await expect(assertCanReadPanels(owner, [visible, hidden])).rejects.toThrow("panels on connections you can't read");
+  });
+
   it("lets only the owner and admins edit, even a public dashboard", async () => {
     const owner = await auth.createUser({ email: "edit-owner@corp.com", password: "pw12345678" });
     const editor = await auth.createUser({ email: "edit-editor@corp.com", password: "pw12345678" });
@@ -374,9 +389,11 @@ describe("ownership integrity", () => {
 
   it("countOwnedResources reflects dashboards owned by a user", async () => {
     const user = await auth.createUser({ email: "owner-count@corp.com", password: "pw12345678" });
-    expect(await store.countOwnedResources(user.id)).toEqual({ dashboards: 0, savedViews: 0 });
+    const none = { sharedDashboards: 0, privateDashboards: 0, privateViews: 0, privateFilters: 0 };
+    expect(await store.countOwnedResources(user.id)).toEqual(none);
     await dashboard.addDashboard({ name: "Mine", ownerId: user.id, shared: false });
-    expect(await store.countOwnedResources(user.id)).toEqual({ dashboards: 1, savedViews: 0 });
+    await dashboard.addDashboard({ name: "Ours", ownerId: user.id, shared: true });
+    expect(await store.countOwnedResources(user.id)).toEqual({ ...none, sharedDashboards: 1, privateDashboards: 1 });
   });
 
   it("deleteUser keeps their shared saved views without an owner and drops the private ones", async () => {
@@ -392,6 +409,51 @@ describe("ownership integrity", () => {
     expect(await store.getSavedView(mine.id)).toBeNull();
   });
 
+  it("deleteUser refuses while the user owns a public dashboard", async () => {
+    const owner = await auth.createUser({ email: "public-owner@corp.com", password: "pw12345678" });
+    await dashboard.addDashboard({ name: "Everyone's", ownerId: owner.id, shared: true });
+
+    await expect(auth.deleteUser(owner.id)).rejects.toThrow("owns 1 public dashboard");
+    expect(await auth.getUserById(owner.id)).not.toBeNull();
+  });
+
+  it("deleteUser deletes their private dashboards and saved views and leaves shared saved views to admins", async () => {
+    const leaver = await auth.createUser({ email: "private-leaver@corp.com", password: "pw12345678" });
+    const conn = await store.addConnection(connection("private_leaver_db"));
+    const privateDash = await dashboard.addDashboard({ name: "Private", ownerId: leaver.id, shared: false });
+    await dashboard.addPanel(v7(), privateDash.id, panelSpec(conn.id));
+    const view = { ownerId: leaver.id, tags: ["draft"], spec: panelSpec(conn.id) };
+    const privateView = await views.addExploreView({ ...view, shared: false, name: "Private query" });
+    const sharedView = await views.addExploreView({ ...view, shared: true, name: "Shared query" });
+
+    await auth.deleteUser(leaver.id);
+
+    expect(await dashboard.getDashboard(privateDash.id)).toBeNull();
+    expect(await views.getExploreView(privateView.id, leaver.id)).toBeNull();
+    expect((await views.getExploreView(sharedView.id, leaver.id))?.ownerId).toBe("");
+  });
+
+  it("deleteUser hands shared saved views to a manager of their team that can read the connection", async () => {
+    const manager = await auth.createUser({ email: "view-manager@corp.com", password: "pw12345678" });
+    const outsider = await auth.createUser({ email: "view-outsider@corp.com", password: "pw12345678" });
+    const leaver = await auth.createUser({ email: "view-leaver2@corp.com", password: "pw12345678" });
+    const team = await auth.createTeam({ name: "ViewHandover" }, manager.id);
+    const otherTeam = await auth.createTeam({ name: "ViewHandoverOther" }, outsider.id);
+    await auth.addTeamMember(team.id, leaver.id, "editor");
+    await auth.addTeamMember(otherTeam.id, leaver.id, "editor");
+    const granted = await store.addConnection(connection("handover_db"));
+    const ungranted = await store.addConnection(connection("handover_other_db"));
+    await auth.setTeamGrant(team.id, granted.id, "read");
+    const view = { schema: "public", table: "orders", config: {} as SavedView["config"], ownerId: leaver.id, shared: true };
+    const handed = await store.addSavedView({ ...view, connectionId: granted.id, name: "Handed" });
+    const orphaned = await store.addSavedView({ ...view, connectionId: ungranted.id, name: "Orphaned" });
+
+    await auth.deleteUser(leaver.id);
+
+    expect((await store.getSavedView(handed.id))?.ownerId).toBe(manager.id);
+    expect((await store.getSavedView(orphaned.id))?.ownerId).toBe("");
+  });
+
   it("updateDashboard moves a dashboard to a new owner", async () => {
     const from = await auth.createUser({ email: "from@corp.com", password: "pw12345678" });
     const to = await auth.createUser({ email: "to@corp.com", password: "pw12345678" });
@@ -400,7 +462,7 @@ describe("ownership integrity", () => {
     await dashboard.updateDashboard(dash.id, { ownerId: to.id });
 
     expect((await dashboard.getDashboard(dash.id))?.ownerId).toBe(to.id);
-    expect(await store.countOwnedResources(from.id)).toEqual({ dashboards: 0, savedViews: 0 });
+    expect((await store.countOwnedResources(from.id)).sharedDashboards).toBe(0);
   });
 });
 

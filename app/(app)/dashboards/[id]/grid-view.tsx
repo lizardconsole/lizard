@@ -555,6 +555,7 @@ export function GridDashboardView({
                 <Settings2 className="size-3.5" />
               </Button>
               {editMode ? (
+                canEdit && (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -564,6 +565,7 @@ export function GridDashboardView({
                 >
                   <Copy className="size-3.5" />
                 </Button>
+                )
               ) : (
                 <Button
                   size="sm"

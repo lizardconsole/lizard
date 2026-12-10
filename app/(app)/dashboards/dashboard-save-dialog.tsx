@@ -8,6 +8,7 @@ import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { DashboardShareControl } from "./dashboard-share-control";
 import { Switch } from "@/components/ui/switch";
+import { useOnceWhen } from "@/hooks/state";
 
 export interface DashboardSaveDialogValues {
   name: string;
@@ -47,20 +48,17 @@ export function DashboardSaveDialog({
   const [name, setName] = useState(defaultName);
   const [tags, setTags] = useState(defaultTags);
   const [shared, setShared] = useState(defaultShared);
-  const [showDatetime, setShowDatetime] = useState(defaultShowDatetime ?? false);
+  const [showDatetime, setShowDatetime] = useState(defaultShowDatetime);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [seededFor, setSeededFor] = useState<string | null>(null);
-  const seedKey = JSON.stringify([defaultName, defaultTags, defaultShared, defaultShowDatetime ?? false]);
-  if (open && seededFor !== seedKey) {
-    setSeededFor(seedKey);
+  useOnceWhen(open, [defaultName, defaultTags, defaultShared, defaultShowDatetime], () => {
     setName(defaultName);
     setTags(defaultTags);
     setShared(defaultShared);
-    setShowDatetime(defaultShowDatetime ?? false);
+    setShowDatetime(defaultShowDatetime);
     setError(null);
-  }
+  });
 
   const submit = async () => {
     if (!name.trim()) return;

@@ -15,3 +15,16 @@ export function useControllableState<T>(controlledValue: T | undefined, defaultV
 
   return [state, setValue];
 }
+
+export function useOnceWhen(when: boolean, key: unknown, run: () => void): void {
+  const [ranFor, setRanFor] = useState<string | null>(null);
+  const serialized = JSON.stringify(key);
+  if (!when) {
+    if (ranFor !== null) setRanFor(null);
+    return;
+  }
+  if (ranFor !== serialized) {
+    setRanFor(serialized);
+    run();
+  }
+}

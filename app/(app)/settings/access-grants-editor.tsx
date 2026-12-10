@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useOnceWhen } from "@/hooks/state";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -151,7 +152,6 @@ interface AddConnectionsDialogProps {
 function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actions, onClose }: AddConnectionsDialogProps) {
   const [names, setNames] = useState<string[]>([]);
   const [access, setAccess] = useState<Access>("read");
-  const [seededFor, setSeededFor] = useState("");
   const { busy, error, setError, run } = useAsyncSubmit();
   const { byName, pending } = useConnectionLookup(names);
   const picked = names.flatMap((name) => {
@@ -163,15 +163,13 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
     return c && grantedIds.has(c.id);
   }).length;
 
-  if (open && createdName && seededFor !== createdName) {
-    setSeededFor(createdName);
+  useOnceWhen(open && !!createdName, createdName, () => {
     setNames((prev) => (prev.includes(createdName) ? prev : [...prev, createdName]));
-  }
+  });
 
   function close() {
     setNames([]);
     setAccess("read");
-    setSeededFor("");
     setError(null);
     onClose();
   }

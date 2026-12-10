@@ -189,6 +189,7 @@ export interface Dashboard {
   pinned?: boolean;
   ownerName?: string | null;
   ownerEmail?: string | null;
+  hiddenPanels?: number;
 }
 
 export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {

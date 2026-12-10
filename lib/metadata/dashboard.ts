@@ -311,6 +311,7 @@ export async function deleteDashboard(id: string): Promise<void> {
     await db().deleteFrom("panels").where("dashboard_id", "=", id).execute();
     await db().deleteFrom("dashboard_pins").where("dashboard_id", "=", id).execute();
     await db().deleteFrom("dashboard_versions").where("dashboard_id", "=", id).execute();
+    await db().deleteFrom("dashboard_tags").where("dashboard_id", "=", id).execute();
     await db().deleteFrom("dashboards").where("id", "=", id).execute();
   });
 }

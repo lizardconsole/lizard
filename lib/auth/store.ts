@@ -359,8 +359,35 @@ export async function deleteUser(id: string): Promise<void> {
   await transaction(async () => {
     await lockKeys("users:admins");
     await assertNotLastAdmin(id, "Cannot delete the last admin");
-    await statement("UPDATE saved_views SET owner_id = '' WHERE owner_id = ? AND shared = 1").run(id);
+    const publicDashboards = (await statement("SELECT count(*) AS n FROM dashboards WHERE owner_id = ? AND shared = 1").get<CountRow>(id))?.n ?? 0;
+    if (publicDashboards > 0) {
+      const what = `${publicDashboards} public dashboard${publicDashboards === 1 ? "" : "s"}`;
+      throw new Error(`This user owns ${what} — change the owner in each dashboard's settings, or delete them, first`);
+    }
+    await statement(
+      `UPDATE saved_views SET owner_id = COALESCE((
+         SELECT m.user_id FROM team_members d
+         JOIN team_members m ON m.team_id = d.team_id AND m.role = 'manager' AND m.user_id <> d.user_id
+         JOIN team_connections tc ON tc.team_id = d.team_id AND tc.connection_id = saved_views.connection_id
+         JOIN users u ON u.id = m.user_id AND u.disabled = 0
+         WHERE d.user_id = ?
+         ORDER BY u.created_at, u.id
+         LIMIT 1
+       ), '')
+       WHERE owner_id = ? AND shared = 1`,
+    ).run(id, id);
     await statement("DELETE FROM saved_views WHERE owner_id = ?").run(id);
+    for (const table of ["panels", "dashboard_pins", "dashboard_versions", "dashboard_tags"]) {
+      await statement(`DELETE FROM ${table} WHERE dashboard_id IN (SELECT id FROM dashboards WHERE owner_id = ? AND shared = 0)`).run(id);
+    }
+    await statement("DELETE FROM dashboards WHERE owner_id = ? AND shared = 0").run(id);
+    await statement("DELETE FROM dashboard_pins WHERE user_id = ?").run(id);
+    for (const table of ["explore_view_pins", "explore_view_tags"]) {
+      await statement(`DELETE FROM ${table} WHERE view_id IN (SELECT id FROM explore_views WHERE owner_id = ? AND shared = 0)`).run(id);
+    }
+    await statement("DELETE FROM explore_views WHERE owner_id = ? AND shared = 0").run(id);
+    await statement("UPDATE explore_views SET owner_id = '' WHERE owner_id = ?").run(id);
+    await statement("DELETE FROM explore_view_pins WHERE user_id = ?").run(id);
     await statement("DELETE FROM sessions WHERE user_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE user_id = ?").run(id);
     await statement("DELETE FROM users WHERE id = ?").run(id);

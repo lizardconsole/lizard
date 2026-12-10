@@ -80,10 +80,6 @@ interface VariableRowProps {
   onRemove(): void;
 }
 
-interface EditingVariable {
-  variable: DashboardVariable;
-  index: number;
-}
 
 function variableSummary(v: DashboardVariable): string {
   if (v.type === "daterange") return `${v.from} → ${v.to}`;
@@ -173,7 +169,7 @@ export default function DashboardSettingsPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [shared, setShared] = useState(true);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
-  const [editing, setEditing] = useState<EditingVariable | "new" | null>(null);
+  const [editing, setEditing] = useState<DashboardVariable | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
@@ -185,12 +181,15 @@ export default function DashboardSettingsPage() {
 
   const allTags = useTags();
 
-  const { data: dash } = useQuery<Dashboard>({
+  const { data: dash, isPending: dashPending } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
     queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
   });
 
-  useRequireAccess(!!dash && canManage(user, isAdmin, dash.ownerId), { loading: authLoading || !dash, fallback: `/dashboards/${id}` });
+  useRequireAccess(!!dash && canManage(user, isAdmin, dash.ownerId), {
+    loading: authLoading || dashPending,
+    fallback: `/dashboards/${id}`,
+  });
 
   const { data: versions } = useQuery<DashboardVersionSummary[]>({
     queryKey: ["dashboard-versions", id],
@@ -257,6 +256,12 @@ export default function DashboardSettingsPage() {
       return;
     }
     if (!dash) return;
+    if (dash.hiddenPanels) {
+      setImportError(
+        `This dashboard has ${panelCount(dash.hiddenPanels)} on connections you can't read. Ask an admin to replace it, or create a new dashboard from this JSON.`,
+      );
+      return;
+    }
     const ok = await confirmReplace("Replace this dashboard?", {
       description: `This deletes all ${dash.panels.length} existing panel${dash.panels.length === 1 ? "" : "s"} and replaces them with ${parsed.panels.length} from "${parsed.name}", and overwrites this dashboard's name, refresh interval, and variables. This can't be undone.`,
     });
@@ -356,9 +361,8 @@ export default function DashboardSettingsPage() {
   const blocksUsing = (name: string): string[] =>
     (dash?.panels ?? []).filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.spec.title || "Untitled panel");
 
-  const removeVariable = async (i: number) => {
-    const variable = variables[i];
-    if (!dash || !variable) return;
+  const removeVariable = async (variable: DashboardVariable) => {
+    if (!dash) return;
     const usedBy = blocksUsing(variable.name);
     if (usedBy.length > 0) {
       const ok = await confirmRemoveVariable(`Remove ${variable.label || variable.name}?`, {
@@ -366,13 +370,15 @@ export default function DashboardSettingsPage() {
       });
       if (!ok) return;
     }
-    patch({ variables: variables.filter((_, idx) => idx !== i) }).catch(() => {});
+    patch({ variables: dash.variables.filter((v) => v.name !== variable.name) }).catch(() => {});
   };
 
   const upsertVariable = async (variable: DashboardVariable) => {
     if (!dash) return;
-    const index = editing !== "new" && editing ? editing.index : null;
-    const next = index === null ? [...variables, variable] : variables.map((v, idx) => (idx === index ? variable : v));
+    const original = editing !== "new" && editing ? editing.name : null;
+    const next = dash.variables.some((v) => v.name === original)
+      ? dash.variables.map((v) => (v.name === original ? variable : v))
+      : [...dash.variables, variable];
     try {
       await patch({ variables: next });
       setEditing(null);
@@ -622,16 +628,16 @@ export default function DashboardSettingsPage() {
               <span className="code">{"${name}"}</span>.
             </Card>
           )}
-          {variables.map((v, i) =>
-            editing !== "new" && editing?.index === i ? (
-              <VariableFormCard key={i} initial={editing.variable} onCancel={() => setEditing(null)} onSave={upsertVariable} />
+          {variables.map((v) =>
+            editing !== "new" && editing?.name === v.name ? (
+              <VariableFormCard key={v.name} initial={editing} onCancel={() => setEditing(null)} onSave={upsertVariable} />
             ) : (
               <VariableRow
-                key={i}
+                key={v.name}
                 variable={v}
                 usedBy={blocksUsing(v.name)}
-                onEdit={() => setEditing({ variable: v, index: i })}
-                onRemove={() => removeVariable(i)}
+                onEdit={() => setEditing(v)}
+                onRemove={() => removeVariable(v)}
               />
             ),
           )}

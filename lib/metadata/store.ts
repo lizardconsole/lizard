@@ -63,8 +63,10 @@ interface ConnectionIdRow {
 }
 
 export interface OwnedResourceCounts {
-  dashboards: number;
-  savedViews: number;
+  sharedDashboards: number;
+  privateDashboards: number;
+  privateViews: number;
+  privateFilters: number;
 }
 
 interface ColumnHiddenPref {
@@ -791,11 +793,13 @@ export async function deleteSavedView(id: string): Promise<void> {
 }
 
 export async function countOwnedResources(userId: string): Promise<OwnedResourceCounts> {
-  const [dashboards, savedViews] = await Promise.all([
-    count("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?", userId),
-    count("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?", userId),
+  const [sharedDashboards, privateDashboards, privateViews, privateFilters] = await Promise.all([
+    count("SELECT count(*) AS n FROM dashboards WHERE owner_id = ? AND shared = 1", userId),
+    count("SELECT count(*) AS n FROM dashboards WHERE owner_id = ? AND shared = 0", userId),
+    count("SELECT count(*) AS n FROM explore_views WHERE owner_id = ? AND shared = 0", userId),
+    count("SELECT count(*) AS n FROM saved_views WHERE owner_id = ? AND shared = 0", userId),
   ]);
-  return { dashboards, savedViews };
+  return { sharedDashboards, privateDashboards, privateViews, privateFilters };
 }
 
 export interface CleanupStats {

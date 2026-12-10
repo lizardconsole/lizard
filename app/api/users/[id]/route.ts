@@ -20,7 +20,7 @@ export async function GET(_req: Request, { params }: Params) {
     if (!user) return fail(new Error("User not found"));
     if (!requester.isAdmin) return ok({ id: user.id, email: user.email, name: user.name });
     const teams = await listTeamsWithRoleForUsers([user.id]);
-    return ok({ ...user, teams: teams.get(user.id) ?? [] });
+    return ok({ ...user, teams: teams.get(user.id) ?? [], owned: await countOwnedResources(user.id) });
   } catch (e) {
     return fail(e);
   }
@@ -56,11 +56,6 @@ export async function DELETE(_req: Request, { params }: Params) {
     const admin = await permission.admin();
     const { id } = await params;
     if (id === admin.id) return fail(new Error("You cannot delete your own account"));
-    const { dashboards } = await countOwnedResources(id);
-    if (dashboards > 0) {
-      const what = `${dashboards} dashboard${dashboards === 1 ? "" : "s"}`;
-      return fail(new Error(`This user owns ${what} — change the owner in each dashboard's settings, or delete them, first`));
-    }
     await deleteUser(id);
     return ok({ deleted: true });
   } catch (e) {

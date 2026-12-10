@@ -3,6 +3,7 @@
 import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
 import { memo, useState } from "react";
+import { useOnceWhen } from "@/hooks/state";
 import Link from "next/link";
 import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryFunctionContext } from "@tanstack/react-query";
 import { Pencil, Search, UserPlus, X } from "lucide-react";
@@ -192,7 +193,6 @@ interface AddMembersDialogProps {
 function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, onClose }: AddMembersDialogProps) {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [role, setRole] = useState<TeamMemberRole>("reader");
-  const [seededFor, setSeededFor] = useState("");
   const { busy, error, setError, run } = useAsyncSubmit();
 
   const seedUsers = useQueries({
@@ -202,17 +202,14 @@ function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, 
       enabled: open,
     })),
   });
-  const seedKey = seedUserIds.join(",");
-  if (open && seedKey && seededFor !== seedKey && seedUsers.every((s) => !s.isPending)) {
+  useOnceWhen(open && seedUserIds.length > 0 && seedUsers.every((s) => !s.isPending), seedUserIds, () => {
     const loaded = seedUsers.flatMap((s) => (s.data ? [s.data] : []));
-    setSeededFor(seedKey);
     setUsers((prev) => [...prev, ...loaded.filter((u) => !prev.some((p) => p.id === u.id))]);
-  }
+  });
 
   const close = () => {
     setUsers([]);
     setRole("reader");
-    setSeededFor("");
     setError(null);
     onClose();
   };

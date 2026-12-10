@@ -4,7 +4,7 @@ import { ok, fail } from "@/lib/api";
 import { deletePanel, getDashboard, getPanelDashboardId, updatePanel } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import type { User } from "@/lib/auth/store";
-import { assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertCanReadPanels, assertDashboardEditAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<IdParams>;
@@ -13,8 +13,10 @@ async function requirePanelDashboardAccess(user: User, panelId: string) {
   const dashboardId = await getPanelDashboardId(panelId);
   if (!dashboardId) throw new Error("Panel not found");
   const dash = await getDashboard(dashboardId);
-  if (!dash) throw new Error("Panel not found");
-  await assertDashboardEditAccess(user, dash);
+  const panel = dash?.panels.find((p) => p.id === panelId);
+  if (!dash || !panel) throw new Error("Panel not found");
+  assertDashboardEditAccess(user, dash);
+  await assertCanReadPanels(user, [panel]);
 }
 
 export async function PATCH(req: Request, { params }: Params) {

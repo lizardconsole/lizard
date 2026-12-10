@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import type { User } from "@/lib/auth/store";
-import { getSessionUser, getUserById, readableConnectionIds } from "@/lib/auth/store";
+import { getSessionUser, getUserById, listTeamRolesForUser, readableConnectionIds } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import type { Dashboard } from "@/lib/types";
 
@@ -28,6 +28,10 @@ export async function assertOwnershipRecipient(userId: string): Promise<User> {
   const recipient = await getUserById(userId);
   if (!recipient) throw new AuthError("The new owner doesn't exist", 400);
   if (recipient.disabled) throw new AuthError("The new owner's account is disabled", 400);
+  if (recipient.isAdmin) return recipient;
+  if (!(await listTeamRolesForUser(recipient.id)).some((t) => t.role !== "reader")) {
+    throw new AuthError("The new owner needs the editor role on at least one team", 400);
+  }
   return recipient;
 }
 
@@ -58,6 +62,12 @@ async function canReadPanel(user: User, panels: PanelLike[]): Promise<(panel: Pa
       const id = idByName.get(name);
       return !!id && readable.has(id);
     });
+}
+
+export async function assertCanReadPanels(user: User, panels: PanelLike[]): Promise<void> {
+  if (!panels.every(await canReadPanel(user, panels))) {
+    throw new AuthError("This dashboard has panels on connections you can't read", 403);
+  }
 }
 
 export async function filterReadablePanels(user: User, dashboard: Dashboard): Promise<Dashboard> {

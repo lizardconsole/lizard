@@ -2,6 +2,7 @@
 
 import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
+import { useDeleteUser } from "./use-delete-user";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -19,7 +20,6 @@ import { membershipManagedBySSO } from "@/lib/auth/membership";
 import { search } from "@/lib/query-string";
 import { UserAvatar } from "./user-combobox";
 import { request } from "@/lib/request";
-import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/timer";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { config } from "@/config/client";
@@ -108,19 +108,10 @@ interface UserCardProps {
 function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
   const qc = useQueryClient();
   const canAddToTeam = !membershipManagedBySSO(config.auth.mode, user);
-  const confirmDelete = useConfirm({
-    description:
-      "This can't be undone. Their shared saved filters stay, managed by admins; their private ones are deleted. A user who still owns dashboards can't be deleted until each is given a new owner in its settings, or deleted.",
-    confirmLabel: "Delete user",
-  });
+  const deleteUser = useDeleteUser(user);
 
   const patch = useMutation({
     mutationFn: (fields: Partial<UserPatch>) => request.patch(`/api/users/${user.id}`, fields),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
-  });
-
-  const del = useMutation({
-    mutationFn: () => request.del(`/api/users/${user.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -206,10 +197,7 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
             variant="secondary"
             size="sm"
             style={{ color: "var(--destructive)" }}
-            onClick={async () => {
-              if (!(await confirmDelete(`Delete "${user.name || user.email}"?`))) return;
-              del.mutate();
-            }}
+            onClick={deleteUser}
           >
             Delete
           </Button>
