@@ -184,14 +184,14 @@ A connection can be an uploaded file (engine `duckdb`), offered only when `LIZAR
 
 ## Metadata store
 
-Chosen by `LIZARD_METADATA_URL` (README § Metadata database). All access goes through Kysely (`lib/metadata/db.ts`) so one set of queries serves SQLite and Postgres; the few dialect differences sit behind small helpers. Multi-statement writes run in transactions. Migrations in `migrations/` (one `<Date.now()>_<table>.ts` per table, registered in `migrations/list.ts`) run at startup on either backend, under an advisory lock on Postgres.
+Chosen by `LIZARD_METADATA_URL` (README § Metadata database). All access goes through Kysely (`lib/metadata/db.ts`) so one set of queries serves SQLite and Postgres; the few dialect differences sit behind small helpers. Multi-statement writes run in transactions. Migrations in `migrations/` (one `<Date.now()>_<table>.ts` per table, registered in `migrations/list.ts`) run at startup on either backend, under an advisory lock on Postgres. To retire a table, delete its migration file but keep its name in the list as `{ async up() {} }`: Kysely refuses to start when a migration a database already ran is missing. The old table stays in existing databases, unused.
 
 Tables, by area:
 
 - **Connections:** `connections` (engine `postgres | mysql | mongo | duckdb`, read and write credentials encrypted with `lib/crypto.ts`; a file connection's `host` is its storage key), `connection_tags`.
 - **Console:** `table_overrides`, `column_overrides`, `columns` (computed columns), `virtual_fks`, `saved_views`, `explore_views`, `record_comments`, `histories`.
 - **Per-user preferences:** `user_prefs`, `user_conn_prefs`, `user_table_prefs`, `user_column_prefs`.
-- **Dashboards:** `dashboards`, `panels`, `dashboard_versions`, `dashboard_pins`, `dashboard_teams`, `dashboard_tags`, `tags`.
+- **Dashboards:** `dashboards`, `panels`, `dashboard_versions`, `dashboard_pins`, `dashboard_tags`, `tags`.
 - **Access:** `users` (no role column — admin is membership of the `admin` team; empty `password_hash` for SSO-only accounts), `sessions`, `user_identities` (OIDC issuer + subject), `teams`, `team_members` (`reader | editor | manager`), `team_connections` (`read | write`), `team_labels`, `team_tags`.
 - **Audit:** `audit_log`.
 

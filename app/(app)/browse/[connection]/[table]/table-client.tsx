@@ -35,7 +35,7 @@ import { dataApiUrl } from "@/components/browse/data-api";
 import { useGroupedRows } from "@/components/browse/use-grouped-rows";
 import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import type { RowListResponse } from "@/lib/types";
+import type { RowListResponse, SavedView } from "@/lib/types";
 import type { RowShape } from "@/app/api/data/crud";
 import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { SavedViewConfig } from "@/lib/schemas/saved-view";
@@ -77,9 +77,10 @@ export function TableClient() {
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
-  const gridKey = [params.connection, schema ?? "", params.table].join(NUL);
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const gridKeyFor = (viewId: string | null) => [params.connection, schema ?? "", params.table, viewId ?? ""].join(NUL);
   const { page, sort, sortDir, filterSet, filterOpen, search, setPage, setSort, setSortDir, setFilterSet, setFilterOpen, setSearch } =
-    useGridState(gridKey);
+    useGridState(gridKeyFor(activeViewId));
   const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
@@ -121,8 +122,6 @@ export function TableClient() {
   const activeDateField = dateField ?? dateCols[0]?.col.name;
   const views = meta ? availableViews(meta, savedViews ?? []) : [];
 
-  const [activeViewId, setActiveViewId] = useState<string | null>(null);
-
   const viewConfig: SavedViewConfig = {
     filterSet,
     sort,
@@ -133,16 +132,19 @@ export function TableClient() {
     groupBy: activeGroupBy ?? null,
     refreshMs,
   };
-  const applyView = (c: SavedViewConfig) => {
-    setFilterSet((c.filterSet as FilterSet) ?? { combinator: "and", conditions: [] });
-    setSort(c.sort);
-    setSortDir(c.sortDir ?? "asc");
-    setSearch(c.search ?? "");
+  const openSavedFilter = (v: SavedView) => {
+    const c = v.config;
+    useGridState.seed(gridKeyFor(v.id), {
+      filterSet: (c.filterSet as FilterSet) ?? { combinator: "and", conditions: [] },
+      sort: c.sort,
+      sortDir: c.sortDir ?? "asc",
+      search: c.search ?? "",
+    });
     if (c.columnVisibility) setColumnVisibility(c.columnVisibility);
     if (c.viewType && views.includes(c.viewType)) setViewType(c.viewType);
     if (c.groupBy) setGroupBy(c.groupBy);
     setRefreshMs(c.refreshMs ?? 0);
-    setPage(0);
+    setActiveViewId(v.id);
   };
 
   function setUrlView(value: string | null) {
@@ -160,8 +162,7 @@ export function TableClient() {
     if (urlView && views.includes(urlView as ViewType)) {
       setViewType(urlView as ViewType);
     } else if (urlSavedView) {
-      applyView(urlSavedView.config);
-      setActiveViewId(urlSavedView.id);
+      openSavedFilter(urlSavedView);
     } else {
       const savedViewType = tablePrefs.viewType;
       if (typeof savedViewType === "string" && views.includes(savedViewType as ViewType)) {
@@ -455,8 +456,7 @@ export function TableClient() {
           currentConfig={viewConfig}
           activeViewId={activeViewId}
           onApplySavedView={(v) => {
-            applyView(v.config);
-            setActiveViewId(v.id);
+            openSavedFilter(v);
             setUrlView(v.id);
           }}
         />

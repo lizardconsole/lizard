@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, Users, X } from "lucide-react";
+import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, X } from "lucide-react";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
@@ -150,19 +150,13 @@ export default function DashboardsPage() {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
 
-                    {!d.shared &&
-                      (d.teamIds.length > 0 ? (
-                        <Users
-                          className="size-3 shrink-0"
-                          style={{ color: "var(--muted-foreground-faint)" }}
-                          aria-label="Shared with your team"
-                        />
-                      ) : (
-                        <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />
-                      ))}
+                    {!d.shared && (
+                      <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />
+                    )}
                   </div>
                   <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
                     {d.panelCount === 1 ? "Saved result" : `${d.panelCount} panels`}
+                    {` · created ${new Date(d.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}`}
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                   </div>
                   {d.tags.length > 0 && (

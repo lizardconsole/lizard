@@ -21,6 +21,7 @@ import { ReferenceHoverPreview } from "@/components/browse/reference-hover-previ
 import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { DocumentTree } from "@/components/browse/document-tree";
+import { CopyButton } from "@/components/copy-button";
 import { isContainer } from "@/components/browse/bson-value";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
@@ -174,11 +175,11 @@ function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCard
 const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "json"]);
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
 
-interface CopyButtonProps {
+interface CopyValueButtonProps {
   text: string;
 }
 
-function CopyButton({ text }: CopyButtonProps) {
+function CopyValueButton({ text }: CopyValueButtonProps) {
   const [copyState, copy] = useCopy({ resetMs: 1200 });
   return (
     <button
@@ -237,9 +238,12 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
               json
             </span>
             <span className="flex-1" />
-            <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
-              {raw ? "Show structured" : "Show raw JSON"}
-            </Button>
+            <ButtonGroup>
+              <CopyButton text={pretty} />
+              <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
+                {raw ? "Show structured" : "Show raw JSON"}
+              </Button>
+            </ButtonGroup>
           </div>
           <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
             {raw ? (
@@ -423,7 +427,7 @@ function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
         {(copyText || cm.widget === "json" || onSettings) && (
           <span className="ml-auto flex items-center gap-0.5">
             {cm.widget === "json" && value != null && <JsonExpandButton cm={cm} value={value} />}
-            {copyText && <CopyButton text={copyText} />}
+            {copyText && <CopyValueButton text={copyText} />}
             {onSettings && (
               <button
                 type="button"

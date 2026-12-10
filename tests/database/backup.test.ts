@@ -93,7 +93,6 @@ async function seed(): Promise<void> {
       name: `Dashboard ${i}`,
       ownerId: owner.id,
       tags: ["ops", `team-${i}`],
-      teamIds: [team.id],
     });
     for (let p = 0; p < 3; p++) await dashboard.addPanel(v7(), dash.id, panelSpec(`Panel ${i}.${p}`, conn.name));
     const full = (await dashboard.getDashboard(dash.id))!;

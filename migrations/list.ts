@@ -18,7 +18,6 @@ import * as dashboard_pins from "./1790622179412_dashboard_pins";
 import * as teams from "./1790622179413_teams";
 import * as team_members from "./1790622179414_team_members";
 import * as team_connections from "./1790622179415_team_connections";
-import * as dashboard_teams from "./1790622179416_dashboard_teams";
 import * as tags from "./1790622179417_tags";
 import * as connection_tags from "./1790622179418_connection_tags";
 import * as dashboard_tags from "./1790622179419_dashboard_tags";
@@ -50,7 +49,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   "1790622179413_teams": teams,
   "1790622179414_team_members": team_members,
   "1790622179415_team_connections": team_connections,
-  "1790622179416_dashboard_teams": dashboard_teams,
+  "1790622179416_dashboard_teams": { async up() {} },
   "1790622179417_tags": tags,
   "1790622179418_connection_tags": connection_tags,
   "1790622179419_dashboard_tags": dashboard_tags,

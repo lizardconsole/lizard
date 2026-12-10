@@ -359,6 +359,8 @@ export async function deleteUser(id: string): Promise<void> {
   await transaction(async () => {
     await lockKeys("users:admins");
     await assertNotLastAdmin(id, "Cannot delete the last admin");
+    await statement("UPDATE saved_views SET owner_id = '' WHERE owner_id = ? AND shared = 1").run(id);
+    await statement("DELETE FROM saved_views WHERE owner_id = ?").run(id);
     await statement("DELETE FROM sessions WHERE user_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE user_id = ?").run(id);
     await statement("DELETE FROM users WHERE id = ?").run(id);
@@ -597,7 +599,6 @@ export async function deleteTeam(id: string): Promise<void> {
   await transaction(async () => {
     await statement("DELETE FROM team_connections WHERE team_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE team_id = ?").run(id);
-    await statement("DELETE FROM dashboard_teams WHERE team_id = ?").run(id);
     await statement("DELETE FROM teams WHERE id = ?").run(id);
   });
 }
@@ -747,10 +748,6 @@ export function isTeamMember(teamId: string, userId: string): Promise<boolean> {
 
 export function isTeamManager(teamId: string, userId: string): Promise<boolean> {
   return exists("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role = 'manager' LIMIT 1", teamId, userId);
-}
-
-export function isTeamEditor(teamId: string, userId: string): Promise<boolean> {
-  return exists("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1", teamId, userId);
 }
 
 export async function countTeamManagers(teamId: string): Promise<number> {

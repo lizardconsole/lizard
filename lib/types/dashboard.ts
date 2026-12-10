@@ -185,9 +185,10 @@ export interface Dashboard {
   ownerId: string;
   options: DashboardOptions;
   shared: boolean;
-  teamIds: string[];
   tags: string[];
   pinned?: boolean;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
 }
 
 export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {

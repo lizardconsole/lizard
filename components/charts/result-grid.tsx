@@ -6,6 +6,8 @@ import type { QueryResult } from "@/lib/types";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/copy-button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { formatCell } from "@/components/browse/use-table-meta";
 import { cn } from "@/lib/utils";
@@ -116,9 +118,12 @@ export function RowDetailDialog({ row, onClose }: RowDetailDialogProps) {
         <div className="flex items-center gap-2 mb-4 pr-6">
           <DialogTitle className="text-[16px] font-semibold">Row details</DialogTitle>
           <span className="flex-1" />
-          <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
-            {raw ? "Show structured" : "Show raw JSON"}
-          </Button>
+          <ButtonGroup>
+            {row && <CopyButton text={JSON.stringify(row, null, 2)} />}
+            <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
+              {raw ? "Show structured" : "Show raw JSON"}
+            </Button>
+          </ButtonGroup>
         </div>
         <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
           {row &&

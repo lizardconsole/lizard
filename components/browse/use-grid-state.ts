@@ -64,3 +64,9 @@ export function useGridState(key: string) {
 
   return { ...state, ...setters };
 }
+
+export namespace useGridState {
+  export function seed(key: string, state: Partial<GridState>): void {
+    cache.set(key, { ...defaultGridState(), ...state });
+  }
+}

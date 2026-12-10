@@ -4,7 +4,6 @@ import { importDashboard } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { rowExportSchema } from "@/lib/dashboard-export";
 import { dashboardVariableSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
-import { assertOwnTeams } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { variableConnections } from "@/lib/dashboard-variables";
 
@@ -13,7 +12,6 @@ const bodySchema = z.object({
   refreshSeconds: z.number().nullable().optional(),
   shared: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
-  teamIds: z.array(z.string()).optional(),
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: z.array(dashboardVariableSchema),
@@ -34,7 +32,6 @@ export async function POST(req: Request) {
   try {
     const user = await permission.anyTeam("editor");
     const body = bodySchema.parse(await req.json());
-    await assertOwnTeams(user, body.teamIds ?? []);
     const connections = [
       ...new Set([...body.panels.flatMap((p) => p.spec.query.connections), ...body.variables.flatMap(variableConnections)]),
     ];
@@ -46,7 +43,6 @@ export async function POST(req: Request) {
       refreshSeconds: body.refreshSeconds ?? null,
       shared: body.shared,
       tags: body.tags,
-      teamIds: body.teamIds,
       options: {
         showDatetime: body.showDatetime ?? false,
         ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),

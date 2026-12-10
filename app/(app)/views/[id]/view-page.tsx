@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Download, Lock, Pencil, RefreshCw, Users } from "lucide-react";
+import { Download, Lock, Pencil, RefreshCw, Settings2, Users } from "lucide-react";
 import type { QueryResult } from "@/lib/types";
 import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { FilterSet } from "@/lib/data/filters";
@@ -128,6 +128,18 @@ export function ViewPage({ id }: ViewPageProps) {
           {owner && (
             <Button size="sm" variant="secondary" nativeButton={false} render={<Link href={`/explore/sql?view=${view.id}`} />}>
               <Pencil className="size-3.5" /> Edit query
+            </Button>
+          )}
+          {owner && (
+            <Button
+              size="sm"
+              variant="secondary"
+              title="View settings"
+              aria-label="View settings"
+              nativeButton={false}
+              render={<Link href={`/views/${view.id}/settings`} />}
+            >
+              <Settings2 className="size-3.5" />
             </Button>
           )}
         </ButtonGroup>

@@ -109,11 +109,6 @@ export interface PanelsTable {
   h: Generated<number>;
 }
 
-export interface DashboardTeamsTable {
-  dashboard_id: string;
-  team_id: string;
-}
-
 export interface DashboardPinsTable {
   user_id: string;
   dashboard_id: string;
@@ -140,7 +135,6 @@ export interface Database {
   connections: ConnectionsTable;
   dashboards: DashboardsTable;
   panels: PanelsTable;
-  dashboard_teams: DashboardTeamsTable;
   dashboard_pins: DashboardPinsTable;
   dashboard_versions: DashboardVersionsTable;
   tags: TagsTable;

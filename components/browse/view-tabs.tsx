@@ -164,7 +164,7 @@ export function ViewTabs({
             {overflow.length > 0 && <DropdownMenuSeparator />}
             {canEdit && (
               <DropdownMenuItem onClick={() => setSaveOpen(true)}>
-                <Plus className="size-3.5" /> Add new view
+                <Plus className="size-3.5" /> Save filter
               </DropdownMenuItem>
             )}
             <DropdownMenuItem render={<Link href={schemaHref({ connection: connectionName, schema, table, tab: "views" })} />}>
@@ -183,11 +183,11 @@ export function ViewTabs({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Save current view</DialogTitle>
+            <DialogTitle>Save filter</DialogTitle>
           </DialogHeader>
           <Input
             autoFocus
-            placeholder="View name"
+            placeholder="Filter name"
             value={newViewName}
             onChange={(e) => setNewViewName(e.target.value)}
             onKeyDown={(e) => {

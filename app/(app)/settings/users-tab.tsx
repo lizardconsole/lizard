@@ -110,7 +110,7 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
   const canAddToTeam = !membershipManagedBySSO(config.auth.mode, user);
   const confirmDelete = useConfirm({
     description:
-      "This can't be undone. A user who still owns dashboards or saved views can't be deleted until those are reassigned or removed.",
+      "This can't be undone. Their shared saved filters stay, managed by admins; their private ones are deleted. A user who still owns dashboards can't be deleted until each is given a new owner in its settings, or deleted.",
     confirmLabel: "Delete user",
   });
 

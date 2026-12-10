@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import type { User } from "@/lib/auth/store";
-import { getSessionUser, getUserById, readableConnectionIds, isTeamMember, isTeamEditor, listTeamsForUser } from "@/lib/auth/store";
+import { getSessionUser, getUserById, readableConnectionIds } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import type { Dashboard } from "@/lib/types";
 
@@ -20,31 +20,20 @@ export async function currentUser(): Promise<User | null> {
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
 }
 
-export async function assertOwnTeams(user: User, teamIds: string[]): Promise<void> {
-  if (user.isAdmin || teamIds.length === 0) return;
-  const mine = new Set((await listTeamsForUser(user.id)).map((t) => t.id));
-  for (const id of teamIds) {
-    if (!mine.has(id)) throw new AuthError(`You are not a member of team ${id}`, 403);
-  }
+export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared">): boolean {
+  return dashboard.shared || dashboard.ownerId === user.id || user.isAdmin;
 }
 
-async function anyTeam(teamIds: string[], check: (teamId: string) => Promise<boolean>): Promise<boolean> {
-  for (const teamId of teamIds) {
-    if (await check(teamId)) return true;
-  }
-  return false;
+export async function assertOwnershipRecipient(userId: string): Promise<User> {
+  const recipient = await getUserById(userId);
+  if (!recipient) throw new AuthError("The new owner doesn't exist", 400);
+  if (recipient.disabled) throw new AuthError("The new owner's account is disabled", 400);
+  return recipient;
 }
 
-export async function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared" | "teamIds">): Promise<boolean> {
-  if (dashboard.shared || dashboard.ownerId === user.id || user.isAdmin) return true;
-  return anyTeam(dashboard.teamIds, (teamId) => isTeamMember(teamId, user.id));
-}
-
-export async function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId" | "teamIds">): Promise<void> {
+export function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId">): void {
   if (user.isAdmin || dashboard.ownerId === user.id) return;
-  if (!(await anyTeam(dashboard.teamIds, (teamId) => isTeamEditor(teamId, user.id)))) {
-    throw new AuthError("You do not have edit access to this dashboard", 403);
-  }
+  throw new AuthError("Only the dashboard's owner or an admin can change it", 403);
 }
 
 interface PanelQuery {

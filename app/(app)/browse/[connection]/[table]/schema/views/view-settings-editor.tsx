@@ -148,7 +148,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
             Views shown inline
           </label>
           <p className="text-[12px] mb-2" style={{ color: "var(--muted-foreground)" }}>
-            Built-in + saved views combined — the rest overflow into the switcher's dropdown.
+            Built-in views and saved filters combined — the rest overflow into the switcher's dropdown.
           </p>
           <Input
             id={`${id}-inline-count`}
@@ -168,11 +168,11 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
         </Card>
       </div>
 
-      <label className="label">Saved views</label>
+      <label className="label">Saved filters</label>
       {isLoading && <Skeleton className="h-32 w-full mt-1" />}
       {!isLoading && savedViews.length === 0 && (
         <Card className="px-6 py-10 mt-1 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          No saved views yet. Save one from the view switcher's dropdown in {meta.label}.
+          No saved filters yet. Use Save filter in the view switcher's dropdown in {meta.label}.
         </Card>
       )}
       {!isLoading && savedViews.length > 0 && (

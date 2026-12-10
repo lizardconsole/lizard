@@ -1,6 +1,7 @@
 "use client";
 
 import { usePermission } from "@/hooks/permission";
+import { canManage, useAuth } from "@/components/auth-context";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import type { CreatedResponse } from "@/lib/types/route";
 import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
@@ -103,6 +104,8 @@ export function GridDashboardView({
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
   const { canEdit } = usePermission();
+  const { user, isAdmin } = useAuth();
+  const canChange = canManage(user, isAdmin, dash.ownerId);
   const [adding, setAdding] = useState(false);
 
   const [addingToRow, setAddingToRow] = useState<string | null>(null);
@@ -115,7 +118,7 @@ export function GridDashboardView({
   });
 
   const [{ edit: editModeParam, panel: editingPanelId }, setEditParam] = useEditParams();
-  const editMode = editModeParam && canEdit;
+  const editMode = editModeParam && canChange;
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
@@ -497,7 +500,7 @@ export function GridDashboardView({
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
             {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
-            {canEdit && (
+            {canChange && (
               <AutoRefreshSelect
                 className="print:hidden"
                 value={(dash.refreshSeconds ?? 0) * 1000}
@@ -527,7 +530,19 @@ export function GridDashboardView({
               </ButtonGroup>
             </>
           )}
-          {canEdit && (
+          {canEdit && !canChange && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="print:hidden"
+              aria-label="Duplicate this dashboard"
+              title="Duplicate this dashboard"
+              onClick={() => setDuplicating(true)}
+            >
+              <Copy className="size-3.5" />
+            </Button>
+          )}
+          {canChange && (
             <ButtonGroup className="print:hidden">
               <Button
                 size="sm"
@@ -645,15 +660,9 @@ export function GridDashboardView({
         defaultName={`${dash.name} (copy)`}
         defaultTags={dash.tags}
         defaultShared={dash.shared}
-        defaultTeamIds={dash.teamIds}
         submitLabel="Duplicate"
-        onSubmit={async ({ name, tags, shared, teamIds }) => {
-          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, {
-            name,
-            tags,
-            shared,
-            teamIds,
-          });
+        onSubmit={async ({ name, tags, shared }) => {
+          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, { name, tags, shared });
           qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
           window.location.href = `/dashboards/${body.id}?edit=true`;
         }}

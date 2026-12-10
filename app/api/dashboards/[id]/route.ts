@@ -8,9 +8,11 @@ import {
   canAccessDashboard,
   assertDashboardHasReadablePanel,
   assertDashboardEditAccess,
-  assertOwnTeams,
+  assertOwnershipRecipient,
+  getUserById,
 } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
+import { utcToIso } from "@/lib/timezone";
 
 type Params = ParamsProps<IdParams>;
 
@@ -20,9 +22,16 @@ export async function GET(_req: Request, { params }: Params) {
     const { id } = await params;
     const d = await getDashboard(id);
     if (!d) return fail(new Error("Dashboard not found"));
-    if (!(await canAccessDashboard(user, d))) throw new AuthError("You do not have access to this dashboard", 403);
+    if (!canAccessDashboard(user, d)) throw new AuthError("You do not have access to this dashboard", 403);
     await assertDashboardHasReadablePanel(user, d);
-    return ok({ ...(await filterReadablePanels(user, d)), pinned: (await listPinnedDashboardIds(user.id)).has(id) });
+    const owner = d.ownerId ? await getUserById(d.ownerId) : null;
+    return ok({
+      ...(await filterReadablePanels(user, d)),
+      createdAt: utcToIso(d.createdAt),
+      pinned: (await listPinnedDashboardIds(user.id)).has(id),
+      ownerName: owner?.name ?? null,
+      ownerEmail: owner?.email ?? null,
+    });
   } catch (e) {
     return fail(e);
   }
@@ -34,9 +43,12 @@ export async function PATCH(req: Request, { params }: Params) {
     const { id } = await params;
     const existing = await getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
-    await assertDashboardEditAccess(user, existing);
+    assertDashboardEditAccess(user, existing);
     const body = dashboardPatchSchema.parse(await req.json());
-    if (body.teamIds !== undefined) await assertOwnTeams(user, body.teamIds);
+    if (body.ownerId !== undefined && body.ownerId !== existing.ownerId) {
+      if (!user.isAdmin) throw new AuthError("Only an admin can transfer a dashboard", 403);
+      await assertOwnershipRecipient(body.ownerId);
+    }
     await updateDashboard(id, body);
     return ok(await getDashboard(id));
   } catch (e) {
@@ -50,7 +62,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     const { id } = await params;
     const existing = await getDashboard(id);
     if (!existing) return fail(new Error("Dashboard not found"));
-    await assertDashboardEditAccess(user, existing);
+    assertDashboardEditAccess(user, existing);
     await deleteDashboard(id);
     return ok({ deleted: true });
   } catch (e) {

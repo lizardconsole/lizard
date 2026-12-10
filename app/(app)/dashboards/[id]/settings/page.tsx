@@ -1,6 +1,5 @@
 "use client";
 
-import { usePermission } from "@/hooks/permission";
 import { config } from "@/config/client";
 import type { IdParams } from "@/lib/types";
 import { request } from "@/lib/request";
@@ -27,7 +26,8 @@ import {
   X,
 } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
-import { useAuth } from "@/components/auth-context";
+import { canManage, useAuth } from "@/components/auth-context";
+import { UserCombobox, type UserOption } from "../../../settings/user-combobox";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
@@ -39,10 +39,10 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { VariableFormCard } from "@/components/charts/variable-form-card";
-import type { TeamOption } from "../../../settings/teams-combobox";
 import { DashboardShareControl } from "../../dashboard-share-control";
 import { IndexDoctorTab } from "./doctor/index-doctor-tab";
 import { createDashboardFromExport } from "../../create-dashboard-from-export";
@@ -69,7 +69,7 @@ interface DashboardPatch {
   variables?: DashboardVariable[];
   shared?: boolean;
   tags?: string[];
-  teamIds?: string[];
+  ownerId?: string;
   options?: Partial<DashboardOptions>;
 }
 
@@ -93,10 +93,14 @@ function variableSummary(v: DashboardVariable): string {
   return v.value ? `default “${v.value}”` : "no default";
 }
 
+function panelCount(n: number): string {
+  return `${n} panel${n === 1 ? "" : "s"}`;
+}
+
 function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   const token = `\${${variable.name}}`;
   return (
-    <Card className="p-3 space-y-1.5">
+    <Card className="gap-1 p-3">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-[13px] font-medium">{variable.label || variable.name}</span>
         <button
@@ -128,9 +132,16 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
           No block references {token} — this control will filter nothing.
         </p>
       ) : (
-        <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          Used by {usedBy.join(", ")}
-        </p>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <p className="w-fit cursor-default text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                Used by {panelCount(usedBy.length)}
+              </p>
+            }
+          />
+          <TooltipContent>{usedBy.join(", ")}</TooltipContent>
+        </Tooltip>
       )}
     </Card>
   );
@@ -153,10 +164,7 @@ export default function DashboardSettingsPage() {
   const { id } = useParams<IdParams>();
   const qc = useQueryClient();
   const router = useRouter();
-  const { loading: authLoading } = useAuth();
-  const { canEdit } = usePermission();
-
-  useRequireAccess(canEdit, { loading: authLoading, fallback: `/dashboards/${id}` });
+  const { loading: authLoading, user, isAdmin } = useAuth();
 
   const [{ tab: requestedTab }, setTabParam] = useSettingsTabParam();
   const tab = requestedTab === "doctor" && !config.features.ai ? "general" : requestedTab;
@@ -164,27 +172,25 @@ export default function DashboardSettingsPage() {
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [shared, setShared] = useState(true);
-  const [teamIds, setTeamIds] = useState<string[]>([]);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
   const [editing, setEditing] = useState<EditingVariable | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
+  const confirmRemoveVariable = useConfirm({ confirmLabel: "Remove variable" });
+  const confirmTransfer = useConfirm({ confirmLabel: "Transfer", destructive: false });
   const [json, setJson] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
 
   const allTags = useTags();
 
-  const { data: myTeams } = useQuery<TeamOption[]>({
-    queryKey: ["teams", "mine"],
-    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { mine: 1 }, signal }),
-  });
-
   const { data: dash } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
     queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
   });
+
+  useRequireAccess(!!dash && canManage(user, isAdmin, dash.ownerId), { loading: authLoading || !dash, fallback: `/dashboards/${id}` });
 
   const { data: versions } = useQuery<DashboardVersionSummary[]>({
     queryKey: ["dashboard-versions", id],
@@ -217,7 +223,6 @@ export default function DashboardSettingsPage() {
     setName(dash.name);
     setTags(dash.tags);
     setShared(dash.shared);
-    setTeamIds(dash.teamIds);
     setRefreshSeconds(dash.refreshSeconds);
   }, [dash]);
 
@@ -230,8 +235,7 @@ export default function DashboardSettingsPage() {
     (name !== dash.name ||
       shared !== dash.shared ||
       refreshSeconds !== dash.refreshSeconds ||
-      tags.join(" ") !== dash.tags.join(" ") ||
-      teamIds.join(" ") !== dash.teamIds.join(" "));
+      tags.join(" ") !== dash.tags.join(" "));
 
   const exportedJson = useMemo(() => (dash ? toDashboardExport.json(dash) : ""), [dash]);
 
@@ -270,6 +274,14 @@ export default function DashboardSettingsPage() {
     qc.invalidateQueries({ queryKey: ["dashboard", id] });
     qc.invalidateQueries({ queryKey: ["dashboard-tags"] });
     useDashboards.invalidate(qc);
+  };
+
+  const transferOwnership = async (next: UserOption | null) => {
+    if (!dash || !next || next.id === dash.ownerId) return;
+    const ok = await confirmTransfer(`Transfer "${dash.name}" to ${next.name || next.email}?`, {
+      description: "They become its owner and can edit, transfer or delete it.",
+    });
+    if (ok) await patch({ ownerId: next.id }).catch(() => {});
   };
 
   const deleteThisDashboard = async () => {
@@ -342,10 +354,18 @@ export default function DashboardSettingsPage() {
   const variables = (dash?.variables ?? []).filter((v) => v.type !== "daterange");
 
   const blocksUsing = (name: string): string[] =>
-    (dash?.panels ?? []).filter((p) => referencesVariable(p.spec.query.sql, name)).map((p, i) => p.spec.title || `Block ${i + 1}`);
+    (dash?.panels ?? []).filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.spec.title || "Untitled panel");
 
-  const removeVariable = (i: number) => {
-    if (!dash) return;
+  const removeVariable = async (i: number) => {
+    const variable = variables[i];
+    if (!dash || !variable) return;
+    const usedBy = blocksUsing(variable.name);
+    if (usedBy.length > 0) {
+      const ok = await confirmRemoveVariable(`Remove ${variable.label || variable.name}?`, {
+        description: `${panelCount(usedBy.length)} use \${${variable.name}} (${usedBy.join(", ")}). Their queries will fail until you edit them.`,
+      });
+      if (!ok) return;
+    }
     patch({ variables: variables.filter((_, idx) => idx !== i) }).catch(() => {});
   };
 
@@ -417,15 +437,33 @@ export default function DashboardSettingsPage() {
               </Field>
               <Field>
                 <FieldLabel>Who can see this</FieldLabel>
-                <DashboardShareControl
-                  shared={shared}
-                  teamIds={teamIds}
-                  onChange={({ shared: nextShared, teamIds: nextTeamIds }) => {
-                    setShared(nextShared);
-                    setTeamIds(nextTeamIds);
-                  }}
-                  myTeams={myTeams ?? []}
-                />
+                <DashboardShareControl shared={shared} onChange={setShared} />
+              </Field>
+              <Field>
+                <FieldLabel>Owner</FieldLabel>
+                <div className="text-[12.5px] leading-5">
+                  {isAdmin ? (
+                    <div className="max-w-sm">
+                      <UserCombobox
+                        value={dash.ownerEmail ? { id: dash.ownerId, email: dash.ownerEmail, name: dash.ownerName ?? null } : null}
+                        onChange={transferOwnership}
+                        placeholder="Pick a new owner…"
+                      />
+                    </div>
+                  ) : (
+                    (dash.ownerName || dash.ownerEmail) && (
+                    <div>
+                      {dash.ownerName ?? dash.ownerEmail}
+                      {dash.ownerName && dash.ownerEmail && (
+                        <span style={{ color: "var(--muted-foreground)" }}> · {dash.ownerEmail}</span>
+                      )}
+                    </div>
+                    )
+                  )}
+                  <div className="mt-1" style={{ color: "var(--muted-foreground)" }}>
+                    Created {new Date(dash.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  </div>
+                </div>
               </Field>
               <Field>
                 <FieldLabel>Auto-refresh</FieldLabel>
@@ -446,7 +484,6 @@ export default function DashboardSettingsPage() {
                   name: name.trim() || dash.name,
                   tags,
                   shared,
-                  teamIds,
                   refreshSeconds,
                 })
               }
@@ -657,16 +694,10 @@ export default function DashboardSettingsPage() {
         defaultName={creatingFromVersion ? `${creatingFromVersion.snapshot.name} (${creatingFromVersion.createdAt})` : ""}
         defaultTags={dash.tags}
         defaultShared={dash.shared}
-        defaultTeamIds={dash.teamIds}
         submitLabel="Create"
-        onSubmit={async ({ name, tags, shared, teamIds }) => {
+        onSubmit={async ({ name, tags, shared }) => {
           if (!creatingFromVersion) return;
-          const newId = await createDashboardFromExport(creatingFromVersion.snapshot, {
-            name,
-            tags,
-            shared,
-            teamIds,
-          });
+          const newId = await createDashboardFromExport(creatingFromVersion.snapshot, { name, tags, shared });
           useDashboards.invalidate(qc);
           router.push(`/dashboards/${newId}`);
         }}

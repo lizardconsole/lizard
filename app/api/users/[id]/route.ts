@@ -56,12 +56,10 @@ export async function DELETE(_req: Request, { params }: Params) {
     const admin = await permission.admin();
     const { id } = await params;
     if (id === admin.id) return fail(new Error("You cannot delete your own account"));
-    const owned = await countOwnedResources(id);
-    if (owned.dashboards > 0 || owned.savedViews > 0) {
-      const parts = [];
-      if (owned.dashboards) parts.push(`${owned.dashboards} dashboard${owned.dashboards === 1 ? "" : "s"}`);
-      if (owned.savedViews) parts.push(`${owned.savedViews} saved view${owned.savedViews === 1 ? "" : "s"}`);
-      return fail(new Error(`This user owns ${parts.join(" and ")} — reassign or delete them first`));
+    const { dashboards } = await countOwnedResources(id);
+    if (dashboards > 0) {
+      const what = `${dashboards} dashboard${dashboards === 1 ? "" : "s"}`;
+      return fail(new Error(`This user owns ${what} — change the owner in each dashboard's settings, or delete them, first`));
     }
     await deleteUser(id);
     return ok({ deleted: true });

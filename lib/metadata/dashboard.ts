@@ -47,7 +47,6 @@ export interface AddDashboardInput {
   refreshSeconds?: number | null;
   shared?: boolean;
   tags?: string[];
-  teamIds?: string[];
   variables?: Dashboard["variables"];
   options?: DashboardOptions;
 }
@@ -76,7 +75,6 @@ export interface ImportDashboardInput {
   refreshSeconds: number | null | undefined;
   shared: boolean | undefined;
   tags: string[] | undefined;
-  teamIds: string[] | undefined;
   options: DashboardOptions | undefined;
   variables: Dashboard["variables"];
   rows?: RowExport[] | undefined;
@@ -98,7 +96,7 @@ function rowToPanel(r: Selectable<PanelsTable>): Panel {
   };
 }
 
-function rowToDashboard(r: DashboardRow, panels: Panel[], teamIds: string[]): Dashboard {
+function rowToDashboard(r: DashboardRow, panels: Panel[]): Dashboard {
   return {
     id: r.id,
     name: r.name,
@@ -108,7 +106,6 @@ function rowToDashboard(r: DashboardRow, panels: Panel[], teamIds: string[]): Da
     options: r.options ? (JSON.parse(r.options) as DashboardOptions) : {},
     shared: !!r.shared,
     tags: r.tags ? (JSON.parse(r.tags) as string[]) : [],
-    teamIds,
     variables: JSON.parse(r.variables || "[]") as Dashboard["variables"],
     panels,
   };
@@ -133,7 +130,6 @@ function toDashboardSummary(d: Dashboard, pinned: boolean): DashboardSummary {
     ownerId: d.ownerId,
     options: d.options,
     shared: d.shared,
-    teamIds: d.teamIds,
     tags: d.tags,
     panelCount: d.panels.length,
     pinned,
@@ -146,20 +142,9 @@ async function panelsByDashboard(ids: string[]): Promise<Map<string, Panel[]>> {
   return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
-async function dashboardTeamsByDashboard(ids: string[]): Promise<Map<string, string[]>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db().selectFrom("dashboard_teams").select(["dashboard_id", "team_id"]).where("dashboard_id", "in", ids).execute();
-  return new Map(
-    Map.groupBy(rows, (r) => r.dashboard_id)
-      .entries()
-      .map(([dashboardId, group]) => [dashboardId, group.map((r) => r.team_id)] as const),
-  );
-}
-
-async function withPanelsAndTeams(rows: DashboardRow[]): Promise<Dashboard[]> {
-  const ids = rows.map((r) => r.id);
-  const [panels, teams] = await Promise.all([panelsByDashboard(ids), dashboardTeamsByDashboard(ids)]);
-  return rows.map((r) => rowToDashboard(r, panels.get(r.id) ?? [], teams.get(r.id) ?? []));
+async function withPanels(rows: DashboardRow[]): Promise<Dashboard[]> {
+  const panels = await panelsByDashboard(rows.map((r) => r.id));
+  return rows.map((r) => rowToDashboard(r, panels.get(r.id) ?? []));
 }
 
 const PANEL_CONNECTIONS = sql.raw(
@@ -203,21 +188,7 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
     );
   }
   if (!isAdmin) {
-    conditions.push(
-      eb.or([
-        eb("dashboards.shared", "=", 1),
-        eb("dashboards.owner_id", "=", userId),
-        eb(
-          "dashboards.id",
-          "in",
-          eb
-            .selectFrom("dashboard_teams")
-            .innerJoin("team_members", "team_members.team_id", "dashboard_teams.team_id")
-            .select("dashboard_teams.dashboard_id")
-            .where("team_members.user_id", "=", userId),
-        ),
-      ]),
-    );
+    conditions.push(eb.or([eb("dashboards.shared", "=", 1), eb("dashboards.owner_id", "=", userId)]));
     conditions.push(hasReadablePanel(userId));
   }
   const term = q?.trim();
@@ -242,7 +213,7 @@ export async function listDashboards(opts: ListDashboardsOptions): Promise<Dashb
     .limit(limit)
     .offset(offset)
     .execute();
-  return { rows: await withPanelsAndTeams(rows), total: Number(counted?.n ?? 0) };
+  return { rows: await withPanels(rows), total: Number(counted?.n ?? 0) };
 }
 
 export async function listDashboardsFor(
@@ -263,7 +234,7 @@ export async function getDashboard(id: string): Promise<Dashboard | null> {
     .where("dashboards.id", "=", id)
     .executeTakeFirst();
   if (!row) return null;
-  const [dashboard] = await withPanelsAndTeams([row]);
+  const [dashboard] = await withPanels([row]);
   return dashboard ?? null;
 }
 
@@ -274,14 +245,6 @@ export async function getDashboardOwner(id: string): Promise<string | null> {
 
 export function listDashboardTags(): Promise<string[]> {
   return listTagsInUse(DASHBOARD_TAGS);
-}
-
-async function insertDashboardTeams(dashboardId: string, teamIds: string[]): Promise<void> {
-  if (teamIds.length === 0) return;
-  await db()
-    .insertInto("dashboard_teams")
-    .values(teamIds.map((teamId) => ({ dashboard_id: dashboardId, team_id: teamId })))
-    .execute();
 }
 
 async function insertPanels(dashboardId: string, panels: PanelExport[], panelIds: string[]): Promise<void> {
@@ -318,7 +281,6 @@ export async function addDashboard(input: AddDashboardInput): Promise<Dashboard>
       })
       .execute();
     await setTags(DASHBOARD_TAGS, id, input.tags ?? []);
-    await insertDashboardTeams(id, input.teamIds ?? []);
   });
   return (await getDashboard(id))!;
 }
@@ -335,15 +297,12 @@ export async function updateDashboard(id: string, fields: UpdateDashboardFields)
         refresh_seconds: fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
         variables: JSON.stringify(fields.variables ?? existing.variables),
         shared: (fields.shared ?? existing.shared) ? 1 : 0,
+        owner_id: fields.ownerId ?? existing.ownerId,
         options: JSON.stringify({ ...existing.options, ...fields.options }),
       })
       .where("id", "=", id)
       .execute();
     if (fields.tags !== undefined) await setTags(DASHBOARD_TAGS, id, fields.tags);
-    if (fields.teamIds !== undefined) {
-      await db().deleteFrom("dashboard_teams").where("dashboard_id", "=", id).execute();
-      await insertDashboardTeams(id, fields.teamIds);
-    }
   });
 }
 
@@ -351,7 +310,6 @@ export async function deleteDashboard(id: string): Promise<void> {
   await transaction(async () => {
     await db().deleteFrom("panels").where("dashboard_id", "=", id).execute();
     await db().deleteFrom("dashboard_pins").where("dashboard_id", "=", id).execute();
-    await db().deleteFrom("dashboard_teams").where("dashboard_id", "=", id).execute();
     await db().deleteFrom("dashboard_versions").where("dashboard_id", "=", id).execute();
     await db().deleteFrom("dashboards").where("id", "=", id).execute();
   });
@@ -513,7 +471,6 @@ export async function importDashboard(input: ImportDashboardInput): Promise<Dash
       })
       .execute();
     await setTags(DASHBOARD_TAGS, id, input.tags ?? []);
-    await insertDashboardTeams(id, input.teamIds ?? []);
     await insertPanels(id, input.panels, panelIds);
   });
   return (await getDashboard(id))!;

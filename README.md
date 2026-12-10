@@ -93,6 +93,21 @@ The AI can _generate_ SQL but can never act outside the sandbox:
 5. **Credentials encrypted at rest**: the database passwords Lizard stores are encrypted with AES-256-GCM under `LIZARD_ENCRYPTION_KEY`, so the metadata file is useless on its own — see below.
 6. **Adversarial test suite**: `npm test` runs 30+ injection/escape vectors against the guard (`tests/guard/`).
 
+### Who sees which dashboards
+
+Every dashboard is **Private** or **Public**, set when you create it and changeable in its settings:
+
+| Visibility | Who sees it                                                                         |
+| ---------- | ----------------------------------------------------------------------------------- |
+| Private    | The owner and admins                                                                |
+| Public     | The owner, admins, and anyone who can read at least one of its panels (the default) |
+
+Connection access decides the rest. A panel is shown only to people who can read **every** connection its query uses; other panels are left out on the server, with their SQL and results, including in version history. So two people opening the same public dashboard can see different panels, and someone who can read none of them doesn't see the dashboard at all. A public dashboard with no panels yet is visible to everyone.
+
+Creating a dashboard needs the **editor** role on at least one team. Only the owner and admins can change it — panels, layout, settings, saving and restoring versions, deleting. Editors who can see a dashboard can duplicate it into a copy they own, with only the panels they can read. Its settings page shows the owner and when it was created; admins can hand it to another user there.
+
+A user who still owns dashboards can't be deleted — give each one a new owner, or delete it, first. Deleting a user keeps their shared saved filters, now without an owner and managed by admins, and deletes their private ones.
+
 ### Credential storage
 
 Lizard has to be able to _replay_ your database passwords to open a connection, so unlike user passwords (hashed with scrypt, verify-only) they can't be one-way hashed. They're encrypted instead, with AES-256-GCM under a key derived from `LIZARD_ENCRYPTION_KEY`, and the server refuses to start without one.
