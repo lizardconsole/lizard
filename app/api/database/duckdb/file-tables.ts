@@ -1,5 +1,5 @@
 import { createWriteStream } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -7,8 +7,10 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { fileURLToPath } from "node:url";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { FILE_CONNECTION_SCHEMA, type AbortOptions, type ConnectionConfig } from "@/lib/types";
-import { connectionFileExtension, parseFileOptions, type ConnectionFileExtension } from "@/lib/connection-files";
+import { fileStem, parseFileOptions } from "@/lib/connection-files";
+import { fileTypeOf, type FileType, type MatchedFileType } from "@/lib/file-types";
 import { openFileRange } from "@/lib/data-storage/range-reader";
+import { resolveStorageUrl } from "@/lib/data-storage/store";
 import { listColumnOverridesForConnection } from "@/lib/metadata/store";
 import { joinRuntimePath } from "@/lib/resolve-path";
 import { storageDisk } from "@/lib/storage";
@@ -21,19 +23,39 @@ import { workbookSheets } from "./workbook";
 export interface FileTable {
   name: string;
   source: string;
+  resolve?(session: DuckDBConnection): Promise<string>;
+}
+
+const LAST_EXCEL_COLUMN = "XFD";
+const LAST_EXCEL_ROW = 1_048_576;
+
+function columnLetters(index: number): string {
+  let letters = "";
+  for (let n = index; n > 0; n = Math.floor((n - 1) / 26)) {
+    letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters;
+  }
+  return letters;
+}
+
+async function sheetFromRow(session: DuckDBConnection, file: string, sheet: string, headerRow: number): Promise<string> {
+  const sheetArg = `sheet=${quoteLiteral(sheet)}`;
+  const probe = await session.runAndReadAll(
+    `SELECT * FROM read_xlsx(${file}, ${sheetArg}, range='A${headerRow}:${LAST_EXCEL_COLUMN}${headerRow}', header=false, all_varchar=true)`,
+  );
+  const cells = probe.getRows()[0] ?? [];
+  let width = cells.length;
+  while (width > 0 && (cells[width - 1] === null || cells[width - 1] === "")) width--;
+  if (width === 0) throw new Error(`Row ${headerRow} of sheet "${sheet}" is empty`);
+  const range = `A${headerRow}:${columnLetters(width)}${LAST_EXCEL_ROW}`;
+  return `read_xlsx(${file}, ${sheetArg}, range='${range}', header=true, all_varchar=true, stop_at_empty=true)`;
 }
 
 export type FileColumnWidgets = Map<string, Map<string, string>>;
 
-const EXTENSIONS: Partial<Record<ConnectionFileExtension, string>> = {
-  xlsx: "excel",
-  avro: "avro",
-};
-
-function fileExtension(conn: ConnectionConfig): ConnectionFileExtension {
-  const extension = connectionFileExtension(conn.host);
-  if (!extension) throw new Error(`Unsupported file type for connection "${conn.name}"`);
-  return extension;
+function fileType(conn: ConnectionConfig): MatchedFileType {
+  const match = fileTypeOf(conn.host);
+  if (!match) throw new Error(`Unsupported file type for connection "${conn.name}"`);
+  return match;
 }
 
 function diskSource(path: string, cleanup: () => Promise<void>): FileSource {
@@ -41,11 +63,15 @@ function diskSource(path: string, cleanup: () => Promise<void>): FileSource {
     path,
     async prepare() {},
     open: () => openFileRange(path),
+    async version() {
+      const { size, mtimeMs } = await stat(path);
+      return `${size}:${mtimeMs}`;
+    },
     [Symbol.asyncDispose]: cleanup,
   };
 }
 
-async function uploadSource(conn: ConnectionConfig, extension: ConnectionFileExtension, { signal }: AbortOptions): Promise<FileSource> {
+async function uploadSource(conn: ConnectionConfig, extension: string, { signal }: AbortOptions): Promise<FileSource> {
   const file = await storageDisk().get(conn.host);
   if (!file) throw new Error(`File for connection "${conn.name}" is missing from storage`);
   if (file.href.startsWith("file://")) return diskSource(fileURLToPath(file.href), async () => {});
@@ -59,7 +85,7 @@ async function uploadSource(conn: ConnectionConfig, extension: ConnectionFileExt
   return diskSource(target, () => rm(target, { force: true }));
 }
 
-function fileSource(conn: ConnectionConfig, extension: ConnectionFileExtension, opts: AbortOptions): Promise<FileSource> {
+function fileSource(conn: ConnectionConfig, extension: string, opts: AbortOptions): Promise<FileSource> {
   if (isStorageFile(conn)) return storageFileSource(conn, opts);
   return uploadSource(conn, extension, opts);
 }
@@ -70,17 +96,17 @@ async function sourceSheets(source: FileSource): Promise<string[]> {
 }
 
 export async function checkStorageFile(conn: ConnectionConfig, opts: AbortOptions): Promise<void> {
-  const extension = fileExtension(conn);
+  const { type } = fileType(conn);
+  const { storage } = await resolveStorageUrl(conn.host);
   await using source = await storageFileSource(conn, opts);
-  if (extension === "xlsx") {
-    if ((await sourceSheets(source)).length === 0) throw new Error("The workbook has no sheets");
-    return;
+  await source.version();
+  if (type.sheets && storage.provider === "local" && (await sourceSheets(source)).length === 0) {
+    throw new Error("The workbook has no sheets");
   }
-  await using _reader = await source.open();
 }
 
 export function singleTableName(conn: ConnectionConfig): string {
-  const stem = conn.database.replace(/\.[^.]+$/, "");
+  const stem = fileStem(conn.database);
   return (
     stem
       .toLowerCase()
@@ -89,37 +115,23 @@ export function singleTableName(conn: ConnectionConfig): string {
   );
 }
 
-export async function fileTables(conn: ConnectionConfig, extension: ConnectionFileExtension, source: FileSource): Promise<FileTable[]> {
+export async function fileTables(conn: ConnectionConfig, type: FileType, source: FileSource): Promise<FileTable[]> {
+  const query = type.query;
+  if (!query) throw new Error(`${type.label} files can't be read as tables`);
   const file = quoteLiteral(source.path);
-  const name = singleTableName(conn);
-  const header = parseFileOptions(conn.options).header;
-  switch (extension) {
-    case "xlsx": {
-      const sheets = await sourceSheets(source);
-      return sheets.map((sheet) => ({
-        name: sheet,
-        source: `read_xlsx(${file}, sheet=${quoteLiteral(sheet)}, header=${header}, all_varchar=true)`,
-      }));
-    }
-    case "csv":
-      return [{ name, source: `read_csv(${file}, header=${header})` }];
-    case "tsv":
-      return [{ name, source: `read_csv(${file}, delim='\\t', header=${header})` }];
-    case "json":
-      return [{ name, source: `read_json_auto(${file})` }];
-    case "jsonl":
-    case "ndjson":
-      return [{ name, source: `read_json_auto(${file}, format='newline_delimited')` }];
-    case "parquet":
-      return [{ name, source: `read_parquet(${file})` }];
-    case "avro":
-      return [{ name, source: `read_avro(${file})` }];
-  }
+  const headerRow = type.headerRow ? parseFileOptions(conn.options).headerRow : 0;
+  if (!type.sheets) return [{ name: singleTableName(conn), source: query(file, { headerRow }) }];
+  const sheets = await sourceSheets(source);
+  return sheets.map((sheet) => {
+    const base = query(file, { headerRow, sheet });
+    if (headerRow <= 1) return { name: sheet, source: base };
+    return { name: sheet, source: base, resolve: (session) => sheetFromRow(session, file, sheet, headerRow) };
+  });
 }
 
 export async function fileColumnWidgets(conn: ConnectionConfig): Promise<FileColumnWidgets> {
   const widgets: FileColumnWidgets = new Map();
-  if (connectionFileExtension(conn.host) !== "xlsx") return widgets;
+  if (!fileTypeOf(conn.host)?.type.sheets) return widgets;
   for (const override of await listColumnOverridesForConnection(conn.id)) {
     if (override.schema !== FILE_CONNECTION_SCHEMA || override.extra.virtual) continue;
     if (!override.widget || !widgetCast(override.widget)) continue;
@@ -152,20 +164,20 @@ export async function materializeFile(
   widgets: FileColumnWidgets,
   { signal }: AbortOptions,
 ): Promise<void> {
-  const extension = fileExtension(conn);
-  const helper = EXTENSIONS[extension];
-  if (helper) await session.run(`INSTALL ${helper}; LOAD ${helper};`);
+  const { type, extension } = fileType(conn);
+  if (type.duckdbExtension) await session.run(`INSTALL ${type.duckdbExtension}; LOAD ${type.duckdbExtension};`);
   const schema = quoteIdentifier(FILE_CONNECTION_SCHEMA);
   await using source = await fileSource(conn, extension, { signal });
   await source.prepare(session);
-  const tables = await fileTables(conn, extension, source);
+  const tables = await fileTables(conn, type, source);
   let loaded = 0;
   let firstError: unknown = null;
   for (const table of tables) {
     signal.throwIfAborted();
     try {
       const target = `${schema}.${quoteIdentifier(table.name)}`;
-      await session.run(`CREATE TABLE ${target} AS SELECT * FROM ${table.source}`);
+      const from = table.resolve ? await table.resolve(session) : table.source;
+      await session.run(`CREATE TABLE ${target} AS SELECT * FROM ${from}`);
       await applyWidgetCasts(session, target, widgets.get(table.name));
       loaded++;
     } catch (e) {

@@ -354,7 +354,7 @@ export function Sidebar() {
           )}
         </SidebarGroup>
 
-        {conn && !schemasError && conn.engine === "postgres" && (
+        {conn && !schemasError && supportsSchemas(conn.engine) && (conn.engine === "postgres" || allSchemas.length > 1) && (
           <SidebarGroup className="group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between mb-1">
               <SidebarGroupLabel>Schemas</SidebarGroupLabel>

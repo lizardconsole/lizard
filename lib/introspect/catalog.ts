@@ -213,6 +213,7 @@ function sharedSchemaNames() {
 }
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
+  if (conn.engine === "duckdb") return (await getConnectionCatalog(conn)).schemas.map((s) => s.name);
   if (conn.engine !== "postgres") return [singleSchemaName(conn)];
   const allowed = hashKey(conn.allowedSchemas ?? null);
   const namespace = sharedSchemaNames();

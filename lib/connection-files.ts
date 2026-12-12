@@ -1,38 +1,41 @@
-export const CONNECTION_FILE_TYPES = {
-  csv: "text/csv",
-  tsv: "text/tab-separated-values",
-  json: "application/json",
-  jsonl: "application/x-ndjson",
-  ndjson: "application/x-ndjson",
-  parquet: "application/vnd.apache.parquet",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  avro: "application/avro",
-} as const;
+import { FILE_TYPES, fileTypeOf, type FileType, type UploadFileExtension } from "@/lib/file-types";
 
-export type ConnectionFileExtension = keyof typeof CONNECTION_FILE_TYPES;
+export { fileStem, stripCompression } from "@/lib/file-types";
 
-const HEADER_ROW_EXTENSIONS = new Set<ConnectionFileExtension>(["csv", "tsv", "xlsx"]);
+export type ConnectionFileExtension = UploadFileExtension;
+
+export const CONNECTION_FILE_TYPES = Object.fromEntries(
+  FILE_TYPES.flatMap((type: FileType) => (type.mime ? type.extensions.map((ext) => [ext, type.mime]) : [])),
+) as Record<ConnectionFileExtension, string>;
 
 export interface FileConnectionOptions {
   filename: string | null;
-  header: boolean;
+  headerRow: number;
+}
+
+export const DEFAULT_HEADER_ROW = 1;
+
+export function parseHeaderRow(value: string | null): number {
+  if (value === null || value === "true") return DEFAULT_HEADER_ROW;
+  if (value === "false") return 0;
+  const row = Number(value);
+  return Number.isInteger(row) && row >= 0 ? row : DEFAULT_HEADER_ROW;
 }
 
 export function parseFileOptions(options: string | null | undefined): FileConnectionOptions {
   const params = new URLSearchParams(options ?? "");
-  return { filename: params.get("filename"), header: params.get("header") !== "false" };
+  return { filename: params.get("filename"), headerRow: parseHeaderRow(params.get("header")) };
 }
 
-export function formatFileOptions({ filename, header }: FileConnectionOptions): string {
+export function formatFileOptions({ filename, headerRow }: FileConnectionOptions): string {
   const params = new URLSearchParams();
   if (filename) params.set("filename", filename);
-  params.set("header", String(header));
+  params.set("header", String(headerRow));
   return params.toString();
 }
 
 export function hasHeaderRow(filename: string): boolean {
-  const extension = connectionFileExtension(filename);
-  return extension !== null && HEADER_ROW_EXTENSIONS.has(extension);
+  return fileTypeOf(filename)?.type.headerRow === true;
 }
 
 export const CONNECTION_FILE_EXTENSIONS = Object.keys(CONNECTION_FILE_TYPES) as ConnectionFileExtension[];
@@ -61,6 +64,7 @@ export function storageConnectionFormat(host: string): StorageConnectionFormat |
 }
 
 export function connectionFileExtension(filename: string): ConnectionFileExtension | null {
-  const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
-  return ext && ext in CONNECTION_FILE_TYPES ? (ext as ConnectionFileExtension) : null;
+  const match = fileTypeOf(filename);
+  if (!match || match.compressed || !match.type.mime) return null;
+  return match.extension as ConnectionFileExtension;
 }

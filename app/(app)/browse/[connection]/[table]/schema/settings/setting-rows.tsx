@@ -12,7 +12,7 @@ const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   sidebar: { label: "Sidebar", icon: PanelLeft },
   search: { label: "Global search", icon: Search },
   defaultSort: { label: "Default sort", icon: ArrowDownUp },
-  configuredKey: { label: "Configured key", icon: KeyRound },
+  configuredKey: { label: "Primary key", icon: KeyRound },
   tags: { label: "Tags", icon: Tags },
 };
 

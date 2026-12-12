@@ -60,7 +60,7 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           form={c.form}
           onLabelChange={c.onLabelChange}
           onNameChange={c.onNameChange}
-          onHeaderChange={c.onHeaderChange}
+          onHeaderRowChange={c.onHeaderRowChange}
           fileUpload={c.fileUpload}
           currentFile={c.currentFile}
         />
@@ -86,12 +86,13 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           onLabelChange={c.onLabelChange}
           onNameChange={c.onNameChange}
           onDatabaseChange={c.onDatabaseChange}
-          setEngine={c.setEngine}
+          selectKind={c.selectKind}
           useSeparateReadWrite={c.useSeparateReadWrite}
           setUseSeparateReadWrite={c.setUseSeparateReadWrite}
           passwordPlaceholder={c.passwordPlaceholder}
           knownTags={c.knownTags}
           connectionId={c.initial?.id}
+          setStorageTarget={c.setStorageTarget}
         />
       )}
 

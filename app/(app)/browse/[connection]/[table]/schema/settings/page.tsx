@@ -2,7 +2,6 @@
 
 import { SettingsList, SettingValue, type SettingId, type SettingRow } from "./setting-rows";
 import { useSchemaTab } from "../use-schema-tab";
-
 export default function SettingsTab() {
   const { meta } = useSchemaTab();
   if (!meta) return null;
@@ -36,7 +35,7 @@ export default function SettingsTab() {
     rows.configuredKey = {
       content: (
         <SettingValue
-          value={ov?.primaryKey?.length ? ov.primaryKey.join(", ") : "none — rows can't be edited or deleted"}
+          value={ov?.primaryKey?.length ? ov.primaryKey.join(", ") : "none — rows can't be opened or linked"}
           code={!!ov?.primaryKey?.length}
           custom={!!ov?.primaryKey?.length}
         />

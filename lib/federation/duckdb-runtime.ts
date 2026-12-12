@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 import { onConnectionChange } from "@/lib/metadata/store";
 import { withTimeout } from "@/lib/timeout";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
-import { v7 } from "@/lib/uuid";
+import { uniqueSqlName } from "@/lib/uuid";
 import { assertServerQueryAllowed, collectReferences } from "./duckdb-guard";
 import { toDuckDBLiteral } from "./duckdb-literal";
 import { parseDuckDBTarget, redactDuckDBUrl, type ServerTarget } from "./duckdb-target";
@@ -213,7 +213,7 @@ onConnectionChange((connectionId) => {
 export async function readAll(conn: DuckDBConnection, sql: string, params: unknown[] | undefined, remote: boolean) {
   if (!params?.length) return conn.runAndReadAll(sql);
   if (!remote) return conn.runAndReadAll(sql, params as DuckDBValue[]);
-  const name = `lz_${v7().replaceAll("-", "")}`;
+  const name = uniqueSqlName("lz");
   await conn.run(`PREPARE ${name} AS ${sql}`);
   try {
     return await conn.runAndReadAll(`EXECUTE ${name}(${params.map(toDuckDBLiteral).join(", ")})`);

@@ -14,12 +14,14 @@ import {
 } from "@/lib/types";
 import { request } from "@/lib/request";
 import { useOnceWhen } from "@/hooks/state";
+import { useRedirect } from "@/hooks/redirect";
+import { slugify } from "@/lib/slug";
 import { useConfirm } from "@/hooks/alert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataSelect } from "@/components/ui/data-select";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -53,7 +55,7 @@ const LOCATION_PLACEHOLDERS: Record<StorageProvider, string> = {
   s3: "s3://my-bucket/",
   gcs: "gs://my-bucket/",
   azure: "az://my-container/",
-  local: "./files",
+  local: "./files (optional)",
 };
 
 const EMPTY_FORM: StorageFormState = {
@@ -104,7 +106,9 @@ function payload(form: StorageFormState) {
 
 export function StorageForm({ id }: StorageFormProps) {
   const router = useRouter();
+  const redirect = useRedirect();
   const qc = useQueryClient();
+  const [nameEdited, setNameEdited] = useState(!!id);
   const confirmDelete = useConfirm({ confirmLabel: "Delete storage", destructive: true });
   const { data: existing, error: loadError } = useStorage(id);
   const [form, setForm] = useState<StorageFormState>(EMPTY_FORM);
@@ -135,7 +139,8 @@ export function StorageForm({ id }: StorageFormProps) {
   const savedSecret = existing?.hasSecret && existing.provider === form.provider;
   const secretPlaceholder = savedSecret ? "Saved — leave blank to keep" : "";
   const localBlocked = form.provider === "local" && dataRoot !== undefined && dataRoot.root === null;
-  const canSubmit = form.name.trim() !== "" && form.location.trim() !== "" && !localBlocked;
+  const hasLocation = form.provider === "local" || form.location.trim() !== "";
+  const canSubmit = form.name.trim() !== "" && hasLocation && !localBlocked;
 
   async function runTest() {
     setTesting(true);
@@ -159,7 +164,7 @@ export function StorageForm({ id }: StorageFormProps) {
         : await request.post<StorageSummary>("/api/settings/storages", payload(form));
       await useStorages.invalidate(qc);
       toast(`Saved "${saved.label || saved.name}"`);
-      router.push("/settings/storage");
+      await redirect("/settings/storage");
     } catch (e) {
       setFormError(e instanceof Error ? e.message : "Couldn't save the storage");
       setSaving(false);
@@ -185,21 +190,25 @@ export function StorageForm({ id }: StorageFormProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field>
               <FieldLabel htmlFor="storage-label">Label</FieldLabel>
-              <Input id="storage-label" value={form.label} onChange={(e) => update({ label: e.target.value })} placeholder="Company files" />
+              <Input
+                id="storage-label"
+                value={form.label}
+                onChange={(e) => update({ label: e.target.value, ...(nameEdited ? {} : { name: slugify(e.target.value) }) })}
+                placeholder="Company files"
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="storage-name">Name (identifier)</FieldLabel>
               <Input
                 id="storage-name"
                 value={form.name}
-                onChange={(e) => update({ name: e.target.value })}
+                onChange={(e) => {
+                  setNameEdited(e.target.value !== "");
+                  update({ name: e.target.value });
+                }}
                 placeholder="company_files"
                 {...NO_AUTOFILL}
               />
-              <FieldDescription>
-                Connections use it as the host, like <code>duckdb://{form.name || "company_files"}/orders.xlsx</code> or{" "}
-                <code>delta://{form.name || "company_files"}/sales</code>.
-              </FieldDescription>
             </Field>
           </div>
 
@@ -253,12 +262,12 @@ export function StorageForm({ id }: StorageFormProps) {
                 <Input id="storage-region" value={form.region} onChange={(e) => update({ region: e.target.value })} placeholder="us-east-1" />
               </Field>
               <Field>
-                <FieldLabel htmlFor="storage-endpoint">Endpoint (MinIO, R2…)</FieldLabel>
+                <FieldLabel htmlFor="storage-endpoint">Endpoint (optional)</FieldLabel>
                 <Input
                   id="storage-endpoint"
                   value={form.endpoint}
                   onChange={(e) => update({ endpoint: e.target.value })}
-                  placeholder="https://minio.internal:9000"
+                  placeholder="https://s3.amazonaws.com"
                 />
               </Field>
               <Field>
@@ -304,7 +313,8 @@ export function StorageForm({ id }: StorageFormProps) {
             ) : (
               dataRoot?.root && (
                 <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                  The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>./files</code> is resolved from there.
+                  The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>./files</code> is resolved from there. Leave
+                  it empty to use the whole folder.
                 </p>
               )
             ))}
@@ -345,10 +355,10 @@ export function StorageForm({ id }: StorageFormProps) {
         <Button onClick={save} disabled={!canSubmit || saving}>
           {saving ? "Saving…" : "Save storage"}
         </Button>
-        <Button variant="secondary" onClick={runTest} disabled={!form.location.trim() || localBlocked || testing}>
+        <Button variant="secondary" onClick={runTest} disabled={!hasLocation || localBlocked || testing}>
           {testing ? <Loader2 className="size-3.5 animate-spin" /> : <FolderSearch className="size-3.5" />} Test: list files
         </Button>
-        <Button variant="ghost" onClick={() => router.push("/settings/storage")}>
+        <Button variant="ghost" onClick={() => redirect("/settings/storage")}>
           Cancel
         </Button>
         {id && (

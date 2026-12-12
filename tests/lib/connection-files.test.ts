@@ -14,14 +14,20 @@ describe("singleSchemaName", () => {
 });
 
 describe("file connection options", () => {
-  it("round-trips the file name and header flag", () => {
-    const options = formatFileOptions({ filename: "Expense Report.xlsx", header: false });
-    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", header: false });
+  it("round-trips the file name and header row", () => {
+    const options = formatFileOptions({ filename: "Expense Report.xlsx", headerRow: 3 });
+    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", headerRow: 3 });
   });
 
-  it("defaults to a header row when nothing is set", () => {
-    expect(parseFileOptions(null)).toEqual({ filename: null, header: true });
-    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, header: true });
+  it("defaults to the first row when nothing is set", () => {
+    expect(parseFileOptions(null)).toEqual({ filename: null, headerRow: 1 });
+    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, headerRow: 1 });
+  });
+
+  it("reads the older true/false header setting", () => {
+    expect(parseFileOptions("header=false").headerRow).toBe(0);
+    expect(parseFileOptions("header=true").headerRow).toBe(1);
+    expect(parseFileOptions("header=-2").headerRow).toBe(1);
   });
 
   it("offers the header option only for formats that have a header row", () => {

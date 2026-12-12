@@ -1,6 +1,6 @@
 import type { PagedRows } from "@/lib/types/route";
 import type { RowCountResponse } from "@/lib/types/route";
-import { supportsSchemas, type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
+import { type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
@@ -91,11 +91,11 @@ async function createTable(conn: ConnectionConfig, raw: TableInfo, schema: strin
 }
 
 function stripHistoryDbPrefix(engine: DbEngine, schema: string): string {
-  return supportsSchemas(engine) ? schema.slice(schema.indexOf(".") + 1) : schema;
+  return engine === "postgres" ? schema.slice(schema.indexOf(".") + 1) : schema;
 }
 
 function historySchema(conn: ConnectionConfig, table: Table): string {
-  return supportsSchemas(conn.engine) ? `${conn.database}.${table.schema}` : table.schema;
+  return conn.engine === "postgres" ? `${conn.database}.${table.schema}` : table.schema;
 }
 
 export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {

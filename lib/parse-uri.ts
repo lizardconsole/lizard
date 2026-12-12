@@ -1,5 +1,5 @@
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
-import { storageConnectionFormat } from "@/lib/connection-files";
+import { fileStem, storageConnectionFormat } from "@/lib/connection-files";
 
 export interface ParsedUri {
   engine: DbEngine;
@@ -130,7 +130,7 @@ function parseStorageUri(s: string): ParsedUri | null {
   }
   if (!u.host) return null;
   const database = storageDatabase(u);
-  const stem = database.includes(".") ? database.slice(0, database.lastIndexOf(".")) : database;
+  const stem = fileStem(database);
   return { ...finish("duckdb", `${u.protocol}//${u.host}${u.pathname}`, 0, stem, "", "", false, u.searchParams), database };
 }
 

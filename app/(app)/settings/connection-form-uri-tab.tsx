@@ -5,9 +5,11 @@ import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { FormState } from "./connection-form-state";
-import { URI_PLACEHOLDER } from "./connection-form-state";
+import { connectionKind, connectionKindInfo } from "@/lib/connection-kinds";
 import { NO_AUTOFILL } from "./no-autofill";
 import { storageConnectionFormat } from "@/lib/connection-files";
+import { parseConnectionUri } from "@/lib/parse-uri";
+import { fileTypeLabels } from "@/lib/file-types";
 
 export interface UriTabFieldsProps {
   id: string;
@@ -34,6 +36,7 @@ export function UriTabFields({
   uriAccess,
   setUriAccess,
 }: UriTabFieldsProps) {
+  const isDelta = storageConnectionFormat(parseConnectionUri(uri)?.host ?? form.host) === "delta";
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
@@ -64,7 +67,7 @@ export function UriTabFields({
         <Input
           id={`${id}-uri`}
           className="code"
-          placeholder={URI_PLACEHOLDER[form.engine]}
+          placeholder={connectionKindInfo(connectionKind(form.engine, form.host)).example}
           value={uri}
           onChange={(e) => applyUri(e.target.value)}
           {...NO_AUTOFILL}
@@ -84,14 +87,16 @@ export function UriTabFields({
       {form.engine === "duckdb" ? (
         <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
           Storage connections are read-only, and credentials come from the storage named in the URI.{" "}
-          {storageConnectionFormat(form.host) === "delta" ? (
+          {isDelta ? (
             <>
               Every folder with a <code>_delta_log</code> under the path becomes a table.
             </>
           ) : (
             <>
-              Parquet, CSV and JSON Lines are read in place (<code>*</code> matches many files as one table); Excel, JSON and Avro
-              are copied into Lizard&apos;s cache; a <code>.duckdb</code> file is opened read-only.
+              {fileTypeLabels((t) => t.reader === "view")} files are read in place (<code>*</code> matches many{" "}
+              {fileTypeLabels((t) => !!t.glob)} files as one table); {fileTypeLabels((t) => t.reader === "copy")} files are copied
+              into Lizard&apos;s cache; {fileTypeLabels((t) => t.reader === "attach")} files are opened read-only.{" "}
+              {fileTypeLabels((t) => !!t.compressible)} files can also be <code>.gz</code> or <code>.zst</code>.
             </>
           )}
         </p>

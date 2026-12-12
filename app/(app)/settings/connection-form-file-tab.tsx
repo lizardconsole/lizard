@@ -3,20 +3,20 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { FileSpreadsheet, RefreshCw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { CONNECTION_FILE_ACCEPT, CONNECTION_FILE_EXTENSIONS, connectionFileExtension, hasHeaderRow } from "@/lib/connection-files";
 import { cn } from "@/lib/utils";
 import { humanize } from "@/lib/introspect/heuristics";
 import type { CurrentConnectionFile, FormState } from "./connection-form-state";
 import type { ConnectionFileUpload } from "./use-connection-file-upload";
+import { HeaderRowInput } from "./header-row-input";
 
 export interface FileTabFieldsProps {
   id: string;
   form: FormState;
   onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
   onNameChange(e: ChangeEvent<HTMLInputElement>): void;
-  onHeaderChange(header: boolean): void;
+  onHeaderRowChange(headerRow: number): void;
   fileUpload: ConnectionFileUpload;
   currentFile: CurrentConnectionFile | null;
 }
@@ -95,7 +95,7 @@ function RemoveButton({ label, onClick }: RemoveButtonProps) {
   );
 }
 
-export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderChange, fileUpload, currentFile }: FileTabFieldsProps) {
+export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderRowChange, fileUpload, currentFile }: FileTabFieldsProps) {
   const input = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
   const { uploaded, uploading, progress, error, upload, cancel, clear } = fileUpload;
@@ -196,13 +196,8 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderC
         </div>
       )}
 
-      {fileKey && hasHeaderRow(fileKey) && (
-        <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-          <Checkbox checked={form.header} onCheckedChange={(checked) => onHeaderChange(checked === true)} />
-          First row contains column names
-        </label>
-      )}
-      {fileKey && hasHeaderRow(fileKey) && currentFile && form.header !== currentFile.header && (
+      {fileKey && hasHeaderRow(fileKey) && <HeaderRowInput id={`${id}-header-row`} value={form.headerRow} onChange={onHeaderRowChange} />}
+      {fileKey && hasHeaderRow(fileKey) && currentFile && form.headerRow !== currentFile.headerRow && (
         <p className="text-[12px] text-muted-foreground">
           Changing this renames the columns, so column settings, relationships and saved queries that use the current names will need
           updating.

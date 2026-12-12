@@ -100,6 +100,7 @@ beforeAll(async () => {
   await mkdir(path.join(root, "csv"));
   await writeFile(path.join(root, "csv", "people.csv"), "id,name,joined\n1,Ann,2024-01-02\n2,Bob,2024-03-04\n");
   await writeFile(path.join(root, "csv", "raw.csv"), "Ann,Delhi\nBob,Pune\n");
+  await writeFile(path.join(root, "csv", "titled.csv"), "Q3 report\nid,name\n1,Ann\n2,Bob\n");
 
   const db = await DuckDBInstance.create(":memory:");
   const session = await db.connect();
@@ -110,6 +111,9 @@ beforeAll(async () => {
   );
   await session.run(
     `COPY (SELECT 'ER00363' AS "Entity", 'INR' AS "Currency Code" UNION ALL SELECT 'ER00301', 'USD') TO '${path.join(root, "xlsx", "text.xlsx")}' (FORMAT xlsx, HEADER true, SHEET 'Expense Report')`,
+  );
+  await session.run(
+    `COPY (SELECT * FROM (VALUES ('Q3 report', NULL, NULL), ('id', 'name', 'city'), ('1', 'Ann', 'Delhi'), ('2', 'Bob', NULL)) t(a, b, c)) TO '${path.join(root, "xlsx", "titled.xlsx")}' (FORMAT xlsx, HEADER false, SHEET 'Report')`,
   );
   session.disconnectSync();
   db.closeSync();
@@ -149,17 +153,34 @@ describe("duckdb file connections", () => {
   });
 
   it("keeps the first row as data when the file is marked as having no header", async () => {
-    const csv = fileConnection("raw", "csv/raw.csv", "raw.csv", formatFileOptions({ filename: "raw.csv", header: false }));
+    const csv = fileConnection("raw", "csv/raw.csv", "raw.csv", formatFileOptions({ filename: "raw.csv", headerRow: 0 }));
     const csvRows = await query(csv, "select * from raw");
     expect(csvRows.rows).toHaveLength(2);
     expect(Object.values(csvRows.rows[0]!)).toEqual(["Ann", "Delhi"]);
     closePools("raw");
 
-    const xlsx = fileConnection("text-raw", "xlsx/text.xlsx", "text.xlsx", formatFileOptions({ filename: "text.xlsx", header: false }));
+    const xlsx = fileConnection("text-raw", "xlsx/text.xlsx", "text.xlsx", formatFileOptions({ filename: "text.xlsx", headerRow: 0 }));
     const sheet = await query(xlsx, `select * from "Expense Report"`);
     expect(sheet.rows).toHaveLength(3);
     expect(Object.values(sheet.rows[0]!)).toEqual(["Entity", "Currency Code"]);
     closePools("text-raw");
+  });
+
+  it("takes column names from a later row and skips the rows above it", async () => {
+    const csv = fileConnection("titled-csv", "csv/titled.csv", "titled.csv", formatFileOptions({ filename: "titled.csv", headerRow: 2 }));
+    const csvRows = await query(csv, "select * from titled");
+    expect(csvRows.fields.map((f) => f.name)).toEqual(["id", "name"]);
+    expect(csvRows.rows).toHaveLength(2);
+    closePools("titled-csv");
+
+    const xlsx = fileConnection("titled-xlsx", "xlsx/titled.xlsx", "titled.xlsx", formatFileOptions({ filename: "titled.xlsx", headerRow: 2 }));
+    const sheet = await query(xlsx, `select * from "Report"`);
+    expect(sheet.fields.map((f) => f.name)).toEqual(["id", "name", "city"]);
+    expect(sheet.rows).toEqual([
+      { id: "1", name: "Ann", city: "Delhi" },
+      { id: "2", name: "Bob", city: null },
+    ]);
+    closePools("titled-xlsx");
   });
 
   it("selects a sheet by its quoted name", async () => {

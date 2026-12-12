@@ -9,11 +9,11 @@ import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Chip } from "@/components/ui/chip";
-import { ChipSelect } from "@/components/ui/chip-select";
 import { Switch } from "@/components/ui/switch";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
 import { ColumnsSelect } from "@/components/browse/columns-select";
+import { guessKeyColumn, useTableKey } from "@/components/browse/table-key";
 import type { TableMeta } from "@/components/browse/use-table-meta";
 import type { TableOverride } from "@/lib/types";
 import { SettingsList, type SettingId, type SettingRow } from "../setting-rows";
@@ -39,6 +39,43 @@ interface TableSettingsState {
   tags: string[];
 }
 
+interface KeyColumnsProps {
+  meta: TableMeta;
+  value: string[];
+  onChange(value: string[]): void;
+}
+
+function sameColumns(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((c, i) => c === b[i]);
+}
+
+function KeyColumns({ meta, value, onChange }: KeyColumnsProps) {
+  const guess = value.length === 0 ? guessKeyColumn(meta.table.name, meta.table.columns) : null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap gap-1">
+        {meta.table.columns.map((c) => {
+          const active = value.includes(c.name);
+          return (
+            <Chip
+              key={c.name}
+              active={active}
+              title={active ? `Remove ${c.name} from the key` : `Add ${c.name} to the key`}
+              onClick={() => onChange(active ? value.filter((v) => v !== c.name) : [...value, c.name])}
+            >
+              {c.name}
+              {c.name === guess && <span style={{ color: "var(--muted-foreground-faint)" }}> · suggested</span>}
+            </Chip>
+          );
+        })}
+      </div>
+      <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+        {value.length === 0 ? "No key: click the column, or columns, that identify one row." : `Key: ${value.join(", ")}`}
+      </p>
+    </div>
+  );
+}
+
 function toState(ov: TableOverride | null): TableSettingsState {
   return {
     label: ov?.label ?? "",
@@ -59,6 +96,8 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
 
   const [state, setState] = useState<TableSettingsState>(() => toState(tableOv));
   const knownTags = useTags();
+  const tableKey = useTableKey(meta);
+  const savedKey = tableOv?.primaryKey ?? [];
 
   useEffect(() => {
     setState((s) => {
@@ -66,7 +105,7 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
     });
   }, [scope]);
 
-  async function save() {
+  async function save(): Promise<boolean> {
     await saveOverride({
       kind: "table",
       connectionId: meta.connectionId,
@@ -76,13 +115,16 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
       displayColumn: state.displayColumn || null,
       label: state.label || null,
       note: state.note || null,
-      primaryKey: !hasRealKey && state.pkCols.length ? state.pkCols : null,
+      primaryKey: hasRealKey || savedKey.length === 0 ? null : savedKey,
       searchable: state.searchable,
       defaultSort: state.defaultSort || null,
       defaultSortDir: state.defaultSort ? state.defaultSortDir : null,
       tags: state.tags,
     });
     onSaved();
+    if (hasRealKey || sameColumns(state.pkCols, savedKey)) return true;
+    const error = state.pkCols.length > 0 ? await tableKey.setKey(state.pkCols) : await tableKey.clearKey();
+    return error === null;
   }
 
   const rows: Partial<Record<SettingId, SettingRow>> = {
@@ -232,13 +274,10 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
 
   if (!hasRealKey) {
     rows.configuredKey = {
-      hint: "No declared key — pick columns to make row editing possible",
+      hint: "Saved in Lizard, not in the database. Checked for repeated or empty values on save.",
       content: (
-        <ChipSelect
-          multiple
-          items={meta.table.columns.map((c) => c.name)}
-          getKey={(name) => name}
-          getTitle={(name, active) => (active ? `Remove ${name} from the key` : `Add ${name} to the key`)}
+        <KeyColumns
+          meta={meta}
           value={state.pkCols}
           onChange={(pkCols) =>
             setState((s) => {
@@ -254,11 +293,16 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
     <>
       <SettingsList rows={rows} />
 
+      {tableKey.error && (
+        <p className="text-[12px] mt-2 text-right" style={{ color: "var(--destructive)" }}>
+          {tableKey.error}
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2 mt-3">
         <Button
+          disabled={tableKey.saving}
           onClick={async () => {
-            await save();
-            onDone();
+            if (await save()) onDone();
           }}
         >
           Save settings

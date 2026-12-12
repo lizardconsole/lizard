@@ -1,12 +1,19 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
-import type { ConnectionInput } from "@/lib/types";
+import type { ConnectionInput, TableInfo } from "@/lib/types";
 import { NEVER_ABORTED } from "@/lib/timeout";
 import { testMetadataUrl } from "../support/metadata-url";
+
+vi.mock("@/lib/auth/permission", () => ({ permission: Object.assign(vi.fn(), { metadata: vi.fn() }) }));
+vi.mock("@/lib/timezone", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/timezone")>()),
+  requestTimezone: async () => "UTC",
+}));
 
 const dataRoot = mkdtempSync(join(tmpdir(), "lizard-data-root-"));
 mkdirSync(join(dataRoot, "lake", "orders"), { recursive: true });
@@ -90,6 +97,9 @@ describe("data storage", () => {
   });
 
   it("refuses a duplicate name and a location without a bucket", async () => {
+    const root = await storages.addStorage({ name: "whole_root", provider: "local", location: "" });
+    expect(root.location).toBe(`${dataRoot}/`);
+    await expect(storages.addStorage({ name: "no_bucket", provider: "s3", location: "" })).rejects.toThrow("must start with s3://");
     await storages.addStorage({ name: "dupe", provider: "gcs", location: "gs://bucket-a/" });
     await expect(storages.addStorage({ name: "dupe", provider: "gcs", location: "gs://bucket-b/" })).rejects.toThrow("already exists");
     await expect(storages.addStorage({ name: "no_bucket", provider: "s3", location: "s3://" })).rejects.toThrow("bucket");
@@ -196,6 +206,74 @@ describe("Delta Lake connections", () => {
     expect(await probe("delta://nowhere/delta", "delta")).toContain('Storage "nowhere" not found');
   });
 
+  it("turns first-level folders into schemas", async () => {
+    const root = join(dataRoot, "nested");
+    await writeDeltaTable(join(root, "customers"), "id BIGINT", "SELECT 1");
+    await writeDeltaTable(join(root, "sales", "orders"), "id BIGINT", "SELECT 2");
+    await writeDeltaTable(join(root, "sales", "refunds"), "id BIGINT", "SELECT 3");
+    await writeDeltaTable(join(root, "archive.db", "refunds"), "id BIGINT", "SELECT 4");
+    await writeDeltaTable(join(root, "deep", "eu", "orders"), "id BIGINT", "SELECT 5");
+    const conn = await store.addConnection(deltaConnection("nested_lake", "delta://delta_local/nested"));
+
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([
+      ["main", ["customers"]],
+      ["archive", ["refunds"]],
+      ["sales", ["orders", "refunds"]],
+    ]);
+
+    const client = new DuckdbFileClient(conn);
+    const signal = AbortSignal.timeout(20_000);
+    const { rows } = await client.query("SELECT (SELECT id FROM sales.refunds) AS s, (SELECT id FROM archive.refunds) AS a, (SELECT id FROM customers) AS c", undefined, { signal });
+    expect(rows.map((r) => [Number(r.s), Number(r.a), Number(r.c)])).toEqual([[3, 4, 1]]);
+    await store.deleteConnection(conn.id);
+  });
+
+  it("saves a configured key only when its columns identify each row", async () => {
+    const root = join(dataRoot, "keyed");
+    await writeDeltaTable(join(root, "events"), "id BIGINT, kind VARCHAR", "SELECT * FROM (VALUES (1, 'a'), (1, 'b'), (2, NULL)) t(id, kind)");
+    await writeDeltaTable(join(root, "labels"), "id BIGINT", "SELECT * FROM range(3)");
+    const conn = await store.addConnection(deltaConnection("keyed_lake", "delta://delta_local/keyed"));
+    await store.setTableOverride({
+      connectionId: conn.id,
+      schema: "main",
+      table: "events",
+      hidden: false,
+      displayColumn: null,
+      label: "Events log",
+      note: null,
+      primaryKey: null,
+      searchable: true,
+      defaultSort: null,
+      defaultSortDir: null,
+      tags: [],
+    });
+    const { PATCH, DELETE } = await import("@/app/api/data/[connection]/[table]/key/route");
+    const url = "http://x/api/data/keyed_lake/events/key?schema=main";
+    const params = { params: Promise.resolve({ connection: "keyed_lake", table: "events" }) };
+    const patch = (columns: string[]) => PATCH(new Request(url, { method: "PATCH", body: JSON.stringify({ columns }) }), params);
+    const saved = async () => (await store.listTableOverridesForConnection(conn.id)).find((o) => o.table === "events");
+
+    const repeated = await patch(["id"]);
+    expect(repeated.status).toBe(409);
+    expect(await repeated.text()).toContain("id has 1 repeated value");
+    const empty = await patch(["id", "kind"]);
+    expect(empty.status).toBe(409);
+    expect(await empty.text()).toContain("empty in 1 row");
+    expect((await saved())?.primaryKey).toBeNull();
+
+    const accepted = await PATCH(
+      new Request("http://x/api/data/keyed_lake/labels/key?schema=main", { method: "PATCH", body: JSON.stringify({ columns: ["id"] }) }),
+      { params: Promise.resolve({ connection: "keyed_lake", table: "labels" }) },
+    );
+    expect(accepted.status).toBe(200);
+    expect((await store.listTableOverridesForConnection(conn.id)).find((o) => o.table === "labels")?.primaryKey).toEqual(["id"]);
+
+    await DELETE(new Request(url, { method: "DELETE" }), { params: Promise.resolve({ connection: "keyed_lake", table: "events" }) });
+    expect(await saved()).toMatchObject({ label: "Events log", primaryKey: null });
+    await store.deleteConnection(conn.id);
+  });
+
   it("skips a table it can't read instead of failing the whole connection", async () => {
     const root = join(dataRoot, "mixed");
     await writeDeltaTable(join(root, "orders"), "id BIGINT", "SELECT 1");
@@ -217,6 +295,14 @@ describe("duckdb:// storage files", () => {
   beforeAll(async () => {
     mkdirSync(join(files, "events"), { recursive: true });
     writeFileSync(join(files, "orders.csv"), "id,total\n1,10\n2,20\n");
+    writeFileSync(join(files, "refunds.csv.gz"), gzipSync("id,amount\n1,5\n2,7\n"));
+    writeFileSync(
+      join(files, "places.geojson"),
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", properties: { name: "Pune" }, geometry: { type: "Point", coordinates: [73.85, 18.52] } }],
+      }),
+    );
     const instance = await DuckDBInstance.create(":memory:");
     const session = await instance.connect();
     try {
@@ -226,12 +312,61 @@ describe("duckdb:// storage files", () => {
       await session.run(`COPY (SELECT range AS id, 'n' || range AS name FROM range(3)) TO '${join(files, "book.xlsx")}' (FORMAT xlsx, HEADER true, SHEET 'People')`);
       await session.run(`ATTACH '${join(files, "app.duckdb")}' AS app`);
       await session.run("CREATE TABLE app.main.accounts AS SELECT 7 AS id");
+      await session.run("CREATE TABLE app.main.owners (id INTEGER PRIMARY KEY, email TEXT UNIQUE)");
+      await session.run("CREATE TABLE app.main.pets (id INTEGER PRIMARY KEY, owner_id INTEGER REFERENCES app.main.owners (id))");
       await session.run("DETACH app");
+      await session.run("INSTALL sqlite; LOAD sqlite;");
+      await session.run(`ATTACH '${join(files, "legacy.sqlite")}' AS legacy (TYPE sqlite)`);
+      await session.run("CREATE TABLE legacy.people AS SELECT 3 AS id, 'Ann' AS name");
+      await session.run("DETACH legacy");
     } finally {
       session.disconnectSync();
       instance.closeSync();
     }
+    await writeSqlite(join(files, "keyed.sqlite"), "CREATE TABLE tags (a TEXT, b TEXT, PRIMARY KEY (a, b))");
     await storages.addStorage({ name: "files_local", provider: "local", location: files });
+  });
+
+  async function writeSqlite(path: string, ddl: string): Promise<void> {
+    const instance = await DuckDBInstance.create(":memory:");
+    const session = await instance.connect();
+    try {
+      await session.run("LOAD sqlite;");
+      await session.run(`ATTACH '${path}' AS keyed (TYPE sqlite)`);
+      await session.run(ddl.replace("CREATE TABLE ", "CREATE TABLE keyed."));
+      await session.run("DETACH keyed");
+    } finally {
+      session.disconnectSync();
+      instance.closeSync();
+    }
+  }
+
+  async function catalogOf(host: string): Promise<Map<string, TableInfo>> {
+    const parsed = parseConnectionUri(host)!;
+    const conn = await store.addConnection({
+      ...deltaConnection(`c_${Math.random().toString(36).slice(2, 8)}`, parsed.host),
+      database: parsed.database,
+      options: parsed.options,
+    });
+    try {
+      const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+      return new Map(catalog.schemas[0]!.tables.map((t) => [t.name, t]));
+    } finally {
+      await store.deleteConnection(conn.id);
+    }
+  }
+
+  it("reads primary, unique and foreign keys from database files", async () => {
+    const app = await catalogOf("duckdb://files_local/app.duckdb");
+    expect(app.get("owners")!.primaryKey).toEqual(["id"]);
+    expect(app.get("owners")!.uniqueConstraints).toEqual([["email"]]);
+    expect(app.get("pets")!.foreignKeys).toEqual([
+      expect.objectContaining({ columns: ["owner_id"], referencedTable: "owners", referencedColumns: ["id"] }),
+    ]);
+    expect(app.get("accounts")!.primaryKey).toEqual([]);
+
+    const keyed = await catalogOf("duckdb://files_local/keyed.sqlite");
+    expect(keyed.get("tags")!.primaryKey).toEqual(["a", "b"]);
   });
 
   async function rowsOf(host: string, sql: string): Promise<Record<string, unknown>[]> {
@@ -261,6 +396,10 @@ describe("duckdb:// storage files", () => {
     expect(rows[0]!.kinds).toBe("ab");
   });
 
+  it("accepts a * pattern that matches no files yet", async () => {
+    expect(await probe("duckdb://files_local/later/**/*.parquet", "*.parquet")).toBeNull();
+  });
+
   it("copies each sheet of an Excel workbook into a table", async () => {
     const rows = await rowsOf("duckdb://files_local/book.xlsx", "SELECT count(*) AS n FROM \"People\"");
     expect(Number(rows[0]!.n)).toBe(3);
@@ -269,6 +408,21 @@ describe("duckdb:// storage files", () => {
   it("opens a .duckdb file read-only", async () => {
     const rows = await rowsOf("duckdb://files_local/app.duckdb", "SELECT id FROM accounts");
     expect(rows.map((r) => Number(r.id))).toEqual([7]);
+  });
+
+  it("reads a gzipped CSV in place and names the table without the extensions", async () => {
+    const rows = await rowsOf("duckdb://files_local/refunds.csv.gz", "SELECT sum(amount) AS total FROM refunds");
+    expect(Number(rows[0]!.total)).toBe(12);
+  });
+
+  it("opens a SQLite database read-only", async () => {
+    const rows = await rowsOf("duckdb://files_local/legacy.sqlite", "SELECT name FROM people");
+    expect(rows).toEqual([{ name: "Ann" }]);
+  });
+
+  it("reads GeoJSON with the geometry as text", async () => {
+    const rows = await rowsOf("duckdb://files_local/places.geojson", "SELECT name, geom FROM places");
+    expect(rows).toEqual([{ name: "Pune", geom: "POINT (73.85 18.52)" }]);
   });
 
   it("refuses unsupported files and patterns over copied formats", async () => {

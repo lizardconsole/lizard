@@ -14,7 +14,6 @@ let dir: string;
 function countingReader(inner: RangeReader, reads: number[]): RangeReader {
   return {
     size: inner.size,
-    version: inner.version,
     async read(offset, length) {
       reads.push(length);
       return inner.read(offset, length);
@@ -59,6 +58,13 @@ describe("workbook sheets", () => {
   it("rejects files that aren't workbooks", async () => {
     const file = path.join(dir, "not.xlsx");
     await writeFile(file, "id,name\n1,Ada\n");
+    await using reader = await openFileRange(file);
+    await expect(workbookSheets(reader)).rejects.toThrow("Not a valid .xlsx workbook");
+  });
+
+  it("refuses an empty file without reading out of range", async () => {
+    const file = path.join(dir, "empty.xlsx");
+    await writeFile(file, "");
     await using reader = await openFileRange(file);
     await expect(workbookSheets(reader)).rejects.toThrow("Not a valid .xlsx workbook");
   });

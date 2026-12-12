@@ -22,7 +22,7 @@ export const storageInputSchema = z.object({
     .regex(/^[a-zA-Z0-9_-]+$/, "letters, digits, hyphens and underscores"),
   label: z.string().trim().max(120).optional(),
   provider: z.enum(STORAGE_PROVIDERS as [StorageProvider, ...StorageProvider[]]),
-  location: z.string().trim().min(1).max(1000),
+  location: z.string().trim().max(1000),
   options: storageOptionsSchema.default({}),
   secret: storageSecretSchema.default({}),
 });

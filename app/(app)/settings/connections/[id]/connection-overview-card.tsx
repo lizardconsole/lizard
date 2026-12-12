@@ -8,12 +8,12 @@ interface ConnectionOverviewCardProps {
 }
 
 function FileDetails({ connection }: ConnectionOverviewCardProps) {
-  const { filename, header } = parseFileOptions(connection.options);
+  const { filename, headerRow } = parseFileOptions(connection.options);
   return (
     <>
       <DetailRow label="File">{filename ?? connection.database}</DetailRow>
       <DetailRow label="Stored as">{connection.host}</DetailRow>
-      {hasHeaderRow(connection.host) && <DetailRow label="Header row">{header ? "Column names" : "None"}</DetailRow>}
+      {hasHeaderRow(connection.host) && <DetailRow label="Column names">{headerRow > 0 ? `Row ${headerRow}` : "None"}</DetailRow>}
     </>
   );
 }

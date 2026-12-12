@@ -40,8 +40,8 @@ export function versionedSignature(signature: string, version: string): string {
 }
 
 function cacheKey(conn: ConnectionConfig, signature: string, version: string): string {
-  const { header } = parseFileOptions(conn.options);
-  const digest = sha256(FILE_CACHE_FORMAT, conn.host, conn.database, String(header), signature, version).slice(0, 16);
+  const { headerRow } = parseFileOptions(conn.options);
+  const digest = sha256(FILE_CACHE_FORMAT, conn.host, conn.database, String(headerRow), signature, version).slice(0, 16);
   return `${CACHE_NAMESPACE}/${conn.id}-${digest}.duckdb`;
 }
 
