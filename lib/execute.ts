@@ -7,7 +7,7 @@ import { SingleFlight } from "@/lib/single-flight";
 import { createPermitSemaphore, type PermitSemaphore } from "@/lib/cache/semaphore";
 import { createGlobal } from "@/lib/global";
 import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
-import { getConnection } from "@/lib/metadata/store";
+import { getConnections } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { getClient } from "@/app/api/database";
 import { QueryCancelledError, type DBClient, type QueryResultField } from "@/app/api/database/pool/pools-helper";
@@ -146,13 +146,11 @@ function withConnectionPermit<T>(conn: ConnectionIdentity, signal: AbortSignal, 
 }
 
 async function resolveConnections(names: string[]): Promise<ConnectionConfig[]> {
-  const conns: ConnectionConfig[] = [];
-  for (const name of names) {
-    const c = await getConnection(name);
-    if (!c) throw new GuardError(`Unknown connection: ${name}`);
-    conns.push(c);
-  }
-  return conns;
+  const conns = await getConnections(names);
+  return conns.map((c, i) => {
+    if (!c) throw new GuardError(`Unknown connection: ${names[i]}`);
+    return c;
+  });
 }
 
 interface DialectRequest {

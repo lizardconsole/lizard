@@ -128,7 +128,7 @@ A chart spec is declarative and serializable — query, connection set, chart ty
 
 Execution — keep these properties when changing it:
 
-- **One streamed batch per connection.** The browser groups panels by connection and posts each group to `/api/query/batch` (`query-batch-loader.ts`); the route streams one SSE event per panel as it finishes. Never return a batch as one all-or-nothing body.
+- **One streamed batch per group.** The browser groups queries (`query-batch-loader.ts`) and the route streams one SSE event per panel as it finishes. Never return a batch as one all-or-nothing body. Saved dashboard panels go to `/api/dashboards/:id/panels/run` as `{ panels: [ids], variables: { name: value } }`. The server checks dashboard access rather than connection access, loads the saved SQL and fills in the variables itself (`withVariableValues` + `substituteVariables`), so viewers never send SQL. Unsaved drafts in edit mode, and anything outside a dashboard, still post SQL to `/api/query/batch` with a connection-access check. Variable dropdowns on a saved dashboard use `/api/dashboards/:id/variables/:name/options` the same way.
 - **Shared work queue.** `runGuardedQueryBatch` (`lib/execute.ts`) runs up to the per-connection concurrency of workers, each holding one read connection in a read-only transaction and pulling the next query from a shared queue, so a slow query never strands others. Read pools must stay larger than the worker count.
 - **Savepoints isolate panels** on Postgres and MySQL (`<APP_SLUG>_batch_<n>`), so one failing panel doesn't abort the transaction. DuckDB has no savepoints and runs panels without them (`supportsSavepoints`).
 - **Fresh → stale → expired cache** (`lib/query-cache.ts`): fresh for the panel's `cacheSeconds`, then served instantly for `LIZARD_QUERY_STALE_SECONDS` while one background refresh runs. Only a cold cache makes a viewer wait.
@@ -178,7 +178,7 @@ A connection can be an uploaded file (engine `duckdb`), offered only when `LIZAR
 - **`cached(key, fn, { ttl })`**, `cached.revalidate`, `cached.invalidate` — read-through; `ttl` may be a function of the value (connection status: 30s healthy, 5s failing). Hash unbounded inputs with `hashKey(...)`. A cache failure degrades to a miss.
 - **`cacheNamespace(name)`** — O(1) clear by bumping an epoch in the key (`ns:<name>:<epoch>:<key>`).
 - **Invalidation is part of the write path:** `invalidateCatalog` on connection edit or refresh (and bumps a generation so an in-flight introspection can't write a stale catalog back); per-table suggestion namespaces on every row write; connection status on save and delete.
-- **Bus** (`lib/bus`): an `EventTarget` that fans out over Redis pub/sub — live row events and cross-instance invalidation. With Postgres metadata, the in-memory metadata caches stay coherent through `LISTEN`/`NOTIFY`.
+- **Bus** (`lib/bus`): an `EventTarget` that fans out over Redis pub/sub — live row events, cross-instance invalidation, and `connection-change` (fired after a connection's edit or delete commits; `onConnectionChange` listeners close pools and drop catalogs). With Postgres metadata, the in-memory metadata caches (`memo` in `lib/metadata/cache.ts`, one `LRUCache` each) stay coherent through `LISTEN`/`NOTIFY`, and every entry also expires after the metadata cache TTL so a lost notification heals itself.
 - **Per-user client cache** (`request.cache`, `/api/cache`, capped by `LIZARD_CLIENT_CACHE_MAX_BYTES`) replaces `localStorage` for state that follows a user across devices.
 - Disposable data is never migrated: cache formats, client cache keys and old URLs just change.
 
@@ -191,7 +191,7 @@ Tables, by area:
 - **Connections:** `connections` (engine `postgres | mysql | mongo | duckdb`, read and write credentials encrypted with `lib/crypto.ts`; a file connection's `host` is its storage key), `connection_tags`.
 - **Console:** `table_overrides`, `column_overrides`, `columns` (computed columns), `virtual_fks`, `saved_views`, `explore_views`, `record_comments`, `histories`.
 - **Per-user preferences:** `user_prefs`, `user_conn_prefs`, `user_table_prefs`, `user_column_prefs`.
-- **Dashboards:** `dashboards`, `panels`, `dashboard_versions`, `dashboard_pins`, `dashboard_tags`, `tags`.
+- **Dashboards:** `dashboards`, `panels`, `dashboard_teams` (a dashboard's audience: Private is `shared = 0` with no teams, Team is `shared = 0` with teams, Public is `shared = 1`), `dashboard_versions`, `dashboard_pins`, `dashboard_tags`, `tags`.
 - **Access:** `users` (no role column — admin is membership of the `admin` team; empty `password_hash` for SSO-only accounts), `sessions`, `user_identities` (OIDC issuer + subject), `teams`, `team_members` (`reader | editor | manager`), `team_connections` (`read | write`), `team_labels`, `team_tags`.
 - **Audit:** `audit_log`.
 

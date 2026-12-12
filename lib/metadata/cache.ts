@@ -1,6 +1,8 @@
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
+import { LRUCache } from "lru-cache";
+import { METADATA_CACHE_MAX_ENTRIES, METADATA_CACHE_TTL_SECONDS } from "@/config/database";
 import { CACHE_CHANNEL, DIALECT, afterCommit, inTransaction, listen, notify } from "./db";
 
 export interface Memo<T, A extends unknown[] = []> {
@@ -47,20 +49,25 @@ function broadcastInvalidation(): void {
   });
 }
 
+interface MemoEntry<T> {
+  value: T;
+}
+
 export function memo<T, A extends unknown[] = []>(load: (...args: A) => T): Memo<T, A> {
-  const values = new Map<string, T>();
+  const values = new LRUCache<string, MemoEntry<T>>({ max: METADATA_CACHE_MAX_ENTRIES, ttl: METADATA_CACHE_TTL_SECONDS * 1000 });
   const get = ((...args: A) => {
     if (inTransaction()) return load(...args);
     const key = keyOf(args);
-    if (values.has(key)) return values.get(key) as T;
-    const value = load(...args);
-    values.set(key, value);
-    if (value instanceof Promise) {
-      value.catch(() => {
-        if (values.get(key) === value) values.delete(key);
+    const hit = values.get(key);
+    if (hit) return hit.value;
+    const entry: MemoEntry<T> = { value: load(...args) };
+    values.set(key, entry);
+    if (entry.value instanceof Promise) {
+      entry.value.catch(() => {
+        if (values.get(key) === entry) values.delete(key);
       });
     }
-    return value;
+    return entry.value;
   }) as Memo<T, A>;
   const invalidateLocal = (args: unknown[]) => {
     if (args.length === 0) values.clear();

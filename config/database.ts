@@ -3,6 +3,8 @@ import { env } from "./env";
 export const DEFAULT_METADATA_URL = "sqlite://./data/lizard.sqlite";
 export const METADATA_URL = env.url("LIZARD_METADATA_URL", DEFAULT_METADATA_URL);
 export const METADATA_POOL_MAX = env.int("LIZARD_METADATA_POOL_MAX", 10, { min: 1 });
+export const METADATA_CACHE_TTL_SECONDS = env.int("LIZARD_METADATA_CACHE_TTL_SECONDS", 3600, { min: 1 });
+export const METADATA_CACHE_MAX_ENTRIES = 1000;
 
 export const POSTGRES_READ_STATEMENT_TIMEOUT_MS = env.int("LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT_MS", 30_000);
 export const POSTGRES_WRITE_STATEMENT_TIMEOUT_MS = env.int("LIZARD_POSTGRES_WRITE_STATEMENT_TIMEOUT_MS", 15_000);

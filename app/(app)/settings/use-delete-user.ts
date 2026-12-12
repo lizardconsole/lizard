@@ -27,7 +27,11 @@ function deletionSummary(owned: OwnedResourceCounts): string {
     owned.privateFilters > 0 && countOf(owned.privateFilters, "private saved filter"),
   ].filter((s): s is string => !!s);
   const lost = removed.length > 0 ? ` It also deletes their ${new Intl.ListFormat("en").format(removed)}.` : "";
-  return `This can't be undone.${lost} Their shared saved filters go to a manager of their team, or to admins if there's none, and admins manage their shared saved views.`;
+  const handedOver =
+    owned.sharedDashboards > 0
+      ? ` Their ${countOf(owned.sharedDashboards, "team or public dashboard")} go to a manager of the dashboard's teams, or to an admin.`
+      : "";
+  return `This can't be undone.${lost}${handedOver} Their shared saved filters go to a manager of their team, or to admins if there's none, and admins manage their shared saved views.`;
 }
 
 export function useDeleteUser(user: DeletableUser): () => Promise<void> {
@@ -46,12 +50,6 @@ export function useDeleteUser(user: DeletableUser): () => Promise<void> {
       ({ owned } = await request<UserWithOwned>(`/api/users/${user.id}`));
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't load the user");
-      return;
-    }
-    if (owned.sharedDashboards > 0) {
-      toast(
-        `${displayName} owns ${countOf(owned.sharedDashboards, "public dashboard")}. Change the owner in each dashboard's settings, or delete them, first.`,
-      );
       return;
     }
     if (!(await confirmDelete(`Delete "${displayName}"?`, { description: deletionSummary(owned) }))) return;

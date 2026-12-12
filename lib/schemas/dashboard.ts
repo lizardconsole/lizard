@@ -99,6 +99,7 @@ export const dashboardPatchSchema = z.object({
   refreshSeconds: z.number().nullable().optional(),
   variables: z.array(dashboardVariableSchema).optional(),
   shared: z.boolean().optional(),
+  teams: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
   ownerId: z.string().min(1).optional(),
   options: dashboardOptionsSchema.optional(),

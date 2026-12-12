@@ -1,7 +1,6 @@
 "use client";
 
 import { usePermission } from "@/hooks/permission";
-import { canManage, useAuth } from "@/components/auth-context";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import type { CreatedResponse } from "@/lib/types/route";
 import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
@@ -19,6 +18,8 @@ import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";
 import { PanelCard } from "./panel-card";
+import { SavedPanel } from "./saved-panel";
+import type { DashboardPanelProps } from "./base-panel";
 import { RowHeader } from "./row-header";
 import { usePrefetchWhenIdle } from "./use-prefetch-when-idle";
 import { AddPanelModal } from "./add-panel-modal";
@@ -31,7 +32,6 @@ import { useConfirm } from "@/hooks/alert";
 import { usePref } from "@/hooks/pref";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { referencesVariable, referencedVariableNames, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
@@ -104,8 +104,9 @@ export function GridDashboardView({
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
   const { canEdit } = usePermission();
-  const { user, isAdmin } = useAuth();
-  const canChange = canManage(user, isAdmin, dash.ownerId);
+  const canChange = dash.canEdit ?? false;
+  const lockedIds = useMemo(() => new Set(dash.lockedPanelIds ?? []), [dash.lockedPanelIds]);
+  const savedSpecs = useMemo(() => new Map(sortedPanels.map((p) => [p.id, p.spec])), [sortedPanels]);
   const [adding, setAdding] = useState(false);
 
   const [addingToRow, setAddingToRow] = useState<string | null>(null);
@@ -411,22 +412,23 @@ export function GridDashboardView({
     }
   };
 
-  const renderCard = (p: Panel) => (
-    <ErrorBoundary>
-      <PanelCard
-        panel={p}
-        refreshSeconds={dash.refreshSeconds}
-        variables={[...variables, datetime]}
-        editable={editMode}
-        prefetch={prefetch}
-        onDelete={() => deletePanelDraft(p)}
-        onEdit={() => setEditParam({ panel: p.id })}
-        onDuplicate={() => duplicatePanelDraft(p)}
-        onCrossFilter={onCrossFilter}
-        onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
-      />
-    </ErrorBoundary>
-  );
+  const renderCard = (p: Panel) => {
+    const props: DashboardPanelProps = {
+      panel: p,
+      locked: lockedIds.has(p.id),
+      refreshSeconds: dash.refreshSeconds,
+      variables: [...variables, datetime],
+      editable: editMode,
+      prefetch,
+      onDelete: () => deletePanelDraft(p),
+      onEdit: () => setEditParam({ panel: p.id }),
+      onDuplicate: () => duplicatePanelDraft(p),
+      onCrossFilter,
+      onTimeRangeSelect: hasDatetime ? onTimeRangeSelect : undefined,
+    };
+    const saved = !variablesDirty && savedSpecs.get(p.id) === p.spec;
+    return saved ? <SavedPanel {...props} dashboardId={dash.id} /> : <PanelCard {...props} />;
+  };
 
   const renderRow = (row: DashboardRow) => (
     <RowHeader
@@ -599,7 +601,11 @@ export function GridDashboardView({
               <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
                 {v.label || v.name}
               </span>
-              <VariableValueControl variable={v} onChange={(patch) => updateVar(v.name, patch)} />
+              <VariableValueControl
+                variable={v}
+                dashboardId={variablesDirty ? null : dash.id}
+                onChange={(patch) => updateVar(v.name, patch)}
+              />
             </div>
           ))}
         </div>
@@ -663,8 +669,8 @@ export function GridDashboardView({
         defaultTags={dash.tags}
         defaultShared={dash.shared}
         submitLabel="Duplicate"
-        onSubmit={async ({ name, tags, shared }) => {
-          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, { name, tags, shared });
+        onSubmit={async ({ name, tags, shared, teams }) => {
+          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, { name, tags, shared, teams });
           qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
           window.location.href = `/dashboards/${body.id}?edit=true`;
         }}

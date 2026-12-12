@@ -5,12 +5,14 @@ import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { rowExportSchema } from "@/lib/dashboard-export";
 import { dashboardVariableSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { permission } from "@/lib/auth/permission";
+import { resolveDashboardAudience } from "@/lib/auth/session";
 import { variableConnections } from "@/lib/dashboard-variables";
 
 const bodySchema = z.object({
   name: z.string().min(1),
   refreshSeconds: z.number().nullable().optional(),
   shared: z.boolean().optional(),
+  teams: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
@@ -41,7 +43,7 @@ export async function POST(req: Request) {
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,
-      shared: body.shared,
+      ...(await resolveDashboardAudience(user, body)),
       tags: body.tags,
       options: {
         showDatetime: body.showDatetime ?? false,

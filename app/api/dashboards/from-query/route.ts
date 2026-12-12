@@ -3,6 +3,7 @@ import { ok, fail } from "@/lib/api";
 import { addDashboard, addPanel } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { permission } from "@/lib/auth/permission";
+import { resolveDashboardAudience } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
 import { v7 } from "@/lib/uuid";
 
@@ -10,6 +11,7 @@ const bodySchema = z.object({
   name: z.string().min(1),
   spec: blockSpecSchema,
   shared: z.boolean().optional(),
+  teams: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
 });
 
@@ -22,7 +24,7 @@ export async function POST(req: Request) {
     const dashboard = await addDashboard({
       name: body.name,
       ownerId: user.id,
-      shared: body.shared ?? true,
+      ...(await resolveDashboardAudience(user, body)),
       tags: body.tags ?? [],
       options: {},
     });

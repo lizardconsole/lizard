@@ -185,11 +185,20 @@ export interface Dashboard {
   ownerId: string;
   options: DashboardOptions;
   shared: boolean;
+  teams: string[];
   tags: string[];
   pinned?: boolean;
+  canEdit?: boolean;
+  lockedPanelIds?: string[];
   ownerName?: string | null;
   ownerEmail?: string | null;
-  hiddenPanels?: number;
+}
+
+export type DashboardVisibility = "private" | "team" | "public";
+
+export function dashboardVisibility(dashboard: Pick<Dashboard, "shared" | "teams">): DashboardVisibility {
+  if (dashboard.shared) return "public";
+  return dashboard.teams.length > 0 ? "team" : "private";
 }
 
 export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {

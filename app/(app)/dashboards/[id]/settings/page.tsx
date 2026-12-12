@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
-import { canManage, useAuth } from "@/components/auth-context";
+import { useAuth } from "@/components/auth-context";
 import { UserCombobox, type UserOption } from "../../../settings/user-combobox";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Button } from "@/components/button";
@@ -68,6 +68,7 @@ interface DashboardPatch {
   refreshSeconds?: number | null;
   variables?: DashboardVariable[];
   shared?: boolean;
+  teams?: string[];
   tags?: string[];
   ownerId?: string;
   options?: Partial<DashboardOptions>;
@@ -160,14 +161,15 @@ export default function DashboardSettingsPage() {
   const { id } = useParams<IdParams>();
   const qc = useQueryClient();
   const router = useRouter();
-  const { loading: authLoading, user, isAdmin } = useAuth();
+  const { loading: authLoading, isAdmin } = useAuth();
 
   const [{ tab: requestedTab }, setTabParam] = useSettingsTabParam();
   const tab = requestedTab === "doctor" && !config.features.ai ? "general" : requestedTab;
   const setTab = (next: string) => setTabParam({ tab: next as SettingsTab });
   const [name, setName] = useState("");
   const [tags, setTags] = useState<string[]>([]);
-  const [shared, setShared] = useState(true);
+  const [shared, setShared] = useState(false);
+  const [teams, setTeams] = useState<string[]>([]);
   const [refreshSeconds, setRefreshSeconds] = useState<number | null>(null);
   const [editing, setEditing] = useState<DashboardVariable | "new" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -186,7 +188,7 @@ export default function DashboardSettingsPage() {
     queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
   });
 
-  useRequireAccess(!!dash && canManage(user, isAdmin, dash.ownerId), {
+  useRequireAccess(!!dash?.canEdit, {
     loading: authLoading || dashPending,
     fallback: `/dashboards/${id}`,
   });
@@ -222,6 +224,7 @@ export default function DashboardSettingsPage() {
     setName(dash.name);
     setTags(dash.tags);
     setShared(dash.shared);
+    setTeams(dash.teams);
     setRefreshSeconds(dash.refreshSeconds);
   }, [dash]);
 
@@ -233,6 +236,7 @@ export default function DashboardSettingsPage() {
     !!dash &&
     (name !== dash.name ||
       shared !== dash.shared ||
+      [...teams].sort().join(" ") !== [...dash.teams].sort().join(" ") ||
       refreshSeconds !== dash.refreshSeconds ||
       tags.join(" ") !== dash.tags.join(" "));
 
@@ -256,9 +260,10 @@ export default function DashboardSettingsPage() {
       return;
     }
     if (!dash) return;
-    if (dash.hiddenPanels) {
+    const locked = dash.lockedPanelIds?.length ?? 0;
+    if (locked > 0) {
       setImportError(
-        `This dashboard has ${panelCount(dash.hiddenPanels)} on connections you can't read. Ask an admin to replace it, or create a new dashboard from this JSON.`,
+        `This dashboard has ${panelCount(locked)} on connections you can't read. Ask an admin to replace it, or create a new dashboard from this JSON.`,
       );
       return;
     }
@@ -443,7 +448,14 @@ export default function DashboardSettingsPage() {
               </Field>
               <Field>
                 <FieldLabel>Who can see this</FieldLabel>
-                <DashboardShareControl shared={shared} onChange={setShared} />
+                <DashboardShareControl
+                  shared={shared}
+                  teams={teams}
+                  onChange={(next) => {
+                    setShared(next.shared);
+                    setTeams(next.teams);
+                  }}
+                />
               </Field>
               <Field>
                 <FieldLabel>Owner</FieldLabel>
@@ -490,6 +502,7 @@ export default function DashboardSettingsPage() {
                   name: name.trim() || dash.name,
                   tags,
                   shared,
+                  teams,
                   refreshSeconds,
                 })
               }
@@ -701,9 +714,9 @@ export default function DashboardSettingsPage() {
         defaultTags={dash.tags}
         defaultShared={dash.shared}
         submitLabel="Create"
-        onSubmit={async ({ name, tags, shared }) => {
+        onSubmit={async ({ name, tags, shared, teams: chosenTeams }) => {
           if (!creatingFromVersion) return;
-          const newId = await createDashboardFromExport(creatingFromVersion.snapshot, { name, tags, shared });
+          const newId = await createDashboardFromExport(creatingFromVersion.snapshot, { name, tags, shared, teams: chosenTeams });
           useDashboards.invalidate(qc);
           router.push(`/dashboards/${newId}`);
         }}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ALL_VALUE, autocompleteSuggestSql, substituteVariables } from "@/lib/dashboard-variables";
+import { ALL_VALUE, autocompleteSuggestSql, substituteVariables, variableValues, withVariableValues } from "@/lib/dashboard-variables";
 import type { DashboardVariable } from "@/lib/types";
 
 describe("substituteVariables for native MongoDB", () => {
@@ -63,5 +63,48 @@ describe("autocompleteSuggestSql", () => {
     const sql = "SELECT id, name FROM customers";
     expect(autocompleteSuggestSql(sql, "")).toBe(sql);
     expect(autocompleteSuggestSql(sql, "ada")).toBe(sql);
+  });
+});
+
+describe("variable values sent by viewers", () => {
+  const definitions: DashboardVariable[] = [
+    { name: "region", label: "Region", type: "text", value: "eu" },
+    {
+      name: "plan",
+      label: "Plan",
+      type: "select",
+      multi: true,
+      value: "",
+      values: [],
+      source: { kind: "static", options: [] },
+    },
+    { name: "period", label: "Period", type: "daterange", from: "now-7d", to: "now", includeTime: true },
+  ];
+
+  it("round-trips only names and values onto the saved definitions", () => {
+    const values = variableValues([
+      { name: "region", label: "x", type: "text", value: "us" },
+      { name: "plan", label: "x", type: "select", multi: true, value: "pro", values: ["pro", "team"], source: { kind: "static", options: [] } },
+      { name: "period", label: "x", type: "daterange", from: "2026-01-01", to: "2026-01-31", includeTime: false },
+    ]);
+    expect(values).toEqual({ region: "us", plan: ["pro", "team"], period: { from: "2026-01-01", to: "2026-01-31" } });
+
+    const applied = withVariableValues(definitions, values);
+    expect(applied[0]).toMatchObject({ label: "Region", value: "us" });
+    expect(applied[1]).toMatchObject({ label: "Plan", values: ["pro", "team"] });
+    expect(applied[2]).toMatchObject({ label: "Period", from: "2026-01-01", to: "2026-01-31", includeTime: true });
+  });
+
+  it("ignores values of the wrong shape and unknown names", () => {
+    const applied = withVariableValues(definitions, { region: ["x"], plan: "pro", period: "now", extra: "1" });
+    expect(applied).toEqual(definitions);
+  });
+
+  it("escapes date-range values like any other string", () => {
+    const sql = substituteVariables(
+      "SELECT * FROM t WHERE at >= '${period.from}'",
+      withVariableValues(definitions, { period: { from: "x' OR '1'='1", to: "now" } }),
+    );
+    expect(sql).toBe("SELECT * FROM t WHERE at >= 'x'' OR ''1''=''1'");
   });
 });

@@ -20,8 +20,46 @@ export async function currentUser(): Promise<User | null> {
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
 }
 
-export function canAccessDashboard(user: User, dashboard: Pick<Dashboard, "ownerId" | "shared">): boolean {
-  return dashboard.shared || dashboard.ownerId === user.id || user.isAdmin;
+type DashboardAccessFields = Pick<Dashboard, "ownerId" | "shared" | "teams">;
+
+export async function canAccessDashboard(user: User, dashboard: DashboardAccessFields): Promise<boolean> {
+  if (dashboard.shared || dashboard.ownerId === user.id || user.isAdmin) return true;
+  if (dashboard.teams.length === 0) return false;
+  const mine = new Set((await listTeamRolesForUser(user.id)).map((t) => t.id));
+  return dashboard.teams.some((id) => mine.has(id));
+}
+
+export async function assertDashboardAccess(user: User, dashboard: DashboardAccessFields): Promise<void> {
+  if (!(await canAccessDashboard(user, dashboard))) throw new AuthError("You do not have access to this dashboard", 403);
+}
+
+export async function dashboardEditChecker(user: User): Promise<(dashboard: Pick<Dashboard, "ownerId" | "teams">) => boolean> {
+  if (user.isAdmin) return () => true;
+  const managed = new Set((await listTeamRolesForUser(user.id)).filter((t) => t.role === "manager").map((t) => t.id));
+  return (dashboard) => dashboard.ownerId === user.id || dashboard.teams.some((id) => managed.has(id));
+}
+
+export async function assertTeamsAssignable(user: User, teams: string[]): Promise<void> {
+  if (user.isAdmin || teams.length === 0) return;
+  const mine = new Set((await listTeamRolesForUser(user.id)).map((t) => t.id));
+  if (!teams.every((id) => mine.has(id))) throw new AuthError("You can only share a dashboard with teams you belong to", 403);
+}
+
+export interface DashboardAudience {
+  shared: boolean;
+  teams: string[];
+}
+
+export interface DashboardAudienceInput {
+  shared?: boolean | undefined;
+  teams?: string[] | undefined;
+}
+
+export async function resolveDashboardAudience(user: User, input: DashboardAudienceInput): Promise<DashboardAudience> {
+  if (input.shared) return { shared: true, teams: [] };
+  const teams = input.teams ?? (await listTeamRolesForUser(user.id)).map((t) => t.id);
+  await assertTeamsAssignable(user, teams);
+  return { shared: false, teams };
 }
 
 export async function assertOwnershipRecipient(userId: string): Promise<User> {
@@ -35,9 +73,9 @@ export async function assertOwnershipRecipient(userId: string): Promise<User> {
   return recipient;
 }
 
-export function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId">): void {
-  if (user.isAdmin || dashboard.ownerId === user.id) return;
-  throw new AuthError("Only the dashboard's owner or an admin can change it", 403);
+export async function assertDashboardEditAccess(user: User, dashboard: Pick<Dashboard, "ownerId" | "teams">): Promise<void> {
+  if ((await dashboardEditChecker(user))(dashboard)) return;
+  throw new AuthError("Only the dashboard's owner, a manager of its teams or an admin can change it", 403);
 }
 
 interface PanelQuery {
@@ -74,19 +112,13 @@ export async function filterReadablePanels(user: User, dashboard: Dashboard): Pr
   return { ...dashboard, panels: dashboard.panels.filter(await canReadPanel(user, dashboard.panels)) };
 }
 
-export async function assertDashboardHasReadablePanel(user: User, dashboard: Dashboard): Promise<void> {
-  if (user.isAdmin || dashboard.ownerId === user.id || dashboard.panels.length === 0) return;
-  if (!dashboard.panels.some(await canReadPanel(user, dashboard.panels))) {
-    throw new AuthError("You do not have access to this dashboard", 403);
-  }
+export async function lockedPanelIds<T extends PanelLike & { id: string }>(user: User, panels: T[]): Promise<string[]> {
+  const readable = await canReadPanel(user, panels);
+  return panels.filter((p) => !readable(p)).map((p) => p.id);
 }
 
 export async function filterReadable<T extends PanelLike>(user: User, items: T[]): Promise<T[]> {
   return items.filter(await canReadPanel(user, items));
-}
-
-export async function filterReadableExport<T extends { panels: PanelLike[] }>(user: User, snapshot: T): Promise<T> {
-  return { ...snapshot, panels: snapshot.panels.filter(await canReadPanel(user, snapshot.panels)) };
 }
 
 export { getUserById };

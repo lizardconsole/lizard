@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
+import { resolveDashboardAudience } from "@/lib/auth/session";
 import { utcToIso } from "@/lib/timezone";
 import { addDashboard, listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
         name: z.string().min(1),
         refreshSeconds: z.number().nullable().optional(),
         shared: z.boolean().optional(),
+        teams: z.array(z.string()).optional(),
         tags: z.array(z.string()).optional(),
         showDatetime: z.boolean().optional(),
         datetimeDefault: datetimeRangeSchema.optional(),
@@ -55,7 +57,7 @@ export async function POST(req: Request) {
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,
-      shared: body.shared ?? true,
+      ...(await resolveDashboardAudience(user, body)),
       tags: body.tags ?? [],
       options: {
         showDatetime: body.showDatetime ?? false,

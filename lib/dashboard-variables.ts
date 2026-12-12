@@ -1,7 +1,7 @@
 import { format, subDays } from "date-fns";
 import type { DashboardVariable, QueryDialect } from "@/lib/types";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
-import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault } from "@/lib/date-presets";
+import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
@@ -241,7 +241,7 @@ export function substituteVariables(sql: string, variables: DashboardVariable[],
       if (!v) return match;
       if (v.type === "daterange") {
         const range = resolveTimeRange(v);
-        return part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from);
+        return escapeSqlString(part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from), dialect);
       }
       if (v.type === "select" && v.multi)
         return sqlList(
@@ -252,6 +252,30 @@ export function substituteVariables(sql: string, variables: DashboardVariable[],
       return escapeSqlString(v.value, dialect);
     },
   );
+}
+
+export type VariableValue = string | string[] | TimeRange;
+
+export type VariableValues = Record<string, VariableValue>;
+
+export function variableValues(variables: DashboardVariable[]): VariableValues {
+  return Object.fromEntries(
+    variables.map((v): [string, VariableValue] => {
+      if (v.type === "daterange") return [v.name, { from: v.from, to: v.to }];
+      if (v.type === "select" && v.multi) return [v.name, selectedValues(v)];
+      return [v.name, v.value];
+    }),
+  );
+}
+
+export function withVariableValues(definitions: DashboardVariable[], values: VariableValues): DashboardVariable[] {
+  return definitions.map((def): DashboardVariable => {
+    const value = values[def.name];
+    if (value === undefined) return def;
+    if (def.type === "daterange") return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
+    if (def.type === "select" && def.multi) return Array.isArray(value) ? { ...def, values: value, value: value[0] ?? "" } : def;
+    return typeof value === "string" ? { ...def, value } : def;
+  });
 }
 
 export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {

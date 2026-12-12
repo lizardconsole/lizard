@@ -10,7 +10,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, X } from "lucide-react";
+import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, Users, X } from "lucide-react";
+import { dashboardVisibility } from "@/lib/types";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
@@ -23,7 +24,6 @@ import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useAuth, canManage } from "@/components/auth-context";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Pagination } from "@/components/pagination";
@@ -43,7 +43,6 @@ export default function DashboardsPage() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
   const router = useRouter();
-  const { user, isAdmin } = useAuth();
   const { canEdit } = usePermission();
   const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useDashboardsParams({ debounce: 200 });
   const page = Math.max(1, pageParam || 1);
@@ -150,8 +149,11 @@ export default function DashboardsPage() {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
 
-                    {!d.shared && (
+                    {dashboardVisibility(d) === "private" && (
                       <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />
+                    )}
+                    {dashboardVisibility(d) === "team" && (
+                      <Users className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Team" />
                     )}
                   </div>
                   <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
@@ -182,7 +184,7 @@ export default function DashboardsPage() {
                 </div>
                 <div className="relative z-10 flex items-center gap-1 shrink-0">
                   <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                  {canManage(user, isAdmin, d.ownerId) && (
+                  {d.canEdit && (
                     <Button
                       variant="destructive"
                       size="sm"

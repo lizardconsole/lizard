@@ -355,15 +355,29 @@ export async function updateUser(id: string, fields: UpdateUserFields): Promise<
   return getUserById(id);
 }
 
+export const PRIVATE_DASHBOARD = "shared = 0 AND NOT EXISTS (SELECT 1 FROM dashboard_teams dt WHERE dt.dashboard_id = dashboards.id)";
+
 export async function deleteUser(id: string): Promise<void> {
   await transaction(async () => {
     await lockKeys("users:admins");
     await assertNotLastAdmin(id, "Cannot delete the last admin");
-    const publicDashboards = (await statement("SELECT count(*) AS n FROM dashboards WHERE owner_id = ? AND shared = 1").get<CountRow>(id))?.n ?? 0;
-    if (publicDashboards > 0) {
-      const what = `${publicDashboards} public dashboard${publicDashboards === 1 ? "" : "s"}`;
-      throw new Error(`This user owns ${what} — change the owner in each dashboard's settings, or delete them, first`);
-    }
+    await statement(
+      `UPDATE dashboards SET owner_id = COALESCE((
+         SELECT m.user_id FROM dashboard_teams dt
+         JOIN team_members m ON m.team_id = dt.team_id AND m.role = 'manager'
+         JOIN users u ON u.id = m.user_id AND u.disabled = 0
+         WHERE dt.dashboard_id = dashboards.id AND m.user_id <> ?
+         ORDER BY u.created_at, u.id
+         LIMIT 1
+       ), (
+         SELECT u.id FROM users u
+         JOIN team_members tm ON tm.user_id = u.id JOIN teams t ON t.id = tm.team_id
+         WHERE t.name = ? AND u.disabled = 0 AND u.id <> ?
+         ORDER BY u.created_at, u.id
+         LIMIT 1
+       ), '')
+       WHERE owner_id = ? AND NOT (${PRIVATE_DASHBOARD})`,
+    ).run(id, ADMIN_TEAM, id, id);
     await statement(
       `UPDATE saved_views SET owner_id = COALESCE((
          SELECT m.user_id FROM team_members d
@@ -378,9 +392,9 @@ export async function deleteUser(id: string): Promise<void> {
     ).run(id, id);
     await statement("DELETE FROM saved_views WHERE owner_id = ?").run(id);
     for (const table of ["panels", "dashboard_pins", "dashboard_versions", "dashboard_tags"]) {
-      await statement(`DELETE FROM ${table} WHERE dashboard_id IN (SELECT id FROM dashboards WHERE owner_id = ? AND shared = 0)`).run(id);
+      await statement(`DELETE FROM ${table} WHERE dashboard_id IN (SELECT id FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD})`).run(id);
     }
-    await statement("DELETE FROM dashboards WHERE owner_id = ? AND shared = 0").run(id);
+    await statement(`DELETE FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD}`).run(id);
     await statement("DELETE FROM dashboard_pins WHERE user_id = ?").run(id);
     for (const table of ["explore_view_pins", "explore_view_tags"]) {
       await statement(`DELETE FROM ${table} WHERE view_id IN (SELECT id FROM explore_views WHERE owner_id = ? AND shared = 0)`).run(id);
@@ -625,6 +639,7 @@ export async function deleteTeam(id: string): Promise<void> {
   if (await isAdminTeam(id)) throw new CrudError(`The "${ADMIN_TEAM}" team grants admin access and cannot be deleted`, 409);
   await transaction(async () => {
     await statement("DELETE FROM team_connections WHERE team_id = ?").run(id);
+    await statement("DELETE FROM dashboard_teams WHERE team_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE team_id = ?").run(id);
     await statement("DELETE FROM teams WHERE id = ?").run(id);
   });

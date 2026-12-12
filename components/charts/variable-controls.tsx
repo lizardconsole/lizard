@@ -131,9 +131,10 @@ export interface VariableValueControlProps {
   variable: DashboardVariable;
   onChange(patch: Partial<DashboardVariable>): void;
   className?: string;
+  dashboardId?: string | null | undefined;
 }
 
-export function VariableValueControl({ variable, onChange, className = "" }: VariableValueControlProps) {
+export function VariableValueControl({ variable, onChange, className = "", dashboardId = null }: VariableValueControlProps) {
   if (variable.type === "text") {
     return <TextVariableInput value={variable.value} onChange={(value) => onChange({ value })} className={className} />;
   }
@@ -142,7 +143,7 @@ export function VariableValueControl({ variable, onChange, className = "" }: Var
     return <RangePicker from={variable.from} to={variable.to} onChange={(patch) => onChange(patch)} triggerClassName={className} />;
   }
   if (variable.type === "autocomplete") {
-    return <AutocompleteVariableSelect variable={variable} onChange={onChange} className={className} />;
+    return <AutocompleteVariableSelect variable={variable} dashboardId={dashboardId} onChange={onChange} className={className} />;
   }
   if (variable.source.kind === "static") {
     const options = variable.source.options;
@@ -167,7 +168,7 @@ export function VariableValueControl({ variable, onChange, className = "" }: Var
       />
     );
   }
-  return <QueryBackedSelect source={variable.source} variable={variable} onChange={onChange} className={className} />;
+  return <QueryBackedSelect source={variable.source} variable={variable} dashboardId={dashboardId} onChange={onChange} className={className} />;
 }
 
 interface MultiValueSelectProps {
@@ -228,46 +229,53 @@ function MultiValueSelect({ options, selected, includeAll, onChange, loading, cl
   );
 }
 
+function fetchVariableOptions(dashboardId: string, name: string, q: string, signal: AbortSignal): Promise<QueryResult> {
+  return request.post<QueryResult>(`/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`, { q }, { signal });
+}
+
 function fetchAutocompleteOptions(
   variable: Extract<DashboardVariable, { type: "autocomplete" }>,
+  dashboardId: string | null,
   q: string,
   signal: AbortSignal,
 ): Promise<VariableOption[]> {
-  return request
-    .post<QueryResult>(
-      "/api/query",
-      {
-        target: variable.target,
-        connections: variable.connections,
-        sql: autocompleteSuggestSql(variable.sql, q, variable.dialect),
-        dialect: variable.dialect,
-        maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
-        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-      },
-      { signal },
-    )
-    .then((result) => optionsFromResult(result, variable.valueField, variable.labelField, variable.descriptionField));
+  const result = dashboardId
+    ? fetchVariableOptions(dashboardId, variable.name, q, signal)
+    : request.post<QueryResult>(
+        "/api/query",
+        {
+          target: variable.target,
+          connections: variable.connections,
+          sql: autocompleteSuggestSql(variable.sql, q, variable.dialect),
+          dialect: variable.dialect,
+          maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
+          cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+        },
+        { signal },
+      );
+  return result.then((r) => optionsFromResult(r, variable.valueField, variable.labelField, variable.descriptionField));
 }
 
 interface AutocompleteVariableSelectProps {
   variable: Extract<DashboardVariable, { type: "autocomplete" }>;
+  dashboardId: string | null;
   onChange(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 
-function AutocompleteVariableSelect({ variable, onChange, className }: AutocompleteVariableSelectProps) {
+function AutocompleteVariableSelect({ variable, dashboardId, onChange, className }: AutocompleteVariableSelectProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
-  const queryKeyBase = ["dashboard-var-autocomplete", variable.sql, variable.connections, variable.dialect, variable.target];
+  const queryKeyBase = ["dashboard-var-autocomplete", dashboardId, variable.sql, variable.connections, variable.dialect, variable.target];
   const { data: options = [], isFetching } = useQuery<VariableOption[]>({
     queryKey: [...queryKeyBase, debouncedSearch],
-    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, debouncedSearch, signal),
+    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, dashboardId, debouncedSearch, signal),
     enabled: open && variable.connections.length > 0 && !!variable.sql.trim(),
   });
   const { data: initial = [] } = useQuery<VariableOption[]>({
     queryKey: [...queryKeyBase, variable.value],
-    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, variable.value, signal),
+    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, dashboardId, variable.value, signal),
     enabled: !!variable.value && !open && variable.connections.length > 0 && !!variable.sql.trim(),
   });
 
@@ -321,26 +329,29 @@ function AutocompleteVariableSelect({ variable, onChange, className }: Autocompl
 interface QueryBackedSelectProps {
   source: Extract<DashboardVariable, { type: "select" }>["source"] & { kind: "query" };
   variable: Extract<DashboardVariable, { type: "select" }>;
+  dashboardId: string | null;
   onChange(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 
-function QueryBackedSelect({ source, variable, onChange, className }: QueryBackedSelectProps) {
+function QueryBackedSelect({ source, variable, dashboardId, onChange, className }: QueryBackedSelectProps) {
   const value = variable.value;
   const { data, isLoading, error } = useQuery<QueryResult>({
-    queryKey: ["dashboard-var-options", source.sql, source.connections, source.dialect, source.target],
+    queryKey: ["dashboard-var-options", dashboardId, source.sql, source.connections, source.dialect, source.target],
     queryFn: ({ signal }) =>
-      request.post<QueryResult>(
-        "/api/query",
-        {
-          target: source.target,
-          connections: source.connections,
-          sql: source.sql,
-          dialect: source.dialect,
-          cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-        },
-        { signal },
-      ),
+      dashboardId
+        ? fetchVariableOptions(dashboardId, variable.name, "", signal)
+        : request.post<QueryResult>(
+            "/api/query",
+            {
+              target: source.target,
+              connections: source.connections,
+              sql: source.sql,
+              dialect: source.dialect,
+              cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+            },
+            { signal },
+          ),
     enabled: source.connections.length > 0 && !!source.sql.trim(),
     staleTime: 5 * 60_000,
   });

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/use-tags";
-import { DashboardShareControl } from "./dashboard-share-control";
+import { DashboardShareControl, useMyTeams } from "./dashboard-share-control";
 import { Switch } from "@/components/ui/switch";
 import { useOnceWhen } from "@/hooks/state";
 
@@ -14,6 +14,7 @@ export interface DashboardSaveDialogValues {
   name: string;
   tags: string[];
   shared: boolean;
+  teams: string[];
   showDatetime?: boolean;
 }
 
@@ -25,6 +26,7 @@ export interface DashboardSaveDialogProps {
   defaultName?: string;
   defaultTags?: string[];
   defaultShared?: boolean;
+  defaultTeams?: string[] | undefined;
   defaultShowDatetime?: boolean;
   submitLabel: string;
   onSubmit(values: DashboardSaveDialogValues): Promise<void>;
@@ -37,25 +39,30 @@ export function DashboardSaveDialog({
   description,
   defaultName = "",
   defaultTags = [],
-  defaultShared = true,
+  defaultShared = false,
+  defaultTeams,
   defaultShowDatetime = false,
   submitLabel,
   onSubmit,
 }: DashboardSaveDialogProps) {
   const allTags = useTags();
+  const myTeams = useMyTeams();
   const id = useId();
 
   const [name, setName] = useState(defaultName);
   const [tags, setTags] = useState(defaultTags);
   const [shared, setShared] = useState(defaultShared);
+  const [teams, setTeams] = useState<string[]>([]);
   const [showDatetime, setShowDatetime] = useState(defaultShowDatetime);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useOnceWhen(open, [defaultName, defaultTags, defaultShared, defaultShowDatetime], () => {
+  const seedTeams = defaultTeams ?? (defaultShared ? [] : myTeams?.map((t) => t.id));
+  useOnceWhen(open && seedTeams !== undefined, [defaultName, defaultTags, defaultShared, seedTeams, defaultShowDatetime], () => {
     setName(defaultName);
     setTags(defaultTags);
     setShared(defaultShared);
+    setTeams(seedTeams ?? []);
     setShowDatetime(defaultShowDatetime);
     setError(null);
   });
@@ -65,7 +72,7 @@ export function DashboardSaveDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({ name: name.trim(), tags, shared, showDatetime });
+      await onSubmit({ name: name.trim(), tags, shared, teams, showDatetime });
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -114,7 +121,14 @@ export function DashboardSaveDialog({
           </div>
           <div>
             <label className="label">Who can see this</label>
-            <DashboardShareControl shared={shared} onChange={setShared} />
+            <DashboardShareControl
+              shared={shared}
+              teams={teams}
+              onChange={(next) => {
+                setShared(next.shared);
+                setTeams(next.teams);
+              }}
+            />
           </div>
           {error && (
             <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
