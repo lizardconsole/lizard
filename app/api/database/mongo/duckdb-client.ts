@@ -22,7 +22,7 @@ export class MongoDuckdbClient implements DBClient {
     if (DUCKDB_TARGET.kind === "server") {
       using server = await openServerSession(DUCKDB_TARGET, opts.signal);
       const label = `mongo connection "${this.conn.name}"`;
-      await server.bounded(attachConnections(server.conn, [this.conn], true), opts.signal, `Timed out attaching ${label}`);
+      await server.bounded(attachConnections(server.conn, [this.conn], true, opts), opts.signal, `Timed out attaching ${label}`);
       await server.bounded(assertAllowedOnServer(server.conn, wrappedSql, [this.conn.name]), opts.signal, `Timed out checking the query`);
       return await server.bounded(
         this.run(server.conn, server.interrupt, wrappedSql, params, opts.signal, true),

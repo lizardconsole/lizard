@@ -1,3 +1,5 @@
+import type { AbortOptions } from "@/lib/types";
+
 type Task<T> = () => T | Promise<T>;
 
 const inFlight = new WeakMap<Task<unknown>, Promise<unknown>>();
@@ -36,6 +38,61 @@ export function createSingleton<T>(store: PromiseStore<T> = new Map<string, Prom
   getOrCreate.peek = peek;
   getOrCreate.delete = remove;
   return getOrCreate;
+}
+
+export interface SharedTask<T> {
+  readonly promise: Promise<T>;
+  readonly cancelled: boolean;
+  join(opts: AbortOptions): Promise<T>;
+}
+
+export function shareTask<T>(run: (opts: AbortOptions) => Promise<T>): SharedTask<T> {
+  const controller = new AbortController();
+  const promise = Promise.resolve().then(() => {
+    controller.signal.throwIfAborted();
+    return run({ signal: controller.signal });
+  });
+  let waiters = 0;
+  let settled = false;
+  function settle(): void {
+    settled = true;
+  }
+  promise.then(settle, settle);
+  return {
+    promise,
+    get cancelled() {
+      return controller.signal.aborted;
+    },
+    join({ signal }) {
+      if (signal.aborted) return Promise.reject(signal.reason);
+      waiters++;
+      return new Promise<T>((resolve, reject) => {
+        let left = false;
+        function leave(): void {
+          if (left) return;
+          left = true;
+          waiters--;
+          signal.removeEventListener("abort", onAbort);
+        }
+        function onAbort(): void {
+          leave();
+          if (waiters === 0 && !settled) controller.abort(signal.reason);
+          reject(signal.reason);
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+        promise.then(
+          (value) => {
+            leave();
+            resolve(value);
+          },
+          (e: unknown) => {
+            leave();
+            reject(e);
+          },
+        );
+      });
+    },
+  };
 }
 
 export function once<T>(task: Task<T>): Promise<T> {

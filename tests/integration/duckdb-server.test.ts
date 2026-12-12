@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
+import { NEVER_ABORTED } from "@/lib/timeout";
 import { testMetadataUrl } from "../support/metadata-url";
 
 const SERVER_URL = process.env.LIZARD_TEST_DUCKDB_URL;
@@ -89,7 +90,7 @@ describe.skipIf(!SERVER_URL)("federation on a remote DuckDB server", () => {
   });
 
   it("runs a cross-database query on the server and leaves the connections attached there", async () => {
-    const result = await runFederated([orders, support], CROSS_DB_SQL, CROSS_DB_SQL, noAbort(), "UTC");
+    const result = await runFederated([orders, support], CROSS_DB_SQL, CROSS_DB_SQL, { signal: NEVER_ABORTED, timezone: "UTC" });
     expect(result.rowCount).toBe(1);
     expect(Number(result.rows[0]?.orders)).toBeGreaterThan(0);
     expect(Number(result.rows[0]?.tickets)).toBeGreaterThan(0);
@@ -97,14 +98,14 @@ describe.skipIf(!SERVER_URL)("federation on a remote DuckDB server", () => {
   });
 
   it("reuses existing attachments on the next query", async () => {
-    const result = await runFederated([orders, support], CROSS_DB_SQL, CROSS_DB_SQL, noAbort(), "Asia/Kolkata");
+    const result = await runFederated([orders, support], CROSS_DB_SQL, CROSS_DB_SQL, { signal: NEVER_ABORTED, timezone: "Asia/Kolkata" });
     expect(result.rowCount).toBe(1);
   });
 
   it("keeps the session timezone per query", async () => {
     const sql = "SELECT current_setting('TimeZone') AS tz";
-    const kolkata = await runFederated([orders], sql, sql, noAbort(), "Asia/Kolkata");
-    const utc = await runFederated([orders], sql, sql, noAbort(), "UTC");
+    const kolkata = await runFederated([orders], sql, sql, { signal: NEVER_ABORTED, timezone: "Asia/Kolkata" });
+    const utc = await runFederated([orders], sql, sql, { signal: NEVER_ABORTED, timezone: "UTC" });
     expect(kolkata.rows[0]?.tz).toBe("Asia/Kolkata");
     expect(utc.rows[0]?.tz).toBe("UTC");
   });
@@ -122,7 +123,7 @@ describe.skipIf(!SERVER_URL)("federation on a remote DuckDB server", () => {
   it("sends bound parameters to the server instead of falling back locally", async () => {
     const sql =
       "SELECT $1::INTEGER + 1 AS v, $2::VARCHAR AS s, $3 IS NULL AS n, count(*) > 0 AS has_orders FROM orders_service.public.orders";
-    const fed = await runFederated([orders], sql, sql, noAbort(), "UTC", [41, "it's", null]);
+    const fed = await runFederated([orders], sql, sql, { signal: NEVER_ABORTED, timezone: "UTC", params: [41, "it's", null] });
     expect(fed.rows[0]).toMatchObject({ v: 42, s: "it's", n: true, has_orders: true });
 
     using client = await getClient(events, "read", "UTC", { signal: noAbort() });
@@ -138,7 +139,7 @@ describe.skipIf(!SERVER_URL)("federation on a remote DuckDB server", () => {
   it("rejects a query that reaches a connection outside its scope, even though it is attached", async () => {
     expect(await serverDatabases()).toContain("support_service");
     const sql = "SELECT count(*) AS n FROM support_service.support_service.tickets";
-    await expect(runFederated([orders], sql, sql, noAbort(), "UTC")).rejects.toThrow(
+    await expect(runFederated([orders], sql, sql, { signal: NEVER_ABORTED, timezone: "UTC" })).rejects.toThrow(
       /"support_service" is not one of this query's connections/,
     );
 
@@ -150,6 +151,6 @@ describe.skipIf(!SERVER_URL)("federation on a remote DuckDB server", () => {
 
   it("rejects file access on the server", async () => {
     const sql = "SELECT * FROM read_text('/etc/hosts')";
-    await expect(runFederated([orders], sql, sql, noAbort(), "UTC")).rejects.toThrow(/read_text\(\) is not allowed/);
+    await expect(runFederated([orders], sql, sql, { signal: NEVER_ABORTED, timezone: "UTC" })).rejects.toThrow(/read_text\(\) is not allowed/);
   });
 });

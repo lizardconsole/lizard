@@ -49,6 +49,17 @@ export interface UploadedConnectionFile {
   size: number;
 }
 
+export const STORAGE_CONNECTION_FORMATS = ["delta", "duckdb"] as const;
+
+export type StorageConnectionFormat = (typeof STORAGE_CONNECTION_FORMATS)[number];
+
+export function storageConnectionFormat(host: string): StorageConnectionFormat | null {
+  const end = host.indexOf("://");
+  if (end <= 0) return null;
+  const scheme = host.slice(0, end).toLowerCase();
+  return STORAGE_CONNECTION_FORMATS.find((format) => format === scheme) ?? null;
+}
+
 export function connectionFileExtension(filename: string): ConnectionFileExtension | null {
   const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
   return ext && ext in CONNECTION_FILE_TYPES ? (ext as ConnectionFileExtension) : null;

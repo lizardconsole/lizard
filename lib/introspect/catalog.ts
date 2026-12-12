@@ -14,7 +14,7 @@ import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { withTimeout } from "@/lib/timeout";
+import { NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
 import { bus } from "@/lib/bus";
 import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
@@ -233,6 +233,7 @@ async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]
   const schemasRes = await pool.query<SchemaNameRow>(
     `SELECT nspname FROM pg_namespace
      WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
+       AND has_schema_privilege(oid, 'USAGE')
      ORDER BY nspname`,
   );
   let schemaNames = schemasRes.rows.map((r) => r.nspname).filter((n) => !SYSTEM_SCHEMAS.includes(n));
@@ -253,7 +254,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   }
   if (conn.engine === "duckdb") {
     const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
-    return introspectFile(conn);
+    return introspectFile(conn, { signal: NEVER_ABORTED });
   }
 
   const pool = getPool(conn, "read");
@@ -306,6 +307,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
      JOIN pg_namespace n ON n.oid = c.relnamespace
      LEFT JOIN sizes s ON s.root = c.oid
      WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname = ANY($1)
+       AND has_any_column_privilege(c.oid, 'SELECT')
      ORDER BY n.nspname, c.relname`,
     [schemaNames],
   );
@@ -349,7 +351,8 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
      JOIN pg_namespace n ON n.oid = rel.relnamespace
      LEFT JOIN pg_class frel ON frel.oid = con.confrelid
      LEFT JOIN pg_namespace fn ON fn.oid = frel.relnamespace
-     WHERE n.nspname = ANY($1) AND con.contype IN ('p', 'f', 'u', 'c')`,
+     WHERE n.nspname = ANY($1) AND con.contype IN ('p', 'f', 'u', 'c')
+       AND (con.contype <> 'f' OR has_any_column_privilege(con.confrelid, 'SELECT'))`,
     [schemaNames],
   );
 

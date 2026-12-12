@@ -7,13 +7,20 @@ import {
   openServerSession,
   readAll,
 } from "./duckdb-runtime";
-import type { ConnectionConfig, DbEngine, QueryResult } from "@/lib/types";
+import type { AbortOptions, ConnectionConfig, DbEngine, QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
-import { attachFileCache } from "@/app/api/database/duckdb/file-cache";
+import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file-cache";
+import {
+  attachStorageTables,
+  isStorageConnection,
+  lockdownSql,
+  usesFileCache,
+  type StorageAccess,
+} from "@/app/api/database/duckdb/storage-tables";
 import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
-import { FEDERATED_QUERY_TIMEOUT_MS, FEDERATED_QUERY_CONCURRENCY } from "@/config";
+import { FEDERATED_QUERY_TIMEOUT_MS, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT_MS } from "@/config";
 import { Semaphore } from "@/lib/federation/semaphore";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
@@ -55,36 +62,57 @@ async function attachOnServer(db: DuckDBConnection, conn: ConnectionConfig): Pro
   });
 }
 
-export async function attachConnections(db: DuckDBConnection, connections: ConnectionConfig[], remote: boolean): Promise<void> {
+export async function attachConnections(
+  db: DuckDBConnection,
+  connections: ConnectionConfig[],
+  remote: boolean,
+  opts: AbortOptions,
+): Promise<StorageAccess> {
   if (!remote) {
     for (const engine of new Set(connections.map((c) => c.engine))) {
       const extension = EXTENSIONS[engine];
       if (extension) await db.run(extension);
     }
   }
+  const access: StorageAccess = { directories: [], paths: [], signature: "" };
   for (const conn of connections) {
     try {
       if (remote) await attachOnServer(db, conn);
-      else if (conn.engine === "duckdb") await attachFileCache(db, conn);
+      else if (isStorageConnection(conn)) {
+        const attached = await attachStorageTables(db, conn, opts);
+        access.directories.push(...attached.directories);
+        access.paths.push(...attached.paths);
+      } else if (conn.engine === "duckdb") await attachFileCache(db, conn, opts);
       else await db.run(attachSql(conn));
     } catch (e) {
       sanitizeAttachError(conn, e);
     }
   }
+  return access;
+}
+
+export interface FederatedRunOptions extends AbortOptions {
+  timezone?: string | undefined;
+  params?: unknown[] | undefined;
 }
 
 export async function runFederated(
   connections: ConnectionConfig[],
   wrappedSql: string,
   originalSql: string,
-  signal: AbortSignal,
-  timezone?: string,
-
-  params?: unknown[],
+  { signal, timezone, params }: FederatedRunOptions,
 ): Promise<QueryResult> {
   if (signal.aborted) throw new Error("Query cancelled");
   const started = Date.now();
 
+  await Promise.all(
+    connections.filter(usesFileCache).map((conn) =>
+      ensureFileCache(conn, { signal }).catch((e: unknown) => {
+        if (signal.aborted) throw new Error("Query cancelled");
+        sanitizeAttachError(conn, e);
+      }),
+    ),
+  );
   using _permit = disposable(await federationLimiter.acquire(signal));
   if (signal.aborted) throw new Error("Query cancelled");
 
@@ -94,12 +122,15 @@ export async function runFederated(
   const db = session.conn;
 
   const interrupt = () => session.interrupt();
-  const timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
+  const attachMs = connections.some((c) => c.engine === "duckdb") ? Math.max(FEDERATED_QUERY_TIMEOUT_MS, STORAGE_TIMEOUT_MS) : FEDERATED_QUERY_TIMEOUT_MS;
+  let timer = setTimeout(interrupt, attachMs);
   signal.addEventListener("abort", interrupt);
 
   try {
     if (signal.aborted) throw new Error("Query cancelled");
-    await session.bounded(attachConnections(db, connections, remote), signal, "Timed out attaching connections");
+    const access = await session.bounded(attachConnections(db, connections, remote, { signal }), signal, "Timed out attaching connections", attachMs);
+    clearTimeout(timer);
+    timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
     if (remote) {
       const names = connections.map((c) => c.name);
       await session.bounded(assertAllowedOnServer(db, wrappedSql, names), signal, "Timed out checking the query");
@@ -116,7 +147,13 @@ export async function runFederated(
     if (zone) await db.run(`SET SESSION TimeZone = ${quoteLiteral(zone)}`);
 
     if (!remote) {
-      await db.run("SET disabled_filesystems='LocalFileSystem'");
+      const lockdown = lockdownSql(access);
+      if (lockdown.length > 0) {
+        for (const statement of lockdown) await db.run(statement);
+        await db.run("SET enable_external_access=false");
+      } else {
+        await db.run("SET disabled_filesystems='LocalFileSystem'");
+      }
       await db.run("SET lock_configuration=true");
     }
 

@@ -1,4 +1,13 @@
-import { FILE_CONNECTION_SCHEMA, type ColumnInfo, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
+import {
+  FILE_CONNECTION_SCHEMA,
+  type AbortOptions,
+  type ColumnInfo,
+  type ConnectionCatalog,
+  type ConnectionConfig,
+  type TableInfo,
+} from "@/lib/types";
+import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
+import { deadlineSignal } from "@/lib/timeout";
 import { acquireFileInstance } from "./pool";
 
 interface ColumnRow {
@@ -73,12 +82,20 @@ function toColumn(row: ColumnRow): ColumnInfo {
   };
 }
 
-export async function introspectFile(conn: ConnectionConfig): Promise<ConnectionCatalog> {
-  using lease = await acquireFileInstance(conn);
+export async function introspectFile(conn: ConnectionConfig, opts: AbortOptions): Promise<ConnectionCatalog> {
+  using lease = await acquireFileInstance(conn, opts);
   const session = await lease.instance.connect();
+  const signal = deadlineSignal(opts.signal, FEDERATED_QUERY_TIMEOUT_MS);
+  const interrupt = () => session.interrupt();
+  signal.addEventListener("abort", interrupt);
   try {
+    signal.throwIfAborted();
     const tablesReader = await session.runAndReadAll(
-      `SELECT table_name, estimated_size FROM duckdb_tables() WHERE database_name = $1 AND schema_name = $2 ORDER BY table_name`,
+      `SELECT t.table_name, d.estimated_size
+       FROM information_schema.tables t
+       LEFT JOIN duckdb_tables() d ON d.database_name = t.table_catalog AND d.schema_name = t.table_schema AND d.table_name = t.table_name
+       WHERE t.table_catalog = $1 AND t.table_schema = $2
+       ORDER BY t.table_name`,
       [conn.name, FILE_CONNECTION_SCHEMA],
     );
     const columnsReader = await session.runAndReadAll(
@@ -119,6 +136,7 @@ export async function introspectFile(conn: ConnectionConfig): Promise<Connection
       fetchedAt: new Date().toISOString(),
     };
   } finally {
+    signal.removeEventListener("abort", interrupt);
     session.disconnectSync();
   }
 }

@@ -6,6 +6,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ColumnOverride, ConnectionConfig } from "@/lib/types";
 import { formatFileOptions } from "@/lib/connection-files";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 const metadata = vi.hoisted(() => ({
   overrides: [] as ColumnOverride[],
@@ -82,7 +83,7 @@ async function changeOverrides(connectionId: string, overrides: ColumnOverride[]
   metadata.overrides = overrides;
   for (const listener of metadata.overrideListeners) listener(connectionId);
   await vi.waitFor(async () => {
-    const catalog = await introspectFile(fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx"));
+    const catalog = await introspectFile(fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx"), { signal: NEVER_ABORTED });
     const sheet = catalog.schemas[0]!.tables.find((t) => t.name === "Sheet 1");
     expect(sheet?.columns.find((c) => c.name === "joined")?.udtName).toBe(overrides.length > 0 ? "date" : "text");
   });
@@ -124,7 +125,7 @@ afterAll(async () => {
 describe("duckdb file connections", () => {
   it("introspects every xlsx sheet as a table with varchar columns", async () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
-    const catalog = await introspectFile(conn);
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     expect(catalog.schemas).toHaveLength(1);
     expect(catalog.schemas[0]!.name).toBe("main");
     const sheet = catalog.schemas[0]!.tables.find((t) => t.name === "Sheet 1");
@@ -180,7 +181,7 @@ describe("duckdb file connections", () => {
     const xlsx = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     const sql = `SELECT s.name FROM file_xlsx."Sheet 1" s JOIN file_csv.people p ON p.name = s.name ORDER BY s.name`;
-    const res = await runFederated([xlsx, csv], sql, sql, new AbortController().signal);
+    const res = await runFederated([xlsx, csv], sql, sql, { signal: NEVER_ABORTED });
     expect(res.rows).toEqual([{ name: "Ann" }, { name: "Bob" }]);
   });
 
@@ -188,7 +189,7 @@ describe("duckdb file connections", () => {
     const { runFederated } = await import("@/lib/federation/duckdb");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     for (const sql of ["SELECT count(*) AS n FROM people", "SELECT count(*) AS n FROM file_csv.people"]) {
-      const res = await runFederated([csv], sql, sql, new AbortController().signal);
+      const res = await runFederated([csv], sql, sql, { signal: NEVER_ABORTED });
       expect(res.rows).toEqual([{ n: "2" }]);
     }
   });
@@ -212,14 +213,14 @@ describe("duckdb file connections", () => {
 
   it("introspects a csv as a single table named after the file, which survives a connection rename", async () => {
     const conn = fileConnection("csv", "csv/people.csv", "people.csv");
-    const catalog = await introspectFile(conn);
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     const [table] = catalog.schemas[0]!.tables;
     expect(table?.name).toBe("people");
     expect(table?.columns.find((c) => c.name === "joined")?.udtName).toBe("date");
 
     closePools("csv");
     const renamed = { ...conn, name: "renamed_people" };
-    const after = await introspectFile(renamed);
+    const after = await introspectFile(renamed, { signal: NEVER_ABORTED });
     expect(after.schemas[0]!.tables.map((t) => t.name)).toEqual(["people"]);
     closePools("csv");
   });

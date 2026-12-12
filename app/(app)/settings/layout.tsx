@@ -10,7 +10,7 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Database, DatabaseBackup, Eraser, ScrollText, User, Users, type LucideIcon } from "lucide-react";
+import { Database, DatabaseBackup, Eraser, HardDrive, ScrollText, User, Users, type LucideIcon } from "lucide-react";
 import { config } from "@/config/client";
 import { useConnection } from "./use-connection";
 
@@ -24,6 +24,7 @@ interface SettingsTab {
 
 const TABS: SettingsTab[] = [
   { value: "connections", label: "Connections", icon: Database },
+  { value: "storage", label: "Storage", icon: HardDrive, requires: "isAdmin" },
   { value: "users", label: "Users", icon: User, requires: "canManage" },
   { value: "teams", label: "Teams", icon: Users },
   { value: "audit", label: "Audit log", icon: ScrollText, requires: "canManage" },
@@ -35,6 +36,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   connections: "Connections",
   users: "Users",
   teams: "Teams",
+  storage: "Storage",
   audit: "Audit log",
   cleanup: "Cleanup",
   backup: "Backup",

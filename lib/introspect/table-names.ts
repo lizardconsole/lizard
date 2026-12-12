@@ -3,6 +3,7 @@ import { getPool } from "@/app/api/database/postgres/pool";
 import { listSchemaNames, onCatalogInvalidate } from "@/lib/introspect/catalog";
 import { cacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 export interface TableNameEntry {
   schema: string;
@@ -54,7 +55,7 @@ async function introspectNames(conn: ConnectionConfig): Promise<TableNameEntry[]
 
 async function fileNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
   const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
-  const catalog = await introspectFile(conn);
+  const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
   return catalog.schemas.flatMap((schema) => schema.tables.map((t) => ({ schema: schema.name, name: t.name, kind: t.kind })));
 }
 
@@ -68,6 +69,7 @@ async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> 
      FROM pg_class c
      JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname = ANY($1)
+       AND has_any_column_privilege(c.oid, 'SELECT')
      ORDER BY n.nspname, c.relname`,
     [schemaNames],
   );

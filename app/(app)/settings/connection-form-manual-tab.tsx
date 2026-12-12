@@ -10,6 +10,7 @@ import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { TagsInput } from "@/components/ui/tags-input";
 import { DatabaseSelect } from "./database-select";
 import type { FormState } from "./connection-form-state";
+import { NO_AUTOFILL, NO_PASSWORD_AUTOFILL } from "./no-autofill";
 
 export interface ManualTabFieldsProps {
   id: string;
@@ -56,7 +57,14 @@ export function ManualTabFields({
             <label className="label" htmlFor={`${id}-name`}>
               Connection Name (identifier, e.g. users_service)
             </label>
-            <Input id={`${id}-name`} value={form.name} onChange={onNameChange} placeholder="users_service" className="w-full" />
+            <Input
+              id={`${id}-name`}
+              value={form.name}
+              onChange={onNameChange}
+              placeholder="users_service"
+              className="w-full"
+              {...NO_AUTOFILL}
+            />
           </div>
         </div>
 
@@ -86,6 +94,7 @@ export function ManualTabFields({
               value={form.host}
               onChange={set("host")}
               placeholder={form.engine === "mongo" ? "host or host1,host2" : "localhost"}
+              {...NO_AUTOFILL}
             />
           </div>
           <div className="sm:col-span-3">
@@ -111,7 +120,7 @@ export function ManualTabFields({
               <label className="label" htmlFor={`${id}-read-user`}>
                 Username (optional)
               </label>
-              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="db_user" />
+              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="db_user" {...NO_AUTOFILL} />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-read-password`}>
@@ -123,6 +132,7 @@ export function ManualTabFields({
                 value={form.readPassword}
                 onChange={set("readPassword")}
                 placeholder={passwordPlaceholder}
+                {...NO_PASSWORD_AUTOFILL}
               />
             </div>
           </div>
@@ -132,7 +142,7 @@ export function ManualTabFields({
               <label className="label" htmlFor={`${id}-read-user`}>
                 Read user (SELECT role)
               </label>
-              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" />
+              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" {...NO_AUTOFILL} />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-read-password`}>
@@ -144,13 +154,14 @@ export function ManualTabFields({
                 value={form.readPassword}
                 onChange={set("readPassword")}
                 placeholder={passwordPlaceholder}
+                {...NO_PASSWORD_AUTOFILL}
               />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-write-user`}>
                 Write user (CRUD role)
               </label>
-              <Input id={`${id}-write-user`} value={form.writeUser} onChange={set("writeUser")} placeholder="lizard_write" />
+              <Input id={`${id}-write-user`} value={form.writeUser} onChange={set("writeUser")} placeholder="lizard_write" {...NO_AUTOFILL} />
             </div>
             <div>
               <label className="label" htmlFor={`${id}-write-password`}>
@@ -162,6 +173,7 @@ export function ManualTabFields({
                 value={form.writePassword}
                 onChange={set("writePassword")}
                 placeholder={passwordPlaceholder}
+                {...NO_PASSWORD_AUTOFILL}
               />
             </div>
           </div>

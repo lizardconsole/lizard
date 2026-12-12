@@ -26,7 +26,7 @@ export function createLocalInstance(): Promise<DuckDBInstance> {
 
 export interface DuckDBSession extends Disposable {
   conn: DuckDBConnection;
-  bounded<T>(work: Promise<T>, signal: AbortSignal, message: string): Promise<T>;
+  bounded<T>(work: Promise<T>, signal: AbortSignal, message: string, timeoutMs?: number): Promise<T>;
   interrupt(): void;
 }
 
@@ -37,9 +37,9 @@ function createSession(conn: DuckDBConnection, close: CloseSession): DuckDBSessi
   let interrupted = false;
   return {
     conn,
-    bounded(work, signal, message) {
+    bounded(work, signal, message, timeoutMs = FEDERATED_QUERY_TIMEOUT_MS) {
       inFlight = work.catch(() => {});
-      return withTimeout(work, FEDERATED_QUERY_TIMEOUT_MS, message, { signal });
+      return withTimeout(work, timeoutMs, message, { signal });
     },
     interrupt() {
       interrupted = true;

@@ -198,7 +198,7 @@ function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: Quer
     return {
       action: "federated_query",
       sql: guarded.cleanSql,
-      run: (signal) => runFederated(conns, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params),
+      run: (signal) => runFederated(conns, guarded.wrappedSql, guarded.cleanSql, { signal, timezone, params: req.params }),
     };
   }
   return {
@@ -493,7 +493,7 @@ async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | u
     .filter((p) => p.spec.target === "federated")
     .map((p) =>
       runStandalone(p, actor, "federated_query", (timezone) =>
-        runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, signal, timezone),
+        runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, { signal, timezone }),
       ).then(emit),
     );
   const mongoWork = items

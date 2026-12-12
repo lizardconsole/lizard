@@ -2,7 +2,9 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { probeCredentials } from "@/app/api/database/postgres/pool";
 import { parseConnectionUri } from "@/lib/parse-uri";
-import { NETWORK_ENGINES, DEFAULT_PORTS, type DbEngine, type NetworkEngine } from "@/lib/types";
+import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { storageConnectionFormat } from "@/lib/connection-files";
+import { probeStorageConnection } from "@/app/api/database/duckdb/pool";
 import { permission } from "@/lib/auth/permission";
 import { isAbortError } from "@/lib/errors";
 
@@ -12,7 +14,7 @@ const schema = z.object({
   uri: z.string().optional(),
   cloneFrom: z.string().optional(),
   connectionId: z.string().optional(),
-  engine: z.enum(NETWORK_ENGINES as [NetworkEngine, ...NetworkEngine[]]).optional(),
+  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional(),
   host: z.string().optional(),
   port: z.coerce.number().optional(),
   database: z.string().optional(),
@@ -73,6 +75,12 @@ export async function POST(req: Request) {
       readPassword = p.password;
       ssl = p.ssl;
       options = p.options;
+    }
+
+    if (engine === "duckdb") {
+      if (!host || !storageConnectionFormat(host)) return fail(new Error("Only storage connections can be tested before saving"));
+      const read = await probeStorageConnection({ host, database: database ?? "", options }, { signal: req.signal });
+      return ok({ read, write: null });
     }
 
     if (!host || !database) {

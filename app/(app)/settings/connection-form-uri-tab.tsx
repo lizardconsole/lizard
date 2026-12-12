@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { FormState } from "./connection-form-state";
 import { URI_PLACEHOLDER } from "./connection-form-state";
+import { NO_AUTOFILL } from "./no-autofill";
+import { storageConnectionFormat } from "@/lib/connection-files";
 
 export interface UriTabFieldsProps {
   id: string;
@@ -45,7 +47,14 @@ export function UriTabFields({
           <label className="label" htmlFor={`${id}-uri-name`}>
             Name (identifier, e.g. users_service)
           </label>
-          <Input id={`${id}-uri-name`} value={form.name} onChange={onNameChange} placeholder="users_service" className="w-full" />
+          <Input
+            id={`${id}-uri-name`}
+            value={form.name}
+            onChange={onNameChange}
+            placeholder="users_service"
+            className="w-full"
+            {...NO_AUTOFILL}
+          />
         </div>
       </div>
       <div>
@@ -58,6 +67,7 @@ export function UriTabFields({
           placeholder={URI_PLACEHOLDER[form.engine]}
           value={uri}
           onChange={(e) => applyUri(e.target.value)}
+          {...NO_AUTOFILL}
         />
         {uriMsg && (
           <p
@@ -71,6 +81,21 @@ export function UriTabFields({
           </p>
         )}
       </div>
+      {form.engine === "duckdb" ? (
+        <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+          Storage connections are read-only, and credentials come from the storage named in the URI.{" "}
+          {storageConnectionFormat(form.host) === "delta" ? (
+            <>
+              Every folder with a <code>_delta_log</code> under the path becomes a table.
+            </>
+          ) : (
+            <>
+              Parquet, CSV and JSON Lines are read in place (<code>*</code> matches many files as one table); Excel, JSON and Avro
+              are copied into Lizard&apos;s cache; a <code>.duckdb</code> file is opened read-only.
+            </>
+          )}
+        </p>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="label">Access</label>
@@ -98,6 +123,7 @@ export function UriTabFields({
           </p>
         </div>
       </div>
+      )}
     </div>
   );
 }

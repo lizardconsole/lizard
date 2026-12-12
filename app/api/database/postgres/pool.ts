@@ -26,6 +26,7 @@ import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 export type { DBClient } from "../pool/pools-helper";
 
@@ -343,7 +344,7 @@ export async function testConnection(conn: ConnectionConfig, signal?: AbortSigna
   if (signal?.aborted) throw signal.reason ?? new AbortError();
   if (conn.engine === "duckdb") {
     const { probeFileConnection } = await import("@/app/api/database/duckdb/pool");
-    return { read: await probeFileConnection(conn), write: null };
+    return { read: await probeFileConnection(conn, { signal: signal ?? NEVER_ABORTED }), write: null };
   }
   const base = {
     engine: conn.engine,

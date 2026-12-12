@@ -18,7 +18,7 @@ import { config } from "@/config/client";
 import { useConnections } from "./use-connections";
 import { useConnectionTags } from "./use-connection-tags";
 import { useConnectionFileUpload } from "./use-connection-file-upload";
-import { connectionFileExtension, formatFileOptions, parseFileOptions } from "@/lib/connection-files";
+import { connectionFileExtension, formatFileOptions, parseFileOptions, storageConnectionFormat } from "@/lib/connection-files";
 import { slugify } from "@/lib/slug";
 
 export interface ConnectionRow {
@@ -149,15 +149,22 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const [form, setForm] = useState<FormState>(() => toFormState(initial));
   const [labelTouched, setLabelTouched] = useState(mode === "edit");
   const [nameTouched, setNameTouched] = useState(mode === "edit");
-  const [uri, setUri] = useState("");
+  const storageInitial = initial?.engine === "duckdb" && storageConnectionFormat(initial.host) !== null;
+  const [uri, setUri] = useState(storageInitial ? initial!.host : "");
   const [uriMsg, setUriMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [{ tab }, setParams] = useConnectionFormParams();
-  const currentFile = initial?.engine === "duckdb" ? toCurrentFile(initial) : null;
+  const currentFile = initial?.engine === "duckdb" && !storageInitial ? toCurrentFile(initial) : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
   const fileTabUnavailable = !config.features.storage || mode === "edit";
-  const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && fileTabUnavailable ? defaultTab : (tab ?? defaultTab);
+  const activeTab: ConnectionFormTab = currentFile
+    ? "file"
+    : storageInitial
+      ? "uri"
+      : tab === "file" && fileTabUnavailable
+        ? defaultTab
+        : (tab ?? defaultTab);
   const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
   const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
   const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(
@@ -168,22 +175,24 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const passwordPlaceholder = mode === "edit" ? "•••• unchanged" : isDuplicate ? "•••• cloned (credentials loaded)" : "";
 
   const isUriTab = activeTab === "uri";
+  const fromStorage = form.engine === "duckdb";
+  const uriReadOnly = fromStorage || uriAccess === "readonly";
   const writeUser = isUriTab
-    ? uriAccess === "readonly"
+    ? uriReadOnly
       ? null
       : form.writeUser
     : useSeparateReadWrite
       ? form.writeUser || null
       : form.readUser;
   const writePassword = isUriTab
-    ? uriAccess === "readonly"
+    ? uriReadOnly
       ? null
       : form.writePassword
     : useSeparateReadWrite
       ? form.writePassword || null
       : form.readPassword;
-  const willTestWrite = isUriTab ? uriAccess === "readwrite" : !form.readOnly;
-  const readOnly = isUriTab ? uriAccess === "readonly" : form.readOnly;
+  const willTestWrite = isUriTab ? !uriReadOnly : !form.readOnly;
+  const readOnly = isUriTab ? uriReadOnly : form.readOnly;
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
@@ -239,10 +248,14 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     }
     const p = parseConnectionUri(raw);
     if (!p) {
-      setUriMsg("Not a valid postgres://, mysql:// or mongodb:// URI");
+      setUriMsg("Not a valid postgres://, mysql://, mongodb://, delta://<storage>/<path> or duckdb://<storage>/<file> URI");
       return;
     }
-    setUriMsg(`Parsed ${ENGINE_LABELS[p.engine]} — credentials filled`);
+    setUriMsg(
+      p.engine === "duckdb"
+        ? `Parsed ${storageConnectionFormat(p.host) === "delta" ? "Delta Lake" : `"${p.database}"`} on storage "${new URL(p.host).host}"`
+        : `Parsed ${ENGINE_LABELS[p.engine]} — credentials filled`,
+    );
     setForm((f) => ({
       ...f,
       engine: p.engine,
@@ -332,7 +345,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         name: form.name,
         label: form.label || null,
         host: form.host,
-        port: Number(form.port),
+        port: fromStorage ? undefined : Number(form.port),
         database: form.database,
         readUser: form.readUser,
         ssl: form.ssl,
