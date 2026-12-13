@@ -154,6 +154,7 @@ export function GridDashboardView({
         setDraftPanels(storedDraft.panels);
         setDraftRows(storedDraft.rows);
         toast("Restored your unsaved changes", {
+          id: `dashboard-draft-${dash.id}`,
           action: {
             label: "Discard",
             onClick: () => {
@@ -165,7 +166,7 @@ export function GridDashboardView({
       } else {
         if (storedDraft) {
           setStoredDraft.remove();
-          toast("Your unsaved changes were dropped: this dashboard was saved since you made them");
+          toast("Your unsaved changes were dropped: this dashboard was saved since you made them", { id: `dashboard-draft-${dash.id}` });
         }
         startFresh();
       }
