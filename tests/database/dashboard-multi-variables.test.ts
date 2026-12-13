@@ -37,11 +37,29 @@ describe("multi-select variables", () => {
   });
 
   it("round-trips a selection through repeated URL params", () => {
-    const params = withVariablesInSearchParams(new URLSearchParams(), [multi({ values: ["a", "b,c"] })]);
+    const params = withVariablesInSearchParams(new URLSearchParams(), [multi({ values: ["a", "b,c"] })], [multi()]);
     expect(params.getAll("var-status")).toEqual(["a", "b,c"]);
 
     const [restored] = applySearchParamsToVariables([multi()], params);
     expect((restored as MultiselectVariable).values).toEqual(["a", "b,c"]);
+  });
+
+  it("leaves values that match the saved default out of the URL", () => {
+    const params = withVariablesInSearchParams(
+      new URLSearchParams("var-status=old&edit=1"),
+      [select({ value: "open" })],
+      [select({ value: "open" })],
+    );
+    expect(params.has("var-status")).toBe(false);
+    expect(params.get("edit")).toBe("1");
+  });
+
+  it("writes a cleared selection whose default had values, so the link restores it empty", () => {
+    const params = withVariablesInSearchParams(new URLSearchParams(), [multi()], [multi({ values: ["open"] })]);
+    expect(params.getAll("var-status")).toEqual([""]);
+
+    const [restored] = applySearchParamsToVariables([multi({ values: ["open"] })], params);
+    expect((restored as MultiselectVariable).values).toEqual([]);
   });
 
   it("keeps an optional clause when the variable has a value", () => {

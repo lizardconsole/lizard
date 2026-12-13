@@ -15,7 +15,7 @@ import { Card } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
 import { useDashboards } from "@/components/charts/hooks";
-import type { SettingsTabProps } from "./settings-tab-props";
+import type { Dashboard } from "@/lib/types";
 
 function exportFilename(name: string): string {
   const slug = name
@@ -26,7 +26,11 @@ function exportFilename(name: string): string {
   return `${slug || "dashboard"}.json`;
 }
 
-export function JsonTab({ dash, patch }: SettingsTabProps) {
+interface JsonTabProps {
+  dash: Dashboard;
+}
+
+export function JsonTab({ dash }: JsonTabProps) {
   const qc = useQueryClient();
   const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -61,26 +65,21 @@ export function JsonTab({ dash, patch }: SettingsTabProps) {
   const performImport = async (incoming: DashboardExport) => {
     setImporting(true);
     try {
-      await patch({
+      const panelIds = incoming.panels.map(() => v7());
+      await request.put(`/api/dashboards/${dash.id}/content`, {
         name: incoming.name,
         refreshSeconds: incoming.refreshSeconds,
         variables: incoming.variables,
-        options: { showDatetime: incoming.showDatetime ?? false, datetimeDefault: incoming.datetimeDefault ?? null, rows: [] },
+        options: {
+          showDatetime: incoming.showDatetime ?? false,
+          datetimeDefault: incoming.datetimeDefault ?? null,
+          rows: rowsFromExport(incoming, panelIds),
+        },
+        panels: incoming.panels.map((p, i) => ({ id: panelIds[i], spec: p.spec, x: p.x, y: p.y, w: p.w, h: p.h })),
       });
-      await Promise.all(dash.panels.map((p) => request.del(`/api/panels/${p.id}`)));
-      const panelIds = incoming.panels.map(() => v7());
-      const results = await Promise.allSettled(
-        incoming.panels.map((p, i) =>
-          request.post(`/api/dashboards/${dash.id}/panels`, { id: panelIds[i], spec: p.spec, pos: { x: p.x, y: p.y, w: p.w, h: p.h } }),
-        ),
-      );
-      const createdIds = results.map((r, i) => (r.status === "fulfilled" ? (panelIds[i] ?? null) : null));
-      const rows = rowsFromExport(incoming, createdIds);
-      if (rows.length > 0) await patch({ options: { rows } });
-      const failed = results.filter((r) => r.status === "rejected").length;
       qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
       useDashboards.invalidate(qc);
-      toast(failed > 0 ? `Imported with ${pluralize(failed, "panel")} failing` : "Dashboard imported");
+      toast("Dashboard imported");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Import failed");
     } finally {
@@ -105,7 +104,7 @@ export function JsonTab({ dash, patch }: SettingsTabProps) {
       return;
     }
     const ok = await confirmReplace("Replace this dashboard?", {
-      description: `This deletes ${pluralize(dash.panels.length, "existing panel")} and replaces them with ${parsed.panels.length} from "${parsed.name}", and overwrites this dashboard's name, refresh interval, and variables. This can't be undone.`,
+      description: `This deletes ${pluralize(dash.panels.length, "existing panel")} and replaces them with ${parsed.panels.length} from "${parsed.name}", and overwrites this dashboard's name, refresh interval, and variables. You can roll it back from History.`,
     });
     if (ok) await performImport(parsed);
   };

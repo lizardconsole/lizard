@@ -1,5 +1,6 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
+import { CrudError } from "@/lib/errors";
 import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
 import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/dashboard";
 import {
@@ -22,7 +23,7 @@ export async function GET(_req: Request, { params }: Params) {
     const user = await permission();
     const { id } = await params;
     const d = await getDashboard(id);
-    if (!d) return fail(new Error("Dashboard not found"));
+    if (!d) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, d);
     const owner = d.ownerId ? await getUserById(d.ownerId) : null;
     return ok({
@@ -44,7 +45,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const user = await permission();
     const { id } = await params;
     const existing = await getDashboard(id);
-    if (!existing) return fail(new Error("Dashboard not found"));
+    if (!existing) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardEditAccess(user, existing);
     const body = dashboardPatchSchema.parse(await req.json());
     if (body.ownerId !== undefined && body.ownerId !== existing.ownerId) {
@@ -60,7 +61,7 @@ export async function PATCH(req: Request, { params }: Params) {
         body.teams.filter((teamId) => !current.has(teamId)),
       );
     }
-    await updateDashboard(id, body);
+    await updateDashboard(id, body, user.id);
     return ok({ updated: true });
   } catch (e) {
     return fail(e);
@@ -72,7 +73,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     const user = await permission();
     const { id } = await params;
     const existing = await getDashboard(id);
-    if (!existing) return fail(new Error("Dashboard not found"));
+    if (!existing) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardEditAccess(user, existing);
     await deleteDashboard(id);
     return ok({ deleted: true });

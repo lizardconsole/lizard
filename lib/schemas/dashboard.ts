@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
 import { identifier, optional } from "@/lib/zod";
 import { variablesProblem } from "@/lib/dashboard-variables";
+import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT } from "@/lib/dashboard-layout";
 
 const legacyDatetimeRangeSchema = z
   .object({ value: z.number().optional(), unit: z.enum(DATETIME_UNITS) })
@@ -93,6 +94,15 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     descriptionField: optional(z.string()),
   }),
 ]);
+
+export const panelPositionSchema = z
+  .object({
+    x: z.number().int().min(0).max(DASHBOARD_GRID_COLUMNS - 1),
+    y: z.number().int().min(0).max(100_000),
+    w: z.number().int().min(1).max(DASHBOARD_GRID_COLUMNS),
+    h: z.number().int().min(1).max(MAX_PANEL_HEIGHT),
+  })
+  .refine((p) => p.x + p.w <= DASHBOARD_GRID_COLUMNS, { message: `A panel can't extend past column ${DASHBOARD_GRID_COLUMNS}` });
 
 export const dashboardRowSchema = z.object({
   id: z.string().min(1),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fail } from "@/lib/api";
+import { CrudError } from "@/lib/errors";
 import { sse } from "@/lib/sse";
 import { AuthError, canAccessDashboard, filterReadablePanels } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
     const user = await permission();
     const { dashboardId } = bodySchema.parse(await req.json());
     const dashboard = await getDashboard(dashboardId);
-    if (!dashboard) return fail(new Error("Dashboard not found"));
+    if (!dashboard) return fail(new CrudError("Dashboard not found", 404));
     if (!(await canAccessDashboard(user, dashboard))) throw new AuthError("You do not have access to this dashboard", 403);
     const readable = await filterReadablePanels(user, dashboard);
     return sse(guardStream(analyzeDashboardIndexes(readable, user, req.signal)));

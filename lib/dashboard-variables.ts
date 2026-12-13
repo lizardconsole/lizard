@@ -33,8 +33,27 @@ export function applySearchParamsToDatetime(
   return { ...dt, from: params.get("from") || dt.from, to: params.get("to") || dt.to };
 }
 
-export function withDatetimeInSearchParams(base: URLSearchParams, dt: Extract<DashboardVariable, { type: "daterange" }>): URLSearchParams {
+export function sameVariableValue(a: DashboardVariable, b: DashboardVariable | undefined): boolean {
+  if (!b || a.type !== b.type) return false;
+  if (a.type === "daterange" && b.type === "daterange") return a.from === b.from && a.to === b.to;
+  if (a.type === "multiselect" && b.type === "multiselect") {
+    return a.values.length === b.values.length && a.values.every((value, i) => value === b.values[i]);
+  }
+  if ("value" in a && "value" in b) return a.value === b.value;
+  return false;
+}
+
+export function withDatetimeInSearchParams(
+  base: URLSearchParams,
+  dt: Extract<DashboardVariable, { type: "daterange" }>,
+  defaultDt: Extract<DashboardVariable, { type: "daterange" }>,
+): URLSearchParams {
   const params = new URLSearchParams(base);
+  if (sameVariableValue(dt, defaultDt)) {
+    params.delete("from");
+    params.delete("to");
+    return params;
+  }
   if (dt.from) params.set("from", dt.from);
   else params.delete("from");
   if (dt.to) params.set("to", dt.to);
@@ -450,18 +469,27 @@ export function applySearchParamsToVariables(variables: DashboardVariable[], par
   });
 }
 
-export function withVariablesInSearchParams(base: URLSearchParams, variables: DashboardVariable[]): URLSearchParams {
+export function withVariablesInSearchParams(
+  base: URLSearchParams,
+  variables: DashboardVariable[],
+  defaults: DashboardVariable[],
+): URLSearchParams {
   const params = new URLSearchParams(base);
   for (const key of [...params.keys()]) {
     if (key.startsWith(VAR_PREFIX)) params.delete(key);
   }
+  const defaultsByName = new Map(defaults.map((d) => [d.name, d]));
   for (const v of variables) {
     if (v.type === "daterange") {
       const { fromKey, toKey } = daterangeParamKeys(v.name);
+      params.delete(fromKey);
+      params.delete(toKey);
+      if (sameVariableValue(v, defaultsByName.get(v.name))) continue;
       if (v.from) params.set(fromKey, v.from);
       if (v.to) params.set(toKey, v.to);
       continue;
     }
+    if (sameVariableValue(v, defaultsByName.get(v.name))) continue;
     const key = `${VAR_PREFIX}${v.name}`;
     if (v.type === "multiselect") {
       if (v.values.length === 0) params.set(key, "");

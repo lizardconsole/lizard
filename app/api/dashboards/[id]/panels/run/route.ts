@@ -2,6 +2,7 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import type { DashboardVariable } from "@/lib/types";
 import { z } from "zod";
 import { fail } from "@/lib/api";
+import { CrudError } from "@/lib/errors";
 import { sse } from "@/lib/sse";
 import { runGuardedQueryBatch, type BatchQuerySpec } from "@/lib/execute";
 import { getDashboard } from "@/lib/metadata/dashboard";
@@ -21,7 +22,7 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
     const user = await permission();
     const { id } = await params;
     const dash = await getDashboard(id);
-    if (!dash) return fail(new Error("Dashboard not found"));
+    if (!dash) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, dash);
     const body = bodySchema.parse(await req.json());
     const definitions: DashboardVariable[] = [...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)];

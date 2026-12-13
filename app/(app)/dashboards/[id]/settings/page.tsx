@@ -106,7 +106,7 @@ export default function DashboardSettingsPage() {
           <HistoryTab dash={dash} />
         </TabsContent>
         <TabsContent value="json" className="space-y-4" keepMounted>
-          <JsonTab dash={dash} patch={patch} />
+          <JsonTab dash={dash} />
         </TabsContent>
         {config.features.ai && (
           <TabsContent value="doctor">

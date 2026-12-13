@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, addPanel } from "@/lib/metadata/dashboard";
+import { addDashboard } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { permission } from "@/lib/auth/permission";
 import { resolveDashboardAudience } from "@/lib/auth/session";
@@ -27,12 +27,7 @@ export async function POST(req: Request) {
       ...(await resolveDashboardAudience(user, body)),
       tags: body.tags ?? [],
       options: {},
-    });
-    await addPanel(v7(), dashboard.id, body.spec, {
-      x: 0,
-      y: 0,
-      w: SAVED_RESULT_PANEL_WIDTH,
-      h: SAVED_RESULT_PANEL_HEIGHT,
+      panels: [{ id: v7(), spec: body.spec, x: 0, y: 0, w: SAVED_RESULT_PANEL_WIDTH, h: SAVED_RESULT_PANEL_HEIGHT }],
     });
     return ok({ id: dashboard.id }, { status: 201 });
   } catch (e) {

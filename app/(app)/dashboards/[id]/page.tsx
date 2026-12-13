@@ -26,7 +26,7 @@ export default function DashboardPage() {
     return dash.panels.toSorted((a, b) => a.y - b.y || a.x - b.x);
   }, [dash]);
 
-  const { variables: varValues, datetime, updateVar, updateDatetime } = useDashboardVariables(dash);
+  const { variables: varValues, datetime, autofilled, updateVar, autofillVar, updateDatetime } = useDashboardVariables(dash);
 
   const crossFilter = (field: string, value: string) => {
     const variable = varValues.find((v) => v.name === field);
@@ -61,7 +61,9 @@ export default function DashboardPage() {
       sortedPanels={sortedPanels}
       variables={varValues}
       datetime={datetime}
+      autofilled={autofilled}
       updateVar={updateVar}
+      autofillVar={autofillVar}
       updateDatetime={updateDatetime}
       onCrossFilter={crossFilter}
       onTimeRangeSelect={handleTimeRangeSelect}

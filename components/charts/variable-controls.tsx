@@ -122,6 +122,7 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
 export interface VariableValueControlProps {
   variable: DashboardVariable;
   onChange(patch: Partial<DashboardVariable>): void;
+  onAutofill?(patch: Partial<DashboardVariable>): void;
   className?: string;
   dashboardId?: string | null | undefined;
   variables?: DashboardVariable[];
@@ -130,6 +131,7 @@ export interface VariableValueControlProps {
 export function VariableValueControl({
   variable,
   onChange,
+  onAutofill = onChange,
   className = "",
   dashboardId = null,
   variables = [],
@@ -164,6 +166,7 @@ export function VariableValueControl({
       parents={optionParents(variable, variables)}
       dashboardId={dashboardId}
       onChange={onChange}
+      onAutofill={onAutofill}
       className={className}
     />
   );
@@ -419,10 +422,11 @@ interface QueryBackedSelectProps {
   parents: DashboardVariable[];
   dashboardId: string | null;
   onChange(patch: Partial<DashboardVariable>): void;
+  onAutofill(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 
-function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
+function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, onAutofill, className }: QueryBackedSelectProps) {
   const {
     data: options = [],
     isLoading,
@@ -461,7 +465,7 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, c
   const emptyRequiredSelect = variable.type === "select" && !variable.allowEmpty && !variable.value;
   useEffect(() => {
     const firstOption = options[0];
-    if (emptyRequiredSelect && firstOption) onChange({ value: firstOption.value });
+    if (emptyRequiredSelect && firstOption) onAutofill({ value: firstOption.value });
   }, [options.map((o) => o.value).join(" "), emptyRequiredSelect]);
 
   return (

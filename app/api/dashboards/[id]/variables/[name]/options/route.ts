@@ -2,6 +2,7 @@ import type { DashboardVariableParams, ParamsProps } from "@/lib/types/route";
 import type { DashboardVariable, QueryRequest } from "@/lib/types";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
+import { CrudError } from "@/lib/errors";
 import { runGuardedQuery } from "@/lib/execute";
 import { getDashboard } from "@/lib/metadata/dashboard";
 import { assertDashboardAccess } from "@/lib/auth/session";
@@ -39,7 +40,7 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardVariab
     const user = await permission();
     const { id, name } = await params;
     const dash = await getDashboard(id);
-    if (!dash) return fail(new Error("Dashboard not found"));
+    if (!dash) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, dash);
     const { q, value, variables } = bodySchema.parse(await req.json().catch(() => ({})));
     const variable = dash.variables.find((v) => v.name === name);

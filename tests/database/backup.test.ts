@@ -93,8 +93,8 @@ async function seed(): Promise<void> {
       name: `Dashboard ${i}`,
       ownerId: owner.id,
       tags: ["ops", `team-${i}`],
+      panels: [0, 1, 2].map((p) => ({ id: v7(), spec: panelSpec(`Panel ${i}.${p}`, conn.name), x: 0, y: p * 8, w: 6, h: 8 })),
     });
-    for (let p = 0; p < 3; p++) await dashboard.addPanel(v7(), dash.id, panelSpec(`Panel ${i}.${p}`, conn.name));
     const full = (await dashboard.getDashboard(dash.id))!;
     await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));
     await dashboard.setDashboardPinned(member.id, dash.id, i % 2 === 0);

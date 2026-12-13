@@ -1,7 +1,8 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
-import { addDashboard, addPanel, getDashboard } from "@/lib/metadata/dashboard";
+import { CrudError } from "@/lib/errors";
+import { addDashboard, getDashboard } from "@/lib/metadata/dashboard";
 import { v7 } from "@/lib/uuid";
 import { assertDashboardAccess, filterReadablePanels, resolveDashboardAudience } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
@@ -18,7 +19,7 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
     const user = await permission.anyTeam("editor");
     const { id } = await params;
     const raw = await getDashboard(id);
-    if (!raw) return fail(new Error("Page not found"));
+    if (!raw) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, raw);
     const source = await filterReadablePanels(user, raw);
 
@@ -37,10 +38,15 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
       tags: body.tags ?? source.tags,
       variables: source.variables,
       options: { ...source.options, rows },
+      panels: source.panels.map((panel) => ({
+        id: panelIdMap.get(panel.id) ?? v7(),
+        spec: panel.spec,
+        x: panel.x,
+        y: panel.y,
+        w: panel.w,
+        h: panel.h,
+      })),
     });
-    for (const panel of source.panels) {
-      await addPanel(panelIdMap.get(panel.id) ?? v7(), copy.id, panel.spec, { x: panel.x, y: panel.y, w: panel.w, h: panel.h });
-    }
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {
     return fail(e);
