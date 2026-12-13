@@ -93,14 +93,15 @@ interface OptionBadgesProps {
 }
 
 function OptionBadges({ options, selected, onSelect, emptyText = "No options yet." }: OptionBadgesProps) {
+  const pickable = [...new Map(options.filter((o) => o.value !== "").map((o) => [o.value, o])).values()];
   return (
     <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
-      {options.length === 0 && (
+      {pickable.length === 0 && (
         <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
           {emptyText}
         </span>
       )}
-      {options.map((o) => {
+      {pickable.map((o) => {
         const on = selected.includes(o.value);
         return (
           <Badge

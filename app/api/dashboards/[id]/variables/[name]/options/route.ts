@@ -46,6 +46,7 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardVariab
         sql: autocompleteSuggestSql(variable.sql, value ?? q, variable.dialect, parents),
         dialect: variable.dialect,
         maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
+        cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
       };
       if (value !== undefined && variable.dialect !== "mongo") {
         request.sql = autocompleteSuggestSql(variable.sql, "", variable.dialect, parents);

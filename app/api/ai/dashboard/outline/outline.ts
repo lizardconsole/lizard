@@ -61,7 +61,7 @@ function toDashboardVariable(v: DashboardVariablePlan): DashboardVariable {
   const source: SelectSource = v.source ? { kind: "query", ...v.source } : { kind: "static", options: v.staticOptions };
   const value =
     source.kind === "static" && !source.options.some((o) => o.value === v.value) ? (source.options[0]?.value ?? v.value) : v.value;
-  if (v.type === "multiselect") return { name: v.name, label: v.label, type: "multiselect", source, values: [value] };
+  if (v.type === "multiselect") return { name: v.name, label: v.label, type: "multiselect", source, values: value ? [value] : [] };
   return { name: v.name, label: v.label, type: "select", source, value };
 }
 
