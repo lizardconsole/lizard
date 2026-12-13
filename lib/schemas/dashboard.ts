@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
 import { identifier, optional } from "@/lib/zod";
+import { variablesProblem } from "@/lib/dashboard-variables";
 
 const legacyDatetimeRangeSchema = z
   .object({ value: z.number().optional(), unit: z.enum(DATETIME_UNITS) })
@@ -89,7 +90,6 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     type: z.literal("autocomplete"),
     ...querySourceFieldsSchema,
     value: z.string(),
-    allowEmpty: z.boolean().default(false),
     limit: z.number().int().min(1).max(200).default(50),
     descriptionField: optional(z.string()),
   }),
@@ -109,10 +109,15 @@ export const dashboardOptionsSchema = z.object({
   rows: z.array(dashboardRowSchema).optional(),
 });
 
+export const dashboardVariablesSchema = z.array(dashboardVariableSchema).superRefine((variables, ctx) => {
+  const problem = variablesProblem(variables);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
+
 export const dashboardPatchSchema = z.object({
   name: z.string().min(1).optional(),
   refreshSeconds: z.number().nullable().optional(),
-  variables: z.array(dashboardVariableSchema).optional(),
+  variables: dashboardVariablesSchema.optional(),
   shared: z.boolean().optional(),
   teams: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),

@@ -161,7 +161,6 @@ export type DashboardVariable =
       QuerySourceFields & {
         type: "autocomplete";
         value: string;
-        allowEmpty?: boolean;
         limit?: number;
         descriptionField?: string | undefined;
       });

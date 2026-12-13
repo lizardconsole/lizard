@@ -17,7 +17,7 @@ import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-ed
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
-import { DEFAULT_AUTOCOMPLETE_LIMIT, hasOptionList, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
+import { DEFAULT_AUTOCOMPLETE_LIMIT, hasOptionList, PREVIEW_ROW_LIMIT, variablesProblem } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
@@ -245,7 +245,7 @@ function SwitchRow({ checked, onCheckedChange, label }: SwitchRowProps) {
 function blankVariable({ name, label }: DashboardVariable, type: DashboardVariable["type"]): DashboardVariable {
   if (type === "text") return { name, label, type, value: "" };
   if (type === "number") return { name, label, type, value: "", allowEmpty: true };
-  if (type === "autocomplete") return { name, label, type, ...defaultQuerySourceFields(), value: "", allowEmpty: true };
+  if (type === "autocomplete") return { name, label, type, ...defaultQuerySourceFields(), value: "" };
   if (type === "daterange") {
     const range = toCalendarTimeRange(DEFAULT_RANGE);
     return { name, label, type, from: range.from, to: range.to, includeTime: false };
@@ -290,7 +290,7 @@ function withDefaultPicked(d: DashboardVariable, value: string): DashboardVariab
 }
 
 function withRequired(v: DashboardVariable, required: boolean): DashboardVariable {
-  if (v.type === "select" || v.type === "autocomplete" || v.type === "number") return { ...v, allowEmpty: !required };
+  if (v.type === "select" || v.type === "number") return { ...v, allowEmpty: !required };
   return v;
 }
 
@@ -314,6 +314,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
   };
 
   const sqlShapeChanged = !!initial && hasOptionList(initial) && hasOptionList(draft) && initial.type !== draft.type;
+  const problem = draft.name ? variablesProblem([...variables.filter((v) => v.name !== initial?.name), draft]) : null;
 
   const setLabel = (label: string) => setDraft((d) => ({ ...d, label, name: nameEdited ? d.name : slugify(label) }) as DashboardVariable);
 
@@ -342,6 +343,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
   const RangePicker = draft.type === "daterange" && draft.includeTime ? DatetimeRangePicker : DateRangePicker;
 
   const canSave =
+    !problem &&
     draft.label.trim().length > 0 &&
     /^\w+$/.test(draft.name) &&
     (!activeFields || (activeFields.connections.length > 0 && activeFields.sql.trim().length > 0));
@@ -475,7 +477,6 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
         {draft.type === "autocomplete" && (
           <div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
-              <SwitchRow checked={!draft.allowEmpty} onCheckedChange={(on) => setDraft((d) => withRequired(d, on))} label="Required" />
               <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
                 Max suggestions
                 <Input
@@ -537,6 +538,8 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
           "The value column is substituted into panel SQL; the label column is only for display. "}
         Use <span className="code">{`\${${draft.name || "name"}}`}</span> in panel SQL.
       </p>
+
+      {problem && <p className="text-[12px] text-destructive">{problem}</p>}
 
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>

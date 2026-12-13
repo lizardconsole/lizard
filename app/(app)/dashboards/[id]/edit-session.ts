@@ -8,7 +8,7 @@ function variableCurrentValue(v: DashboardVariable): unknown {
 }
 
 function withEmptyValueAllowed(v: DashboardVariable): DashboardVariable {
-  const canBeEmptied = v.type === "select" || v.type === "autocomplete" || v.type === "number";
+  const canBeEmptied = v.type === "select" || v.type === "number";
   return canBeEmptied && v.value === "" && !v.allowEmpty ? { ...v, allowEmpty: true } : v;
 }
 

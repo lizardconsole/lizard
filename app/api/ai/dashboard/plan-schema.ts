@@ -3,8 +3,7 @@ import { querySourceFieldsSchema, queryDialectSchema, variableNameSchema } from 
 import { CHART_TYPE_HINTS, type ChartTypeHint } from "@/lib/types";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
 import type { DatetimeRange } from "@/lib/date-presets";
-
-const RESERVED_VARIABLE_NAMES = new Set(["datetime", "q"]);
+import { RESERVED_VARIABLE_NAMES } from "@/lib/dashboard-variables";
 
 const querySourceSchema = z.object({ ...querySourceFieldsSchema, dialect: queryDialectSchema });
 

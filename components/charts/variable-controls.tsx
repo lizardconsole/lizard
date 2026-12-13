@@ -404,7 +404,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
       <ComboboxInput
         placeholder="Search…"
         className={cn(CONTENT_WIDTH, "min-w-40 max-w-72", CONTROL_BASE, className)}
-        showClear={!!variable.allowEmpty}
+        showClear
       >
         {isFetching && (
           <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />

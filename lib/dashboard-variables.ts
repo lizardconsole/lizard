@@ -89,6 +89,38 @@ export function dependentVariableNames(name: string, variables: DashboardVariabl
   return dependents;
 }
 
+export const RESERVED_VARIABLE_NAMES = new Set([DATETIME_VARIABLE_NAME, "q"]);
+
+export function variablesProblem(variables: DashboardVariable[]): string | null {
+  const seen = new Set<string>();
+  for (const v of variables) {
+    if (RESERVED_VARIABLE_NAMES.has(v.name)) return `“${v.name}” is a built-in variable name; pick another.`;
+    if (seen.has(v.name)) return `Two variables are named “${v.name}”.`;
+    seen.add(v.name);
+    const sql = variableSourceSql(v);
+    if (sql && referencesVariable(sql, v.name)) return `The option query of “${v.name}” uses \${${v.name}} itself.`;
+  }
+
+  const parents = new Map(variables.map((v) => [v.name, optionParents(v, variables).map((p) => p.name)]));
+  const finished = new Set<string>();
+  function findLoop(name: string, path: string[]): string[] | null {
+    const start = path.indexOf(name);
+    if (start >= 0) return [...path.slice(start), name];
+    if (finished.has(name)) return null;
+    for (const parent of parents.get(name) ?? []) {
+      const loop = findLoop(parent, [...path, name]);
+      if (loop) return loop;
+    }
+    finished.add(name);
+    return null;
+  }
+  for (const v of variables) {
+    const loop = findLoop(v.name, []);
+    if (loop) return `Option queries wait on each other in a loop: ${loop.join(" → ")}.`;
+  }
+  return null;
+}
+
 export function clearedVariable(v: DashboardVariable): DashboardVariable {
   if (v.type === "daterange") return v;
   if (v.type === "multiselect") return { ...v, values: [] };
@@ -96,7 +128,7 @@ export function clearedVariable(v: DashboardVariable): DashboardVariable {
 }
 
 export function isRequiredVariable(v: DashboardVariable): boolean {
-  if (v.type === "select" || v.type === "autocomplete" || v.type === "number") return !v.allowEmpty;
+  if (v.type === "select" || v.type === "number") return !v.allowEmpty;
   return false;
 }
 

@@ -7,6 +7,7 @@ import {
   optionParents,
   substituteVariables,
   usedVariables,
+  variablesProblem,
   variableValues,
   withVariableValues,
 } from "@/lib/dashboard-variables";
@@ -125,6 +126,38 @@ describe("required, dependent and number variables", () => {
     allowEmpty: true,
   };
   const limit: DashboardVariable = { name: "limit", label: "Limit", type: "number", value: "10" };
+
+  function queried(name: string, sql: string): DashboardVariable {
+    return {
+      name,
+      label: name,
+      type: "select",
+      source: { kind: "query", target: "single", connections: ["shop"], sql, dialect: "postgres" },
+      value: "",
+      allowEmpty: true,
+    };
+  }
+
+  it("accepts a valid chain of dependent variables", () => {
+    expect(variablesProblem([country, city, limit])).toBeNull();
+  });
+
+  it("rejects duplicate and built-in names", () => {
+    expect(variablesProblem([country, { ...limit, name: "country" }])).toMatch(/Two variables are named “country”/);
+    expect(variablesProblem([{ ...limit, name: "q" }])).toMatch(/built-in/);
+    expect(variablesProblem([{ ...limit, name: "datetime" }])).toMatch(/built-in/);
+  });
+
+  it("rejects an option query that uses its own variable", () => {
+    expect(variablesProblem([queried("a", "SELECT x WHERE y = '${a}'")])).toMatch(/uses \$\{a\} itself/);
+  });
+
+  it("rejects option queries that wait on each other", () => {
+    const a = queried("a", "SELECT x WHERE y = '${b}'");
+    const b = queried("b", "SELECT x WHERE y = '${c}'");
+    const c = queried("c", "SELECT x WHERE y = '${a}'");
+    expect(variablesProblem([a, b, c])).toBe("Option queries wait on each other in a loop: a → b → c → a.");
+  });
 
   it("finds only the variables a query uses", () => {
     expect(usedVariables("SELECT 1 LIMIT ${limit}", [country, city, limit]).map((v) => v.name)).toEqual(["limit"]);
