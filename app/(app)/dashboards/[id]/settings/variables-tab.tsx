@@ -1,0 +1,191 @@
+"use client";
+
+import { useState } from "react";
+import { Pencil, Plus, TriangleAlert, X } from "lucide-react";
+import type { DashboardVariable } from "@/lib/types";
+import { pluralize } from "@/lib/pluralize";
+import { copyText } from "@/lib/clipboard";
+import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";
+import { DEFAULT_RANGE, toTimeRange } from "@/lib/date-presets";
+import { Button } from "@/components/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DatetimeRangePicker } from "@/components/range-pickers";
+import { VariableFormCard } from "@/components/charts/variable-form-card";
+import { useConfirm } from "@/hooks/alert";
+import type { SettingsTabProps } from "./settings-tab-props";
+
+const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
+  text: "Text",
+  number: "Number",
+  select: "Select",
+  multiselect: "Multi-select",
+  autocomplete: "Autocomplete",
+};
+
+function variableSummary(v: DashboardVariable): string {
+  if (v.type === "daterange") return `${v.from} → ${v.to}`;
+  if (v.type === "select" || v.type === "multiselect") {
+    return v.source.kind === "static" ? pluralize(v.source.options.length, "option") : "options from query";
+  }
+  return v.value ? `default “${v.value}”` : "no default";
+}
+
+interface VariableRowProps {
+  variable: DashboardVariable;
+  usedBy: string[];
+  onEdit(): void;
+  onRemove(): void;
+}
+
+function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
+  const token = `\${${variable.name}}`;
+  return (
+    <Card className="gap-1 p-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[13px] font-medium">{variable.label || variable.name}</span>
+        <button
+          type="button"
+          className="text-[11px] code hover:text-foreground"
+          style={{ color: "var(--muted-foreground-faint)" }}
+          title="Copy token"
+          onClick={() => copyText(token)}
+        >
+          {token}
+        </button>
+        <span className="tag" style={{ fontSize: 10 }}>
+          {VAR_TYPE_LABEL[variable.type as keyof typeof VAR_TYPE_LABEL] ?? variable.type}
+        </span>
+        <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          {variableSummary(variable)}
+        </span>
+        <span className="flex-1" />
+        <Button variant="secondary" size="sm" onClick={onEdit}>
+          <Pencil className="size-3.5" /> Edit
+        </Button>
+        <Button variant="secondary" size="sm" aria-label="Remove variable" onClick={onRemove}>
+          <X className="size-3.5" />
+        </Button>
+      </div>
+      {usedBy.length === 0 ? (
+        <p className="flex items-center gap-1.5 text-[11.5px]" style={{ color: "var(--warning, #b7791f)" }}>
+          <TriangleAlert className="size-3.5 shrink-0" />
+          No block references {token} — this control will filter nothing.
+        </p>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <p className="w-fit cursor-default text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                Used by {pluralize(usedBy.length, "panel")}
+              </p>
+            }
+          />
+          <TooltipContent>{usedBy.join(", ")}</TooltipContent>
+        </Tooltip>
+      )}
+    </Card>
+  );
+}
+
+function DateRangeCard({ dash, patch }: SettingsTabProps) {
+  const datetimeDefault = dash.options.datetimeDefault ?? toTimeRange(DEFAULT_RANGE);
+  const usesDatetimeToken = dash.panels.some((panel) => referencesVariable(panel.spec.query.sql, DATETIME_VARIABLE_NAME));
+  return (
+    <Card className="p-3 space-y-2.5">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0">
+          <div className="text-[13px] font-medium">Date range</div>
+          <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as <span className="code">{"${datetime.from}"}</span> /{" "}
+            <span className="code">{"${datetime.to}"}</span>.
+          </p>
+        </div>
+        <span className="flex-1" />
+        <Switch
+          checked={dash.options.showDatetime ?? false}
+          onCheckedChange={(showDatetime) => patch({ options: { showDatetime } }).catch(() => {})}
+        />
+      </div>
+      {(dash.options.showDatetime || usesDatetimeToken) && (
+        <Field orientation="horizontal">
+          <FieldLabel>Opens on</FieldLabel>
+          <div className="flex items-center gap-1">
+            <DatetimeRangePicker
+              from={datetimeDefault.from}
+              to={datetimeDefault.to}
+              onChange={(next) => patch({ options: { datetimeDefault: next } }).catch(() => {})}
+            />
+            {dash.options.datetimeDefault && (
+              <Button variant="ghost" size="sm" onClick={() => patch({ options: { datetimeDefault: null } }).catch(() => {})}>
+                Use default
+              </Button>
+            )}
+          </div>
+        </Field>
+      )}
+    </Card>
+  );
+}
+
+export function VariablesTab({ dash, patch }: SettingsTabProps) {
+  const [editing, setEditing] = useState<DashboardVariable | "new" | null>(null);
+  const confirmRemove = useConfirm({ confirmLabel: "Remove variable" });
+  const variables = dash.variables.filter((v) => v.type !== "daterange");
+
+  const panelsUsing = (name: string): string[] =>
+    dash.panels.filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.spec.title || "Untitled panel");
+
+  const remove = async (variable: DashboardVariable) => {
+    const ok = await confirmRemove(`Remove ${variable.label || variable.name}?`, {
+      description: `Its filter disappears from the dashboard, and any query still using \${${variable.name}} has to be edited.`,
+    });
+    if (!ok) return;
+    patch({ variables: dash.variables.filter((v) => v.name !== variable.name) }).catch(() => {});
+  };
+
+  const save = async (variable: DashboardVariable) => {
+    const original = editing !== "new" && editing ? editing.name : null;
+    const next = dash.variables.some((v) => v.name === original)
+      ? dash.variables.map((v) => (v.name === original ? variable : v))
+      : [...dash.variables, variable];
+    try {
+      await patch({ variables: next });
+      setEditing(null);
+    } catch {}
+  };
+
+  return (
+    <>
+      <DateRangeCard dash={dash} patch={patch} />
+
+      {variables.length === 0 && (
+        <Card className="px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          No variables yet. Variables let a viewer filter every panel at once — add one and reference it in a panel's SQL as{" "}
+          <span className="code">{"${name}"}</span>.
+        </Card>
+      )}
+      {variables.map((v) =>
+        editing !== "new" && editing?.name === v.name ? (
+          <VariableFormCard key={v.name} initial={editing} variables={variables} onCancel={() => setEditing(null)} onSave={save} />
+        ) : (
+          <VariableRow
+            key={v.name}
+            variable={v}
+            usedBy={panelsUsing(v.name)}
+            onEdit={() => setEditing(v)}
+            onRemove={() => remove(v)}
+          />
+        ),
+      )}
+      {editing === "new" && <VariableFormCard initial={null} variables={variables} onCancel={() => setEditing(null)} onSave={save} />}
+      {editing === null && (
+        <Button variant="secondary" onClick={() => setEditing("new")}>
+          <Plus className="size-3.5" /> Add variable
+        </Button>
+      )}
+    </>
+  );
+}

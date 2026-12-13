@@ -1,6 +1,7 @@
 "use client";
 
 import type { ValueOption } from "@/lib/types/options";
+import { config } from "@/config/client";
 import { useEffect, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Plus, TriangleAlert } from "lucide-react";
@@ -16,8 +17,8 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
-import { DEFAULT_AUTOCOMPLETE_LIMIT, hasOptionList, PREVIEW_ROW_LIMIT, variablesProblem } from "@/lib/dashboard-variables";
+import { SearchableSelect } from "@/components/charts/variable-controls";
+import { DEFAULT_AUTOCOMPLETE_LIMIT, hasOptionList, optionsFromResult, PREVIEW_ROW_LIMIT, variablesProblem } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
@@ -244,7 +245,7 @@ function SwitchRow({ checked, onCheckedChange, label }: SwitchRowProps) {
 
 function blankVariable({ name, label }: DashboardVariable, type: DashboardVariable["type"]): DashboardVariable {
   if (type === "text") return { name, label, type, value: "" };
-  if (type === "number") return { name, label, type, value: "", allowEmpty: true };
+  if (type === "number") return { name, label, type, value: "" };
   if (type === "autocomplete") return { name, label, type, ...defaultQuerySourceFields(), value: "" };
   if (type === "daterange") {
     const range = toCalendarTimeRange(DEFAULT_RANGE);
@@ -286,11 +287,12 @@ function withDefaultPicked(d: DashboardVariable, value: string): DashboardVariab
     return { ...d, values: d.values.includes(value) ? d.values.filter((v) => v !== value) : [...d.values, value] };
   }
   if (d.type === "daterange") return d;
-  return { ...d, value };
+  const canClear = d.type === "autocomplete" || (d.type === "select" && d.allowEmpty);
+  return { ...d, value: canClear && d.value === value ? "" : value };
 }
 
 function withRequired(v: DashboardVariable, required: boolean): DashboardVariable {
-  if (v.type === "select" || v.type === "number") return { ...v, allowEmpty: !required };
+  if (v.type === "select") return { ...v, allowEmpty: !required };
   return v;
 }
 
@@ -392,10 +394,6 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
               onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }) as DashboardVariable)}
             />
           </Field>
-        )}
-
-        {draft.type === "number" && (
-          <SwitchRow checked={!draft.allowEmpty} onCheckedChange={(on) => setDraft((d) => withRequired(d, on))} label="Required" />
         )}
 
         {hasOptionList(draft) && (
@@ -536,6 +534,9 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
       <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
         {activeFields &&
           "The value column is substituted into panel SQL; the label column is only for display. "}
+        {hasOptionList(draft) &&
+          draft.source.kind === "query" &&
+          `Only the first ${config.VARIABLE_OPTIONS_MAX_ROWS} rows become options; use Autocomplete for larger lists. `}
         Use <span className="code">{`\${${draft.name || "name"}}`}</span> in panel SQL.
       </p>
 

@@ -2,6 +2,7 @@
 
 import { usePermission } from "@/hooks/permission";
 import { range } from "@/lib/utils";
+import { pluralize } from "@/lib/pluralize";
 import type { CreatedResponse } from "@/lib/types/route";
 import { request } from "@/lib/request";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -157,10 +158,15 @@ export default function DashboardsPage() {
                     )}
                   </div>
                   <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-                    {d.panelCount === 1 ? "Saved result" : `${d.panelCount} panels`}
+                    {pluralize(d.panelCount, "panel")}
                     {` · created ${new Date(d.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}`}
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                   </div>
+                  {(d.ownerName || d.ownerEmail) && (
+                    <div className="text-[12px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                      by {d.ownerName && d.ownerEmail ? `${d.ownerName} (${d.ownerEmail})` : (d.ownerName ?? d.ownerEmail)}
+                    </div>
+                  )}
                   {d.tags.length > 0 && (
                     <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
                       {d.tags.map((t) => (

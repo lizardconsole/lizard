@@ -12,6 +12,7 @@ import {
   missingVariables,
   optionLookupSql,
   optionParents,
+  optionsFromResult,
   substituteVariables,
   variableValues,
   type AutocompleteVariable,
@@ -92,28 +93,6 @@ const CONTROL_BASE = "h-7 text-[12.5px]";
 
 const CONTENT_WIDTH =
   "w-auto min-w-24 max-w-64 [&_[data-slot=input-group-control]]:flex-initial [&_[data-slot=input-group-control]]:min-w-0 [&_[data-slot=input-group-control]]:field-sizing-content";
-
-export function optionsFromResult(
-  result: QueryResult,
-  valueField: string | undefined,
-  labelField: string | undefined,
-  descriptionField?: string | null,
-): VariableOption[] {
-  const valueCol = valueField ?? result.columns[0]?.name;
-  const labelCol = labelField ?? valueCol;
-  if (!valueCol) return [];
-  const byValue = new Map<string, { label: string; description: string | undefined }>();
-  for (const row of result.rows) {
-    const value = String(row[valueCol]);
-    if (!byValue.has(value)) {
-      byValue.set(value, {
-        label: labelCol ? String(row[labelCol]) : value,
-        description: descriptionField ? String(row[descriptionField] ?? "") : undefined,
-      });
-    }
-  }
-  return [...byValue].map(([value, { label, description }]) => (description ? { label, value, description } : { label, value }));
-}
 
 interface TextVariableInputProps {
   value: string;
@@ -303,8 +282,8 @@ interface VariableOptionsRequest {
   value?: string | undefined;
 }
 
-function fetchVariableOptions({ dashboardId, name, q, parents, value }: VariableOptionsRequest, signal: AbortSignal): Promise<QueryResult> {
-  return request.post<QueryResult>(
+function fetchVariableOptions({ dashboardId, name, q, parents, value }: VariableOptionsRequest, signal: AbortSignal): Promise<VariableOption[]> {
+  return request.post<VariableOption[]>(
     `/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`,
     { q, value, variables: variableValues(parents) },
     { signal },
@@ -330,21 +309,21 @@ function fetchAutocompleteOptions(
   search: AutocompleteSearch,
   signal: AbortSignal,
 ): Promise<VariableOption[]> {
-  const result = dashboardId
-    ? fetchVariableOptions({ dashboardId, name: variable.name, q: search.q, value: search.value, parents }, signal)
-    : request.post<QueryResult>(
-        "/api/query",
-        {
-          target: variable.target,
-          connections: variable.connections,
-          sql: autocompleteDraftSql(variable, parents, search),
-          dialect: variable.dialect,
-          maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
-          cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-        },
-        { signal },
-      );
-  return result.then((r) => optionsFromResult(r, variable.valueField, variable.labelField, variable.descriptionField));
+  if (dashboardId) return fetchVariableOptions({ dashboardId, name: variable.name, q: search.q, value: search.value, parents }, signal);
+  return request
+    .post<QueryResult>(
+      "/api/query",
+      {
+        target: variable.target,
+        connections: variable.connections,
+        sql: autocompleteDraftSql(variable, parents, search),
+        dialect: variable.dialect,
+        maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
+        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+      },
+      { signal },
+    )
+    .then((r) => optionsFromResult(r, variable.valueField, variable.labelField, variable.descriptionField));
 }
 
 interface AutocompleteVariableSelectProps {
@@ -437,7 +416,7 @@ interface QueryBackedSelectProps {
 }
 
 function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
-  const { data, isLoading, error } = useQuery<QueryResult>({
+  const { data: options = [], isLoading, error } = useQuery<VariableOption[]>({
     queryKey: [
       "dashboard-var-options",
       dashboardId,
@@ -450,21 +429,23 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, c
     queryFn: ({ signal }) =>
       dashboardId
         ? fetchVariableOptions({ dashboardId, name: variable.name, q: "", parents }, signal)
-        : request.post<QueryResult>(
-            "/api/query",
-            {
-              target: source.target,
-              connections: source.connections,
-              sql: substituteVariables(source.sql, parents, source.dialect),
-              dialect: source.dialect,
-              cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-            },
-            { signal },
-          ),
+        : request
+            .post<QueryResult>(
+              "/api/query",
+              {
+                target: source.target,
+                connections: source.connections,
+                sql: substituteVariables(source.sql, parents, source.dialect),
+                dialect: source.dialect,
+                maxRows: config.VARIABLE_OPTIONS_MAX_ROWS,
+                cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+              },
+              { signal },
+            )
+            .then((r) => optionsFromResult(r, source.valueField, source.labelField)),
     enabled: source.connections.length > 0 && !!source.sql.trim() && missingVariables(parents).length === 0,
     staleTime: 5 * 60_000,
   });
-  const options = data ? optionsFromResult(data, source.valueField, source.labelField) : [];
 
   const emptyRequiredSelect = variable.type === "select" && !variable.allowEmpty && !variable.value;
   useEffect(() => {

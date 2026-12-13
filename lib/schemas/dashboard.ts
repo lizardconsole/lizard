@@ -62,7 +62,6 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     ...variableBaseFields,
     type: z.literal("number"),
     value: z.string(),
-    allowEmpty: z.boolean().default(false),
   }),
   z.object({
     ...variableBaseFields,

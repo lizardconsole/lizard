@@ -1,5 +1,5 @@
 import { format, subDays } from "date-fns";
-import type { DashboardVariable, QueryDialect, SqlDialect } from "@/lib/types";
+import type { DashboardVariable, QueryDialect, QueryResult, SqlDialect, VariableOption } from "@/lib/types";
 import { quoteIdentifier } from "@/lib/utils";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
 import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
@@ -121,6 +121,28 @@ export function variablesProblem(variables: DashboardVariable[]): string | null 
   return null;
 }
 
+export function optionsFromResult(
+  result: QueryResult,
+  valueField: string | undefined,
+  labelField: string | undefined,
+  descriptionField?: string | null,
+): VariableOption[] {
+  const valueCol = valueField ?? result.columns[0]?.name;
+  const labelCol = labelField ?? valueCol;
+  if (!valueCol) return [];
+  const byValue = new Map<string, { label: string; description: string | undefined }>();
+  for (const row of result.rows) {
+    const value = String(row[valueCol]);
+    if (!byValue.has(value)) {
+      byValue.set(value, {
+        label: labelCol ? String(row[labelCol]) : value,
+        description: descriptionField ? String(row[descriptionField] ?? "") : undefined,
+      });
+    }
+  }
+  return [...byValue].map(([value, { label, description }]) => (description ? { label, value, description } : { label, value }));
+}
+
 export function clearedVariable(v: DashboardVariable): DashboardVariable {
   if (v.type === "daterange") return v;
   if (v.type === "multiselect") return { ...v, values: [] };
@@ -128,7 +150,7 @@ export function clearedVariable(v: DashboardVariable): DashboardVariable {
 }
 
 export function isRequiredVariable(v: DashboardVariable): boolean {
-  if (v.type === "select" || v.type === "number") return !v.allowEmpty;
+  if (v.type === "select") return !v.allowEmpty;
   return false;
 }
 

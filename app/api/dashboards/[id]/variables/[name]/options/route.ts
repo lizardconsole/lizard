@@ -13,11 +13,18 @@ import {
   hasOptionList,
   optionLookupSql,
   optionParents,
+  optionsFromResult,
   substituteVariables,
   withVariableValues,
 } from "@/lib/dashboard-variables";
 import { variableValuesSchema } from "@/lib/schemas/dashboard";
-import { DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS } from "@/config";
+import { DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS, VARIABLE_OPTIONS_MAX_ROWS } from "@/config";
+
+interface OptionFields {
+  valueField?: string | undefined;
+  labelField?: string | undefined;
+  descriptionField?: string | undefined;
+}
 
 const bodySchema = z.object({ q: z.string().default(""), value: z.string().optional(), variables: variableValuesSchema });
 
@@ -39,7 +46,9 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardVariab
     const definitions: DashboardVariable[] = [...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)];
     const parents = variable ? optionParents(variable, withVariableValues(definitions, variables)) : [];
     let request: QueryRequest;
+    let fields: OptionFields;
     if (variable?.type === "autocomplete") {
+      fields = variable;
       request = {
         target: variable.target,
         connections: variable.connections,
@@ -54,17 +63,20 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardVariab
       }
     } else if (variable && hasOptionList(variable) && variable.source.kind === "query") {
       const { source } = variable;
+      fields = source;
       request = {
         target: source.target,
         connections: source.connections,
         sql: substituteVariables(source.sql, parents, source.dialect),
         dialect: source.dialect,
+        maxRows: VARIABLE_OPTIONS_MAX_ROWS,
       };
     } else {
       return fail(new Error(`Variable ${name} has no options query`));
     }
     request.cacheSeconds = DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS;
-    return ok(await runGuardedQuery(request, { actor: user.id, signal: req.signal }));
+    const result = await runGuardedQuery(request, { actor: user.id, signal: req.signal });
+    return ok(optionsFromResult(result, fields.valueField, fields.labelField, fields.descriptionField));
   } catch (e) {
     return fail(e);
   }

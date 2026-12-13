@@ -148,7 +148,7 @@ interface VariableBase {
 
 export type DashboardVariable =
   | (VariableBase & { type: "text"; value: string })
-  | (VariableBase & { type: "number"; value: string; allowEmpty?: boolean })
+  | (VariableBase & { type: "number"; value: string })
   | (VariableBase & {
       type: "select";
       source: SelectSource;

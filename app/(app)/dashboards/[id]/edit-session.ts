@@ -8,8 +8,8 @@ function variableCurrentValue(v: DashboardVariable): unknown {
 }
 
 function withEmptyValueAllowed(v: DashboardVariable): DashboardVariable {
-  const canBeEmptied = v.type === "select" || v.type === "number";
-  return canBeEmptied && v.value === "" && !v.allowEmpty ? { ...v, allowEmpty: true } : v;
+  if (v.type !== "select" || v.value !== "" || v.allowEmpty) return v;
+  return { ...v, allowEmpty: true };
 }
 
 export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[]): boolean {

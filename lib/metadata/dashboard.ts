@@ -234,7 +234,17 @@ export async function listDashboardsFor(
   const pinned = await listPinnedDashboardIds(user.id);
   const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, pinnedOnly, limit, offset });
   const canEdit = await dashboardEditChecker(user);
-  return { rows: page.rows.map((d) => toDashboardSummary(d, pinned.has(d.id), canEdit(d))), total: page.total };
+  const ownerIds = [...new Set(page.rows.map((d) => d.ownerId).filter(Boolean))];
+  const owners =
+    ownerIds.length === 0 ? [] : await db().selectFrom("users").select(["id", "name", "email"]).where("id", "in", ownerIds).execute();
+  const ownerById = new Map(owners.map((o) => [o.id, o]));
+  return {
+    rows: page.rows.map((d) => {
+      const owner = ownerById.get(d.ownerId);
+      return { ...toDashboardSummary(d, pinned.has(d.id), canEdit(d)), ownerName: owner?.name ?? null, ownerEmail: owner?.email ?? null };
+    }),
+    total: page.total,
+  };
 }
 
 export async function getDashboard(id: string): Promise<Dashboard | null> {

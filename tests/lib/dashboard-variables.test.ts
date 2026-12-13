@@ -163,9 +163,9 @@ describe("required, dependent and number variables", () => {
     expect(usedVariables("SELECT 1 LIMIT ${limit}", [country, city, limit]).map((v) => v.name)).toEqual(["limit"]);
   });
 
-  it("treats single selects, autocompletes and numbers as required unless empty is allowed", () => {
+  it("treats only single selects as required, unless empty is allowed", () => {
     expect(missingVariables([country, city]).map((v) => v.name)).toEqual(["country"]);
-    expect(missingVariables([{ ...limit, value: "" }]).map((v) => v.name)).toEqual(["limit"]);
+    expect(missingVariables([{ ...limit, value: "" }])).toEqual([]);
     expect(missingVariables([{ name: "c", label: "C", type: "multiselect", source: country.source, values: [] }])).toEqual([]);
   });
 
