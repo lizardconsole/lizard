@@ -148,15 +148,14 @@ interface VariableBase {
 
 export type DashboardVariable =
   | (VariableBase & { type: "text"; value: string })
+  | (VariableBase & { type: "number"; value: string; allowEmpty?: boolean })
   | (VariableBase & {
       type: "select";
       source: SelectSource;
       value: string;
-      multi?: boolean;
-      includeAll?: boolean;
       allowEmpty?: boolean;
-      values?: string[];
     })
+  | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[]; includeAll?: boolean })
   | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
   | (VariableBase &
       QuerySourceFields & {

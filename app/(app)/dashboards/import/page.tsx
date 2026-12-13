@@ -186,7 +186,6 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
               <span className="flex-1 min-w-0 truncate">{v.label || v.name}</span>
               <span className="tag shrink-0" style={{ fontSize: 10 }}>
                 {v.type}
-                {v.type === "select" && v.multi ? " · multi" : ""}
               </span>
             </div>
           ))}

@@ -4,7 +4,7 @@ import { config } from "@/config/client";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { useInView } from "@/hooks/in-view";
 import { substituteVariables } from "@/lib/dashboard-variables";
-import { BasePanel, usePanelQuery, type DashboardPanelProps } from "./base-panel";
+import { BasePanel, panelVariables, usePanelQuery, type DashboardPanelProps } from "./base-panel";
 import { loadQuery } from "./query-batch-loader";
 
 export function PanelCard(props: DashboardPanelProps) {
@@ -19,22 +19,23 @@ function PanelCardContent(props: DashboardPanelProps) {
   const { panel, variables, refreshSeconds, prefetch } = props;
   const { query, cacheSeconds } = panel.spec;
   const [viewportRef, inView] = useInView<HTMLDivElement>();
+  const { used, values, waitingFor } = panelVariables(panel, variables);
   const state = usePanelQuery({
     panel,
-    enabled: inView || prefetch,
+    enabled: (inView || prefetch) && waitingFor.length === 0,
     refreshSeconds: inView ? refreshSeconds : null,
-    queryKey: ["sql", query.sql, query.connections, cacheSeconds, variables],
+    queryKey: ["sql", query.sql, query.connections, cacheSeconds, values],
     queryFn: ({ signal }) =>
       loadQuery(
         {
           target: query.target,
           connections: query.connections,
-          sql: substituteVariables(query.sql, variables, query.dialect),
+          sql: substituteVariables(query.sql, used, query.dialect),
           dialect: query.dialect,
           cacheSeconds: cacheSeconds ?? config.DEFAULT_PANEL_CACHE_SECONDS,
         },
         { signal },
       ),
   });
-  return <BasePanel {...props} {...state} viewportRef={viewportRef} />;
+  return <BasePanel {...props} {...state} viewportRef={viewportRef} waitingFor={waitingFor} />;
 }

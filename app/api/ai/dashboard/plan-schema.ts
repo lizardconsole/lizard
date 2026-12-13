@@ -27,15 +27,14 @@ export const dashboardVariablePlanSchema = z
   .object({
     name: variableName,
     label: z.string(),
-    type: z.enum(["text", "select", "autocomplete"]),
+    type: z.enum(["text", "select", "multiselect", "autocomplete"]),
     value: z.string(),
-    multi: z.boolean().optional(),
     source: querySourceSchema.optional(),
     staticOptions: z.array(staticOptionSchema).default([]),
   })
   .refine(
     (v) => {
-      if (v.type === "select") {
+      if (v.type === "select" || v.type === "multiselect") {
         const hasStatic = v.staticOptions.length > 0;
         if (Boolean(v.source) === hasStatic) return false;
         return true;
@@ -44,7 +43,7 @@ export const dashboardVariablePlanSchema = z
       return true;
     },
     {
-      message: "select needs exactly one of source/staticOptions (staticOptions non-empty); autocomplete requires source.",
+      message: "select/multiselect need exactly one of source/staticOptions (staticOptions non-empty); autocomplete requires source.",
       path: ["source"],
     },
   );

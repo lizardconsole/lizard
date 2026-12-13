@@ -19,7 +19,7 @@ import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemMessages } from "./prompts";
 import { buildSkeleton, skeletonCovers, skeletonDetail } from "../skeleton";
 import { runGuardedQuery } from "@/lib/execute";
-import { substituteVariables, withAiValidationProbes, withEmptyValidationProbes } from "@/lib/dashboard-variables";
+import { hasOptionList, substituteVariables, withAiValidationProbes, withEmptyValidationProbes } from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
 import { LLM_PANEL_FIX_MAX_STEPS, LLM_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
@@ -37,11 +37,6 @@ export interface QueryItem {
   requiredColumns: string[] | undefined;
 }
 
-interface MultiTestValues {
-  values: string[];
-  value: string;
-}
-
 export function panelRequiredColumns({ view }: BlockSpec): string[] {
   if (view.kind === "chart") {
     return [view.xField, ...view.yFields, view.seriesField].filter((c): c is string => !!c);
@@ -52,7 +47,7 @@ export function panelRequiredColumns({ view }: BlockSpec): string[] {
 
 export function variableQuery(v: DashboardVariable): QueryItemQuery | null {
   if (v.type === "autocomplete") return { target: v.target, connections: v.connections, sql: v.sql, dialect: v.dialect };
-  if (v.type === "select" && v.source.kind === "query") {
+  if (hasOptionList(v) && v.source.kind === "query") {
     return { target: v.source.target, connections: v.source.connections, sql: v.source.sql, dialect: v.source.dialect };
   }
   return null;
@@ -60,7 +55,7 @@ export function variableQuery(v: DashboardVariable): QueryItemQuery | null {
 
 export function variableRequiredColumns(v: DashboardVariable): string[] {
   if (v.type === "autocomplete") return [v.valueField, v.labelField].filter((f): f is string => f != null);
-  if (v.type === "select" && v.source.kind === "query") {
+  if (hasOptionList(v) && v.source.kind === "query") {
     return [v.source.valueField, v.source.labelField].filter((f): f is string => f != null);
   }
   return [];
@@ -68,7 +63,7 @@ export function variableRequiredColumns(v: DashboardVariable): string[] {
 
 export function withVariableQuery(v: DashboardVariable, query: QueryItemQuery): DashboardVariable {
   if (v.type === "autocomplete") return { ...v, ...query };
-  if (v.type === "select" && v.source.kind === "query") return { ...v, source: { ...v.source, ...query } };
+  if (hasOptionList(v) && v.source.kind === "query") return { ...v, source: { ...v.source, ...query } };
   return v;
 }
 
@@ -134,9 +129,8 @@ async function fetchSampleValues(
   }
 }
 
-function multiTestValues(samples: string[]): MultiTestValues {
-  const values = samples.length ? samples : [v7()];
-  return { values, value: values[0] ?? "" };
+function testValues(samples: string[]): string[] {
+  return samples.length ? samples : [v7()];
 }
 
 export async function resolveRealisticVariables(
@@ -146,18 +140,16 @@ export async function resolveRealisticVariables(
 ): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, LLM_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {
     if (v.type === "text") return v.value ? v : { ...v, value: v7() };
-    if (v.type === "select" && v.source.kind === "static") {
+    if (v.type === "number") return v.value ? v : { ...v, value: "1" };
+    if (hasOptionList(v) && v.source.kind === "static") {
       const options = v.source.options;
-      if (v.multi) return { ...v, ...multiTestValues(options.slice(0, 2).map((o) => o.value)) };
+      if (v.type === "multiselect") return { ...v, values: testValues(options.slice(0, 2).map((o) => o.value)) };
       return { ...v, value: options[0]?.value || v7() };
     }
-    if (v.type === "select" || v.type === "autocomplete") {
+    if (hasOptionList(v) || v.type === "autocomplete") {
       const query = variableQuery(v);
       if (!query) return v;
-      if (v.type === "select" && v.multi) {
-        const samples = await fetchSampleValues(query, variables, actor, signal, 2);
-        return { ...v, ...multiTestValues(samples) };
-      }
+      if (v.type === "multiselect") return { ...v, values: testValues(await fetchSampleValues(query, variables, actor, signal, 2)) };
       const [sample] = await fetchSampleValues(query, variables, actor, signal, 1);
       return { ...v, value: sample ?? v7() };
     }

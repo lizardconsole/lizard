@@ -59,7 +59,9 @@ import { v7 } from "@/lib/uuid";
 
 const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
   text: "Text",
+  number: "Number",
   select: "Select",
+  multiselect: "Multi-select",
   autocomplete: "Autocomplete",
 };
 
@@ -83,7 +85,7 @@ interface VariableRowProps {
 
 function variableSummary(v: DashboardVariable): string {
   if (v.type === "daterange") return `${v.from} → ${v.to}`;
-  if (v.type === "select") {
+  if (v.type === "select" || v.type === "multiselect") {
     return v.source.kind === "static" ? `${v.source.options.length} option(s)` : "options from query";
   }
   return v.value ? `default “${v.value}”` : "no default";
@@ -642,7 +644,13 @@ export default function DashboardSettingsPage() {
           )}
           {variables.map((v) =>
             editing !== "new" && editing?.name === v.name ? (
-              <VariableFormCard key={v.name} initial={editing} onCancel={() => setEditing(null)} onSave={upsertVariable} />
+              <VariableFormCard
+                key={v.name}
+                initial={editing}
+                variables={variables}
+                onCancel={() => setEditing(null)}
+                onSave={upsertVariable}
+              />
             ) : (
               <VariableRow
                 key={v.name}
@@ -653,7 +661,9 @@ export default function DashboardSettingsPage() {
               />
             ),
           )}
-          {editing === "new" && <VariableFormCard initial={null} onCancel={() => setEditing(null)} onSave={upsertVariable} />}
+          {editing === "new" && (
+            <VariableFormCard initial={null} variables={variables} onCancel={() => setEditing(null)} onSave={upsertVariable} />
+          )}
           {editing === null && (
             <Button variant="secondary" onClick={() => setEditing("new")}>
               <Plus className="size-3.5" /> Add variable

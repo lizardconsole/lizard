@@ -23,6 +23,7 @@ import {
 import { resultToCsv, downloadBlob } from "@/lib/csv";
 import { copyText } from "@/lib/clipboard";
 import { toPanelExport } from "@/lib/dashboard-export";
+import { missingVariables, usedVariables, variableValues, type VariableValues } from "@/lib/dashboard-variables";
 
 export interface DashboardPanelProps {
   panel: Panel;
@@ -52,6 +53,21 @@ export interface PanelQueryState {
   isPending: boolean;
 }
 
+export interface PanelVariables {
+  used: DashboardVariable[];
+  values: VariableValues;
+  waitingFor: string[];
+}
+
+export function panelVariables(panel: Panel, variables: DashboardVariable[]): PanelVariables {
+  const used = usedVariables(panel.spec.query.sql, variables);
+  return {
+    used,
+    values: variableValues(used),
+    waitingFor: missingVariables(used).map((v) => v.label || v.name),
+  };
+}
+
 export function usePanelQuery({ panel, enabled, refreshSeconds, queryKey, queryFn }: PanelQueryOptions): PanelQueryState {
   const refreshJitterMs = useMemo(
     () => (refreshSeconds ? stableJitterMs(panel.id, Math.min(refreshSeconds * 200, config.PANEL_REFRESH_MAX_JITTER_MS)) : 0),
@@ -69,6 +85,7 @@ export function usePanelQuery({ panel, enabled, refreshSeconds, queryKey, queryF
 
 export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds" | "variables" | "prefetch">, PanelQueryState {
   viewportRef: RefObject<HTMLDivElement | null>;
+  waitingFor: string[];
 }
 
 export function BasePanel({
@@ -81,6 +98,7 @@ export function BasePanel({
   onCrossFilter,
   onTimeRangeSelect,
   viewportRef,
+  waitingFor,
   data,
   error,
   isPending,
@@ -167,7 +185,13 @@ export function BasePanel({
         </DropdownMenu>
       </div>
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
-        {isPending && <Skeleton className="h-full w-full" />}
+        {waitingFor.length > 0 ? (
+          <p className="text-[12.5px] px-1" style={{ color: "var(--muted-foreground)" }}>
+            Choose {waitingFor.join(", ")} to load this panel.
+          </p>
+        ) : (
+          isPending && <Skeleton className="h-full w-full" />
+        )}
         {error && (
           <p className="text-[12.5px] px-1" style={{ color: "var(--destructive)" }}>
             {error.message}

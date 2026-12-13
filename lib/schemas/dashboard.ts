@@ -42,35 +42,50 @@ const selectSourceSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+const variableBaseFields = {
+  name: variableNameSchema,
+  label: z.string(),
+};
+
+export const variableValuesSchema = z
+  .record(z.string(), z.union([z.string(), z.array(z.string()), z.object({ from: z.string(), to: z.string() })]))
+  .default({});
+
 export const dashboardVariableSchema = z.discriminatedUnion("type", [
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
     type: z.literal("text"),
     value: z.string(),
   }),
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
+    type: z.literal("number"),
+    value: z.string(),
+    allowEmpty: z.boolean().default(false),
+  }),
+  z.object({
+    ...variableBaseFields,
     type: z.literal("select"),
     source: selectSourceSchema,
     value: z.string(),
-    multi: z.boolean().default(false),
-    includeAll: z.boolean().default(false),
     allowEmpty: z.boolean().default(false),
-    values: z.array(z.string()).default([]),
   }),
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
+    type: z.literal("multiselect"),
+    source: selectSourceSchema,
+    values: z.array(z.string()).default([]),
+    includeAll: z.boolean().default(false),
+  }),
+  z.object({
+    ...variableBaseFields,
     type: z.literal("daterange"),
     from: z.string(),
     to: z.string(),
     includeTime: z.boolean(),
   }),
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
     type: z.literal("autocomplete"),
     ...querySourceFieldsSchema,
     value: z.string(),

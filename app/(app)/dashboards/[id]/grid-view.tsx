@@ -603,6 +603,7 @@ export function GridDashboardView({
               </span>
               <VariableValueControl
                 variable={v}
+                variables={[...variables, datetime]}
                 dashboardId={variablesDirty ? null : dash.id}
                 onChange={(patch) => updateVar(v.name, patch)}
               />

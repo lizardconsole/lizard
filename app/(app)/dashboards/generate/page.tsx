@@ -186,7 +186,6 @@ export default function GenerateDashboardPage() {
                       <span className="flex-1 min-w-0 truncate">{v.label}</span>
                       <span className="tag" style={{ fontSize: 10 }}>
                         {v.type}
-                        {v.type === "select" && v.multi ? " · multi" : ""}
                       </span>
                     </div>
                   ))}

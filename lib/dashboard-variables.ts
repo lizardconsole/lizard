@@ -1,5 +1,6 @@
 import { format, subDays } from "date-fns";
-import type { DashboardVariable, QueryDialect } from "@/lib/types";
+import type { DashboardVariable, QueryDialect, SqlDialect } from "@/lib/types";
+import { quoteIdentifier } from "@/lib/utils";
 import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
 import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
 
@@ -45,10 +46,73 @@ export function referencesVariable(sql: string, name: string): boolean {
   return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
 }
 
-function variableSourceSql(v: DashboardVariable): string | null {
+export type SelectVariable = Extract<DashboardVariable, { type: "select" }>;
+export type MultiselectVariable = Extract<DashboardVariable, { type: "multiselect" }>;
+export type AutocompleteVariable = Extract<DashboardVariable, { type: "autocomplete" }>;
+
+export function hasOptionList(v: DashboardVariable): v is SelectVariable | MultiselectVariable {
+  return v.type === "select" || v.type === "multiselect";
+}
+
+export function variableSourceSql(v: DashboardVariable): string | null {
   if (v.type === "autocomplete") return v.sql;
-  if (v.type === "select" && v.source.kind === "query") return v.source.sql;
+  if (hasOptionList(v) && v.source.kind === "query") return v.source.sql;
   return null;
+}
+
+export function usedVariables(sql: string, variables: DashboardVariable[]): DashboardVariable[] {
+  return variables.filter((v) => referencesVariable(sql, v.name));
+}
+
+export function optionParents(variable: DashboardVariable, variables: DashboardVariable[]): DashboardVariable[] {
+  const sql = variableSourceSql(variable);
+  if (!sql) return [];
+  return usedVariables(
+    sql,
+    variables.filter((v) => v.name !== variable.name),
+  );
+}
+
+export function dependentVariableNames(name: string, variables: DashboardVariable[]): Set<string> {
+  const dependents = new Set<string>();
+  const queue = [name];
+  while (queue.length > 0) {
+    const parent = queue.pop()!;
+    for (const v of variables) {
+      const sql = variableSourceSql(v);
+      if (v.name !== name && !dependents.has(v.name) && sql && referencesVariable(sql, parent)) {
+        dependents.add(v.name);
+        queue.push(v.name);
+      }
+    }
+  }
+  return dependents;
+}
+
+export function clearedVariable(v: DashboardVariable): DashboardVariable {
+  if (v.type === "daterange") return v;
+  if (v.type === "multiselect") return { ...v, values: [] };
+  return { ...v, value: "" };
+}
+
+export function isRequiredVariable(v: DashboardVariable): boolean {
+  if (v.type === "select" || v.type === "autocomplete" || v.type === "number") return !v.allowEmpty;
+  return false;
+}
+
+function hasVariableValue(v: DashboardVariable): boolean {
+  if (v.type === "daterange") return !!v.from || !!v.to;
+  if (v.type === "multiselect") return v.values.length > 0;
+  return v.value.trim() !== "";
+}
+
+export function missingVariables(variables: DashboardVariable[]): DashboardVariable[] {
+  return variables.filter((v) => isRequiredVariable(v) && !hasVariableValue(v));
+}
+
+function numberLiteral(value: string): string | null {
+  const n = Number(value);
+  return value.trim() !== "" && Number.isFinite(n) ? String(n) : null;
 }
 
 export function pruneUnusedVariables(variables: DashboardVariable[], querySqls: string[]): DashboardVariable[] {
@@ -75,17 +139,16 @@ export function referencedVariableNames(sql: string): string[] {
 
 export function variableConnections(v: DashboardVariable): string[] {
   if (v.type === "autocomplete") return v.connections;
-  if (v.type === "select" && v.source.kind === "query") return v.source.connections;
+  if (hasOptionList(v) && v.source.kind === "query") return v.source.connections;
   return [];
 }
 
 function isEmptyVariable(v: DashboardVariable): boolean {
   if (v.type === "daterange") return !v.from && !v.to;
-  if (v.type === "select" && v.multi) return selectedValues(v).length === 0 || v.values?.includes(ALL_VALUE) === true;
-  return !v.value || v.value === ALL_VALUE;
+  if (v.type === "multiselect") return v.values.length === 0;
+  if (v.type === "number") return numberLiteral(v.value) === null;
+  return !v.value;
 }
-
-export const ALL_VALUE = "$__all";
 
 const BLOCK_OPEN = "[[";
 const BLOCK_CLOSE = "]]";
@@ -185,9 +248,29 @@ function skipNonCode(sql: string, i: number, backslashEscapes: boolean): number 
   return i;
 }
 
-export function autocompleteSuggestSql(sql: string, q: string, dialect: QueryDialect = "postgres"): string {
-  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }], dialect);
+export function autocompleteSuggestSql(
+  sql: string,
+  q: string,
+  dialect: QueryDialect = "postgres",
+  variables: DashboardVariable[] = [],
+): string {
+  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }, ...variables], dialect);
 }
+function withoutTrailingSemicolons(sql: string): string {
+  let out = sql.trimEnd();
+  while (out.endsWith(";")) out = out.slice(0, -1).trimEnd();
+  return out;
+}
+
+function quoteColumn(name: string, dialect: SqlDialect): string {
+  return dialect === "mysql" ? `\`${name.replaceAll("`", "``")}\`` : quoteIdentifier(name);
+}
+
+export function optionLookupSql(optionsSql: string, column: string, value: string, dialect: SqlDialect): string {
+  const text = dialect === "mysql" ? "CHAR" : "VARCHAR";
+  return `SELECT * FROM (${withoutTrailingSemicolons(optionsSql)}) AS option_lookup WHERE CAST(${quoteColumn(column, dialect)} AS ${text}) = '${escapeSqlString(value, dialect)}'`;
+}
+
 export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
   const today = new Date();
   return [
@@ -205,9 +288,7 @@ export function withAiValidationProbes(variables: DashboardVariable[]): Dashboar
 }
 
 function isClearable(v: DashboardVariable): boolean {
-  if (v.type === "text") return true;
-  if (v.type === "select") return !v.multi;
-  return v.type === "autocomplete";
+  return v.type === "text" || v.type === "number" || v.type === "select" || v.type === "autocomplete";
 }
 
 export function withEmptyValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
@@ -243,12 +324,9 @@ export function substituteVariables(sql: string, variables: DashboardVariable[],
         const range = resolveTimeRange(v);
         return escapeSqlString(part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from), dialect);
       }
-      if (v.type === "select" && v.multi)
-        return sqlList(
-          selectedValues(v).filter((x) => x !== ALL_VALUE),
-          dialect,
-        );
+      if (v.type === "multiselect") return sqlList(v.values, dialect);
       if (isEmptyVariable(v)) return dialect === "mongo" ? "null" : "NULL";
+      if (v.type === "number") return numberLiteral(v.value) ?? "NULL";
       return escapeSqlString(v.value, dialect);
     },
   );
@@ -262,7 +340,7 @@ export function variableValues(variables: DashboardVariable[]): VariableValues {
   return Object.fromEntries(
     variables.map((v): [string, VariableValue] => {
       if (v.type === "daterange") return [v.name, { from: v.from, to: v.to }];
-      if (v.type === "select" && v.multi) return [v.name, selectedValues(v)];
+      if (v.type === "multiselect") return [v.name, v.values];
       return [v.name, v.value];
     }),
   );
@@ -274,22 +352,9 @@ export function withVariableValues(definitions: DashboardVariable[], values: Var
     if (value === undefined) return def;
     if (def.type === "daterange")
       return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
-    if (def.type === "select" && def.multi) return Array.isArray(value) ? { ...def, values: value, value: value[0] ?? "" } : def;
+    if (def.type === "multiselect") return Array.isArray(value) ? { ...def, values: value } : def;
     return typeof value === "string" ? { ...def, value } : def;
   });
-}
-
-export function selectedValues(v: Extract<DashboardVariable, { type: "select" }>): string[] {
-  if (!v.multi) return v.value ? [v.value] : [];
-  return v.values ?? [];
-}
-
-export function withSelection(
-  v: Extract<DashboardVariable, { type: "select" }>,
-  next: string[],
-): Extract<DashboardVariable, { type: "select" }> {
-  if (!v.multi) return { ...v, value: next.at(-1) ?? "", values: [] };
-  return { ...v, values: next, value: next[0] ?? "" };
 }
 
 function sqlList(values: string[], dialect: QueryDialect): string {
@@ -326,7 +391,7 @@ export function applySearchParamsToVariables(variables: DashboardVariable[], par
     if (v.type === "daterange") return withDaterangeParams(v, params);
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
-    if (v.type === "select" && v.multi) return withSelection(v, params.getAll(key).filter(Boolean));
+    if (v.type === "multiselect") return { ...v, values: params.getAll(key).filter(Boolean) };
     return { ...v, value: params.get(key) ?? "" };
   });
 }
@@ -344,10 +409,9 @@ export function withVariablesInSearchParams(base: URLSearchParams, variables: Da
       continue;
     }
     const key = `${VAR_PREFIX}${v.name}`;
-    if (v.type === "select" && v.multi) {
-      const values = selectedValues(v);
-      if (values.length === 0) params.set(key, "");
-      for (const value of values) params.append(key, value);
+    if (v.type === "multiselect") {
+      if (v.values.length === 0) params.set(key, "");
+      for (const value of v.values) params.append(key, value);
     } else {
       params.set(key, v.value);
     }

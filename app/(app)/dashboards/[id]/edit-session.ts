@@ -3,13 +3,13 @@ import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from
 
 function variableCurrentValue(v: DashboardVariable): unknown {
   if (v.type === "daterange") return { from: v.from, to: v.to, includeTime: v.includeTime };
-  if (v.type === "select") return { value: v.value, values: v.values };
+  if (v.type === "multiselect") return v.values;
   return v.value;
 }
 
 function withEmptyValueAllowed(v: DashboardVariable): DashboardVariable {
-  const emptiedSingleValue = (v.type === "select" && !v.multi && v.value === "") || (v.type === "autocomplete" && v.value === "");
-  return emptiedSingleValue && !v.allowEmpty ? { ...v, allowEmpty: true } : v;
+  const canBeEmptied = v.type === "select" || v.type === "autocomplete" || v.type === "number";
+  return canBeEmptied && v.value === "" && !v.allowEmpty ? { ...v, allowEmpty: true } : v;
 }
 
 export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[]): boolean {
