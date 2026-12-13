@@ -7,10 +7,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards } from "@/components/charts/hooks";
 
 import { GridDashboardView } from "./grid-view";
-import { useDashboardVariables } from "./use-dashboard-variables";
+import { useDashboardVariables } from "./hooks";
 
 export default function DashboardPage() {
   const { id } = useParams<IdParams>();

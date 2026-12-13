@@ -127,9 +127,17 @@ export interface VariableValueControlProps {
   variables?: DashboardVariable[];
 }
 
-export function VariableValueControl({ variable, onChange, className = "", dashboardId = null, variables = [] }: VariableValueControlProps) {
+export function VariableValueControl({
+  variable,
+  onChange,
+  className = "",
+  dashboardId = null,
+  variables = [],
+}: VariableValueControlProps) {
   if (variable.type === "text" || variable.type === "number") {
-    return <TextVariableInput type={variable.type} value={variable.value} onChange={(value) => onChange({ value })} className={className} />;
+    return (
+      <TextVariableInput type={variable.type} value={variable.value} onChange={(value) => onChange({ value })} className={className} />
+    );
   }
   if (variable.type === "daterange") {
     const RangePicker = variable.includeTime ? DatetimeRangePicker : DateRangePicker;
@@ -282,7 +290,10 @@ interface VariableOptionsRequest {
   value?: string | undefined;
 }
 
-function fetchVariableOptions({ dashboardId, name, q, parents, value }: VariableOptionsRequest, signal: AbortSignal): Promise<VariableOption[]> {
+function fetchVariableOptions(
+  { dashboardId, name, q, parents, value }: VariableOptionsRequest,
+  signal: AbortSignal,
+): Promise<VariableOption[]> {
   return request.post<VariableOption[]>(
     `/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`,
     { q, value, variables: variableValues(parents) },
@@ -380,11 +391,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
       filter={null}
       itemToStringLabel={(o) => o.label}
     >
-      <ComboboxInput
-        placeholder="Search…"
-        className={cn(CONTENT_WIDTH, "min-w-40 max-w-72", CONTROL_BASE, className)}
-        showClear
-      >
+      <ComboboxInput placeholder="Search…" className={cn(CONTENT_WIDTH, "min-w-40 max-w-72", CONTROL_BASE, className)} showClear>
         {isFetching && (
           <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
         )}
@@ -416,7 +423,11 @@ interface QueryBackedSelectProps {
 }
 
 function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
-  const { data: options = [], isLoading, error } = useQuery<VariableOption[]>({
+  const {
+    data: options = [],
+    isLoading,
+    error,
+  } = useQuery<VariableOption[]>({
     queryKey: [
       "dashboard-var-options",
       dashboardId,

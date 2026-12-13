@@ -5,8 +5,7 @@ import type { BlockSpec, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { GalleryResultView, KanbanResultView, RecordResultView } from "@/components/charts/result-card-views";
-import { recordHref } from "@/components/browse/use-schema-param";
-import { useResultRowClick } from "@/components/browse/use-result-row-click";
+import { recordHref, useResultRowClick } from "@/components/browse/hooks";
 import { useRouter } from "next/navigation";
 
 const GRID_FOOTER_PX = 24;

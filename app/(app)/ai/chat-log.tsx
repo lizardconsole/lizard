@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { UserMessage } from "./user-message";
 import { AiMessage } from "./ai-message";
 import { ResultCard } from "./result-card";
-import { useScrollToLatest } from "./use-scroll-to-latest";
-import type { Turn } from "./use-ai-conversation";
+import { useScrollToLatest, type Turn } from "./hooks";
 
 export interface ChatLogProps {
   turns: Turn[];

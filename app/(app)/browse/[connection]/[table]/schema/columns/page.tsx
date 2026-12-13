@@ -1,7 +1,7 @@
 "use client";
 
 import { ColumnCards } from "./column-cards";
-import { useSchemaTab } from "../use-schema-tab";
+import { useSchemaTab } from "../hooks";
 
 export default function ColumnsTab() {
   const { meta } = useSchemaTab();

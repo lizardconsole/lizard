@@ -12,9 +12,9 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import { ChartTypeSelect } from "@/components/charts/chart-type-select";
 import { DataSelect } from "@/components/ui/data-select";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
-import { useConnection } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/hooks";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 

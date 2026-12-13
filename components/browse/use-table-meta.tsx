@@ -1,7 +1,7 @@
 "use client";
 
 import { range } from "@/lib/utils";
-import type { ColumnTarget } from "./use-schema-param";
+import type { ColumnTarget } from "./hooks";
 import { config } from "@/config/client";
 import { schemaMetaKey } from "@/lib/query-keys";
 import { useMemo, type ReactNode } from "react";
@@ -17,6 +17,7 @@ import {
   guessDisplayColumn,
   resolveOptions,
   humanize,
+  isArrayColumn,
   promoteColumns,
   type Widget,
 } from "@/lib/introspect/heuristics";
@@ -30,9 +31,10 @@ import { MarkdownCell } from "./markdown-cell";
 import { AvatarCell } from "./avatar-cell";
 import { TimezoneCell } from "./timezone-cell";
 import { TagCell } from "./tag-cell";
+import { parseCsvLine } from "@/lib/csv";
 import { BooleanValue, isBooleanField } from "./boolean-value";
 import { NullValue } from "./null-value";
-import { useConnection, type ConnectionOption } from "@/components/connections/use-connections";
+import { useConnection, type ConnectionOption } from "@/components/connections/hooks";
 
 export type { SchemaDetail } from "@/lib/types";
 
@@ -94,6 +96,7 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
     const baseWidget = guessWidget(table, col);
     let widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
     if (conn.engine === "mongo" && widget === "textarea") widget = "text";
+    if (conn.engine !== "mongo" && widget === "tag" && !isArrayColumn(col)) widget = "csv";
     const realFk = table.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === col.name);
     const realFkColumn = realFk?.referencedColumns[0];
     const vfk = vfks.find((v) => vfkDisplayColumn(v) === col.name);
@@ -230,8 +233,8 @@ export function formatCell(value: unknown, widget?: Widget, optionLabels?: Recor
       icon: <TimezoneCell value={value} />,
     };
   }
-  if (widget === "tag") {
-    const tags = value as string[];
+  if (widget === "tag" || widget === "csv") {
+    const tags = widget === "csv" ? parseCsvLine(String(value)) : (value as string[]);
     return {
       text: tags.join(", "),
       muted: false,

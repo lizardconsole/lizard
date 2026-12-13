@@ -10,7 +10,7 @@ import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { validateComputedColumn } from "@/components/browse/save-override";
 import { createQuerySchema } from "@/hooks/query-schema";
 import type { DbEngine } from "@/lib/types";
-import type { TableTarget } from "@/components/browse/use-schema-param";
+import type { TableTarget } from "@/components/browse/hooks";
 
 export const useColumnDialogParams = createQuerySchema({
   add: z.coerce.boolean().optional(),

@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Chip } from "@/components/ui/chip";
 import { Switch } from "@/components/ui/switch";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useTags } from "@/components/use-tags";
+import { useTags } from "@/components/hooks";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { guessKeyColumn, useTableKey } from "@/components/browse/table-key";
 import type { TableMeta } from "@/components/browse/use-table-meta";

@@ -1,7 +1,7 @@
 "use client";
 
 import { SettingsList, SettingValue, type SettingId, type SettingRow } from "./setting-rows";
-import { useSchemaTab } from "../use-schema-tab";
+import { useSchemaTab } from "../hooks";
 export default function SettingsTab() {
   const { meta } = useSchemaTab();
   if (!meta) return null;

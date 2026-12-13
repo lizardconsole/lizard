@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
-import { recordHref } from "@/components/browse/use-schema-param";
+import { recordHref } from "@/components/browse/hooks";
 import { useTheme, type ThemeName } from "@/components/theme";
 
 const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);

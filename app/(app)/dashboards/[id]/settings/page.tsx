@@ -7,7 +7,7 @@ import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { ArrowDownUp, History, SlidersHorizontal, Stethoscope, Variable } from "lucide-react";
 import { useAuth } from "@/components/auth-context";

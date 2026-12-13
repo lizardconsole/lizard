@@ -12,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Database, DatabaseBackup, Eraser, HardDrive, ScrollText, User, Users, type LucideIcon } from "lucide-react";
 import { config } from "@/config/client";
-import { useConnection } from "./use-connection";
+import { useConnection } from "./hooks";
 
 interface SettingsTab {
   value: string;

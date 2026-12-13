@@ -25,7 +25,7 @@ import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards } from "@/components/charts/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Pagination } from "@/components/pagination";
 import { config } from "@/config/client";

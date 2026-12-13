@@ -1,11 +1,16 @@
 "use client";
 
 import { z } from "zod";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { isPattern, matchesGlob } from "@/lib/introspect/virtual-fk";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionSchemas, useSchemaParam } from "@/components/browse/hooks";
+import { useTableMeta, type TableMeta, type SchemaDetail } from "@/components/browse/use-table-meta";
+import { invalidateConnections } from "@/components/connections/hooks";
+import { invalidateRows } from "@/components/browse/data-queries";
 import { createQuerySchema } from "@/hooks/query-schema";
-import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
+import { useConnectionTableParams } from "../hooks";
 
 export const useScopeParams = createQuerySchema({ scope: z.string().default(""), pattern: z.string().default("") });
 
@@ -56,5 +61,38 @@ export function useSaveScope(
     matchedSchemas: scope === "pattern" && pattern ? connSchemas.filter((s) => matchesGlob(pattern, s)) : [],
     setScope: (next) => setScopeParams({ scope: next, pattern: next === "schema" ? null : urlPattern || detectedPattern }),
     setPattern: (next) => setScopeParams({ scope: "pattern", pattern: next }),
+  };
+}
+
+export function withoutVfk(searchParams: URLSearchParams): URLSearchParams {
+  const q = new URLSearchParams(searchParams);
+  q.delete("vfk");
+  return q;
+}
+
+export function useSchemaTab() {
+  const params = useConnectionTableParams();
+  const schema = useSchemaParam();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { meta, connection, schemaMeta, isLoading } = useTableMeta(params.connection, schema, params.table);
+  const qc = useQueryClient();
+
+  return {
+    connection: params.connection,
+    table: params.table,
+    schema,
+    meta,
+    connectionOption: connection,
+    schemaMeta,
+    isLoading,
+    edit: pathname.endsWith("/edit"),
+    returnSearch: withoutVfk(searchParams),
+    invalidate() {
+      if (!meta) return;
+      invalidateConnections(qc);
+      qc.invalidateQueries({ queryKey: ["schema-meta", meta.connection] });
+      invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
+    },
   };
 }

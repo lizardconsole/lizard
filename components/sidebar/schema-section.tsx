@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
-import { tableHref } from "@/components/browse/use-schema-param";
+import { tableHref } from "@/components/browse/hooks";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { tagRowStyle } from "@/lib/data/tag-colors";
 import { cn, range } from "@/lib/utils";

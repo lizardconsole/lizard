@@ -121,7 +121,13 @@ describe("required, dependent and number variables", () => {
     name: "city",
     label: "City",
     type: "select",
-    source: { kind: "query", target: "single", connections: ["shop"], sql: "SELECT city FROM t WHERE country = '${country}'", dialect: "postgres" },
+    source: {
+      kind: "query",
+      target: "single",
+      connections: ["shop"],
+      sql: "SELECT city FROM t WHERE country = '${country}'",
+      dialect: "postgres",
+    },
     value: "Paris",
     allowEmpty: true,
   };

@@ -7,7 +7,7 @@ import { usePermission } from "@/hooks/permission";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useConnection } from "../../use-connection";
+import { useConnection } from "../../hooks";
 import { ConnectionHeader } from "./connection-header";
 import { ConnectionOverviewCard } from "./connection-overview-card";
 import { ConnectionActivityCard } from "./connection-activity-card";

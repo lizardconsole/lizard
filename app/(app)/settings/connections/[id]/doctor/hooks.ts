@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState as useReactState } from "react";
 import type { Draft } from "immer";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useState } from "@/hooks/immer";
 import {
   DOCTOR_PHASES,
@@ -12,9 +14,23 @@ import {
   type DoctorTableFinding,
 } from "@/lib/types";
 import type { RelationshipSettingsValue } from "@/lib/ai/doctor-settings";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
+import { useConnections } from "../../../hooks";
 import { relationshipKey, tableKey } from "./finding-rows";
+
+export interface ApplySelection {
+  tables: DoctorTableFinding[];
+  relationships: DoctorRelationshipFinding[];
+}
+
+export interface ApplyResult {
+  tables: number;
+  relationships: number;
+}
+
+export type ApplyFn = (selection: ApplySelection, signal: AbortSignal) => Promise<ApplyResult>;
 
 export interface DoctorScanState {
   phases: DoctorPhase[];
@@ -57,6 +73,64 @@ const EMPTY: DoctorScanState = {
   error: null,
   connectionNote: null,
 };
+
+function summarize(result: ApplyResult): string {
+  const bits: string[] = [];
+  if (result.tables) bits.push(`${result.tables} ${result.tables === 1 ? "label" : "labels"}`);
+  if (result.relationships) {
+    bits.push(`${result.relationships} ${result.relationships === 1 ? "relationship" : "relationships"}`);
+  }
+  return bits.length ? `Applied ${bits.join(" and ")}.` : "Nothing left to apply.";
+}
+
+export function useApplyFindings(connectionId: string): [Set<string>, ApplyFn] {
+  const qc = useQueryClient();
+  const [applied, setApplied] = useReactState<Set<string>>(new Set());
+
+  const apply = useCallback(
+    async (selection: ApplySelection, signal: AbortSignal) => {
+      const result = await request.post<ApplyResult>(
+        "/api/ai/doctor/apply",
+        {
+          connectionId,
+          tables: selection.tables.map((t) => ({
+            schema: t.schema,
+            table: t.table,
+            label: t.label,
+            tags: t.tags,
+            note: t.note,
+          })),
+          relationships: selection.relationships.map((r) => ({
+            fromSchema: r.fromSchema,
+            fromTable: r.fromTable,
+            toSchema: r.toSchema,
+            toTable: r.toTable,
+            pairs: r.pairs,
+            label: r.label,
+            joinHint: r.joinHint,
+          })),
+        },
+        { signal },
+      );
+      setApplied((prev) => {
+        const next = new Set(prev);
+        for (const t of selection.tables) next.add(tableKey(t));
+        for (const r of selection.relationships) next.add(relationshipKey(r));
+        return next;
+      });
+      useConnections.invalidate(qc);
+      useConnectionSchemas.invalidate(qc);
+      qc.invalidateQueries({ queryKey: ["schema-meta"] });
+      qc.invalidateQueries({ queryKey: ["table-meta"] });
+      qc.invalidateQueries({ queryKey: ["connection-catalog"] });
+      toast.success(summarize(result));
+      return result;
+    },
+    [connectionId, qc],
+  );
+
+  return [applied, apply];
+}
 
 function mergeBy<T>(existing: T[], incoming: T[], key: (item: T) => string): T[] {
   const seen = new Set(existing.map(key));

@@ -19,9 +19,8 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { customSavedViews, maxInlineViews, schemaHref, useSavedViews } from "@/components/browse/hooks";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
-import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
 
 type SwitchItem = { kind: "builtin"; viewType: ViewType } | { kind: "saved"; view: SavedView };
 

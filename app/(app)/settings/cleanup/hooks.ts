@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useConnectionsByName, invalidateConnections } from "@/components/connections/use-connections";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionsByName, invalidateConnections } from "@/components/connections/hooks";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useConfirm } from "@/hooks/alert";
 import { request } from "@/lib/request";
 import type { CleanupStats, CleanupResult } from "@/lib/metadata/store";

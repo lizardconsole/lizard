@@ -13,7 +13,7 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards } from "@/components/charts/hooks";
 import { createDashboardFromExport } from "../../create-dashboard-from-export";
 import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 

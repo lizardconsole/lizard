@@ -1,7 +1,7 @@
 "use client";
 
 import type { QueryClient } from "@tanstack/react-query";
-import type { TableTarget } from "./use-schema-param";
+import type { TableTarget } from "./hooks";
 
 export function rowsKeyPrefix({ connection, schema, table }: TableTarget) {
   return ["rows", connection, schema, table] as const;

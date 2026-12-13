@@ -6,7 +6,7 @@ import type { ColumnMeta } from "./use-table-meta";
 import type { FilterSet } from "@/lib/data/filters";
 import { isComplete } from "@/lib/data/filters";
 import { FilterPanel } from "./filter-builder";
-import type { TableTarget } from "./use-schema-param";
+import type { TableTarget } from "./hooks";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 

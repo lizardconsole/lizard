@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { suggestCharts } from "@/lib/charts/suggest";
-import { useResultRowClick } from "@/components/browse/use-result-row-click";
+import { useResultRowClick } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
@@ -24,7 +24,7 @@ import { SaveViewDialog } from "../../save-view-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { canManage, useAuth } from "@/components/auth-context";
-import { useExploreViews } from "@/components/use-explore-views";
+import { useExploreViews } from "@/components/hooks";
 
 const QUERY_LANGUAGE_PREF_KEY = "explore.query-language";
 const DRAFT_KEY = "explore.query-draft";

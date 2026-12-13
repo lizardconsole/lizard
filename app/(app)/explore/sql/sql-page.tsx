@@ -4,7 +4,7 @@ import Link from "next/link";
 import { z } from "zod";
 import { ArrowLeft } from "lucide-react";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { useExploreView } from "@/components/use-explore-views";
+import { useExploreView } from "@/components/hooks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SqlTab } from "./sql-tab";
 

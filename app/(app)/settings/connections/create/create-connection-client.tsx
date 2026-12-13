@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { config } from "@/config/client";
 import { ConnectionPageForm } from "../connection-page-form";
-import { useConnection } from "../../use-connection";
+import { useConnection } from "../../hooks";
 import type { ConnectionRow } from "../../connection-form-state";
 
 export function CreateConnectionClient() {

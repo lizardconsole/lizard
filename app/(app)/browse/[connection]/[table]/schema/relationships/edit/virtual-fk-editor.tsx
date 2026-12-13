@@ -18,9 +18,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ForeignKeyLists } from "../fk-lists";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useSchemaMeta, type TableMeta } from "@/components/browse/use-table-meta";
-import { useConnections, useConnection } from "@/components/connections/use-connections";
+import { useConnections, useConnection } from "@/components/connections/hooks";
 import { singleSchemaName } from "@/lib/types";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import {
   Combobox,
   ComboboxInput,

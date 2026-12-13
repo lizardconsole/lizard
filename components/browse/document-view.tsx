@@ -10,6 +10,7 @@ import type { TableMeta } from "./use-table-meta";
 import { JsonSyntax } from "./json-view";
 import { DocumentTree } from "./document-tree";
 import { getPath } from "@/lib/utils";
+import { parseCsvLine } from "@/lib/csv";
 import { keyValue, maskPaths, toRelaxed } from "./bson-value";
 
 const REDACTED_MASK = "••••••••";
@@ -27,7 +28,8 @@ export function DocumentView({ meta, rows, viewHref }: DocumentViewProps) {
   const redacted = useMemo(() => new Set(meta.columns.filter((c) => c.redacted).map((c) => c.col.name)), [meta]);
   const docs = useMemo(() => {
     const jsonColumns = meta.columns.filter((c) => c.widget === "json").map((c) => c.col.name);
-    return rows.map((row) => parseJsonColumns(row, jsonColumns));
+    const csvColumns = meta.columns.filter((c) => c.widget === "csv").map((c) => c.col.name);
+    return rows.map((row) => parseStructuredColumns(row, jsonColumns, csvColumns));
   }, [meta, rows]);
   const keyColumns = effectiveKey(meta.table);
   const ejson = meta.engine === "mongo";
@@ -50,8 +52,8 @@ export function DocumentView({ meta, rows, viewHref }: DocumentViewProps) {
   );
 }
 
-function parseJsonColumns(row: Row, jsonColumns: string[]): Row {
-  if (jsonColumns.length === 0) return row;
+function parseStructuredColumns(row: Row, jsonColumns: string[], csvColumns: string[]): Row {
+  if (jsonColumns.length === 0 && csvColumns.length === 0) return row;
   const doc: Row = { ...row };
   for (const name of jsonColumns) {
     const value = doc[name];
@@ -59,6 +61,10 @@ function parseJsonColumns(row: Row, jsonColumns: string[]): Row {
     try {
       doc[name] = JSON.parse(value);
     } catch {}
+  }
+  for (const name of csvColumns) {
+    const value = doc[name];
+    if (typeof value === "string") doc[name] = parseCsvLine(value);
   }
   return doc;
 }

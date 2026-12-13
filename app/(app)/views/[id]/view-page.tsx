@@ -11,7 +11,7 @@ import type { ViewSort } from "@/lib/data/view-query";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { useAuth, canManage } from "@/components/auth-context";
-import { useExploreView } from "@/components/use-explore-views";
+import { useExploreView } from "@/components/hooks";
 import { useGridState } from "@/components/browse/use-grid-state";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
 import { DataGrid } from "@/components/browse/data-grid";

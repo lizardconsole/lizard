@@ -2,7 +2,7 @@
 
 import { useConnPref } from "@/hooks/pref";
 import { EMPTY_ARRAY } from "@/lib/empty";
-import { useConnection, useConnectionsByName, type ConnectionOption } from "@/components/connections/use-connections";
+import { useConnection, useConnectionsByName, type ConnectionOption } from "@/components/connections/hooks";
 import { genKey } from "@/lib/gen-key";
 
 export interface AiScopePrefs {

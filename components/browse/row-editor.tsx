@@ -18,9 +18,10 @@ import { useConfirm } from "@/hooks/alert";
 import { useKey } from "@/hooks/key";
 import { useUndo } from "@/hooks/undo";
 import { RowHistoryDrawer } from "./row-history-drawer";
-import { fetchRowHistory, rowHistoryKey, useRowHistory } from "./use-row-history";
+import { fetchRowHistory, rowHistoryKey, useRowHistory } from "./hooks";
 import { invalidateRows, invalidateRecord, invalidateRelated } from "./data-queries";
 import type { HistoryRow } from "@/lib/types";
+import { toCsvLine } from "@/lib/csv";
 
 export interface RowEditorFormProps {
   meta: TableMeta;
@@ -62,7 +63,7 @@ export function RowEditorForm({
     const init: Record<string, string | string[]> = {};
     for (const cm of editable) {
       const clear = !!duplicateFrom && !row && effectiveKey(meta.table).includes(cm.col.name);
-      init[cm.col.name] = source && !clear ? toInputValue(cm, source[cm.col.name]) : cm.widget === "tag" ? [] : "";
+      init[cm.col.name] = source && !clear ? toInputValue(cm, source[cm.col.name]) : cm.widget === "tag" || cm.widget === "csv" ? [] : "";
     }
     setValues(() => init);
     setJsonText(JSON.stringify(source ?? {}, null, 2));
@@ -136,6 +137,11 @@ export function RowEditorForm({
         case "tag": {
           const arr = Array.isArray(raw) ? raw : [];
           data[name] = arr.length ? arr : null;
+          break;
+        }
+        case "csv": {
+          const arr = Array.isArray(raw) ? raw : [];
+          data[name] = arr.length ? toCsvLine(arr) : null;
           break;
         }
         case "bytea":

@@ -8,7 +8,7 @@ import { useRequireAccess } from "@/hooks/require-access";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { config } from "@/config/client";
-import { useConnection } from "../../../use-connection";
+import { useConnection } from "../../../hooks";
 import { DoctorClient } from "./doctor-client";
 
 export default function ConnectionDoctorPage() {

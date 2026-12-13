@@ -1,10 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useSaveScope } from "../../use-save-scope";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { useSaveScope, useSchemaTab } from "../../hooks";
+import { schemaHref } from "@/components/browse/hooks";
 import { ColumnOverridesEditor } from "./column-overrides-editor";
-import { useSchemaTab } from "../../use-schema-tab";
 
 export default function ColumnsEditTab() {
   const { meta, schemaMeta, connection, table, invalidate, returnSearch } = useSchemaTab();

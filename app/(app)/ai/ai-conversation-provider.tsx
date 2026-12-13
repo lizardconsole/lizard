@@ -5,8 +5,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
 import { usePref } from "@/hooks/pref";
-import { useConnections } from "@/components/connections/use-connections";
-import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
+import { useConnections } from "@/components/connections/hooks";
+import { useAiScopePrefs } from "@/components/ai/hooks";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
@@ -18,9 +18,8 @@ import { EMPTY_ARRAY } from "@/lib/empty";
 import { ActiveTurnTrace } from "./active-turn-trace";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
-import { useAiConversation, type Turn } from "./use-ai-conversation";
+import { useAiConversation, useRestoreScope, type Turn } from "./hooks";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import { useRestoreScope } from "./use-restore-scope";
 
 interface AiConversationContextValue {
   turns: Turn[];

@@ -28,6 +28,7 @@ import { requestTimezone } from "@/lib/timezone";
 import { nextDay } from "@/lib/date";
 import { getPath } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
+import { parseCsvLine } from "@/lib/csv";
 import { logger } from "@/lib/logger";
 
 interface ValueRow {
@@ -1508,11 +1509,13 @@ export async function distinctColumnValues(
     });
     const seen = new Set<string>();
     for (const row of res.rows as UnknownValueRow[]) {
-      let arr: unknown;
-      try {
-        arr = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
-      } catch {
-        continue;
+      let arr: unknown = row.value;
+      if (typeof row.value === "string") {
+        try {
+          arr = JSON.parse(row.value);
+        } catch {
+          arr = parseCsvLine(row.value);
+        }
       }
       if (!Array.isArray(arr)) continue;
       for (const item of arr) {

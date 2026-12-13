@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ColumnInfo } from "@/lib/types";
-import { schemaHref, type ColumnTarget } from "@/components/browse/use-schema-param";
+import { schemaHref, type ColumnTarget } from "@/components/browse/hooks";
 import { widgetIcons, type Widget } from "@/lib/data/widgets";
 import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldAlert, Wand2 } from "lucide-react";
 

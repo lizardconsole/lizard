@@ -14,9 +14,9 @@ import { Card } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useTags } from "@/components/use-tags";
+import { useTags } from "@/components/hooks";
 import { useConfirm } from "@/hooks/alert";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards } from "@/components/charts/hooks";
 import { DashboardShareControl } from "../../dashboard-share-control";
 import type { SettingsTabProps } from "./settings-tab-props";
 

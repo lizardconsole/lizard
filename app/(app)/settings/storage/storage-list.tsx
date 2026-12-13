@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useStorages } from "./use-storages";
+import { useStorages } from "./hooks";
 
 export function StorageList() {
   const { data: storages, error, isPending } = useStorages();

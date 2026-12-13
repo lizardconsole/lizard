@@ -12,12 +12,11 @@ import { Chip } from "@/components/ui/chip";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
-import { tableHref, schemaHref, type SchemaTab } from "@/components/browse/use-schema-param";
-import { useSaveScope, useScopeParams } from "./use-save-scope";
+import { tableHref, schemaHref, type SchemaTab } from "@/components/browse/hooks";
+import { useSaveScope, useSchemaTab, useScopeParams, withoutVfk } from "./hooks";
 import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
 import { Edit, Eye } from "lucide-react";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
-import { useSchemaTab, withoutVfk } from "./use-schema-tab";
 
 interface SchemaLayoutProps {
   children: React.ReactNode;

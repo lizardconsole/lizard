@@ -42,12 +42,12 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { ConnectionPicker, useConnectionSearch, type ConnectionOption } from "@/components/connections/connection-picker";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, SIDEBAR_VIEW_PINS_OPEN_PREF_KEY } from "./pref-keys";
-import { useExploreViews } from "@/components/use-explore-views";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useExploreViews } from "@/components/hooks";
+import { useDashboards } from "@/components/charts/hooks";
 import { config } from "@/config/client";
 import { ThemeToggle } from "./theme-toggle";
 import { SchemaSection, TableListSkeleton } from "./schema-section";

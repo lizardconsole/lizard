@@ -8,7 +8,7 @@ import { CONNECTION_FILE_ACCEPT, CONNECTION_FILE_EXTENSIONS, connectionFileExten
 import { cn } from "@/lib/utils";
 import { humanize } from "@/lib/introspect/heuristics";
 import type { CurrentConnectionFile, FormState } from "./connection-form-state";
-import type { ConnectionFileUpload } from "./use-connection-file-upload";
+import type { ConnectionFileUpload } from "./hooks";
 import { HeaderRowInput } from "./header-row-input";
 
 export interface FileTabFieldsProps {

@@ -14,7 +14,7 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useDashboards } from "@/components/charts/hooks";
 import type { SettingsTabProps } from "./settings-tab-props";
 
 function exportFilename(name: string): string {
@@ -115,10 +115,17 @@ export function JsonTab({ dash, patch }: SettingsTabProps) {
       <div className="text-[13px] font-semibold">Dashboard JSON</div>
       <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
         A portable definition — name, refresh, variables and panels, with no instance-specific ids. Edit it and apply, or paste one exported
-        from another Lizard. Applying replaces this dashboard&apos;s settings, variables and <em>every</em> panel, with a confirmation first.
+        from another Lizard. Applying replaces this dashboard&apos;s settings, variables and <em>every</em> panel, with a confirmation
+        first.
       </p>
 
-      <JsonEditor value={json} onChange={edit} minRows={16} placeholder="Paste exported dashboard JSON here…" className="h-96 resize-none" />
+      <JsonEditor
+        value={json}
+        onChange={edit}
+        minRows={16}
+        placeholder="Paste exported dashboard JSON here…"
+        className="h-96 resize-none"
+      />
 
       {importError && (
         <p className="text-[12px]" style={{ color: "var(--destructive)" }}>

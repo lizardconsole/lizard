@@ -1,9 +1,8 @@
 "use client";
 
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
-import { useSaveScope } from "../../use-save-scope";
+import { useSaveScope, useSchemaTab } from "../../hooks";
 import { VirtualFkEditor } from "./virtual-fk-editor";
-import { useSchemaTab } from "../../use-schema-tab";
 
 export default function RelationshipsEditTab() {
   const { meta, schemaMeta, connection, invalidate } = useSchemaTab();

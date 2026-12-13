@@ -10,8 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog } from "@/components/dialog";
 import { useAuth } from "@/components/auth-context";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useTags } from "@/components/use-tags";
-import { useExploreViews } from "@/components/use-explore-views";
+import { useExploreViews, useTags } from "@/components/hooks";
 
 export interface SaveViewDialogProps {
   spec: BlockSpec;

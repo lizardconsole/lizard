@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { IndexInfo, TableInfo } from "@/lib/types";
 import { humanize } from "@/lib/introspect/heuristics";
-import { useSchemaTab } from "../use-schema-tab";
+import { useSchemaTab } from "../hooks";
 
 type KeyRole = "Primary key" | "Unique" | "Indexes";
 

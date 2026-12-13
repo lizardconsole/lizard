@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
-import { useConnectionLookup } from "@/components/connections/use-connections";
+import { useConnectionLookup } from "@/components/connections/hooks";
 import type { ValueOption } from "@/lib/types/options";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";

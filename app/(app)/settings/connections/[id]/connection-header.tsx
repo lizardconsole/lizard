@@ -17,8 +17,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
-import { invalidateConnections } from "@/components/connections/use-connections";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { invalidateConnections } from "@/components/connections/hooks";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useConfirm } from "@/hooks/alert";
 import { useAuth } from "@/components/auth-context";
 import { useCurrentLocation } from "@/hooks/redirect";
@@ -27,7 +27,7 @@ import { request } from "@/lib/request";
 import { search } from "@/lib/query-string";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 import type { ConnectionRow } from "../../connection-form-state";
-import { useConnections } from "../../use-connections";
+import { useConnections } from "../../hooks";
 import { ConnectionStatusBadges, ConnectionStatusFailure } from "../connections-tab";
 
 interface ConnectionHeaderProps {

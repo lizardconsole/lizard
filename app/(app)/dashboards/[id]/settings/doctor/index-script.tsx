@@ -8,7 +8,7 @@ import { useCopy } from "@/hooks/copy";
 import { useConfirm } from "@/hooks/alert";
 import { buildIndexScript } from "@/lib/ai/index-coverage";
 import type { IndexDoctorConnection, IndexSuggestion } from "@/lib/types";
-import { useIndexApply, type IndexApplyStatus } from "./use-index-apply";
+import { useIndexApply, type IndexApplyStatus } from "./hooks";
 
 interface IndexScriptProps {
   connection: IndexDoctorConnection;

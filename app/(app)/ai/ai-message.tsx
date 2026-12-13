@@ -3,7 +3,7 @@
 import { Sparkles } from "lucide-react";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { EditQueryDialog } from "./edit-query-dialog";
-import type { Turn } from "./use-ai-conversation";
+import type { Turn } from "./hooks";
 
 export interface AiMessageProps {
   turn: Turn;

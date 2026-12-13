@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EngineIcon } from "@/components/engine-icon";
 import type { ChildrenProps, IndexDoctorConnection } from "@/lib/types";
 import { IndexScript } from "./index-script";
-import { useIndexDoctor, type ConnectionAnalysis } from "./use-index-doctor";
+import { useIndexDoctor, type ConnectionAnalysis } from "./hooks";
 
 interface IndexDoctorTabProps {
   dashboardId: string;

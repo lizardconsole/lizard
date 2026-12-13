@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ForeignKeyInfo, TableInfo, VirtualFk, ResolvedVirtualFk } from "@/lib/types";
 import { SAME_SCHEMA, isPattern, incomingVirtualForeignKeys } from "@/lib/introspect/virtual-fk";
 import { incomingForeignKeys } from "@/lib/introspect/foreign-keys";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { schemaHref } from "@/components/browse/hooks";
 import { Button } from "@/components/ui/button";
 import { useFilterQuery, matchesFilter, FILTER_THRESHOLD, FilterInput } from "../filter-input";
 import { CardGrid, NoMatch, EmptyState } from "../card-list";

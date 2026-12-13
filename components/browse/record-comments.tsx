@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
-import { useComments } from "./use-comments";
+import { useComments } from "./hooks";
 import { useAuth, canManage } from "@/components/auth-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";

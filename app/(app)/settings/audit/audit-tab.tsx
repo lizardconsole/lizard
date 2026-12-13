@@ -18,7 +18,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UserCombobox, useUser } from "../user-combobox";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
-import { useConnection } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/hooks";
 import { DatetimeRangePicker } from "@/components/range-pickers";
 import type { AuditRow } from "@/lib/types";
 

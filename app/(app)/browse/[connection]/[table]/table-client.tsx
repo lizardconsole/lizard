@@ -8,17 +8,26 @@ import { useTableMeta } from "@/components/browse/use-table-meta";
 import { ColumnHeaderMenu } from "@/components/browse/column-header-menu";
 import { TableSkeleton } from "@/components/browse/table-skeleton";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
-import { useLiveUpdates } from "@/components/browse/use-live-updates";
+import {
+  recordEditHref,
+  recordHref,
+  recordNewHref,
+  schemaHref,
+  useColumnVisibility,
+  useColumnWidths,
+  useGroupedRows,
+  useLiveUpdates,
+  useSavedViews,
+  useSchemaParam,
+  useTablePrefs,
+} from "@/components/browse/hooks";
 import { rowsKeyPrefix } from "@/components/browse/data-queries";
-import { useConnection } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/hooks";
 import { NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DataGrid } from "@/components/browse/data-grid";
-import { useColumnVisibility } from "@/components/browse/use-column-visibility";
-import { useColumnWidths } from "@/components/browse/use-column-widths";
-import { useTablePrefs } from "@/components/browse/use-table-prefs";
 import { useGridState, type SortDirection } from "@/components/browse/use-grid-state";
 import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
@@ -29,11 +38,8 @@ import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type Calend
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportDialog } from "@/components/browse/import-dialog";
 import { ExportDialog } from "@/components/export-dialog";
-import { useSchemaParam, recordHref, recordEditHref, recordNewHref, schemaHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { dataApiUrl } from "@/components/browse/data-api";
-import { useGroupedRows } from "@/components/browse/use-grouped-rows";
-import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { RowListResponse, SavedView } from "@/lib/types";
 import type { RowShape } from "@/app/api/data/crud";
@@ -52,7 +58,7 @@ import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/query-schema";
 import type { RawQueryParams } from "@/lib/query-string";
 import { request } from "@/lib/request";
-import { useConnectionTableParams } from "./use-connection-table-params";
+import { useConnectionTableParams } from "./hooks";
 
 const useCalendarQuery = createQuerySchema({
   "cal-y": z.coerce.number().default(0),

@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ExploreView } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Button } from "@/components/ui/button";
-import { useExploreViews } from "@/components/use-explore-views";
+import { useExploreViews } from "@/components/hooks";
 
 interface ViewPinButtonProps {
   view: ExploreView;

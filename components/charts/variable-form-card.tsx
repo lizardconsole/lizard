@@ -18,7 +18,13 @@ import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-ed
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { SearchableSelect } from "@/components/charts/variable-controls";
-import { DEFAULT_AUTOCOMPLETE_LIMIT, hasOptionList, optionsFromResult, PREVIEW_ROW_LIMIT, variablesProblem } from "@/lib/dashboard-variables";
+import {
+  DEFAULT_AUTOCOMPLETE_LIMIT,
+  hasOptionList,
+  optionsFromResult,
+  PREVIEW_ROW_LIMIT,
+  variablesProblem,
+} from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
@@ -223,7 +229,9 @@ function QuerySourceEditor({
           )}
         </div>
       )}
-      {preview?.result && <OptionBadges options={previewOptions} selected={selected} onSelect={onSelectValue} emptyText="No rows returned." />}
+      {preview?.result && (
+        <OptionBadges options={previewOptions} selected={selected} onSelect={onSelectValue} emptyText="No rows returned." />
+      )}
     </FieldGroup>
   );
 }
@@ -418,16 +426,16 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
             </div>
             {draft.type === "multiselect" && (
               <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                A multi-select reaches SQL as a quoted list, so write <span className="code">{`in (\${${draft.name || "name"}})`}</span>. Wrap
-                the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is selected.
+                A multi-select reaches SQL as a quoted list, so write <span className="code">{`in (\${${draft.name || "name"}})`}</span>.
+                Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is selected.
                 {draft.includeAll && " With “All” offered, picking no default values means All."}
               </p>
             )}
             {sqlShapeChanged && (
               <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
                 <TriangleAlert className="size-3.5 shrink-0 mt-px" />
-                Panels using this variable need their SQL changed: a select goes in as one value (
-                {`= '\${${draft.name}}'`}), a multi-select as a list ({`in (\${${draft.name}})`}).
+                Panels using this variable need their SQL changed: a select goes in as one value ({`= '\${${draft.name}}'`}), a multi-select
+                as a list ({`in (\${${draft.name}})`}).
               </p>
             )}
 
@@ -532,8 +540,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
       </FieldGroup>
 
       <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-        {activeFields &&
-          "The value column is substituted into panel SQL; the label column is only for display. "}
+        {activeFields && "The value column is substituted into panel SQL; the label column is only for display. "}
         {hasOptionList(draft) &&
           draft.source.kind === "query" &&
           `Only the first ${config.VARIABLE_OPTIONS_MAX_ROWS} rows become options; use Autocomplete for larger lists. `}

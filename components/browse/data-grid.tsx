@@ -42,7 +42,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { useColumnSearch } from "./use-column-search";
+import { useColumnSearch } from "./hooks";
 
 type Row = Record<string, unknown>;
 

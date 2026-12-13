@@ -99,8 +99,8 @@ function DateRangeCard({ dash, patch }: SettingsTabProps) {
         <div className="min-w-0">
           <div className="text-[13px] font-medium">Date range</div>
           <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as <span className="code">{"${datetime.from}"}</span> /{" "}
-            <span className="code">{"${datetime.to}"}</span>.
+            Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as <span className="code">{"${datetime.from}"}</span>{" "}
+            / <span className="code">{"${datetime.to}"}</span>.
           </p>
         </div>
         <span className="flex-1" />
@@ -171,13 +171,7 @@ export function VariablesTab({ dash, patch }: SettingsTabProps) {
         editing !== "new" && editing?.name === v.name ? (
           <VariableFormCard key={v.name} initial={editing} variables={variables} onCancel={() => setEditing(null)} onSave={save} />
         ) : (
-          <VariableRow
-            key={v.name}
-            variable={v}
-            usedBy={panelsUsing(v.name)}
-            onEdit={() => setEditing(v)}
-            onRemove={() => remove(v)}
-          />
+          <VariableRow key={v.name} variable={v} usedBy={panelsUsing(v.name)} onEdit={() => setEditing(v)} onRemove={() => remove(v)} />
         ),
       )}
       {editing === "new" && <VariableFormCard initial={null} variables={variables} onCancel={() => setEditing(null)} onSave={save} />}

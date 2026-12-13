@@ -8,7 +8,7 @@ import { useRedirect } from "@/hooks/redirect";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConnectionPageForm } from "../../connection-page-form";
-import { useConnection } from "../../../use-connection";
+import { useConnection } from "../../../hooks";
 
 export default function EditConnectionPage() {
   const { id } = useParams<IdParams>();

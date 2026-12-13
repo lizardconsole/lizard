@@ -5,7 +5,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
-import type { ColumnTarget } from "./use-schema-param";
+import type { ColumnTarget } from "./hooks";
 import type { RawQueryParams } from "@/lib/query-string";
 import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";

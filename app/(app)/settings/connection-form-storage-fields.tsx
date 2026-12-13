@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { useCurrentLocation, withSearchParam } from "@/hooks/redirect";
 import type { FormState, StorageTarget } from "./connection-form-state";
-import { useStorages } from "./storage/use-storages";
+import { useStorages } from "./storage/hooks";
 import { NO_AUTOFILL } from "./no-autofill";
 import { HeaderRowInput } from "./header-row-input";
 

@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
-import type { ConnectionOption } from "@/components/connections/use-connections";
+import type { ConnectionOption } from "@/components/connections/hooks";
 import type { ActiveScope, CleanupParams, SetCleanupParams } from "./cleanup-params";
 import { SelectedConnections } from "./selected-connections";
 

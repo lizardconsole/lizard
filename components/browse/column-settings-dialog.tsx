@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
-import { useColumnPatch } from "@/components/browse/use-column-patch";
+import { useColumnPatch } from "@/components/browse/hooks";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { shortType } from "@/lib/introspect/column-details";
 import type { ColumnMeta, TableMeta } from "@/components/browse/use-table-meta";

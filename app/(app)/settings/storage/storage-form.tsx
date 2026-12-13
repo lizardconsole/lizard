@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { NO_AUTOFILL, NO_PASSWORD_AUTOFILL } from "../no-autofill";
-import { useDataRoot, useStorage, useStorages } from "./use-storages";
+import { useDataRoot, useStorage, useStorages } from "./hooks";
 
 interface StorageFormProps {
   id?: string | undefined;

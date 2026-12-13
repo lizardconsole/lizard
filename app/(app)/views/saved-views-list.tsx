@@ -20,7 +20,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useConfirm } from "@/hooks/alert";
 import { useAuth, canManage } from "@/components/auth-context";
-import { useExploreViews } from "@/components/use-explore-views";
+import { useExploreViews } from "@/components/hooks";
 import { ViewPinButton } from "./view-pin-button";
 import { filterViews, viewConnections, viewTags } from "./filter-views";
 

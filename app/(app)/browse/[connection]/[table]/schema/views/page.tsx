@@ -2,10 +2,10 @@
 
 import { usePermission } from "@/hooks/permission";
 import { ViewSettingsEditor } from "./view-settings-editor";
-import { useSchemaTab } from "../use-schema-tab";
+import { useSchemaTab } from "../hooks";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
-import { tableHref } from "@/components/browse/use-schema-param";
+import { tableHref } from "@/components/browse/hooks";
 
 export default function ViewsTab() {
   const { meta, connection, table, schema } = useSchemaTab();

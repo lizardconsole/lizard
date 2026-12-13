@@ -1,6 +1,6 @@
 "use client";
 
-import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
+import { useConnections, type ConnectionOption } from "@/components/connections/hooks";
 import { DataSelect } from "@/components/ui/data-select";
 import { config } from "@/config/client";
 import { useDebounced, useDebounceFn } from "@/hooks/timer";

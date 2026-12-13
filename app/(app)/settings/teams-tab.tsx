@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { TagsFilter } from "@/components/ui/tags-filter";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
-import { useConnection } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/hooks";
 import { UserCombobox, useUser } from "./user-combobox";
 import { teamPageHref } from "./team-page-params";
 import { request } from "@/lib/request";

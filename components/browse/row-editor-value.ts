@@ -1,4 +1,5 @@
 import { toBoolean } from "@/lib/data/widgets";
+import { parseCsvLine } from "@/lib/csv";
 import { splitDateAndTime } from "@/lib/date";
 import type { ColumnMeta } from "./use-table-meta";
 
@@ -8,7 +9,8 @@ interface BufferLikeValue {
 }
 
 export function toInputValue(cm: ColumnMeta, v: unknown): string | string[] {
-  if (v === null || v === undefined) return cm.widget === "tag" ? [] : "";
+  if (v === null || v === undefined) return cm.widget === "tag" || cm.widget === "csv" ? [] : "";
+  if (cm.widget === "csv") return parseCsvLine(String(v));
   if (cm.widget === "toggle") return toBoolean(v) ? "true" : "false";
   if (cm.widget === "json") return typeof v === "string" ? v : JSON.stringify(v, null, 2);
   if (cm.widget === "array") return JSON.stringify(Array.isArray(v) ? v : []);

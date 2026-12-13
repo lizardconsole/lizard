@@ -21,7 +21,7 @@ import { PanelCard } from "./panel-card";
 import { SavedPanel } from "./saved-panel";
 import type { DashboardPanelProps } from "./base-panel";
 import { RowHeader } from "./row-header";
-import { usePrefetchWhenIdle } from "./use-prefetch-when-idle";
+import { usePrefetchWhenIdle } from "./hooks";
 import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";

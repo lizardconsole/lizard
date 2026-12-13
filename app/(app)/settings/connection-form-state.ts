@@ -10,14 +10,12 @@ import { isAbortError } from "@/lib/errors";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
 import { CONNECTION_KIND_IDS, CONNECTION_URI_HINT, connectionKind, connectionKindInfo, type ConnectionKind } from "@/lib/connection-kinds";
-import { useTags } from "@/components/use-tags";
-import { invalidateConnections } from "@/components/connections/use-connections";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useTags } from "@/components/hooks";
+import { invalidateConnections } from "@/components/connections/hooks";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { useConnections } from "./use-connections";
-import { useConnectionTags } from "./use-connection-tags";
-import { useConnectionFileUpload } from "./use-connection-file-upload";
+import { useConnectionFileUpload, useConnectionTags, useConnections } from "./hooks";
 import {
   connectionFileExtension,
   DEFAULT_HEADER_ROW,

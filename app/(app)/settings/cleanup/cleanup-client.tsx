@@ -6,7 +6,7 @@ import { CleanupActionBar } from "./cleanup-action-bar";
 import { ConnectionSwitches } from "./connection-switches";
 import { GlobalSwitches } from "./global-switches";
 import { ScopeSelector } from "./scope-selector";
-import { useCleanup } from "./use-cleanup";
+import { useCleanup } from "./hooks";
 
 export function CleanupClient() {
   const { params, setParams, activeScope, selectedConnections, stats, selectedItemsCount, pending, toggleAll, runClean } = useCleanup();

@@ -15,7 +15,7 @@ import {
   viewSettingsRow,
   maxInlineViews,
   DEFAULT_MAX_INLINE_VIEWS,
-} from "@/components/browse/use-saved-views";
+} from "@/components/browse/hooks";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

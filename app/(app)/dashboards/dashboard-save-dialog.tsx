@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/dialog";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useTags } from "@/components/use-tags";
+import { useTags } from "@/components/hooks";
 import { DashboardShareControl, useMyTeams } from "./dashboard-share-control";
 import { Switch } from "@/components/ui/switch";
 import { useOnceWhen } from "@/hooks/state";

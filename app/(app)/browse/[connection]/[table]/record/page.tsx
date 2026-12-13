@@ -7,7 +7,6 @@ import { Link } from "@/components/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
-import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FkLabels } from "@/lib/types";
@@ -25,6 +24,7 @@ import { isContainer } from "@/components/browse/bson-value";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
 import {
+  useLiveUpdates,
   useSchemaParam,
   tableHref,
   recordHref,
@@ -32,7 +32,7 @@ import {
   recordNewHref,
   type ColumnTarget,
   type TableTarget,
-} from "@/components/browse/use-schema-param";
+} from "@/components/browse/hooks";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
@@ -58,7 +58,8 @@ import { usePermission } from "@/hooks/permission";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import type { ColumnOverride } from "@/lib/types";
 import { ColumnSettingsDialog } from "@/components/browse/column-settings-dialog";
-import { useConnectionTableParams } from "../use-connection-table-params";
+import { parseCsvLine } from "@/lib/csv";
+import { useConnectionTableParams } from "../hooks";
 
 interface RecordResponse {
   row: Record<string, unknown>;
@@ -311,6 +312,14 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
     return (
       <div className="max-h-56 overflow-auto scrollbar-thin font-mono text-[12.5px]">
         {isContainer(parsed, false) ? <DocumentTree value={parsed} expandAll={false} /> : <JsonView value={parsed} />}
+      </div>
+    );
+  }
+
+  if (cm.widget === "csv") {
+    return (
+      <div className="max-h-56 overflow-auto scrollbar-thin font-mono text-[12.5px]">
+        <DocumentTree value={parseCsvLine(String(value))} expandAll={false} />
       </div>
     );
   }

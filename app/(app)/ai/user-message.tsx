@@ -1,6 +1,6 @@
 "use client";
 
-import type { Turn } from "./use-ai-conversation";
+import type { Turn } from "./hooks";
 
 interface UserMessageProps {
   turn: Turn;

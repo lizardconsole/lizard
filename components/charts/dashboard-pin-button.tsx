@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
-import { useDashboards, type DashboardsPage } from "@/components/charts/use-dashboards";
+import { useDashboards, type DashboardsPage } from "@/components/charts/hooks";
 
 interface DashboardPinButtonProps {
   dashboardId: string;

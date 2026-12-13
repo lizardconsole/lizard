@@ -1,8 +1,8 @@
 "use client";
 
 import { ForeignKeyLists } from "./fk-lists";
-import { schemaHref } from "@/components/browse/use-schema-param";
-import { useSchemaTab } from "../use-schema-tab";
+import { schemaHref } from "@/components/browse/hooks";
+import { useSchemaTab } from "../hooks";
 
 export default function RelationshipsTab() {
   const { meta, schemaMeta, connection, table } = useSchemaTab();
