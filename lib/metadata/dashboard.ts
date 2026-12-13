@@ -368,7 +368,13 @@ export async function saveDashboardContent(id: string, content: DashboardContent
           .insertInto("panels")
           .values({ id: p.id, dashboard_id: id, ...values })
           .execute();
-      } else if (values.chart_spec !== JSON.stringify(before.spec) || p.x !== before.x || p.y !== before.y || p.w !== before.w || p.h !== before.h) {
+      } else if (
+        values.chart_spec !== JSON.stringify(before.spec) ||
+        p.x !== before.x ||
+        p.y !== before.y ||
+        p.w !== before.w ||
+        p.h !== before.h
+      ) {
         await db().updateTable("panels").set(values).where("id", "=", p.id).where("dashboard_id", "=", id).execute();
       }
     }

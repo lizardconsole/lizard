@@ -97,7 +97,11 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
 
 export const panelPositionSchema = z
   .object({
-    x: z.number().int().min(0).max(DASHBOARD_GRID_COLUMNS - 1),
+    x: z
+      .number()
+      .int()
+      .min(0)
+      .max(DASHBOARD_GRID_COLUMNS - 1),
     y: z.number().int().min(0).max(100_000),
     w: z.number().int().min(1).max(DASHBOARD_GRID_COLUMNS),
     h: z.number().int().min(1).max(MAX_PANEL_HEIGHT),

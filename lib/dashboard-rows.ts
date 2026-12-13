@@ -20,7 +20,9 @@ export function hiddenPanelIds(rows: DashboardRow[]): Set<string> {
 }
 
 export function rowsWithPanels(rows: DashboardRow[], panelIds: ReadonlySet<string>): DashboardRow[] {
-  return rows.map((r) => (r.panelIds.every((id) => panelIds.has(id)) ? r : { ...r, panelIds: r.panelIds.filter((id) => panelIds.has(id)) }));
+  return rows.map((r) =>
+    r.panelIds.every((id) => panelIds.has(id)) ? r : { ...r, panelIds: r.panelIds.filter((id) => panelIds.has(id)) },
+  );
 }
 
 function bandEnd(rows: DashboardRow[], row: DashboardRow): number {

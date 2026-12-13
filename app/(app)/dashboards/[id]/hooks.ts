@@ -27,9 +27,13 @@ const dashboardDraftSchema = z.object({
   rows: z.array(dashboardRowSchema),
 });
 
-export const useDashboardDraft = createLocalStorage((dashboardId: string) => `dashboard.drafts.${dashboardId}`, dashboardDraftSchema.nullable(), {
-  default: null,
-});
+export const useDashboardDraft = createLocalStorage(
+  (dashboardId: string) => `dashboard.drafts.${dashboardId}`,
+  dashboardDraftSchema.nullable(),
+  {
+    default: null,
+  },
+);
 
 type DatetimeVariable = Extract<DashboardVariable, { type: "daterange" }>;
 

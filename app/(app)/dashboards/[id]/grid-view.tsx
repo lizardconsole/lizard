@@ -223,7 +223,12 @@ export function GridDashboardView({
   }, [dirty]);
 
   async function discardDraft() {
-    if (!(await confirmDiscard("Discard draft?", { description: "Your unsaved panel and row changes will be lost. You'll stay in edit mode." }))) return;
+    if (
+      !(await confirmDiscard("Discard draft?", {
+        description: "Your unsaved panel and row changes will be lost. You'll stay in edit mode.",
+      }))
+    )
+      return;
     setStoredDraft.remove();
     startFresh();
   }

@@ -18,7 +18,11 @@ export function variablesChanged(saved: DashboardVariable[], live: DashboardVari
   return saved.some((dv) => editedVariable(dv, live, autofilled) !== null);
 }
 
-export function variablesToPersist(saved: DashboardVariable[], live: DashboardVariable[], autofilled: ReadonlySet<string>): DashboardVariable[] {
+export function variablesToPersist(
+  saved: DashboardVariable[],
+  live: DashboardVariable[],
+  autofilled: ReadonlySet<string>,
+): DashboardVariable[] {
   return saved.map((dv) => editedVariable(dv, live, autofilled) ?? dv);
 }
 
