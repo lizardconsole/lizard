@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, ChevronLeft, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -58,14 +58,6 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
 
   return (
     <div>
-      <Link
-        href="/settings/connections"
-        className="mb-2 inline-flex items-center gap-1 text-[12.5px] hover:underline"
-        style={{ color: "var(--muted-foreground)" }}
-      >
-        <ChevronLeft className="size-3.5" />
-        Connections
-      </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <div
@@ -114,7 +106,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
           </div>
         </div>
 
-        <ButtonGroup className="shrink-0">
+        <ButtonGroup className="shrink-0 ml-auto">
           <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
             <ArrowUpRight /> Browse data
           </Button>

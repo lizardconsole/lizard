@@ -12,9 +12,7 @@ import { DEFAULT_PANEL_CACHE_SECONDS, QUERY_BATCH_MAX } from "@/config";
 
 const bodySchema = z.object({
   panels: z.array(z.string().min(1)).min(1).max(QUERY_BATCH_MAX),
-  variables: z
-    .record(z.string(), z.union([z.string(), z.array(z.string()), z.object({ from: z.string(), to: z.string() })]))
-    .default({}),
+  variables: z.record(z.string(), z.union([z.string(), z.array(z.string()), z.object({ from: z.string(), to: z.string() })])).default({}),
 });
 
 export async function POST(req: Request, { params }: ParamsProps<IdParams>) {

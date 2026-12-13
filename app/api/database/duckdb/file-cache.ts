@@ -91,7 +91,13 @@ async function fetchShared(key: string, target: string): Promise<boolean> {
   return true;
 }
 
-async function fetchOrBuild(conn: ConnectionConfig, key: string, target: string, widgets: FileColumnWidgets, opts: AbortOptions): Promise<void> {
+async function fetchOrBuild(
+  conn: ConnectionConfig,
+  key: string,
+  target: string,
+  widgets: FileColumnWidgets,
+  opts: AbortOptions,
+): Promise<void> {
   const shared = cacheConfig.kind === "redis";
   await mkdir(path.dirname(target), { recursive: true });
   if (shared && (await fetchShared(key, target).catch(() => false))) return;

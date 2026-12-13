@@ -72,7 +72,7 @@ async function centralDirectory(reader: RangeReader): Promise<CentralDirectory> 
 }
 
 function zip64Values(data: DataView, start: number, end: number): bigint[] {
-  for (let at = start; at + 4 <= end; ) {
+  for (let at = start; at + 4 <= end;) {
     const id = data.getUint16(at, true);
     const length = data.getUint16(at + 2, true);
     if (id === ZIP64_EXTRA) {
@@ -87,7 +87,7 @@ function zip64Values(data: DataView, start: number, end: number): bigint[] {
 
 function findEntry(directory: Uint8Array, name: string): ZipEntry | null {
   const data = view(directory);
-  for (let at = 0; at + CENTRAL_HEADER_SIZE <= directory.length; ) {
+  for (let at = 0; at + CENTRAL_HEADER_SIZE <= directory.length;) {
     if (data.getUint32(at, true) !== CENTRAL_SIGNATURE) throw new Error(INVALID);
     const nameLength = data.getUint16(at + 28, true);
     const extraLength = data.getUint16(at + 30, true);

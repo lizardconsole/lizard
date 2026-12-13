@@ -9,6 +9,7 @@ import {
   listColumnOverridesForConnection,
 } from "@/lib/metadata/store";
 import { bothEndsReadable } from "@/app/api/virtual-fks/access";
+import { supportsSchemas } from "@/lib/connection-files";
 import type { ConnectionCatalog, SchemaCatalog, SchemaDetail } from "@/lib/types";
 
 function pickSchema(catalog: ConnectionCatalog, schema: string | null): SchemaCatalog | undefined {
@@ -38,8 +39,10 @@ export async function loadSchemaDetail(user: User, connectionName: string, schem
           ...v,
           fromConnectionName: from.name,
           fromConnectionEngine: from.engine,
+          fromHasSchemas: supportsSchemas(from),
           toConnectionName: to.name,
           toConnectionEngine: to.engine,
+          toHasSchemas: supportsSchemas(to),
         },
       ];
     }),

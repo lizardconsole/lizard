@@ -98,7 +98,7 @@ export class RelationshipBatchCheck implements Disposable {
       return readSample(row);
     }
 
-    const { sql } = probeSql(getDialect(this.conn.engine), finding, sampleRows);
+    const { sql } = probeSql(getDialect(this.conn.engine), this.conn.name, finding, sampleRows);
     const client = this.idle.pop() ?? (await getClient(this.conn, "read", timezone, { signal }));
     try {
       const res = await client.query(sql, undefined, { signal });

@@ -392,7 +392,9 @@ export async function deleteUser(id: string): Promise<void> {
     ).run(id, id);
     await statement("DELETE FROM saved_views WHERE owner_id = ?").run(id);
     for (const table of ["panels", "dashboard_pins", "dashboard_versions", "dashboard_tags"]) {
-      await statement(`DELETE FROM ${table} WHERE dashboard_id IN (SELECT id FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD})`).run(id);
+      await statement(
+        `DELETE FROM ${table} WHERE dashboard_id IN (SELECT id FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD})`,
+      ).run(id);
     }
     await statement(`DELETE FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD}`).run(id);
     await statement("DELETE FROM dashboard_pins WHERE user_id = ?").run(id);

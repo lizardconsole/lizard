@@ -41,12 +41,11 @@ export function displayValue(meta: TableMeta, row: Row): string {
   );
 }
 
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i;
 function imageField(row: Row, meta: TableMeta): ImageField | null {
   for (const cm of meta.columns) {
-    if (cm.hidden || cm.hiddenInGrid) continue;
+    if (cm.hidden || cm.widget !== "image" || cm.redacted) continue;
     const v = row[cm.col.name];
-    if (typeof v === "string" && /^https?:\/\//.test(v) && IMAGE_RE.test(v)) return { column: cm.col.name, url: v };
+    if (typeof v === "string" && v.trim()) return { column: cm.col.name, url: v.trim() };
   }
   return null;
 }

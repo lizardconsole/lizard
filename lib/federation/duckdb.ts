@@ -122,13 +122,20 @@ export async function runFederated(
   const db = session.conn;
 
   const interrupt = () => session.interrupt();
-  const attachMs = connections.some((c) => c.engine === "duckdb") ? Math.max(FEDERATED_QUERY_TIMEOUT_MS, STORAGE_TIMEOUT_MS) : FEDERATED_QUERY_TIMEOUT_MS;
+  const attachMs = connections.some((c) => c.engine === "duckdb")
+    ? Math.max(FEDERATED_QUERY_TIMEOUT_MS, STORAGE_TIMEOUT_MS)
+    : FEDERATED_QUERY_TIMEOUT_MS;
   let timer = setTimeout(interrupt, attachMs);
   signal.addEventListener("abort", interrupt);
 
   try {
     if (signal.aborted) throw new Error("Query cancelled");
-    const access = await session.bounded(attachConnections(db, connections, remote, { signal }), signal, "Timed out attaching connections", attachMs);
+    const access = await session.bounded(
+      attachConnections(db, connections, remote, { signal }),
+      signal,
+      "Timed out attaching connections",
+      attachMs,
+    );
     clearTimeout(timer);
     timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
     if (remote) {

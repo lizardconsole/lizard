@@ -168,7 +168,9 @@ export function VariableValueControl({ variable, onChange, className = "", dashb
       />
     );
   }
-  return <QueryBackedSelect source={variable.source} variable={variable} dashboardId={dashboardId} onChange={onChange} className={className} />;
+  return (
+    <QueryBackedSelect source={variable.source} variable={variable} dashboardId={dashboardId} onChange={onChange} className={className} />
+  );
 }
 
 interface MultiValueSelectProps {

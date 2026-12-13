@@ -33,9 +33,7 @@ export async function POST(req: Request, { params }: Params) {
     }
 
     const dialect = getDialect(conn.engine);
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(tbl.schema)}.${dialect.quoteIdent(tbl.name)}`
-      : dialect.quoteIdent(tbl.name);
+    const fqtn = dialect.tableRef(conn.name, tbl.schema, tbl.name);
     const sql = `SELECT (${expression}) AS __check FROM ${fqtn} LIMIT 0`;
 
     const timezone = await requestTimezone();

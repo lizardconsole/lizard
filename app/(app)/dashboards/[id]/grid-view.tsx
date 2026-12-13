@@ -558,15 +558,15 @@ export function GridDashboardView({
               </Button>
               {editMode ? (
                 canEdit && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label="Duplicate this dashboard"
-                  title="Duplicate this dashboard"
-                  onClick={() => setDuplicating(true)}
-                >
-                  <Copy className="size-3.5" />
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label="Duplicate this dashboard"
+                    title="Duplicate this dashboard"
+                    onClick={() => setDuplicating(true)}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
                 )
               ) : (
                 <Button

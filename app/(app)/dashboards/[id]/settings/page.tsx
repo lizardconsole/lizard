@@ -81,7 +81,6 @@ interface VariableRowProps {
   onRemove(): void;
 }
 
-
 function variableSummary(v: DashboardVariable): string {
   if (v.type === "daterange") return `${v.from} → ${v.to}`;
   if (v.type === "select") {
@@ -470,12 +469,12 @@ export default function DashboardSettingsPage() {
                     </div>
                   ) : (
                     (dash.ownerName || dash.ownerEmail) && (
-                    <div>
-                      {dash.ownerName ?? dash.ownerEmail}
-                      {dash.ownerName && dash.ownerEmail && (
-                        <span style={{ color: "var(--muted-foreground)" }}> · {dash.ownerEmail}</span>
-                      )}
-                    </div>
+                      <div>
+                        {dash.ownerName ?? dash.ownerEmail}
+                        {dash.ownerName && dash.ownerEmail && (
+                          <span style={{ color: "var(--muted-foreground)" }}> · {dash.ownerEmail}</span>
+                        )}
+                      </div>
                     )
                   )}
                   <div className="mt-1" style={{ color: "var(--muted-foreground)" }}>

@@ -9,7 +9,7 @@ import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { assertStoredFile, claimStorageKey } from "./file-connection";
-import { storageConnectionFormat } from "@/lib/connection-files";
+import { storageConnectionFormat } from "@/lib/storage-formats";
 import { assertStorageConnection } from "@/app/api/database/duckdb/storage-tables";
 
 const getQuery = createSearchParams({

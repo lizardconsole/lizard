@@ -214,5 +214,5 @@ Modes, provider setup and role mapping are in README § Sign-in and single sign-
 ## Deployment
 
 - The Docker image (Node 26.14.0, `Dockerfile`) contains only the standalone build — no sources. Runtime paths go through `joinRuntimePath` / `resolveFromCwd` (`lib/resolve-path.ts`); a bare `path.join(runtimeDir, …)` makes Next's file tracer copy matching source files into the build.
-- `.github/workflows/docker-publish.yml` publishes the image when a GitHub release is published (from the CLI or a UI draft), or by manual dispatch.
+- `.github/workflows/docker-publish.yml` publishes the image when a GitHub release is published (from the CLI or a UI draft), or by manual dispatch. A release tags `<version>`, `<major>.<minor>` and `latest`; a release marked as a pre-release tags only `<version>` and `beta`, so `latest` and `<major>.<minor>` stay on the last stable release.
 - The local dev fleet (`npm run db:up`) and its seeder are described in README § Development and `seed/README.md`.

@@ -17,7 +17,16 @@ const { hydrateTable } = await import("@/app/(app)/browse/[connection]/[table]/h
 const { connectionByNameKey, schemaMetaKey } = await import("@/lib/query-keys");
 
 const user = { id: "u1" } as User;
-const option: ConnectionOption = { id: "c1", name: "main", label: "Main", engine: "postgres", database: "app", tags: [], canWrite: true };
+const option: ConnectionOption = {
+  id: "c1",
+  name: "main",
+  label: "Main",
+  engine: "postgres",
+  database: "app",
+  tags: [],
+  canWrite: true,
+  hasSchemas: true,
+};
 
 function detail(columnCount: number): SchemaDetail {
   const columns = range(0, columnCount).map((i) => ({ name: `c${i}` }));

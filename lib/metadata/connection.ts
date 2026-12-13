@@ -1,6 +1,7 @@
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
 import type { PagedRows } from "@/lib/types/route";
 import type { DbEngine } from "@/lib/types";
+import { supportsSchemas } from "@/lib/connection-files";
 import type { User } from "@/lib/auth/store";
 import { permission } from "@/lib/auth/permission";
 import { LIKE, db, likeEscape } from "./db";
@@ -15,6 +16,7 @@ export interface ConnectionOption {
   database: string;
   tags: string[];
   canWrite: boolean;
+  hasSchemas: boolean;
 }
 
 export interface ConnectionPickerRow {
@@ -25,6 +27,7 @@ export interface ConnectionPickerRow {
   database: string;
   tags: string[];
   readOnly: boolean;
+  hasSchemas: boolean;
 }
 
 export interface ListedConnection extends ConnectionPickerRow {
@@ -44,6 +47,8 @@ interface PickerSelection {
   label: string | null;
   engine: DbEngine;
   database: string;
+  host: string;
+  options: string | null;
   read_only: number;
   tags: string | null;
 }
@@ -54,6 +59,8 @@ const PICKER_COLUMNS = [
   "connections.label",
   "connections.engine",
   "connections.database",
+  "connections.host",
+  "connections.options",
   "connections.read_only",
 ] as const;
 
@@ -66,6 +73,7 @@ function toPickerRow(r: PickerSelection): ConnectionPickerRow {
     database: r.database,
     tags: r.tags ? (JSON.parse(r.tags) as string[]) : [],
     readOnly: !!r.read_only,
+    hasSchemas: supportsSchemas(r),
   };
 }
 
@@ -78,6 +86,7 @@ export function toConnectionOption(row: ConnectionPickerRow, actorCanWrite: bool
     database: row.database,
     tags: row.tags,
     canWrite: !row.readOnly && actorCanWrite,
+    hasSchemas: row.hasSchemas,
   };
 }
 

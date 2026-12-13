@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -7,6 +7,7 @@ import { gzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionInput, TableInfo } from "@/lib/types";
 import { NEVER_ABORTED } from "@/lib/timeout";
+import { HIVE_LAYOUT_OPTION } from "@/lib/connection-files";
 import { testMetadataUrl } from "../support/metadata-url";
 
 vi.mock("@/lib/auth/permission", () => ({ permission: Object.assign(vi.fn(), { metadata: vi.fn() }) }));
@@ -41,6 +42,18 @@ async function writeDeltaTable(path: string, columns: string, select: string): P
     await session.run(`ATTACH '${path}' AS target (TYPE delta)`);
     await session.run(`CREATE TABLE target.target (${columns})`);
     await session.run(`INSERT INTO target.target ${select}`);
+  } finally {
+    session.disconnectSync();
+    instance.closeSync();
+  }
+}
+
+async function writeIcebergTable(path: string, select: string): Promise<void> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const session = await instance.connect();
+  try {
+    await session.run("INSTALL iceberg; LOAD iceberg;");
+    await session.run(`COPY (${select}) TO '${path}' (FORMAT iceberg)`);
   } finally {
     session.disconnectSync();
     instance.closeSync();
@@ -90,7 +103,12 @@ describe("data storage", () => {
   });
 
   it("keeps a saved secret when an edit leaves it blank", async () => {
-    const s = await storages.addStorage({ name: "keep_secret", provider: "s3", location: "s3://keep/", secret: { keyId: "k", secret: "s1" } });
+    const s = await storages.addStorage({
+      name: "keep_secret",
+      provider: "s3",
+      location: "s3://keep/",
+      secret: { keyId: "k", secret: "s1" },
+    });
     const updated = await storages.updateStorage(s.id, { label: "Kept", secret: { keyId: "k2" } });
     expect(updated.secret).toEqual({ keyId: "k2", secret: "s1" });
     expect(updated.label).toBe("Kept");
@@ -122,7 +140,9 @@ describe("data storage", () => {
     expect(resolved.url).toBe("s3://url-lake/warehouse/sales/orders");
     expect((await storages.resolveStorageUrl("parquet://Lake_S3/events/")).url).toBe("s3://url-lake/warehouse/events/");
     expect((await storages.resolveStorageUrl("delta://Lake_S3")).url).toBe("s3://url-lake/warehouse/");
-    expect((await storages.resolveStorageUrl("csv://local_lake/orders/part-0.csv")).url).toBe(join(dataRoot, "lake", "orders", "part-0.csv"));
+    expect((await storages.resolveStorageUrl("csv://local_lake/orders/part-0.csv")).url).toBe(
+      join(dataRoot, "lake", "orders", "part-0.csv"),
+    );
   });
 
   it("treats an unknown or renamed storage like an unknown host", async () => {
@@ -192,7 +212,8 @@ describe("Delta Lake connections", () => {
     const outside = join(dataRoot, "lake", "orders", "part-0.csv");
     await expect(client.query(`SELECT * FROM read_csv('${outside}')`, undefined, { signal })).rejects.toThrow("Permission");
 
-    const joined = "SELECT c.name, count(*) AS n FROM shop_lake.main.orders o JOIN shop_lake.main.customers c ON o.id = c.id GROUP BY c.name";
+    const joined =
+      "SELECT c.name, count(*) AS n FROM shop_lake.main.orders o JOIN shop_lake.main.customers c ON o.id = c.id GROUP BY c.name";
     const federated = await runFederated([conn], joined, joined, { signal });
     expect(federated.rows.map((r) => [r.name, Number(r.n)])).toEqual([["Ada", 1]]);
     const escape = `SELECT * FROM read_csv('${outside}')`;
@@ -202,18 +223,27 @@ describe("Delta Lake connections", () => {
 
   it("reports a missing storage or an empty path when testing", async () => {
     expect(await probe("delta://delta_local/delta/orders", "orders")).toBeNull();
-    expect(await probe("delta://delta_local/lake", "lake")).toContain("No Delta tables");
+    expect(await probe("delta://delta_local/lake", "lake")).toContain("No Delta Lake tables");
     expect(await probe("delta://nowhere/delta", "delta")).toContain('Storage "nowhere" not found');
   });
 
-  it("turns first-level folders into schemas", async () => {
+  it("turns first-level folders into schemas only with the Hive layout", async () => {
     const root = join(dataRoot, "nested");
     await writeDeltaTable(join(root, "customers"), "id BIGINT", "SELECT 1");
     await writeDeltaTable(join(root, "sales", "orders"), "id BIGINT", "SELECT 2");
     await writeDeltaTable(join(root, "sales", "refunds"), "id BIGINT", "SELECT 3");
     await writeDeltaTable(join(root, "archive.db", "refunds"), "id BIGINT", "SELECT 4");
     await writeDeltaTable(join(root, "deep", "eu", "orders"), "id BIGINT", "SELECT 5");
-    const conn = await store.addConnection(deltaConnection("nested_lake", "delta://delta_local/nested"));
+
+    const flat = await store.addConnection(deltaConnection("flat_lake", "delta://delta_local/nested"));
+    const flatCatalog = await introspectFile(flat, { signal: NEVER_ABORTED });
+    expect(flatCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["customers"]]]);
+    await store.deleteConnection(flat.id);
+
+    const conn = await store.addConnection({
+      ...deltaConnection("nested_lake", "delta://delta_local/nested"),
+      options: HIVE_LAYOUT_OPTION,
+    });
 
     const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([
@@ -224,14 +254,74 @@ describe("Delta Lake connections", () => {
 
     const client = new DuckdbFileClient(conn);
     const signal = AbortSignal.timeout(20_000);
-    const { rows } = await client.query("SELECT (SELECT id FROM sales.refunds) AS s, (SELECT id FROM archive.refunds) AS a, (SELECT id FROM customers) AS c", undefined, { signal });
+    const { rows } = await client.query(
+      "SELECT (SELECT id FROM sales.refunds) AS s, (SELECT id FROM archive.refunds) AS a, (SELECT id FROM customers) AS c",
+      undefined,
+      { signal },
+    );
     expect(rows.map((r) => [Number(r.s), Number(r.a), Number(r.c)])).toEqual([[3, 4, 1]]);
+    await store.deleteConnection(conn.id);
+  });
+
+  it("reads Iceberg tables, with and without a version hint, and Hive layout", async () => {
+    const root = join(dataRoot, "ice");
+    await writeIcebergTable(join(root, "customers"), "SELECT range AS id FROM range(3)");
+    await writeIcebergTable(join(root, "sales", "orders"), "SELECT range AS id FROM range(5)");
+    rmSync(join(root, "sales", "orders", "metadata", "version-hint.text"));
+
+    const flat = await store.addConnection(deltaConnection("ice_flat", "iceberg://delta_local/ice"));
+    const flatCatalog = await introspectFile(flat, { signal: NEVER_ABORTED });
+    expect(flatCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["customers"]]]);
+    await store.deleteConnection(flat.id);
+
+    const conn = await store.addConnection({ ...deltaConnection("ice_hive", "iceberg://delta_local/ice"), options: HIVE_LAYOUT_OPTION });
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([
+      ["main", ["customers"]],
+      ["sales", ["orders"]],
+    ]);
+    const client = new DuckdbFileClient(conn);
+    const { rows } = await client.query(
+      "SELECT (SELECT count(*) FROM customers) AS c, (SELECT count(*) FROM sales.orders) AS o",
+      undefined,
+      { signal: AbortSignal.timeout(20_000) },
+    );
+    expect(rows.map((r) => [Number(r.c), Number(r.o)])).toEqual([[3, 5]]);
+    await store.deleteConnection(conn.id);
+
+    expect(await probe("iceberg://delta_local/missing", "ice_missing")).toContain("No Apache Iceberg tables found");
+  });
+
+  it("loads folders that clash with existing or reserved schemas", async () => {
+    const root = join(dataRoot, "clashing");
+    await writeDeltaTable(join(root, "orders"), "id BIGINT", "SELECT 1");
+    await writeDeltaTable(join(root, "main.db", "Orders"), "id BIGINT", "SELECT 2");
+    await writeDeltaTable(join(root, "sales", "orders"), "id BIGINT", "SELECT 3");
+    await writeDeltaTable(join(root, "information_schema", "audit"), "id BIGINT", "SELECT 5");
+    const conn = await store.addConnection({ ...deltaConnection("sales", "delta://delta_local/clashing"), options: HIVE_LAYOUT_OPTION });
+
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name).sort()])).toEqual([
+      ["main", ["audit", "orders"]],
+      ["sales", ["orders"]],
+    ]);
+
+    const { PATCH } = await import("@/app/api/data/[connection]/[table]/key/route");
+    const res = await PATCH(
+      new Request("http://x/api/data/sales/orders/key?schema=sales", { method: "PATCH", body: JSON.stringify({ columns: ["id"] }) }),
+      { params: Promise.resolve({ connection: "sales", table: "orders" }) },
+    );
+    expect(res.status).toBe(200);
     await store.deleteConnection(conn.id);
   });
 
   it("saves a configured key only when its columns identify each row", async () => {
     const root = join(dataRoot, "keyed");
-    await writeDeltaTable(join(root, "events"), "id BIGINT, kind VARCHAR", "SELECT * FROM (VALUES (1, 'a'), (1, 'b'), (2, NULL)) t(id, kind)");
+    await writeDeltaTable(
+      join(root, "events"),
+      "id BIGINT, kind VARCHAR",
+      "SELECT * FROM (VALUES (1, 'a'), (1, 'b'), (2, NULL)) t(id, kind)",
+    );
     await writeDeltaTable(join(root, "labels"), "id BIGINT", "SELECT * FROM range(3)");
     const conn = await store.addConnection(deltaConnection("keyed_lake", "delta://delta_local/keyed"));
     await store.setTableOverride({
@@ -309,7 +399,9 @@ describe("duckdb:// storage files", () => {
       await session.run("INSTALL excel; LOAD excel;");
       await session.run(`COPY (SELECT 1 AS id, 'a' AS kind) TO '${join(files, "events", "a.parquet")}' (FORMAT parquet)`);
       await session.run(`COPY (SELECT 2 AS id, 'b' AS kind) TO '${join(files, "events", "b.parquet")}' (FORMAT parquet)`);
-      await session.run(`COPY (SELECT range AS id, 'n' || range AS name FROM range(3)) TO '${join(files, "book.xlsx")}' (FORMAT xlsx, HEADER true, SHEET 'People')`);
+      await session.run(
+        `COPY (SELECT range AS id, 'n' || range AS name FROM range(3)) TO '${join(files, "book.xlsx")}' (FORMAT xlsx, HEADER true, SHEET 'People')`,
+      );
       await session.run(`ATTACH '${join(files, "app.duckdb")}' AS app`);
       await session.run("CREATE TABLE app.main.accounts AS SELECT 7 AS id");
       await session.run("CREATE TABLE app.main.owners (id INTEGER PRIMARY KEY, email TEXT UNIQUE)");
@@ -401,7 +493,7 @@ describe("duckdb:// storage files", () => {
   });
 
   it("copies each sheet of an Excel workbook into a table", async () => {
-    const rows = await rowsOf("duckdb://files_local/book.xlsx", "SELECT count(*) AS n FROM \"People\"");
+    const rows = await rowsOf("duckdb://files_local/book.xlsx", 'SELECT count(*) AS n FROM "People"');
     expect(Number(rows[0]!.n)).toBe(3);
   });
 

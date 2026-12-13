@@ -47,7 +47,6 @@ import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, SIDEBAR_VIEW_PINS_OPEN_PREF_KEY } from "./pref-keys";
 import { useExploreViews } from "@/components/use-explore-views";
-import { supportsSchemas } from "@/lib/types";
 import { useDashboards } from "@/components/charts/use-dashboards";
 import { config } from "@/config/client";
 import { ThemeToggle } from "./theme-toggle";
@@ -354,7 +353,7 @@ export function Sidebar() {
           )}
         </SidebarGroup>
 
-        {conn && !schemasError && supportsSchemas(conn.engine) && (conn.engine === "postgres" || allSchemas.length > 1) && (
+        {conn && !schemasError && conn.hasSchemas && (
           <SidebarGroup className="group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between mb-1">
               <SidebarGroupLabel>Schemas</SidebarGroupLabel>
@@ -488,7 +487,7 @@ export function Sidebar() {
                 connectionId={conn.id}
                 connectionName={conn.name}
                 schemaName={schemaName}
-                includeSchemaInUrl={supportsSchemas(conn.engine)}
+                includeSchemaInUrl={conn.hasSchemas}
                 tableQ={tableQ}
                 showHidden={showHidden}
                 onToggleHidden={setShowHidden}

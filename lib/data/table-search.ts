@@ -1,5 +1,5 @@
 import type { ConnectionConfig } from "@/lib/types";
-import { supportsSchemas } from "@/lib/types";
+import { supportsSchemas } from "@/lib/connection-files";
 import { listTableNames } from "@/lib/introspect/table-names";
 import { listTableOverridesForConnection } from "@/lib/metadata/store";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -53,7 +53,7 @@ export async function runTableSearch(connections: ConnectionConfig[], params: Pa
       const entries = await listTableNames(conn);
       if (entries.length === 0) return;
       const overrides = await listTableOverridesForConnection(conn.id);
-      const hasSchema = supportsSchemas(conn.engine);
+      const hasSchema = supportsSchemas(conn);
       for (const e of entries) {
         if (schemaFilter && !e.schema.toLowerCase().startsWith(schemaFilter)) continue;
         const o = resolveTableOverride(overrides, conn.id, e.schema, e.name);

@@ -173,7 +173,12 @@ describe("duckdb file connections", () => {
     expect(csvRows.rows).toHaveLength(2);
     closePools("titled-csv");
 
-    const xlsx = fileConnection("titled-xlsx", "xlsx/titled.xlsx", "titled.xlsx", formatFileOptions({ filename: "titled.xlsx", headerRow: 2 }));
+    const xlsx = fileConnection(
+      "titled-xlsx",
+      "xlsx/titled.xlsx",
+      "titled.xlsx",
+      formatFileOptions({ filename: "titled.xlsx", headerRow: 2 }),
+    );
     const sheet = await query(xlsx, `select * from "Report"`);
     expect(sheet.fields.map((f) => f.name)).toEqual(["id", "name", "city"]);
     expect(sheet.rows).toEqual([

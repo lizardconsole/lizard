@@ -10,6 +10,8 @@ export interface Dialect {
 
   quoteIdent(name: string): string;
 
+  tableRef(catalog: string, schema: string, table: string): string;
+
   placeholder(i: number): string;
 
   castToText(expr: string): string;
@@ -26,7 +28,6 @@ export interface Dialect {
 
   readonly supportsReturning: boolean;
   readonly supportsArrays: boolean;
-  readonly supportsSchemas: boolean;
   readonly supportsSavepoints: boolean;
 
   beginReadOnly(): string[];

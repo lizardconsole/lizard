@@ -14,13 +14,9 @@ export interface ProbeSql {
   params: unknown[];
 }
 
-function qualify(dialect: Dialect, schema: string, table: string): string {
-  return dialect.supportsSchemas ? `${dialect.quoteIdent(schema)}.${dialect.quoteIdent(table)}` : dialect.quoteIdent(table);
-}
-
-export function probeSql(dialect: Dialect, target: ProbeTarget, sampleRows: number): ProbeSql {
-  const source = qualify(dialect, target.fromSchema, target.fromTable);
-  const destination = qualify(dialect, target.toSchema, target.toTable);
+export function probeSql(dialect: Dialect, catalog: string, target: ProbeTarget, sampleRows: number): ProbeSql {
+  const source = dialect.tableRef(catalog, target.fromSchema, target.fromTable);
+  const destination = dialect.tableRef(catalog, target.toSchema, target.toTable);
 
   const alias = (i: number) => dialect.quoteIdent(`c${i}`);
   const projection = target.pairs.map((p, i) => `${dialect.quoteIdent(p.from)} AS ${alias(i)}`).join(", ");

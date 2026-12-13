@@ -22,7 +22,6 @@ import {
 } from "@/lib/introspect/heuristics";
 import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } from "@/lib/introspect/virtual-fk";
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
-import { supportsSchemas } from "@/lib/types";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
 import { splitDateAndTime } from "@/lib/date";
 import { CurrencyCell } from "./currency-cell";
@@ -86,7 +85,7 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
   const cOverrides = resolveColumnOverrides(schemaMeta.columnOverrides, conn.id, schema, tableName);
   const vfks = schemaMeta.virtualFks.filter((v) => vfkMatchesSource(v, conn.id, schema, tableName));
 
-  const hasSchema = supportsSchemas(conn.engine);
+  const hasSchema = conn.hasSchemas;
 
   const table = promoteColumns(rawTable, cOverrides);
 
@@ -110,7 +109,7 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
         : vfk && vfkColumn
           ? {
               connection: vfk.toConnectionName,
-              schema: supportsSchemas(vfk.toConnectionEngine) ? resolveToSchema(vfk, schema) : undefined,
+              schema: vfk.toHasSchemas ? resolveToSchema(vfk, schema) : undefined,
               table: vfk.toTable,
               column: vfkColumn,
             }

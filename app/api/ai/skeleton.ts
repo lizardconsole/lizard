@@ -1,5 +1,5 @@
-import type { Catalog } from "@/lib/types";
-import { catalogToDbml, schema2prompt, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
+import type { Catalog, ConnectionCatalog } from "@/lib/types";
+import { catalogToDbml, isSingleSchemaFile, schema2prompt, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
 import { LLM_SKELETON_CHAR_BUDGET } from "@/config";
 import { lines } from "@/lib/str";
 import { catalogConnectionNameResolver, scopedTables } from "./catalog-text";
@@ -72,8 +72,9 @@ function collectTableKeys(tables: TableKeySource[]): Set<string> {
   return keys;
 }
 
-function tableLabel(scope: string[] | undefined, connectionName: string, schema: string, name: string): string {
-  return scope?.length === 1 && scope[0] === connectionName ? `${schema}.${name}` : `${connectionName}.${schema}.${name}`;
+function tableLabel(scope: string[] | undefined, conn: ConnectionCatalog, schema: string, name: string): string {
+  const local = isSingleSchemaFile(conn) ? name : `${schema}.${name}`;
+  return scope?.length === 1 && scope[0] === conn.connectionName ? local : `${conn.connectionName}.${local}`;
 }
 
 function buildPrunedDbml(
@@ -91,9 +92,7 @@ function buildPrunedDbml(
     resolveConnectionName: resolve,
     subgraphTableKeys: subgraph.subgraphTableKeys,
   });
-  const allNames = [...scopedTables(catalog, scope)].map(({ conn, table }) =>
-    tableLabel(scope, conn.connectionName, table.schema, table.name),
-  );
+  const allNames = [...scopedTables(catalog, scope)].map(({ conn, table }) => tableLabel(scope, conn, table.schema, table.name));
   const tableIndex = `// Tables in scope (full definitions below only for the most relevant): ${cappedNames(allNames, budget * NAME_LIST_SHARE).join(", ")}`;
   if (schema2prompt(lines.dual(tableIndex, text)).length > budget) return null;
 
@@ -141,7 +140,7 @@ function buildBudgetedDbml(catalog: Catalog, scope: string[] | undefined, budget
       shownKeys.add(`${conn.connectionName}.${table.schema}.${table.name}`);
       shown.push({ connectionName: conn.connectionName, schema: table.schema, name: table.name });
     } else {
-      hidden.push(tableLabel(scope, conn.connectionName, table.schema, table.name));
+      hidden.push(tableLabel(scope, conn, table.schema, table.name));
     }
   }
 

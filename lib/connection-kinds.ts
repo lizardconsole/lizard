@@ -1,12 +1,11 @@
 import type { DbEngine, NetworkEngine } from "@/lib/types";
-import { storageConnectionFormat, type StorageConnectionFormat } from "@/lib/connection-files";
+import { STORAGE_FORMAT_IDS, STORAGE_FORMATS, storageConnectionFormat, type StorageFormatId } from "@/lib/storage-formats";
 
-export const CONNECTION_KIND_IDS = ["postgres", "mysql", "mongo", "delta", "duckdb"] as const satisfies readonly (
-  | NetworkEngine
-  | StorageConnectionFormat
-)[];
+const NETWORK_KIND_IDS = ["postgres", "mysql", "mongo"] as const satisfies readonly NetworkEngine[];
 
-export type ConnectionKind = (typeof CONNECTION_KIND_IDS)[number];
+export const CONNECTION_KIND_IDS = [...NETWORK_KIND_IDS, ...STORAGE_FORMAT_IDS] as const;
+
+export type ConnectionKind = (typeof NETWORK_KIND_IDS)[number] | StorageFormatId;
 
 export interface ConnectionKindInfo {
   kind: ConnectionKind;
@@ -26,8 +25,13 @@ export const CONNECTION_KINDS: ConnectionKindInfo[] = [
   },
   { kind: "mysql", engine: "mysql", label: "MySQL", scheme: "mysql://", example: "mysql://user:password@host:3306/database" },
   { kind: "mongo", engine: "mongo", label: "MongoDB", scheme: "mongodb://", example: "mongodb://user:password@host:27017/database" },
-  { kind: "delta", engine: "duckdb", label: "Delta Lake", scheme: "delta://", example: "delta://storage/path" },
-  { kind: "duckdb", engine: "duckdb", label: "DuckDB file", scheme: "duckdb://", example: "duckdb://storage/orders.xlsx" },
+  ...Object.values(STORAGE_FORMATS).map((format) => ({
+    kind: format.id,
+    engine: "duckdb" as const,
+    label: format.label,
+    scheme: `${format.id}://`,
+    example: format.example,
+  })),
 ];
 
 export function connectionKindInfo(kind: ConnectionKind): ConnectionKindInfo {

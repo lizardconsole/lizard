@@ -19,7 +19,7 @@ import { ForeignKeyLists } from "../fk-lists";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useSchemaMeta, type TableMeta } from "@/components/browse/use-table-meta";
 import { useConnections, useConnection } from "@/components/connections/use-connections";
-import { singleSchemaName, supportsSchemas } from "@/lib/types";
+import { singleSchemaName } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import {
   Combobox,
@@ -82,7 +82,7 @@ export function VirtualFkEditor({
 
   const { data: connectionOptions = [] } = useConnections();
   const { connection: toConn } = useConnection(toConnection || undefined);
-  const toConnHasSchema = !!toConn && supportsSchemas(toConn.engine);
+  const toConnHasSchema = !!toConn?.hasSchemas;
   const { schemas: toConnSchemas, isLoading: toSchemasLoading } = useConnectionSchemas(toConnHasSchema ? toConnection : undefined);
   const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
@@ -270,7 +270,7 @@ export function VirtualFkEditor({
                         const name = picked?.name ?? "";
                         setToConnection(name);
                         setToTable("");
-                        const hasSchema = !!picked && supportsSchemas(picked.engine);
+                        const hasSchema = !!picked?.hasSchemas;
                         setToSchema(!picked || hasSchema ? "" : singleSchemaName(picked));
                       }}
                       getValue={(c) => c.name}

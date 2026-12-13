@@ -6,10 +6,6 @@ export const DB_ENGINES: DbEngine[] = ["postgres", "mysql", "mongo", "duckdb"];
 
 export const NETWORK_ENGINES: NetworkEngine[] = ["postgres", "mysql", "mongo"];
 
-export function supportsSchemas(engine: DbEngine): boolean {
-  return engine === "postgres" || engine === "duckdb";
-}
-
 export const FILE_CONNECTION_SCHEMA = "main";
 
 export interface SchemaOwner {

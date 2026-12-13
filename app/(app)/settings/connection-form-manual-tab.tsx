@@ -2,6 +2,7 @@
 
 import { type ChangeEvent, type Dispatch, type SetStateAction } from "react";
 import { CONNECTION_KINDS, connectionKind, connectionKindInfo, type ConnectionKind } from "@/lib/connection-kinds";
+import { isStorageFormatId } from "@/lib/storage-formats";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DataSelect } from "@/components/ui/data-select";
@@ -28,6 +29,7 @@ export interface ManualTabFieldsProps {
   knownTags: string[];
   connectionId: string | undefined;
   setStorageTarget(target: StorageTarget): void;
+  savedHiveLayout: boolean;
 }
 
 export function ManualTabFields({
@@ -45,9 +47,10 @@ export function ManualTabFields({
   knownTags,
   connectionId,
   setStorageTarget,
+  savedHiveLayout,
 }: ManualTabFieldsProps) {
   const kind = connectionKind(form.engine, form.host);
-  const storageFormat = kind === "delta" || kind === "duckdb" ? kind : null;
+  const storageFormat = isStorageFormatId(kind) ? kind : null;
 
   return (
     <>
@@ -93,28 +96,34 @@ export function ManualTabFields({
           </div>
           {storageFormat ? (
             <div className="sm:col-span-9">
-              <StorageFields id={id} form={form} format={storageFormat} setStorageTarget={setStorageTarget} />
+              <StorageFields
+                id={id}
+                form={form}
+                format={storageFormat}
+                setStorageTarget={setStorageTarget}
+                savedHiveLayout={savedHiveLayout}
+              />
             </div>
           ) : (
             <>
-          <div className="sm:col-span-6">
-            <label className="label" htmlFor={`${id}-host`}>
-              Host
-            </label>
-            <Input
-              id={`${id}-host`}
-              value={form.host}
-              onChange={set("host")}
-              placeholder={form.engine === "mongo" ? "host or host1,host2" : "localhost"}
-              {...NO_AUTOFILL}
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <label className="label" htmlFor={`${id}-port`}>
-              Port
-            </label>
-            <Input id={`${id}-port`} value={form.port} onChange={set("port")} />
-          </div>
+              <div className="sm:col-span-6">
+                <label className="label" htmlFor={`${id}-host`}>
+                  Host
+                </label>
+                <Input
+                  id={`${id}-host`}
+                  value={form.host}
+                  onChange={set("host")}
+                  placeholder={form.engine === "mongo" ? "host or host1,host2" : "localhost"}
+                  {...NO_AUTOFILL}
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="label" htmlFor={`${id}-port`}>
+                  Port
+                </label>
+                <Input id={`${id}-port`} value={form.port} onChange={set("port")} />
+              </div>
             </>
           )}
         </div>
@@ -129,114 +138,126 @@ export function ManualTabFields({
       <div className="border-t border-border pt-3 mt-2">
         {!storageFormat && (
           <>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Database Credentials</h3>
-        {!useSeparateReadWrite ? (
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label" htmlFor={`${id}-read-user`}>
-                Username (optional)
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Database Credentials</h3>
+            {!useSeparateReadWrite ? (
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="label" htmlFor={`${id}-read-user`}>
+                    Username (optional)
+                  </label>
+                  <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="db_user" {...NO_AUTOFILL} />
+                </div>
+                <div>
+                  <label className="label" htmlFor={`${id}-read-password`}>
+                    Password (optional)
+                  </label>
+                  <Input
+                    id={`${id}-read-password`}
+                    type="password"
+                    value={form.readPassword}
+                    onChange={set("readPassword")}
+                    placeholder={passwordPlaceholder}
+                    {...NO_PASSWORD_AUTOFILL}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="label" htmlFor={`${id}-read-user`}>
+                    Read user (SELECT role)
+                  </label>
+                  <Input
+                    id={`${id}-read-user`}
+                    value={form.readUser}
+                    onChange={set("readUser")}
+                    placeholder="lizard_read"
+                    {...NO_AUTOFILL}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor={`${id}-read-password`}>
+                    Read password
+                  </label>
+                  <Input
+                    id={`${id}-read-password`}
+                    type="password"
+                    value={form.readPassword}
+                    onChange={set("readPassword")}
+                    placeholder={passwordPlaceholder}
+                    {...NO_PASSWORD_AUTOFILL}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor={`${id}-write-user`}>
+                    Write user (CRUD role)
+                  </label>
+                  <Input
+                    id={`${id}-write-user`}
+                    value={form.writeUser}
+                    onChange={set("writeUser")}
+                    placeholder="lizard_write"
+                    {...NO_AUTOFILL}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor={`${id}-write-password`}>
+                    Write password
+                  </label>
+                  <Input
+                    id={`${id}-write-password`}
+                    type="password"
+                    value={form.writePassword}
+                    onChange={set("writePassword")}
+                    placeholder={passwordPlaceholder}
+                    {...NO_PASSWORD_AUTOFILL}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+                  <Checkbox checked={form.readOnly} onCheckedChange={(checked) => setForm((f) => ({ ...f, readOnly: checked === true }))} />
+                  Mark as Read-only connection (blocks write operations in Lizard)
+                </label>
+
+                <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+                  <Checkbox checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked === true }))} />
+                  Use SSL connection
+                </label>
+              </div>
+
+              <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+                <Checkbox checked={useSeparateReadWrite} onCheckedChange={(checked) => setUseSeparateReadWrite(checked === true)} />
+                Use separate write credentials
               </label>
-              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="db_user" {...NO_AUTOFILL} />
+
+              {form.engine === "mongo" && (
+                <p className="text-[12px] text-muted-foreground">
+                  MongoDB has no read-only query mode, so the read user's role is the only thing stopping a query from writing. Use a user
+                  with the built-in <code>read</code> role for reads, and separate write credentials (<code>readWrite</code>) only if you
+                  want to edit documents in Lizard.
+                </p>
+              )}
             </div>
-            <div>
-              <label className="label" htmlFor={`${id}-read-password`}>
-                Password (optional)
-              </label>
-              <Input
-                id={`${id}-read-password`}
-                type="password"
-                value={form.readPassword}
-                onChange={set("readPassword")}
-                placeholder={passwordPlaceholder}
-                {...NO_PASSWORD_AUTOFILL}
+
+            <div className="border-t border-border pt-3 mt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Target Database</h3>
+              <DatabaseSelect
+                value={form.database}
+                onChange={onDatabaseChange}
+                connectionId={connectionId}
+                engine={form.engine}
+                host={form.host}
+                port={form.port}
+                readUser={form.readUser}
+                readPassword={form.readPassword}
+                ssl={form.ssl}
+                options={form.options}
               />
             </div>
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label" htmlFor={`${id}-read-user`}>
-                Read user (SELECT role)
-              </label>
-              <Input id={`${id}-read-user`} value={form.readUser} onChange={set("readUser")} placeholder="lizard_read" {...NO_AUTOFILL} />
-            </div>
-            <div>
-              <label className="label" htmlFor={`${id}-read-password`}>
-                Read password
-              </label>
-              <Input
-                id={`${id}-read-password`}
-                type="password"
-                value={form.readPassword}
-                onChange={set("readPassword")}
-                placeholder={passwordPlaceholder}
-                {...NO_PASSWORD_AUTOFILL}
-              />
-            </div>
-            <div>
-              <label className="label" htmlFor={`${id}-write-user`}>
-                Write user (CRUD role)
-              </label>
-              <Input id={`${id}-write-user`} value={form.writeUser} onChange={set("writeUser")} placeholder="lizard_write" {...NO_AUTOFILL} />
-            </div>
-            <div>
-              <label className="label" htmlFor={`${id}-write-password`}>
-                Write password
-              </label>
-              <Input
-                id={`${id}-write-password`}
-                type="password"
-                value={form.writePassword}
-                onChange={set("writePassword")}
-                placeholder={passwordPlaceholder}
-                {...NO_PASSWORD_AUTOFILL}
-              />
-            </div>
-          </div>
-        )}
-
-        <div className="mt-3 flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-              <Checkbox checked={form.readOnly} onCheckedChange={(checked) => setForm((f) => ({ ...f, readOnly: checked === true }))} />
-              Mark as Read-only connection (blocks write operations in Lizard)
-            </label>
-
-            <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-              <Checkbox checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked === true }))} />
-              Use SSL connection
-            </label>
-          </div>
-
-          <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-            <Checkbox checked={useSeparateReadWrite} onCheckedChange={(checked) => setUseSeparateReadWrite(checked === true)} />
-            Use separate write credentials
-          </label>
-
-          {form.engine === "mongo" && (
-            <p className="text-[12px] text-muted-foreground">
-              MongoDB has no read-only query mode, so the read user's role is the only thing stopping a query from writing. Use a user with
-              the built-in <code>read</code> role for reads, and separate write credentials (<code>readWrite</code>) only if you want to
-              edit documents in Lizard.
-            </p>
-          )}
-        </div>
-
-        <div className="border-t border-border pt-3 mt-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Target Database</h3>
-          <DatabaseSelect
-            value={form.database}
-            onChange={onDatabaseChange}
-            connectionId={connectionId}
-            engine={form.engine}
-            host={form.host}
-            port={form.port}
-            readUser={form.readUser}
-            readPassword={form.readPassword}
-            ssl={form.ssl}
-            options={form.options}
-          />
-        </div>
           </>
         )}
 

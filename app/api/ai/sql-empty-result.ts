@@ -1,5 +1,6 @@
 import type { ColumnInfo, ConnectionCatalog, ConnectionConfig, TableInfo } from "@/lib/types";
 import { getClient } from "@/app/api/database";
+import { getDialect } from "@/app/api/database/registry";
 import { TEXT_UDTS } from "@/lib/introspect/heuristics";
 import { quoteTableIdent, runReadOnlyQuery } from "./tools/safe-query";
 
@@ -58,10 +59,7 @@ function textLike(column: ColumnInfo): boolean {
 
 function probeSql(conn: ConnectionConfig, table: TableInfo, column: string, literal: string): string {
   const col = quoteTableIdent(conn.engine, column);
-  const from =
-    conn.engine === "mysql"
-      ? quoteTableIdent(conn.engine, table.name)
-      : `${quoteTableIdent(conn.engine, table.schema)}.${quoteTableIdent(conn.engine, table.name)}`;
+  const from = getDialect(conn.engine).tableRef(conn.name, table.schema, table.name);
   const asText = conn.engine === "mysql" ? `CAST(${col} AS CHAR)` : `${col}::text`;
   return `SELECT ${asText} AS v FROM ${from} WHERE LOWER(TRIM(${asText})) = LOWER(TRIM(${literal})) LIMIT 1`;
 }

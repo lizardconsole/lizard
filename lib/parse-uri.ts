@@ -1,5 +1,6 @@
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
-import { fileStem, storageConnectionFormat } from "@/lib/connection-files";
+import { fileStem } from "@/lib/connection-files";
+import { STORAGE_FORMAT_IDS, storageConnectionFormat } from "@/lib/storage-formats";
 
 export interface ParsedUri {
   engine: DbEngine;
@@ -113,7 +114,7 @@ function parseMongoUri(s: string): ParsedUri | null {
   );
 }
 
-const URI_IN_TEXT = /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|delta|duckdb):\/\/\S+/i;
+const URI_IN_TEXT = new RegExp(`(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|${STORAGE_FORMAT_IDS.join("|")}):\\/\\/\\S+`, "i");
 
 function storageDatabase(u: URL): string {
   const segments = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);

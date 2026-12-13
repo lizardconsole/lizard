@@ -92,8 +92,10 @@ export interface Catalog {
 export interface ResolvedVirtualFk extends VirtualFk {
   fromConnectionName: string;
   fromConnectionEngine: DbEngine;
+  fromHasSchemas: boolean;
   toConnectionName: string;
   toConnectionEngine: DbEngine;
+  toHasSchemas: boolean;
 }
 
 export interface SchemaDetail extends SchemaCatalog {

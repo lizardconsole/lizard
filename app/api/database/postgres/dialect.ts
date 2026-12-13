@@ -7,6 +7,10 @@ export const postgresDialect: Dialect = {
     return `"${name.replaceAll('"', '""')}"`;
   },
 
+  tableRef(_catalog, schema, table) {
+    return `${this.quoteIdent(schema)}.${this.quoteIdent(table)}`;
+  },
+
   placeholder(i) {
     return `$${i}`;
   },
@@ -36,7 +40,6 @@ export const postgresDialect: Dialect = {
 
   supportsReturning: true,
   supportsArrays: true,
-  supportsSchemas: true,
   supportsSavepoints: true,
 
   beginReadOnly() {

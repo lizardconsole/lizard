@@ -7,9 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import type { FormState } from "./connection-form-state";
 import { connectionKind, connectionKindInfo } from "@/lib/connection-kinds";
 import { NO_AUTOFILL } from "./no-autofill";
-import { storageConnectionFormat } from "@/lib/connection-files";
-import { parseConnectionUri } from "@/lib/parse-uri";
-import { fileTypeLabels } from "@/lib/file-types";
+import { ConnectionUriHelp } from "./connection-uri-help";
 
 export interface UriTabFieldsProps {
   id: string;
@@ -36,7 +34,6 @@ export function UriTabFields({
   uriAccess,
   setUriAccess,
 }: UriTabFieldsProps) {
-  const isDelta = storageConnectionFormat(parseConnectionUri(uri)?.host ?? form.host) === "delta";
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
@@ -83,51 +80,38 @@ export function UriTabFields({
             {uriMsg}
           </p>
         )}
-      </div>
-      {form.engine === "duckdb" ? (
-        <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-          Storage connections are read-only, and credentials come from the storage named in the URI.{" "}
-          {isDelta ? (
-            <>
-              Every folder with a <code>_delta_log</code> under the path becomes a table.
-            </>
-          ) : (
-            <>
-              {fileTypeLabels((t) => t.reader === "view")} files are read in place (<code>*</code> matches many{" "}
-              {fileTypeLabels((t) => !!t.glob)} files as one table); {fileTypeLabels((t) => t.reader === "copy")} files are copied
-              into Lizard&apos;s cache; {fileTypeLabels((t) => t.reader === "attach")} files are opened read-only.{" "}
-              {fileTypeLabels((t) => !!t.compressible)} files can also be <code>.gz</code> or <code>.zst</code>.
-            </>
-          )}
-        </p>
-      ) : (
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="label">Access</label>
-          <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
-            <Switch checked={uriAccess === "readwrite"} onCheckedChange={(checked) => setUriAccess(checked ? "readwrite" : "readonly")} />
-            {uriAccess === "readwrite" ? "Read-write" : "Read-only"}
-          </label>
-          <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
-            {uriAccess === "readonly"
-              ? "Saved without write credentials — this connection can only be browsed, not edited."
-              : "The URI's credentials are used for both reading and writing."}
-          </p>
-        </div>
-        <div>
-          <label className="label" htmlFor={`${id}-ssl`}>
-            SSL
-          </label>
-          <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
-            <Switch id={`${id}-ssl`} checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked }))} />
-            {form.ssl ? "Enabled" : "Disabled"}
-          </label>
-          <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
-            Not sure how to add SSL to the URI itself? Toggle this instead of appending{" "}
-            {form.engine === "mongo" ? "?ssl=true" : "?sslmode=require"} yourself.
-          </p>
+        <div className="mt-1">
+          <ConnectionUriHelp id={id} />
         </div>
       </div>
+      {form.engine !== "duckdb" && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="label">Access</label>
+            <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
+              <Switch checked={uriAccess === "readwrite"} onCheckedChange={(checked) => setUriAccess(checked ? "readwrite" : "readonly")} />
+              {uriAccess === "readwrite" ? "Read-write" : "Read-only"}
+            </label>
+            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+              {uriAccess === "readonly"
+                ? "Saved without write credentials — this connection can only be browsed, not edited."
+                : "The URI's credentials are used for both reading and writing."}
+            </p>
+          </div>
+          <div>
+            <label className="label" htmlFor={`${id}-ssl`}>
+              SSL
+            </label>
+            <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer">
+              <Switch id={`${id}-ssl`} checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked }))} />
+              {form.ssl ? "Enabled" : "Disabled"}
+            </label>
+            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+              Not sure how to add SSL to the URI itself? Toggle this instead of appending{" "}
+              {form.engine === "mongo" ? "?ssl=true" : "?sslmode=require"} yourself.
+            </p>
+          </div>
+        </div>
       )}
     </div>
   );

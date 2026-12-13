@@ -84,7 +84,15 @@ describe("variable values sent by viewers", () => {
   it("round-trips only names and values onto the saved definitions", () => {
     const values = variableValues([
       { name: "region", label: "x", type: "text", value: "us" },
-      { name: "plan", label: "x", type: "select", multi: true, value: "pro", values: ["pro", "team"], source: { kind: "static", options: [] } },
+      {
+        name: "plan",
+        label: "x",
+        type: "select",
+        multi: true,
+        value: "pro",
+        values: ["pro", "team"],
+        source: { kind: "static", options: [] },
+      },
       { name: "period", label: "x", type: "daterange", from: "2026-01-01", to: "2026-01-31", includeTime: false },
     ]);
     expect(values).toEqual({ region: "us", plan: ["pro", "team"], period: { from: "2026-01-01", to: "2026-01-31" } });

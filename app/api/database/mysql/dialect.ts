@@ -7,6 +7,10 @@ export const mysqlDialect: Dialect = {
     return `\`${name.replaceAll("`", "``")}\``;
   },
 
+  tableRef(_catalog, _schema, table) {
+    return this.quoteIdent(table);
+  },
+
   placeholder() {
     return "?";
   },
@@ -50,7 +54,6 @@ export const mysqlDialect: Dialect = {
 
   supportsReturning: false,
   supportsArrays: false,
-  supportsSchemas: false,
   supportsSavepoints: true,
 
   beginReadOnly() {

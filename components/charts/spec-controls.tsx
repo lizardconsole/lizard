@@ -14,7 +14,6 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { useConnection } from "@/components/connections/use-connections";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
-import { supportsSchemas } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
@@ -87,7 +86,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const link = spec.linkTo;
   const linkConnection = link?.connection ?? "";
   const { connection: linkConn } = useConnection(linkConnection || undefined);
-  const linkHasSchema = !!linkConn && supportsSchemas(linkConn.engine);
+  const linkHasSchema = !!linkConn?.hasSchemas;
   const { schemas: linkSchemas } = useConnectionSchemas(linkHasSchema ? linkConnection : undefined);
   const linkSchema = link?.schema ?? "";
   const { schemaMeta: linkSchemaMeta } = useSchemaMeta(linkConnection || undefined, linkHasSchema ? linkSchema || undefined : undefined);

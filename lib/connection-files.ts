@@ -1,4 +1,6 @@
 import { FILE_TYPES, fileTypeOf, type FileType, type UploadFileExtension } from "@/lib/file-types";
+import type { DbEngine } from "@/lib/types";
+import { lakeStorageFormat } from "@/lib/storage-formats";
 
 export { fileStem, stripCompression } from "@/lib/file-types";
 
@@ -11,6 +13,15 @@ export const CONNECTION_FILE_TYPES = Object.fromEntries(
 export interface FileConnectionOptions {
   filename: string | null;
   headerRow: number;
+  hiveLayout: boolean;
+}
+
+export const HIVE_LAYOUT_OPTION = "layout=hive";
+
+export interface SchemaSupport {
+  engine: DbEngine;
+  host: string;
+  options: string | null;
 }
 
 export const DEFAULT_HEADER_ROW = 1;
@@ -24,14 +35,23 @@ export function parseHeaderRow(value: string | null): number {
 
 export function parseFileOptions(options: string | null | undefined): FileConnectionOptions {
   const params = new URLSearchParams(options ?? "");
-  return { filename: params.get("filename"), headerRow: parseHeaderRow(params.get("header")) };
+  return {
+    filename: params.get("filename"),
+    headerRow: parseHeaderRow(params.get("header")),
+    hiveLayout: params.get("layout") === "hive",
+  };
 }
 
-export function formatFileOptions({ filename, headerRow }: FileConnectionOptions): string {
+export function formatFileOptions({ filename, headerRow }: Omit<FileConnectionOptions, "hiveLayout">): string {
   const params = new URLSearchParams();
   if (filename) params.set("filename", filename);
   params.set("header", String(headerRow));
   return params.toString();
+}
+
+export function supportsSchemas({ engine, host, options }: SchemaSupport): boolean {
+  if (engine === "postgres") return true;
+  return engine === "duckdb" && lakeStorageFormat(host) !== null && parseFileOptions(options).hiveLayout;
 }
 
 export function hasHeaderRow(filename: string): boolean {
@@ -50,17 +70,6 @@ export interface UploadedConnectionFile {
   filename: string;
   extension: ConnectionFileExtension;
   size: number;
-}
-
-export const STORAGE_CONNECTION_FORMATS = ["delta", "duckdb"] as const;
-
-export type StorageConnectionFormat = (typeof STORAGE_CONNECTION_FORMATS)[number];
-
-export function storageConnectionFormat(host: string): StorageConnectionFormat | null {
-  const end = host.indexOf("://");
-  if (end <= 0) return null;
-  const scheme = host.slice(0, end).toLowerCase();
-  return STORAGE_CONNECTION_FORMATS.find((format) => format === scheme) ?? null;
 }
 
 export function connectionFileExtension(filename: string): ConnectionFileExtension | null {

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { AbortOptions, ConnectionConfig, DataStorage } from "@/lib/types";
-import { storageConnectionFormat } from "@/lib/connection-files";
+import { storageConnectionFormat } from "@/lib/storage-formats";
 import { prepareStorage } from "@/lib/data-storage/duckdb";
 import { openFileRange, type RangeReader } from "@/lib/data-storage/range-reader";
 import { resolveStorageUrl } from "@/lib/data-storage/store";

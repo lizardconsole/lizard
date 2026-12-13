@@ -11,7 +11,7 @@ import { useAuth } from "@/components/auth-context";
 import { useConnection } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
 import { SchemaPicker } from "@/components/connections/schema-picker";
-import { supportsSchemas, type TableInfo } from "@/lib/types";
+import type { TableInfo } from "@/lib/types";
 import type { ValueOption } from "@/lib/types/options";
 import { humanize } from "@/lib/introspect/heuristics";
 import { DataSelect } from "@/components/ui/data-select";
@@ -261,7 +261,7 @@ export default function ConnectionPage() {
           schemaName={activeSchema}
           search={search}
           sort={sort}
-          includeSchemaInUrl={supportsSchemas(conn.engine)}
+          includeSchemaInUrl={conn.hasSchemas}
         />
       )}
     </div>

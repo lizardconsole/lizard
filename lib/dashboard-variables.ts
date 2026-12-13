@@ -272,7 +272,8 @@ export function withVariableValues(definitions: DashboardVariable[], values: Var
   return definitions.map((def): DashboardVariable => {
     const value = values[def.name];
     if (value === undefined) return def;
-    if (def.type === "daterange") return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
+    if (def.type === "daterange")
+      return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
     if (def.type === "select" && def.multi) return Array.isArray(value) ? { ...def, values: value, value: value[0] ?? "" } : def;
     return typeof value === "string" ? { ...def, value } : def;
   });

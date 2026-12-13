@@ -3,7 +3,7 @@
 import { request } from "@/lib/request";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useConnection } from "@/components/connections/use-connections";
-import { singleSchemaName, supportsSchemas } from "@/lib/types";
+import { singleSchemaName } from "@/lib/types";
 
 function queryKey(connectionName: string | undefined) {
   return ["connection-schemas", connectionName] as const;
@@ -11,7 +11,7 @@ function queryKey(connectionName: string | undefined) {
 
 export function useConnectionSchemas(connectionName: string | undefined) {
   const { connection: conn, isLoading: connLoading } = useConnection(connectionName);
-  const needsFetch = !connLoading && (!conn || supportsSchemas(conn.engine));
+  const needsFetch = !connLoading && (!conn || conn.hasSchemas);
 
   const query = useQuery<string[]>({
     queryKey: queryKey(connectionName),
@@ -23,7 +23,7 @@ export function useConnectionSchemas(connectionName: string | undefined) {
     staleTime: 60 * 60_000,
   });
 
-  if (conn && !supportsSchemas(conn.engine)) {
+  if (conn && !conn.hasSchemas) {
     return { schemas: [singleSchemaName(conn)], isLoading: false, error: null };
   }
   return { schemas: query.data ?? [], isLoading: connLoading || query.isLoading, error: query.error as Error | null };

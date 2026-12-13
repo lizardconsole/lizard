@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
-import { hasHeaderRow, type StorageConnectionFormat } from "@/lib/connection-files";
+import { AlertTriangle, Plus } from "lucide-react";
+import { hasHeaderRow } from "@/lib/connection-files";
+import { STORAGE_FORMATS, isLakeFormat, type StorageFormatId } from "@/lib/storage-formats";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { useCurrentLocation, withSearchParam } from "@/hooks/redirect";
@@ -14,8 +16,9 @@ import { HeaderRowInput } from "./header-row-input";
 export interface StorageFieldsProps {
   id: string;
   form: FormState;
-  format: StorageConnectionFormat;
+  format: StorageFormatId;
   setStorageTarget(target: StorageTarget): void;
+  savedHiveLayout: boolean;
 }
 
 interface StoragePath {
@@ -23,23 +26,19 @@ interface StoragePath {
   path: string;
 }
 
-const PATH_PLACEHOLDERS: Record<StorageConnectionFormat, string> = {
-  delta: "sales",
-  duckdb: "orders.xlsx",
-};
-
 function storagePath(host: string): StoragePath {
   const url = URL.parse(host);
   if (!url) return { storage: "", path: "" };
   return { storage: url.host, path: decodeURIComponent(url.pathname.replace(/^\/+/, "")) };
 }
 
-export function StorageFields({ id, form, format, setStorageTarget }: StorageFieldsProps) {
+export function StorageFields({ id, form, format, setStorageTarget, savedHiveLayout }: StorageFieldsProps) {
   const { data: storages = [] } = useStorages();
   const location = useCurrentLocation();
   const { storage, path } = storagePath(form.host);
-  const target = { format, storage, path, headerRow: form.headerRow };
+  const target = { format, storage, path, headerRow: form.headerRow, hiveLayout: form.hiveLayout };
   const createHref = withSearchParam("/settings/storage/create", "redirect", location);
+  const lake = isLakeFormat(format);
 
   return (
     <div className="flex flex-col gap-3">
@@ -65,7 +64,7 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
             className="code"
             value={path}
             onChange={(e) => setStorageTarget({ ...target, path: e.target.value })}
-            placeholder={PATH_PLACEHOLDERS[format]}
+            placeholder={STORAGE_FORMATS[format].pathPlaceholder}
             {...NO_AUTOFILL}
           />
         </div>
@@ -81,7 +80,28 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
             onChange={(headerRow) => setStorageTarget({ ...target, headerRow })}
           />
         )}
+        {lake && (
+          <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
+            <Checkbox
+              checked={form.hiveLayout}
+              onCheckedChange={(checked) => setStorageTarget({ ...target, hiveLayout: checked === true })}
+            />
+            Hive layout: first-level folders are schemas (sales/orders → sales.orders)
+          </label>
+        )}
       </div>
+      {lake && !form.hiveLayout && savedHiveLayout && (
+        <p className="flex items-start gap-1.5 text-[12px] text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="size-3.5 shrink-0 mt-px" />
+          Turning Hive layout off removes the tables in subfolders (like sales.orders) from this connection. Saved views, dashboards,
+          relationships and table settings that use them will stop working.
+        </p>
+      )}
+      {lake && !form.hiveLayout && !savedHiveLayout && (
+        <p className="text-[12px] text-muted-foreground">
+          Only tables directly in this folder load. Tables in subfolders need Hive layout.
+        </p>
+      )}
     </div>
   );
 }

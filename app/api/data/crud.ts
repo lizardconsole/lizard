@@ -213,9 +213,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
 
     const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
     const offset = Math.max(params.page, 0) * pageSize;
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-      : dialect.quoteIdent(table.name);
+    const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
     const selectCols = await selectColumnsFor(
       conn,
@@ -362,9 +360,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const groupByRef = `${table.column(params.groupBy)}`;
     const groupExpr = params.groupKind === "day" ? table.column(params.groupBy).dateTrunc() : groupByRef;
 
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-      : dialect.quoteIdent(table.name);
+    const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
     const perGroup = Math.min(Math.max(params.perGroup, 1), 200);
     const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
@@ -511,9 +507,7 @@ export async function runExport(
     const clauses = [filterClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-      : dialect.quoteIdent(table.name);
+    const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
     const cols = await selectColumnsFor(
       conn,
@@ -606,12 +600,8 @@ export async function listLinkedRows(
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
-    const fqJunction = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(junction.schema)}.${dialect.quoteIdent(junctionTable)}`
-      : dialect.quoteIdent(junctionTable);
-    const fqOther = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(resolvedOtherSchema)}.${dialect.quoteIdent(otherTableName)}`
-      : dialect.quoteIdent(otherTableName);
+    const fqJunction = dialect.tableRef(conn.name, junction.schema, junctionTable);
+    const fqOther = dialect.tableRef(conn.name, resolvedOtherSchema, otherTableName);
 
     const selectDisplay = otherTable.column(display).toText("o");
     const selectOtherPk = otherTable.column(otherPk).toText("o");
@@ -809,9 +799,7 @@ export async function fetchFkLabels(
 
           const client = await getClient(job.targetConn, "read", timezone, { signal });
           try {
-            const fqTable = targetDialect.supportsSchemas
-              ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
-              : targetDialect.quoteIdent(job.table);
+            const fqTable = targetDialect.tableRef(job.targetConn.name, job.schema, job.table);
 
             const selectDisplay = targetTableSql.column(display).toText("t");
 
@@ -895,9 +883,7 @@ export async function getRow(
   const timezone = await requestTimezone();
   const client = await getClient(conn, "read", timezone, { signal });
   try {
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
     const selectSql = table.columns.map((c) => c.toSelect()).join(", ");
     const res = await client.query(`SELECT ${selectSql} FROM ${fqtn} WHERE ${where}`, values, { signal });
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
@@ -945,9 +931,7 @@ export async function referenceOptions(
       matches.push(refCol.caseInsensitiveLike(dialect.placeholder(params.length)));
       where = `WHERE ${matches.join(" OR ")}`;
     }
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
     const selectId = refCol.toText();
     const selectLabel = table.column(display).toText();
@@ -1000,9 +984,7 @@ export async function columnSuggestions(
       params.push(`%${escapeLike(search, dialect.likeEscapeChar)}%`);
       where += ` AND ${colInfo.caseInsensitiveLike(dialect.placeholder(params.length))}`;
     }
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
     const res = await client.query(`SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`, params, {
       signal,
@@ -1108,9 +1090,7 @@ export async function createRow(
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const placeholders = cols.map((_, i) => dialect.placeholder(i + 1));
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `INSERT INTO ${fqtn} (${cols.map((c) => table.column(c)).join(", ")})
@@ -1199,9 +1179,7 @@ export async function importRows(
   }
   assertNotAborted(signal);
   const dialect = getDialect(conn.engine);
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
   const columnSql = targetColumns.map((c) => table.column(c)).join(", ");
   const batchSize = Math.max(1, Math.min(IMPORT_BATCH_SIZE, Math.floor(MAX_BIND_PARAMS / targetColumns.length)));
 
@@ -1323,9 +1301,7 @@ export async function updateRow(
       "optimistic concurrency check requested but skipped — no updated_at-like column found",
     );
   }
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `UPDATE ${fqtn} SET ${sets.join(", ")} WHERE ${where}${returningClause}`;
@@ -1409,9 +1385,7 @@ export async function deleteRow(
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
   const where = pkWhere(table, pk, values, dialect);
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
   const sql = `DELETE FROM ${fqtn} WHERE ${where}`;
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
@@ -1526,9 +1500,7 @@ export async function distinctColumnValues(
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
     const col = table.column(columnName).ref();
 
     const res = await client.query(`SELECT ${col} AS value FROM ${fqtn} WHERE ${col} IS NOT NULL LIMIT 500`, [], {

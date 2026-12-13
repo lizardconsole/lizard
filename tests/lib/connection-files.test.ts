@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFileOptions, hasHeaderRow, parseFileOptions } from "@/lib/connection-files";
+import { formatFileOptions, hasHeaderRow, parseFileOptions, supportsSchemas } from "@/lib/connection-files";
 import { singleSchemaName } from "@/lib/types";
 
 describe("singleSchemaName", () => {
@@ -16,12 +16,26 @@ describe("singleSchemaName", () => {
 describe("file connection options", () => {
   it("round-trips the file name and header row", () => {
     const options = formatFileOptions({ filename: "Expense Report.xlsx", headerRow: 3 });
-    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", headerRow: 3 });
+    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", headerRow: 3, hiveLayout: false });
   });
 
   it("defaults to the first row when nothing is set", () => {
-    expect(parseFileOptions(null)).toEqual({ filename: null, headerRow: 1 });
-    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, headerRow: 1 });
+    expect(parseFileOptions(null)).toEqual({ filename: null, headerRow: 1, hiveLayout: false });
+    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, headerRow: 1, hiveLayout: false });
+  });
+
+  it("reads the Hive layout option", () => {
+    expect(parseFileOptions("layout=hive").hiveLayout).toBe(true);
+    expect(parseFileOptions("layout=flat").hiveLayout).toBe(false);
+  });
+
+  it("gives schemas only to Postgres and Hive-layout Delta connections", () => {
+    expect(supportsSchemas({ engine: "postgres", host: "db", options: null })).toBe(true);
+    expect(supportsSchemas({ engine: "mysql", host: "db", options: null })).toBe(false);
+    expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: "layout=hive" })).toBe(true);
+    expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: null })).toBe(false);
+    expect(supportsSchemas({ engine: "duckdb", host: "iceberg://lake/", options: "layout=hive" })).toBe(true);
+    expect(supportsSchemas({ engine: "duckdb", host: "duckdb://files/app.duckdb", options: "layout=hive" })).toBe(false);
   });
 
   it("reads the older true/false header setting", () => {

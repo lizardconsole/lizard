@@ -5,13 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FolderSearch, Loader2, TriangleAlert } from "lucide-react";
-import {
-  STORAGE_PROVIDERS,
-  STORAGE_PROVIDER_LABELS,
-  type StorageProvider,
-  type StorageSummary,
-  type StorageUrlStyle,
-} from "@/lib/types";
+import { STORAGE_PROVIDERS, STORAGE_PROVIDER_LABELS, type StorageProvider, type StorageSummary, type StorageUrlStyle } from "@/lib/types";
 import { request } from "@/lib/request";
 import { useOnceWhen } from "@/hooks/state";
 import { useRedirect } from "@/hooks/redirect";
@@ -259,7 +253,12 @@ export function StorageForm({ id }: StorageFormProps) {
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_10rem] gap-3">
               <Field>
                 <FieldLabel htmlFor="storage-region">Region</FieldLabel>
-                <Input id="storage-region" value={form.region} onChange={(e) => update({ region: e.target.value })} placeholder="us-east-1" />
+                <Input
+                  id="storage-region"
+                  value={form.region}
+                  onChange={(e) => update({ region: e.target.value })}
+                  placeholder="us-east-1"
+                />
               </Field>
               <Field>
                 <FieldLabel htmlFor="storage-endpoint">Endpoint (optional)</FieldLabel>
@@ -313,8 +312,8 @@ export function StorageForm({ id }: StorageFormProps) {
             ) : (
               dataRoot?.root && (
                 <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                  The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>./files</code> is resolved from there. Leave
-                  it empty to use the whole folder.
+                  The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>./files</code> is resolved from there.
+                  Leave it empty to use the whole folder.
                 </p>
               )
             ))}

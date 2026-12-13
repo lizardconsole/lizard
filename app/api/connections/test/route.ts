@@ -3,7 +3,7 @@ import { ok, fail } from "@/lib/api";
 import { probeCredentials } from "@/app/api/database/postgres/pool";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
-import { storageConnectionFormat } from "@/lib/connection-files";
+import { storageConnectionFormat } from "@/lib/storage-formats";
 import { probeStorageConnection } from "@/app/api/database/duckdb/pool";
 import { permission } from "@/lib/auth/permission";
 import { isAbortError } from "@/lib/errors";

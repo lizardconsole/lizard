@@ -193,12 +193,7 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
         )}
 
         {canModify && (
-          <Button
-            variant="secondary"
-            size="sm"
-            style={{ color: "var(--destructive)" }}
-            onClick={deleteUser}
-          >
+          <Button variant="secondary" size="sm" style={{ color: "var(--destructive)" }} onClick={deleteUser}>
             Delete
           </Button>
         )}

@@ -28,9 +28,7 @@ function plural(n: number, word: string): string {
 async function assertUnique(req: Request, conn: ConnectionConfig, table: TableInfo, columns: string[]): Promise<void> {
   if (conn.engine === "mongo") return;
   const dialect = getDialect(conn.engine);
-  const target = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-    : dialect.quoteIdent(table.name);
+  const target = dialect.tableRef(conn.name, table.schema, table.name);
   const cols = columns.map((c) => dialect.quoteIdent(c));
   const sql = `SELECT
     (SELECT count(*) FROM (SELECT 1 AS one FROM ${target} GROUP BY ${cols.join(", ")} HAVING count(*) > 1) dup) AS duplicates,

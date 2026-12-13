@@ -9,13 +9,7 @@ import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
-import {
-  CONNECTION_KIND_IDS,
-  CONNECTION_URI_HINT,
-  connectionKind,
-  connectionKindInfo,
-  type ConnectionKind,
-} from "@/lib/connection-kinds";
+import { CONNECTION_KIND_IDS, CONNECTION_URI_HINT, connectionKind, connectionKindInfo, type ConnectionKind } from "@/lib/connection-kinds";
 import { useTags } from "@/components/use-tags";
 import { invalidateConnections } from "@/components/connections/use-connections";
 import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
@@ -27,11 +21,11 @@ import { useConnectionFileUpload } from "./use-connection-file-upload";
 import {
   connectionFileExtension,
   DEFAULT_HEADER_ROW,
+  HIVE_LAYOUT_OPTION,
   formatFileOptions,
   parseFileOptions,
-  storageConnectionFormat,
-  type StorageConnectionFormat,
 } from "@/lib/connection-files";
+import { isLakeFormat, isStorageFormatId, storageConnectionFormat, type StorageFormatId } from "@/lib/storage-formats";
 import { slugify } from "@/lib/slug";
 
 export interface ConnectionRow {
@@ -70,6 +64,7 @@ export interface FormState {
   readOnly: boolean;
   options: string;
   headerRow: number;
+  hiveLayout: boolean;
   tags: string[];
   description: string;
 }
@@ -82,10 +77,11 @@ export interface TestResult {
 export type ConnectionFormMode = "create" | "edit";
 
 export interface StorageTarget {
-  format: StorageConnectionFormat;
+  format: StorageFormatId;
   storage: string;
   path: string;
   headerRow: number;
+  hiveLayout: boolean;
 }
 
 export interface CurrentConnectionFile {
@@ -116,6 +112,7 @@ const BLANK: FormState = {
   readOnly: false,
   options: "",
   headerRow: DEFAULT_HEADER_ROW,
+  hiveLayout: false,
   tags: [],
   description: "",
 };
@@ -125,13 +122,19 @@ const useConnectionFormParams = createQuerySchema({
   engine: z.enum(CONNECTION_KIND_IDS).optional(),
 });
 
-function isStorageKind(kind: ConnectionKind): kind is StorageConnectionFormat {
-  return kind === "delta" || kind === "duckdb";
+function storageUri({ host, options }: ConnectionRow): string {
+  return options ? `${host}?${options}` : host;
+}
+
+function storageTargetQuery({ format, headerRow, hiveLayout }: StorageTarget): string {
+  if (format === "duckdb" && headerRow !== DEFAULT_HEADER_ROW) return `?header=${headerRow}`;
+  if (isLakeFormat(format) && hiveLayout) return `?${HIVE_LAYOUT_OPTION}`;
+  return "";
 }
 
 function blankForKind(kind: ConnectionKind | undefined): FormState {
   if (!kind || kind === BLANK.engine) return BLANK;
-  if (isStorageKind(kind)) return { ...BLANK, engine: "duckdb", host: `${kind}://`, port: "0" };
+  if (isStorageFormatId(kind)) return { ...BLANK, engine: "duckdb", host: `${kind}://`, port: "0" };
   return { ...BLANK, engine: kind, port: String(DEFAULT_PORTS[kind]) };
 }
 
@@ -161,6 +164,7 @@ function toFormState(initial: ConnectionRow | undefined): FormState {
     readOnly: initial.readOnly ?? false,
     options: initial.options ?? "",
     headerRow: parseFileOptions(initial.options).headerRow,
+    hiveLayout: parseFileOptions(initial.options).hiveLayout,
     tags: initial.tags ?? [],
     description: initial.description ?? "",
   };
@@ -175,18 +179,14 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const [labelTouched, setLabelTouched] = useState(mode === "edit");
   const [nameTouched, setNameTouched] = useState(mode === "edit");
   const storageInitial = initial?.engine === "duckdb" && storageConnectionFormat(initial.host) !== null;
-  const [uri, setUri] = useState(storageInitial ? initial!.host : "");
+  const [uri, setUri] = useState(storageInitial ? storageUri(initial!) : "");
   const [uriMsg, setUriMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const currentFile = initial?.engine === "duckdb" && !storageInitial ? toCurrentFile(initial) : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
   const fileTabUnavailable = !config.features.storage || mode === "edit";
-  const activeTab: ConnectionFormTab = currentFile
-    ? "file"
-    : tab === "file" && fileTabUnavailable
-      ? defaultTab
-      : (tab ?? (storageInitial ? "uri" : defaultTab));
+  const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && fileTabUnavailable ? defaultTab : (tab ?? defaultTab);
   const setActiveTab = (next: ConnectionFormTab) => setParams({ tab: next });
   const [uriAccess, setUriAccess] = useState<"readwrite" | "readonly">("readwrite");
   const [useSeparateReadWrite, setUseSeparateReadWrite] = useState<boolean>(
@@ -202,21 +202,21 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const writeUser = fromStorage
     ? null
     : isUriTab
-    ? uriReadOnly
-      ? null
-      : form.writeUser
-    : useSeparateReadWrite
-      ? form.writeUser || null
-      : form.readUser;
+      ? uriReadOnly
+        ? null
+        : form.writeUser
+      : useSeparateReadWrite
+        ? form.writeUser || null
+        : form.readUser;
   const writePassword = fromStorage
     ? null
     : isUriTab
-    ? uriReadOnly
-      ? null
-      : form.writePassword
-    : useSeparateReadWrite
-      ? form.writePassword || null
-      : form.readPassword;
+      ? uriReadOnly
+        ? null
+        : form.writePassword
+      : useSeparateReadWrite
+        ? form.writePassword || null
+        : form.readPassword;
   const readOnly = fromStorage || (isUriTab ? uriReadOnly : form.readOnly);
   const willTestWrite = !readOnly;
 
@@ -261,9 +261,10 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     });
   };
 
-  const setStorageTarget = ({ format, storage, path, headerRow }: StorageTarget) => {
+  const setStorageTarget = (target: StorageTarget) => {
+    const { format, storage, path, headerRow, hiveLayout } = target;
     setTestResult(null);
-    const query = format === "duckdb" && headerRow !== DEFAULT_HEADER_ROW ? `?header=${headerRow}` : "";
+    const query = storageTargetQuery(target);
     const parsed = storage ? parseConnectionUri(`${format}://${storage}/${path.replace(/^\/+/, "")}${query}`) : null;
     setForm((f) => {
       const host = parsed?.host ?? `${format}://${storage}/${path.replace(/^\/+/, "")}`;
@@ -282,6 +283,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         ssl: false,
         options: parsed?.options ?? "",
         headerRow,
+        hiveLayout,
         label,
         name: nameTouched ? f.name : connectionSlug(label),
       };
@@ -290,10 +292,10 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
 
   const selectKind = (kind: ConnectionKind) => {
     setParams({ engine: kind });
-    if (!isStorageKind(kind)) return setEngine(kind);
+    if (!isStorageFormatId(kind)) return setEngine(kind);
     const current = connectionKind(form.engine, form.host);
-    const storage = isStorageKind(current) ? (URL.parse(form.host)?.host ?? "") : "";
-    setStorageTarget({ format: kind, storage, path: "", headerRow: form.headerRow });
+    const storage = isStorageFormatId(current) ? (URL.parse(form.host)?.host ?? "") : "";
+    setStorageTarget({ format: kind, storage, path: "", headerRow: form.headerRow, hiveLayout: form.hiveLayout });
   };
 
   const fileUpload = useConnectionFileUpload({
@@ -343,6 +345,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       ssl: p.ssl,
       options: p.options ?? "",
       headerRow: parseFileOptions(p.options).headerRow,
+      hiveLayout: parseFileOptions(p.options).hiveLayout,
     }));
   };
 
@@ -489,6 +492,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     onDatabaseChange,
     setEngine,
     setStorageTarget,
+    savedHiveLayout: mode === "edit" && !!initial && parseFileOptions(initial.options).hiveLayout,
     selectKind,
     test,
     runTest,

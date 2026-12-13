@@ -9,7 +9,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
 import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
-import { supportsSchemas } from "@/lib/types";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FkLabels } from "@/lib/types";
 import { fkLabelFor } from "@/lib/data/fk-labels";
@@ -908,7 +907,7 @@ function RecordView() {
       if (!fkColumn || isPattern(fromSchema) || isPattern(v.fromTable)) continue;
       hasMany.push({
         connection: v.fromConnectionName,
-        schema: supportsSchemas(v.fromConnectionEngine) ? fromSchema : undefined,
+        schema: v.fromHasSchemas ? fromSchema : undefined,
         table: v.fromTable,
         fkColumn,
         sourceConstants: v.constants.filter((c) => c.side === "source"),

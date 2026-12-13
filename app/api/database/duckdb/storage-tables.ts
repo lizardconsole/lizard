@@ -1,24 +1,27 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { FILE_CONNECTION_SCHEMA, type AbortOptions, type ConnectionConfig } from "@/lib/types";
-import { storageConnectionFormat } from "@/lib/connection-files";
+import { parseFileOptions } from "@/lib/connection-files";
 import {
-  FILE_TYPES,
-  STORAGE_FILE_EXTENSIONS,
-  fileTypeOf,
-  type FileReader,
-  type FileType,
-  type MatchedFileType,
-} from "@/lib/file-types";
+  isLakeFormat,
+  lakeStorageFormat,
+  storageConnectionFormat,
+  type LakeStorageFormat,
+  type LakeTableFormat,
+} from "@/lib/storage-formats";
+import { FILE_TYPES, STORAGE_FILE_EXTENSIONS, fileTypeOf, type FileReader, type FileType, type MatchedFileType } from "@/lib/file-types";
 import { prepareStorage } from "@/lib/data-storage/duckdb";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
+import { cache, hashKey } from "@/lib/cache";
+import { CATALOG_CACHE_TTL_MS } from "@/config";
 import { CrudError } from "@/lib/errors";
+import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { attachFileCache } from "./file-cache";
 import { fileTables } from "./file-tables";
 import { storageSource } from "./storage-source";
 
-export type StorageReader = "delta" | FileReader;
+export type StorageReader = "lake" | FileReader;
 
 export interface StorageAccess {
   directories: string[];
@@ -52,7 +55,7 @@ const TRANSIENT_ERRORS = [
   "http 504",
 ];
 
-const DELTA_LOG = "_delta_log";
+const RESERVED_SCHEMAS = ["information_schema", "pg_catalog"];
 const DATABASE_SIDE_FILES = [".wal", "-wal", "-shm", "-journal"];
 const GLOB_TYPES = FILE_TYPES.filter((type: FileType) => type.glob)
   .map((type) => type.label)
@@ -78,7 +81,7 @@ function fileReader({ type, compressed }: MatchedFileType): FileReader {
 
 export function storageReader(host: string): StorageReader {
   const format = storageConnectionFormat(host);
-  if (format === "delta") return "delta";
+  if (format && isLakeFormat(format)) return "lake";
   if (format !== "duckdb") throw new CrudError(`Not a storage connection URL: ${host}`);
   const path = urlPath(host);
   const match = storageFileType(path);
@@ -113,42 +116,55 @@ async function globFiles(session: DuckDBConnection, pattern: string): Promise<st
   return (reader.getRowObjectsJson() as unknown as GlobRow[]).map((r) => r.file);
 }
 
-async function deltaFolders(session: DuckDBConnection, root: string, depth: number): Promise<string[]> {
+async function tableFolders(session: DuckDBConnection, format: LakeTableFormat, root: string, depth: number): Promise<string[]> {
   const folders = new Set<string>();
-  for (const file of await globFiles(session, `${root}${"*/".repeat(depth)}${DELTA_LOG}/*.json`)) {
+  for (const file of await globFiles(session, `${root}${"*/".repeat(depth)}${format.logFolder}/${format.logFiles}`)) {
     if (!file.startsWith(root)) continue;
     const relative = file.slice(root.length);
-    folders.add(relative.slice(0, relative.indexOf(`/${DELTA_LOG}/`)));
+    folders.add(relative.slice(0, relative.indexOf(`/${format.logFolder}/`)));
   }
   return [...folders];
 }
 
 function schemaName(folder: string): string {
-  return folder.endsWith(".db") ? folder.slice(0, -3) : folder;
+  const name = folder.endsWith(".db") ? folder.slice(0, -3) : folder;
+  return RESERVED_SCHEMAS.includes(name.toLowerCase()) ? FILE_CONNECTION_SCHEMA : name;
 }
 
-async function deltaTables(session: DuckDBConnection, root: string): Promise<ViewSource[]> {
-  if ((await globFiles(session, `${root}${DELTA_LOG}/*.json`)).length > 0) {
+function uniqueTables(conn: ConnectionConfig, tables: ViewSource[]): ViewSource[] {
+  const seen = new Map<string, ViewSource>();
+  for (const table of tables) {
+    const key = `${table.schema}.${table.name}`;
+    const existing = seen.get(key);
+    if (existing) {
+      storageLog.warn(
+        { connection: conn.name, schema: table.schema, table: table.name, kept: existing.source, skipped: table.source },
+        "skipped table with clashing name",
+      );
+      continue;
+    }
+    seen.set(key, table);
+  }
+  return [...seen.values()];
+}
+
+async function lakeTables(session: DuckDBConnection, conn: ConnectionConfig, format: LakeTableFormat, root: string): Promise<ViewSource[]> {
+  if ((await globFiles(session, `${root}${format.logFolder}/${format.logFiles}`)).length > 0) {
     return [{ schema: FILE_CONNECTION_SCHEMA, name: lastSegment(root), source: root.slice(0, -1) }];
   }
-  const tables: ViewSource[] = (await deltaFolders(session, root, 1)).map((folder) => ({
+  const tables: ViewSource[] = (await tableFolders(session, format, root, 1)).map((folder) => ({
     schema: FILE_CONNECTION_SCHEMA,
     name: folder,
     source: `${root}${folder}`,
   }));
+  if (!parseFileOptions(conn.options).hiveLayout) return tables;
   const topLevel = new Set(tables.map((t) => t.name));
-  for (const folder of await deltaFolders(session, root, 2)) {
+  for (const folder of await tableFolders(session, format, root, 2)) {
     const [parent, name] = folder.split("/") as [string, string];
     if (topLevel.has(parent)) continue;
     tables.push({ schema: schemaName(parent), name, source: `${root}${folder}` });
   }
-  const seen = new Set<string>();
-  return tables.filter((t) => {
-    const key = `${t.schema}.${t.name}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return uniqueTables(conn, tables);
 }
 
 function isTransient(err: unknown): boolean {
@@ -165,19 +181,19 @@ async function createViews(
   conn: ConnectionConfig,
   sources: ViewSource[],
   { signal }: AbortOptions,
-): Promise<void> {
+): Promise<string[]> {
   const catalog = quoteIdentifier(conn.name);
   await session.run(`ATTACH ':memory:' AS ${catalog}`);
   for (const schema of new Set(sources.map((s) => s.schema))) {
-    if (schema !== FILE_CONNECTION_SCHEMA) await session.run(`CREATE SCHEMA ${catalog}.${quoteIdentifier(schema)}`);
+    if (schema !== FILE_CONNECTION_SCHEMA) await session.run(`CREATE SCHEMA IF NOT EXISTS ${catalog}.${quoteIdentifier(schema)}`);
   }
-  let created = 0;
+  const created: string[] = [];
   let firstError: unknown = null;
   for (const { schema, name, source } of sources) {
     signal.throwIfAborted();
     try {
       await session.run(`CREATE VIEW ${catalog}.${quoteIdentifier(schema)}.${quoteIdentifier(name)} AS SELECT * FROM ${source}`);
-      created++;
+      created.push(`${schema}.${name}`);
     } catch (err) {
       signal.throwIfAborted();
       if (isTransient(err)) throw err;
@@ -189,7 +205,22 @@ async function createViews(
       );
     }
   }
-  if (created === 0 && firstError) throw firstError;
+  if (created.length === 0 && firstError) throw firstError;
+  await refreshCatalogOnChange(conn, created);
+  return created;
+}
+
+async function refreshCatalogOnChange(conn: ConnectionConfig, tables: string[]): Promise<void> {
+  const key = hashKey("storage-tables", conn.id);
+  const current = hashKey([...tables].sort());
+  try {
+    const previous = await cache.get<string>(key);
+    if (previous === current) return;
+    await cache.set(key, current, CATALOG_CACHE_TTL_MS);
+    if (previous !== undefined) invalidateCatalog(conn.id);
+  } catch (err) {
+    storageLog.warn({ connection: conn.name, err }, "table list check failed");
+  }
 }
 
 export async function attachStorageTables(session: DuckDBConnection, conn: ConnectionConfig, opts: AbortOptions): Promise<StorageAccess> {
@@ -197,24 +228,43 @@ export async function attachStorageTables(session: DuckDBConnection, conn: Conne
   if (reader === "copy") return { directories: [], paths: [], signature: (await attachFileCache(session, conn, opts)).signature };
   const { storage, url } = await resolveStorageUrl(conn.host);
   await prepareStorage(session, storage);
-  if (reader !== "delta") {
-    const { type } = storageFileType(url);
-    if (type.duckdbExtension) await session.run(`INSTALL ${type.duckdbExtension}; LOAD ${type.duckdbExtension};`);
-    if (reader === "attach") {
-      await session.run(`ATTACH ${quoteLiteral(url)} AS ${quoteIdentifier(conn.name)} (READ_ONLY)`);
-      return { directories: [], paths: [url, ...DATABASE_SIDE_FILES.map((suffix) => `${url}${suffix}`)], signature: "" };
-    }
-    const tables = await fileTables(conn, type, storageSource(storage, url, conn.host, opts));
-    await createViews(session, conn, tables.map((t) => ({ schema: FILE_CONNECTION_SCHEMA, name: t.name, source: t.source })), opts);
-    if (url.includes("*")) return { directories: [globDirectory(url)], paths: [], signature: "" };
-    if (type.lockFolder) return { directories: [url.slice(0, url.lastIndexOf("/") + 1)], paths: [], signature: "" };
-    return { directories: [], paths: [url], signature: "" };
+  const lake = lakeStorageFormat(conn.host);
+  if (lake) return attachLakeTables(session, conn, lake, withSlash(url), opts);
+  const { type } = storageFileType(url);
+  if (type.duckdbExtension) await session.run(`INSTALL ${type.duckdbExtension}; LOAD ${type.duckdbExtension};`);
+  if (reader === "attach") {
+    await session.run(`ATTACH ${quoteLiteral(url)} AS ${quoteIdentifier(conn.name)} (READ_ONLY)`);
+    return { directories: [], paths: [url, ...DATABASE_SIDE_FILES.map((suffix) => `${url}${suffix}`)], signature: "" };
   }
-  const root = withSlash(url);
-  await session.run("INSTALL delta; LOAD delta;");
-  const tables = await deltaTables(session, root);
-  if (tables.length === 0) throw new Error(`No Delta tables found at ${conn.host}`);
-  await createViews(session, conn, tables.map((t) => ({ ...t, source: `delta_scan(${quoteLiteral(t.source)})` })), opts);
+  const tables = await fileTables(conn, type, storageSource(storage, url, conn.host, opts));
+  await createViews(
+    session,
+    conn,
+    tables.map((t) => ({ schema: FILE_CONNECTION_SCHEMA, name: t.name, source: t.source })),
+    opts,
+  );
+  if (url.includes("*")) return { directories: [globDirectory(url)], paths: [], signature: "" };
+  if (type.lockFolder) return { directories: [url.slice(0, url.lastIndexOf("/") + 1)], paths: [], signature: "" };
+  return { directories: [], paths: [url], signature: "" };
+}
+
+async function attachLakeTables(
+  session: DuckDBConnection,
+  conn: ConnectionConfig,
+  { label, lake }: LakeStorageFormat,
+  root: string,
+  opts: AbortOptions,
+): Promise<StorageAccess> {
+  await session.run(`INSTALL ${lake.duckdbExtension}; LOAD ${lake.duckdbExtension};`);
+  for (const statement of lake.setup) await session.run(statement);
+  const tables = await lakeTables(session, conn, lake, root);
+  if (tables.length === 0) throw new Error(`No ${label} tables found at ${conn.host}`);
+  await createViews(
+    session,
+    conn,
+    tables.map((t) => ({ ...t, source: `${lake.scan}(${quoteLiteral(t.source)})` })),
+    opts,
+  );
   return { directories: [root], paths: [], signature: "" };
 }
 
