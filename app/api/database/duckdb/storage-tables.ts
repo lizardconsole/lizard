@@ -11,8 +11,8 @@ import {
 import { FILE_TYPES, STORAGE_FILE_EXTENSIONS, fileTypeOf, type FileReader, type FileType, type MatchedFileType } from "@/lib/file-types";
 import { prepareStorage } from "@/lib/data-storage/duckdb";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
-import { cache, hashKey } from "@/lib/cache";
-import { CATALOG_CACHE_TTL_MS } from "@/config";
+import { cache, cached, hashKey, type CacheKey } from "@/lib/cache";
+import { CATALOG_CACHE_TTL_MS, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
@@ -37,6 +37,11 @@ interface ViewSource {
   schema: string;
   name: string;
   source: string;
+}
+
+interface LakeDiscovery {
+  root: string;
+  tables: ViewSource[];
 }
 
 const storageLog = logger.child({ component: "storage-tables" });
@@ -116,19 +121,38 @@ async function globFiles(session: DuckDBConnection, pattern: string): Promise<st
   return (reader.getRowObjectsJson() as unknown as GlobRow[]).map((r) => r.file);
 }
 
-async function tableFolders(session: DuckDBConnection, format: LakeTableFormat, root: string, depth: number): Promise<string[]> {
-  const folders = new Set<string>();
-  for (const file of await globFiles(session, `${root}${"*/".repeat(depth)}${format.logFolder}/${format.logFiles}`)) {
+async function tableFolders(session: DuckDBConnection, format: LakeTableFormat, root: string, folders: string): Promise<string[]> {
+  const found = new Set<string>();
+  for (const file of await globFiles(session, `${root}${folders}${format.logFolder}/${format.logFiles}`)) {
     if (!file.startsWith(root)) continue;
     const relative = file.slice(root.length);
-    folders.add(relative.slice(0, relative.indexOf(`/${format.logFolder}/`)));
+    const end = relative.lastIndexOf(`/${format.logFolder}/`);
+    if (end > 0) found.add(relative.slice(0, end));
   }
-  return [...folders];
+  return [...found].filter((folder) => {
+    const segments = folder.split("/");
+    return !segments.slice(0, -1).some((_, i) => found.has(segments.slice(0, i + 1).join("/")));
+  });
 }
 
-function schemaName(folder: string): string {
-  const name = folder.endsWith(".db") ? folder.slice(0, -3) : folder;
+function schemaName(segments: string[]): string {
+  const name = segments.map((segment) => (segment.endsWith(".db") ? segment.slice(0, -3) : segment)).join("_");
   return RESERVED_SCHEMAS.includes(name.toLowerCase()) ? FILE_CONNECTION_SCHEMA : name;
+}
+
+function hiveTable(root: string, folder: string): ViewSource {
+  const segments = folder.split("/");
+  const name = segments.at(-1) ?? folder;
+  const schema = segments.length === 1 ? FILE_CONNECTION_SCHEMA : schemaName(segments.slice(0, -1));
+  return { schema, name, source: `${root}${folder}` };
+}
+
+function lakeTablesKey(conn: ConnectionConfig): CacheKey {
+  return ["lake-tables", conn.id, conn.host];
+}
+
+export async function invalidateLakeTables(conn: ConnectionConfig): Promise<void> {
+  await cached.invalidate(lakeTablesKey(conn));
 }
 
 function uniqueTables(conn: ConnectionConfig, tables: ViewSource[]): ViewSource[] {
@@ -148,23 +172,28 @@ function uniqueTables(conn: ConnectionConfig, tables: ViewSource[]): ViewSource[
   return [...seen.values()];
 }
 
-async function lakeTables(session: DuckDBConnection, conn: ConnectionConfig, format: LakeTableFormat, root: string): Promise<ViewSource[]> {
-  if ((await globFiles(session, `${root}${format.logFolder}/${format.logFiles}`)).length > 0) {
+async function lakeTables(
+  session: DuckDBConnection,
+  conn: ConnectionConfig,
+  { label, lake }: LakeStorageFormat,
+  root: string,
+): Promise<ViewSource[]> {
+  if ((await globFiles(session, `${root}${lake.logFolder}/${lake.logFiles}`)).length > 0) {
     return [{ schema: FILE_CONNECTION_SCHEMA, name: lastSegment(root), source: root.slice(0, -1) }];
   }
-  const tables: ViewSource[] = (await tableFolders(session, format, root, 1)).map((folder) => ({
-    schema: FILE_CONNECTION_SCHEMA,
-    name: folder,
-    source: `${root}${folder}`,
-  }));
-  if (!parseFileOptions(conn.options).hiveLayout) return tables;
-  const topLevel = new Set(tables.map((t) => t.name));
-  for (const folder of await tableFolders(session, format, root, 2)) {
-    const [parent, name] = folder.split("/") as [string, string];
-    if (topLevel.has(parent)) continue;
-    tables.push({ schema: schemaName(parent), name, source: `${root}${folder}` });
+  async function discover(hive: boolean): Promise<LakeDiscovery> {
+    const folders = await tableFolders(session, lake, root, hive ? "**/" : "*/");
+    if (folders.length === 0) throw new Error(`No ${label} tables found at ${conn.host}`);
+    const tables = hive
+      ? folders.toSorted((a, b) => a.split("/").length - b.split("/").length).map((folder) => hiveTable(root, folder))
+      : folders.map((folder) => ({ schema: FILE_CONNECTION_SCHEMA, name: folder, source: `${root}${folder}` }));
+    return { root, tables: uniqueTables(conn, tables) };
   }
-  return uniqueTables(conn, tables);
+  if (!parseFileOptions(conn.options).hiveLayout) return (await discover(false)).tables;
+  const options = { ttl: LAKE_TABLES_CACHE_TTL_SECONDS };
+  const found = await cached(lakeTablesKey(conn), () => discover(true), options);
+  if (found.root === root) return found.tables;
+  return (await cached.revalidate(lakeTablesKey(conn), () => discover(true), options)).tables;
 }
 
 function isTransient(err: unknown): boolean {
@@ -251,14 +280,14 @@ export async function attachStorageTables(session: DuckDBConnection, conn: Conne
 async function attachLakeTables(
   session: DuckDBConnection,
   conn: ConnectionConfig,
-  { label, lake }: LakeStorageFormat,
+  format: LakeStorageFormat,
   root: string,
   opts: AbortOptions,
 ): Promise<StorageAccess> {
+  const { lake } = format;
   await session.run(`INSTALL ${lake.duckdbExtension}; LOAD ${lake.duckdbExtension};`);
   for (const statement of lake.setup) await session.run(statement);
-  const tables = await lakeTables(session, conn, lake, root);
-  if (tables.length === 0) throw new Error(`No ${label} tables found at ${conn.host}`);
+  const tables = await lakeTables(session, conn, format, root);
   await createViews(
     session,
     conn,

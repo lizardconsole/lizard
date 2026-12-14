@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DataStorage, StorageProvider } from "@/lib/types";
-import { STORAGE_LIST_LIMIT, STORAGE_TIMEOUT_MS } from "@/config";
+import { STORAGE_TIMEOUT_MS } from "@/config";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { openLocalSession } from "@/lib/federation/duckdb-runtime";
@@ -8,7 +8,7 @@ import { openLocalSession } from "@/lib/federation/duckdb-runtime";
 const STORAGE_EXTENSIONS: Record<StorageProvider, string | null> = {
   s3: "INSTALL httpfs; LOAD httpfs;",
   gcs: "INSTALL httpfs; LOAD httpfs;",
-  azure: "INSTALL azure; LOAD azure;",
+  azure: "INSTALL azure; LOAD azure; SET azure_transport_option_type='curl';",
   local: null,
 };
 
@@ -65,18 +65,19 @@ interface GlobRow {
   file: string;
 }
 
-export async function listStorageFiles(storage: DataStorage, signal: AbortSignal): Promise<string[]> {
+export async function firstStorageFile(storage: DataStorage, signal: AbortSignal): Promise<string | null> {
   using session = await openLocalSession();
   const db = session.conn;
   try {
     await session.bounded(prepareStorage(db, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT_MS);
     const reader = await session.bounded(
-      db.runAndReadAll(`SELECT file FROM glob(${quoteLiteral(`${storage.location}**`)}) ORDER BY file LIMIT ${STORAGE_LIST_LIMIT}`),
+      db.runAndReadAll(`SELECT file FROM glob(${quoteLiteral(`${storage.location}**`)}) LIMIT 1`),
       signal,
       "Timed out listing files",
       STORAGE_TIMEOUT_MS,
     );
-    return (reader.getRowObjectsJson() as unknown as GlobRow[]).map((r) => r.file.slice(storage.location.length));
+    const [row] = reader.getRowObjectsJson() as unknown as GlobRow[];
+    return row ? row.file.slice(storage.location.length) : null;
   } catch (err) {
     session.interrupt();
     storageLog.warn({ storage: storage.name, err: err instanceof Error ? err.message : String(err) }, "listing storage failed");

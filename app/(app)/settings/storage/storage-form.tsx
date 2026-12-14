@@ -40,7 +40,7 @@ interface StorageFormState {
 }
 
 interface TestResult {
-  files: string[];
+  file: string | null;
 }
 
 const URL_STYLES: StorageUrlStyle[] = ["path", "vhost"];
@@ -143,7 +143,7 @@ export function StorageForm({ id }: StorageFormProps) {
     try {
       setTest(await request.post<TestResult>("/api/settings/storages/test", { ...payload(form), id }));
     } catch (e) {
-      setTestError(e instanceof Error ? e.message : "Couldn't list files");
+      setTestError(e instanceof Error ? e.message : "Couldn't reach the storage");
     } finally {
       setTesting(false);
     }
@@ -326,19 +326,12 @@ export function StorageForm({ id }: StorageFormProps) {
             <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
               {testError}
             </p>
-          ) : test && test.files.length === 0 ? (
-            <p className="text-[12.5px]">Connected, but there are no files under this location.</p>
+          ) : test?.file ? (
+            <p className="text-[12.5px] truncate">
+              Connected. Found <code className="font-mono">{test.file}</code>
+            </p>
           ) : (
-            <>
-              <p className="text-[12.5px]">Connected. First files under this location:</p>
-              <ul className="text-[12px] font-mono max-h-56 overflow-auto">
-                {test?.files.map((file) => (
-                  <li key={file} className="truncate">
-                    {file}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <p className="text-[12.5px]">Connected, but there are no files under this location.</p>
           )}
         </Card>
       )}
@@ -355,7 +348,7 @@ export function StorageForm({ id }: StorageFormProps) {
           {saving ? "Saving…" : "Save storage"}
         </Button>
         <Button variant="secondary" onClick={runTest} disabled={!hasLocation || localBlocked || testing}>
-          {testing ? <Loader2 className="size-3.5 animate-spin" /> : <FolderSearch className="size-3.5" />} Test: list files
+          {testing ? <Loader2 className="size-3.5 animate-spin" /> : <FolderSearch className="size-3.5" />} Test connection
         </Button>
         <Button variant="ghost" onClick={() => redirect("/settings/storage")}>
           Cancel

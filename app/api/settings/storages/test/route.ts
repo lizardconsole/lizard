@@ -1,7 +1,7 @@
 import type { DataStorage } from "@/lib/types";
 import { ok, fail } from "@/lib/api";
 import { permission } from "@/lib/auth/permission";
-import { listStorageFiles } from "@/lib/data-storage/duckdb";
+import { firstStorageFile } from "@/lib/data-storage/duckdb";
 import { normalizeLocation } from "@/lib/data-storage/location";
 import { getStorage } from "@/lib/data-storage/store";
 import { storageTestSchema } from "@/lib/schemas/storage";
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
       secret: keepSecret ? { ...saved.secret, ...Object.fromEntries(Object.entries(input.secret).filter(([, v]) => v)) } : input.secret,
       createdAt: new Date().toISOString(),
     };
-    return ok({ files: await listStorageFiles(storage, req.signal) });
+    return ok({ file: await firstStorageFile(storage, req.signal) });
   } catch (e) {
     return fail(e);
   }

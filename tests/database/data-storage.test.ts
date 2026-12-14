@@ -27,10 +27,12 @@ process.env.LIZARD_DATA_ROOT = pathToFileURL(dataRoot).href;
 
 const store = await import("@/lib/metadata/store");
 const storages = await import("@/lib/data-storage/store");
-const { listStorageFiles, storageSecretSql } = await import("@/lib/data-storage/duckdb");
+const { firstStorageFile, storageSecretSql } = await import("@/lib/data-storage/duckdb");
 const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
 const { DuckdbFileClient } = await import("@/app/api/database/duckdb/client");
-const { probeStorageConnection } = await import("@/app/api/database/duckdb/pool");
+const { probeStorageConnection, closePools } = await import("@/app/api/database/duckdb/pool");
+const { invalidateLakeTables } = await import("@/app/api/database/duckdb/storage-tables");
+const { invalidateCatalog } = await import("@/lib/introspect/catalog");
 const { runFederated } = await import("@/lib/federation/duckdb");
 const { parseConnectionUri } = await import("@/lib/parse-uri");
 
@@ -163,10 +165,10 @@ describe("data storage", () => {
     await expect(storages.resolveStorageUrl("delta:///sales")).rejects.toThrow("must name a storage");
   });
 
-  it("lists files under a local folder through DuckDB", async () => {
+  it("finds one file under a local folder through DuckDB", async () => {
     const s = (await storages.getStorage("local_lake"))!;
-    const files = await listStorageFiles(s, AbortSignal.timeout(20_000));
-    expect(files).toEqual(["orders/part-0.csv", "readme.txt"]);
+    const file = await firstStorageFile(s, AbortSignal.timeout(20_000));
+    expect(["orders/part-0.csv", "readme.txt"]).toContain(file);
   });
 });
 
@@ -227,7 +229,7 @@ describe("Delta Lake connections", () => {
     expect(await probe("delta://nowhere/delta", "delta")).toContain('Storage "nowhere" not found');
   });
 
-  it("turns first-level folders into schemas only with the Hive layout", async () => {
+  it("turns parent folders at any depth into schemas only with the Hive layout", async () => {
     const root = join(dataRoot, "nested");
     await writeDeltaTable(join(root, "customers"), "id BIGINT", "SELECT 1");
     await writeDeltaTable(join(root, "sales", "orders"), "id BIGINT", "SELECT 2");
@@ -249,17 +251,30 @@ describe("Delta Lake connections", () => {
     expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([
       ["main", ["customers"]],
       ["archive", ["refunds"]],
+      ["deep_eu", ["orders"]],
       ["sales", ["orders", "refunds"]],
     ]);
 
     const client = new DuckdbFileClient(conn);
     const signal = AbortSignal.timeout(20_000);
     const { rows } = await client.query(
-      "SELECT (SELECT id FROM sales.refunds) AS s, (SELECT id FROM archive.refunds) AS a, (SELECT id FROM customers) AS c",
+      "SELECT (SELECT id FROM sales.refunds) AS s, (SELECT id FROM archive.refunds) AS a, (SELECT id FROM deep_eu.orders) AS d, (SELECT id FROM customers) AS c",
       undefined,
       { signal },
     );
-    expect(rows.map((r) => [Number(r.s), Number(r.a), Number(r.c)])).toEqual([[3, 4, 1]]);
+    expect(rows.map((r) => [Number(r.s), Number(r.a), Number(r.d), Number(r.c)])).toEqual([[3, 4, 5, 1]]);
+
+    await writeDeltaTable(join(root, "sales", "returns"), "id BIGINT", "SELECT 6");
+    closePools(conn.id);
+    invalidateCatalog(conn.id);
+    const stale = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(stale.schemas.find((s) => s.name === "sales")?.tables.map((t) => t.name)).toEqual(["orders", "refunds"]);
+
+    await invalidateLakeTables(conn);
+    closePools(conn.id);
+    invalidateCatalog(conn.id);
+    const fresh = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(fresh.schemas.find((s) => s.name === "sales")?.tables.map((t) => t.name)).toEqual(["orders", "refunds", "returns"]);
     await store.deleteConnection(conn.id);
   });
 

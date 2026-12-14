@@ -23,6 +23,7 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import { useAction } from "@/hooks/action";
 import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useConfirm } from "@/hooks/alert";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useDashboards } from "@/components/charts/hooks";
@@ -145,7 +146,16 @@ export default function DashboardsPage() {
                   } as CSSProperties
                 }
               >
-                <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
+                {d.ownerName || d.ownerEmail ? (
+                  <Tooltip>
+                    <TooltipTrigger render={<Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />} />
+                    <TooltipContent>
+                      by {d.ownerName && d.ownerEmail ? `${d.ownerName} (${d.ownerEmail})` : (d.ownerName ?? d.ownerEmail)}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
+                )}
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
@@ -162,11 +172,6 @@ export default function DashboardsPage() {
                     {` · created ${new Date(d.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}`}
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                   </div>
-                  {(d.ownerName || d.ownerEmail) && (
-                    <div className="text-[12px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
-                      by {d.ownerName && d.ownerEmail ? `${d.ownerName} (${d.ownerEmail})` : (d.ownerName ?? d.ownerEmail)}
-                    </div>
-                  )}
                   {d.tags.length > 0 && (
                     <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
                       {d.tags.map((t) => (

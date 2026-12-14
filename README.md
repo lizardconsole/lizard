@@ -219,6 +219,8 @@ Each provider puts roles in the ID token differently:
 
 Other rules: an email the provider marks unverified is refused; an SSO sign-in links to an existing account with the same email only when the provider marks it verified (`email_verified: true`), and never to an account already linked to a different identity from the same provider; a linked account keeps its password, which the user and admins can still change in `hybrid`; a user disabled in Lizard can't sign in; and in `sso` mode creating users, setting passwords and the first-run setup form are all switched off. Signing out lands on `/login?signedOut=1` rather than bouncing straight back to the provider. Because roles are only read at sign-in, removing someone at the provider takes effect at their next sign-in — disable them in Lizard to cut access immediately.
 
+When a sign-in fails, the user sees a short message and the server logs `SSO callback failed` (or `SSO sign-in could not start`) with the details to fix it: the step that failed (`discovery`, `token exchange` or `sign-in`), the issuer and redirect URI used, the provider's error code and description, the claim names in the ID token, the roles it sent and which teams didn't match, and a `cause` with the likely fix. For example, `invalid_grant` usually means the redirect URI registered at the provider doesn't exactly match the logged `redirectUri`.
+
 ### Metadata database
 
 Lizard's own state — connections, users and sessions, teams, overrides, virtual relationships, dashboards, audit log — lives in one metadata database, picked by `LIZARD_METADATA_URL`:

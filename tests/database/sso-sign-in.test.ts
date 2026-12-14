@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import type { SSOClaims } from "@/lib/auth/sso";
+import type { SSOClaims, SSOErrorDetails } from "@/lib/auth/sso";
 import type { TeamRoleSummary } from "@/lib/auth/store";
 import { testMetadataUrl } from "../support/metadata-url";
 
@@ -133,6 +133,30 @@ describe("signInWithSSO", () => {
     const user = await signInWithSSO(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS);
     await auth.updateUser(user.id, { name: undefined, disabled: true, password: undefined });
     await expect(signInWithSSO(claims({ subject: "sub-disabled", email: "gone@acme.io" }), NO_DOMAINS)).rejects.toThrow(/disabled/);
+  });
+
+  it("says why sign-in was refused, for the server log", async () => {
+    async function refusal(...args: Parameters<typeof signInWithSSO>): Promise<SSOErrorDetails> {
+      const error = await signInWithSSO(...args).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(SSOError);
+      return (error as InstanceType<typeof SSOError>).details;
+    }
+
+    expect(await refusal(claims({ subject: "y1", roles: ["ghost-team:editor", "nonsense"] }), NO_DOMAINS)).toMatchObject({
+      cause: expect.stringMatching(/teams in the roles claim exist in Lizard/),
+      roles: ["ghost-team:editor", "nonsense"],
+      unknownTeams: ["ghost-team"],
+      invalidRoles: ["nonsense"],
+    });
+
+    expect(await refusal(claims({ subject: "y2", roles: undefined }), NO_DOMAINS)).toMatchObject({
+      cause: expect.stringMatching(/no roles claim/),
+      roles: "missing",
+    });
+    expect(await refusal(claims({ subject: "y3", email: "eve@evil.io" }), { domains: ["acme.io"] })).toMatchObject({
+      emailDomain: "evil.io",
+      allowedDomains: ["acme.io"],
+    });
   });
 
   it("removes admin when the provider drops the admin role", async () => {

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, RefreshCw, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -54,6 +55,15 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
       useConnectionSchemas.invalidate(qc);
       router.push("/settings/connections");
     },
+  });
+
+  const refreshMutation = useMutation({
+    mutationFn: () => request.post(`/api/settings/connections/${connection.id}/refresh`, {}),
+    onSuccess: () => {
+      useConnectionSchemas.invalidate(qc);
+      toast.success("Tables refreshed");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Refresh failed"),
   });
 
   return (
@@ -141,6 +151,9 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
                 <DropdownMenuLabel>Inspect</DropdownMenuLabel>
                 <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
                   <ScrollText /> Audit log
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={refreshMutation.isPending} onClick={() => refreshMutation.mutate()}>
+                  <RefreshCw /> Refresh tables
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               {isAdmin && (
