@@ -42,7 +42,8 @@ export async function GET(req: Request) {
         redirectUri: callback,
         error: e instanceof Error ? e.message : String(e),
         causeMessage: e instanceof Error && e.cause instanceof Error ? e.cause.message : undefined,
-        cause: "couldn't load the issuer's /.well-known/openid-configuration; check the issuer in LIZARD_SSO_URL and that Lizard can reach it",
+        cause:
+          "couldn't load the issuer's /.well-known/openid-configuration; check the issuer in LIZARD_SSO_URL and that Lizard can reach it",
       },
       "SSO sign-in could not start",
     );

@@ -28,18 +28,15 @@ const LAYOUT_LABELS: Record<LakeLayout, string> = {
 
 const LAYOUT_TONES: Record<LakeLayout, { trigger: string; dot: string }> = {
   flat: {
-    trigger:
-      "data-active:bg-sky-500/15 data-active:text-sky-700 dark:data-active:bg-sky-400/20 dark:data-active:text-sky-300",
+    trigger: "data-active:bg-sky-500/15 data-active:text-sky-700 dark:data-active:bg-sky-400/20 dark:data-active:text-sky-300",
     dot: "bg-sky-500",
   },
   recursive: {
-    trigger:
-      "data-active:bg-violet-500/15 data-active:text-violet-700 dark:data-active:bg-violet-400/20 dark:data-active:text-violet-300",
+    trigger: "data-active:bg-violet-500/15 data-active:text-violet-700 dark:data-active:bg-violet-400/20 dark:data-active:text-violet-300",
     dot: "bg-violet-500",
   },
   hive: {
-    trigger:
-      "data-active:bg-amber-500/15 data-active:text-amber-700 dark:data-active:bg-amber-400/20 dark:data-active:text-amber-300",
+    trigger: "data-active:bg-amber-500/15 data-active:text-amber-700 dark:data-active:bg-amber-400/20 dark:data-active:text-amber-300",
     dot: "bg-amber-500",
   },
 };
@@ -112,10 +109,7 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
         {lake && (
           <div className="flex items-center gap-2">
             <span className="text-[13px] text-muted-foreground">Layout</span>
-            <Tabs
-              value={form.layout}
-              onValueChange={(value) => setStorageTarget({ ...target, layout: value as LakeLayout })}
-            >
+            <Tabs value={form.layout} onValueChange={(value) => setStorageTarget({ ...target, layout: value as LakeLayout })}>
               <TabsList size="sm" aria-label="Table layout">
                 {LAKE_LAYOUTS.map((layout) => (
                   <TabsTrigger key={layout} value={layout} className={LAYOUT_TONES[layout].trigger}>

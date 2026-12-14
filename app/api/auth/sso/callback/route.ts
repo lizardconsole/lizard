@@ -70,7 +70,11 @@ function failureDetails(e: unknown, context: FailureContext): Record<string, unk
   const code = e instanceof Error && "code" in e && typeof e.code === "string" ? e.code : undefined;
   const details = { ...base, error: message, code, ...(e instanceof Error ? causeDetails(e.cause) : {}) };
   if (context.step === "discovery") {
-    return { ...details, cause: "couldn't load the issuer's /.well-known/openid-configuration; check the issuer in LIZARD_SSO_URL and that Lizard can reach it" };
+    return {
+      ...details,
+      cause:
+        "couldn't load the issuer's /.well-known/openid-configuration; check the issuer in LIZARD_SSO_URL and that Lizard can reach it",
+    };
   }
   if (code === "OAUTH_JWT_CLAIM_COMPARISON_FAILED") {
     return { ...details, cause: "an ID token claim didn't match; iss must equal the issuer and aud the client id" };
@@ -127,7 +131,10 @@ export async function GET(req: Request) {
     });
     context.step = "sign-in";
     const idToken = tokens.claims();
-    if (!idToken) throw new SSOError("Your identity provider didn't return an ID token.", { cause: "the token response has no id_token; request the openid scope" });
+    if (!idToken)
+      throw new SSOError("Your identity provider didn't return an ID token.", {
+        cause: "the token response has no id_token; request the openid scope",
+      });
     context.claimNames = Object.keys(idToken);
     const claims: SSOClaims = {
       issuer: idToken.iss,

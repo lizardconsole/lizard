@@ -125,7 +125,9 @@ export async function signInWithSSO(claims: SSOClaims, { domains }: SSOSignInOpt
     });
   }
   if (claims.emailVerified === false) {
-    throw new SSOError("Your email address isn't verified with your identity provider.", { cause: "the ID token has email_verified=false" });
+    throw new SSOError("Your email address isn't verified with your identity provider.", {
+      cause: "the ID token has email_verified=false",
+    });
   }
   if (domains.length > 0 && !domains.includes(emailDomain(email))) {
     throw new SSOError("Your email domain isn't allowed to sign in to Lizard.", {
@@ -148,7 +150,10 @@ export async function signInWithSSO(claims: SSOClaims, { domains }: SSOSignInOpt
 
   const user = await findOrCreateUser(claims, email);
   if (user.disabled) {
-    throw new SSOError("Your Lizard account is disabled. Ask your admin to re-enable it.", { cause: "the matching Lizard user is disabled", userId: user.id });
+    throw new SSOError("Your Lizard account is disabled. Ask your admin to re-enable it.", {
+      cause: "the matching Lizard user is disabled",
+      userId: user.id,
+    });
   }
   await syncTeams(user, resolved.assignments);
   if (claims.name?.trim()) await setUserNameIfEmpty(user.id, claims.name.trim());

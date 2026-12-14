@@ -65,8 +65,8 @@ export function ConnectionUriHelp({ id }: ConnectionUriHelpProps) {
                 </li>
               ))}
               <li>
-                By default (<code>?layout=flat</code>) only folders directly under the path load. <code>?layout=recursive</code> also
-                loads tables in subfolders into the same schema, joining folder names with <code>_</code> (<code>sales/orders</code> →{" "}
+                By default (<code>?layout=flat</code>) only folders directly under the path load. <code>?layout=recursive</code> also loads
+                tables in subfolders into the same schema, joining folder names with <code>_</code> (<code>sales/orders</code> →{" "}
                 <code>sales_orders</code>).
               </li>
               <li>

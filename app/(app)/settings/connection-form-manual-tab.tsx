@@ -94,12 +94,7 @@ export function ManualTabFields({
           </div>
           {storageFormat ? (
             <div className="sm:col-span-9">
-              <StorageFields
-                id={id}
-                form={form}
-                format={storageFormat}
-                setStorageTarget={setStorageTarget}
-              />
+              <StorageFields id={id} form={form} format={storageFormat} setStorageTarget={setStorageTarget} />
             </div>
           ) : (
             <>

@@ -4,7 +4,12 @@ import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
 import { addDashboard, getDashboard } from "@/lib/metadata/dashboard";
 import { v7 } from "@/lib/uuid";
-import { assertCanReadVariableConnections, assertDashboardAccess, filterReadablePanels, resolveDashboardAudience } from "@/lib/auth/session";
+import {
+  assertCanReadVariableConnections,
+  assertDashboardAccess,
+  filterReadablePanels,
+  resolveDashboardAudience,
+} from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 const bodySchema = z.object({

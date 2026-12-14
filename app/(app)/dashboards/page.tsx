@@ -148,7 +148,9 @@ export default function DashboardsPage() {
               >
                 {d.ownerName || d.ownerEmail ? (
                   <Tooltip>
-                    <TooltipTrigger render={<Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />} />
+                    <TooltipTrigger
+                      render={<Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />}
+                    />
                     <TooltipContent>
                       by {d.ownerName && d.ownerEmail ? `${d.ownerName} (${d.ownerEmail})` : (d.ownerName ?? d.ownerEmail)}
                     </TooltipContent>

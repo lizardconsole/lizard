@@ -262,11 +262,11 @@ A storage can also be queried directly as a connection (read-only), using `duckd
 
 Lake connections support three layouts, chosen with the Layout toggle in the connection form or `?layout=<mode>` on the URL:
 
-| Layout | Discovery | Schema and table names |
-| --- | --- | --- |
-| `flat` (default) | folders directly under the path | everything in `main`; each folder is a table |
-| `recursive` | any depth | everything in `main`; relative folder path segments joined with `_` (`sales/orders/current` → `sales_orders_current`) |
-| `hive` | any depth | parent folders become schemas and the last folder is the table (`sales/orders` → `sales.orders`; `.db` suffixes are dropped) |
+| Layout           | Discovery                       | Schema and table names                                                                                                       |
+| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `flat` (default) | folders directly under the path | everything in `main`; each folder is a table                                                                                 |
+| `recursive`      | any depth                       | everything in `main`; relative folder path segments joined with `_` (`sales/orders/current` → `sales_orders_current`)        |
+| `hive`           | any depth                       | parent folders become schemas and the last folder is the table (`sales/orders` → `sales.orders`; `.db` suffixes are dropped) |
 
 Table discovery is cached per connection; refreshing the connection re-scans the storage.
 
