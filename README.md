@@ -253,6 +253,23 @@ Lizard separates caching and file storage from its relational metadata:
   - `s3://<key>:<secret>@<host>/<bucket>` configures Amazon S3 or MinIO compatible storage (supports `?region=...`, `&use_ssl=false`, `&url_style=path|vhost`, and `&prefix=...`).
     Used for user file uploads (CSV, XLSX, Parquet, SQLite) queried natively via DuckDB.
 
+### Storage connections
+
+A storage can also be queried directly as a connection (read-only), using `duckdb://`, `delta://`, or `iceberg://` URLs whose host is the storage name:
+
+- `duckdb://<storage>/<path>` reads files (CSV, TSV, Parquet, JSON, Excel, SQLite, DuckDB) natively via DuckDB.
+- `delta://<storage>/<path>` and `iceberg://<storage>/<path>` read Delta Lake and Apache Iceberg tables. Every folder containing `_delta_log` (Delta) or `metadata/*.metadata.json` (Iceberg) becomes a table; folders with a `$` or `_$` path segment (cloud temp folders such as `_$azuretmpfolder$`) are ignored. A connection pointed directly at a table loads that single table.
+
+Lake connections support three layouts, chosen with the Layout toggle in the connection form or `?layout=<mode>` on the URL:
+
+| Layout | Discovery | Schema and table names |
+| --- | --- | --- |
+| `flat` (default) | folders directly under the path | everything in `main`; each folder is a table |
+| `recursive` | any depth | everything in `main`; relative folder path segments joined with `_` (`sales/orders/current` → `sales_orders_current`) |
+| `hive` | any depth | parent folders become schemas and the last folder is the table (`sales/orders` → `sales.orders`; `.db` suffixes are dropped) |
+
+Table discovery is cached per connection; refreshing the connection re-scans the storage.
+
 ### DuckDB engine
 
 `LIZARD_DUCKDB_URL` picks where Lizard's DuckDB work runs — federated (cross-connection) queries, MongoDB via SQL, and file connections:

@@ -5,6 +5,7 @@ import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
 import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/dashboard";
 import {
   AuthError,
+  assertCanReadVariableConnections,
   assertDashboardAccess,
   assertDashboardEditAccess,
   assertOwnershipRecipient,
@@ -48,6 +49,14 @@ export async function PATCH(req: Request, { params }: Params) {
     if (!existing) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardEditAccess(user, existing);
     const body = dashboardPatchSchema.parse(await req.json());
+    if (body.variables) {
+      const savedVars = new Map(existing.variables.map((v) => [v.name, v]));
+      const changedVars = body.variables.filter((v) => {
+        const before = savedVars.get(v.name);
+        return !before || JSON.stringify(before) !== JSON.stringify(v);
+      });
+      await assertCanReadVariableConnections(user, changedVars);
+    }
     if (body.ownerId !== undefined && body.ownerId !== existing.ownerId) {
       if (!user.isAdmin) throw new AuthError("Only an admin can transfer a dashboard", 403);
       await assertOwnershipRecipient(body.ownerId);

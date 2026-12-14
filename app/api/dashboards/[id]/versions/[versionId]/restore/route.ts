@@ -2,7 +2,7 @@ import type { DashboardVersionParams, ParamsProps } from "@/lib/types/route";
 import { fail, ok } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
 import { getDashboard, getDashboardVersion, restoreDashboardVersion } from "@/lib/metadata/dashboard";
-import { assertCanReadPanels, assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertCanReadPanels, assertCanReadVariableConnections, assertDashboardEditAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 type Params = ParamsProps<DashboardVersionParams>;
@@ -19,6 +19,7 @@ export async function POST(_req: Request, { params }: Params) {
     const version = await getDashboardVersion(id, parsedId);
     if (!version) return fail(new CrudError("Version not found", 404));
     await assertCanReadPanels(user, [...d.panels, ...version.snapshot.panels]);
+    await assertCanReadVariableConnections(user, version.snapshot.variables);
     const restored = await restoreDashboardVersion(id, parsedId, user.id);
     if (!restored) return fail(new CrudError("Version not found", 404));
     return ok({ restored: true });

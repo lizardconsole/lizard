@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, Plus } from "lucide-react";
-import { hasHeaderRow } from "@/lib/connection-files";
+import { Plus } from "lucide-react";
+import { hasHeaderRow, LAKE_LAYOUTS, type LakeLayout } from "@/lib/connection-files";
 import { STORAGE_FORMATS, isLakeFormat, type StorageFormatId } from "@/lib/storage-formats";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCurrentLocation, withSearchParam } from "@/hooks/redirect";
 import type { FormState, StorageTarget } from "./connection-form-state";
 import { useStorages } from "./storage/hooks";
@@ -18,8 +18,37 @@ export interface StorageFieldsProps {
   form: FormState;
   format: StorageFormatId;
   setStorageTarget(target: StorageTarget): void;
-  savedHiveLayout: boolean;
 }
+
+const LAYOUT_LABELS: Record<LakeLayout, string> = {
+  flat: "Flat",
+  recursive: "Recursive",
+  hive: "Hive",
+};
+
+const LAYOUT_TONES: Record<LakeLayout, { trigger: string; dot: string }> = {
+  flat: {
+    trigger:
+      "data-active:bg-sky-500/15 data-active:text-sky-700 dark:data-active:bg-sky-400/20 dark:data-active:text-sky-300",
+    dot: "bg-sky-500",
+  },
+  recursive: {
+    trigger:
+      "data-active:bg-violet-500/15 data-active:text-violet-700 dark:data-active:bg-violet-400/20 dark:data-active:text-violet-300",
+    dot: "bg-violet-500",
+  },
+  hive: {
+    trigger:
+      "data-active:bg-amber-500/15 data-active:text-amber-700 dark:data-active:bg-amber-400/20 dark:data-active:text-amber-300",
+    dot: "bg-amber-500",
+  },
+};
+
+const LAYOUT_HINTS: Record<LakeLayout, string> = {
+  flat: "Only tables directly in this folder load.",
+  recursive: "Tables in subfolders also load into one schema, folder names joined by _ (sales/orders → sales_orders).",
+  hive: "Folders become schemas (sales/orders → sales.orders).",
+};
 
 interface StoragePath {
   storage: string;
@@ -32,11 +61,11 @@ function storagePath(host: string): StoragePath {
   return { storage: url.host, path: decodeURIComponent(url.pathname.replace(/^\/+/, "")) };
 }
 
-export function StorageFields({ id, form, format, setStorageTarget, savedHiveLayout }: StorageFieldsProps) {
+export function StorageFields({ id, form, format, setStorageTarget }: StorageFieldsProps) {
   const { data: storages = [] } = useStorages();
   const location = useCurrentLocation();
   const { storage, path } = storagePath(form.host);
-  const target = { format, storage, path, headerRow: form.headerRow, hiveLayout: form.hiveLayout };
+  const target = { format, storage, path, headerRow: form.headerRow, layout: form.layout };
   const createHref = withSearchParam("/settings/storage/create", "redirect", location);
   const lake = isLakeFormat(format);
 
@@ -81,27 +110,25 @@ export function StorageFields({ id, form, format, setStorageTarget, savedHiveLay
           />
         )}
         {lake && (
-          <label className="flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
-            <Checkbox
-              checked={form.hiveLayout}
-              onCheckedChange={(checked) => setStorageTarget({ ...target, hiveLayout: checked === true })}
-            />
-            Hive layout: first-level folders are schemas (sales/orders → sales.orders)
-          </label>
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] text-muted-foreground">Layout</span>
+            <Tabs
+              value={form.layout}
+              onValueChange={(value) => setStorageTarget({ ...target, layout: value as LakeLayout })}
+            >
+              <TabsList size="sm" aria-label="Table layout">
+                {LAKE_LAYOUTS.map((layout) => (
+                  <TabsTrigger key={layout} value={layout} className={LAYOUT_TONES[layout].trigger}>
+                    <span className={`size-1.5 rounded-full ${LAYOUT_TONES[layout].dot}`} />
+                    {LAYOUT_LABELS[layout]}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         )}
       </div>
-      {lake && !form.hiveLayout && savedHiveLayout && (
-        <p className="flex items-start gap-1.5 text-[12px] text-amber-700 dark:text-amber-300">
-          <AlertTriangle className="size-3.5 shrink-0 mt-px" />
-          Turning Hive layout off removes the tables in subfolders (like sales.orders) from this connection. Saved views, dashboards,
-          relationships and table settings that use them will stop working.
-        </p>
-      )}
-      {lake && !form.hiveLayout && !savedHiveLayout && (
-        <p className="text-[12px] text-muted-foreground">
-          Only tables directly in this folder load. Tables in subfolders need Hive layout.
-        </p>
-      )}
+      {lake && <p className="text-[12px] text-muted-foreground">{LAYOUT_HINTS[form.layout]}</p>}
     </div>
   );
 }

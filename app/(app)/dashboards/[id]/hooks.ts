@@ -84,19 +84,22 @@ export function useDashboardVariables(dash: Dashboard | undefined): DashboardVar
     router.replace(`?${params}`, { scroll: false });
   }
 
-  function patchedVariables(name: string, patch: Partial<DashboardVariable>): DashboardVariable[] {
-    const patched = state.variables.map((v) => (v.name === name ? ({ ...v, ...patch } as DashboardVariable) : v));
+  function patchedVariables(variables: DashboardVariable[], name: string, patch: Partial<DashboardVariable>): DashboardVariable[] {
+    const patched = variables.map((v) => (v.name === name ? ({ ...v, ...patch } as DashboardVariable) : v));
     return withDependentsCleared(patched, name);
   }
 
   function updateVar(name: string, patch: Partial<DashboardVariable>) {
     setAutofilled((prev) => (prev.has(name) ? new Set([...prev].filter((n) => n !== name)) : prev));
-    commit({ ...state, variables: patchedVariables(name, patch) });
+    commit({ ...state, variables: patchedVariables(state.variables, name, patch) });
   }
 
   function autofillVar(name: string, patch: Partial<DashboardVariable>) {
     setAutofilled((prev) => (prev.has(name) ? prev : new Set([...prev, name])));
-    setLocal({ base, current: { ...state, variables: patchedVariables(name, patch) } });
+    setLocal((prev) => {
+      const current = prev?.base === base ? prev.current : base;
+      return { base, current: { ...current, variables: patchedVariables(current.variables, name, patch) } };
+    });
   }
 
   function updateDatetime(patch: Partial<DatetimeVariable>) {

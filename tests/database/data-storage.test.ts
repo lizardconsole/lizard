@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionInput, TableInfo } from "@/lib/types";
 import { NEVER_ABORTED } from "@/lib/timeout";
-import { HIVE_LAYOUT_OPTION } from "@/lib/connection-files";
+import { lakeLayoutOption } from "@/lib/connection-files";
 import { testMetadataUrl } from "../support/metadata-url";
 
 vi.mock("@/lib/auth/permission", () => ({ permission: Object.assign(vi.fn(), { metadata: vi.fn() }) }));
@@ -158,6 +158,15 @@ describe("data storage", () => {
     await expect(storages.resolveStorageUrl("delta://renamed/x")).rejects.toThrow('Storage "renamed" not found');
   });
 
+  it("refuses to rename a storage that connections use", async () => {
+    const s = await storages.addStorage({ name: "in_use", provider: "local", location: join(dataRoot, "lake") });
+    const conn = await store.addConnection(deltaConnection("uses_storage", "delta://in_use/orders"));
+    await expect(storages.updateStorage(s.id, { name: "renamed_use" })).rejects.toThrow("used by connections");
+    await store.deleteConnection(conn.id);
+    expect((await storages.updateStorage(s.id, { name: "renamed_use" })).name).toBe("renamed_use");
+    await storages.deleteStorage(s.id);
+  });
+
   it("keeps resolved paths inside the storage", async () => {
     expect((await storages.resolveStorageUrl("delta://Lake_S3/a/../../../etc")).url).toBe("s3://url-lake/warehouse/etc");
     expect((await storages.resolveStorageUrl("delta://Lake_S3/%2e%2e/%2e%2e/etc")).url).toBe("s3://url-lake/warehouse/etc");
@@ -242,9 +251,19 @@ describe("Delta Lake connections", () => {
     expect(flatCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["customers"]]]);
     await store.deleteConnection(flat.id);
 
+    const recursive = await store.addConnection({
+      ...deltaConnection("recursive_lake", "delta://delta_local/nested"),
+      options: lakeLayoutOption("recursive"),
+    });
+    const recursiveCatalog = await introspectFile(recursive, { signal: NEVER_ABORTED });
+    expect(recursiveCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name).sort()])).toEqual([
+      ["main", ["archive.db_refunds", "customers", "deep_eu_orders", "sales_orders", "sales_refunds"]],
+    ]);
+    await store.deleteConnection(recursive.id);
+
     const conn = await store.addConnection({
       ...deltaConnection("nested_lake", "delta://delta_local/nested"),
-      options: HIVE_LAYOUT_OPTION,
+      options: lakeLayoutOption("hive"),
     });
 
     const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
@@ -278,12 +297,52 @@ describe("Delta Lake connections", () => {
     await store.deleteConnection(conn.id);
   });
 
+  it("flattens nested folders in recursive layout and names a root table from its storage path", async () => {
+    const root = join(dataRoot, "flat_paths");
+    await writeDeltaTable(join(root, "sales", "orders", "current"), "id BIGINT", "SELECT 1");
+    await writeDeltaTable(join(root, "single", "current"), "id BIGINT", "SELECT 2");
+    const conn = await store.addConnection({
+      ...deltaConnection("flat_paths", "delta://delta_local/flat_paths"),
+      options: lakeLayoutOption("recursive"),
+    });
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name).sort()])).toEqual([
+      ["main", ["sales_orders_current", "single_current"]],
+    ]);
+
+    const direct = await store.addConnection(deltaConnection("flat_direct", "delta://delta_local/flat_paths/single/current"));
+    const directCatalog = await introspectFile(direct, { signal: NEVER_ABORTED });
+    expect(directCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["flat_paths_single_current"]]]);
+
+    await store.deleteConnection(conn.id);
+    await store.deleteConnection(direct.id);
+  });
+
+  it("keeps the shallower table when recursive names clash", async () => {
+    const root = join(dataRoot, "collide");
+    await writeDeltaTable(join(root, "a_b"), "id BIGINT", "SELECT 1");
+    await writeDeltaTable(join(root, "a", "b"), "id BIGINT", "SELECT 2");
+    const conn = await store.addConnection({
+      ...deltaConnection("collide_lake", "delta://delta_local/collide"),
+      options: lakeLayoutOption("recursive"),
+    });
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["a_b"]]]);
+    const client = new DuckdbFileClient(conn);
+    const { rows } = await client.query("SELECT id FROM a_b", undefined, { signal: AbortSignal.timeout(20_000) });
+    expect(rows.map((r) => Number(r.id))).toEqual([1]);
+    await store.deleteConnection(conn.id);
+  });
+
   it("ignores temporary folders whose names start with $", async () => {
     const root = join(dataRoot, "temp_lake");
     await writeDeltaTable(join(root, "orders"), "id BIGINT", "SELECT 1");
     await writeDeltaTable(join(root, "_$azuretmpfolder$", "transactions", "current"), "id BIGINT", "SELECT 2");
     await writeDeltaTable(join(root, "$scratch", "work"), "id BIGINT", "SELECT 3");
-    const conn = await store.addConnection({ ...deltaConnection("temp_lake", "delta://delta_local/temp_lake"), options: HIVE_LAYOUT_OPTION });
+    const conn = await store.addConnection({
+      ...deltaConnection("temp_lake", "delta://delta_local/temp_lake"),
+      options: lakeLayoutOption("hive"),
+    });
 
     const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["orders"]]]);
@@ -301,7 +360,20 @@ describe("Delta Lake connections", () => {
     expect(flatCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["customers"]]]);
     await store.deleteConnection(flat.id);
 
-    const conn = await store.addConnection({ ...deltaConnection("ice_hive", "iceberg://delta_local/ice"), options: HIVE_LAYOUT_OPTION });
+    const recursive = await store.addConnection({
+      ...deltaConnection("ice_recursive", "iceberg://delta_local/ice"),
+      options: lakeLayoutOption("recursive"),
+    });
+    const recursiveCatalog = await introspectFile(recursive, { signal: NEVER_ABORTED });
+    expect(recursiveCatalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name).sort()])).toEqual([
+      ["main", ["customers", "sales_orders"]],
+    ]);
+    await store.deleteConnection(recursive.id);
+
+    const conn = await store.addConnection({
+      ...deltaConnection("ice_hive", "iceberg://delta_local/ice"),
+      options: lakeLayoutOption("hive"),
+    });
     const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([
       ["main", ["customers"]],
@@ -325,7 +397,10 @@ describe("Delta Lake connections", () => {
     await writeDeltaTable(join(root, "main.db", "Orders"), "id BIGINT", "SELECT 2");
     await writeDeltaTable(join(root, "sales", "orders"), "id BIGINT", "SELECT 3");
     await writeDeltaTable(join(root, "information_schema", "audit"), "id BIGINT", "SELECT 5");
-    const conn = await store.addConnection({ ...deltaConnection("sales", "delta://delta_local/clashing"), options: HIVE_LAYOUT_OPTION });
+    const conn = await store.addConnection({
+      ...deltaConnection("sales", "delta://delta_local/clashing"),
+      options: lakeLayoutOption("hive"),
+    });
 
     const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name).sort()])).toEqual([

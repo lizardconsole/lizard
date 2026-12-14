@@ -93,7 +93,6 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           knownTags={c.knownTags}
           connectionId={c.initial?.id}
           setStorageTarget={c.setStorageTarget}
-          savedHiveLayout={c.savedHiveLayout}
         />
       )}
 

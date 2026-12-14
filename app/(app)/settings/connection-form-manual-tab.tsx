@@ -29,7 +29,6 @@ export interface ManualTabFieldsProps {
   knownTags: string[];
   connectionId: string | undefined;
   setStorageTarget(target: StorageTarget): void;
-  savedHiveLayout: boolean;
 }
 
 export function ManualTabFields({
@@ -47,7 +46,6 @@ export function ManualTabFields({
   knownTags,
   connectionId,
   setStorageTarget,
-  savedHiveLayout,
 }: ManualTabFieldsProps) {
   const kind = connectionKind(form.engine, form.host);
   const storageFormat = isStorageFormatId(kind) ? kind : null;
@@ -101,7 +99,6 @@ export function ManualTabFields({
                 form={form}
                 format={storageFormat}
                 setStorageTarget={setStorageTarget}
-                savedHiveLayout={savedHiveLayout}
               />
             </div>
           ) : (

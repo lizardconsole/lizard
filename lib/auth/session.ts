@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import type { User } from "@/lib/auth/store";
 import { getSessionUser, getUserById, listTeamRolesForUser, readableConnectionIds } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
-import type { Dashboard } from "@/lib/types";
+import type { Dashboard, DashboardVariable } from "@/lib/types";
+import { variableConnections } from "@/lib/dashboard-variables";
 
 export const SESSION_COOKIE = "lizard_session";
 
@@ -110,6 +111,19 @@ export async function assertCanReadPanels(user: User, panels: PanelLike[]): Prom
 
 export async function filterReadablePanels(user: User, dashboard: Dashboard): Promise<Dashboard> {
   return { ...dashboard, panels: dashboard.panels.filter(await canReadPanel(user, dashboard.panels)) };
+}
+
+export async function assertCanReadVariableConnections(user: User, variables: DashboardVariable[]): Promise<void> {
+  const names = [...new Set(variables.flatMap(variableConnections))];
+  if (names.length === 0) return;
+  const readable = await readableConnectionIds(user);
+  if (readable === "all") return;
+  for (const name of names) {
+    const connection = await getConnection(name);
+    if (!connection || !readable.has(connection.id)) {
+      throw new AuthError("This dashboard has variables on connections you can't read", 403);
+    }
+  }
 }
 
 export async function lockedPanelIds<T extends PanelLike & { id: string }>(user: User, panels: T[]): Promise<string[]> {

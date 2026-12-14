@@ -10,13 +10,24 @@ export const CONNECTION_FILE_TYPES = Object.fromEntries(
   FILE_TYPES.flatMap((type: FileType) => (type.mime ? type.extensions.map((ext) => [ext, type.mime]) : [])),
 ) as Record<ConnectionFileExtension, string>;
 
+export const LAKE_LAYOUTS = ["flat", "recursive", "hive"] as const;
+
+export type LakeLayout = (typeof LAKE_LAYOUTS)[number];
+
 export interface FileConnectionOptions {
   filename: string | null;
   headerRow: number;
-  hiveLayout: boolean;
+  layout: LakeLayout;
 }
 
-export const HIVE_LAYOUT_OPTION = "layout=hive";
+export function lakeLayoutOption(layout: LakeLayout): string {
+  return `layout=${layout}`;
+}
+
+function parseLakeLayout(value: string | null): LakeLayout {
+  const normalized = (value ?? "").toLowerCase();
+  return (LAKE_LAYOUTS as readonly string[]).includes(normalized) ? (normalized as LakeLayout) : "flat";
+}
 
 export interface SchemaSupport {
   engine: DbEngine;
@@ -38,11 +49,11 @@ export function parseFileOptions(options: string | null | undefined): FileConnec
   return {
     filename: params.get("filename"),
     headerRow: parseHeaderRow(params.get("header")),
-    hiveLayout: params.get("layout") === "hive",
+    layout: parseLakeLayout(params.get("layout")),
   };
 }
 
-export function formatFileOptions({ filename, headerRow }: Omit<FileConnectionOptions, "hiveLayout">): string {
+export function formatFileOptions({ filename, headerRow }: Omit<FileConnectionOptions, "layout">): string {
   const params = new URLSearchParams();
   if (filename) params.set("filename", filename);
   params.set("header", String(headerRow));
@@ -51,7 +62,7 @@ export function formatFileOptions({ filename, headerRow }: Omit<FileConnectionOp
 
 export function supportsSchemas({ engine, host, options }: SchemaSupport): boolean {
   if (engine === "postgres") return true;
-  return engine === "duckdb" && lakeStorageFormat(host) !== null && parseFileOptions(options).hiveLayout;
+  return engine === "duckdb" && lakeStorageFormat(host) !== null && parseFileOptions(options).layout === "hive";
 }
 
 export function hasHeaderRow(filename: string): boolean {

@@ -434,7 +434,7 @@ export function GridDashboardView({
       onCrossFilter,
       onTimeRangeSelect: hasDatetime ? onTimeRangeSelect : undefined,
     };
-    const saved = !variablesDirty && savedSpecs.get(p.id) === p.spec;
+    const saved = savedSpecs.get(p.id) === p.spec;
     return saved ? <SavedPanel {...props} dashboardId={dash.id} /> : <PanelCard {...props} />;
   };
 
@@ -622,7 +622,7 @@ export function GridDashboardView({
               <VariableValueControl
                 variable={v}
                 variables={[...variables, datetime]}
-                dashboardId={variablesDirty ? null : dash.id}
+                dashboardId={dash.id}
                 onChange={(patch) => updateVar(v.name, patch)}
                 onAutofill={(patch) => autofillVar(v.name, patch)}
               />

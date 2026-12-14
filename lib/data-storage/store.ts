@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { memo } from "@/lib/metadata/cache";
 import { afterCommit, statement, transaction, type Row } from "@/lib/metadata/db";
 import { v7 } from "@/lib/uuid";
+import { storageConnectionFormat } from "@/lib/storage-formats";
 import { joinStoragePath, normalizeLocation, parseStorageUrl } from "./location";
 
 export interface StorageInput {
@@ -128,9 +129,23 @@ export async function addStorage(input: StorageInput): Promise<DataStorage> {
   return (await getStorage(id))!;
 }
 
+async function connectionsUsingStorage(name: string): Promise<string[]> {
+  const rows = await statement("SELECT name, host FROM connections WHERE engine = 'duckdb'").all();
+  return rows
+    .filter((row) => storageConnectionFormat(row.host as string) !== null && URL.parse(row.host as string)?.host === name)
+    .map((row) => row.name as string)
+    .sort();
+}
+
 export async function updateStorage(id: string, patch: StoragePatch): Promise<DataStorage> {
   const existing = await getStorage(id);
   if (!existing) throw new CrudError("Storage not found", 404);
+  if (patch.name !== undefined && patch.name !== existing.name) {
+    const usedBy = await connectionsUsingStorage(existing.name);
+    if (usedBy.length > 0) {
+      throw new CrudError(`Storage "${existing.name}" is used by connections: ${usedBy.join(", ")}. Update or remove them first.`, 409);
+    }
+  }
   const provider = patch.provider ?? existing.provider;
   const location = normalizeLocation(provider, patch.location ?? existing.location);
   const secret = provider === existing.provider ? { ...existing.secret, ...cleanSecret(patch.secret ?? {}) } : (patch.secret ?? {});

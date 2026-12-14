@@ -61,12 +61,17 @@ export function ConnectionUriHelp({ id }: ConnectionUriHelpProps) {
             <ul className="flex flex-col gap-1 list-disc pl-4">
               {LAKE_FORMATS.map((format) => (
                 <li key={format.id}>
-                  {format.label}: every folder directly under the path with <code>{format.lake.tableMarker}</code> becomes a table.
+                  {format.label}: folders with <code>{format.lake.tableMarker}</code> become tables.
                 </li>
               ))}
               <li>
-                Add <code>?layout=hive</code> to also read first-level folders as schemas (<code>sales/orders</code> →{" "}
-                <code>sales.orders</code>; a <code>.db</code> suffix is dropped).
+                By default (<code>?layout=flat</code>) only folders directly under the path load. <code>?layout=recursive</code> also
+                loads tables in subfolders into the same schema, joining folder names with <code>_</code> (<code>sales/orders</code> →{" "}
+                <code>sales_orders</code>).
+              </li>
+              <li>
+                <code>?layout=hive</code> reads folders as schemas (<code>sales/orders</code> → <code>sales.orders</code>; a{" "}
+                <code>.db</code> suffix is dropped).
               </li>
             </ul>
           </div>

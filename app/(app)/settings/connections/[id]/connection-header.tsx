@@ -61,6 +61,9 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
     mutationFn: () => request.post(`/api/settings/connections/${connection.id}/refresh`, {}),
     onSuccess: () => {
       useConnectionSchemas.invalidate(qc);
+      qc.invalidateQueries({ queryKey: ["schema-meta"] });
+      qc.invalidateQueries({ queryKey: ["table-meta"] });
+      qc.invalidateQueries({ queryKey: ["connection-catalog"] });
       toast.success("Tables refreshed");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Refresh failed"),

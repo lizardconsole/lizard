@@ -5,7 +5,7 @@ import { CrudError } from "@/lib/errors";
 import { getDashboard, saveDashboardContent } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { dashboardOptionsSchema, dashboardVariablesSchema, panelPositionSchema } from "@/lib/schemas/dashboard";
-import { assertCanReadPanels, assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertCanReadPanels, assertCanReadVariableConnections, assertDashboardEditAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 const MAX_PANELS = 500;
@@ -41,6 +41,12 @@ export async function PUT(req: Request, { params }: ParamsProps<IdParams>) {
       const before = saved.get(p.id);
       return !before || JSON.stringify(before.spec) !== JSON.stringify(p.spec);
     });
+    const savedVars = new Map(dash.variables.map((v) => [v.name, v]));
+    const changedVars = (body.variables ?? []).filter((v) => {
+      const before = savedVars.get(v.name);
+      return !before || JSON.stringify(before) !== JSON.stringify(v);
+    });
+    await assertCanReadVariableConnections(user, changedVars);
     await permission.connections([...new Set(newSpecs.flatMap((p) => p.spec.query.connections))]);
 
     await saveDashboardContent(id, body, user.id);

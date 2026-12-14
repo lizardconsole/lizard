@@ -16,23 +16,27 @@ describe("singleSchemaName", () => {
 describe("file connection options", () => {
   it("round-trips the file name and header row", () => {
     const options = formatFileOptions({ filename: "Expense Report.xlsx", headerRow: 3 });
-    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", headerRow: 3, hiveLayout: false });
+    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", headerRow: 3, layout: "flat" });
   });
 
   it("defaults to the first row when nothing is set", () => {
-    expect(parseFileOptions(null)).toEqual({ filename: null, headerRow: 1, hiveLayout: false });
-    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, headerRow: 1, hiveLayout: false });
+    expect(parseFileOptions(null)).toEqual({ filename: null, headerRow: 1, layout: "flat" });
+    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, headerRow: 1, layout: "flat" });
   });
 
-  it("reads the Hive layout option", () => {
-    expect(parseFileOptions("layout=hive").hiveLayout).toBe(true);
-    expect(parseFileOptions("layout=flat").hiveLayout).toBe(false);
+  it("reads the lake layout option", () => {
+    expect(parseFileOptions("layout=flat").layout).toBe("flat");
+    expect(parseFileOptions("layout=recursive").layout).toBe("recursive");
+    expect(parseFileOptions("layout=hive").layout).toBe("hive");
+    expect(parseFileOptions("layout=HIVE").layout).toBe("hive");
+    expect(parseFileOptions("layout=other").layout).toBe("flat");
   });
 
   it("gives schemas only to Postgres and Hive-layout Delta connections", () => {
     expect(supportsSchemas({ engine: "postgres", host: "db", options: null })).toBe(true);
     expect(supportsSchemas({ engine: "mysql", host: "db", options: null })).toBe(false);
     expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: "layout=hive" })).toBe(true);
+    expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: "layout=recursive" })).toBe(false);
     expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: null })).toBe(false);
     expect(supportsSchemas({ engine: "duckdb", host: "iceberg://lake/", options: "layout=hive" })).toBe(true);
     expect(supportsSchemas({ engine: "duckdb", host: "duckdb://files/app.duckdb", options: "layout=hive" })).toBe(false);

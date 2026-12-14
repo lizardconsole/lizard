@@ -19,9 +19,10 @@ import { useConnectionFileUpload, useConnectionTags, useConnections } from "./ho
 import {
   connectionFileExtension,
   DEFAULT_HEADER_ROW,
-  HIVE_LAYOUT_OPTION,
   formatFileOptions,
+  lakeLayoutOption,
   parseFileOptions,
+  type LakeLayout,
 } from "@/lib/connection-files";
 import { isLakeFormat, isStorageFormatId, storageConnectionFormat, type StorageFormatId } from "@/lib/storage-formats";
 import { slugify } from "@/lib/slug";
@@ -62,7 +63,7 @@ export interface FormState {
   readOnly: boolean;
   options: string;
   headerRow: number;
-  hiveLayout: boolean;
+  layout: LakeLayout;
   tags: string[];
   description: string;
 }
@@ -79,7 +80,7 @@ export interface StorageTarget {
   storage: string;
   path: string;
   headerRow: number;
-  hiveLayout: boolean;
+  layout: LakeLayout;
 }
 
 export interface CurrentConnectionFile {
@@ -110,7 +111,7 @@ const BLANK: FormState = {
   readOnly: false,
   options: "",
   headerRow: DEFAULT_HEADER_ROW,
-  hiveLayout: false,
+  layout: "flat",
   tags: [],
   description: "",
 };
@@ -124,9 +125,9 @@ function storageUri({ host, options }: ConnectionRow): string {
   return options ? `${host}?${options}` : host;
 }
 
-function storageTargetQuery({ format, headerRow, hiveLayout }: StorageTarget): string {
+function storageTargetQuery({ format, headerRow, layout }: StorageTarget): string {
   if (format === "duckdb" && headerRow !== DEFAULT_HEADER_ROW) return `?header=${headerRow}`;
-  if (isLakeFormat(format) && hiveLayout) return `?${HIVE_LAYOUT_OPTION}`;
+  if (isLakeFormat(format) && layout !== "flat") return `?${lakeLayoutOption(layout)}`;
   return "";
 }
 
@@ -162,7 +163,7 @@ function toFormState(initial: ConnectionRow | undefined): FormState {
     readOnly: initial.readOnly ?? false,
     options: initial.options ?? "",
     headerRow: parseFileOptions(initial.options).headerRow,
-    hiveLayout: parseFileOptions(initial.options).hiveLayout,
+    layout: parseFileOptions(initial.options).layout,
     tags: initial.tags ?? [],
     description: initial.description ?? "",
   };
@@ -260,7 +261,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   };
 
   const setStorageTarget = (target: StorageTarget) => {
-    const { format, storage, path, headerRow, hiveLayout } = target;
+    const { format, storage, path, headerRow, layout } = target;
     setTestResult(null);
     const query = storageTargetQuery(target);
     const parsed = storage ? parseConnectionUri(`${format}://${storage}/${path.replace(/^\/+/, "")}${query}`) : null;
@@ -281,7 +282,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         ssl: false,
         options: parsed?.options ?? "",
         headerRow,
-        hiveLayout,
+        layout,
         label,
         name: nameTouched ? f.name : connectionSlug(label),
       };
@@ -293,7 +294,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     if (!isStorageFormatId(kind)) return setEngine(kind);
     const current = connectionKind(form.engine, form.host);
     const storage = isStorageFormatId(current) ? (URL.parse(form.host)?.host ?? "") : "";
-    setStorageTarget({ format: kind, storage, path: "", headerRow: form.headerRow, hiveLayout: form.hiveLayout });
+    setStorageTarget({ format: kind, storage, path: "", headerRow: form.headerRow, layout: form.layout });
   };
 
   const fileUpload = useConnectionFileUpload({
@@ -343,7 +344,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       ssl: p.ssl,
       options: p.options ?? "",
       headerRow: parseFileOptions(p.options).headerRow,
-      hiveLayout: parseFileOptions(p.options).hiveLayout,
+      layout: parseFileOptions(p.options).layout,
     }));
   };
 
@@ -490,7 +491,6 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     onDatabaseChange,
     setEngine,
     setStorageTarget,
-    savedHiveLayout: mode === "edit" && !!initial && parseFileOptions(initial.options).hiveLayout,
     selectKind,
     test,
     runTest,

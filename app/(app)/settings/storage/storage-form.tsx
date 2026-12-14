@@ -82,7 +82,7 @@ function formFrom(storage: StorageSummary): StorageFormState {
 function payload(form: StorageFormState) {
   return {
     name: form.name.trim(),
-    label: form.label.trim() || undefined,
+    label: form.label.trim(),
     provider: form.provider,
     location: form.location.trim(),
     options: {
@@ -347,7 +347,7 @@ export function StorageForm({ id }: StorageFormProps) {
         <Button onClick={save} disabled={!canSubmit || saving}>
           {saving ? "Saving…" : "Save storage"}
         </Button>
-        <Button variant="secondary" onClick={runTest} disabled={!hasLocation || localBlocked || testing}>
+        <Button variant="secondary" onClick={runTest} disabled={!canSubmit || testing}>
           {testing ? <Loader2 className="size-3.5 animate-spin" /> : <FolderSearch className="size-3.5" />} Test connection
         </Button>
         <Button variant="ghost" onClick={() => redirect("/settings/storage")}>
