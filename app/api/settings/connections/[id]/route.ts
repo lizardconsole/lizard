@@ -9,7 +9,7 @@ import { closePools } from "@/app/api/database/pool/pools";
 import { permission } from "@/lib/auth/permission";
 import { connectionFileExtension } from "@/lib/connection-files";
 import { storageConnectionFormat } from "@/lib/storage-formats";
-import { assertStorageConnection } from "@/app/api/database/duckdb/storage-tables";
+import { assertStorageConnection, invalidateLakeTables } from "@/app/api/database/duckdb/storage-tables";
 import { removeFileCaches } from "@/app/api/database/duckdb/file-cache";
 import { cached } from "@/lib/cache";
 import { connectionStatusTtl, connectionStatusKey } from "@/app/api/connection-status";
@@ -63,6 +63,8 @@ export async function PATCH(req: Request, { params }: Params) {
     });
     invalidateCatalog(id);
     closePools(id);
+    await invalidateLakeTables(existing);
+    await invalidateLakeTables(updated!);
     if (replacesFile) await deleteStoredFileIfUnused(existing.host);
     const status = await cached.revalidate(connectionStatusKey(id), () => testConnection(updated!), {
       ttl: connectionStatusTtl,
@@ -85,6 +87,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     if (existing?.engine === "duckdb") {
       await deleteStoredFileIfUnused(existing.host);
       await removeFileCaches(id);
+      await invalidateLakeTables(existing);
     }
     return ok({ deleted: true });
   } catch (e) {

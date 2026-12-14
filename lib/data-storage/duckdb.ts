@@ -8,7 +8,7 @@ import { openLocalSession } from "@/lib/federation/duckdb-runtime";
 const STORAGE_EXTENSIONS: Record<StorageProvider, string | null> = {
   s3: "INSTALL httpfs; LOAD httpfs;",
   gcs: "INSTALL httpfs; LOAD httpfs;",
-  azure: "INSTALL azure; LOAD azure; SET azure_transport_option_type='curl';",
+  azure: "INSTALL azure; LOAD azure; SET GLOBAL azure_transport_option_type='curl';",
   local: null,
 };
 

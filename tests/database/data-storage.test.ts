@@ -278,6 +278,18 @@ describe("Delta Lake connections", () => {
     await store.deleteConnection(conn.id);
   });
 
+  it("ignores temporary folders whose names start with $", async () => {
+    const root = join(dataRoot, "temp_lake");
+    await writeDeltaTable(join(root, "orders"), "id BIGINT", "SELECT 1");
+    await writeDeltaTable(join(root, "_$azuretmpfolder$", "transactions", "current"), "id BIGINT", "SELECT 2");
+    await writeDeltaTable(join(root, "$scratch", "work"), "id BIGINT", "SELECT 3");
+    const conn = await store.addConnection({ ...deltaConnection("temp_lake", "delta://delta_local/temp_lake"), options: HIVE_LAYOUT_OPTION });
+
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+    expect(catalog.schemas.map((s) => [s.name, s.tables.map((t) => t.name)])).toEqual([["main", ["orders"]]]);
+    await store.deleteConnection(conn.id);
+  });
+
   it("reads Iceberg tables, with and without a version hint, and Hive layout", async () => {
     const root = join(dataRoot, "ice");
     await writeIcebergTable(join(root, "customers"), "SELECT range AS id FROM range(3)");

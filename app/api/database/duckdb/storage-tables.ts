@@ -121,13 +121,19 @@ async function globFiles(session: DuckDBConnection, pattern: string): Promise<st
   return (reader.getRowObjectsJson() as unknown as GlobRow[]).map((r) => r.file);
 }
 
+function isTempFolder(folder: string): boolean {
+  return folder.split("/").some((segment) => /^_?\$/.test(segment));
+}
+
 async function tableFolders(session: DuckDBConnection, format: LakeTableFormat, root: string, folders: string): Promise<string[]> {
   const found = new Set<string>();
   for (const file of await globFiles(session, `${root}${folders}${format.logFolder}/${format.logFiles}`)) {
     if (!file.startsWith(root)) continue;
     const relative = file.slice(root.length);
     const end = relative.lastIndexOf(`/${format.logFolder}/`);
-    if (end > 0) found.add(relative.slice(0, end));
+    if (end <= 0) continue;
+    const folder = relative.slice(0, end);
+    if (!isTempFolder(folder)) found.add(folder);
   }
   return [...found].filter((folder) => {
     const segments = folder.split("/");
@@ -148,7 +154,7 @@ function hiveTable(root: string, folder: string): ViewSource {
 }
 
 function lakeTablesKey(conn: ConnectionConfig): CacheKey {
-  return ["lake-tables", conn.id, conn.host];
+  return ["lake-tables", conn.name];
 }
 
 export async function invalidateLakeTables(conn: ConnectionConfig): Promise<void> {
