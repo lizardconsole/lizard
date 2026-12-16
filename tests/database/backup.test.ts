@@ -137,7 +137,7 @@ describe("backup", () => {
     await dashboard.addDashboard({ name: "Added after the backup", ownerId: extra.id, tags: ["late"] });
     await statement("UPDATE dashboards SET name = ? WHERE name = ?").run("Renamed after the backup", "Dashboard 0");
     await statement("DELETE FROM dashboards WHERE name = ?").run("Dashboard 1");
-    await auth.createSession(extra.id);
+    await auth.createSession(extra.id, "password");
     expect(await dump()).not.toEqual(before);
 
     const result = await restore(backup);

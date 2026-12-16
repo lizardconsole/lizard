@@ -30,7 +30,7 @@ const {
 } = await import("@/lib/auth/session");
 
 async function signInAs(userId: string): Promise<void> {
-  sessionCookie.token = (await auth.createSession(userId)).token;
+  sessionCookie.token = (await auth.createSession(userId, "password")).token;
 }
 
 function connection(name: string): ConnectionInput {

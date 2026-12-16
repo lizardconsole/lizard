@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { User } from "@/lib/auth/store";
-import { getSessionUser, getUserById, listTeamRolesForUser, readableConnectionIds } from "@/lib/auth/store";
+import { getSessionUser, getTeamById, getUserById, listTeamRolesForUser, listTeamsForUser, readableConnectionIds } from "@/lib/auth/store";
+import { ADMIN_TEAM } from "./admin-team";
 import { getConnection } from "@/lib/metadata/store";
 import type { Dashboard, DashboardVariable } from "@/lib/types";
 import { variableConnections } from "@/lib/dashboard-variables";
@@ -58,7 +59,10 @@ export async function dashboardPermissionChecker(user: User): Promise<(dashboard
 }
 
 export async function assertTeamsAssignable(user: User, teams: string[]): Promise<void> {
-  if (user.isAdmin || teams.length === 0) return;
+  if (teams.length === 0) return;
+  const admin = (await Promise.all(teams.map((id) => getTeamById(id)))).some((t) => t?.name === ADMIN_TEAM);
+  if (admin) throw new AuthError(`The "${ADMIN_TEAM}" team cannot be used to share a dashboard`, 400);
+  if (user.isAdmin) return;
   const mine = new Set((await listTeamRolesForUser(user.id)).map((t) => t.id));
   if (!teams.every((id) => mine.has(id))) throw new AuthError("You can only share a dashboard with teams you belong to", 403);
 }
@@ -75,7 +79,7 @@ export interface DashboardAudienceInput {
 
 export async function resolveDashboardAudience(user: User, input: DashboardAudienceInput): Promise<DashboardAudience> {
   if (input.shared) return { shared: true, teams: [] };
-  const teams = input.teams ?? (await listTeamRolesForUser(user.id)).map((t) => t.id);
+  const teams = input.teams ?? (await listTeamsForUser(user.id)).filter((t) => t.name !== ADMIN_TEAM).map((t) => t.id);
   await assertTeamsAssignable(user, teams);
   return { shared: false, teams };
 }

@@ -25,9 +25,9 @@ export async function POST(req: Request) {
     const created = await createUser({ email: body.email, password: body.password, name: body.name ?? null });
     await addToTeam(created.id, ADMIN_TEAM, "manager");
     const user = (await getUserById(created.id))!;
-    const { token } = await createSession(user.id);
+    const { token, maxAgeSeconds } = await createSession(user.id, "password");
     const res = NextResponse.json({ user: publicUser(user) }, { status: 201 });
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, maxAgeSeconds);
     return res;
   } catch (e) {
     return fail(e);

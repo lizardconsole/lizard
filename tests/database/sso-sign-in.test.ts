@@ -172,7 +172,7 @@ describe("signInWithSSO", () => {
       claims({ subject: "sub-revoked", email: "revoked@acme.io", roles: ["finance:editor", "Ops:reader"] }),
       NO_DOMAINS,
     );
-    const { token } = await auth.createSession(user.id);
+    const { token } = await auth.createSession(user.id, "sso");
     await expect(signInWithSSO(claims({ subject: "sub-revoked", email: "revoked@acme.io", roles: [] }), NO_DOMAINS)).rejects.toThrow(
       /don't have access/,
     );
@@ -185,7 +185,7 @@ describe("signInWithSSO", () => {
       claims({ subject: "sub-misconfig", email: "misconfig@acme.io", roles: ["finance:editor"] }),
       NO_DOMAINS,
     );
-    const { token } = await auth.createSession(user.id);
+    const { token } = await auth.createSession(user.id, "sso");
     await expect(
       signInWithSSO(claims({ subject: "sub-misconfig", email: "misconfig@acme.io", roles: undefined }), NO_DOMAINS),
     ).rejects.toThrow(/don't have access/);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseAuthSettings, parseSSOUrl } from "@/config/auth";
+import { DEFAULT_SESSION_TTL_DAYS, parseAuthSettings, parseSSOUrl } from "@/config/auth";
 import { env } from "@/config/env";
 import { safeReturnPath } from "@/lib/auth/oidc";
 import { parseRoleClaim } from "@/lib/auth/sso-roles";
@@ -63,6 +63,12 @@ describe("parseAuthSettings", () => {
     const settings = parseAuthSettings({ mode: undefined, ssoUrl: SSO_URL, publicUrl: "https://lizard.acme.io/some/path" });
     expect(settings.publicUrl?.origin).toBe("https://lizard.acme.io");
     expect(() => parseAuthSettings({ mode: undefined, ssoUrl: undefined, publicUrl: "ftp://x" })).toThrow(/http\(s\)/);
+  });
+});
+
+describe("session TTL defaults", () => {
+  it("varies by sign-in method", () => {
+    expect(DEFAULT_SESSION_TTL_DAYS).toEqual({ password: 30, sso: 1 });
   });
 });
 

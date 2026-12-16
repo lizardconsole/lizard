@@ -9,6 +9,13 @@ const DEFAULT_SCOPE = "openid email profile";
 
 const DEFAULT_PROVIDER_NAME = "SSO";
 
+export type SessionLoginMethod = "password" | "sso";
+
+export const DEFAULT_SESSION_TTL_DAYS: Record<SessionLoginMethod, number> = {
+  password: 30,
+  sso: 1,
+};
+
 export interface SSOSettings {
   issuer: URL;
   clientId: string;
@@ -122,4 +129,9 @@ export function passwordLoginEnabled(): boolean {
 
 export function ssoEnabled(): boolean {
   return authSettings().mode !== "password";
+}
+
+export function sessionTtlDays(method: SessionLoginMethod): number {
+  const name = method === "sso" ? "LIZARD_SSO_SESSION_TTL" : "LIZARD_PASSWORD_SESSION_TTL";
+  return env.int(name, DEFAULT_SESSION_TTL_DAYS[method], { min: 1 });
 }

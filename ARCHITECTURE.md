@@ -215,6 +215,7 @@ Tables, by area:
 Modes, provider setup and role mapping are in README § Sign-in and single sign-on. Internals:
 
 - `config/auth.ts` resolves the mode; contradictory settings stop startup (`instrumentation.ts`). `LIZARD_SSO_URL` is parsed once and its secret never logged.
+- Session lifetime depends on the sign-in method: `LIZARD_SSO_SESSION_TTL` (default 1 day) and `LIZARD_PASSWORD_SESSION_TTL` (default 30 days), both positive whole days with no upper bound. `createSession(userId, method)` stores `expires_at` in `sessions` and returns the matching cookie `maxAge`; `getSessionUser` deletes and rejects expired sessions.
 - Flow (`app/api/auth/sso/{start,callback}`, `lib/auth/oidc.ts`): authorization code + PKCE, state and nonce in a 10-minute httpOnly cookie scoped to `/api/auth/sso`, which also pins the redirect URI. Discovery is cached. The ID token is verified once and discarded; the user then gets an ordinary Lizard session, so `permission.*` and route guards don't know about SSO.
 - `lib/auth/sso.ts` finds the user by `user_identities`, else links by verified email (never to an account already linked from the same issuer), else creates one; a racing duplicate first sign-in reuses the winner. Redirect targets are resolved against a probe origin to reject `/\t/evil.com`-style paths.
 - `lib/auth/sso-roles.ts` parses the `roles` claim and `syncTeams` overwrites memberships at every sign-in. `lib/auth/auth-mode.ts` rejects password and membership changes server-side where SSO owns them.

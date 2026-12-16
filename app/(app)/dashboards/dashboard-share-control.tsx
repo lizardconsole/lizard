@@ -7,6 +7,7 @@ import { Lock, Users, Globe } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { request } from "@/lib/request";
 import { useAuth } from "@/components/auth-context";
+import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 
 const TEAMS_PAGE_MAX = 100;
 import { TeamsCombobox, type TeamOption } from "../settings/teams-combobox";
@@ -24,6 +25,7 @@ export function useMyTeams(): TeamOption[] | undefined {
   return useQuery<TeamOption[]>({
     queryKey: ["teams", "mine"],
     queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { mine: 1 }, signal }),
+    select: (teams) => teams.filter((t) => t.name !== ADMIN_TEAM),
     staleTime: 60_000,
   }).data;
 }
@@ -34,6 +36,7 @@ function useAssignableTeams(): TeamOption[] | undefined {
   const all = useQuery<TeamOption[]>({
     queryKey: ["teams", "all-assignable"],
     queryFn: ({ signal }) => request<TeamOption[]>("/api/teams", { params: { pageSize: TEAMS_PAGE_MAX }, signal }),
+    select: (teams) => teams.filter((t) => t.name !== ADMIN_TEAM),
     enabled: isAdmin,
     staleTime: 60_000,
   }).data;

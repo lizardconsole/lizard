@@ -145,11 +145,11 @@ export async function GET(req: Request) {
       roles: idToken.roles,
     };
     const user = await signInWithSSO(claims, { domains: sso.domains });
-    const { token } = await createSession(user.id);
+    const { token, maxAgeSeconds } = await createSession(user.id, "sso");
     logAudit({ actor: user.id, action: "sso_login", sql: user.email });
     const res = NextResponse.redirect(new URL(flow.redirect, origin));
     clearFlowCookie(res);
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, maxAgeSeconds);
     return res;
   } catch (e) {
     logger.warn(failureDetails(e, context), "SSO callback failed");

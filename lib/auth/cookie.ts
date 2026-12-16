@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 
-const THIRTY_DAYS = 30 * 86400;
-
 export const secure = process.env.COOKIE_SECURE === "true";
 
-export function setSessionCookie(res: NextResponse, token: string): void {
+export function setSessionCookie(res: NextResponse, token: string, maxAge: number): void {
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure,
     path: "/",
-    maxAge: THIRTY_DAYS,
+    maxAge,
   });
 }
 

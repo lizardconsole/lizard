@@ -6,6 +6,7 @@ import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 import { CrudError } from "@/lib/errors";
 import { DEFAULT_PAGE_SIZE } from "@/config";
+import { sessionTtlDays, type SessionLoginMethod } from "@/config/auth";
 import { v7 } from "@/lib/uuid";
 import { ADMIN_TEAM } from "./admin-team";
 import { random } from "../random";
@@ -75,7 +76,6 @@ export interface ConnectionTeamGrant {
   access: Access;
 }
 
-const SESSION_TTL_DAYS = 30;
 
 interface PasswordHashRow {
   password_hash: string;
@@ -89,6 +89,7 @@ interface SessionRow {
 interface NewSession {
   token: string;
   expiresAt: string;
+  maxAgeSeconds: number;
 }
 
 export interface TeamRoleSummary {
@@ -488,11 +489,13 @@ export async function syncTeams(user: User, target: TeamAssignment[]): Promise<v
   });
 }
 
-export async function createSession(userId: string): Promise<NewSession> {
+export async function createSession(userId: string, method: SessionLoginMethod): Promise<NewSession> {
   const token = random(32);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
+  const days = sessionTtlDays(method);
+  const expiresAt = new Date(Date.now() + days * 86400_000).toISOString();
+  const maxAgeSeconds = days * 86400;
   await statement("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
-  return { token, expiresAt };
+  return { token, expiresAt, maxAgeSeconds };
 }
 
 export async function getSessionUser(token: string | undefined): Promise<User | null> {
