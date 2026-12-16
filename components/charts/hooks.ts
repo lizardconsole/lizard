@@ -9,6 +9,7 @@ export interface UseDashboardsOptions {
   enabled?: boolean;
   q?: string;
   tags?: string[];
+  owner?: string;
   limit?: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -20,14 +21,15 @@ export interface DashboardsPage {
 }
 
 export function useDashboards(options?: UseDashboardsOptions) {
-  const { enabled, q = "", tags = [], limit, offset = 0, pinnedOnly = false } = options ?? {};
+  const { enabled, q = "", tags = [], owner = "", limit, offset = 0, pinnedOnly = false } = options ?? {};
   return useQuery<DashboardsPage>({
-    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags),
+    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner),
     queryFn: ({ signal }) =>
       request.page<DashboardSummary>("/api/dashboards", {
         params: {
           q: q || undefined,
           tags: tags.length ? tags : undefined,
+          owner: owner || undefined,
           limit,
           offset: offset || undefined,
           pinned: pinnedOnly ? "1" : undefined,

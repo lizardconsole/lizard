@@ -187,7 +187,6 @@ function OptionListControl({ variable, options, onChange, className, loading = f
       <MultiValueSelect
         options={options}
         selected={variable.values}
-        includeAll={variable.includeAll}
         onChange={(values) => onChange({ values })}
         loading={loading}
         className={className}
@@ -207,11 +206,10 @@ function OptionListControl({ variable, options, onChange, className, loading = f
   );
 }
 
-function selectionSummary(chosen: VariableOption[], isAll: boolean, loading: boolean | undefined): string {
+function selectionSummary(chosen: VariableOption[], loading: boolean | undefined): string {
   if (loading) return "loading…";
-  if (isAll) return "All";
   const [first] = chosen;
-  if (!first) return "none";
+  if (!first) return "Any";
   if (chosen.length === 1) return first.label;
   return `${first.label} +${chosen.length - 1}`;
 }
@@ -229,13 +227,12 @@ function sameSelection(a: string[], b: string[]): boolean {
 interface MultiValueSelectProps {
   options: VariableOption[];
   selected: string[];
-  includeAll: boolean | undefined;
   onChange(next: string[]): void;
   loading?: boolean;
   className: string;
 }
 
-function MultiValueSelect({ options, selected: committed, includeAll, onChange: commit, loading, className }: MultiValueSelectProps) {
+function MultiValueSelect({ options, selected: committed, onChange: commit, loading, className }: MultiValueSelectProps) {
   const [draft, setDraft] = useState<string[] | null>(null);
   const selected = draft ?? committed;
   const onChange = (next: string[]) => setDraft(next);
@@ -246,9 +243,8 @@ function MultiValueSelect({ options, selected: committed, includeAll, onChange: 
       setDraft(null);
     }
   };
-  const isAll = !!includeAll && selected.length === 0;
   const chosen = options.filter((o) => selected.includes(o.value));
-  const summary = selectionSummary(chosen, isAll, loading);
+  const summary = selectionSummary(chosen, loading);
 
   function toggle(value: string) {
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
@@ -265,18 +261,20 @@ function MultiValueSelect({ options, selected: committed, includeAll, onChange: 
           />
         }
       >
-        <span className="truncate text-[12.5px]">{summary}</span>
+        <span className="truncate text-[12.5px]" style={chosen.length === 0 ? { color: "var(--muted-foreground-faint)" } : undefined}>
+          {summary}
+        </span>
         <ChevronDown className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56 max-h-72 overflow-y-auto">
-        {includeAll && (
-          <DropdownMenuCheckboxItem checked={isAll} onCheckedChange={() => onChange([])}>
-            All
-          </DropdownMenuCheckboxItem>
+        {selected.length > 0 && (
+          <DropdownMenuItem closeOnClick={false} onClick={() => onChange([])}>
+            Clear
+          </DropdownMenuItem>
         )}
         {options.length === 0 && <DropdownMenuItem disabled>No options</DropdownMenuItem>}
         {options.map((o) => (
-          <DropdownMenuCheckboxItem key={o.value} checked={!isAll && selected.includes(o.value)} onCheckedChange={() => toggle(o.value)}>
+          <DropdownMenuCheckboxItem key={o.value} checked={selected.includes(o.value)} onCheckedChange={() => toggle(o.value)}>
             {o.label}
           </DropdownMenuCheckboxItem>
         ))}

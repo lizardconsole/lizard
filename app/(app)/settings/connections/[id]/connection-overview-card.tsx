@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { hasHeaderRow, parseFileOptions } from "@/lib/connection-files";
+import { storageUrlLabel } from "@/lib/data-storage/location-rules";
 import type { ConnectionRow } from "../../connection-form-state";
 import { DetailRow } from "./detail-row";
 
@@ -12,7 +13,7 @@ function FileDetails({ connection }: ConnectionOverviewCardProps) {
   return (
     <>
       <DetailRow label="File">{filename ?? connection.database}</DetailRow>
-      <DetailRow label="Stored as">{connection.host}</DetailRow>
+      <DetailRow label="Stored as">{storageUrlLabel(connection.host)}</DetailRow>
       {hasHeaderRow(connection.host) && <DetailRow label="Column names">{headerRow > 0 ? `Row ${headerRow}` : "None"}</DetailRow>}
     </>
   );

@@ -19,6 +19,13 @@ import { useConfirm } from "@/hooks/alert";
 import { useDashboards } from "@/components/charts/hooks";
 import { DashboardShareControl } from "../../dashboard-share-control";
 import type { SettingsTabProps } from "./settings-tab-props";
+import { dashboardVisibility, type DashboardVisibility } from "@/lib/types";
+
+const VISIBILITY_LABELS: Record<DashboardVisibility, string> = {
+  private: "Private: only its owner and admins",
+  team: "Its teams",
+  public: "Everyone",
+};
 
 export function GeneralTab({ dash, patch }: SettingsTabProps) {
   const qc = useQueryClient();
@@ -87,14 +94,20 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
           </Field>
           <Field>
             <FieldLabel>Who can see this</FieldLabel>
-            <DashboardShareControl
-              shared={shared}
-              teams={teams}
-              onChange={(next) => {
-                setShared(next.shared);
-                setTeams(next.teams);
-              }}
-            />
+            {dash.canManage ? (
+              <DashboardShareControl
+                shared={shared}
+                teams={teams}
+                onChange={(next) => {
+                  setShared(next.shared);
+                  setTeams(next.teams);
+                }}
+              />
+            ) : (
+              <p className="text-[12.5px] leading-5" style={{ color: "var(--muted-foreground)" }}>
+                {VISIBILITY_LABELS[dashboardVisibility(dash)]}. Only managers of its teams, its owner or an admin can change this.
+              </p>
+            )}
           </Field>
           <Field>
             <FieldLabel>Owner</FieldLabel>
@@ -141,17 +154,19 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
         )}
       </div>
 
-      <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
-        <div className="text-[13px] font-semibold" style={{ color: "var(--destructive)" }}>
-          Danger zone
-        </div>
-        <p className="text-[12px] mt-1 mb-3" style={{ color: "var(--muted-foreground)" }}>
-          Deletes this dashboard and its {pluralize(dash.panels.length, "panel")}. This can&apos;t be undone.
-        </p>
-        <Button variant="destructive" onClick={deleteDashboard}>
-          <Trash2 className="size-3.5" /> Delete dashboard
-        </Button>
-      </Card>
+      {dash.canManage && (
+        <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
+          <div className="text-[13px] font-semibold" style={{ color: "var(--destructive)" }}>
+            Danger zone
+          </div>
+          <p className="text-[12px] mt-1 mb-3" style={{ color: "var(--muted-foreground)" }}>
+            Deletes this dashboard and its {pluralize(dash.panels.length, "panel")}. This can&apos;t be undone.
+          </p>
+          <Button variant="destructive" onClick={deleteDashboard}>
+            <Trash2 className="size-3.5" /> Delete dashboard
+          </Button>
+        </Card>
+      )}
     </>
   );
 }

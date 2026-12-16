@@ -1,11 +1,12 @@
 import type { Expression, ExpressionBuilder, Selectable, SqlBool } from "kysely";
 import type { User } from "@/lib/auth/store";
-import { dashboardEditChecker } from "@/lib/auth/session";
+import { dashboardPermissionChecker, type DashboardPermissions } from "@/lib/auth/session";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
-import type { BlockSpec, Dashboard, DashboardOptions, DashboardSummary, Panel, PanelWithSpec } from "@/lib/types";
+import type { BlockSpec, Dashboard, DashboardOptions, DashboardOwner, DashboardSummary, Panel, PanelWithSpec } from "@/lib/types";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { rowsWithPanels } from "@/lib/dashboard-rows";
 import { v7 } from "@/lib/uuid";
+import { CrudError } from "@/lib/errors";
 import { db, lockKeys, transaction } from "./db";
 import type { DashboardsTable, DashboardVersionsTable, Database as MetadataSchema, PanelsTable } from "./schema";
 import { DASHBOARD_TAGS, hasTag, listTagsInUse, setTags, tagNames } from "./tags";
@@ -19,6 +20,7 @@ export interface ListDashboardsOptions {
   isAdmin?: boolean;
   q?: string;
   tags?: string[];
+  ownerId?: string | undefined;
   pinnedOnly?: boolean;
   limit?: number;
   offset?: number;
@@ -32,6 +34,7 @@ export interface DashboardPage {
 export interface DashboardListQuery {
   q?: string;
   tags?: string[];
+  ownerId?: string | undefined;
   limit: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -66,6 +69,7 @@ export interface DashboardContent {
   variables?: Dashboard["variables"] | undefined;
   options?: DashboardPatch["options"];
   panels: DashboardContentPanel[];
+  baseVersionId?: number | null | undefined;
 }
 
 export interface DashboardVersionRow {
@@ -129,7 +133,7 @@ function rowToDashboardVersion(r: Selectable<DashboardVersionsTable>): Dashboard
   };
 }
 
-function toDashboardSummary(d: Dashboard, pinned: boolean, canEdit: boolean): DashboardSummary {
+function toDashboardSummary(d: Dashboard, pinned: boolean, { canEdit, canManage }: DashboardPermissions): DashboardSummary {
   return {
     id: d.id,
     name: d.name,
@@ -143,6 +147,7 @@ function toDashboardSummary(d: Dashboard, pinned: boolean, canEdit: boolean): Da
     panelCount: d.panels.length,
     pinned,
     canEdit,
+    canManage,
   };
 }
 
@@ -177,7 +182,7 @@ async function setDashboardTeams(dashboardId: string, teams: string[]): Promise<
 }
 
 function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">, opts: ListDashboardsOptions): Expression<SqlBool>[] {
-  const { userId, isAdmin = false, q, tags = [], pinnedOnly = false } = opts;
+  const { userId, isAdmin = false, q, tags = [], ownerId, pinnedOnly = false } = opts;
   const conditions: Expression<SqlBool>[] = [];
   if (pinnedOnly) {
     conditions.push(
@@ -210,7 +215,28 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
   const term = q?.trim();
   if (term) conditions.push(eb(eb.fn("lower", ["dashboards.name"]), "like", `%${term.toLowerCase()}%`));
   for (const tag of tags) conditions.push(hasTag(DASHBOARD_TAGS, "dashboards", tag));
+  if (ownerId) conditions.push(eb("dashboards.owner_id", "=", ownerId));
   return conditions;
+}
+
+export async function listDashboardOwnersFor(user: User): Promise<DashboardOwner[]> {
+  const rows = await db()
+    .selectFrom("users")
+    .select(["users.id", "users.name", "users.email"])
+    .where((eb) =>
+      eb(
+        "users.id",
+        "in",
+        eb
+          .selectFrom("dashboards")
+          .select("dashboards.owner_id")
+          .where((inner) => inner.and(dashboardConditions(inner, { userId: user.id, isAdmin: user.isAdmin }))),
+      ),
+    )
+    .orderBy("users.name")
+    .orderBy("users.email")
+    .execute();
+  return rows;
 }
 
 export async function listDashboards(opts: ListDashboardsOptions): Promise<DashboardPage> {
@@ -234,11 +260,11 @@ export async function listDashboards(opts: ListDashboardsOptions): Promise<Dashb
 
 export async function listDashboardsFor(
   user: User,
-  { q = "", tags = [], limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
+  { q = "", tags = [], ownerId, limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
 ): Promise<DashboardListPage> {
   const pinned = await listPinnedDashboardIds(user.id);
-  const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, pinnedOnly, limit, offset });
-  const canEdit = await dashboardEditChecker(user);
+  const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, ownerId, pinnedOnly, limit, offset });
+  const permissionsFor = await dashboardPermissionChecker(user);
   const ownerIds = [...new Set(page.rows.map((d) => d.ownerId).filter(Boolean))];
   const owners =
     ownerIds.length === 0 ? [] : await db().selectFrom("users").select(["id", "name", "email"]).where("id", "in", ownerIds).execute();
@@ -246,7 +272,7 @@ export async function listDashboardsFor(
   return {
     rows: page.rows.map((d) => {
       const owner = ownerById.get(d.ownerId);
-      return { ...toDashboardSummary(d, pinned.has(d.id), canEdit(d)), ownerName: owner?.name ?? null, ownerEmail: owner?.email ?? null };
+      return { ...toDashboardSummary(d, pinned.has(d.id), permissionsFor(d)), ownerName: owner?.name ?? null, ownerEmail: owner?.email ?? null };
     }),
     total: page.total,
   };
@@ -356,6 +382,13 @@ export async function saveDashboardContent(id: string, content: DashboardContent
     await lockKeys(`dashboard:${id}`);
     const existing = await getDashboard(id);
     if (!existing) return false;
+    if (content.baseVersionId !== undefined) {
+      const latest = await latestDashboardVersion(id);
+      if ((latest?.id ?? null) !== content.baseVersionId) {
+        const by = latest?.authorName ? ` by ${latest.authorName}` : "";
+        throw new CrudError(`This dashboard was saved${by} while you were editing. Reload to see their changes, then apply yours again.`, 409);
+      }
+    }
     const kept = new Set(content.panels.map((p) => p.id));
     const removed = existing.panels.filter((p) => !kept.has(p.id)).map((p) => p.id);
     if (removed.length > 0) await db().deleteFrom("panels").where("dashboard_id", "=", id).where("id", "in", removed).execute();
@@ -443,6 +476,25 @@ export async function addDashboardVersion(dashboardId: string, createdBy: string
         .execute();
     }
   });
+}
+
+export interface LatestDashboardVersion {
+  id: number;
+  createdAt: string;
+  authorName: string | null;
+}
+
+export async function latestDashboardVersion(dashboardId: string): Promise<LatestDashboardVersion | null> {
+  const row = await db()
+    .selectFrom("dashboard_versions")
+    .leftJoin("users", "users.id", "dashboard_versions.created_by")
+    .select(["dashboard_versions.id", "dashboard_versions.created_at", "users.name", "users.email"])
+    .where("dashboard_versions.dashboard_id", "=", dashboardId)
+    .orderBy("dashboard_versions.id", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  if (!row) return null;
+  return { id: row.id, createdAt: row.created_at, authorName: row.name ?? row.email ?? null };
 }
 
 export async function listDashboardVersions(dashboardId: string): Promise<DashboardVersionRow[]> {

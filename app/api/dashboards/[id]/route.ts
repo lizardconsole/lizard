@@ -2,15 +2,16 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
 import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
-import { deleteDashboard, getDashboard, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/dashboard";
+import { deleteDashboard, getDashboard, latestDashboardVersion, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/dashboard";
 import {
   AuthError,
   assertCanReadVariableConnections,
   assertDashboardAccess,
   assertDashboardEditAccess,
+  assertDashboardManageAccess,
   assertOwnershipRecipient,
   assertTeamsAssignable,
-  dashboardEditChecker,
+  dashboardPermissionChecker,
   getUserById,
   lockedPanelIds,
 } from "@/lib/auth/session";
@@ -27,11 +28,16 @@ export async function GET(_req: Request, { params }: Params) {
     if (!d) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, d);
     const owner = d.ownerId ? await getUserById(d.ownerId) : null;
+    const permissionsFor = await dashboardPermissionChecker(user);
+    const { canEdit, canManage } = permissionsFor(d);
+    const latestVersion = await latestDashboardVersion(id);
     return ok({
       ...d,
       createdAt: utcToIso(d.createdAt),
       pinned: (await listPinnedDashboardIds(user.id)).has(id),
-      canEdit: (await dashboardEditChecker(user))(d),
+      canEdit,
+      canManage,
+      versionId: latestVersion?.id ?? null,
       lockedPanelIds: await lockedPanelIds(user, d.panels),
       ownerName: owner?.name ?? null,
       ownerEmail: owner?.email ?? null,
@@ -61,7 +67,11 @@ export async function PATCH(req: Request, { params }: Params) {
       if (!user.isAdmin) throw new AuthError("Only an admin can transfer a dashboard", 403);
       await assertOwnershipRecipient(body.ownerId);
     }
-    if (body.shared ?? existing.shared) {
+    const nextShared = body.shared ?? existing.shared;
+    const nextTeams = nextShared ? [] : (body.teams ?? existing.teams);
+    const audienceChanged = nextShared !== existing.shared || [...nextTeams].sort().join(" ") !== [...existing.teams].sort().join(" ");
+    if (audienceChanged) await assertDashboardManageAccess(user, existing, "change who can see it");
+    if (nextShared) {
       body.teams = [];
     } else if (body.teams) {
       const current = new Set(existing.teams);
@@ -83,7 +93,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     const { id } = await params;
     const existing = await getDashboard(id);
     if (!existing) return fail(new CrudError("Dashboard not found", 404));
-    await assertDashboardEditAccess(user, existing);
+    await assertDashboardManageAccess(user, existing, "delete it");
     await deleteDashboard(id);
     return ok({ deleted: true });
   } catch (e) {

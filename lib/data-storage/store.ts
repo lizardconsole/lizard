@@ -8,6 +8,7 @@ import { afterCommit, statement, transaction, type Row } from "@/lib/metadata/db
 import { v7 } from "@/lib/uuid";
 import { storageConnectionFormat } from "@/lib/storage-formats";
 import { joinStoragePath, normalizeLocation, parseStorageUrl } from "./location";
+import { isAccountLocation } from "./location-rules";
 
 export interface StorageInput {
   name: string;
@@ -78,14 +79,18 @@ export const getStorage = memo<Promise<DataStorage | null>, [string]>(async (idO
 
 export interface ResolvedStorageUrl {
   storage: DataStorage;
+  path: string;
   url: string;
 }
 
 export async function resolveStorageUrl(url: string): Promise<ResolvedStorageUrl> {
-  const { storage: name, path } = parseStorageUrl(url);
+  const { scheme, storage: name, path } = parseStorageUrl(url);
   const storage = await getStorage(name);
   if (!storage || storage.name !== name) throw new CrudError(`Storage "${name}" not found`, 404);
-  return { storage, url: joinStoragePath(storage.location, path) };
+  if (isAccountLocation(storage.location) && path === "") {
+    throw new CrudError(`Storage "${name}" covers a whole account, so the URL must name a bucket or container, like ${scheme}://${name}/my-container/`);
+  }
+  return { storage, path, url: joinStoragePath(storage, path) };
 }
 
 export function onStorageChange(listener: (storageId: string) => void): void {
@@ -147,7 +152,7 @@ export async function updateStorage(id: string, patch: StoragePatch): Promise<Da
     }
   }
   const provider = patch.provider ?? existing.provider;
-  const location = normalizeLocation(provider, patch.location ?? existing.location);
+  const location = patch.location === undefined && provider === existing.provider ? existing.location : normalizeLocation(provider, patch.location ?? "");
   const secret = provider === existing.provider ? { ...existing.secret, ...cleanSecret(patch.secret ?? {}) } : (patch.secret ?? {});
   await transaction(async () => {
     if (patch.name !== undefined) await assertNameFree(patch.name, id);

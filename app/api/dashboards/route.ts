@@ -11,6 +11,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
 const getQuery = createSearchParams({
   q: z.string().default(""),
   tags: z.array(z.string().min(1)).max(TAG_FILTER_MAX).optional(),
+  owner: z.string().min(1).optional(),
   pinned: z
     .enum(["0", "1"])
     .optional()
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
     const listQuery: DashboardListQuery = {
       q: query.q,
       tags: query.tags ?? [],
+      ownerId: query.owner,
       limit: query.limit,
       offset: query.offset,
       pinnedOnly: query.pinned,

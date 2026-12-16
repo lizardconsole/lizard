@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { hasHeaderRow, LAKE_LAYOUTS, type LakeLayout } from "@/lib/connection-files";
 import { STORAGE_FORMATS, isLakeFormat, type StorageFormatId } from "@/lib/storage-formats";
+import { joinLocation } from "@/lib/data-storage/location-rules";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -55,7 +56,7 @@ interface StoragePath {
 function storagePath(host: string): StoragePath {
   const url = URL.parse(host);
   if (!url) return { storage: "", path: "" };
-  return { storage: url.host, path: decodeURIComponent(url.pathname.replace(/^\/+/, "")) };
+  return { storage: url.host, path: decodeURIComponent(url.pathname.slice(1)) };
 }
 
 export function StorageFields({ id, form, format, setStorageTarget }: StorageFieldsProps) {
@@ -65,6 +66,7 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
   const target = { format, storage, path, headerRow: form.headerRow, layout: form.layout };
   const createHref = withSearchParam("/settings/storage/create", "redirect", location);
   const lake = isLakeFormat(format);
+  const selected = storages.find((s) => s.name === storage);
 
   return (
     <div className="flex flex-col gap-3">
@@ -95,6 +97,11 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
           />
         </div>
       </div>
+      {selected && (
+        <p className="text-[12px] text-muted-foreground truncate">
+          Reads <code className="code">{joinLocation(selected.location, path)}</code>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Link href={createHref} className="text-[12px] inline-flex items-center gap-1 text-muted-foreground hover:underline">
           <Plus className="size-3" /> Add storage

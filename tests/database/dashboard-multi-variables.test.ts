@@ -72,9 +72,9 @@ describe("multi-select variables", () => {
     expect(sql).toBe("select * from t where 1 = 1 ");
   });
 
-  it("treats All, which is an empty selection, as no filter rather than every value", () => {
-    const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status}) ]]", [multi({ includeAll: true })]);
-    expect(sql).toBe("select * from t where 1 = 1 ");
+  it("matches nothing when nothing is selected outside a [[ ]] block", () => {
+    const sql = substituteVariables("select * from t where status in (${status})", [multi()]);
+    expect(sql).toBe("select * from t where status in (NULL)");
   });
 
   it("drops a block if any variable in it is empty", () => {

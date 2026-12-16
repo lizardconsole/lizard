@@ -270,11 +270,11 @@ async function refreshCatalogOnChange(conn: ConnectionConfig, tables: string[]):
 export async function attachStorageTables(session: DuckDBConnection, conn: ConnectionConfig, opts: AbortOptions): Promise<StorageAccess> {
   const reader = storageReader(conn.host);
   if (reader === "copy") return { directories: [], paths: [], signature: (await attachFileCache(session, conn, opts)).signature };
-  const { storage, url } = await resolveStorageUrl(conn.host);
+  const { storage, path, url } = await resolveStorageUrl(conn.host);
   await prepareStorage(session, storage);
   const lake = lakeStorageFormat(conn.host);
   if (lake) {
-    const base = url.startsWith(storage.location) ? url.slice(storage.location.length).replace(/\/+$/, "") : "";
+    const base = path.replace(/^\/+|\/+$/g, "");
     return attachLakeTables(session, conn, lake, withSlash(url), base, opts);
   }
   const { type } = storageFileType(url);

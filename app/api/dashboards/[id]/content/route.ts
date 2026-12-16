@@ -19,6 +19,7 @@ const bodySchema = z.object({
     .array(z.object({ id: z.uuid(), spec: blockSpecSchema }).and(panelPositionSchema))
     .max(MAX_PANELS)
     .refine((panels) => new Set(panels.map((p) => p.id)).size === panels.length, { message: "Panel ids must be unique" }),
+  baseVersionId: z.number().int().nullable().optional(),
 });
 
 export async function PUT(req: Request, { params }: ParamsProps<IdParams>) {

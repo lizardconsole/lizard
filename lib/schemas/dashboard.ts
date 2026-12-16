@@ -76,7 +76,6 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     type: z.literal("multiselect"),
     source: selectSourceSchema,
     values: z.array(z.string()).default([]),
-    includeAll: z.boolean().default(false),
   }),
   z.object({
     ...variableBaseFields,

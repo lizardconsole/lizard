@@ -20,7 +20,14 @@ const dashboard = await import("@/lib/metadata/dashboard");
 const views = await import("@/lib/metadata/views");
 const auth = await import("@/lib/auth/store");
 const { permission, hasTeamRole } = await import("@/lib/auth/permission");
-const { assertCanReadPanels, assertDashboardEditAccess, canAccessDashboard, lockedPanelIds } = await import("@/lib/auth/session");
+const {
+  assertCanReadPanels,
+  assertDashboardEditAccess,
+  assertDashboardManageAccess,
+  canAccessDashboard,
+  dashboardPermissionChecker,
+  lockedPanelIds,
+} = await import("@/lib/auth/session");
 
 async function signInAs(userId: string): Promise<void> {
   sessionCookie.token = (await auth.createSession(userId)).token;
@@ -293,6 +300,23 @@ describe("dashboards: visibility", () => {
     expect((await dashboard.listDashboards({ userId: reader.id, isAdmin: true })).rows.map((d) => d.id)).toContain(dash.id);
   });
 
+  it("filters dashboards by creator and lists only creators of dashboards the user can see", async () => {
+    const alice = await auth.createUser({ email: "alice-creator@corp.com", password: "pw12345678", name: "Alice" });
+    const bob = await auth.createUser({ email: "bob-creator@corp.com", password: "pw12345678", name: "Bob" });
+    const viewer = await auth.createUser({ email: "creator-viewer@corp.com", password: "pw12345678" });
+    const shared = await dashboard.addDashboard({ name: "Alice shared", ownerId: alice.id, shared: true, panels: [] });
+    const hidden = await dashboard.addDashboard({ name: "Bob private", ownerId: bob.id, shared: false, panels: [] });
+
+    const aliceOnly = await dashboard.listDashboards({ userId: viewer.id, ownerId: alice.id });
+    expect(aliceOnly.rows.map((d) => d.id)).toContain(shared.id);
+    expect(aliceOnly.rows.every((d) => d.ownerId === alice.id)).toBe(true);
+    expect((await dashboard.listDashboards({ userId: viewer.id, ownerId: bob.id })).rows.map((d) => d.id)).not.toContain(hidden.id);
+
+    const owners = (await dashboard.listDashboardOwnersFor(viewer)).map((o) => o.id);
+    expect(owners).toContain(alice.id);
+    expect(owners).not.toContain(bob.id);
+  });
+
   it("refuses panel changes when the caller can't read every panel involved", async () => {
     const owner = await auth.createUser({ email: "partial-owner@corp.com", password: "pw12345678" });
     const team = await auth.createTeam({ name: "PartialReaders" }, owner.id);
@@ -307,19 +331,43 @@ describe("dashboards: visibility", () => {
     await expect(assertCanReadPanels(owner, [visible, hidden])).rejects.toThrow("panels on connections you can't read");
   });
 
-  it("lets the owner, admins and managers of its teams edit, but not editors", async () => {
+  it("lets editors of its teams edit, but only managers, the owner and admins delete or change its audience", async () => {
     const owner = await auth.createUser({ email: "edit-owner@corp.com", password: "pw12345678" });
     const editor = await auth.createUser({ email: "edit-editor@corp.com", password: "pw12345678" });
     const manager = await auth.createUser({ email: "edit-manager@corp.com", password: "pw12345678" });
+    const reader = await auth.createUser({ email: "edit-reader@corp.com", password: "pw12345678" });
     const team = await auth.createTeam({ name: "EditTeam" }, owner.id);
     await auth.addTeamMember(team.id, editor.id, "editor");
     await auth.addTeamMember(team.id, manager.id, "manager");
+    await auth.addTeamMember(team.id, reader.id, "reader");
     const dash = await dashboard.addDashboard({ name: "Team board", ownerId: owner.id, teams: [team.id] });
+    const permissions = async (user: typeof owner) => (await dashboardPermissionChecker(user))(dash);
 
-    await expect(assertDashboardEditAccess(owner, dash)).resolves.toBeUndefined();
-    await expect(assertDashboardEditAccess(manager, dash)).resolves.toBeUndefined();
-    await expect(assertDashboardEditAccess({ ...editor, isAdmin: true }, dash)).resolves.toBeUndefined();
-    await expect(assertDashboardEditAccess(editor, dash)).rejects.toThrow(/manager of its teams/);
+    expect(await permissions(owner)).toEqual({ canEdit: true, canManage: true });
+    expect(await permissions(manager)).toEqual({ canEdit: true, canManage: true });
+    expect(await permissions({ ...reader, isAdmin: true })).toEqual({ canEdit: true, canManage: true });
+    expect(await permissions(editor)).toEqual({ canEdit: true, canManage: false });
+    expect(await permissions(reader)).toEqual({ canEdit: false, canManage: false });
+
+    await expect(assertDashboardEditAccess(editor, dash)).resolves.toBeUndefined();
+    await expect(assertDashboardEditAccess(reader, dash)).rejects.toThrow(/editors of the dashboard's teams/);
+    await expect(assertDashboardManageAccess(editor, dash, "delete it")).rejects.toThrow(/managers of the dashboard's teams.*delete it/);
+    await expect(assertDashboardManageAccess(manager, dash, "delete it")).resolves.toBeUndefined();
+
+    const publicDash = await dashboard.addDashboard({ name: "Public board", ownerId: owner.id, shared: true });
+    expect((await dashboardPermissionChecker(editor))(publicDash)).toEqual({ canEdit: false, canManage: false });
+  });
+
+  it("refuses a save made from an older version", async () => {
+    const owner = await auth.createUser({ email: "stale-owner@corp.com", password: "pw12345678", name: "Stale Owner" });
+    const dash = await dashboard.addDashboard({ name: "Racy board", ownerId: owner.id, panels: [] });
+    const base = (await dashboard.latestDashboardVersion(dash.id))?.id ?? null;
+
+    await dashboard.saveDashboardContent(dash.id, { name: "First save", panels: [], baseVersionId: base }, owner.id);
+    await expect(dashboard.saveDashboardContent(dash.id, { name: "Second save", panels: [], baseVersionId: base }, owner.id)).rejects.toThrow(
+      /saved by Stale Owner while you were editing/,
+    );
+    expect((await dashboard.getDashboard(dash.id))?.name).toBe("First save");
   });
 
   it("shows a public dashboard to everyone, whatever connections they can read", async () => {

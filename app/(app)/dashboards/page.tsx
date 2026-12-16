@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, Users, X } from "lucide-react";
-import { dashboardVisibility } from "@/lib/types";
+import { dashboardVisibility, type DashboardOwner } from "@/lib/types";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import { useAction } from "@/hooks/action";
 import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DataSelect } from "@/components/ui/data-select";
 import { useConfirm } from "@/hooks/alert";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useDashboards } from "@/components/charts/hooks";
@@ -36,17 +36,22 @@ import { DashboardSaveDialog, type DashboardSaveDialogValues } from "./dashboard
 const useDashboardsParams = createQuerySchema({
   q: z.string().default(""),
   tags: z.array(z.string()).default([]),
+  owner: z.string().default(""),
   page: z.coerce.number().default(0),
 });
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+function ownerLabel(owner: DashboardOwner): string {
+  return owner.name ? `${owner.name} (${owner.email})` : owner.email;
+}
 
 export default function DashboardsPage() {
   const DEFAULT_PAGE_SIZE = config.DEFAULT_PAGE_SIZE;
   const qc = useQueryClient();
   const router = useRouter();
   const { canEdit } = usePermission();
-  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useDashboardsParams({ debounce: 200 });
+  const [{ q: search, tags: tagFilter, owner: ownerFilter, page: pageParam }, setParams] = useDashboardsParams({ debounce: 200 });
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
@@ -56,6 +61,7 @@ export default function DashboardsPage() {
   const { data: dashboardsPage, isLoading } = useDashboards({
     q: debouncedSearch,
     tags: tagFilter,
+    owner: ownerFilter,
     limit: DEFAULT_PAGE_SIZE,
     offset: pageIndex * DEFAULT_PAGE_SIZE,
   });
@@ -63,6 +69,11 @@ export default function DashboardsPage() {
     queryKey: ["dashboard-tags"],
     queryFn: ({ signal }) => request<string[]>("/api/dashboards/tags", { signal }),
   });
+  const { data: owners = [], isLoading: ownersLoading } = useQuery<DashboardOwner[]>({
+    queryKey: [...useDashboards.key, "owners"],
+    queryFn: ({ signal }) => request<DashboardOwner[]>("/api/dashboards/owners", { signal }),
+  });
+  const selectedOwner = owners.find((o) => o.id === ownerFilter) ?? null;
   const visible = dashboardsPage?.rows ?? [];
   const total = dashboardsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
@@ -92,12 +103,29 @@ export default function DashboardsPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <InputGroup className="w-full sm:max-w-96">
-          <InputGroupAddon align="inline-start">
-            <Search className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
-        </InputGroup>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <InputGroup className="w-full sm:w-96">
+            <InputGroupAddon align="inline-start">
+              <Search className="size-3.5" />
+            </InputGroupAddon>
+            <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
+          </InputGroup>
+          {owners.length > 1 && (
+            <DataSelect
+              items={owners}
+              value={selectedOwner}
+              onChange={(owner) => setParams({ owner: owner?.id ?? null, page: null })}
+              getValue={(owner) => owner.id}
+              getLabel={ownerLabel}
+              getTriggerLabel={(owner) => owner.name ?? owner.email}
+              placeholder="All creators"
+              clearable
+              clearLabel="All creators"
+              loading={ownersLoading}
+              className="w-full bg-card sm:w-52"
+            />
+          )}
+        </div>
         {canEdit && (
           <ButtonGroup className="ml-auto">
             <Button size="sm" onClick={() => setCreating(true)}>
@@ -146,18 +174,7 @@ export default function DashboardsPage() {
                   } as CSSProperties
                 }
               >
-                {d.ownerName || d.ownerEmail ? (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={<Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />}
-                    />
-                    <TooltipContent>
-                      by {d.ownerName && d.ownerEmail ? `${d.ownerName} (${d.ownerEmail})` : (d.ownerName ?? d.ownerEmail)}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
-                )}
+                <Link href={`/dashboards/${d.id}`} aria-label={d.name} className="absolute inset-0 cursor-pointer" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
@@ -195,9 +212,10 @@ export default function DashboardsPage() {
                     </div>
                   )}
                 </div>
-                <div className="relative z-10 flex items-center gap-1 shrink-0">
+                <div className="relative z-10 flex flex-col items-end justify-between gap-2 self-stretch shrink-0 max-w-[45%]">
+                  <div className="flex items-center gap-1">
                   <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                  {d.canEdit && (
+                  {d.canManage && (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -220,6 +238,18 @@ export default function DashboardsPage() {
                       <X className="size-3.5" />
                     </Button>
                   )}
+                  </div>
+                  {(d.ownerName || d.ownerEmail) && (
+                    <button
+                      type="button"
+                      className="max-w-full truncate text-[11.5px] cursor-pointer hover:underline underline-offset-2"
+                      style={{ color: "var(--muted-foreground)" }}
+                      title={d.ownerEmail ?? undefined}
+                      onClick={() => setParams({ owner: d.ownerId, page: null })}
+                    >
+                      {d.ownerName ?? d.ownerEmail}
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -238,14 +268,14 @@ export default function DashboardsPage() {
 
       {!isLoading && visible.length === 0 && (
         <div className="panel px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          {search.trim() || tagFilter.length > 0 ? (
+          {search.trim() || tagFilter.length > 0 || ownerFilter ? (
             <>
               No dashboards match this search.{" "}
               <button
                 type="button"
                 className="underline underline-offset-2"
                 onClick={() => {
-                  setParams({ q: null, tags: null, page: null });
+                  setParams({ q: null, tags: null, owner: null, page: null });
                 }}
               >
                 Clear filters

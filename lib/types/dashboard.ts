@@ -155,7 +155,7 @@ export type DashboardVariable =
       value: string;
       allowEmpty?: boolean;
     })
-  | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[]; includeAll?: boolean })
+  | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[] })
   | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
   | (VariableBase &
       QuerySourceFields & {
@@ -187,6 +187,8 @@ export interface Dashboard {
   tags: string[];
   pinned?: boolean;
   canEdit?: boolean;
+  canManage?: boolean;
+  versionId?: number | null;
   lockedPanelIds?: string[];
   ownerName?: string | null;
   ownerEmail?: string | null;
@@ -201,6 +203,12 @@ export function dashboardVisibility(dashboard: Pick<Dashboard, "shared" | "teams
 
 export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {
   panelCount: number;
+}
+
+export interface DashboardOwner {
+  id: string;
+  name: string | null;
+  email: string;
 }
 
 export interface RefreshSecondsPatch {

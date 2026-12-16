@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import type { NumberBounds } from "@/lib/types/options";
-import { resolveFromCwd } from "@/lib/resolve-path";
+import { fileUrlPath, resolveFromCwd } from "@/lib/resolve-path";
 import "server-only";
 
 export function env(name: string): string | undefined;
@@ -66,7 +66,7 @@ export namespace env {
     }
     let path: string;
     try {
-      path = decodeURIComponent(parsed.host + parsed.pathname);
+      path = fileUrlPath(parsed);
     } catch {
       throw new Error(`${name} has a "%" that isn't a valid escape — write a literal % as %25`);
     }

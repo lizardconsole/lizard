@@ -147,9 +147,11 @@ export function GridDashboardView({
   }
 
   const editSession = useRef(0);
+  const baseVersionId = useRef<number | null>(null);
   useEffect(() => {
     if (editMode && draftPanels === null) {
       editSession.current++;
+      baseVersionId.current = dash.versionId ?? null;
       if (storedDraft?.base === draftBase) {
         setDraftPanels(storedDraft.panels);
         setDraftRows(storedDraft.rows);
@@ -404,6 +406,7 @@ export function GridDashboardView({
       await request.put(`/api/dashboards/${dash.id}/content`, {
         panels: draftPanels.map((p) => ({ id: p.id, spec: p.spec, x: p.x, y: p.y, w: p.w, h: p.h })),
         options,
+        baseVersionId: baseVersionId.current,
         ...(variablesDirty && { variables: variablesToPersist(dash.variables, variables, autofilled) }),
       });
       setStoredDraft.remove();

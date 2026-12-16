@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { FolderSearch, Loader2, TriangleAlert } from "lucide-react";
 import { STORAGE_PROVIDERS, STORAGE_PROVIDER_LABELS, type StorageProvider, type StorageSummary, type StorageUrlStyle } from "@/lib/types";
 import { request } from "@/lib/request";
+import { canTestLocation } from "@/lib/data-storage/location-rules";
 import { useOnceWhen } from "@/hooks/state";
 import { useRedirect } from "@/hooks/redirect";
 import { slugify } from "@/lib/slug";
@@ -46,10 +47,10 @@ interface TestResult {
 const URL_STYLES: StorageUrlStyle[] = ["path", "vhost"];
 
 const LOCATION_PLACEHOLDERS: Record<StorageProvider, string> = {
-  s3: "s3://my-bucket/",
-  gcs: "gs://my-bucket/",
-  azure: "az://my-container/",
-  local: "./files (optional)",
+  s3: "s3://my-bucket/ (optional)",
+  gcs: "gs://my-bucket/ (optional)",
+  azure: "az://my-container/ (optional)",
+  local: "file://./files/ (optional)",
 };
 
 const EMPTY_FORM: StorageFormState = {
@@ -133,8 +134,8 @@ export function StorageForm({ id }: StorageFormProps) {
   const savedSecret = existing?.hasSecret && existing.provider === form.provider;
   const secretPlaceholder = savedSecret ? "Saved — leave blank to keep" : "";
   const localBlocked = form.provider === "local" && dataRoot !== undefined && dataRoot.root === null;
-  const hasLocation = form.provider === "local" || form.location.trim() !== "";
-  const canSubmit = form.name.trim() !== "" && hasLocation && !localBlocked;
+  const testable = canTestLocation(form.provider, form.location);
+  const canSubmit = form.name.trim() !== "" && !localBlocked;
 
   async function runTest() {
     setTesting(true);
@@ -312,8 +313,8 @@ export function StorageForm({ id }: StorageFormProps) {
             ) : (
               dataRoot?.root && (
                 <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                  The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>./files</code> is resolved from there.
-                  Leave it empty to use the whole folder.
+                  The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>file://./files/</code> is resolved from
+                  there and saved as its full path. Leave it empty to use the whole folder.
                 </p>
               )
             ))}
@@ -347,7 +348,12 @@ export function StorageForm({ id }: StorageFormProps) {
         <Button onClick={save} disabled={!canSubmit || saving}>
           {saving ? "Saving…" : "Save storage"}
         </Button>
-        <Button variant="secondary" onClick={runTest} disabled={!canSubmit || testing}>
+        <Button
+          variant="secondary"
+          onClick={runTest}
+          disabled={!canSubmit || !testable || testing}
+          title={testable ? undefined : "Testing needs a location that names a bucket or container"}
+        >
           {testing ? <Loader2 className="size-3.5 animate-spin" /> : <FolderSearch className="size-3.5" />} Test connection
         </Button>
         <Button variant="ghost" onClick={() => redirect("/settings/storage")}>

@@ -99,11 +99,13 @@ The AI can _generate_ SQL but can never act outside the sandbox:
 
 Every dashboard is **Private**, **Team** or **Public**, set when you create it and changeable in its settings:
 
-| Visibility     | Who sees it                                           | Who can edit it                                     |
-| -------------- | ----------------------------------------------------- | --------------------------------------------------- |
-| Private        | The owner and admins                                  | The owner and admins                                |
-| Team (default) | Members of its teams, any role, plus owner and admins | The owner, admins, and managers of any of its teams |
-| Public         | Everyone signed in                                    | The owner and admins                                |
+| Visibility     | Who sees it                                           | Who can edit it                                             | Who can delete it or change who sees it             |
+| -------------- | ----------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------- |
+| Private        | The owner and admins                                  | The owner and admins                                        | The owner and admins                                |
+| Team (default) | Members of its teams, any role, plus owner and admins | The owner, admins, and editors or managers of any of its teams | The owner, admins, and managers of any of its teams |
+| Public         | Everyone signed in                                    | The owner and admins                                        | The owner and admins                                |
+
+Every save is recorded in the dashboard's History, with who saved it and when, and any version can be restored. If someone else saves while you're editing, your save is refused with their name, so it never silently overwrites their changes.
 
 A new dashboard is shared with all of its creator's teams. You can only add teams you belong to; admins can pick any team. Everyone who can see a dashboard sees every panel, whatever connections they can read: panels run on the server from their saved query, and the browser only sends which panels to run and the current variable values. Variable values are escaped before they go into the query.
 

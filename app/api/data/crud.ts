@@ -6,7 +6,7 @@ import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE } from "@/config";
+import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
@@ -212,7 +212,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
         .join(", ")}`;
     }
 
-    const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
+    const pageSize = Math.min(Math.max(params.pageSize, 1), PAGE_MAX_SIZE);
     const offset = Math.max(params.page, 0) * pageSize;
     const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
@@ -363,7 +363,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
     const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
-    const perGroup = Math.min(Math.max(params.perGroup, 1), 200);
+    const perGroup = Math.min(Math.max(params.perGroup, 1), PAGE_MAX_SIZE);
     const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;

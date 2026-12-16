@@ -186,7 +186,7 @@ export function TableClient() {
     appliedSavedPrefs.current = true;
   }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
 
-  const pageSize = 50;
+  const pageSize = config.DEFAULT_PAGE_SIZE;
 
   const visibleColumns = useMemo(() => {
     if (!meta || viewType !== "table") return undefined;

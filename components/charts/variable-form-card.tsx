@@ -259,7 +259,7 @@ function blankVariable({ name, label }: DashboardVariable, type: DashboardVariab
     const range = toCalendarTimeRange(DEFAULT_RANGE);
     return { name, label, type, from: range.from, to: range.to, includeTime: false };
   }
-  if (type === "multiselect") return { name, label, type, source: defaultStaticSource(), values: [], includeAll: false };
+  if (type === "multiselect") return { name, label, type, source: defaultStaticSource(), values: [] };
   return { name, label, type, source: defaultStaticSource(), value: "", allowEmpty: true };
 }
 
@@ -272,7 +272,7 @@ function withType(d: DashboardVariable, type: DashboardVariable["type"]): Dashbo
   const { name, label, source } = d;
   if (type === "multiselect") {
     const values = d.type === "select" ? (d.value ? [d.value] : []) : d.values;
-    return { name, label, source, type, values, includeAll: d.type === "multiselect" && !!d.includeAll };
+    return { name, label, source, type, values };
   }
   const value = d.type === "multiselect" ? (d.values[0] ?? "") : d.value;
   return { name, label, source, type, value, allowEmpty: d.type === "multiselect" || !!d.allowEmpty };
@@ -413,23 +413,16 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
               </TabsList>
             </Tabs>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              {draft.type === "multiselect" ? (
-                <SwitchRow
-                  checked={!!draft.includeAll}
-                  onCheckedChange={(on) => setDraft((d) => (d.type === "multiselect" ? { ...d, includeAll: on } : d))}
-                  label="Offer “All”"
-                />
-              ) : (
-                <SwitchRow checked={!draft.allowEmpty} onCheckedChange={(on) => setDraft((d) => withRequired(d, on))} label="Required" />
-              )}
-            </div>
-            {draft.type === "multiselect" && (
+            {draft.type === "multiselect" ? (
               <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
                 A multi-select reaches SQL as a quoted list, so write <span className="code">{`in (\${${draft.name || "name"}})`}</span>.
-                Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is selected.
-                {draft.includeAll && " With “All” offered, picking no default values means All."}
+                Wrap the clause in <span className="code">[[ ]]</span> so an empty selection drops the filter; without it, an empty
+                selection matches nothing.
               </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <SwitchRow checked={!draft.allowEmpty} onCheckedChange={(on) => setDraft((d) => withRequired(d, on))} label="Required" />
+              </div>
             )}
             {sqlShapeChanged && (
               <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">

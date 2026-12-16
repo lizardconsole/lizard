@@ -40,7 +40,6 @@ export const DEFAULT_MAX_INLINE_VIEWS = 4;
 
 const PERSIST_DEBOUNCE_MS = 500;
 const HIDDEN_GRACE_MS = 30_000;
-const KANBAN_PER_GROUP = 25;
 const CALENDAR_PER_GROUP = CALENDAR_DAY_DISPLAY_LIMIT;
 const KANBAN_MAX_GROUPS = 20;
 const CALENDAR_MAX_GROUPS = 40;
@@ -362,7 +361,7 @@ export function useGroupedRows(args: GroupedRowsArgs) {
   const isCalendar = args.viewType === "calendar";
   const groupField = isKanban ? args.groupBy : isCalendar ? args.dateField : undefined;
   const groupKind: "value" | "day" = isCalendar ? "day" : "value";
-  const perGroup = isCalendar ? CALENDAR_PER_GROUP : KANBAN_PER_GROUP;
+  const perGroup = isCalendar ? CALENDAR_PER_GROUP : config.DEFAULT_PAGE_SIZE;
   const maxGroups = isCalendar ? CALENDAR_MAX_GROUPS : KANBAN_MAX_GROUPS;
 
   const dateRange =

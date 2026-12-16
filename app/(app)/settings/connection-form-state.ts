@@ -264,9 +264,9 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     const { format, storage, path, headerRow, layout } = target;
     setTestResult(null);
     const query = storageTargetQuery(target);
-    const parsed = storage ? parseConnectionUri(`${format}://${storage}/${path.replace(/^\/+/, "")}${query}`) : null;
+    const parsed = storage ? parseConnectionUri(`${format}://${storage}/${path}${query}`) : null;
     setForm((f) => {
-      const host = parsed?.host ?? `${format}://${storage}/${path.replace(/^\/+/, "")}`;
+      const host = parsed?.host ?? `${format}://${storage}/${path}`;
       const database = parsed?.database ?? "";
       const label = labelTouched ? f.label : database;
       return {

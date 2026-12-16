@@ -8,6 +8,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionInput, TableInfo } from "@/lib/types";
 import { NEVER_ABORTED } from "@/lib/timeout";
 import { lakeLayoutOption } from "@/lib/connection-files";
+import { storageUrlLabel } from "@/lib/data-storage/location-rules";
 import { testMetadataUrl } from "../support/metadata-url";
 
 vi.mock("@/lib/auth/permission", () => ({ permission: Object.assign(vi.fn(), { metadata: vi.fn() }) }));
@@ -35,6 +36,10 @@ const { invalidateLakeTables } = await import("@/app/api/database/duckdb/storage
 const { invalidateCatalog } = await import("@/lib/introspect/catalog");
 const { runFederated } = await import("@/lib/federation/duckdb");
 const { parseConnectionUri } = await import("@/lib/parse-uri");
+
+function fileLocation(path: string): string {
+  return `${pathToFileURL(path).href}/`;
+}
 
 async function writeDeltaTable(path: string, columns: string, select: string): Promise<void> {
   const instance = await DuckDBInstance.create(":memory:");
@@ -95,7 +100,7 @@ describe("data storage", () => {
       location: "s3://acme-lake/warehouse",
       secret: { keyId: "AKIA1", secret: "very-secret" },
     });
-    expect(s.location).toBe("s3://acme-lake/warehouse/");
+    expect(s.location).toBe("s3://acme-lake/warehouse");
     const raw = await store.statement("SELECT secret FROM storages WHERE id = ?").get<{ secret: string }>(s.id);
     expect(raw?.secret).not.toContain("very-secret");
     expect(s.secret.secret).toBe("very-secret");
@@ -116,23 +121,51 @@ describe("data storage", () => {
     expect(updated.label).toBe("Kept");
   });
 
-  it("refuses a duplicate name and a location without a bucket", async () => {
+  it("refuses a duplicate name and a wrong scheme, and allows a whole account", async () => {
     const root = await storages.addStorage({ name: "whole_root", provider: "local", location: "" });
-    expect(root.location).toBe(`${dataRoot}/`);
-    await expect(storages.addStorage({ name: "no_bucket", provider: "s3", location: "" })).rejects.toThrow("must start with s3://");
+    expect(root.location).toBe(`file://${dataRoot}/`);
+    expect((await storages.addStorage({ name: "s3_account", provider: "s3", location: "" })).location).toBe("s3://");
+    expect((await storages.addStorage({ name: "az_account", provider: "azure", location: "az://" })).location).toBe("az://");
     await storages.addStorage({ name: "dupe", provider: "gcs", location: "gs://bucket-a/" });
     await expect(storages.addStorage({ name: "dupe", provider: "gcs", location: "gs://bucket-b/" })).rejects.toThrow("already exists");
-    await expect(storages.addStorage({ name: "no_bucket", provider: "s3", location: "s3://" })).rejects.toThrow("bucket");
+    await expect(storages.addStorage({ name: "abfss_bare", provider: "azure", location: "abfss://" })).rejects.toThrow("container");
     await expect(storages.addStorage({ name: "wrong_scheme", provider: "azure", location: "s3://x/" })).rejects.toThrow("az://");
   });
 
-  it("only allows local folders inside LIZARD_DATA_ROOT", async () => {
-    await expect(storages.addStorage({ name: "outside", provider: "local", location: tmpdir() })).rejects.toThrow("LIZARD_DATA_ROOT");
-    const s = await storages.addStorage({ name: "local_lake", provider: "local", location: join(dataRoot, "lake") });
-    expect(s.location).toBe(`${join(dataRoot, "lake")}/`);
-    const relative = await storages.addStorage({ name: "relative_lake", provider: "local", location: "./lake/orders" });
-    expect(relative.location).toBe(`${join(dataRoot, "lake", "orders")}/`);
-    await expect(storages.addStorage({ name: "escapes", provider: "local", location: "../elsewhere" })).rejects.toThrow("LIZARD_DATA_ROOT");
+  it("takes the bucket or container from the URL when a storage covers a whole account", async () => {
+    expect((await storages.resolveStorageUrl("delta://az_account/sales-uat/orders")).url).toBe("az://sales-uat/orders");
+    expect((await storages.resolveStorageUrl("delta://s3_account/lake/")).url).toBe("s3://lake/");
+    await expect(storages.resolveStorageUrl("delta://az_account")).rejects.toThrow("must name a bucket or container");
+  });
+
+  it("joins the location and the path with exactly one slash, keeping both as saved", async () => {
+    const noSlash = await storages.addStorage({ name: "s3_no_slash", provider: "s3", location: "s3://lake" });
+    expect(noSlash.location).toBe("s3://lake");
+    expect((await storages.resolveStorageUrl("delta://s3_no_slash/sales")).url).toBe("s3://lake/sales");
+    expect((await storages.resolveStorageUrl("delta://s3_no_slash//sales")).url).toBe("s3://lake/sales");
+    await storages.addStorage({ name: "s3_slash", provider: "s3", location: "s3://lake/" });
+    expect((await storages.resolveStorageUrl("delta://s3_slash/sales")).url).toBe("s3://lake/sales");
+    expect((await storages.resolveStorageUrl("delta://s3_slash//sales")).url).toBe("s3://lake/sales");
+  });
+
+  it("shows a storage URL with one slash between the storage and the path", () => {
+    expect(storageUrlLabel("duckdb://data//lizard.sqlite")).toBe("duckdb://data/lizard.sqlite");
+    expect(storageUrlLabel("duckdb://data/lizard.sqlite?header=2")).toBe("duckdb://data/lizard.sqlite?header=2");
+    expect(storageUrlLabel("delta://lake")).toBe("delta://lake");
+  });
+
+  it("only allows local folders inside LIZARD_DATA_ROOT, saved as their full path", async () => {
+    await expect(storages.addStorage({ name: "outside", provider: "local", location: fileLocation(tmpdir()) })).rejects.toThrow(
+      "LIZARD_DATA_ROOT",
+    );
+    await expect(storages.addStorage({ name: "bare_path", provider: "local", location: "./lake" })).rejects.toThrow("file://");
+    const s = await storages.addStorage({ name: "local_lake", provider: "local", location: fileLocation(join(dataRoot, "lake")) });
+    expect(s.location).toBe(`file://${join(dataRoot, "lake")}/`);
+    const relative = await storages.addStorage({ name: "relative_lake", provider: "local", location: "file://./lake/orders" });
+    expect(relative.location).toBe(`file://${join(dataRoot, "lake", "orders")}`);
+    await expect(storages.addStorage({ name: "escapes", provider: "local", location: "file://../elsewhere" })).rejects.toThrow(
+      "LIZARD_DATA_ROOT",
+    );
   });
 
   it("resolves scheme://<storage>/<path> to the storage and its full location", async () => {
@@ -159,7 +192,7 @@ describe("data storage", () => {
   });
 
   it("refuses to rename a storage that connections use", async () => {
-    const s = await storages.addStorage({ name: "in_use", provider: "local", location: join(dataRoot, "lake") });
+    const s = await storages.addStorage({ name: "in_use", provider: "local", location: fileLocation(join(dataRoot, "lake")) });
     const conn = await store.addConnection(deltaConnection("uses_storage", "delta://in_use/orders"));
     await expect(storages.updateStorage(s.id, { name: "renamed_use" })).rejects.toThrow("used by connections");
     await store.deleteConnection(conn.id);
@@ -207,7 +240,7 @@ describe("Delta Lake connections", () => {
   it("loads every Delta table under the path as a view, locked to that folder", async () => {
     await writeDeltaTable(join(dataRoot, "delta", "orders"), "id BIGINT, total BIGINT", "SELECT range, range * 10 FROM range(5)");
     await writeDeltaTable(join(dataRoot, "delta", "customers"), "id BIGINT, name VARCHAR", "SELECT 1, 'Ada'");
-    await storages.addStorage({ name: "delta_local", provider: "local", location: dataRoot });
+    await storages.addStorage({ name: "delta_local", provider: "local", location: fileLocation(dataRoot) });
     const conn = await store.addConnection(deltaConnection("shop_lake", "delta://delta_local/delta"));
 
     const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
@@ -518,7 +551,7 @@ describe("duckdb:// storage files", () => {
       instance.closeSync();
     }
     await writeSqlite(join(files, "keyed.sqlite"), "CREATE TABLE tags (a TEXT, b TEXT, PRIMARY KEY (a, b))");
-    await storages.addStorage({ name: "files_local", provider: "local", location: files });
+    await storages.addStorage({ name: "files_local", provider: "local", location: fileLocation(files) });
   });
 
   async function writeSqlite(path: string, ddl: string): Promise<void> {
@@ -637,7 +670,7 @@ describe("copied storage files", () => {
     mkdirSync(dir, { recursive: true });
     const file = join(dir, "people.json");
     writeFileSync(file, JSON.stringify([{ id: 1 }]));
-    await storages.addStorage({ name: "copied_local", provider: "local", location: dir });
+    await storages.addStorage({ name: "copied_local", provider: "local", location: fileLocation(dir) });
     const parsed = parseConnectionUri("duckdb://copied_local/people.json")!;
     const conn = await store.addConnection({ ...deltaConnection("copied_people", parsed.host), database: parsed.database });
     try {
