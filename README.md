@@ -241,6 +241,8 @@ On Postgres the tables go in the `public` schema unless the URL names another wi
 
 The tables are created and upgraded automatically at startup by [Kysely migrations](migrations/) — one file per table, written once with Kysely's schema builder and run on either backend. Replicas starting together are safe: on Postgres the migrator holds an advisory lock while it runs. To change the tables, add `migrations/<Date.now()>_<name>.ts` exporting `up(db)` and register it in `migrations/list.ts`. There is no built-in copy between backends, so pick one before the data matters.
 
+Preference saves are queued and committed in one transaction per batch: once `LIZARD_PREFS_FLUSH_MS` (default `1000`) elapses or `LIZARD_PREFS_BATCH_SIZE` (default `500`) writes are pending, whichever comes first. Pending writes are flushed on shutdown.
+
 ### Cache and file storage
 
 Lizard separates caching and file storage from its relational metadata:

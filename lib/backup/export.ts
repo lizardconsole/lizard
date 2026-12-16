@@ -9,6 +9,7 @@ import { createGzip, type Gzip } from "node:zlib";
 import { EXPORT_CHUNK_SIZE } from "@/config";
 import { DIALECT, snapshot, statement, type Row } from "@/lib/metadata/db";
 import { flushAudit } from "@/lib/metadata/audit";
+import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import { logger } from "@/lib/logger";
 import { AbortError, isAbortError } from "@/lib/errors";
 import { MANIFEST_TABLE, listBackupTables, quoteIdentifier } from "./schema";
@@ -84,6 +85,7 @@ async function produceBackup(out: PassThrough, signal: AbortSignal): Promise<voi
   const file = join(dir, "backup.gzip");
   try {
     await flushAudit();
+    await flushPrefs();
     await snapshot(() => writeBackupFile(file, signal));
     await pipeline(createReadStream(file), out, { signal });
   } finally {

@@ -2,6 +2,7 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
+import { logAudit } from "@/lib/metadata/audit";
 import { getDashboard, saveDashboardContent } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { dashboardOptionsSchema, dashboardVariablesSchema, panelPositionSchema } from "@/lib/schemas/dashboard";
@@ -51,6 +52,7 @@ export async function PUT(req: Request, { params }: ParamsProps<IdParams>) {
     await permission.connections([...new Set(newSpecs.flatMap((p) => p.spec.query.connections))]);
 
     await saveDashboardContent(id, body, user.id);
+    logAudit({ actor: user.id, action: "dashboard_edited", sql: body.name ?? dash.name });
     return ok({ saved: true });
   } catch (e) {
     return fail(e);

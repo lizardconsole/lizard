@@ -18,8 +18,10 @@ import type {
 import { runMigrations } from "@/migrations";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
+import { prefsWrites, flushPrefs } from "./prefs-writes";
+import { transaction } from "./transaction";
 import { bus } from "@/lib/bus";
-import { afterCommit, lockKeys, placeholders, statement, transaction, type Param, type Row } from "./db";
+import { afterCommit, lockKeys, placeholders, statement, type Param, type Row } from "./db";
 import { logger } from "@/lib/logger";
 import { PRIVATE_DASHBOARD } from "@/lib/auth/store";
 import {
@@ -34,7 +36,9 @@ import {
   tagsColumn,
 } from "./tags";
 
-export { statement, transaction } from "./db";
+export { statement } from "./db";
+export { transaction } from "./transaction";
+export { flushPrefs };
 
 interface CountRow {
   n: number;
@@ -266,6 +270,7 @@ export async function updateConnection(id: string, input: ConnectionPatch): Prom
 }
 
 export async function deleteConnection(id: string): Promise<void> {
+  await flushPrefs();
   await transaction(async () => {
     await statement("DELETE FROM team_connections WHERE connection_id = ?").run(id);
     await statement("DELETE FROM connections WHERE id = ?").run(id);
@@ -590,7 +595,9 @@ export async function setUserColumnPref(
   column: string,
   hidden: boolean,
 ): Promise<void> {
-  await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
+  await prefsWrites(async () => {
+    await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
+  });
 }
 
 export async function setUserColumnPrefs(
@@ -600,7 +607,7 @@ export async function setUserColumnPrefs(
   table: string,
   columns: ColumnHiddenPref[],
 ): Promise<void> {
-  await transaction(async () => {
+  await prefsWrites(async () => {
     for (const c of columns) {
       await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, c.column, c.hidden ? 1 : 0);
     }
@@ -633,8 +640,9 @@ export async function setUserTablePref(
   key: string,
   value: unknown,
 ): Promise<void> {
-  await transaction(async () => {
-    await lockKeys(`user_table_prefs:${JSON.stringify([userId, connectionId, schema, table])}`);
+  const lock = `user_table_prefs:${JSON.stringify([userId, connectionId, schema, table])}`;
+  await prefsWrites(async () => {
+    await lockKeys(lock);
     const current = await getUserTablePrefs(userId, connectionId, schema, table);
     current[key] = value;
     await statement(
@@ -643,7 +651,7 @@ export async function setUserTablePref(
          ON CONFLICT (user_id, connection_id, schema_name, table_name)
          DO UPDATE SET prefs=excluded.prefs`,
     ).run(userId, connectionId, schema, table, JSON.stringify(current));
-  });
+  }, [lock]);
 }
 
 function parsePrefValue(row: ValueRow | undefined): unknown {
@@ -660,12 +668,14 @@ export async function getUserPref(userId: string, key: string): Promise<unknown>
 }
 
 export async function setUserPref(userId: string, key: string, value: unknown): Promise<void> {
-  await statement(
-    `INSERT INTO user_prefs (user_id, key, value)
-       VALUES (?, ?, ?)
-       ON CONFLICT (user_id, key)
-       DO UPDATE SET value=excluded.value`,
-  ).run(userId, key, JSON.stringify(value));
+  await prefsWrites(async () => {
+    await statement(
+      `INSERT INTO user_prefs (user_id, key, value)
+         VALUES (?, ?, ?)
+         ON CONFLICT (user_id, key)
+         DO UPDATE SET value=excluded.value`,
+    ).run(userId, key, JSON.stringify(value));
+  });
 }
 
 export async function getUserConnPref(userId: string, connectionId: string, key: string): Promise<unknown> {
@@ -679,12 +689,14 @@ export async function getUserConnPref(userId: string, connectionId: string, key:
 }
 
 export async function setUserConnPref(userId: string, connectionId: string, key: string, value: unknown): Promise<void> {
-  await statement(
-    `INSERT INTO user_conn_prefs (user_id, connection_id, key, value)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT (user_id, connection_id, key)
-       DO UPDATE SET value=excluded.value`,
-  ).run(userId, connectionId, key, JSON.stringify(value));
+  await prefsWrites(async () => {
+    await statement(
+      `INSERT INTO user_conn_prefs (user_id, connection_id, key, value)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id, connection_id, key)
+         DO UPDATE SET value=excluded.value`,
+    ).run(userId, connectionId, key, JSON.stringify(value));
+  });
 }
 
 function rowToComment(r: Row): RecordComment {
@@ -985,6 +997,7 @@ export async function cleanMetadata(opts: CleanupExecutionOptions): Promise<Clea
   const targetIds = connectionIds?.length ? connectionIds : connectionId ? [connectionId] : [];
   const forUser = target === "currentUser" && userId ? userId : null;
 
+  await flushPrefs();
   return transaction(async () => {
     const cleaned: CleanupResult["cleaned"] = {};
     let totalCount = 0;

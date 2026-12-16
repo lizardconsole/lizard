@@ -1,7 +1,9 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/tags";
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
-import { LIKE, db, lockKeys, placeholders, statement, transaction, type CountRow, type Row } from "@/lib/metadata/db";
+import { LIKE, db, lockKeys, placeholders, statement, type CountRow, type Row } from "@/lib/metadata/db";
+import { transaction } from "@/lib/metadata/transaction";
+import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 import { CrudError } from "@/lib/errors";
 import { DEFAULT_PAGE_SIZE } from "@/config";
@@ -358,6 +360,7 @@ export async function updateUser(id: string, fields: UpdateUserFields): Promise<
 export const PRIVATE_DASHBOARD = "shared = 0 AND NOT EXISTS (SELECT 1 FROM dashboard_teams dt WHERE dt.dashboard_id = dashboards.id)";
 
 export async function deleteUser(id: string): Promise<void> {
+  await flushPrefs();
   await transaction(async () => {
     await lockKeys("users:admins");
     await assertNotLastAdmin(id, "Cannot delete the last admin");

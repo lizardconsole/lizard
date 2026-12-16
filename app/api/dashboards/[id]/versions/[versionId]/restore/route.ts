@@ -1,6 +1,7 @@
 import type { DashboardVersionParams, ParamsProps } from "@/lib/types/route";
 import { fail, ok } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
+import { logAudit } from "@/lib/metadata/audit";
 import { getDashboard, getDashboardVersion, restoreDashboardVersion } from "@/lib/metadata/dashboard";
 import { assertCanReadPanels, assertCanReadVariableConnections, assertDashboardEditAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
@@ -22,6 +23,7 @@ export async function POST(_req: Request, { params }: Params) {
     await assertCanReadVariableConnections(user, version.snapshot.variables);
     const restored = await restoreDashboardVersion(id, parsedId, user.id);
     if (!restored) return fail(new CrudError("Version not found", 404));
+    logAudit({ actor: user.id, action: "dashboard_edited", sql: `${version.snapshot.name} (restored version ${parsedId})` });
     return ok({ restored: true });
   } catch (e) {
     return fail(e);

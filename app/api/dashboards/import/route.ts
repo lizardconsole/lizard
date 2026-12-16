@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
+import { logAudit } from "@/lib/metadata/audit";
 import { importDashboard } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { rowExportSchema } from "@/lib/dashboard-export";
@@ -53,6 +54,7 @@ export async function POST(req: Request) {
       rows: body.rows,
       panels: body.panels,
     });
+    logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
     return ok(dashboard, { status: 201 });
   } catch (e) {
     return fail(e);

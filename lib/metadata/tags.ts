@@ -1,6 +1,7 @@
 import { sql, type RawBuilder, type SqlBool } from "kysely";
 import { memo } from "./cache";
-import { DIALECT, LIKE, db, likeEscape, lockKeys, transaction } from "./db";
+import { DIALECT, LIKE, db, likeEscape, lockKeys } from "./db";
+import { transaction } from "./transaction";
 
 export const CONNECTION_TAGS = { table: "connection_tags", column: "connection_id" } as const;
 export const DASHBOARD_TAGS = { table: "dashboard_tags", column: "dashboard_id" } as const;

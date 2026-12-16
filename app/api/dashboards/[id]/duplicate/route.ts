@@ -2,6 +2,7 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
+import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard, getDashboard } from "@/lib/metadata/dashboard";
 import { v7 } from "@/lib/uuid";
 import {
@@ -53,6 +54,7 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
         h: panel.h,
       })),
     });
+    logAudit({ actor: user.id, action: "dashboard_created", sql: copy.name });
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {
     return fail(e);

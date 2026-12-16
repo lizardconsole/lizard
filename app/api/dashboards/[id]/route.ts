@@ -2,6 +2,7 @@ import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
 import { dashboardPatchSchema } from "@/lib/schemas/dashboard";
+import { logAudit } from "@/lib/metadata/audit";
 import { deleteDashboard, getDashboard, latestDashboardVersion, updateDashboard, listPinnedDashboardIds } from "@/lib/metadata/dashboard";
 import {
   AuthError,
@@ -81,6 +82,7 @@ export async function PATCH(req: Request, { params }: Params) {
       );
     }
     await updateDashboard(id, body, user.id);
+    logAudit({ actor: user.id, action: "dashboard_edited", sql: body.name ?? existing.name });
     return ok({ updated: true });
   } catch (e) {
     return fail(e);
@@ -95,6 +97,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     if (!existing) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardManageAccess(user, existing, "delete it");
     await deleteDashboard(id);
+    logAudit({ actor: user.id, action: "dashboard_deleted", sql: existing.name });
     return ok({ deleted: true });
   } catch (e) {
     return fail(e);

@@ -7,7 +7,8 @@ import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExpo
 import { rowsWithPanels } from "@/lib/dashboard-rows";
 import { v7 } from "@/lib/uuid";
 import { CrudError } from "@/lib/errors";
-import { db, lockKeys, transaction } from "./db";
+import { db, lockKeys } from "./db";
+import { transaction } from "./transaction";
 import type { DashboardsTable, DashboardVersionsTable, Database as MetadataSchema, PanelsTable } from "./schema";
 import { DASHBOARD_TAGS, hasTag, listTagsInUse, setTags, tagNames } from "./tags";
 

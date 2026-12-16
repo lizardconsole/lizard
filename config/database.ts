@@ -5,6 +5,8 @@ export const METADATA_URL = env.url("LIZARD_METADATA_URL", DEFAULT_METADATA_URL)
 export const METADATA_POOL_MAX = env.int("LIZARD_METADATA_POOL_MAX", 10, { min: 1 });
 export const METADATA_CACHE_TTL_SECONDS = env.int("LIZARD_METADATA_CACHE_TTL_SECONDS", 3600, { min: 1 });
 export const METADATA_CACHE_MAX_ENTRIES = 1000;
+export const PREFS_FLUSH_MS = env.int("LIZARD_PREFS_FLUSH_MS", 1000, { min: 1 });
+export const PREFS_BATCH_SIZE = env.int("LIZARD_PREFS_BATCH_SIZE", 500, { min: 1 });
 export const LAKE_TABLES_CACHE_TTL_SECONDS = env.int("LIZARD_LAKE_TABLES_CACHE_TTL_SECONDS", 4 * 60 * 60, {
   min: 60,
   max: 30 * 24 * 60 * 60,

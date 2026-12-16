@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
+import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { permission } from "@/lib/auth/permission";
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
       options: {},
       panels: [{ id: v7(), spec: body.spec, x: 0, y: 0, w: SAVED_RESULT_PANEL_WIDTH, h: SAVED_RESULT_PANEL_HEIGHT }],
     });
+    logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
     return ok({ id: dashboard.id }, { status: 201 });
   } catch (e) {
     return fail(e);

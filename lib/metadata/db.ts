@@ -1,5 +1,5 @@
+import "server-only";
 import { range } from "@/lib/utils";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import Database from "better-sqlite3";
@@ -10,6 +10,7 @@ import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { limit } from "@/lib/str";
 import type { Database as MetadataSchema } from "./schema";
+import { txStorage, type AfterCommitCallback, type TxContext } from "./tx-context";
 
 const POSTGRES_IDENTIFIER_MAX_LENGTH = 63;
 
@@ -65,26 +66,16 @@ function sqlitePath(): string {
 
 type Schema = MetadataSchema;
 type Executor = Kysely<Schema> | Transaction<Schema>;
-type AfterCommitCallback = () => void;
-
-interface TxContext {
-  trx: Transaction<Schema>;
-  open: boolean;
-  afterCommit: AfterCommitCallback[];
-}
 
 interface Shared {
   kysely: Kysely<Schema> | null;
   sqlite: Database.Database | null;
-  txStorage: AsyncLocalStorage<TxContext>;
 }
 
 const shared = createGlobal<Shared>("metadata.db", () => ({
   kysely: null,
   sqlite: null,
-  txStorage: new AsyncLocalStorage<TxContext>(),
 }));
-const { txStorage } = shared;
 const log = logger.child({ component: "metadata-db" });
 
 const INT8_OID = 20;
@@ -137,10 +128,6 @@ export function db(): Executor {
 
 export function outsideTransaction<T>(fn: () => Promise<T>): Promise<T> {
   return txStorage.exit(fn);
-}
-
-export function inTransaction(): boolean {
-  return !!txStorage.getStore()?.open;
 }
 
 interface QuotedSpan {
@@ -213,33 +200,6 @@ export function statement(text: string): Statement {
   };
 }
 
-function runAfterCommit(callbacks: AfterCommitCallback[]): void {
-  for (const callback of callbacks) {
-    try {
-      callback();
-    } catch (err) {
-      log.error({ err }, "metadata afterCommit callback failed");
-    }
-  }
-}
-
-export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
-  if (inTransaction()) return fn();
-  const commitCallbacks: AfterCommitCallback[] = [];
-  const result = await metaDb()
-    .transaction()
-    .execute(async (trx) => {
-      const ctx: TxContext = { trx, open: true, afterCommit: commitCallbacks };
-      try {
-        return await txStorage.run(ctx, fn);
-      } finally {
-        ctx.open = false;
-      }
-    });
-  runAfterCommit(commitCallbacks);
-  return result;
-}
-
 async function sqliteSnapshot<T>(fn: () => Promise<T>): Promise<T> {
   const path = sqlitePath();
   if (path === ":memory:") return fn();
@@ -261,7 +221,7 @@ async function sqliteSnapshot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export async function snapshot<T>(fn: () => Promise<T>): Promise<T> {
-  if (inTransaction()) return fn();
+  if (txStorage.getStore()?.open) return fn();
   if (DIALECT === "sqlite") return sqliteSnapshot(fn);
   return metaDb()
     .transaction()
@@ -278,7 +238,7 @@ export async function snapshot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export async function lockKeys(...keys: string[]): Promise<void> {
-  if (!inTransaction()) throw new Error("lockKeys must be called inside transaction()");
+  if (!txStorage.getStore()?.open) throw new Error("lockKeys must be called inside transaction()");
   if (DIALECT !== "postgres") return;
   for (const key of [...new Set(keys)].sort()) {
     await statement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").get(`${METADATA_SCOPE}:${key}`);

@@ -39,9 +39,11 @@ interface ViewSource {
   source: string;
 }
 
+type LakeTables = Record<string, ViewSource>;
+
 interface LakeDiscovery {
   root: string;
-  tables: ViewSource[];
+  tables: LakeTables;
 }
 
 const storageLog = logger.child({ component: "storage-tables" });
@@ -161,10 +163,14 @@ export async function invalidateLakeTables(conn: ConnectionConfig): Promise<void
   await Promise.all(LAKE_LAYOUTS.map((layout) => cached.invalidate(lakeTablesKey(conn, layout))));
 }
 
-function uniqueTables(conn: ConnectionConfig, tables: ViewSource[]): ViewSource[] {
+function tableKey(table: ViewSource): string {
+  return table.schema === FILE_CONNECTION_SCHEMA ? table.name : `${table.schema}.${table.name}`;
+}
+
+function uniqueTables(conn: ConnectionConfig, tables: ViewSource[]): LakeTables {
   const seen = new Map<string, ViewSource>();
   for (const table of tables) {
-    const key = `${table.schema}.${table.name}`;
+    const key = tableKey(table);
     const existing = seen.get(key);
     if (existing) {
       storageLog.warn(
@@ -175,7 +181,7 @@ function uniqueTables(conn: ConnectionConfig, tables: ViewSource[]): ViewSource[
     }
     seen.set(key, table);
   }
-  return [...seen.values()];
+  return Object.fromEntries(seen);
 }
 
 function flatName(path: string): string {
@@ -188,11 +194,12 @@ async function lakeTables(
   { label, lake }: LakeStorageFormat,
   root: string,
   base: string,
-): Promise<ViewSource[]> {
+): Promise<LakeTables> {
   const layout = parseFileOptions(conn.options).layout;
   if ((await globFiles(session, `${root}${lake.logFolder}/${lake.logFiles}`)).length > 0) {
     const name = layout === "hive" ? lastSegment(root) : flatName(base) || lastSegment(root);
-    return [{ schema: FILE_CONNECTION_SCHEMA, name, source: root.slice(0, -1) }];
+    const table = { schema: FILE_CONNECTION_SCHEMA, name, source: root.slice(0, -1) };
+    return { [tableKey(table)]: table };
   }
   async function discover(): Promise<LakeDiscovery> {
     const folders = await tableFolders(session, lake, root, layout === "flat" ? "*/" : "**/");
@@ -310,7 +317,7 @@ async function attachLakeTables(
   await createViews(
     session,
     conn,
-    tables.map((t) => ({ ...t, source: `${lake.scan}(${quoteLiteral(t.source)})` })),
+    Object.values(tables).map((t) => ({ ...t, source: `${lake.scan}(${quoteLiteral(t.source)})` })),
     opts,
   );
   return { directories: [root], paths: [], signature: "" };

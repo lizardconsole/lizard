@@ -4,6 +4,7 @@ import { createSearchParams } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { resolveDashboardAudience } from "@/lib/auth/session";
 import { utcToIso } from "@/lib/timezone";
+import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard, listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
@@ -66,6 +67,7 @@ export async function POST(req: Request) {
         ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
       },
     });
+    logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
     return ok(dashboard, { status: 201 });
   } catch (e) {
     return fail(e);

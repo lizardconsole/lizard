@@ -2,7 +2,8 @@ import type { HistoryRow, HistoryAction } from "@/lib/types";
 import { HISTORY_MAX_REVISIONS_PER_ROW } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
-import { lockKeys, statement, transaction, type Row } from "./db";
+import { lockKeys, statement, type Row } from "./db";
+import { transaction } from "./transaction";
 
 interface MaxRow {
   m: number | null;
