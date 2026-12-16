@@ -120,7 +120,7 @@ describe("audit filters", () => {
     audit.logAudit({ actor: "u-old", action: "query", sql: "old1" });
     audit.logAudit({ actor: "u-mid", action: "query", sql: "mid1" });
     audit.logAudit({ actor: "u-new", action: "query", sql: "new1" });
-    await audit.flushAudit();
+    await audit.logAudit.flush();
     const setCreatedAt = store.statement("UPDATE audit_log SET created_at = ? WHERE sql = ?");
     await setCreatedAt.run("2020-01-01 10:00:00", "old1");
     await setCreatedAt.run("2020-06-15 10:00:00", "mid1");

@@ -17,7 +17,7 @@ describe("audit auto prune", () => {
   it("prunes from inside a batch write without deadlocking the flush", async () => {
     for (let i = 0; i < 12; i++) audit.logAudit({ action: "update", sql: `UPDATE ${i}` });
 
-    await audit.flushAudit();
+    await audit.logAudit.flush();
     expect(await audit.countAudit()).toBeLessThanOrEqual(8);
   });
 

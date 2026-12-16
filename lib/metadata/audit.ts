@@ -14,7 +14,7 @@ import { createGlobal } from "@/lib/global";
 import { once } from "@/lib/promise";
 import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { logger } from "@/lib/logger";
-import { DIALECT, db, jsonEach, likeEscape, outsideTransaction } from "./db";
+import { DIALECT, db, jsonEach, likeEscape, transaction } from "@/lib/metadata";
 import type { AuditLogTable, Database as MetadataSchema } from "./schema";
 
 const SYSTEM_ACTOR = "system";
@@ -33,7 +33,7 @@ const auditBatch = createGlobal("metadata.audit.batch", () =>
 );
 
 function writeAuditRows(rows: AuditInsertRow[]): Promise<void> {
-  return outsideTransaction(async () => {
+  return transaction.escape(async () => {
     for (let i = 0; i < rows.length; i += AUDIT_INSERT_CHUNK) {
       await db()
         .insertInto("audit_log")
@@ -66,8 +66,10 @@ export function logAudit(entry: AuditEntry): void {
   });
 }
 
-export function flushAudit(): Promise<void> {
-  return auditBatch.flush();
+export namespace logAudit {
+  export function flush(): Promise<void> {
+    return auditBatch.flush();
+  }
 }
 
 export interface AuditFilters {
@@ -118,7 +120,7 @@ const AUDIT_CONNECTION_NAMES =
           LEFT JOIN connections c ON c.id = je.value)`;
 
 export async function listAudit(limit = 200, offset = 0, filters: AuditFilters = {}): Promise<AuditRow[]> {
-  await flushAudit();
+  await logAudit.flush();
   return db()
     .selectFrom("audit_log")
     .leftJoin("users", "users.id", "audit_log.actor")
@@ -150,7 +152,7 @@ function cutoff(days: number): string {
 }
 
 export async function pruneAudit(): Promise<number> {
-  await flushAudit();
+  await logAudit.flush();
   return once(pruneAuditRows);
 }
 
@@ -210,6 +212,6 @@ async function countAuditRows(filters: AuditFilters = {}): Promise<number> {
 }
 
 export async function countAudit(filters: AuditFilters = {}): Promise<number> {
-  await flushAudit();
+  await logAudit.flush();
   return countAuditRows(filters);
 }

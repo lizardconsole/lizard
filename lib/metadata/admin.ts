@@ -1,5 +1,5 @@
 import { ADMIN_TEAM, addToTeam, createUser, getUserByEmail, updateUser, verifyPassword } from "@/lib/auth/store";
-import { statement } from "./db";
+import { statement } from "@/lib/metadata";
 
 export type EnvAdminOutcome = "created" | "reset" | "unchanged";
 

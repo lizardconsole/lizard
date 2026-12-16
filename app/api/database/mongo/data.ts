@@ -15,7 +15,7 @@ import { effectiveKey, findColumn, findUpdatedAtColumn, guessDisplayColumn, hasC
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
-import { history } from "@/lib/metadata/history";
+import { history } from "@/lib/metadata";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
 import { serializeDoc, serializeValue, coerceWriteValue } from "@/lib/mongo";

@@ -1,8 +1,7 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/tags";
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
-import { LIKE, db, lockKeys, placeholders, statement, type CountRow, type Row } from "@/lib/metadata/db";
-import { transaction } from "@/lib/metadata/transaction";
+import { LIKE, db, lockKeys, placeholders, type CountRow, type Row, statement, transaction } from "@/lib/metadata";
 import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 import { CrudError } from "@/lib/errors";

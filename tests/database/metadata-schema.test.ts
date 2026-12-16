@@ -15,14 +15,15 @@ describe.skipIf(!postgres)("metadata schema", () => {
     process.env.LIZARD_METADATA_URL = await schemaUrl(SCHEMA);
 
     const db = await import("@/lib/metadata/db");
+    const { statement } = await import("@/lib/metadata/statement");
     const store = await import("@/lib/metadata/store");
     await store.initMetadataDb();
 
     expect(db.METADATA_SCHEMA).toBe(SCHEMA);
     expect(db.CACHE_CHANNEL).toBe(`lizard_cache_${SCHEMA}`);
-    const tables = await db
-      .statement("SELECT DISTINCT table_schema FROM information_schema.tables WHERE table_name IN ('users', 'audit_log')")
-      .all<{ table_schema: string }>();
+    const tables = await statement(
+      "SELECT DISTINCT table_schema FROM information_schema.tables WHERE table_name IN ('users', 'audit_log')",
+    ).all<{ table_schema: string }>();
     expect(tables.map((t) => t.table_schema)).toEqual([SCHEMA]);
   });
 

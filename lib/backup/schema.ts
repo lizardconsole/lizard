@@ -1,4 +1,4 @@
-import { DIALECT, statement } from "@/lib/metadata/db";
+import { DIALECT, statement } from "@/lib/metadata";
 
 export const MANIFEST_TABLE = "$manifest";
 

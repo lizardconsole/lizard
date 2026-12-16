@@ -1,6 +1,6 @@
 import "server-only";
 import { logger } from "@/lib/logger";
-import { transaction } from "@/lib/metadata/transaction";
+import { transaction } from "@/lib/metadata";
 import {
   createSSOUser,
   deleteUserSessions,

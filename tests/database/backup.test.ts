@@ -13,7 +13,7 @@ const auth = await import("@/lib/auth/store");
 const { toStream: backupStream } = await import("@/lib/backup/export");
 const { restoreBackup, MAX_LINE_CHARS } = await import("@/lib/backup/restore");
 const { listBackupTables } = await import("@/lib/backup/schema");
-const { statement } = await import("@/lib/metadata/db");
+const { statement } = await import("@/lib/metadata/statement");
 const { toDashboardExport } = await import("@/lib/dashboard-export");
 const { v7 } = await import("@/lib/uuid");
 

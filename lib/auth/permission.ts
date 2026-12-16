@@ -4,7 +4,7 @@ import { listTeamRolesForUser } from "@/lib/auth/store";
 import { AuthError, currentUser } from "@/lib/auth/session";
 import { getConnection } from "@/lib/metadata/store";
 import type { ExpressionBuilder, ExpressionWrapper, SqlBool } from "kysely";
-import { db } from "@/lib/metadata/db";
+import { db } from "@/lib/metadata";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 
 const ROLE_RANK: Record<TeamRole, number> = { reader: 0, editor: 1, manager: 2 };

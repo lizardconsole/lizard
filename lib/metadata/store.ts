@@ -19,9 +19,8 @@ import { runMigrations } from "@/migrations";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
 import { prefsWrites, flushPrefs } from "./prefs-writes";
-import { transaction } from "./transaction";
+import { transaction, afterCommit, lockKeys, placeholders, type Param, type Row, statement } from "@/lib/metadata";
 import { bus } from "@/lib/bus";
-import { afterCommit, lockKeys, placeholders, statement, type Param, type Row } from "./db";
 import { logger } from "@/lib/logger";
 import { PRIVATE_DASHBOARD } from "@/lib/auth/store";
 import {
@@ -36,7 +35,7 @@ import {
   tagsColumn,
 } from "./tags";
 
-export { statement } from "./db";
+export { statement } from "./statement";
 export { transaction } from "./transaction";
 export { flushPrefs };
 

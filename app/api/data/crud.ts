@@ -15,7 +15,7 @@ import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import { getConnection, getColumnOverrides, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
-import { history, type HistoryListQuery } from "@/lib/metadata/history";
+import { history, type HistoryListQuery } from "@/lib/metadata";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import type { HistoryRow } from "@/lib/types";
 import { resolveTableOverride } from "@/lib/introspect/overrides";

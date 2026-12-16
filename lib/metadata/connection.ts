@@ -4,7 +4,7 @@ import type { DbEngine } from "@/lib/types";
 import { supportsSchemas } from "@/lib/connection-files";
 import type { User } from "@/lib/auth/store";
 import { permission } from "@/lib/auth/permission";
-import { LIKE, db, likeEscape } from "./db";
+import { LIKE, db, likeEscape } from "@/lib/metadata";
 import type { Database as MetadataSchema } from "./schema";
 import { CONNECTION_TAGS, hasTag, tagNames } from "./tags";
 

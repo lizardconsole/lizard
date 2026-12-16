@@ -28,22 +28,21 @@ function dialectOf(url: URL): MetaDialect {
   throw new Error(`Unsupported LIZARD_METADATA_URL protocol "${url.protocol}" — use postgres:// or sqlite://`);
 }
 
-const METADATA = METADATA_URL;
 
-export const DIALECT: MetaDialect = dialectOf(METADATA);
+export const DIALECT: MetaDialect = dialectOf(METADATA_URL);
 
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]*$/;
 
-function parseSchema(schema: string): string {
+function validateSchema(schema: string): string {
   if (!SCHEMA_NAME.test(schema)) {
     throw new Error(`Invalid schema "${schema}" in LIZARD_METADATA_URL — use lowercase letters, digits and underscores`);
   }
   return schema;
 }
 
-const RAW_SCHEMA = DIALECT === "postgres" ? METADATA.searchParams.get("schema") : null;
+const RAW_SCHEMA = DIALECT === "postgres" ? METADATA_URL.searchParams.get("schema") : null;
 
-export const METADATA_SCHEMA = RAW_SCHEMA ? parseSchema(RAW_SCHEMA) : undefined;
+export const METADATA_SCHEMA = RAW_SCHEMA ? validateSchema(RAW_SCHEMA) : undefined;
 
 function postgresConnectionString(source: URL): string {
   const url = new URL(source);
@@ -54,28 +53,19 @@ function postgresConnectionString(source: URL): string {
   return url.href;
 }
 
-const POSTGRES_URL = DIALECT === "postgres" ? postgresConnectionString(METADATA) : null;
+const POSTGRES_URL = DIALECT === "postgres" ? postgresConnectionString(METADATA_URL) : null;
 
 const METADATA_SCOPE = DIALECT === "postgres" ? (METADATA_SCHEMA ?? "public") : "sqlite";
 
 export const CACHE_CHANNEL = limit(`lizard_cache_${METADATA_SCOPE}`, POSTGRES_IDENTIFIER_MAX_LENGTH);
 
 function sqlitePath(): string {
-  return decodeURIComponent(METADATA.pathname);
+  return decodeURIComponent(METADATA_URL.pathname);
 }
 
 type Schema = MetadataSchema;
 type Executor = Kysely<Schema> | Transaction<Schema>;
 
-interface Shared {
-  kysely: Kysely<Schema> | null;
-  sqlite: Database.Database | null;
-}
-
-const shared = createGlobal<Shared>("metadata.db", () => ({
-  kysely: null,
-  sqlite: null,
-}));
 const log = logger.child({ component: "metadata-db" });
 
 const INT8_OID = 20;
@@ -103,101 +93,16 @@ function openSqlite(path: string): Database.Database {
   }
 }
 
-export function metaDb(): Kysely<Schema> {
-  if (shared.kysely) return shared.kysely;
-  if (DIALECT === "postgres") {
-    shared.kysely = new Kysely<Schema>({ dialect: new PostgresDialect({ pool: createPool() }) });
-  } else {
-    shared.sqlite = openSqlite(sqlitePath());
-    shared.kysely = new Kysely<Schema>({ dialect: new SqliteDialect({ database: shared.sqlite }) });
-  }
-  return shared.kysely;
+function createMetaDb(): Kysely<Schema> {
+  if (DIALECT === "postgres") return new Kysely<Schema>({ dialect: new PostgresDialect({ pool: createPool() }) });
+  return new Kysely<Schema>({ dialect: new SqliteDialect({ database: openSqlite(sqlitePath()) }) });
 }
 
-export async function closeMetaDb(): Promise<void> {
-  const db = shared.kysely;
-  shared.kysely = null;
-  shared.sqlite = null;
-  await db?.destroy();
-}
+export const $metaDB = createGlobal("metadata.db", createMetaDb);
 
 export function db(): Executor {
   const tx = txStorage.getStore();
-  return tx?.open ? tx.trx : metaDb();
-}
-
-export function outsideTransaction<T>(fn: () => Promise<T>): Promise<T> {
-  return txStorage.exit(fn);
-}
-
-interface QuotedSpan {
-  opener: string;
-  closer: string;
-}
-
-const QUOTED_SPANS: QuotedSpan[] = [
-  { opener: "'", closer: "'" },
-  { opener: '"', closer: '"' },
-  { opener: "--", closer: "\n" },
-  { opener: "/*", closer: "*/" },
-  { opener: "$$", closer: "$$" },
-];
-
-function splitPlaceholders(text: string): string[] {
-  const fragments: string[] = [];
-  let start = 0;
-  let i = 0;
-  while (i < text.length) {
-    const span = QUOTED_SPANS.find(({ opener }) => text.startsWith(opener, i));
-    if (span) {
-      const end = text.indexOf(span.closer, i + span.opener.length);
-      if (end === -1) break;
-      i = end + span.closer.length;
-      continue;
-    }
-    if (text[i] === "?") {
-      fragments.push(text.slice(start, i));
-      start = i + 1;
-    }
-    i++;
-  }
-  fragments.push(text.slice(start));
-  return fragments;
-}
-
-function compile(text: string, params: Param[]) {
-  const fragments = splitPlaceholders(text);
-  if (fragments.length !== params.length + 1) {
-    throw new Error(`Metadata query expects ${fragments.length - 1} parameters but got ${params.length}: ${text}`);
-  }
-  return sql<Row>(Object.assign(fragments, { raw: fragments }), ...params);
-}
-
-export interface RunResult {
-  changes: number;
-}
-
-export interface Statement {
-  get<T = Row>(...params: Param[]): Promise<T | undefined>;
-  all<T = Row>(...params: Param[]): Promise<T[]>;
-  run(...params: Param[]): Promise<RunResult>;
-}
-
-export function statement(text: string): Statement {
-  return {
-    async get<T = Row>(...params: Param[]) {
-      const { rows } = await compile(text, params).execute(db());
-      return rows[0] as T | undefined;
-    },
-    async all<T = Row>(...params: Param[]) {
-      const { rows } = await compile(text, params).execute(db());
-      return rows as T[];
-    },
-    async run(...params: Param[]) {
-      const result = await compile(text, params).execute(db());
-      return { changes: Number(result.numAffectedRows ?? 0) };
-    },
-  };
+  return tx?.open ? tx.trx : $metaDB;
 }
 
 async function sqliteSnapshot<T>(fn: () => Promise<T>): Promise<T> {
@@ -223,7 +128,7 @@ async function sqliteSnapshot<T>(fn: () => Promise<T>): Promise<T> {
 export async function snapshot<T>(fn: () => Promise<T>): Promise<T> {
   if (txStorage.getStore()?.open) return fn();
   if (DIALECT === "sqlite") return sqliteSnapshot(fn);
-  return metaDb()
+  return $metaDB
     .transaction()
     .setIsolationLevel("repeatable read")
     .setAccessMode("read only")
@@ -241,7 +146,7 @@ export async function lockKeys(...keys: string[]): Promise<void> {
   if (!txStorage.getStore()?.open) throw new Error("lockKeys must be called inside transaction()");
   if (DIALECT !== "postgres") return;
   for (const key of [...new Set(keys)].sort()) {
-    await statement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").get(`${METADATA_SCOPE}:${key}`);
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${METADATA_SCOPE}:${key}`}, 0))`.execute(db());
   }
 }
 
@@ -271,7 +176,7 @@ export function jsonEach(json: string, alias: string): string {
 
 export async function notify(channel: string, payload: string): Promise<void> {
   if (DIALECT !== "postgres") return;
-  await sql`SELECT pg_notify(${channel}, ${payload})`.execute(metaDb());
+  await sql`SELECT pg_notify(${channel}, ${payload})`.execute($metaDB);
 }
 
 export interface ListenOptions {

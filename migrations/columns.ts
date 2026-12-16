@@ -1,5 +1,5 @@
 import { sql, type ColumnDefinitionBuilder } from "kysely";
-import { DIALECT } from "@/lib/metadata/db";
+import { DIALECT } from "@/lib/metadata";
 
 export const now = DIALECT === "postgres" ? sql`(to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))` : sql`(datetime('now'))`;
 

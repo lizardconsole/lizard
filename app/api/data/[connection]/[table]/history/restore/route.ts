@@ -2,7 +2,7 @@ import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { restoreRowRevision } from "@/app/api/data/crud";
 import { getConnection } from "@/lib/metadata/store";
-import { history } from "@/lib/metadata/history";
+import { history } from "@/lib/metadata";
 import { permission } from "@/lib/auth/permission";
 import { CrudError } from "@/lib/errors";
 

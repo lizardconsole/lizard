@@ -7,7 +7,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
-const { statement } = await import("@/lib/metadata/db");
+const { statement } = await import("@/lib/metadata/statement");
 const { ensureEnvAdmin } = await import("@/lib/metadata/admin");
 
 async function sessionCount(userId: string): Promise<number> {

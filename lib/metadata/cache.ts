@@ -3,8 +3,7 @@ import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
 import { LRUCache } from "lru-cache";
 import { METADATA_CACHE_MAX_ENTRIES, METADATA_CACHE_TTL_SECONDS } from "@/config/database";
-import { CACHE_CHANNEL, DIALECT, afterCommit, listen, notify } from "./db";
-import { inTransaction } from "./transaction";
+import { CACHE_CHANNEL, DIALECT, afterCommit, listen, notify, inTransaction } from "@/lib/metadata";
 
 export interface Memo<T, A extends unknown[] = []> {
   (...args: A): T;

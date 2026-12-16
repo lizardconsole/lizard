@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "kysely";
 import { logger } from "@/lib/logger";
 import { onShutdown } from "@/lib/shutdown";
-import { db, lockKeys, metaDb } from "./db";
+import { db, lockKeys, $metaDB } from "./db";
 import { txStorage, type AfterCommitCallback, type TxContext } from "./tx-context";
 
 const log = logger.child({ component: "metadata-tx" });
@@ -24,7 +24,7 @@ function runAfterCommit(callbacks: AfterCommitCallback[]): void {
 export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
   if (inTransaction()) return fn();
   const commitCallbacks: AfterCommitCallback[] = [];
-  const result = await metaDb()
+  const result = await $metaDB
     .transaction()
     .execute(async (trx) => {
       const ctx: TxContext = { trx, open: true, afterCommit: commitCallbacks };
@@ -36,6 +36,12 @@ export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
     });
   runAfterCommit(commitCallbacks);
   return result;
+}
+
+export namespace transaction {
+  export function escape<T>(fn: () => Promise<T>): Promise<T> {
+    return txStorage.exit(fn);
+  }
 }
 
 interface QueuedWrite {

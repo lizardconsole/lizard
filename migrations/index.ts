@@ -1,12 +1,12 @@
 import { Migrator, type MigrationProvider, type MigratorProps } from "kysely/migration";
-import { METADATA_SCHEMA, metaDb } from "@/lib/metadata/db";
+import { METADATA_SCHEMA, $metaDB } from "@/lib/metadata";
 import { MIGRATIONS } from "./list";
 
 export async function runMigrations(): Promise<void> {
   const provider: MigrationProvider = { getMigrations: async () => MIGRATIONS };
   const props: MigratorProps = METADATA_SCHEMA
-    ? { db: metaDb(), provider, migrationTableSchema: METADATA_SCHEMA }
-    : { db: metaDb(), provider };
+    ? { db: $metaDB, provider, migrationTableSchema: METADATA_SCHEMA }
+    : { db: $metaDB, provider };
   const migrator = new Migrator(props);
   const { error, results } = await migrator.migrateToLatest();
   if (error) {
