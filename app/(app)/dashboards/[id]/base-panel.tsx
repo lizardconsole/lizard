@@ -7,7 +7,7 @@ import { ClipboardCopy, Copy, Download, Expand, GripVertical, ImageDown, MoreVer
 import { toast } from "sonner";
 import type { DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { config } from "@/config/client";
-import { stableJitterMs } from "@/lib/jitter";
+import { stableJitter } from "@/lib/jitter";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,7 @@ export function panelVariables(panel: Panel, variables: DashboardVariable[]): Pa
 
 export function usePanelQuery({ panel, enabled, refreshSeconds, queryKey, queryFn }: PanelQueryOptions): PanelQueryState {
   const refreshJitterMs = useMemo(
-    () => (refreshSeconds ? stableJitterMs(panel.id, Math.min(refreshSeconds * 200, config.PANEL_REFRESH_MAX_JITTER_MS)) : 0),
+    () => (refreshSeconds ? stableJitter(panel.id, Math.min(refreshSeconds * 200, config.PANEL_REFRESH_MAX_JITTER)) : 0),
     [panel.id, refreshSeconds],
   );
   const { data, error, isPending } = useQuery<QueryResult>({

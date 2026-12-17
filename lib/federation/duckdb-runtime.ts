@@ -1,6 +1,6 @@
 import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
-import { DUCKDB_URL, FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
+import { DUCKDB_URL, FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { createGlobal } from "@/lib/global";
 import { createSingleton, type Singleton } from "@/lib/promise";
 import { logger } from "@/lib/logger";
@@ -47,7 +47,7 @@ function createSession(conn: DuckDBConnection, close: CloseSession): DuckDBSessi
   let interrupted = false;
   return {
     conn,
-    bounded(work, signal, message, timeoutMs = FEDERATED_QUERY_TIMEOUT_MS) {
+    bounded(work, signal, message, timeoutMs = FEDERATED_QUERY_TIMEOUT) {
       inFlight = work.catch(() => {});
       return withTimeout(work, timeoutMs, message, { signal });
     },
@@ -163,7 +163,7 @@ async function connectToServer(target: ServerTarget): Promise<ServerLease> {
 export async function openServerSession(target: ServerTarget, signal: AbortSignal): Promise<DuckDBSession> {
   const connecting = connectToServer(target);
   try {
-    const lease = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT_MS, "Timed out connecting to the DuckDB server", { signal });
+    const lease = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT, "Timed out connecting to the DuckDB server", { signal });
     return createSession(lease.conn, lease.release);
   } catch (e) {
     connecting.then((lease) => lease.release(false)).catch(() => {});
@@ -174,7 +174,7 @@ export async function openServerSession(target: ServerTarget, signal: AbortSigna
 export async function verifyDuckDBServer(): Promise<void> {
   if (DUCKDB_TARGET.kind !== "server") return;
   try {
-    using session = await openServerSession(DUCKDB_TARGET, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS));
+    using session = await openServerSession(DUCKDB_TARGET, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT));
     await session.conn.run("SELECT 1");
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);

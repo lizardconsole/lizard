@@ -93,18 +93,48 @@ describe("safeReturnPath", () => {
 describe("env.oneOf", () => {
   const MODES = ["password", "sso", "hybrid"] as const;
 
-  it("returns the matching option case-insensitively, or the fallback when unset", () => {
-    process.env.TEST_ONE_OF = " Hybrid ";
+  it("returns the matching option, or the fallback when unset", () => {
+    process.env.TEST_ONE_OF = " hybrid ";
     expect(env.oneOf("TEST_ONE_OF", MODES)).toBe("hybrid");
     delete process.env.TEST_ONE_OF;
     expect(env.oneOf("TEST_ONE_OF", MODES)).toBeUndefined();
     expect(env.oneOf("TEST_ONE_OF", MODES, "password")).toBe("password");
   });
 
-  it("throws on a value outside the options", () => {
+  it("throws on a value outside the options, including a different case", () => {
     process.env.TEST_ONE_OF = "saml";
     expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('TEST_ONE_OF must be one of password, sso, hybrid (got "saml")');
+    process.env.TEST_ONE_OF = "Hybrid";
+    expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('(got "Hybrid")');
     delete process.env.TEST_ONE_OF;
+  });
+});
+
+describe("env.str.lower", () => {
+  it("returns a lowercase value, or the fallback when unset", () => {
+    process.env.TEST_LOWER = "lizard_tz";
+    expect(env.str.lower("TEST_LOWER", "x")).toBe("lizard_tz");
+    delete process.env.TEST_LOWER;
+    expect(env.str.lower("TEST_LOWER", "x")).toBe("x");
+  });
+
+  it("throws when the value has uppercase letters", () => {
+    process.env.TEST_LOWER = "Admin@Lizard.local";
+    expect(() => env.str.lower("TEST_LOWER", "x")).toThrow('TEST_LOWER must be lowercase (got "Admin@Lizard.local")');
+    delete process.env.TEST_LOWER;
+  });
+});
+
+describe("env.bool", () => {
+  it("reads true, false, 1 and 0, and throws on anything else", () => {
+    process.env.TEST_BOOL = "true";
+    expect(env.bool("TEST_BOOL")).toBe(true);
+    process.env.TEST_BOOL = "0";
+    expect(env.bool("TEST_BOOL", true)).toBe(false);
+    process.env.TEST_BOOL = "yes";
+    expect(() => env.bool("TEST_BOOL")).toThrow('TEST_BOOL must be true, false, 1 or 0 (got "yes")');
+    delete process.env.TEST_BOOL;
+    expect(env.bool("TEST_BOOL", true)).toBe(true);
   });
 });
 

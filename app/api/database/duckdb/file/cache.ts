@@ -4,7 +4,7 @@ import path from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import type { AbortOptions, ConnectionConfig } from "@/lib/types";
 import { cache, cacheConfig, cacheDirectory } from "@/lib/cache";
-import { FILE_CACHE_BUILD_TIMEOUT_MS, FILE_CACHE_SHARE_MAX_BYTES } from "@/config";
+import { FILE_CACHE_BUILD_TIMEOUT, FILE_CACHE_SHARE_MAX_BYTES } from "@/config";
 import { parseFileOptions } from "@/lib/connection-files";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
@@ -136,10 +136,10 @@ export async function ensureFileCache(conn: ConnectionConfig, opts: AbortOptions
   if (!(await exists(target))) {
     const building = runBuild(
       target,
-      ({ signal }) => fetchOrBuild(conn, key, target, widgets, { signal: deadlineSignal(signal, FILE_CACHE_BUILD_TIMEOUT_MS) }),
+      ({ signal }) => fetchOrBuild(conn, key, target, widgets, { signal: deadlineSignal(signal, FILE_CACHE_BUILD_TIMEOUT) }),
       opts,
     );
-    await withTimeout(building, FILE_CACHE_BUILD_TIMEOUT_MS, `Timed out building the cache for "${conn.name}"`);
+    await withTimeout(building, FILE_CACHE_BUILD_TIMEOUT, `Timed out building the cache for "${conn.name}"`);
     await removeStaleLocalCaches(conn, target);
   }
   return { path: target, signature: versionedSignature(signature, version) };

@@ -6,7 +6,7 @@ import { prepareStorage } from "./helpers";
 import { FileRangeReader, type RangeReader } from "../file/range-reader";
 import { interruptOnAbort, openLocalSession } from "@/lib/federation/duckdb-runtime";
 import { quoteLiteral } from "@/lib/utils";
-import { FILE_CACHE_BUILD_TIMEOUT_MS, STORAGE_TIMEOUT_MS } from "@/config";
+import { FILE_CACHE_BUILD_TIMEOUT, STORAGE_TIMEOUT } from "@/config";
 import { describeErrors, tempFilePath, type FileSource } from "../file/helpers";
 
 interface BlobRow {
@@ -16,12 +16,12 @@ interface BlobRow {
 
 async function remoteVersion(storage: DataStorage, url: string, { signal }: AbortOptions): Promise<string> {
   using session = await openLocalSession();
-  await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT_MS);
+  await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
   const reader = await session.bounded(
     session.conn.runAndReadAll(`SELECT size, last_modified FROM read_blob(${quoteLiteral(url)})`),
     signal,
     "Timed out reading the file",
-    STORAGE_TIMEOUT_MS,
+    STORAGE_TIMEOUT,
   );
   const row = reader.getRowObjectsJS()[0] as BlobRow | undefined;
   if (!row) throw new Error("no files found");
@@ -33,12 +33,12 @@ async function download(storage: DataStorage, url: string, { signal }: AbortOpti
   using session = await openLocalSession();
   using _interrupt = interruptOnAbort(session, signal);
   try {
-    await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT_MS);
+    await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
     await session.bounded(
       session.conn.run(`COPY (SELECT content FROM read_blob(${quoteLiteral(url)})) TO ${quoteLiteral(target)} (FORMAT blob)`),
       signal,
       "Timed out downloading the file",
-      FILE_CACHE_BUILD_TIMEOUT_MS,
+      FILE_CACHE_BUILD_TIMEOUT,
     );
     return target;
   } catch (e) {

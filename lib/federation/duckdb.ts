@@ -20,7 +20,7 @@ import {
 } from "@/app/api/database/duckdb/storage/tables";
 import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
-import { FEDERATED_QUERY_TIMEOUT_MS, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT_MS } from "@/config";
+import { FEDERATED_QUERY_TIMEOUT, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT } from "@/config";
 import { Semaphore } from "@/lib/federation/semaphore";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
@@ -123,8 +123,8 @@ export async function runFederated(
 
   const interrupt = () => session.interrupt();
   const attachMs = connections.some((c) => c.engine === "duckdb")
-    ? Math.max(FEDERATED_QUERY_TIMEOUT_MS, STORAGE_TIMEOUT_MS)
-    : FEDERATED_QUERY_TIMEOUT_MS;
+    ? Math.max(FEDERATED_QUERY_TIMEOUT, STORAGE_TIMEOUT)
+    : FEDERATED_QUERY_TIMEOUT;
   let timer = setTimeout(interrupt, attachMs);
   signal.addEventListener("abort", interrupt);
 
@@ -137,7 +137,7 @@ export async function runFederated(
       attachMs,
     );
     clearTimeout(timer);
-    timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT_MS);
+    timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT);
     if (remote) {
       const names = connections.map((c) => c.name);
       await session.bounded(assertAllowedOnServer(db, wrappedSql, names), signal, "Timed out checking the query");

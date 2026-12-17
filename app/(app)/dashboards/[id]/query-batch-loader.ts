@@ -64,7 +64,7 @@ function flush() {
   if (batch.length === 0) return;
 
   const groups = Map.groupBy(batch, (item) => item.group);
-  const maxPerBatch = Math.max(1, config.QUERY_BATCH_MAX);
+  const maxPerBatch = Math.max(1, config.QUERY_BATCH_MAX_SIZE);
   for (const group of groups.values()) {
     for (let i = 0; i < group.length; i += maxPerBatch) {
       runGroup(group.slice(i, i + maxPerBatch));

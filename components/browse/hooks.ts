@@ -610,7 +610,7 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
     queries: scoped.map((connection) => ({
       queryKey: schemaMetaKey(connection, undefined),
       queryFn: ({ signal }: AbortOptions) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
-      staleTime: config.SCHEMA_META_STALE_TIME_MS,
+      staleTime: config.SCHEMA_META_STALE_TIME,
     })),
   });
 

@@ -3,12 +3,12 @@ import type { ConnectionConfig, DbEngine, AbortOptions } from "@/lib/types";
 import { onConnectionChange, getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
-  POSTGRES_READ_STATEMENT_TIMEOUT_MS,
-  POSTGRES_WRITE_STATEMENT_TIMEOUT_MS,
-  POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS,
-  POSTGRES_CONNECT_TIMEOUT_MS,
-  DB_ACQUIRE_TIMEOUT_MS,
-  POOL_IDLE_TTL_MS,
+  POSTGRES_READ_STATEMENT_TIMEOUT,
+  POSTGRES_WRITE_STATEMENT_TIMEOUT,
+  POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT,
+  POSTGRES_CONNECT_TIMEOUT,
+  DATABASE_ACQUIRE_TIMEOUT,
+  POOL_IDLE_TTL,
 } from "@/config";
 import {
   roleCredentials,
@@ -34,7 +34,7 @@ types.setTypeParser(1184, (v) => v);
 types.setTypeParser(1082, (v) => v);
 
 const pools = new PoolRegistry({
-  idleMs: POOL_IDLE_TTL_MS,
+  idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
   create: createPostgresPool,
   dispose: (pool) => void pool.end().catch(() => {}),
@@ -73,8 +73,8 @@ function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
     ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
     max: role === "read" ? 12 : 5,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
-    options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
+    connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT,
+    options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT : POSTGRES_WRITE_STATEMENT_TIMEOUT} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT}`,
   });
   pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
   return pool;
@@ -125,8 +125,8 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
   try {
     client = await acquireWithTimeout(
       pool.connect(),
-      DB_ACQUIRE_TIMEOUT_MS,
-      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
+      DATABASE_ACQUIRE_TIMEOUT,
+      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DATABASE_ACQUIRE_TIMEOUT}ms`,
       opts,
     );
   } catch (e) {

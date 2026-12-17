@@ -1,7 +1,7 @@
 import type { DuckDBInstance } from "@duckdb/node-api";
 import { createLocalInstance, interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import type { AbortOptions, ConnectionConfig } from "@/lib/types";
-import { FILE_CACHE_BUILD_TIMEOUT_MS, POOL_IDLE_TTL_MS, STORAGE_TIMEOUT_MS } from "@/config";
+import { FILE_CACHE_BUILD_TIMEOUT, POOL_IDLE_TTL, STORAGE_TIMEOUT } from "@/config";
 import { deadlineSignal, NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
 import { onStorageChange } from "@/lib/data-storage/store";
@@ -42,7 +42,7 @@ function retire(loaded: LoadedFile): void {
 }
 
 function loadTimeoutMs(conn: ConnectionConfig): number {
-  return usesFileCache(conn) ? FILE_CACHE_BUILD_TIMEOUT_MS : STORAGE_TIMEOUT_MS;
+  return usesFileCache(conn) ? FILE_CACHE_BUILD_TIMEOUT : STORAGE_TIMEOUT;
 }
 
 async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Promise<LoadedFile> {
@@ -77,7 +77,7 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
 }
 
 const loadedFiles = new PoolRegistry({
-  idleMs: POOL_IDLE_TTL_MS,
+  idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig) => [conn.id],
   create: (conn: ConnectionConfig) => shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, loadTimeoutMs(conn)) })),
   dispose: (task) => void task.promise.then(retire).catch(() => {}),
@@ -170,7 +170,7 @@ export async function probeStorageConnection({ host, database, options }: Storag
     description: null,
     createdAt: "",
   };
-  const probe = probeStorage(conn, { signal: deadlineSignal(signal, STORAGE_TIMEOUT_MS) });
+  const probe = probeStorage(conn, { signal: deadlineSignal(signal, STORAGE_TIMEOUT) });
   void probe
     .finally(async () => {
       closePools(id);
@@ -178,7 +178,7 @@ export async function probeStorageConnection({ host, database, options }: Storag
     })
     .catch(() => {});
   try {
-    return await withTimeout(probe, STORAGE_TIMEOUT_MS, `Timed out loading ${host}`, { signal });
+    return await withTimeout(probe, STORAGE_TIMEOUT, `Timed out loading ${host}`, { signal });
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

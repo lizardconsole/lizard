@@ -1,7 +1,7 @@
 import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
-import { DB_ACQUIRE_TIMEOUT_MS, MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S, POOL_IDLE_TTL_MS } from "@/config";
+import { DATABASE_ACQUIRE_TIMEOUT, MYSQL_READ_MAX_EXECUTION_TIME, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS, POOL_IDLE_TTL } from "@/config";
 import {
   roleCredentials,
   type Role,
@@ -41,16 +41,16 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
   pool.on("connection", (connection) => {
     connection.on("error", (err) => logPoolError(ctx, err));
     if (role === "read") {
-      connection.query(`SET SESSION MAX_EXECUTION_TIME=${MYSQL_READ_MAX_EXECUTION_TIME_MS}`);
+      connection.query(`SET SESSION MAX_EXECUTION_TIME=${MYSQL_READ_MAX_EXECUTION_TIME}`);
     } else {
-      connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S}`);
+      connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS}`);
     }
   });
   return pool;
 }
 
 const pools = new PoolRegistry({
-  idleMs: POOL_IDLE_TTL_MS,
+  idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
   create: createMysqlPool,
   dispose: (pool) => void pool.end().catch(() => {}),
@@ -88,8 +88,8 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
   try {
     connection = await acquireWithTimeout(
       pool.getConnection(),
-      DB_ACQUIRE_TIMEOUT_MS,
-      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
+      DATABASE_ACQUIRE_TIMEOUT,
+      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DATABASE_ACQUIRE_TIMEOUT}ms`,
       opts,
     );
   } catch (e) {

@@ -1,7 +1,7 @@
 import type { AbortOptions, ConnectionConfig, DataStorage } from "@/lib/types";
 import { storageConnectionFormat } from "@/lib/storage-formats";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
-import { STORAGE_TIMEOUT_MS } from "@/config";
+import { STORAGE_TIMEOUT } from "@/config";
 import { deadlineSignal, withTimeout } from "@/lib/timeout";
 import type { FileSource } from "../file/helpers";
 import { LocalStorageSource } from "./local-storage-source";
@@ -27,6 +27,6 @@ async function readVersion(conn: ConnectionConfig, opts: AbortOptions): Promise<
 }
 
 export function storageFileVersion(conn: ConnectionConfig, { signal }: AbortOptions): Promise<string> {
-  const work = readVersion(conn, { signal: deadlineSignal(signal, STORAGE_TIMEOUT_MS) });
-  return withTimeout(work, STORAGE_TIMEOUT_MS, `Timed out checking ${conn.host}`, { signal });
+  const work = readVersion(conn, { signal: deadlineSignal(signal, STORAGE_TIMEOUT) });
+  return withTimeout(work, STORAGE_TIMEOUT, `Timed out checking ${conn.host}`, { signal });
 }

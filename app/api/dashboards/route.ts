@@ -7,11 +7,11 @@ import { utcToIso } from "@/lib/timezone";
 import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard, listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
-import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX } from "@/config";
+import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX_TAGS } from "@/config";
 
 const getQuery = createSearchParams({
   q: z.string().default(""),
-  tags: z.array(z.string().min(1)).max(TAG_FILTER_MAX).optional(),
+  tags: z.array(z.string().min(1)).max(TAG_FILTER_MAX_TAGS).optional(),
   owner: z.string().min(1).optional(),
   pinned: z
     .enum(["0", "1"])

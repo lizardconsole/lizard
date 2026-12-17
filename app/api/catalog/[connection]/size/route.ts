@@ -6,7 +6,7 @@ import { readableConnectionIds } from "@/lib/auth/store";
 import { getConnection } from "@/lib/metadata/store";
 import { logger } from "@/lib/logger";
 import { requestTimezone } from "@/lib/timezone";
-import { DATABASE_SIZE_TIMEOUT_MS } from "@/config";
+import { DATABASE_SIZE_TIMEOUT } from "@/config";
 import { getClient } from "@/app/api/database";
 import { getMongoDb } from "@/app/api/database/mongo/client";
 import { NextResponse } from "next/server";
@@ -21,10 +21,10 @@ const SIZE_SQL: Partial<Record<ConnectionConfig["engine"], string>> = {
 };
 
 async function databaseSize(conn: ConnectionConfig): Promise<number | null> {
-  const signal = AbortSignal.timeout(DATABASE_SIZE_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(DATABASE_SIZE_TIMEOUT);
   if (conn.engine === "mongo") {
     const db = await getMongoDb(conn, "read");
-    const stats = await db.stats({ maxTimeMS: DATABASE_SIZE_TIMEOUT_MS });
+    const stats = await db.stats({ maxTimeMS: DATABASE_SIZE_TIMEOUT });
     if (stats.storageSize == null && stats.indexSize == null) return null;
     return Number(stats.storageSize ?? 0) + Number(stats.indexSize ?? 0);
   }

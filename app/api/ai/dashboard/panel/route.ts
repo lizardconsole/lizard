@@ -4,7 +4,7 @@ import {
   LLM_DASHBOARD_MAX_EXPLORATION_STEPS,
   LLM_DASHBOARD_PANEL_STEPS_CEILING,
   LLM_MAX_SCOPE_CONNECTIONS,
-  LLM_TEMPERATURE_DEFAULT,
+  LLM_DEFAULT_TEMPERATURE,
 } from "@/config";
 import type { AiDashboardPanelEvent } from "@/lib/types";
 import { dashboardVariableSchema } from "@/lib/schemas/dashboard";
@@ -30,7 +30,7 @@ const bodySchema = z
       .min(2)
       .transform((steps) => Math.min(steps, LLM_DASHBOARD_PANEL_STEPS_CEILING))
       .default(LLM_DASHBOARD_MAX_EXPLORATION_STEPS),
-    temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
+    temperature: z.number().min(0).max(1).default(LLM_DEFAULT_TEMPERATURE),
     schemas: z.array(z.string()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {

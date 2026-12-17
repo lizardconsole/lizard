@@ -1,7 +1,7 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
-import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
+import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { withTimeout } from "@/lib/timeout";
 import { getDriver } from "@/app/api/database/registry";
 import { quoteIdentifier } from "@/lib/utils";
@@ -33,7 +33,7 @@ export class MongoDuckdbClient implements DBClient {
 
     const instance = await withTimeout(
       getPooledMongoDuckDBInstance(this.conn),
-      FEDERATED_QUERY_TIMEOUT_MS,
+      FEDERATED_QUERY_TIMEOUT,
       `Timed out attaching mongo connection "${this.conn.name}"`,
       { signal: opts.signal },
     );
@@ -54,7 +54,7 @@ export class MongoDuckdbClient implements DBClient {
     remote: boolean,
   ) {
     const schema = getDriver(this.conn.engine).defaultSchema(this.conn);
-    const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT)]);
     const detach = bindAbort(signal, () => {
       try {
         interrupt();

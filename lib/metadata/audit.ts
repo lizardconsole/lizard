@@ -2,7 +2,7 @@ import { sql, type Expression, type ExpressionBuilder, type Insertable, type Sql
 import type { AuditRow } from "@/lib/types";
 import {
   AUDIT_BATCH_SIZE,
-  AUDIT_FLUSH_MS,
+  AUDIT_FLUSH_INTERVAL,
   AUDIT_MAX_ROWS,
   AUDIT_PRUNE_EVERY_N_WRITES,
   AUDIT_READ_RETENTION_DAYS,
@@ -26,7 +26,7 @@ const AUDIT_INSERT_CHUNK = 500;
 const auditBatch = createGlobal("metadata.audit.batch", () =>
   createBatcher<AuditInsertRow>({
     size: AUDIT_BATCH_SIZE,
-    intervalMs: AUDIT_FLUSH_MS,
+    intervalMs: AUDIT_FLUSH_INTERVAL,
     flush: writeAuditRows,
     onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
   }),

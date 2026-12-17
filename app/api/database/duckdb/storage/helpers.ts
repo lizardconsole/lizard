@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DataStorage, StorageProvider } from "@/lib/types";
-import { STORAGE_TIMEOUT_MS } from "@/config";
+import { STORAGE_TIMEOUT } from "@/config";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { openLocalSession } from "@/lib/federation/duckdb-runtime";
@@ -71,12 +71,12 @@ export async function firstStorageFile(storage: DataStorage, signal: AbortSignal
   const db = session.conn;
   const root = joinStoragePath(storage, "");
   try {
-    await session.bounded(prepareStorage(db, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT_MS);
+    await session.bounded(prepareStorage(db, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
     const reader = await session.bounded(
       db.runAndReadAll(`SELECT file FROM glob(${quoteLiteral(`${root}**`)}) LIMIT 1`),
       signal,
       "Timed out listing files",
-      STORAGE_TIMEOUT_MS,
+      STORAGE_TIMEOUT,
     );
     const [row] = reader.getRowObjectsJson() as unknown as GlobRow[];
     return row ? row.file.slice(root.length) : null;

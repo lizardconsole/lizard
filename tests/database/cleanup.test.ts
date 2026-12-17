@@ -1,4 +1,4 @@
-process.env.LIZARD_PREFS_FLUSH_MS = "1";
+process.env.LIZARD_PREFS_FLUSH_INTERVAL = "1";
 import { describe, it, expect, beforeAll } from "vitest";
 import { v7 } from "@/lib/uuid";
 import { testMetadataUrl } from "../support/metadata-url";

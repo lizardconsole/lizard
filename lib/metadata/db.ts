@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import Database from "better-sqlite3";
 import pg from "pg";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Transaction } from "kysely";
-import { METADATA_URL, METADATA_POOL_MAX } from "@/config";
+import { METADATA_URL, METADATA_POOL_MAX_SIZE } from "@/config";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { limit } from "@/lib/str";
@@ -74,7 +74,7 @@ function createPool(): pg.Pool {
     oid === INT8_OID && format !== "binary"
       ? (v: string) => Number(v)
       : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser;
-  return new pg.Pool({ connectionString: POSTGRES_URL!, max: METADATA_POOL_MAX, types: { getTypeParser } });
+  return new pg.Pool({ connectionString: POSTGRES_URL!, max: METADATA_POOL_MAX_SIZE, types: { getTypeParser } });
 }
 
 function openSqlite(path: string): Database.Database {

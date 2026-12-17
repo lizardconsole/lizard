@@ -179,7 +179,7 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
         signal,
       }),
     enabled: !!connection,
-    staleTime: config.SCHEMA_META_STALE_TIME_MS,
+    staleTime: config.SCHEMA_META_STALE_TIME,
   });
   return { schemaMeta, isLoading, error };
 }

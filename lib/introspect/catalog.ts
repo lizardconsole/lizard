@@ -20,7 +20,7 @@ import { bus } from "@/lib/bus";
 import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
-import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
+import { CATALOG_CACHE_TTL, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
@@ -81,7 +81,7 @@ async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetc
   const catalog = await introspectWithTimeout(conn);
   if (!catalog.error && generation === catalogGeneration(connectionId)) {
     await sharedCatalogs()
-      .set(connectionId, catalog, CATALOG_CACHE_TTL_MS)
+      .set(connectionId, catalog, CATALOG_CACHE_TTL)
       .catch((err: unknown) => logger.warn({ err, connectionId }, "shared catalog write failed"));
   }
   return catalog;
@@ -90,7 +90,7 @@ async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetc
 const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
   maxSize: CATALOG_CACHE_MAX_COLUMNS,
   sizeCalculation: catalogSize,
-  ttl: CATALOG_CACHE_TTL_MS,
+  ttl: CATALOG_CACHE_TTL,
   allowStale: true,
   allowStaleOnFetchRejection: true,
   allowStaleOnFetchAbort: true,
@@ -100,8 +100,8 @@ const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   return withTimeout(
     introspect(conn),
-    CATALOG_INTROSPECT_TIMEOUT_MS,
-    `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT_MS}ms`,
+    CATALOG_INTROSPECT_TIMEOUT,
+    `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT}ms`,
   );
 }
 

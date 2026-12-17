@@ -6,7 +6,7 @@ import {
   LLM_MAX_QUERY_RETRIES,
   LLM_MAX_EXPLORATION_STEPS,
   LLM_MAX_EXPLORATION_STEPS_CEILING,
-  LLM_TEMPERATURE_DEFAULT,
+  LLM_DEFAULT_TEMPERATURE,
 } from "@/config";
 import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
@@ -37,7 +37,7 @@ const bodySchema = z
     autoDetectRelations: z.boolean().optional(),
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_MAX_EXPLORATION_STEPS),
-    temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
+    temperature: z.number().min(0).max(1).default(LLM_DEFAULT_TEMPERATURE),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
     message: "schemas requires a single connection",

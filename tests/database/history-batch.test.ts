@@ -3,7 +3,7 @@ import { testMetadataUrl } from "../support/metadata-url";
 
 process.env.LIZARD_METADATA_URL = await testMetadataUrl("history-batch");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
-process.env.LIZARD_HISTORY_FLUSH_MS = "60000";
+process.env.LIZARD_HISTORY_FLUSH_INTERVAL = "60000";
 
 const store = await import("@/lib/metadata/store");
 const { history } = await import("@/lib/metadata");

@@ -124,7 +124,7 @@ export function Sidebar() {
   const { user } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();
   const aiEnabled = config.features.ai;
-  const MAX_PINNED_DASHBOARDS = config.MAX_PINNED_DASHBOARDS;
+  const DASHBOARD_MAX_PINNED = config.DASHBOARD_MAX_PINNED;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -144,7 +144,7 @@ export function Sidebar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router, aiEnabled]);
 
-  const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
+  const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: DASHBOARD_MAX_PINNED + 1 });
   const pinnedDashboards = pinnedDashboardsPage?.rows ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
   const [viewPinsOpen, setViewPinsOpen] = usePref<boolean>(SIDEBAR_VIEW_PINS_OPEN_PREF_KEY, true);
@@ -320,7 +320,7 @@ export function Sidebar() {
                     )}
                   </SidebarMenuButton>
                   {pinnedGroups[item.href] && (
-                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={MAX_PINNED_DASHBOARDS} moreHref={item.href} pathname={pathname} />
+                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={DASHBOARD_MAX_PINNED} moreHref={item.href} pathname={pathname} />
                   )}
                 </SidebarMenuItem>
               );

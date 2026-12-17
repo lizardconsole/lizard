@@ -8,9 +8,9 @@ import { getConnectionOption, listConnectionOptions, toConnectionOption, type Li
 import { listDashboardsFor } from "@/lib/metadata/dashboard";
 import { ME_QUERY_KEY, connectionListKey, dashboardListKey, userPrefKey } from "@/lib/query-keys";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_OPEN_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY } from "@/components/sidebar/pref-keys";
-import { DEFAULT_PAGE_SIZE, MAX_PINNED_DASHBOARDS } from "@/config";
+import { DEFAULT_PAGE_SIZE, DASHBOARD_MAX_PINNED } from "@/config";
 
-const PINNED_PAGE = MAX_PINNED_DASHBOARDS + 1;
+const PINNED_PAGE = DASHBOARD_MAX_PINNED + 1;
 
 export async function resolveSidebarConnectionSeed(
   rows: ListedConnection[],

@@ -3,7 +3,7 @@ import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { runGuardedQueryBatch, type BatchQuerySpec } from "@/lib/execute";
 import { permission } from "@/lib/auth/permission";
-import { QUERY_BATCH_MAX } from "@/config";
+import { QUERY_BATCH_MAX_SIZE } from "@/config";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
 
 const querySchema = z.object({
@@ -16,7 +16,7 @@ const querySchema = z.object({
 });
 
 const bodySchema = z.object({
-  queries: z.array(querySchema).min(1).max(QUERY_BATCH_MAX),
+  queries: z.array(querySchema).min(1).max(QUERY_BATCH_MAX_SIZE),
 });
 
 export async function POST(req: Request) {

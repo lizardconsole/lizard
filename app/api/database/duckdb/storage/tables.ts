@@ -12,7 +12,7 @@ import { FILE_TYPES, STORAGE_FILE_EXTENSIONS, fileTypeOf, type FileReader, type 
 import { prepareStorage } from "./helpers";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
 import { cache, cached, hashKey, type CacheKey } from "@/lib/cache";
-import { CATALOG_CACHE_TTL_MS, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
+import { CATALOG_CACHE_TTL, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
@@ -267,7 +267,7 @@ async function refreshCatalogOnChange(conn: ConnectionConfig, tables: string[]):
   try {
     const previous = await cache.get<string>(key);
     if (previous === current) return;
-    await cache.set(key, current, CATALOG_CACHE_TTL_MS);
+    await cache.set(key, current, CATALOG_CACHE_TTL);
     if (previous !== undefined) invalidateCatalog(conn.id);
   } catch (err) {
     storageLog.warn({ connection: conn.name, err }, "table list check failed");

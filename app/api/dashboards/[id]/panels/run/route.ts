@@ -9,11 +9,11 @@ import { getDashboard } from "@/lib/metadata/dashboard";
 import { assertDashboardAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { defaultDatetimeVariable, substituteVariables, withVariableValues } from "@/lib/dashboard-variables";
-import { DEFAULT_PANEL_CACHE_SECONDS, QUERY_BATCH_MAX } from "@/config";
+import { DEFAULT_PANEL_CACHE_SECONDS, QUERY_BATCH_MAX_SIZE } from "@/config";
 import { variableValuesSchema } from "@/lib/schemas/dashboard";
 
 const bodySchema = z.object({
-  panels: z.array(z.string().min(1)).min(1).max(QUERY_BATCH_MAX),
+  panels: z.array(z.string().min(1)).min(1).max(QUERY_BATCH_MAX_SIZE),
   variables: variableValuesSchema,
 });
 

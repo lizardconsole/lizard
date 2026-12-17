@@ -48,7 +48,7 @@ export function AiSettings<T extends AiSettingsValue = AiSettingsValue>({
   const [stored, setStored] = usePref<PartialAiSettings<T>>(prefKey, (defaults ?? {}) as PartialAiSettings<T>);
 
   const autoDetectRelations = stored.autoDetectRelations ?? false;
-  const defaultTemperature = autoDetectRelations ? config.LLM_TEMPERATURE_DEFAULT : 0;
+  const defaultTemperature = autoDetectRelations ? config.LLM_DEFAULT_TEMPERATURE : 0;
   const settings = {
     ...stored,
     autoDetectRelations,

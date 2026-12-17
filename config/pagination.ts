@@ -7,4 +7,4 @@ export function pageLimit(n: number | undefined): number {
   return Math.min(PAGE_MAX_SIZE, Math.max(1, Math.trunc(n)));
 }
 
-export const TAG_FILTER_MAX = env.int("LIZARD_TAG_FILTER_MAX", 20);
+export const TAG_FILTER_MAX_TAGS = env.int("LIZARD_TAG_FILTER_MAX_TAGS", 20);

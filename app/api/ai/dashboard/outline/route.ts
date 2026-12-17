@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
-import { LLM_MAX_SCOPE_CONNECTIONS, LLM_TEMPERATURE_DEFAULT } from "@/config";
+import { LLM_MAX_SCOPE_CONNECTIONS, LLM_DEFAULT_TEMPERATURE } from "@/config";
 import type { AiDashboardOutlineEvent } from "@/lib/types";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
@@ -14,7 +14,7 @@ const bodySchema = z
       .min(1, "Pick at least one connection to plan against.")
       .max(LLM_MAX_SCOPE_CONNECTIONS, `Pick at most ${LLM_MAX_SCOPE_CONNECTIONS} connections — select the ones you need.`),
     wantsDateRange: z.boolean().default(true),
-    temperature: z.number().min(0).max(1).default(LLM_TEMPERATURE_DEFAULT),
+    temperature: z.number().min(0).max(1).default(LLM_DEFAULT_TEMPERATURE),
     schemas: z.array(z.string()).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {

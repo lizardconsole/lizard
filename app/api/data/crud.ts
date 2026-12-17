@@ -6,7 +6,7 @@ import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
+import { EXPORT_BATCH_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
@@ -534,11 +534,11 @@ export async function runExport(
     const writer = createRowWriter(spec.format, sink, outputColumns, { signal });
 
     let rowCount = 0;
-    for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
+    for (let offset = 0; ; offset += EXPORT_BATCH_SIZE) {
       if (signal.aborted) throw new Error("Query cancelled");
       const remaining = rowLimit - rowCount;
       if (remaining <= 0) break;
-      const pageSize = Math.min(EXPORT_CHUNK_SIZE, remaining);
+      const pageSize = Math.min(EXPORT_BATCH_SIZE, remaining);
       const res = await client.query(
         `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`,
         allValues,

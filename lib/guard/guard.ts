@@ -1,10 +1,10 @@
 import type { QueryShape, SqlDialect } from "@/lib/types";
-import { MAX_RESULT_ROWS } from "@/config";
+import { RESULT_MAX_ROWS } from "@/config";
 import { GuardError } from "./guard-error";
 
 export { GuardError };
 
-export const MAX_ROWS = MAX_RESULT_ROWS;
+export const MAX_ROWS = RESULT_MAX_ROWS;
 
 export interface GuardedSql {
   cleanSql: string;

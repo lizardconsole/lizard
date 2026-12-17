@@ -1,5 +1,5 @@
 import type { HistoryRow, HistoryAction } from "@/lib/types";
-import { HISTORY_BATCH_SIZE, HISTORY_FLUSH_MS, HISTORY_MAX_REVISIONS_PER_ROW } from "@/config";
+import { HISTORY_BATCH_SIZE, HISTORY_FLUSH_INTERVAL, HISTORY_MAX_REVISIONS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
 import { createGlobal } from "@/lib/global";
@@ -13,7 +13,7 @@ interface MaxRow {
 }
 
 const historyWrites = createGlobal("metadata.history.batch", () =>
-  createBatchedTransaction({ name: "metadata-history", intervalMs: HISTORY_FLUSH_MS, maxSize: HISTORY_BATCH_SIZE }),
+  createBatchedTransaction({ name: "metadata-history", intervalMs: HISTORY_FLUSH_INTERVAL, maxSize: HISTORY_BATCH_SIZE }),
 );
 
 function assertNotAborted(signal: AbortSignal | undefined): void {
@@ -71,7 +71,7 @@ export namespace history {
   }
 
   export function enabled(): boolean {
-    return HISTORY_MAX_REVISIONS_PER_ROW > 0;
+    return HISTORY_MAX_REVISIONS > 0;
   }
 
   // Fetches the pre-edit snapshot to record, skipping the read entirely when history is disabled.
@@ -109,7 +109,7 @@ export namespace history {
         entry.schema,
         entry.table,
         pkJson,
-        nextRevision - HISTORY_MAX_REVISIONS_PER_ROW,
+        nextRevision - HISTORY_MAX_REVISIONS,
       );
     }, [lock]).catch((err) => logger.warn({ err }, "failed to save row history"));
     return Promise.resolve();

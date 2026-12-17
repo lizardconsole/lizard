@@ -132,6 +132,6 @@ export function ssoEnabled(): boolean {
 }
 
 export function sessionTtlDays(method: SessionLoginMethod): number {
-  const name = method === "sso" ? "LIZARD_SSO_SESSION_TTL" : "LIZARD_PASSWORD_SESSION_TTL";
+  const name = method === "sso" ? "LIZARD_SSO_SESSION_TTL_DAYS" : "LIZARD_PASSWORD_SESSION_TTL_DAYS";
   return env.int(name, DEFAULT_SESSION_TTL_DAYS[method], { min: 1 });
 }

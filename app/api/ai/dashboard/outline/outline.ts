@@ -1,6 +1,6 @@
 import { generateText, tool, type Tool } from "ai";
 import type { AiDashboardOutlineEvent, DashboardOutline, DashboardVariable, SelectSource } from "@/lib/types";
-import { LLM_DASHBOARD_OUTLINE_CHAR_BUDGET, LLM_TEMPERATURE_DEFAULT } from "@/config";
+import { LLM_DASHBOARD_OUTLINE_CHAR_BUDGET, LLM_DEFAULT_TEMPERATURE } from "@/config";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { logAiError, logAiUsage } from "@/lib/logger";
@@ -166,7 +166,7 @@ export async function* planDashboardOutline(opts: OutlineOptions): AsyncGenerato
   const result = await generateText({
     model: getAiModel(),
     abortSignal: signal,
-    temperature: temperature ?? LLM_TEMPERATURE_DEFAULT,
+    temperature: temperature ?? LLM_DEFAULT_TEMPERATURE,
     system: systemMessages({ skeleton, rules, finalToolName: OUTLINE_TOOL_NAME, maxExplorationSteps: 1, today, followUp: false, forced }),
     messages: [{ role: "user", content: todayQuestion(today, prompt) }],
     tools: { [OUTLINE_TOOL_NAME]: outlineTool },

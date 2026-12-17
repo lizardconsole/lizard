@@ -11,7 +11,7 @@ describe("session TTL", () => {
   beforeAll(async () => await store.initMetadataDb());
 
   it("expires password sessions after 30 days by default", async () => {
-    delete process.env.LIZARD_PASSWORD_SESSION_TTL;
+    delete process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS;
     const user = await auth.createUser({ email: "ttl-default@corp.com", password: "pw12345678" });
     const before = Date.now();
     const session = await auth.createSession(user.id, "password");
@@ -22,7 +22,7 @@ describe("session TTL", () => {
   });
 
   it("expires SSO sessions after 1 day by default", async () => {
-    delete process.env.LIZARD_SSO_SESSION_TTL;
+    delete process.env.LIZARD_SSO_SESSION_TTL_DAYS;
     const user = await auth.createUser({ email: "ttl-sso@corp.com", password: "pw12345678" });
     const before = Date.now();
     const session = await auth.createSession(user.id, "sso");
@@ -32,8 +32,8 @@ describe("session TTL", () => {
   });
 
   it("honours per-method TTL envs", async () => {
-    process.env.LIZARD_PASSWORD_SESSION_TTL = "2";
-    process.env.LIZARD_SSO_SESSION_TTL = "3";
+    process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS = "2";
+    process.env.LIZARD_SSO_SESSION_TTL_DAYS = "3";
     try {
       const user = await auth.createUser({ email: "ttl-env@corp.com", password: "pw12345678" });
       const passwordSession = await auth.createSession(user.id, "password");
@@ -41,26 +41,26 @@ describe("session TTL", () => {
       expect(passwordSession.maxAgeSeconds).toBe(2 * 86400);
       expect(ssoSession.maxAgeSeconds).toBe(3 * 86400);
     } finally {
-      delete process.env.LIZARD_PASSWORD_SESSION_TTL;
-      delete process.env.LIZARD_SSO_SESSION_TTL;
+      delete process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS;
+      delete process.env.LIZARD_SSO_SESSION_TTL_DAYS;
     }
   });
 
   it("accepts long TTLs and rejects zero", async () => {
     const user = await auth.createUser({ email: "ttl-year@corp.com", password: "pw12345678" });
-    process.env.LIZARD_PASSWORD_SESSION_TTL = "365";
+    process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS = "365";
     try {
       const session = await auth.createSession(user.id, "password");
       expect(session.maxAgeSeconds).toBe(365 * 86400);
       expect(new Date(session.expiresAt).getUTCFullYear()).toBe(new Date(Date.now() + 365 * 86400_000).getUTCFullYear());
     } finally {
-      delete process.env.LIZARD_PASSWORD_SESSION_TTL;
+      delete process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS;
     }
-    process.env.LIZARD_PASSWORD_SESSION_TTL = "0";
+    process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS = "0";
     try {
       await expect(auth.createSession(user.id, "password")).rejects.toThrow(/at least 1/);
     } finally {
-      delete process.env.LIZARD_PASSWORD_SESSION_TTL;
+      delete process.env.LIZARD_PASSWORD_SESSION_TTL_DAYS;
     }
   });
 

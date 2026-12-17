@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import type { ConnectionConfig } from "@/lib/types";
-import { DB_CANCEL_TIMEOUT_MS } from "@/config";
+import { DATABASE_CANCEL_TIMEOUT } from "@/config";
 import { roleCredentials, type Role } from "../pool/pools-helper";
 import { withTimeout } from "@/lib/timeout";
 
@@ -13,7 +13,7 @@ export async function cancelPostgresBackend(conn: ConnectionConfig, role: Role, 
     user,
     password,
     ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
-    connectionTimeoutMillis: DB_CANCEL_TIMEOUT_MS,
+    connectionTimeoutMillis: DATABASE_CANCEL_TIMEOUT,
   });
   await withTimeout(
     (async () => {
@@ -24,7 +24,7 @@ export async function cancelPostgresBackend(conn: ConnectionConfig, role: Role, 
         await client.end().catch(() => {});
       }
     })(),
-    DB_CANCEL_TIMEOUT_MS,
+    DATABASE_CANCEL_TIMEOUT,
     `Timed out cancelling a query on "${conn.name}" (${role})`,
   );
 }
