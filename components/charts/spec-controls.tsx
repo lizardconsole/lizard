@@ -10,6 +10,7 @@ import { Chip } from "@/components/ui/chip";
 import { Switch } from "@/components/ui/switch";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { ChartTypeSelect } from "@/components/charts/chart-type-select";
+import { galleryCardFields, galleryTitleField } from "@/components/charts/result-card-views";
 import { DataSelect } from "@/components/ui/data-select";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { useConnection } from "@/components/connections/hooks";
@@ -79,6 +80,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   };
   const kanban = spec.view.kind === "kanban" ? spec.view : null;
   const gallery = spec.view.kind === "gallery" ? spec.view : null;
+  const galleryTitle = gallery ? galleryTitleField(cols, gallery.titleField) : "";
+  const galleryFields = gallery ? galleryCardFields(cols, gallery) : [];
   const record = spec.view.kind === "record" ? spec.view : null;
 
   const groupable = useMemo(() => groupableColumns(result), [result]);
@@ -270,7 +273,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <label className="label">Card title</label>
             <ColumnsSelect
               items={result.columns}
-              value={(gallery.titleField ? columnsByName.get(gallery.titleField) : null) ?? null}
+              value={columnsByName.get(galleryTitle) ?? null}
               onChange={(col) => onChange({ ...spec, view: { ...gallery, titleField: col?.name ?? undefined } })}
               placeholder="— first column —"
               className="w-full"
@@ -290,7 +293,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <label className="label">Fields on each card</label>
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
-                const active = gallery.fields.includes(c);
+                const active = galleryFields.includes(c);
                 return (
                   <Badge
                     key={c}
@@ -303,7 +306,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                             ...spec,
                             view: {
                               ...gallery,
-                              fields: active ? gallery.fields.filter((f) => f !== c) : [...gallery.fields, c],
+                              fields: active ? galleryFields.filter((f) => f !== c) : [...galleryFields, c],
                             },
                           })
                         }

@@ -1,5 +1,5 @@
 import { inflateSync, strFromU8 } from "fflate";
-import type { RangeReader } from "@/lib/data-storage/range-reader";
+import type { RangeReader } from "./range-reader";
 
 interface CentralDirectory {
   offset: number;

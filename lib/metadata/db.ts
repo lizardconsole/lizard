@@ -28,7 +28,6 @@ function dialectOf(url: URL): MetaDialect {
   throw new Error(`Unsupported LIZARD_METADATA_URL protocol "${url.protocol}" — use postgres:// or sqlite://`);
 }
 
-
 export const DIALECT: MetaDialect = dialectOf(METADATA_URL);
 
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]*$/;

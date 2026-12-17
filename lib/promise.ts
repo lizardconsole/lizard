@@ -95,6 +95,28 @@ export function shareTask<T>(run: (opts: AbortOptions) => Promise<T>): SharedTas
   };
 }
 
+export interface SharedRunner<T> {
+  (key: string, task: (opts: AbortOptions) => Promise<T>, opts: AbortOptions): Promise<T>;
+}
+
+export function createSharedRunner<T>(): SharedRunner<T> {
+  const running = new Map<string, SharedTask<T>>();
+  function start(key: string, task: (opts: AbortOptions) => Promise<T>): SharedTask<T> {
+    const started = shareTask(task);
+    running.set(key, started);
+    void started.promise
+      .finally(() => {
+        if (running.get(key) === started) running.delete(key);
+      })
+      .catch(() => {});
+    return started;
+  }
+  return function run(key, task, opts) {
+    const current = running.get(key);
+    return (current && !current.cancelled ? current : start(key, task)).join(opts);
+  };
+}
+
 export function once<T>(task: Task<T>): Promise<T> {
   let promise = inFlight.get(task) as Promise<T> | undefined;
   if (!promise) {

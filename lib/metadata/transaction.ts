@@ -24,16 +24,14 @@ function runAfterCommit(callbacks: AfterCommitCallback[]): void {
 export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
   if (inTransaction()) return fn();
   const commitCallbacks: AfterCommitCallback[] = [];
-  const result = await $metaDB
-    .transaction()
-    .execute(async (trx) => {
-      const ctx: TxContext = { trx, open: true, afterCommit: commitCallbacks };
-      try {
-        return await txStorage.run(ctx, fn);
-      } finally {
-        ctx.open = false;
-      }
-    });
+  const result = await $metaDB.transaction().execute(async (trx) => {
+    const ctx: TxContext = { trx, open: true, afterCommit: commitCallbacks };
+    try {
+      return await txStorage.run(ctx, fn);
+    } finally {
+      ctx.open = false;
+    }
+  });
   runAfterCommit(commitCallbacks);
   return result;
 }

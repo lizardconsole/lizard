@@ -4,16 +4,8 @@ import type { ConnectionConfig } from "@/lib/types";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { POOL_IDLE_TTL_MS } from "@/config";
-import { createSingleton } from "@/lib/promise";
 import { PoolRegistry } from "../pool/registry";
 import { onConnectionChange } from "@/lib/metadata/store";
-
-const getInstance = createSingleton<DuckDBInstance>(
-  new PoolRegistry<Promise<DuckDBInstance>>({
-    idleMs: POOL_IDLE_TTL_MS,
-    dispose: (pending) => void pending.then((db) => db.closeSync()).catch(() => {}),
-  }),
-);
 
 async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
   const instance = await createLocalInstance();
@@ -36,12 +28,20 @@ async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
   }
 }
 
+const instances = new PoolRegistry({
+  idleMs: POOL_IDLE_TTL_MS,
+  key: (conn: ConnectionConfig) => [conn.id],
+  create: attachAndLock,
+  dispose: (pending) => void pending.then((db) => db.closeSync()).catch(() => {}),
+  settled: (pending) => pending,
+});
+
 export function getPooledMongoDuckDBInstance(conn: ConnectionConfig): Promise<DuckDBInstance> {
-  return getInstance(conn.id, () => attachAndLock(conn));
+  return instances.acquire(conn);
 }
 
 export function closePools(connectionId: string): void {
-  getInstance.delete(connectionId);
+  instances.delete([connectionId]);
 }
 
 onConnectionChange(closePools);

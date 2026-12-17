@@ -364,9 +364,9 @@ describe("dashboards: visibility", () => {
     const base = (await dashboard.latestDashboardVersion(dash.id))?.id ?? null;
 
     await dashboard.saveDashboardContent(dash.id, { name: "First save", panels: [], baseVersionId: base }, owner.id);
-    await expect(dashboard.saveDashboardContent(dash.id, { name: "Second save", panels: [], baseVersionId: base }, owner.id)).rejects.toThrow(
-      /saved by Stale Owner while you were editing/,
-    );
+    await expect(
+      dashboard.saveDashboardContent(dash.id, { name: "Second save", panels: [], baseVersionId: base }, owner.id),
+    ).rejects.toThrow(/saved by Stale Owner while you were editing/);
     expect((await dashboard.getDashboard(dash.id))?.name).toBe("First save");
   });
 

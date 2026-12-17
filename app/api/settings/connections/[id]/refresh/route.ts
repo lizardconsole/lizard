@@ -5,7 +5,7 @@ import { getConnection } from "@/lib/metadata/store";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { permission } from "@/lib/auth/permission";
 import { closePools } from "@/app/api/database/duckdb/pool";
-import { invalidateLakeTables } from "@/app/api/database/duckdb/storage-tables";
+import { invalidateLakeTables } from "@/app/api/database/duckdb/storage/tables";
 
 type Params = ParamsProps<IdParams>;
 

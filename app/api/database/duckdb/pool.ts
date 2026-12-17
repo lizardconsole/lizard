@@ -1,21 +1,20 @@
 import type { DuckDBInstance } from "@duckdb/node-api";
-import { createLocalInstance } from "@/lib/federation/duckdb-runtime";
+import { createLocalInstance, interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import type { AbortOptions, ConnectionConfig } from "@/lib/types";
 import { FILE_CACHE_BUILD_TIMEOUT_MS, POOL_IDLE_TTL_MS, STORAGE_TIMEOUT_MS } from "@/config";
 import { deadlineSignal, NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
 import { onStorageChange } from "@/lib/data-storage/store";
 import { createGlobal } from "@/lib/global";
-import { createSingleton, shareTask, type SharedTask } from "@/lib/promise";
+import { shareTask } from "@/lib/promise";
 import { v7 } from "@/lib/uuid";
 import { PoolRegistry } from "../pool/registry";
-import { attachFileCache, removeFileCaches, versionedSignature } from "./file-cache";
-import { checkStorageFile, fileColumnWidgets, widgetSignature } from "./file-tables";
-import { storageFileVersion } from "./storage-source";
-import { attachStorageTables, isStorageConnection, lockdownSql, storageReader, usesFileCache } from "./storage-tables";
+import { attachFileCache, removeFileCaches, versionedSignature } from "./file/cache";
+import { checkStorageFile, fileColumnWidgets, widgetSignature } from "./file/tables";
+import { storageFileVersion } from "./storage/file-source";
+import { attachStorageTables, isStorageConnection, lockdownSql, storageReader, usesFileCache } from "./storage/tables";
 
 const storageConnections = createGlobal("duckdb.storage-connections", () => new Set<string>());
-const loading = createGlobal("duckdb.file-loading", () => new Map<string, SharedTask<LoadedFile>>());
 
 interface LoadedFile {
   instance: DuckDBInstance;
@@ -37,18 +36,10 @@ function closeIfIdle(loaded: LoadedFile): void {
   } catch {}
 }
 
-const getLoaded = createSingleton<LoadedFile>(
-  new PoolRegistry<Promise<LoadedFile>>({
-    idleMs: POOL_IDLE_TTL_MS,
-    dispose: (pending) =>
-      void pending
-        .then((loaded) => {
-          loaded.retired = true;
-          closeIfIdle(loaded);
-        })
-        .catch(() => {}),
-  }),
-);
+function retire(loaded: LoadedFile): void {
+  loaded.retired = true;
+  closeIfIdle(loaded);
+}
 
 function loadTimeoutMs(conn: ConnectionConfig): number {
   return usesFileCache(conn) ? FILE_CACHE_BUILD_TIMEOUT_MS : STORAGE_TIMEOUT_MS;
@@ -59,9 +50,8 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
   const instance = await createLocalInstance();
   try {
     const setup = await instance.connect();
-    const interrupt = () => setup.interrupt();
-    signal.addEventListener("abort", interrupt);
     try {
+      using _interrupt = interruptOnAbort(setup, signal);
       let signature = "";
       if (isStorageConnection(conn)) {
         const access = await attachStorageTables(setup, conn, { signal });
@@ -76,7 +66,6 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
       signal.throwIfAborted();
       return { instance, conn, signature, leases: 0, retired: false };
     } finally {
-      signal.removeEventListener("abort", interrupt);
       setup.disconnectSync();
     }
   } catch (e) {
@@ -87,27 +76,19 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
   }
 }
 
-function startLoad(conn: ConnectionConfig, timeoutMs: number): Promise<LoadedFile> {
-  const task = shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, timeoutMs) }));
-  loading.set(conn.id, task);
-  void task.promise
-    .finally(() => {
-      if (loading.get(conn.id) === task) loading.delete(conn.id);
-    })
-    .catch(() => {});
-  return getLoaded(conn.id, () => task.promise);
-}
+const loadedFiles = new PoolRegistry({
+  idleMs: POOL_IDLE_TTL_MS,
+  key: (conn: ConnectionConfig) => [conn.id],
+  create: (conn: ConnectionConfig) => shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, loadTimeoutMs(conn)) })),
+  dispose: (task) => void task.promise.then(retire).catch(() => {}),
+  settled: (task) => task.promise,
+});
 
 function waitForLoad(conn: ConnectionConfig, opts: AbortOptions): Promise<LoadedFile> {
-  const timeoutMs = loadTimeoutMs(conn);
-  let pending = getLoaded.peek(conn.id);
-  if (pending && loading.get(conn.id)?.cancelled) {
-    getLoaded.delete(conn.id, pending);
-    pending = undefined;
-  }
-  pending ??= startLoad(conn, timeoutMs);
-  const waiting = loading.get(conn.id)?.join(opts) ?? pending;
-  return withTimeout(waiting, timeoutMs, `Timed out loading "${conn.name}"`, opts);
+  const cancelled = loadedFiles.get([conn.id]);
+  if (cancelled?.cancelled) loadedFiles.delete([conn.id], cancelled);
+  const task = loadedFiles.acquire(conn);
+  return withTimeout(task.join(opts), loadTimeoutMs(conn), `Timed out loading "${conn.name}"`, opts);
 }
 
 async function expectedSignature(conn: ConnectionConfig, opts: AbortOptions): Promise<string> {
@@ -120,11 +101,11 @@ export async function acquireFileInstance(conn: ConnectionConfig, opts: AbortOpt
   const signature = await expectedSignature(conn, opts);
   for (;;) {
     opts.signal.throwIfAborted();
-    const pending = getLoaded.peek(conn.id);
+    const existing = loadedFiles.get([conn.id]);
     const loaded = await waitForLoad(conn, opts);
     if (loaded.retired) continue;
-    if (pending && loaded.signature !== signature) {
-      getLoaded.delete(conn.id, pending);
+    if (existing && loaded.signature !== signature) {
+      loadedFiles.delete([conn.id], existing);
       const { invalidateCatalog } = await import("@/lib/introspect/catalog");
       invalidateCatalog(conn.id);
       continue;
@@ -204,7 +185,7 @@ export async function probeStorageConnection({ host, database, options }: Storag
 }
 
 export function closePools(connectionId: string): void {
-  getLoaded.delete(connectionId);
+  loadedFiles.delete([connectionId]);
   storageConnections.delete(connectionId);
 }
 
@@ -219,11 +200,11 @@ async function closeStorageConnections(): Promise<void> {
 }
 
 async function reloadIfWidgetsChanged(connectionId: string): Promise<void> {
-  const pending = getLoaded.peek(connectionId);
-  const loaded = await pending?.catch(() => null);
-  if (!pending || !loaded) return;
+  const task = loadedFiles.get([connectionId]);
+  const loaded = await task?.promise.catch(() => null);
+  if (!task || !loaded) return;
   if ((await expectedSignature(loaded.conn, { signal: NEVER_ABORTED })) === loaded.signature) return;
-  getLoaded.delete(connectionId, pending);
+  loadedFiles.delete([connectionId], task);
   const { invalidateCatalog } = await import("@/lib/introspect/catalog");
   invalidateCatalog(connectionId);
 }

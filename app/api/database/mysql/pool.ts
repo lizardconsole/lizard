@@ -3,7 +3,6 @@ import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import { DB_ACQUIRE_TIMEOUT_MS, MYSQL_READ_MAX_EXECUTION_TIME_MS, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S, POOL_IDLE_TTL_MS } from "@/config";
 import {
-  poolKey,
   roleCredentials,
   type Role,
   type DBClient,
@@ -20,8 +19,40 @@ import { cancelMysqlQuery } from "./cancel";
 import { toUtcOffset } from "@/lib/timezone";
 import { onConnectionChange } from "@/lib/metadata/store";
 
-const pools = new PoolRegistry<Pool>({
+function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
+  const { user, password } = roleCredentials(conn, role);
+  const pool = createPool({
+    host: conn.host,
+    port: conn.port,
+    database: conn.database,
+    user,
+    password,
+    ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
+    connectionLimit: role === "read" ? 12 : 5,
+    connectTimeout: 8_000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10_000,
+    queueLimit: 20,
+    dateStrings: true,
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+  });
+  const ctx = { connection: conn.name, engine: conn.engine, role };
+  pool.on("connection", (connection) => {
+    connection.on("error", (err) => logPoolError(ctx, err));
+    if (role === "read") {
+      connection.query(`SET SESSION MAX_EXECUTION_TIME=${MYSQL_READ_MAX_EXECUTION_TIME_MS}`);
+    } else {
+      connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S}`);
+    }
+  });
+  return pool;
+}
+
+const pools = new PoolRegistry({
   idleMs: POOL_IDLE_TTL_MS,
+  key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
+  create: createMysqlPool,
   dispose: (pool) => void pool.end().catch(() => {}),
 });
 
@@ -30,10 +61,7 @@ interface InFlightQuery {
 }
 
 export function closePools(connectionId: string): void {
-  for (const role of ["read", "write"] as const) {
-    const key = poolKey(connectionId, role);
-    pools.delete(key);
-  }
+  for (const role of ["read", "write"] as const) pools.delete([connectionId, role]);
 }
 
 onConnectionChange(closePools);
@@ -42,38 +70,7 @@ export function getMysqlPool(conn: ConnectionConfig, role: Role): Pool {
   if (role === "write" && conn.readOnly) {
     throw new Error(`Connection "${conn.name}" is read-only`);
   }
-  const key = poolKey(conn.id, role);
-  let pool = pools.get(key);
-  if (!pool) {
-    const { user, password } = roleCredentials(conn, role);
-    pool = createPool({
-      host: conn.host,
-      port: conn.port,
-      database: conn.database,
-      user,
-      password,
-      ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
-      connectionLimit: role === "read" ? 12 : 5,
-      connectTimeout: 8_000,
-      enableKeepAlive: true,
-      keepAliveInitialDelay: 10_000,
-      queueLimit: 20,
-      dateStrings: true,
-      supportBigNumbers: true,
-      bigNumberStrings: true,
-    });
-    const ctx = { connection: conn.name, engine: conn.engine, role };
-    pool.on("connection", (connection) => {
-      connection.on("error", (err) => logPoolError(ctx, err));
-      if (role === "read") {
-        connection.query(`SET SESSION MAX_EXECUTION_TIME=${MYSQL_READ_MAX_EXECUTION_TIME_MS}`);
-      } else {
-        connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_S}`);
-      }
-    });
-    pools.set(key, pool);
-  }
-  return pool;
+  return pools.acquire(conn, role);
 }
 
 async function ensureSessionTimezone(connection: PoolConnection, timezone: string): Promise<void> {

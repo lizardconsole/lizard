@@ -214,30 +214,30 @@ export default function DashboardsPage() {
                 </div>
                 <div className="relative z-10 flex flex-col items-end justify-between gap-2 self-stretch shrink-0 max-w-[45%]">
                   <div className="flex items-center gap-1">
-                  <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                  {d.canManage && (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      aria-label={`Delete dashboard "${d.name}"`}
-                      onClick={async () => {
-                        if (
-                          !(await confirmDelete(`Delete "${d.name}"?`, {
-                            description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
-                          }))
-                        )
-                          return;
-                        try {
-                          await deleteDashboard(d.id);
-                        } catch (e) {
-                          toast(e instanceof Error ? e.message : `Couldn't delete "${d.name}"`);
-                        }
-                        useDashboards.invalidate(qc);
-                      }}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  )}
+                    <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
+                    {d.canManage && (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        aria-label={`Delete dashboard "${d.name}"`}
+                        onClick={async () => {
+                          if (
+                            !(await confirmDelete(`Delete "${d.name}"?`, {
+                              description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
+                            }))
+                          )
+                            return;
+                          try {
+                            await deleteDashboard(d.id);
+                          } catch (e) {
+                            toast(e instanceof Error ? e.message : `Couldn't delete "${d.name}"`);
+                          }
+                          useDashboards.invalidate(qc);
+                        }}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    )}
                   </div>
                   {(d.ownerName || d.ownerEmail) && (
                     <button

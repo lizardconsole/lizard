@@ -1,6 +1,5 @@
 import { createWriteStream } from "node:fs";
-import { rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -9,14 +8,13 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { FILE_CONNECTION_SCHEMA, type AbortOptions, type ConnectionConfig } from "@/lib/types";
 import { fileStem, parseFileOptions } from "@/lib/connection-files";
 import { fileTypeOf, type FileType, type MatchedFileType } from "@/lib/file-types";
-import { openFileRange } from "@/lib/data-storage/range-reader";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
 import { listColumnOverridesForConnection } from "@/lib/metadata/store";
-import { joinRuntimePath } from "@/lib/resolve-path";
 import { storageDisk } from "@/lib/storage";
 import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
-import { v7 } from "@/lib/uuid";
-import { isStorageFile, storageFileSource, type FileSource } from "./storage-source";
+import { isStorageFile, storageFileSource } from "../storage/file-source";
+import { DiskFileSource } from "./disk-file-source";
+import { tempFilePath, type FileSource } from "./helpers";
 import { widgetCast } from "./widget-casts";
 import { workbookSheets } from "./workbook";
 
@@ -58,31 +56,18 @@ function fileType(conn: ConnectionConfig): MatchedFileType {
   return match;
 }
 
-function diskSource(path: string, cleanup: () => Promise<void>): FileSource {
-  return {
-    path,
-    async prepare() {},
-    open: () => openFileRange(path),
-    async version() {
-      const { size, mtimeMs } = await stat(path);
-      return `${size}:${mtimeMs}`;
-    },
-    [Symbol.asyncDispose]: cleanup,
-  };
-}
-
 async function uploadSource(conn: ConnectionConfig, extension: string, { signal }: AbortOptions): Promise<FileSource> {
   const file = await storageDisk().get(conn.host);
   if (!file) throw new Error(`File for connection "${conn.name}" is missing from storage`);
-  if (file.href.startsWith("file://")) return diskSource(fileURLToPath(file.href), async () => {});
-  const target = joinRuntimePath(tmpdir(), `lizard-${v7()}.${extension}`);
+  if (file.href.startsWith("file://")) return new DiskFileSource(fileURLToPath(file.href));
+  const target = tempFilePath(`.${extension}`);
   try {
     await pipeline(Readable.fromWeb(file.stream() as NodeReadableStream), createWriteStream(target), { signal });
   } catch (e) {
     await rm(target, { force: true });
     throw e;
   }
-  return diskSource(target, () => rm(target, { force: true }));
+  return new DiskFileSource(target, () => rm(target, { force: true }));
 }
 
 function fileSource(conn: ConnectionConfig, extension: string, opts: AbortOptions): Promise<FileSource> {

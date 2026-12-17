@@ -1,7 +1,7 @@
 import type { DataStorage } from "@/lib/types";
 import { ok, fail } from "@/lib/api";
 import { permission } from "@/lib/auth/permission";
-import { firstStorageFile } from "@/lib/data-storage/duckdb";
+import { firstStorageFile } from "@/app/api/database/duckdb/storage/helpers";
 import { normalizeLocation } from "@/lib/data-storage/location";
 import { canTestLocation } from "@/lib/data-storage/location-rules";
 import { CrudError } from "@/lib/errors";

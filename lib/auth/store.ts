@@ -76,7 +76,6 @@ export interface ConnectionTeamGrant {
   access: Access;
 }
 
-
 interface PasswordHashRow {
   password_hash: string;
 }

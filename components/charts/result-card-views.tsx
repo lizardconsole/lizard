@@ -4,7 +4,7 @@ import type { ChildrenProps } from "@/lib/types";
 import { useMemo } from "react";
 import { Copy, ExternalLink, CheckCircle2, XCircle, Link2 } from "lucide-react";
 import { toast } from "sonner";
-import type { QueryResult } from "@/lib/types";
+import type { GalleryView, QueryResult } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
 import { NullValue } from "@/components/browse/null-value";
 import { formatCell } from "@/components/browse/use-table-meta";
@@ -106,38 +106,71 @@ export interface GalleryResultViewProps extends ResultViewProps {
 
 const DEFAULT_CARD_FIELDS = 3;
 
+export function galleryTitleField(columns: string[], titleField: string | undefined): string {
+  return titleField ?? columns[0] ?? "";
+}
+
+export function galleryCardFields(columns: string[], view: Pick<GalleryView, "titleField" | "imageField" | "fields">): string[] {
+  if (view.fields.length) return view.fields;
+  const title = galleryTitleField(columns, view.titleField);
+  return columns.filter((name) => name !== title && name !== view.imageField).slice(0, DEFAULT_CARD_FIELDS);
+}
+
+interface GalleryCardProps {
+  row: Record<string, unknown>;
+  title: string;
+  imageField: string | undefined;
+  fields: string[];
+  onRowClick: ResultViewProps["onRowClick"];
+}
+
+function GalleryCard({ row, title, imageField, fields, onRowClick }: GalleryCardProps) {
+  const image = imageField ? text(row[imageField]) : "";
+  return (
+    <button
+      type="button"
+      disabled={!onRowClick}
+      onClick={() => onRowClick?.(row)}
+      className="panel flex flex-col overflow-hidden text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
+    >
+      {imageField && (
+        <div className="h-28 w-full shrink-0" style={{ background: "var(--muted)" }}>
+          {image && <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" />}
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col gap-2 p-3">
+        <div className="truncate text-[13px] font-medium">{text(row[title]) || <NullValue />}</div>
+        {fields.length > 0 && (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11.5px]">
+            {fields.map((name) => (
+              <div key={name} className="contents">
+                <dt className="truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                  {name}
+                </dt>
+                <dd className="truncate" style={{ color: "var(--muted-foreground)" }}>
+                  {text(row[name]) || <NullValue />}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </button>
+  );
+}
+
 export function GalleryResultView({ result, height, titleField, imageField, fields, onRowClick }: GalleryResultViewProps) {
-  const title = titleField ?? result.columns[0]?.name ?? "";
-  const shown = fields.length
-    ? fields
-    : result.columns
-        .map((c) => c.name)
-        .filter((n) => n !== title && n !== imageField)
-        .slice(0, DEFAULT_CARD_FIELDS);
+  const columns = result.columns.map((c) => c.name);
+  const title = galleryTitleField(columns, titleField);
+  const shown = galleryCardFields(columns, { titleField, imageField, fields });
 
   return (
     <div className={`flex flex-col min-h-0 ${height ? "" : "h-full"}`} style={height ? { height } : undefined}>
       <TruncationNotice result={result} />
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-1 pb-1">
+        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
           {result.rows.map((row, i) => (
-            <button
-              key={i}
-              type="button"
-              disabled={!onRowClick}
-              onClick={() => onRowClick?.(row)}
-              className="panel p-2.5 text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
-            >
-              {imageField && text(row[imageField]) && (
-                <img src={text(row[imageField])} alt="" className="mb-2 h-24 w-full rounded object-cover" loading="lazy" />
-              )}
-              <div className="text-[12.5px] font-medium truncate">{text(row[title]) || <NullValue />}</div>
-              {shown.map((name) => (
-                <div key={name} className="text-[11.5px] truncate" style={{ color: "var(--muted-foreground)" }}>
-                  {text(row[name])}
-                </div>
-              ))}
-            </button>
+            <GalleryCard key={i} row={row} title={title} imageField={imageField} fields={shown} onRowClick={onRowClick} />
           ))}
         </div>
       </div>

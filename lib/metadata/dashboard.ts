@@ -272,7 +272,11 @@ export async function listDashboardsFor(
   return {
     rows: page.rows.map((d) => {
       const owner = ownerById.get(d.ownerId);
-      return { ...toDashboardSummary(d, pinned.has(d.id), permissionsFor(d)), ownerName: owner?.name ?? null, ownerEmail: owner?.email ?? null };
+      return {
+        ...toDashboardSummary(d, pinned.has(d.id), permissionsFor(d)),
+        ownerName: owner?.name ?? null,
+        ownerEmail: owner?.email ?? null,
+      };
     }),
     total: page.total,
   };
@@ -386,7 +390,10 @@ export async function saveDashboardContent(id: string, content: DashboardContent
       const latest = await latestDashboardVersion(id);
       if ((latest?.id ?? null) !== content.baseVersionId) {
         const by = latest?.authorName ? ` by ${latest.authorName}` : "";
-        throw new CrudError(`This dashboard was saved${by} while you were editing. Reload to see their changes, then apply yours again.`, 409);
+        throw new CrudError(
+          `This dashboard was saved${by} while you were editing. Reload to see their changes, then apply yours again.`,
+          409,
+        );
       }
     }
     const kept = new Set(content.panels.map((p) => p.id));

@@ -4,7 +4,7 @@ import { STORAGE_TIMEOUT_MS } from "@/config";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { openLocalSession } from "@/lib/federation/duckdb-runtime";
-import { joinStoragePath } from "./location";
+import { joinStoragePath } from "@/lib/data-storage/location";
 
 const STORAGE_EXTENSIONS: Record<StorageProvider, string | null> = {
   s3: "INSTALL httpfs; LOAD httpfs;",

@@ -24,6 +24,16 @@ export function createLocalInstance(): Promise<DuckDBInstance> {
   return DuckDBInstance.create(":memory:");
 }
 
+export interface Interruptible {
+  interrupt(): void;
+}
+
+export function interruptOnAbort(target: Interruptible, signal: AbortSignal): Disposable {
+  const interrupt = () => target.interrupt();
+  signal.addEventListener("abort", interrupt, { once: true });
+  return { [Symbol.dispose]: () => signal.removeEventListener("abort", interrupt) };
+}
+
 export interface DuckDBSession extends Disposable {
   conn: DuckDBConnection;
   bounded<T>(work: Promise<T>, signal: AbortSignal, message: string, timeoutMs?: number): Promise<T>;

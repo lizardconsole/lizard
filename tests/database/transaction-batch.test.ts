@@ -16,7 +16,9 @@ describe("createBatchedTransaction", () => {
       trx(async () => {
         expect(inTransaction()).toBe(true);
         await store
-          .statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value=excluded.value")
+          .statement(
+            "INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value=excluded.value",
+          )
           .run(`batch-user-${i}`, "theme", JSON.stringify("dark"));
         return i * 10;
       }),
@@ -30,12 +32,18 @@ describe("createBatchedTransaction", () => {
 
   it("isolates a failing write from the rest of the batch", async () => {
     const trx = createBatchedTransaction({ name: "test-isolation", intervalMs: 60_000 });
-    const ok1 = trx(() => store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-ok-1", "theme", JSON.stringify("dark")));
+    const ok1 = trx(() =>
+      store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-ok-1", "theme", JSON.stringify("dark")),
+    );
     const bad = trx(async () => {
-      await store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-bad", "theme", JSON.stringify("dark"));
+      await store
+        .statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)")
+        .run("iso-bad", "theme", JSON.stringify("dark"));
       throw new Error("boom");
     });
-    const ok2 = trx(() => store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-ok-2", "theme", JSON.stringify("dark")));
+    const ok2 = trx(() =>
+      store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-ok-2", "theme", JSON.stringify("dark")),
+    );
     const results = Promise.allSettled([ok1, bad, ok2]);
     await trx.commit();
     expect((await results).map((r) => r.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
@@ -48,7 +56,9 @@ describe("createBatchedTransaction", () => {
   it("commits queued writes immediately on demand", async () => {
     const trx = createBatchedTransaction({ name: "test-commit", intervalMs: 60_000 });
     const first = trx(async () => {
-      await store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("commit-user", "theme", JSON.stringify("light"));
+      await store
+        .statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)")
+        .run("commit-user", "theme", JSON.stringify("light"));
       return "saved";
     });
     expect(trx.pending).toBe(1);

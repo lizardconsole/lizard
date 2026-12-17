@@ -88,7 +88,9 @@ export async function resolveStorageUrl(url: string): Promise<ResolvedStorageUrl
   const storage = await getStorage(name);
   if (!storage || storage.name !== name) throw new CrudError(`Storage "${name}" not found`, 404);
   if (isAccountLocation(storage.location) && path === "") {
-    throw new CrudError(`Storage "${name}" covers a whole account, so the URL must name a bucket or container, like ${scheme}://${name}/my-container/`);
+    throw new CrudError(
+      `Storage "${name}" covers a whole account, so the URL must name a bucket or container, like ${scheme}://${name}/my-container/`,
+    );
   }
   return { storage, path, url: joinStoragePath(storage, path) };
 }
@@ -152,7 +154,8 @@ export async function updateStorage(id: string, patch: StoragePatch): Promise<Da
     }
   }
   const provider = patch.provider ?? existing.provider;
-  const location = patch.location === undefined && provider === existing.provider ? existing.location : normalizeLocation(provider, patch.location ?? "");
+  const location =
+    patch.location === undefined && provider === existing.provider ? existing.location : normalizeLocation(provider, patch.location ?? "");
   const secret = provider === existing.provider ? { ...existing.secret, ...cleanSecret(patch.secret ?? {}) } : (patch.secret ?? {});
   await transaction(async () => {
     if (patch.name !== undefined) await assertNameFree(patch.name, id);

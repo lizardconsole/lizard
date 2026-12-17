@@ -109,6 +109,8 @@ export function BasePanel({
   const [expanded, setExpanded] = useState(false);
 
   const canExportImage = spec.view.kind === "chart" && spec.view.chartType !== "stat";
+  const frame = spec.view.kind === "gallery" ? "p-3" : "panel p-3";
+  const refresh = () => qc.invalidateQueries({ queryKey: ["panel", panel.id] });
   const exportCsv = () => {
     if (!data) return;
     downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${spec.title || "panel"}.csv`);
@@ -127,7 +129,7 @@ export function BasePanel({
   };
 
   return (
-    <div ref={viewportRef} className="panel p-3 flex flex-col min-w-0 h-full w-full overflow-hidden">
+    <div ref={viewportRef} className={`${frame} flex flex-col min-w-0 h-full w-full overflow-hidden`}>
       <div className="flex items-center gap-1.5 mb-2">
         {editable && (
           <span
@@ -147,38 +149,52 @@ export function BasePanel({
             <MoreVertical className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem disabled={!data} onClick={exportCsv}>
-              <Download className="size-3.5" /> Export CSV
-            </DropdownMenuItem>
-            {canExportImage && (
-              <DropdownMenuItem disabled={!data} onClick={exportPng}>
-                <ImageDown className="size-3.5" /> Export image
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => setExpanded(true)}>
-              <Expand className="size-3.5" /> Expand
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => qc.invalidateQueries({ queryKey: ["panel", panel.id] })}>
-              <RefreshCw className="size-3.5" /> Refresh data
-            </DropdownMenuItem>
-            {!locked && (
-              <DropdownMenuItem onClick={copyPanel}>
-                <ClipboardCopy className="size-3.5" /> Copy panel
-              </DropdownMenuItem>
-            )}
-            {editable && !locked && (
+            {editable ? (
               <>
+                {!locked && (
+                  <>
+                    <DropdownMenuItem onClick={onEdit}>
+                      <Pencil className="size-3.5" /> Edit panel
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={onDuplicate}>
+                      <Copy className="size-3.5" /> Duplicate
+                    </DropdownMenuItem>
+                  </>
+                )}
+                <DropdownMenuItem onClick={refresh}>
+                  <RefreshCw className="size-3.5" /> Refresh data
+                </DropdownMenuItem>
+                {!locked && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                      <Trash2 className="size-3.5" /> Delete panel
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <DropdownMenuItem onClick={() => setExpanded(true)}>
+                  <Expand className="size-3.5" /> Expand
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={refresh}>
+                  <RefreshCw className="size-3.5" /> Refresh data
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onEdit}>
-                  <Pencil className="size-3.5" /> Edit panel
+                <DropdownMenuItem disabled={!data} onClick={exportCsv}>
+                  <Download className="size-3.5" /> Export CSV
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={onDuplicate}>
-                  <Copy className="size-3.5" /> Duplicate
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                  <Trash2 className="size-3.5" /> Delete panel
-                </DropdownMenuItem>
+                {canExportImage && (
+                  <DropdownMenuItem disabled={!data} onClick={exportPng}>
+                    <ImageDown className="size-3.5" /> Export image
+                  </DropdownMenuItem>
+                )}
+                {!locked && (
+                  <DropdownMenuItem onClick={copyPanel}>
+                    <ClipboardCopy className="size-3.5" /> Copy panel
+                  </DropdownMenuItem>
+                )}
               </>
             )}
           </DropdownMenuContent>

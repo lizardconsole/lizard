@@ -9,7 +9,7 @@ import {
   type LakeTableFormat,
 } from "@/lib/storage-formats";
 import { FILE_TYPES, STORAGE_FILE_EXTENSIONS, fileTypeOf, type FileReader, type FileType, type MatchedFileType } from "@/lib/file-types";
-import { prepareStorage } from "@/lib/data-storage/duckdb";
+import { prepareStorage } from "./helpers";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
 import { cache, cached, hashKey, type CacheKey } from "@/lib/cache";
 import { CATALOG_CACHE_TTL_MS, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
@@ -17,9 +17,9 @@ import { CrudError } from "@/lib/errors";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
-import { attachFileCache } from "./file-cache";
-import { fileTables } from "./file-tables";
-import { storageSource } from "./storage-source";
+import { attachFileCache } from "../file/cache";
+import { fileTables } from "../file/tables";
+import { storageSource } from "./file-source";
 
 export type StorageReader = "lake" | FileReader;
 

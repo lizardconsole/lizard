@@ -28,11 +28,11 @@ process.env.LIZARD_DATA_ROOT = pathToFileURL(dataRoot).href;
 
 const store = await import("@/lib/metadata/store");
 const storages = await import("@/lib/data-storage/store");
-const { firstStorageFile, storageSecretSql } = await import("@/lib/data-storage/duckdb");
+const { firstStorageFile, storageSecretSql } = await import("@/app/api/database/duckdb/storage/helpers");
 const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
 const { DuckdbFileClient } = await import("@/app/api/database/duckdb/client");
 const { probeStorageConnection, closePools } = await import("@/app/api/database/duckdb/pool");
-const { invalidateLakeTables } = await import("@/app/api/database/duckdb/storage-tables");
+const { invalidateLakeTables } = await import("@/app/api/database/duckdb/storage/tables");
 const { invalidateCatalog } = await import("@/lib/introspect/catalog");
 const { runFederated } = await import("@/lib/federation/duckdb");
 const { parseConnectionUri } = await import("@/lib/parse-uri");
@@ -653,7 +653,7 @@ describe("duckdb:// storage files", () => {
   });
 
   it("refuses unsupported files and patterns over copied formats", async () => {
-    const { assertStorageConnection } = await import("@/app/api/database/duckdb/storage-tables");
+    const { assertStorageConnection } = await import("@/app/api/database/duckdb/storage/tables");
     await expect(assertStorageConnection("duckdb://files_local/notes.txt")).rejects.toThrow("Unsupported file");
     await expect(assertStorageConnection("duckdb://files_local/*.xlsx")).rejects.toThrow("matched with *");
   });

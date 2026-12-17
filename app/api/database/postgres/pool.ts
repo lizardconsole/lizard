@@ -11,7 +11,6 @@ import {
   POOL_IDLE_TTL_MS,
 } from "@/config";
 import {
-  poolKey,
   roleCredentials,
   type Role,
   type DBClient,
@@ -34,8 +33,10 @@ types.setTypeParser(1114, (v) => v);
 types.setTypeParser(1184, (v) => v);
 types.setTypeParser(1082, (v) => v);
 
-const pools = new PoolRegistry<Pool>({
+const pools = new PoolRegistry({
   idleMs: POOL_IDLE_TTL_MS,
+  key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
+  create: createPostgresPool,
   dispose: (pool) => void pool.end().catch(() => {}),
 });
 
@@ -61,35 +62,34 @@ interface InFlightQuery {
   active: boolean;
 }
 
+function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
+  const { user, password } = roleCredentials(conn, role);
+  const pool = new Pool({
+    host: conn.host,
+    port: conn.port,
+    database: conn.database,
+    user,
+    password,
+    ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
+    max: role === "read" ? 12 : 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
+    options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
+  });
+  pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
+  return pool;
+}
+
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
   if (role === "write" && conn.readOnly) {
     throw new Error(`Connection "${conn.name}" is read-only`);
   }
-  const key = poolKey(conn.id, role);
-  let pool = pools.get(key);
-  if (!pool) {
-    const { user, password } = roleCredentials(conn, role);
-    pool = new Pool({
-      host: conn.host,
-      port: conn.port,
-      database: conn.database,
-      user,
-      password,
-      ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
-      max: role === "read" ? 12 : 5,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
-      options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
-    });
-    pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    pools.set(key, pool);
-  }
-  return pool;
+  return pools.acquire(conn, role);
 }
 
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {
-    pools.delete(poolKey(connectionId, role));
+    pools.delete([connectionId, role]);
   }
 }
 

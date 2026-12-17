@@ -9,6 +9,7 @@ import {
 } from "@/lib/types";
 import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
 import { deadlineSignal } from "@/lib/timeout";
+import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { acquireFileInstance } from "./pool";
 
@@ -117,9 +118,8 @@ export async function introspectFile(conn: ConnectionConfig, opts: AbortOptions)
   using lease = await acquireFileInstance(conn, opts);
   const session = await lease.instance.connect();
   const signal = deadlineSignal(opts.signal, FEDERATED_QUERY_TIMEOUT_MS);
-  const interrupt = () => session.interrupt();
-  signal.addEventListener("abort", interrupt);
   try {
+    using _interrupt = interruptOnAbort(session, signal);
     signal.throwIfAborted();
     const tablesReader = await session.runAndReadAll(
       `SELECT t.table_schema, t.table_name, t.table_type, d.estimated_size
@@ -192,7 +192,6 @@ export async function introspectFile(conn: ConnectionConfig, opts: AbortOptions)
       fetchedAt: new Date().toISOString(),
     };
   } finally {
-    signal.removeEventListener("abort", interrupt);
     session.disconnectSync();
   }
 }

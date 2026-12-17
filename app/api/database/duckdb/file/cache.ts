@@ -8,13 +8,14 @@ import { FILE_CACHE_BUILD_TIMEOUT_MS, FILE_CACHE_SHARE_MAX_BYTES } from "@/confi
 import { parseFileOptions } from "@/lib/connection-files";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
-import { shareTask, type SharedTask } from "@/lib/promise";
+import { createSharedRunner } from "@/lib/promise";
+import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import { joinRuntimePath } from "@/lib/resolve-path";
 import { deadlineSignal, withTimeout } from "@/lib/timeout";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
 import { v7 } from "@/lib/uuid";
-import { fileColumnWidgets, materializeFile, widgetSignature, type FileColumnWidgets } from "./file-tables";
-import { isStorageFile, storageFileVersion } from "./storage-source";
+import { fileColumnWidgets, materializeFile, widgetSignature, type FileColumnWidgets } from "./tables";
+import { isStorageFile, storageFileVersion } from "../storage/file-source";
 
 export interface FileCache {
   path: string;
@@ -25,7 +26,7 @@ const CACHE_NAMESPACE = "duckdb";
 const FILE_CACHE_FORMAT = "2";
 const SHARED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const builds = createGlobal("duckdb.file-cache.builds", () => new Map<string, SharedTask<void>>());
+const runBuild = createGlobal("duckdb.file-cache.builds", () => createSharedRunner<void>());
 
 function localDir(): string {
   return joinRuntimePath(cacheDirectory, CACHE_NAMESPACE);
@@ -59,12 +60,10 @@ async function build(conn: ConnectionConfig, target: string, widgets: FileColumn
     const instance = await DuckDBInstance.create(staging);
     try {
       const session = await instance.connect();
-      const interrupt = () => session.interrupt();
-      signal.addEventListener("abort", interrupt);
       try {
+        using _interrupt = interruptOnAbort(session, signal);
         await materializeFile(session, conn, widgets, { signal });
       } finally {
-        signal.removeEventListener("abort", interrupt);
         session.disconnectSync();
       }
     } finally {
@@ -128,19 +127,6 @@ async function removeStaleLocalCaches(conn: ConnectionConfig, keep: string): Pro
   );
 }
 
-function startBuild(conn: ConnectionConfig, key: string, target: string, widgets: FileColumnWidgets): SharedTask<void> {
-  const task = shareTask(({ signal }) =>
-    fetchOrBuild(conn, key, target, widgets, { signal: deadlineSignal(signal, FILE_CACHE_BUILD_TIMEOUT_MS) }),
-  );
-  builds.set(target, task);
-  void task.promise
-    .finally(() => {
-      if (builds.get(target) === task) builds.delete(target);
-    })
-    .catch(() => {});
-  return task;
-}
-
 export async function ensureFileCache(conn: ConnectionConfig, opts: AbortOptions): Promise<FileCache> {
   const widgets = await fileColumnWidgets(conn);
   const signature = widgetSignature(widgets);
@@ -148,9 +134,12 @@ export async function ensureFileCache(conn: ConnectionConfig, opts: AbortOptions
   const key = cacheKey(conn, signature, version);
   const target = joinRuntimePath(localDir(), path.basename(key));
   if (!(await exists(target))) {
-    const running = builds.get(target);
-    const task = running && !running.cancelled ? running : startBuild(conn, key, target, widgets);
-    await withTimeout(task.join(opts), FILE_CACHE_BUILD_TIMEOUT_MS, `Timed out building the cache for "${conn.name}"`);
+    const building = runBuild(
+      target,
+      ({ signal }) => fetchOrBuild(conn, key, target, widgets, { signal: deadlineSignal(signal, FILE_CACHE_BUILD_TIMEOUT_MS) }),
+      opts,
+    );
+    await withTimeout(building, FILE_CACHE_BUILD_TIMEOUT_MS, `Timed out building the cache for "${conn.name}"`);
     await removeStaleLocalCaches(conn, target);
   }
   return { path: target, signature: versionedSignature(signature, version) };

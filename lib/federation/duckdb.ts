@@ -10,14 +10,14 @@ import {
 import type { AbortOptions, ConnectionConfig, DbEngine, QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
-import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file-cache";
+import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file/cache";
 import {
   attachStorageTables,
   isStorageConnection,
   lockdownSql,
   usesFileCache,
   type StorageAccess,
-} from "@/app/api/database/duckdb/storage-tables";
+} from "@/app/api/database/duckdb/storage/tables";
 import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT_MS, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT_MS } from "@/config";
