@@ -183,7 +183,8 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
   const client = await getClient(conn, "read", timezone, { signal });
 
   try {
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const jsonDocCols = jsonDocumentColumns(table, jsonCols);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       params.filters ?? [],
@@ -236,6 +237,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const hasMore = res.rows.length > pageSize;
     const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     normalizeTagColumns(rows, tagCols);
+    normalizeJsonColumns(rows, jsonDocCols);
 
     let total: number | null = null;
     if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
@@ -311,7 +313,8 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
   try {
     assertColumn(table, params.groupBy);
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const jsonDocCols = jsonDocumentColumns(table, jsonCols);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       params.filters ?? [],
@@ -404,6 +407,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       const res = await client.query(subqueries.join(" UNION ALL "), fetchParams, { signal });
       const rows = res.rows as Record<string, unknown>[];
       normalizeTagColumns(rows, tagCols);
+      normalizeJsonColumns(rows, jsonDocCols);
       return { rows, groupCounts, fkLabels: {} };
     }
 
@@ -446,6 +450,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       return rest;
     });
     normalizeTagColumns(rows, tagCols);
+    normalizeJsonColumns(rows, jsonDocCols);
 
     const countSql = `SELECT ${groupExpr} AS __group_key, count(*) AS n FROM ${fqtn} t ${scopedWhereSql} GROUP BY ${groupExpr}`;
     const countRes = await client.query(countSql, scopedValues, { signal });
@@ -890,8 +895,9 @@ export async function getRow(
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
     if (!row) return { row: undefined, fkLabels: {} };
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
     normalizeTagColumns([row], tagCols);
+    normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
     return { row, fkLabels };
   } finally {
@@ -1063,6 +1069,28 @@ function normalizeTagColumns(rows: Record<string, unknown>[], cols: Set<string>)
   }
 }
 
+function jsonDocumentColumns(table: TableInfo, overrideCols: Set<string>): Set<string> {
+  const cols = new Set(overrideCols);
+  for (const col of table.columns) {
+    if (col.udtName === "json" || col.udtName === "jsonb") cols.add(col.name);
+  }
+  return cols;
+}
+
+function normalizeJsonColumns(rows: Record<string, unknown>[], cols: Set<string>): void {
+  if (cols.size === 0) return;
+  for (const row of rows) {
+    for (const col of cols) {
+      const value = row[col];
+      if (typeof value !== "string") continue;
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (parsed !== null && typeof parsed === "object") row[col] = parsed;
+      } catch {}
+    }
+  }
+}
+
 function pkFromRow(table: Table, row: Record<string, unknown>): Record<string, unknown> {
   const pk: Record<string, unknown> = {};
   for (const col of effectiveKey(table)) pk[col] = row[col];
@@ -1144,6 +1172,7 @@ export async function createRow(
       pk: pkFromRow(table, row),
       ...(actor !== undefined && { actor }),
     });
+    normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     return row;
   } catch (e) {
     await client.rollback().catch(() => {});
@@ -1358,6 +1387,7 @@ export async function updateRow(
       pk,
       ...(actor !== undefined && { actor }),
     });
+    normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     return row;
   } catch (e) {
     await client.rollback().catch(() => {});
