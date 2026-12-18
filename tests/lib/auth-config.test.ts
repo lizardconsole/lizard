@@ -91,11 +91,13 @@ describe("safeReturnPath", () => {
 });
 
 describe("env.oneOf", () => {
-  const MODES = ["password", "sso", "hybrid"] as const;
+  const MODES = new Set(["password", "sso", "hybrid"] as const);
 
   it("returns the matching option, or the fallback when unset", () => {
-    process.env.TEST_ONE_OF = " hybrid ";
+    process.env.TEST_ONE_OF = "hybrid";
     expect(env.oneOf("TEST_ONE_OF", MODES)).toBe("hybrid");
+    process.env.TEST_ONE_OF = " hybrid";
+    expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('(got " hybrid")');
     delete process.env.TEST_ONE_OF;
     expect(env.oneOf("TEST_ONE_OF", MODES)).toBeUndefined();
     expect(env.oneOf("TEST_ONE_OF", MODES, "password")).toBe("password");
@@ -107,6 +109,62 @@ describe("env.oneOf", () => {
     process.env.TEST_ONE_OF = "Hybrid";
     expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('(got "Hybrid")');
     delete process.env.TEST_ONE_OF;
+  });
+});
+
+describe("env", () => {
+  it("uses the fallback only when the setting is missing, and returns the value as written", () => {
+    delete process.env.TEST_EMPTY;
+    expect(env("TEST_EMPTY", "fallback")).toBe("fallback");
+    process.env.TEST_EMPTY = "  value  ";
+    expect(env("TEST_EMPTY", "fallback")).toBe("  value  ");
+    process.env.TEST_EMPTY = "";
+    expect(env("TEST_EMPTY", "fallback")).toBe("");
+    delete process.env.TEST_EMPTY;
+  });
+
+  it("rejects an empty value where a number, switch or choice is expected", () => {
+    process.env.TEST_EMPTY = "";
+    expect(() => env.int("TEST_EMPTY", 5)).toThrow('TEST_EMPTY must be a whole number (got "")');
+    expect(() => env.number("TEST_EMPTY", 5)).toThrow('TEST_EMPTY must be a number (got "")');
+    expect(() => env.bool("TEST_EMPTY")).toThrow('TEST_EMPTY must be true, false, 1 or 0 (got "")');
+    expect(() => env.oneOf("TEST_EMPTY", new Set(["a", "b"]))).toThrow('(got "")');
+    delete process.env.TEST_EMPTY;
+  });
+
+  it("accepts numbers only as plainly written, without spaces", () => {
+    process.env.TEST_NUM = "1500";
+    expect(env.int("TEST_NUM", 0)).toBe(1500);
+    process.env.TEST_NUM = "0.2";
+    expect(env.number("TEST_NUM", 0)).toBe(0.2);
+    for (const bad of [" 1500", "1500 ", "01500", "1e3", "+5"]) {
+      process.env.TEST_NUM = bad;
+      expect(() => env.int("TEST_NUM", 0)).toThrow(`TEST_NUM must be a whole number (got "${bad}")`);
+    }
+    delete process.env.TEST_NUM;
+  });
+});
+
+describe("env.str.array", () => {
+  it("splits on commas exactly as written", () => {
+    process.env.TEST_LIST = "import,export";
+    expect(env.str.array("TEST_LIST", [])).toEqual(["import", "export"]);
+    process.env.TEST_LIST = "import, export";
+    expect(env.str.array("TEST_LIST", [])).toEqual(["import", " export"]);
+    delete process.env.TEST_LIST;
+    expect(env.str.array("TEST_LIST", ["x"])).toEqual(["x"]);
+  });
+
+  it("throws on an empty item", () => {
+    process.env.TEST_LIST = "import,,export";
+    expect(() => env.str.array("TEST_LIST", [])).toThrow("TEST_LIST has an empty item");
+    delete process.env.TEST_LIST;
+  });
+
+  it("checks items against the choices with oneOf.array", () => {
+    process.env.TEST_LIST = "import, export";
+    expect(() => env.oneOf.array("TEST_LIST", new Set(["import", "export"]), [])).toThrow('TEST_LIST may only list import, export (got " export")');
+    delete process.env.TEST_LIST;
   });
 });
 

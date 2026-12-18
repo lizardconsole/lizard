@@ -116,7 +116,7 @@ let cached: AuthSettings | null = null;
 
 export function authSettings(): AuthSettings {
   cached ??= parseAuthSettings({
-    mode: env.oneOf("LIZARD_AUTH_MODE", AUTH_MODES),
+    mode: env.oneOf("LIZARD_AUTH_MODE", new Set(AUTH_MODES)),
     ssoUrl: env("LIZARD_SSO_URL"),
     publicUrl: env("LIZARD_PUBLIC_URL"),
   });

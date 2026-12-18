@@ -11,9 +11,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { ChevronDown, Lock, Plus, Search, Sparkles, Upload, Users, X } from "lucide-react";
+import { ChevronDown, Lock, Pin, Plus, Search, Sparkles, Upload, Users } from "lucide-react";
 import { dashboardVisibility, type DashboardOwner } from "@/lib/types";
-import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
+import { DashboardCardMenu } from "./dashboard-card-menu";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -23,7 +23,7 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import { useAction } from "@/hooks/action";
 import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DataSelect } from "@/components/ui/data-select";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { useConfirm } from "@/hooks/alert";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useDashboards } from "@/components/charts/hooks";
@@ -111,19 +111,34 @@ export default function DashboardsPage() {
             <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
           </InputGroup>
           {owners.length > 1 && (
-            <DataSelect
+            <Combobox<DashboardOwner>
               items={owners}
               value={selectedOwner}
-              onChange={(owner) => setParams({ owner: owner?.id ?? null, page: null })}
-              getValue={(owner) => owner.id}
-              getLabel={ownerLabel}
-              getTriggerLabel={(owner) => owner.name ?? owner.email}
-              placeholder="All creators"
-              clearable
-              clearLabel="All creators"
-              loading={ownersLoading}
-              className="w-full bg-card sm:w-52"
-            />
+              isItemEqualToValue={(a, b) => a.id === b.id}
+              onValueChange={(owner) => setParams({ owner: owner?.id ?? null, page: null })}
+              itemToStringLabel={(owner) => owner.name ?? owner.email}
+              filter={(owner, query) => ownerLabel(owner).toLowerCase().includes(query.trim().toLowerCase())}
+              autoHighlight
+            >
+              <ComboboxInput
+                placeholder={ownersLoading ? "Loading…" : "All creators"}
+                className="w-full bg-card sm:w-64"
+                showClear
+              />
+              <ComboboxContent>
+                <ComboboxEmpty>No matching creators</ComboboxEmpty>
+                <ComboboxList>
+                  {(owner: DashboardOwner) => (
+                    <ComboboxItem key={owner.id} value={owner}>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{owner.name ?? owner.email}</span>
+                        {owner.name && <span className="truncate text-[11px] text-muted-foreground">{owner.email}</span>}
+                      </span>
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
           )}
         </div>
         {canEdit && (
@@ -178,7 +193,9 @@ export default function DashboardsPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
-
+                    {d.pinned && (
+                      <Pin className="size-3 shrink-0 fill-current" style={{ color: "var(--primary)" }} aria-label="Pinned to sidebar" />
+                    )}
                     {dashboardVisibility(d) === "private" && (
                       <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />
                     )}
@@ -213,31 +230,24 @@ export default function DashboardsPage() {
                   )}
                 </div>
                 <div className="relative z-10 flex flex-col items-end justify-between gap-2 self-stretch shrink-0 max-w-[45%]">
-                  <div className="flex items-center gap-1">
-                    <DashboardPinButton dashboardId={d.id} dashboardName={d.name} pinned={!!d.pinned} />
-                    {d.canManage && (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        aria-label={`Delete dashboard "${d.name}"`}
-                        onClick={async () => {
-                          if (
-                            !(await confirmDelete(`Delete "${d.name}"?`, {
-                              description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
-                            }))
-                          )
-                            return;
-                          try {
-                            await deleteDashboard(d.id);
-                          } catch (e) {
-                            toast(e instanceof Error ? e.message : `Couldn't delete "${d.name}"`);
-                          }
-                          useDashboards.invalidate(qc);
-                        }}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    )}
+                  <div className="-mr-2 -mt-1">
+                    <DashboardCardMenu
+                      dashboard={d}
+                      onDelete={async () => {
+                        if (
+                          !(await confirmDelete(`Delete "${d.name}"?`, {
+                            description: `This deletes the dashboard and all ${d.panelCount} of its panels. This can't be undone.`,
+                          }))
+                        )
+                          return;
+                        try {
+                          await deleteDashboard(d.id);
+                        } catch (e) {
+                          toast.error(e instanceof Error ? e.message : `Couldn't delete "${d.name}"`);
+                        }
+                        useDashboards.invalidate(qc);
+                      }}
+                    />
                   </div>
                   {(d.ownerName || d.ownerEmail) && (
                     <button
