@@ -104,7 +104,7 @@ function OptionBadges({ options, selected, onSelect, emptyText = "No options yet
   return (
     <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
       {pickable.length === 0 && (
-        <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <span className="text-[12px] text-muted-foreground-faint">
           {emptyText}
         </span>
       )}
@@ -180,7 +180,7 @@ function QuerySourceEditor({
           minRows={4}
           actions={
             preview?.result && (
-              <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+              <span className="text-[12px] text-muted-foreground">
                 {previewOptions.length} distinct value{previewOptions.length === 1 ? "" : "s"}
                 {previewOptions.length >= PREVIEW_ROW_LIMIT ? ` (capped at ${PREVIEW_ROW_LIMIT})` : ""}
               </span>
@@ -189,7 +189,7 @@ function QuerySourceEditor({
         />
       </Field>
       {preview?.error && (
-        <div className="rounded-md border px-3 py-2 text-[13px]" style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}>
+        <div className="rounded-md border border-destructive/40 px-3 py-2 text-[13px] text-destructive">
           {preview.error}
         </div>
       )}
@@ -244,7 +244,7 @@ interface SwitchRowProps {
 
 function SwitchRow({ checked, onCheckedChange, label }: SwitchRowProps) {
   return (
-    <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+    <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
       <Switch size="sm" checked={checked} onCheckedChange={onCheckedChange} />
       {label}
     </label>
@@ -414,7 +414,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
             </Tabs>
 
             {draft.type === "multiselect" ? (
-              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="text-[11.5px] text-muted-foreground-faint">
                 A multi-select reaches SQL as a quoted list, so write <span className="code">{`in (\${${draft.name || "name"}})`}</span>.
                 Wrap the clause in <span className="code">[[ ]]</span> so an empty selection drops the filter; without it, an empty
                 selection matches nothing.
@@ -476,7 +476,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
         {draft.type === "autocomplete" && (
           <div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
-              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+              <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
                 Max suggestions
                 <Input
                   type="number"
@@ -490,7 +490,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
                 />
               </label>
             </div>
-            <p className="text-[11.5px] mb-3" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[11.5px] mb-3 text-muted-foreground-faint">
               Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term — the typed text is
               available as <span className="code">{"${q}"}</span>, e.g.{" "}
               <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE &apos;${"{q}"}%&apos; ]]</span>.
@@ -512,7 +512,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
 
         {draft.type === "daterange" && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+            <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
               <Switch
                 size="sm"
                 checked={draft.includeTime}
@@ -532,7 +532,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
         )}
       </FieldGroup>
 
-      <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      <p className="text-[11px] text-muted-foreground-faint">
         {activeFields && "The value column is substituted into panel SQL; the label column is only for display. "}
         {hasOptionList(draft) &&
           draft.source.kind === "query" &&

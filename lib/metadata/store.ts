@@ -51,6 +51,12 @@ interface PrefsRow {
   prefs: string;
 }
 
+interface TablePrefsRow extends PrefsRow {
+  connection_id: string;
+  schema_name: string;
+  table_name: string;
+}
+
 interface ValueRow {
   value: string;
 }
@@ -629,6 +635,39 @@ export async function getUserTablePrefs(
   } catch {
     return {};
   }
+}
+
+export interface UserTableView {
+  connectionId: string;
+  schema: string;
+  table: string;
+  view: string;
+}
+
+export interface TableViewScope {
+  connectionId: string;
+  schema: string;
+}
+
+export async function listUserTableViews(userId: string, scope?: TableViewScope): Promise<UserTableView[]> {
+  const rows = scope
+    ? await statement(
+        `SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs
+           WHERE user_id=? AND connection_id=? AND schema_name=?`,
+      ).all<TablePrefsRow>(userId, scope.connectionId, scope.schema)
+    : await statement(`SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs WHERE user_id=?`).all<TablePrefsRow>(
+        userId,
+      );
+  const views: UserTableView[] = [];
+  for (const row of rows) {
+    try {
+      const view = JSON.parse(row.prefs).viewType;
+      if (typeof view === "string" && view !== "table") {
+        views.push({ connectionId: row.connection_id, schema: row.schema_name, table: row.table_name, view });
+      }
+    } catch {}
+  }
+  return views;
 }
 
 export async function setUserTablePref(

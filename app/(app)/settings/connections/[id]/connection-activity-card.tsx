@@ -44,7 +44,7 @@ function ActivityRow({ row }: ActivityRowProps) {
           {failed ? row.error : details(row).join(" · ")}
         </p>
       </div>
-      <span className="shrink-0 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      <span className="shrink-0 text-[12px] text-muted-foreground-faint">
         {ago(row.created_at)}
       </span>
     </li>
@@ -67,7 +67,7 @@ export function ConnectionActivityCard({ connectionId, createdAt }: ConnectionAc
     <Card className="gap-0 p-5">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h3 className="text-[14px] font-semibold">Recent activity</h3>
-        <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <span className="text-[12px] text-muted-foreground-faint">
           Added {ago(createdAt)}
         </span>
       </div>
@@ -87,15 +87,14 @@ export function ConnectionActivityCard({ connectionId, createdAt }: ConnectionAc
           {recentAudit.total > recentAudit.rows.length && (
             <Link
               href={`/settings/audit?connection=${connectionId}`}
-              className="mt-2 self-end text-[12.5px] hover:underline"
-              style={{ color: "var(--primary)" }}
+              className="mt-2 self-end text-[12.5px] hover:underline text-primary"
             >
               View all {recentAudit.total.toLocaleString()} in the audit log →
             </Link>
           )}
         </>
       ) : (
-        <p className="py-6 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="py-6 text-center text-[13px] text-muted-foreground">
           Nothing logged for this connection yet.
         </p>
       )}

@@ -261,10 +261,10 @@ function MultiValueSelect({ options, selected: committed, onChange: commit, load
           />
         }
       >
-        <span className="truncate text-[12.5px]" style={chosen.length === 0 ? { color: "var(--muted-foreground-faint)" } : undefined}>
+        <span className={cn("truncate text-[12.5px]", chosen.length === 0 && "text-muted-foreground-faint")}>
           {summary}
         </span>
-        <ChevronDown className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+        <ChevronDown className="size-3 shrink-0 text-muted-foreground-faint" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56 max-h-72 overflow-y-auto">
         {selected.length > 0 && (

@@ -70,14 +70,14 @@ export default function EditUserPage() {
         <h2 className="text-lg font-semibold">Edit user</h2>
 
         {isLoading || !seeded ? (
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] text-muted-foreground">
             Loading…
           </p>
         ) : (
           <Card className="p-4 space-y-3">
             <div className="flex items-center gap-2">
               <UserAvatar user={seeded} />
-              <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+              <p className="text-[13px] text-muted-foreground">
                 {seeded.email}
               </p>
             </div>
@@ -91,7 +91,7 @@ export default function EditUserPage() {
               {!canSetPasswords(config.auth.mode) ? (
                 <div>
                   <label className="label">Sign-in</label>
-                  <p className="text-[12.5px] pt-1.5" style={{ color: "var(--muted-foreground)" }}>
+                  <p className="text-[12.5px] pt-1.5 text-muted-foreground">
                     Single sign-on; no Lizard password.
                   </p>
                 </div>
@@ -115,7 +115,7 @@ export default function EditUserPage() {
             <div>
               <label className="label">Teams</label>
               {seeded.teams.length === 0 ? (
-                <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <p className="text-[12.5px] text-muted-foreground">
                   Not in any team yet. Add this user from a team&apos;s page.
                 </p>
               ) : (
@@ -129,14 +129,14 @@ export default function EditUserPage() {
                   ))}
                 </ul>
               )}
-              <p className="text-[11.5px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="text-[11.5px] mt-1.5 text-muted-foreground-faint">
                 {membershipManagedBySSO(config.auth.mode, seeded)
                   ? "Teams come from the identity provider's roles and update at each sign-in."
                   : "Team membership is managed on each team's page."}
               </p>
             </div>
             {error && (
-              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+              <p className="text-[12px] text-destructive">
                 {error}
               </p>
             )}

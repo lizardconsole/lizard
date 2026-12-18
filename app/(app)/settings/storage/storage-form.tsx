@@ -118,7 +118,7 @@ export function StorageForm({ id }: StorageFormProps) {
 
   if (loadError)
     return (
-      <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+      <p className="text-[13px] text-destructive">
         {loadError.message}
       </p>
     );
@@ -312,7 +312,7 @@ export function StorageForm({ id }: StorageFormProps) {
               </Alert>
             ) : (
               dataRoot?.root && (
-                <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                <p className="text-[12px] text-muted-foreground">
                   The folder must be inside <code>{dataRoot.root}</code>; a relative path like <code>file://./files/</code> is resolved from
                   there and saved as its full path. Leave it empty to use the whole folder.
                 </p>
@@ -324,7 +324,7 @@ export function StorageForm({ id }: StorageFormProps) {
       {(test || testError) && (
         <Card className="p-4 gap-2">
           {testError ? (
-            <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
+            <p className="text-[12.5px] text-destructive">
               {testError}
             </p>
           ) : test?.file ? (

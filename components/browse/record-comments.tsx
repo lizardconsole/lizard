@@ -47,7 +47,7 @@ export function RecordComments({ connectionId, schema, table, pk }: RecordCommen
 
       <div className="space-y-3 mb-3">
         {comments?.length === 0 && (
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[13px] text-muted-foreground-faint">
             No comments yet.
           </p>
         )}
@@ -57,13 +57,12 @@ export function RecordComments({ connectionId, schema, table, pk }: RecordCommen
             <div key={c.id} className="text-[13px]">
               <div className="flex items-center gap-2 mb-0.5">
                 <span className="font-medium">{c.authorName ?? "—"}</span>
-                <span style={{ color: "var(--muted-foreground-faint)", fontSize: 11 }}>{c.createdAt}</span>
+                <span className="text-[11px] text-muted-foreground-faint">{c.createdAt}</span>
                 {canDelete && (
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ml-auto"
-                    style={{ color: "var(--muted-foreground-faint)" }}
+                    className="ml-auto text-muted-foreground-faint"
                     title="Delete comment"
                     onClick={() => remove.mutate(c.id)}
                   >

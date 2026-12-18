@@ -27,21 +27,6 @@ const LAYOUT_LABELS: Record<LakeLayout, string> = {
   hive: "Hive",
 };
 
-const LAYOUT_TONES: Record<LakeLayout, { trigger: string; dot: string }> = {
-  flat: {
-    trigger: "data-active:bg-sky-500/15 data-active:text-sky-700 dark:data-active:bg-sky-400/20 dark:data-active:text-sky-300",
-    dot: "bg-sky-500",
-  },
-  recursive: {
-    trigger: "data-active:bg-violet-500/15 data-active:text-violet-700 dark:data-active:bg-violet-400/20 dark:data-active:text-violet-300",
-    dot: "bg-violet-500",
-  },
-  hive: {
-    trigger: "data-active:bg-amber-500/15 data-active:text-amber-700 dark:data-active:bg-amber-400/20 dark:data-active:text-amber-300",
-    dot: "bg-amber-500",
-  },
-};
-
 const LAYOUT_HINTS: Record<LakeLayout, string> = {
   flat: "Only tables directly in this folder load.",
   recursive: "Tables in subfolders also load into one schema, folder names joined by _ (sales/orders → sales_orders).",
@@ -119,17 +104,16 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
             <Tabs value={form.layout} onValueChange={(value) => setStorageTarget({ ...target, layout: value as LakeLayout })}>
               <TabsList size="sm" aria-label="Table layout">
                 {LAKE_LAYOUTS.map((layout) => (
-                  <TabsTrigger key={layout} value={layout} className={LAYOUT_TONES[layout].trigger}>
-                    <span className={`size-1.5 rounded-full ${LAYOUT_TONES[layout].dot}`} />
+                  <TabsTrigger key={layout} value={layout}>
                     {LAYOUT_LABELS[layout]}
                   </TabsTrigger>
                 ))}
               </TabsList>
             </Tabs>
+            <span className="text-[12px] text-muted-foreground">{LAYOUT_HINTS[form.layout]}</span>
           </div>
         )}
       </div>
-      {lake && <p className="text-[12px] text-muted-foreground">{LAYOUT_HINTS[form.layout]}</p>}
     </div>
   );
 }

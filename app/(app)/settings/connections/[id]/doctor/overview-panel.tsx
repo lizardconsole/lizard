@@ -54,7 +54,7 @@ export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: Ove
       </SettingsPanel>
 
       {tables.length > 0 && (
-        <section className="border-t pt-3" style={{ borderColor: "var(--border)" }}>
+        <section className="border-t pt-3 border-border">
           <div className="flex items-center justify-between gap-3 px-1 pb-2 flex-wrap">
             <h3 className="text-[13.5px] font-semibold">Tables ({tables.length})</h3>
             {findings.length > 0 && (

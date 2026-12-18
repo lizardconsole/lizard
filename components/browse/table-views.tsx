@@ -68,7 +68,7 @@ export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) 
         const f = cm.redacted ? null : formatCell(v, cm.widget, cm.optionLabels);
         return (
           <div key={cm.col.name} className="flex gap-2 text-[12px] min-w-0">
-            <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+            <span className="shrink-0 text-muted-foreground-faint">
               {cm.label}
             </span>
             <span className="truncate" style={{ color: f && !f.muted ? "var(--foreground)" : "var(--muted-foreground-faint)" }}>
@@ -97,10 +97,10 @@ export function GalleryView({ meta, rows, onOpen }: GalleryViewProps) {
           <Card
             key={i}
             size="sm"
-            className="p-0 cursor-pointer overflow-hidden hover:ring-2 hover:ring-[var(--primary)]"
+            className="p-0 cursor-pointer overflow-hidden hover:ring-2 hover:ring-primary"
             onClick={() => onOpen(row)}
           >
-            {img && <img src={img.url} alt="" className="w-full h-32 object-cover" style={{ background: "var(--muted)" }} />}
+            {img && <img src={img.url} alt="" className="w-full h-32 object-cover bg-muted" />}
             <div className="p-3">
               <div className="font-medium truncate">{displayValue(meta, row)}</div>
               <CardFields meta={meta} row={row} excludeColumns={img ? [img.column] : []} />
@@ -239,34 +239,29 @@ export function CalendarView({ meta, rows, dateField, groupCounts, cursor, onCur
         <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => step(1)}>
           <ChevronRight className="size-3.5" />
         </Button>
-        <span className="ml-2 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <span className="ml-2 text-[11.5px] text-muted-foreground-faint">
           by {meta.columns.find((c) => c.col.name === dateField)?.label ?? dateField}
         </span>
       </div>
       <div className="grid grid-cols-7 gap-1">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-          <div key={d} className="text-[11px] font-medium text-center pb-1" style={{ color: "var(--muted-foreground-faint)" }}>
+          <div key={d} className="text-[11px] font-medium text-center pb-1 text-muted-foreground-faint">
             {d}
           </div>
         ))}
         {cells.map((day, i) => (
           <div
             key={i}
-            className="min-h-20 rounded border p-1 text-[11px]"
-            style={{
-              borderColor: "var(--border)",
-              background: day ? "var(--card)" : "transparent",
-            }}
+            className={day ? "min-h-20 rounded border border-border bg-card p-1 text-[11px]" : "min-h-20 rounded border border-border p-1 text-[11px]"}
           >
             {day && (
               <>
-                <div style={{ color: "var(--muted-foreground-faint)" }}>{day}</div>
+                <div className="text-muted-foreground-faint">{day}</div>
                 <div className="space-y-0.5 mt-0.5">
                   {(byDay.get(day) ?? []).slice(0, CALENDAR_DAY_DISPLAY_LIMIT).map((row, j) => {
                     const chip = (
                       <button
-                        className="block w-full text-left truncate rounded px-1 py-0.5 hoverable cursor-pointer"
-                        style={{ background: "var(--primary-soft)", color: "var(--primary)" }}
+                        className="block w-full text-left truncate rounded px-1 py-0.5 hoverable cursor-pointer bg-primary-soft text-primary"
                         onClick={() => onOpen(row)}
                       >
                         {displayValue(meta, row)}
@@ -285,7 +280,7 @@ export function CalendarView({ meta, rows, dateField, groupCounts, cursor, onCur
                     );
                   })}
                   {totalFor(day) > CALENDAR_DAY_DISPLAY_LIMIT && (
-                    <div style={{ color: "var(--muted-foreground-faint)" }}>+{totalFor(day) - CALENDAR_DAY_DISPLAY_LIMIT} more</div>
+                    <div className="text-muted-foreground-faint">+{totalFor(day) - CALENDAR_DAY_DISPLAY_LIMIT} more</div>
                   )}
                 </div>
               </>
@@ -327,7 +322,7 @@ export function TreeView({ meta, rows, parentField, onOpen }: TreeViewProps) {
       {roots.map((row) => (
         <TreeNode key={idOf(row)} meta={meta} row={row} childrenOf={childrenOf} idOf={idOf} depth={0} onOpen={onOpen} />
       ))}
-      <p className="px-2 pt-1 text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      <p className="px-2 pt-1 text-[11px] text-muted-foreground-faint">
         Tree is built from the loaded page; deeper descendants may be on other pages.
       </p>
     </div>
@@ -350,8 +345,7 @@ function TreeNode({ meta, row, childrenOf, idOf, depth, onOpen }: TreeNodeProps)
     <div>
       <div className="flex items-center gap-1 rounded px-1 py-1 hoverable" style={{ paddingLeft: 4 + depth * 16 }}>
         <button
-          className="w-4 flex items-center justify-center shrink-0"
-          style={{ color: "var(--muted-foreground-faint)", visibility: kids.length ? "visible" : "hidden" }}
+          className={kids.length ? "w-4 flex items-center justify-center shrink-0 text-muted-foreground-faint" : "w-4 flex items-center justify-center shrink-0 text-muted-foreground-faint invisible"}
           onClick={() => setOpen((o) => !o)}
         >
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}

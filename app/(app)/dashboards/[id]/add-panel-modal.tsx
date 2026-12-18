@@ -64,8 +64,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
   if (preview?.error) {
     return (
       <div
-        className="rounded-md border px-3 py-2.5 text-[13px] overflow-y-auto"
-        style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+        className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] overflow-y-auto text-destructive"
       >
         {preview.error}
         {preview.spec.query.sql && <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />}
@@ -79,7 +78,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
           <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
         </div>
         <details className="mt-2 shrink-0">
-          <summary className="text-[12px] cursor-pointer" style={{ color: "var(--muted-foreground-faint)" }}>
+          <summary className="text-[12px] cursor-pointer text-muted-foreground-faint">
             SQL & data
           </summary>
           <div className="max-h-40 overflow-y-auto mt-1 space-y-2">
@@ -91,7 +90,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
     );
   }
   return (
-    <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+    <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
       {emptyMessage}
     </div>
   );
@@ -106,7 +105,7 @@ function OptionsSidebar({ preview, onChange }: OptionsSidebarProps) {
   return preview?.result ? (
     <SpecControls spec={preview.spec} result={preview.result} onChange={onChange} />
   ) : (
-    <div className="h-full flex items-center justify-center text-center text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+    <div className="h-full flex items-center justify-center text-center text-[12px] text-muted-foreground-faint">
       Options appear here once a preview has run.
     </div>
   );

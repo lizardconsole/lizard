@@ -90,7 +90,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
       }}
     >
       <div className="h-full flex flex-col">
-        <div className="shrink-0 border-b px-4 pt-4 pb-3" style={{ borderColor: "var(--border)" }}>
+        <div className="shrink-0 border-b px-4 pt-4 pb-3 border-border">
           <Breadcrumbs className="mb-3" items={[{ label: "Home", link: "/" }, { label: "Ask AI" }]} />
           <Card>
             <CardContent className="flex flex-wrap items-center gap-2">

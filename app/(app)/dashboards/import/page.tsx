@@ -53,7 +53,7 @@ export default function ImportDashboardPage() {
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
           <Upload className="size-4.5" /> Import a dashboard
         </h1>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Paste a dashboard exported from another Lizard, or drop its JSON file below. This creates a new dashboard — it doesn&apos;t touch
           anything existing.
         </p>
@@ -107,8 +107,7 @@ export default function ImportDashboardPage() {
 
           {error && (
             <div
-              className="rounded-md border px-3 py-2.5 text-[12.5px] whitespace-pre-wrap"
-              style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+              className="rounded-md border border-destructive/40 px-3 py-2.5 text-[12.5px] whitespace-pre-wrap text-destructive"
             >
               {error}
             </div>
@@ -166,9 +165,9 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
       <div className="space-y-1.5">
         {dashboard.panels.map((p, i) => (
           <div key={i} className="panel px-2.5 py-1.5 flex items-center gap-2 text-[12.5px]">
-            <LayoutGrid className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+            <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground-faint" />
             <span className="flex-1 min-w-0 truncate">{p.spec.title || "Untitled panel"}</span>
-            <span className="shrink-0" style={{ color: "var(--muted-foreground)" }}>
+            <span className="shrink-0 text-muted-foreground">
               {blockViewLabel(p.spec.view)}
             </span>
             <span className="tag shrink-0" style={{ fontSize: 10 }}>
@@ -197,7 +196,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
           <SectionLabel>Connections used</SectionLabel>
           <div className="flex flex-wrap items-center gap-1">
             {referenced.map((name) => (
-              <span key={name} className="tag gap-1" style={missing.includes(name) ? { color: "var(--warning)" } : undefined}>
+              <span key={name} className={missing.includes(name) ? "tag gap-1 text-warning" : "tag gap-1"}>
                 <Plug className="size-2.5" /> {name}
               </span>
             ))}
@@ -207,8 +206,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
 
       {missing.length > 0 && (
         <div
-          className="rounded-md border px-3 py-2.5 text-[12px] flex items-start gap-1.5"
-          style={{ color: "var(--warning)", borderColor: "color-mix(in srgb, var(--warning) 40%, transparent)" }}
+          className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] flex items-start gap-1.5 text-warning"
         >
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />
           <span className="min-w-0">
@@ -227,7 +225,7 @@ interface SectionLabelProps {
 
 function SectionLabel({ children }: SectionLabelProps) {
   return (
-    <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
+    <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">
       {children}
     </div>
   );

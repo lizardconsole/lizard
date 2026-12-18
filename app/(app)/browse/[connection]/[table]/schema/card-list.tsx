@@ -59,13 +59,12 @@ interface EmptyStateProps {
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
     <div
-      className="rounded-lg border border-dashed px-4 py-6 flex flex-col items-center text-center gap-1.5"
-      style={{ borderColor: "var(--border)" }}
+      className="rounded-lg border border-dashed px-4 py-6 flex flex-col items-center text-center gap-1.5 border-border"
     >
-      <Icon className="size-4" style={{ color: "var(--muted-foreground-faint)" }} />
+      <Icon className="size-4 text-muted-foreground-faint" />
       <p className="text-[13px] font-medium">{title}</p>
       {description && (
-        <p className="text-[12px] max-w-md" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[12px] max-w-md text-muted-foreground">
           {description}
         </p>
       )}
@@ -76,7 +75,7 @@ export function EmptyState({ icon: Icon, title, description, action }: EmptyStat
 
 export function NoMatch({ noun, query }: NoMatchProps) {
   return (
-    <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+    <p className="text-[12.5px] text-muted-foreground-faint">
       No {noun} match &ldquo;{query.trim()}&rdquo;.
     </p>
   );
@@ -113,8 +112,7 @@ export function SortableCard({ id, children }: SortableCardProps) {
     <button
       ref={setActivatorNodeRef}
       type="button"
-      className="shrink-0 cursor-grab active:cursor-grabbing touch-none rounded p-0.5 hover:bg-muted"
-      style={{ color: "var(--muted-foreground-faint)" }}
+      className="shrink-0 cursor-grab active:cursor-grabbing touch-none rounded p-0.5 hover:bg-muted text-muted-foreground-faint"
       title="Drag to reorder"
       aria-label={`Reorder ${id}`}
       {...attributes}

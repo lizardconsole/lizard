@@ -26,7 +26,7 @@ interface TruncationNoticeProps {
 function TruncationNotice({ result }: TruncationNoticeProps) {
   if (!result.truncated) return null;
   return (
-    <p className="mb-2 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+    <p className="mb-2 text-[11.5px] text-muted-foreground-faint">
       Grouping the first {result.rowCount.toLocaleString()} rows — the query returned more. Narrow it with a WHERE clause or aggregate in
       SQL for a complete picture.
     </p>
@@ -35,7 +35,7 @@ function TruncationNotice({ result }: TruncationNoticeProps) {
 
 function KanbanColumn({ children }: ChildrenProps) {
   return (
-    <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2" style={{ background: "var(--muted)" }}>
+    <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2 bg-muted">
       {children}
     </div>
   );
@@ -55,7 +55,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
 
   if (!result.columns.some((c) => c.name === groupBy)) {
     return (
-      <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
+      <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">
         Group-by column “{groupBy}” isn’t in this result.
       </p>
     );
@@ -69,7 +69,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
           <KanbanColumn key={value}>
             <div className="flex items-center gap-1.5 mb-1.5 px-0.5">
               <span className="text-[12.5px] font-medium truncate">{value || <NullValue />}</span>
-              <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              <span className="text-[11px] text-muted-foreground-faint">
                 {rows.length}
               </span>
             </div>
@@ -84,7 +84,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
                 >
                   <span className="block truncate font-medium">{text(row[title]) || <NullValue />}</span>
                   {cardFields.map((name) => (
-                    <span key={name} className="block truncate text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+                    <span key={name} className="block truncate text-[11.5px] text-muted-foreground">
                       {text(row[name]) || <NullValue />}
                     </span>
                   ))}
@@ -134,7 +134,7 @@ function GalleryCard({ row, title, imageField, fields, onRowClick }: GalleryCard
       className="panel flex flex-col overflow-hidden text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
     >
       {imageField && (
-        <div className="h-28 w-full shrink-0" style={{ background: "var(--muted)" }}>
+        <div className="h-28 w-full shrink-0 bg-muted">
           {image && <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" />}
         </div>
       )}
@@ -144,10 +144,10 @@ function GalleryCard({ row, title, imageField, fields, onRowClick }: GalleryCard
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11.5px]">
             {fields.map((name) => (
               <div key={name} className="contents">
-                <dt className="truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                <dt className="truncate text-muted-foreground-faint">
                   {name}
                 </dt>
-                <dd className="truncate" style={{ color: "var(--muted-foreground)" }}>
+                <dd className="truncate text-muted-foreground">
                   {text(row[name]) || <NullValue />}
                 </dd>
               </div>
@@ -216,8 +216,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
     <div className={`overflow-y-auto scrollbar-thin p-3 ${height ? "" : "h-full"} space-y-5`} style={height ? { height } : undefined}>
       {hasTitle && (
         <div
-          className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden"
-          style={{ borderColor: "var(--border)" }}
+          className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden border-border"
         >
           <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full opacity-10 bg-primary pointer-events-none blur-2xl" />
 
@@ -248,10 +247,9 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
           return (
             <div
               key={c.name}
-              className={`border-b pb-2 min-w-0 group relative flex flex-col justify-between hover:bg-muted/10 px-1.5 transition-colors ${
+              className={`border-b border-border pb-2 min-w-0 group relative flex flex-col justify-between hover:bg-muted/10 px-1.5 transition-colors ${
                 isLongText || isJson ? "sm:col-span-2" : ""
               }`}
-              style={{ borderColor: "var(--border)" }}
             >
               <div className="flex items-center justify-between mb-1 select-none">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{c.name}</span>

@@ -95,7 +95,7 @@ export default function EditTeamPage() {
         <h2 className="text-lg font-semibold">Edit team</h2>
 
         {isLoading || !seeded ? (
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] text-muted-foreground">
             Loading…
           </p>
         ) : (
@@ -130,7 +130,7 @@ export default function EditTeamPage() {
                     })
                   }
                 />
-                <p className="text-[11.5px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+                <p className="text-[11.5px] mt-1 text-muted-foreground-faint">
                   {isAdminTeam
                     ? `The "${ADMIN_TEAM}" name grants admin access and can't be changed.`
                     : "Unique identifier, e.g. for SSO role mapping."}
@@ -150,7 +150,7 @@ export default function EditTeamPage() {
               </div>
             </div>
             {error && (
-              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+              <p className="text-[12px] text-destructive">
                 {error}
               </p>
             )}

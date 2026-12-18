@@ -19,7 +19,7 @@ export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
     <div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          {isPk && <KeyRound className="size-3.5 shrink-0" style={{ color: "var(--warning)" }} aria-label="primary key" />}
+          {isPk && <KeyRound className="size-3.5 shrink-0 text-warning" aria-label="primary key" />}
           <span
             className={hasLabel ? "font-medium truncate" : "code font-medium truncate"}
             style={{ fontSize: 12.5 }}
@@ -29,14 +29,14 @@ export function ColumnHeader({ col, isPk, label, actions }: ColumnHeaderProps) {
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="tag max-w-40 truncate" style={{ color: "var(--foreground)" }} title={col.dataType}>
+          <span className="tag max-w-40 truncate text-foreground" title={col.dataType}>
             {col.dataType}
           </span>
           {actions}
         </div>
       </div>
       {hasLabel && (
-        <div className="code truncate mt-0.5" style={{ fontSize: 11, color: "var(--muted-foreground)" }} title={col.name}>
+        <div className="code truncate mt-0.5 text-[11px] text-muted-foreground" title={col.name}>
           {col.name}
         </div>
       )}
@@ -66,7 +66,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         {col.nullable ? (
           <Fact>nullable</Fact>
         ) : (
-          <span className="font-medium" style={{ color: "var(--foreground)" }}>
+          <span className="font-medium text-foreground">
             not null
           </span>
         )}
@@ -81,7 +81,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         {col.default && (
           <Fact>
             default{" "}
-            <span className="code truncate max-w-40 inline-block align-bottom" style={{ color: "var(--foreground)" }} title={col.default}>
+            <span className="code truncate max-w-40 inline-block align-bottom text-foreground" title={col.default}>
               {col.default}
             </span>
           </Fact>
@@ -90,7 +90,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
 
       {reference && (
         <div className="flex items-center gap-1 mt-1.5 min-w-0">
-          <ArrowRight className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+          <ArrowRight className="size-3 shrink-0 text-muted-foreground-faint" />
           <Link
             href={schemaHref({
               connection: reference.connection,
@@ -98,8 +98,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
               table: reference.table,
               tab: "columns",
             })}
-            className="code truncate hover:underline"
-            style={{ fontSize: 11.5, color: "var(--primary)" }}
+            className="code truncate hover:underline text-[11.5px] text-primary"
           >
             {reference.table}.{reference.column}
           </Link>
@@ -107,7 +106,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
       )}
 
       {showComment && col.comment && (
-        <p className="text-[12px] mt-1.5 wrap-break-word" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[12px] mt-1.5 wrap-break-word text-muted-foreground">
           {col.comment}
         </p>
       )}
@@ -132,7 +131,7 @@ export function ColumnFlags({ col, widget, hidden, hiddenInGrid, showOnCard, rea
   return (
     <div className="flex flex-wrap gap-1 mt-2">
       {WidgetIcon && widget && (
-        <span className="tag gap-1" style={{ color: "var(--primary)" }} title={`Rendered as a ${widget} field`}>
+        <span className="tag gap-1 text-primary" title={`Rendered as a ${widget} field`}>
           <WidgetIcon className="size-2.5" /> {widget}
         </span>
       )}
@@ -162,7 +161,7 @@ export function ColumnFlags({ col, widget, hidden, hiddenInGrid, showOnCard, rea
         </span>
       )}
       {redacted && (
-        <span className="tag gap-1" style={{ color: "var(--destructive)" }}>
+        <span className="tag gap-1 text-destructive">
           <ShieldAlert className="size-2.5" /> redacted
         </span>
       )}
@@ -176,7 +175,7 @@ interface FactProps {
 
 function Fact({ children }: FactProps) {
   return (
-    <span className="inline-flex items-center gap-1 min-w-0" style={{ color: "var(--muted-foreground)" }}>
+    <span className="inline-flex items-center gap-1 min-w-0 text-muted-foreground">
       {children}
     </span>
   );

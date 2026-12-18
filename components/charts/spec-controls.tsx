@@ -26,10 +26,10 @@ interface SectionProps extends ChildrenProps {
 function Section({ title, children }: SectionProps) {
   return (
     <div className="space-y-2">
-      <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
+      <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">
         {title}
       </div>
-      <div className="panel p-3 space-y-2.5" style={{ background: "var(--background)" }}>
+      <div className="panel p-3 space-y-2.5 bg-background">
         {children}
       </div>
     </div>
@@ -259,7 +259,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               placeholder="— row position —"
               className="w-full"
             />
-            <p className="text-[11px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[11px] mt-1 text-muted-foreground-faint">
               Identifies a card. A query result has no primary key of its own, so pick the column that does — without one, cards are keyed
               by position, a click can&apos;t say which row it was, and dragging stays off.
             </p>

@@ -55,15 +55,15 @@ function TeamCard({ team, href, onTagClick }: TeamCardProps) {
         }
       >
         <div className="min-w-0">
-          <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
+          <span className="font-medium text-[14px] text-foreground">
             {team.label}
           </span>
           {team.label !== team.name && (
-            <span className="code text-[11px] ml-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+            <span className="code text-[11px] ml-1.5 text-muted-foreground-faint">
               {team.name}
             </span>
           )}
-          <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[11.5px] mt-0.5 text-muted-foreground-faint">
             {team.memberCount} member{team.memberCount !== 1 ? "s" : ""} · {team.grantCount} connection
             {team.grantCount !== 1 ? "s" : ""} granted
           </p>
@@ -111,7 +111,7 @@ function AddingUsersBanner({ userIds, onCancel }: AddingUsersBannerProps) {
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-[12.5px]">
-      <span style={{ color: "var(--muted-foreground)" }}>
+      <span className="text-muted-foreground">
         <UserPlus className="mr-1.5 inline size-3.5 align-[-2px]" />
         Pick a team to add <span className="font-medium text-foreground">{who}</span> to.
       </span>
@@ -171,7 +171,7 @@ export function TeamsTab() {
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold">Teams</h2>
-        <p className="text-[13px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] mt-0.5 text-muted-foreground">
           {isAdmin
             ? "Grant connection access once per team instead of once per person. Members inherit every connection their team can read or write."
             : "Teams you manage. Members inherit every connection the team can read or write."}
@@ -213,11 +213,11 @@ export function TeamsTab() {
       <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Loading…
         </p>
       ) : teams.length === 0 ? (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           {search
             ? "No teams match that search."
             : isAdmin
@@ -233,7 +233,7 @@ export function TeamsTab() {
       )}
 
       {total > 0 && (
-        <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-center justify-between text-[12px] text-muted-foreground">
           <span>
             Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
           </span>

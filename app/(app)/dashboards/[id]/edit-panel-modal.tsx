@@ -41,7 +41,7 @@ interface PanelPreviewProps {
 function PanelPreview({ spec, preview }: PanelPreviewProps) {
   if (preview.error) {
     return (
-      <div className="rounded-md border px-4 py-3 text-[13px]" style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}>
+      <div className="rounded-md border border-destructive/40 px-4 py-3 text-[13px] text-destructive">
         {preview.error}
       </div>
     );
@@ -147,7 +147,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                 />
                 {queryDirty && (
                   <div className="flex justify-end">
-                    <span className="text-[12px]" style={{ color: "var(--warning)" }}>
+                    <span className="text-[12px] text-warning">
                       Query changed — run preview to see updated results
                     </span>
                   </div>

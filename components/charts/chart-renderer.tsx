@@ -353,8 +353,8 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   if (emptyReason) {
     return (
       <div
-        className="flex items-center justify-center h-full text-[13px]"
-        style={{ minHeight: typeof height === "number" ? height / 2 : undefined, color: "var(--muted-foreground)" }}
+        className="flex items-center justify-center h-full text-[13px] text-muted-foreground"
+        style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}
       >
         {emptyReason}
       </div>
@@ -416,7 +416,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
             </span>
           )}
         </div>
-        <div className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="text-[12px] text-muted-foreground">
           {y}
         </div>
         {sparklineOption && (

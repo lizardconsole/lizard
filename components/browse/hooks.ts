@@ -239,6 +239,14 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
   function setPref(prefKey: string, value: unknown) {
     if (!enabled) return;
     qc.setQueryData<Record<string, unknown>>(key, (old) => ({ ...old, [prefKey]: value }));
+    if (prefKey === "viewType") {
+      qc.setQueryData<Record<string, string>>(useTableViews.key(connectionId, schema), (old) => {
+        if (!old) return old;
+        const { [table]: _previous, ...rest } = old;
+        return typeof value === "string" && value !== "table" ? { ...rest, [table]: value } : rest;
+      });
+      qc.invalidateQueries({ queryKey: ["table-search"] });
+    }
     request.post("/api/table-prefs", { connectionId, schema, table, key: prefKey, value }).catch(() => {
       qc.invalidateQueries({ queryKey: key });
     });
@@ -246,6 +254,21 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
 
   return [data ?? {}, setPref, data !== undefined || isError] as const;
 }
+
+export function useTableViews(connectionId: string | undefined, schema: string | undefined) {
+  const { data } = useQuery<Record<string, string>>({
+    queryKey: useTableViews.key(connectionId, schema),
+    queryFn: ({ signal }) =>
+      request<Record<string, string>>("/api/table-prefs/views", { params: { connectionId, schema }, signal }),
+    enabled: !!connectionId && !!schema,
+    staleTime: Infinity,
+  });
+  return data ?? EMPTY_VIEWS;
+}
+
+useTableViews.key = (connectionId: string | undefined, schema: string | undefined) => ["table-views", connectionId, schema] as const;
+
+const EMPTY_VIEWS: Record<string, string> = {};
 
 export function useColumnWidths(connectionId: string | undefined, schema: string | undefined, table: string) {
   const [tablePrefs, setTablePref, loaded] = useTablePrefs(connectionId, schema, table);
@@ -541,8 +564,12 @@ export function useSchemaParam(): string | undefined {
   return useSearchParams().get("schema") ?? undefined;
 }
 
-export function tableHref(args: TableTarget): string {
-  return `/browse/${args.connection}/${encodeURIComponent(args.table)}${search({ schema: args.schema })}`;
+export interface TableLink extends TableTarget {
+  view?: string | undefined;
+}
+
+export function tableHref(args: TableLink): string {
+  return `/browse/${args.connection}/${encodeURIComponent(args.table)}${search({ schema: args.schema, view: args.view })}`;
 }
 
 export function recordHref(args: RecordHrefArgs): string {

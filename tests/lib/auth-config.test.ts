@@ -145,25 +145,28 @@ describe("env", () => {
   });
 });
 
-describe("env.str.array", () => {
+describe("env.array", () => {
   it("splits on commas exactly as written", () => {
     process.env.TEST_LIST = "import,export";
-    expect(env.str.array("TEST_LIST", [])).toEqual(["import", "export"]);
+    expect(env.array("TEST_LIST", [])).toEqual(["import", "export"]);
     process.env.TEST_LIST = "import, export";
-    expect(env.str.array("TEST_LIST", [])).toEqual(["import", " export"]);
+    expect(env.array("TEST_LIST", [])).toEqual(["import", " export"]);
     delete process.env.TEST_LIST;
-    expect(env.str.array("TEST_LIST", ["x"])).toEqual(["x"]);
+    expect(env.array("TEST_LIST", ["x"])).toEqual(["x"]);
   });
 
-  it("throws on an empty item", () => {
+  it("keeps empty items as written", () => {
     process.env.TEST_LIST = "import,,export";
-    expect(() => env.str.array("TEST_LIST", [])).toThrow("TEST_LIST has an empty item");
+    expect(env.array("TEST_LIST", [])).toEqual(["import", "", "export"]);
+    process.env.TEST_LIST = "";
+    expect(env.array("TEST_LIST", ["x"])).toEqual([""]);
+    expect(() => env.array.oneOf("TEST_LIST", new Set(["import"]), [])).toThrow('(got "")');
     delete process.env.TEST_LIST;
   });
 
-  it("checks items against the choices with oneOf.array", () => {
+  it("checks items against the choices with array.oneOf", () => {
     process.env.TEST_LIST = "import, export";
-    expect(() => env.oneOf.array("TEST_LIST", new Set(["import", "export"]), [])).toThrow('TEST_LIST may only list import, export (got " export")');
+    expect(() => env.array.oneOf("TEST_LIST", new Set(["import", "export"]), [])).toThrow('TEST_LIST may only list import, export (got " export")');
     delete process.env.TEST_LIST;
   });
 });

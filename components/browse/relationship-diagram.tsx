@@ -102,20 +102,13 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
   if (node.external) {
     return (
       <div
-        className="rounded-lg border px-3 py-2.5 text-[12.5px]"
-        style={{
-          width: NODE_WIDTH,
-          background: "var(--muted)",
-          borderColor: "var(--border)",
-          color: "var(--muted-foreground)",
-          opacity: 0.7,
-          position: "relative",
-        }}
+        className="relative rounded-lg border border-border bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground opacity-70"
+        style={{ width: NODE_WIDTH }}
       >
         <Handle type="target" position={Position.Left} id="in-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <Handle type="source" position={Position.Right} id="out-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <div className="font-medium truncate">{node.table}</div>
-        <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <div className="text-[11px] text-muted-foreground-faint">
           {node.schema} · external
         </div>
       </div>
@@ -126,17 +119,11 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
 
   return (
     <div
-      className="rounded-lg border overflow-hidden"
-      style={{
-        width: NODE_WIDTH,
-        background: "var(--card)",
-        borderColor: isFocus ? "var(--primary)" : "var(--border)",
-        borderWidth: isFocus ? 2 : 1,
-      }}
+      className={isFocus ? "rounded-lg border-2 border-primary bg-card overflow-hidden" : "rounded-lg border border-border bg-card overflow-hidden"}
+      style={{ width: NODE_WIDTH }}
     >
       <div
-        className="px-3 py-2 text-[13px] font-semibold cursor-pointer hoverable truncate"
-        style={{ borderBottom: "1px solid var(--border)" }}
+        className="px-3 py-2 text-[13px] font-semibold cursor-pointer hoverable truncate border-b border-border"
         onClick={(e) => {
           e.stopPropagation();
           onNavigate();
@@ -144,7 +131,7 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
       >
         {node.table}
         {rowEstimate && (
-          <span className="ml-1.5 font-normal text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <span className="ml-1.5 font-normal text-[11px] text-muted-foreground-faint">
             ≈{rowEstimate}
           </span>
         )}
@@ -168,12 +155,12 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
             <div
               key={col.name}
               id={domId}
-              className="relative flex items-center justify-between gap-2 px-3 text-[11.5px] code"
-              style={{
-                height: ROW_H,
-                background: isHighlighted ? "var(--primary-soft)" : undefined,
-                transition: "background-color 0.15s ease",
-              }}
+              className={
+                isHighlighted
+                  ? "relative flex items-center justify-between gap-2 px-3 text-[11.5px] code bg-primary-soft transition-colors duration-150"
+                  : "relative flex items-center justify-between gap-2 px-3 text-[11.5px] code transition-colors duration-150"
+              }
+              style={{ height: ROW_H }}
             >
               {incoming.has(col.name) && (
                 <Handle
@@ -203,8 +190,8 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
       </div>
       {canToggle && (
         <button
-          className="w-full text-left px-3 text-[11px] hoverable"
-          style={{ height: TOGGLE_ROW_H, color: "var(--muted-foreground)", borderTop: "1px solid var(--border)" }}
+          className="w-full text-left px-3 text-[11px] hoverable text-muted-foreground border-t border-border"
+          style={{ height: TOGGLE_ROW_H }}
           onClick={(e) => {
             e.stopPropagation();
             onToggleExpand();

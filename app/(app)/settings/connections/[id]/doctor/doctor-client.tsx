@@ -170,7 +170,7 @@ export function DoctorClient({ connection }: DoctorClientProps) {
             <EngineIcon engine={connection.engine} className="size-5" />
             AI doctor — {connection.label}
           </h2>
-          <p className="text-[13px] mt-1 max-w-2xl" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] mt-1 max-w-2xl text-muted-foreground">
             Proposes a human label and grouping tags for every table, and the relationships the schema implies but never declared as foreign
             keys. Each task runs on its own, and nothing is written until you apply it.
           </p>
@@ -194,10 +194,9 @@ export function DoctorClient({ connection }: DoctorClientProps) {
             )}
             {scan.connectionNote && (
               <div
-                className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3"
-                style={{ borderColor: "var(--border)" }}
+                className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3 border-border"
               >
-                <p className="text-[13px] flex items-center gap-1.5" style={{ color: "var(--muted-foreground)" }}>
+                <p className="text-[13px] flex items-center gap-1.5 text-muted-foreground">
                   <Info className="size-3.5 shrink-0" /> {scan.connectionNote}
                 </p>
                 <Button

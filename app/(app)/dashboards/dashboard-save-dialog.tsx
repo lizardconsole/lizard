@@ -89,7 +89,7 @@ export function DashboardSaveDialog({
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {description && (
-            <p className="text-[12px] -mt-1" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12px] -mt-1 text-muted-foreground">
               {description}
             </p>
           )}
@@ -110,10 +110,10 @@ export function DashboardSaveDialog({
             <label className="label">Tags</label>
             <TagsInput value={tags} onChange={setTags} suggestions={allTags} />
           </div>
-          <div className="flex items-center justify-between py-1 border-t border-b border-dashed" style={{ borderColor: "var(--border)" }}>
+          <div className="flex items-center justify-between py-1 border-t border-b border-dashed border-border">
             <div>
               <label className="label mb-0.5">Enable date-range picker</label>
-              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+              <p className="text-[11.5px] text-muted-foreground">
                 Adds a global time range control to the dashboard toolbar.
               </p>
             </div>
@@ -131,7 +131,7 @@ export function DashboardSaveDialog({
             />
           </div>
           {error && (
-            <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
+            <p className="text-[12.5px] text-destructive">
               {error}
             </p>
           )}

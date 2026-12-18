@@ -84,10 +84,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
           ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-primary"
           : "border-border/80 hover:border-primary/50",
       )}
-      style={{
-        width: DBML_NODE_WIDTH,
-        backgroundColor: "var(--card)",
-      }}
+      style={{ width: DBML_NODE_WIDTH }}
     >
       {/* Accent Header Bar */}
       <div
@@ -100,8 +97,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold opacity-70"
-              style={{ backgroundColor: "var(--muted)", color: "var(--muted-foreground)" }}
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold opacity-70 bg-muted text-muted-foreground"
             >
               {table.schema}
             </span>
@@ -110,7 +106,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
             </span>
           </div>
           {table.note && (
-            <p className="text-[10.5px] truncate mt-0.5" style={{ color: "var(--muted-foreground-faint)" }} title={table.note}>
+            <p className="text-[10.5px] truncate mt-0.5 text-muted-foreground-faint" title={table.note}>
               {table.note}
             </p>
           )}

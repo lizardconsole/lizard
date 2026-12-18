@@ -1,12 +1,12 @@
 import { env } from "./env";
 
-export type LLMProvider = "anthropic" | "openai" | "google" | "deepseek";
+const LLM_PROVIDERS = new Set(["anthropic", "openai", "google", "deepseek"] as const);
 
-export type LLMApi = "responses" | "chat";
+export type LLMProvider = typeof LLM_PROVIDERS extends ReadonlySet<infer T> ? T : never;
 
-const LLM_PROVIDERS: LLMProvider[] = ["anthropic", "openai", "google", "deepseek"];
+const LLM_APIS = new Set(["responses", "chat"] as const);
 
-const LLM_APIS: LLMApi[] = ["responses", "chat"];
+export type LLMApi = typeof LLM_APIS extends ReadonlySet<infer T> ? T : never;
 
 const LLM_URL_PARAMS = new Set(["provider", "model", "api"]);
 
@@ -25,39 +25,39 @@ export interface LLMSettings {
   baseURL: string;
 }
 
-export class AiConfigError extends Error {
+export class LLMConfigError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = "AiConfigError";
+    this.name = "LLMConfigError";
   }
 }
 
 function parseProvider(url: URL): LLMProvider {
-  const raw = url.searchParams.get("provider");
+  const raw = url.searchParams.get("provider") as LLMProvider | null;
   if (raw) {
-    if ((LLM_PROVIDERS as string[]).includes(raw)) return raw as LLMProvider;
-    throw new AiConfigError(`LIZARD_LLM_URL ?provider= must be one of ${LLM_PROVIDERS.join(", ")} (got "${raw}")`);
+    if (LLM_PROVIDERS.has(raw)) return raw;
+    throw new LLMConfigError(`LIZARD_LLM_URL ?provider= must be one of ${[...LLM_PROVIDERS].join(", ")} (got "${raw}")`);
   }
   const official = OFFICIAL_LLM_HOSTS[url.hostname];
   if (official) return official;
-  throw new AiConfigError(`LIZARD_LLM_URL can't tell which provider ${url.hostname} is — add ?provider=${LLM_PROVIDERS.join("|")}`);
+  throw new LLMConfigError(`LIZARD_LLM_URL can't tell which provider ${url.hostname} is — add ?provider=${[...LLM_PROVIDERS].join("|")}`);
 }
 
 function parseApi(url: URL, provider: LLMProvider): LLMApi | undefined {
-  const raw = url.searchParams.get("api");
+  const raw = url.searchParams.get("api") as LLMApi | null;
   if (provider !== "openai") {
-    if (raw) throw new AiConfigError(`LIZARD_LLM_URL ?api= only applies to provider openai`);
+    if (raw) throw new LLMConfigError(`LIZARD_LLM_URL ?api= only applies to provider openai`);
     return undefined;
   }
   if (!raw) return "responses";
-  if ((LLM_APIS as string[]).includes(raw)) return raw as LLMApi;
-  throw new AiConfigError(`LIZARD_LLM_URL ?api= must be one of ${LLM_APIS.join(", ")} (got "${raw}")`);
+  if (LLM_APIS.has(raw)) return raw;
+  throw new LLMConfigError(`LIZARD_LLM_URL ?api= must be one of ${[...LLM_APIS].join(", ")} (got "${raw}")`);
 }
 
 function parseModel(url: URL): string {
   const model = url.searchParams.get("model");
   if (model) return model;
-  throw new AiConfigError(`LIZARD_LLM_URL for ${url.hostname} needs ?model=<model>`);
+  throw new LLMConfigError(`LIZARD_LLM_URL for ${url.hostname} needs ?model=<model>`);
 }
 
 function parseBaseUrl(url: URL): string {
@@ -72,7 +72,7 @@ function parseBaseUrl(url: URL): string {
 export function parseLLMUrl(url: URL): LLMSettings {
   const unknown = [...url.searchParams.keys()].filter((key) => !LLM_URL_PARAMS.has(key));
   if (unknown.length > 0) {
-    throw new AiConfigError(`LIZARD_LLM_URL has unknown option(s) ${unknown.join(", ")} — only provider, model and api are supported`);
+    throw new LLMConfigError(`LIZARD_LLM_URL has unknown option(s) ${unknown.join(", ")} — only provider, model and api are supported`);
   }
   const provider = parseProvider(url);
   return {

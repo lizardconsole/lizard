@@ -33,7 +33,7 @@ export function ConnectionTeamAccessCard({ connectionId }: ConnectionTeamAccessC
             </span>
           )}
         </h3>
-        <Link href="/settings/teams" className="text-[12px] hover:underline" style={{ color: "var(--primary)" }}>
+        <Link href="/settings/teams" className="text-[12px] hover:underline text-primary">
           All teams
         </Link>
       </div>
@@ -47,9 +47,9 @@ export function ConnectionTeamAccessCard({ connectionId }: ConnectionTeamAccessC
                 href={`/settings/teams/${g.teamId}?tab=connections`}
                 className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-muted/60"
               >
-                <Users className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
+                <Users className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{g.teamName}</span>
-                <span className="flex shrink-0 items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
                   <span className="size-1.5 rounded-full" style={{ background: ACCESS_COLOR[g.access] }} />
                   {ACCESS_LABEL[g.access]}
                 </span>
@@ -59,7 +59,7 @@ export function ConnectionTeamAccessCard({ connectionId }: ConnectionTeamAccessC
           ))}
         </ul>
       ) : (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           No team can reach this connection yet. Grant it from a team&apos;s Connection access tab.
         </p>
       )}

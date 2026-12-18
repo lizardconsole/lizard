@@ -144,7 +144,7 @@ function FieldInput({ meta, cm, row, value, fieldId, onChange, onJsonChange }: R
     return (
       <div className="code flex h-8 w-full items-center rounded-full border border-input bg-card px-3 py-1 text-sm opacity-70">
         {row ? toInputValue(cm, row[name]) || "∅" : "∅"}
-        <span className="ml-2" style={{ color: "var(--muted-foreground-faint)", fontSize: 11 }}>
+        <span className="ml-2 text-[11px] text-muted-foreground-faint">
           binary — not editable here
         </span>
       </div>
@@ -336,19 +336,19 @@ export function RowEditorField(props: RowEditorFieldProps) {
     <div className={WIDE_WIDGETS.has(cm.widget) ? "sm:col-span-2" : undefined}>
       <label className="label" htmlFor={fieldId}>
         {cm.label}
-        {cm.required && !cm.readonly && <span style={{ color: "var(--destructive)" }}> *</span>}
-        <span className="ml-2 code" style={{ color: "var(--muted-foreground-faint)", fontSize: 10.5 }}>
+        {cm.required && !cm.readonly && <span className="text-destructive"> *</span>}
+        <span className="ml-2 code text-[10.5px] text-muted-foreground-faint">
           {cm.col.udtName}
         </span>
       </label>
       <FieldInput {...props} />
       {error && (
-        <p className="text-[12px] mt-1" style={{ color: "var(--destructive)" }}>
+        <p className="text-[12px] mt-1 text-destructive">
           {error}
         </p>
       )}
       {cm.help && !error && (
-        <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+        <p className="text-[12px] mt-1 text-muted-foreground-faint">
           {cm.help}
         </p>
       )}

@@ -92,7 +92,7 @@ function EditRowView() {
       ) : error || !pk || !row ? (
         <Card>
           <CardContent>
-            <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+            <p className="text-[13px] text-destructive">
               {error instanceof Error ? error.message : "Couldn't load this row — it may have been deleted since you last saw it."}
             </p>
           </CardContent>
@@ -123,7 +123,7 @@ export function EditRowPageClient() {
   return (
     <Suspense
       fallback={
-        <div className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="text-[13px] text-muted-foreground">
           Loading…
         </div>
       }

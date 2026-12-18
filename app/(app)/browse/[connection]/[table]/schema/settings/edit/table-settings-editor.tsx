@@ -64,12 +64,12 @@ function KeyColumns({ meta, value, onChange }: KeyColumnsProps) {
               onClick={() => onChange(active ? value.filter((v) => v !== c.name) : [...value, c.name])}
             >
               {c.name}
-              {c.name === guess && <span style={{ color: "var(--muted-foreground-faint)" }}> · suggested</span>}
+              {c.name === guess && <span className="text-muted-foreground-faint"> · suggested</span>}
             </Chip>
           );
         })}
       </div>
-      <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12px] text-muted-foreground">
         {value.length === 0 ? "No key: click the column, or columns, that identify one row." : `Key: ${value.join(", ")}`}
       </p>
     </div>
@@ -174,7 +174,7 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
     },
     sidebar: {
       content: (
-        <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
           <Switch
             size="sm"
             checked={!state.hidden}
@@ -191,7 +191,7 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
     search: {
       hint: "⌘K, on by default",
       content: (
-        <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
           <Switch
             size="sm"
             checked={state.searchable}
@@ -294,7 +294,7 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
       <SettingsList rows={rows} />
 
       {tableKey.error && (
-        <p className="text-[12px] mt-2 text-right" style={{ color: "var(--destructive)" }}>
+        <p className="text-[12px] mt-2 text-right text-destructive">
           {tableKey.error}
         </p>
       )}

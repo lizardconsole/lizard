@@ -3,8 +3,8 @@ import { ok, fail } from "@/lib/api";
 import { createSearchParams } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
-import { listConnections } from "@/lib/metadata/store";
-import { runTableSearch } from "@/lib/data/table-search";
+import { listConnections, listUserTableViews } from "@/lib/metadata/store";
+import { runTableSearch, tableViewKey } from "@/lib/data/table-search";
 
 const getQuery = createSearchParams({
   q: z.string().trim().default(""),
@@ -24,7 +24,9 @@ export async function GET(req: Request) {
     if (readable !== "all") conns = conns.filter((c) => readable.has(c.id));
     if (connectionPrefix) conns = conns.filter((c) => c.name.toLowerCase().startsWith(connectionPrefix));
 
-    const result = await runTableSearch(conns, { q, schema: schema || undefined });
+    const saved = await listUserTableViews(user.id);
+    const views = new Map(saved.map((v) => [tableViewKey(v.connectionId, v.schema, v.table), v.view]));
+    const result = await runTableSearch(conns, { q, schema: schema || undefined, views });
     return ok(result);
   } catch (e) {
     return fail(e);

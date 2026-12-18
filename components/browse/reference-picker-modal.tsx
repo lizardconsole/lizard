@@ -134,12 +134,12 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
               maxHeight="calc(88vh - 220px)"
             />
           ) : (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[13px] text-muted-foreground">
               Loading…
             </p>
           )}
           {isLoading && (
-            <p className="px-1 py-2 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="px-1 py-2 text-[12px] text-muted-foreground-faint">
               Loading…
             </p>
           )}
@@ -153,7 +153,7 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
           suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
           className="mt-3"
         >
-          <span style={{ color: "var(--muted-foreground-faint)" }}>Click a row to select it</span>
+          <span className="text-muted-foreground-faint">Click a row to select it</span>
         </Pagination.Simple>
       </DialogContent>
     </Dialog>

@@ -36,7 +36,7 @@ export function UriTabFields({
 }: UriTabFieldsProps) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">
         <div>
           <label className="label" htmlFor={`${id}-uri-label`}>
             Label (display name, defaults to the identifier)
@@ -70,12 +70,7 @@ export function UriTabFields({
           {...NO_AUTOFILL}
         />
         {uriMsg && (
-          <p
-            className="text-[12px] mt-1 flex items-center gap-1"
-            style={{
-              color: uriMsg.startsWith("Parsed") ? "var(--success)" : "var(--warning)",
-            }}
-          >
+          <p className={`text-[12px] mt-1 flex items-center gap-1 ${uriMsg.startsWith("Parsed") ? "text-success" : "text-warning"}`}>
             {uriMsg.startsWith("Parsed") && <Check className="size-3.5" />}
             {uriMsg}
           </p>
@@ -92,7 +87,7 @@ export function UriTabFields({
               <Switch checked={uriAccess === "readwrite"} onCheckedChange={(checked) => setUriAccess(checked ? "readwrite" : "readonly")} />
               {uriAccess === "readwrite" ? "Read-write" : "Read-only"}
             </label>
-            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12px] mt-1 text-muted-foreground">
               {uriAccess === "readonly"
                 ? "Saved without write credentials — this connection can only be browsed, not edited."
                 : "The URI's credentials are used for both reading and writing."}
@@ -106,7 +101,7 @@ export function UriTabFields({
               <Switch id={`${id}-ssl`} checked={form.ssl} onCheckedChange={(checked) => setForm((f) => ({ ...f, ssl: checked }))} />
               {form.ssl ? "Enabled" : "Disabled"}
             </label>
-            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12px] mt-1 text-muted-foreground">
               Not sure how to add SSL to the URI itself? Toggle this instead of appending{" "}
               {form.engine === "mongo" ? "?ssl=true" : "?sslmode=require"} yourself.
             </p>

@@ -41,12 +41,12 @@ export function SettingsList({ rows }: SettingsListProps) {
             style={i > 0 ? { borderTop: "1px solid var(--border)" } : undefined}
           >
             <div>
-              <span className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-                <Icon className="size-3.5" style={{ color: "var(--muted-foreground-faint)" }} />
+              <span className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+                <Icon className="size-3.5 text-muted-foreground-faint" />
                 {label}
               </span>
               {row.hint && (
-                <p className="text-[11px] mt-0.5 pl-5.5" style={{ color: "var(--muted-foreground-faint)" }}>
+                <p className="text-[11px] mt-0.5 pl-5.5 text-muted-foreground-faint">
                   {row.hint}
                 </p>
               )}

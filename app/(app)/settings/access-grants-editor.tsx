@@ -113,7 +113,7 @@ function GrantRow({ grant, actions }: GrantRowProps) {
   return (
     <li className="group flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
-        <Database className="size-3.5" style={{ color: "var(--muted-foreground)" }} />
+        <Database className="size-3.5 text-muted-foreground" />
       </span>
       <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{grant.connectionName}</span>
       <Tabs value={grant.access} onValueChange={(v) => changeAccess(v as Access)}>
@@ -203,14 +203,14 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
           <label className="label">Connections</label>
           <ConnectionsPicker value={names} onChange={setNames} max={Number.POSITIVE_INFINITY} className="w-full" />
           {skipped > 0 && (
-            <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="mt-1 text-[11.5px] text-muted-foreground-faint">
               Connections this team already has are skipped.
             </p>
           )}
           {createHref && (
-            <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="mt-2 text-[12px] text-muted-foreground">
               Not in the list?{" "}
-              <Link href={createHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
+              <Link href={createHref} className="font-medium hover:underline text-primary">
                 Create a new connection
               </Link>
             </p>
@@ -224,12 +224,12 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
             onChange={(o) => o && setAccess(o.value)}
             className="w-full"
           />
-          <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">
             Writing also needs the member to be an editor or manager.
           </p>
         </div>
         {error && (
-          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+          <p className="text-[12px] text-destructive">
             {error}
           </p>
         )}
@@ -282,7 +282,7 @@ export function ConnectionGrantsEditor({ teamId, invalidateQueryKey }: Connectio
 
   return (
     <section className="flex min-w-0 flex-col">
-      <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12.5px] text-muted-foreground">
         What this team can reach. Writing also needs the member to be an editor or manager.
       </p>
 

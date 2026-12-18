@@ -27,7 +27,7 @@ export function ApplyButton({
 
   if (applied) {
     return (
-      <span className="inline-flex items-center gap-1 text-[12px] px-2" style={{ color: "var(--success)" }}>
+      <span className="inline-flex items-center gap-1 text-[12px] px-2 text-success">
         <Check className="size-3.5" /> {appliedLabel}
       </span>
     );

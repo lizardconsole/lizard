@@ -104,7 +104,7 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
                 }}
               />
             ) : (
-              <p className="text-[12.5px] leading-5" style={{ color: "var(--muted-foreground)" }}>
+              <p className="text-[12.5px] leading-5 text-muted-foreground">
                 {VISIBILITY_LABELS[dashboardVisibility(dash)]}. Only managers of its teams, its owner or an admin can change this.
               </p>
             )}
@@ -124,11 +124,11 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
                 (dash.ownerName || dash.ownerEmail) && (
                   <div>
                     {dash.ownerName ?? dash.ownerEmail}
-                    {dash.ownerName && dash.ownerEmail && <span style={{ color: "var(--muted-foreground)" }}> · {dash.ownerEmail}</span>}
+                    {dash.ownerName && dash.ownerEmail && <span className="text-muted-foreground"> · {dash.ownerEmail}</span>}
                   </div>
                 )
               )}
-              <div className="mt-1" style={{ color: "var(--muted-foreground)" }}>
+              <div className="mt-1 text-muted-foreground">
                 Created {new Date(dash.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </div>
             </div>
@@ -148,7 +148,7 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
           Reset
         </Button>
         {dirty && (
-          <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <span className="text-[12px] text-muted-foreground-faint">
             Unsaved changes
           </span>
         )}
@@ -156,10 +156,10 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
 
       {dash.canManage && (
         <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
-          <div className="text-[13px] font-semibold" style={{ color: "var(--destructive)" }}>
+          <div className="text-[13px] font-semibold text-destructive">
             Danger zone
           </div>
-          <p className="text-[12px] mt-1 mb-3" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[12px] mt-1 mb-3 text-muted-foreground">
             Deletes this dashboard and its {pluralize(dash.panels.length, "panel")}. This can&apos;t be undone.
           </p>
           <Button variant="destructive" onClick={deleteDashboard}>

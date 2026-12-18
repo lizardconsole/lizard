@@ -48,8 +48,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
         <span className="text-[13px] font-medium">{variable.label || variable.name}</span>
         <button
           type="button"
-          className="text-[11px] code hover:text-foreground"
-          style={{ color: "var(--muted-foreground-faint)" }}
+          className="text-[11px] code text-muted-foreground-faint hover:text-foreground"
           title="Copy token"
           onClick={() => copyText(token)}
         >
@@ -58,7 +57,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
         <span className="tag" style={{ fontSize: 10 }}>
           {VAR_TYPE_LABEL[variable.type as keyof typeof VAR_TYPE_LABEL] ?? variable.type}
         </span>
-        <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <span className="text-[11px] text-muted-foreground-faint">
           {variableSummary(variable)}
         </span>
         <span className="flex-1" />
@@ -78,7 +77,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <p className="w-fit cursor-default text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="w-fit cursor-default text-[11.5px] text-muted-foreground-faint">
                 Used by {pluralize(usedBy.length, "panel")}
               </p>
             }
@@ -98,7 +97,7 @@ function DateRangeCard({ dash, patch }: SettingsTabProps) {
       <div className="flex items-center gap-3">
         <div className="min-w-0">
           <div className="text-[13px] font-medium">Date range</div>
-          <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[11.5px] text-muted-foreground-faint">
             Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as <span className="code">{"${datetime.from}"}</span>{" "}
             / <span className="code">{"${datetime.to}"}</span>.
           </p>
@@ -162,7 +161,7 @@ export function VariablesTab({ dash, patch }: SettingsTabProps) {
       <DateRangeCard dash={dash} patch={patch} />
 
       {variables.length === 0 && (
-        <Card className="px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <Card className="px-6 py-10 text-center text-[13px] text-muted-foreground">
           No variables yet. Variables let a viewer filter every panel at once — add one and reference it in a panel's SQL as{" "}
           <span className="code">{"${name}"}</span>.
         </Card>

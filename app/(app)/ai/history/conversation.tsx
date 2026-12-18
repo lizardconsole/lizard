@@ -35,8 +35,7 @@ export function Conversation({ conversation, active, onNavigate, onDeleted }: Co
       >
         <div className="flex items-center gap-1.5 mb-0.5 w-full">
           <span
-            className="text-[10.5px] font-semibold uppercase tracking-wider truncate"
-            style={{ color: "var(--muted-foreground-faint)" }}
+            className="text-[10.5px] font-semibold uppercase tracking-wider truncate text-muted-foreground-faint"
           >
             {conversation.scope.join(", ")}
           </span>

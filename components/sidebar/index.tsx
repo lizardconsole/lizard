@@ -100,7 +100,7 @@ function PinnedSubmenu({ group, max, moreHref, pathname }: PinnedSubmenuProps) {
           {group.items.length > max && (
             <SidebarMenuSubItem>
               <SidebarMenuSubButton size="sm" render={<Link href={moreHref} />}>
-                <span style={{ color: "var(--muted-foreground-faint)" }}>More pinned…</span>
+                <span className="text-muted-foreground-faint">More pinned…</span>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           )}
@@ -275,8 +275,7 @@ export function Sidebar() {
                 </span>
                 <span className="group-data-[collapsible=icon]:hidden">Explore</span>
                 <span
-                  className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
-                  style={{ color: "var(--muted-foreground-faint)" }}
+                  className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint"
                 >
                   ⌘E
                 </span>
@@ -290,8 +289,7 @@ export function Sidebar() {
                   </span>
                   <span className="group-data-[collapsible=icon]:hidden">Ask AI</span>
                   <span
-                    className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
-                    style={{ color: "var(--muted-foreground-faint)" }}
+                    className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint"
                   >
                     ⌘I
                   </span>
@@ -312,8 +310,7 @@ export function Sidebar() {
                     <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                     {item.href === "/settings/connections" && (
                       <span
-                        className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
-                        style={{ color: "var(--muted-foreground-faint)" }}
+                        className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint"
                       >
                         ⌘,
                       </span>
@@ -347,7 +344,7 @@ export function Sidebar() {
             className="w-full"
           />
           {schemasError && (
-            <p className="text-[11.5px] mt-1 px-2" style={{ color: "var(--destructive)" }} title={schemasError.message}>
+            <p className="text-[11.5px] mt-1 px-2 text-destructive" title={schemasError.message}>
               connection error
             </p>
           )}
@@ -421,9 +418,8 @@ export function Sidebar() {
                         {matches.slice(0, 50).map((s) => (
                           <Button
                             variant="ghost"
-                            className="w-full justify-start rounded px-2 text-[13px] hoverable"
+                            className="w-full justify-start rounded px-2 text-[13px] hoverable text-muted-foreground"
                             key={s}
-                            style={{ color: "var(--muted-foreground)" }}
                             onClick={() => {
                               persist([...loaded, s]);
                               setAddingSchema(false);
@@ -435,12 +431,12 @@ export function Sidebar() {
                           </Button>
                         ))}
                         {matches.length > 50 && (
-                          <p className="px-2 py-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                          <p className="px-2 py-1 text-[11.5px] text-muted-foreground-faint">
                             …{matches.length - 50} more — keep typing to narrow
                           </p>
                         )}
                         {matches.length === 0 && (
-                          <p className="px-2 py-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                          <p className="px-2 py-1 text-[11.5px] text-muted-foreground-faint">
                             No schemas match
                           </p>
                         )}
@@ -474,7 +470,7 @@ export function Sidebar() {
         <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin group-data-[collapsible=icon]:hidden">
           {conn && !schemasError && schemasLoading && <TableListSkeleton />}
           {conn && !schemasError && !schemasLoading && allSchemas.length === 0 && (
-            <p className="px-2.5 py-2 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="px-2.5 py-2 text-[12px] text-muted-foreground-faint">
               No tables in this database.
             </p>
           )}
@@ -498,15 +494,14 @@ export function Sidebar() {
           {showHidden && conn && !schemasError && (
             <Button
               variant="ghost"
-              className="flex items-center gap-1 mx-2.5 mt-1 mb-2 text-[12px] hoverable px-1 rounded"
-              style={{ color: "var(--muted-foreground-faint)" }}
+              className="flex items-center gap-1 mx-2.5 mt-1 mb-2 text-[12px] hoverable px-1 rounded text-muted-foreground-faint"
               onClick={() => setShowHidden(false)}
             >
               <span>⊘</span> hide hidden
             </Button>
           )}
           {conn && !schemasError && tableQ && (
-            <p className="px-2.5 pt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="px-2.5 pt-1 text-[11.5px] text-muted-foreground-faint">
               filtering by "{tableSearch}"
             </p>
           )}
@@ -516,11 +511,11 @@ export function Sidebar() {
       <SidebarFooter className="border-t">
         <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-stretch">
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
+            <p className="text-[13px] font-medium truncate text-foreground">
               {user?.name || user?.email}
             </p>
             {user?.name && (
-              <p className="text-[11px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="text-[11px] truncate text-muted-foreground-faint">
                 {user.email}
               </p>
             )}

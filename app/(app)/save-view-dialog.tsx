@@ -98,14 +98,14 @@ export function SaveViewDialog({ spec, defaultName = "", existing, onClose, onSa
         <label className="flex items-center justify-between gap-3" htmlFor={`${id}-shared`}>
           <span>
             <span className="label mb-0.5">Share with everyone</span>
-            <span className="block text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+            <span className="block text-[11.5px] text-muted-foreground">
               People who can read these connections will see it. Off keeps it to you.
             </span>
           </span>
           <Switch id={`${id}-shared`} checked={shared} onCheckedChange={setShared} />
         </label>
         {error && (
-          <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
+          <p className="text-[12.5px] text-destructive">
             {error}
           </p>
         )}

@@ -47,12 +47,12 @@ function ExpressionField({ id, engine, value, onChange, error, warning }: Expres
         />
       )}
       {error && (
-        <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
+        <p className="mt-1 text-[12px] text-destructive">
           {error}
         </p>
       )}
       {!error && warning && (
-        <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
+        <p className="mt-1 text-[12px] text-destructive">
           {warning}
         </p>
       )}
@@ -160,7 +160,7 @@ export function AddColumnDialog({ engine, connection, schema, table, existingNam
               className="w-full"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={draft.hidden} onChange={(e) => setDraft((d) => ({ ...d, hidden: e.target.checked }))} />
               hidden

@@ -52,9 +52,9 @@ function ViewCard({ view, deletable, activeTags, onToggleTag, onDelete }: ViewCa
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-semibold text-[14px] truncate">{view.name}</span>
-          {!view.shared && <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />}
+          {!view.shared && <Lock className="size-3 shrink-0 text-muted-foreground-faint" aria-label="Private" />}
         </div>
-        <div className="text-[12px] mt-0.5 truncate" style={{ color: "var(--muted-foreground)" }}>
+        <div className="text-[12px] mt-0.5 truncate text-muted-foreground">
           {blockViewLabel(view.spec.view)} · {view.spec.query.connections.join(", ")}
         </div>
         {view.tags.length > 0 && (
@@ -163,7 +163,7 @@ export function SavedViewsList() {
       )}
 
       {!isLoading && visible.length === 0 && (
-        <div className="panel px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="panel px-6 py-10 text-center text-[13px] text-muted-foreground">
           {filtering ? (
             <>
               No views match these filters.{" "}

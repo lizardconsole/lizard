@@ -4,6 +4,7 @@ import { CircleCheck, CircleX, Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTick } from "@/hooks/timer";
 import { request } from "@/lib/request";
+import { cn } from "@/lib/utils";
 import type { ExportStreamProgress } from "@/lib/exports/streams";
 import {
   type ActiveExportStream,
@@ -28,8 +29,8 @@ interface StatusIconProps {
 
 function StatusIcon({ progress, className }: StatusIconProps) {
   if (isExportStreaming(progress)) return <Loader2 className={`${className} animate-spin`} />;
-  if (progress.status === "done") return <CircleCheck className={className} style={{ color: "var(--success)" }} />;
-  return <CircleX className={className} style={progress.status === "error" ? { color: "var(--destructive)" } : undefined} />;
+  if (progress.status === "done") return <CircleCheck className={cn(className, "text-success")} />;
+  return <CircleX className={cn(className, progress.status === "error" && "text-destructive")} />;
 }
 
 function statusMessage(stream: ActiveExportStream): string {
@@ -67,7 +68,7 @@ function ExportStreamDialog({ stream }: ExportStreamDialogProps) {
     <Dialog open onOpenChange={(v) => !v && (streaming ? hide() : close())}>
       <DialogContent className="flex flex-col gap-3" style={{ width: 520, maxWidth: "95vw" }}>
         <DialogTitle>Export — {stream.filename}</DialogTitle>
-        <div className="flex flex-col items-center gap-2 py-8 text-[13px] text-center" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex flex-col items-center gap-2 py-8 text-[13px] text-center text-muted-foreground">
           <StatusIcon progress={stream.progress} className="size-5" />
           <span className="tabular-nums">{statusMessage(stream)}</span>
           {stream.progress.status === "streaming" && (
@@ -151,7 +152,7 @@ export function ExportStreams() {
             >
               <StatusIcon progress={s.progress} className="size-3.5" />
               <span className="max-w-56 truncate">{s.filename}</span>
-              <span className="tabular-nums" style={{ color: "var(--muted-foreground)" }}>
+              <span className="tabular-nums text-muted-foreground">
                 {rowsLabel(s.progress.rowCount)}
               </span>
             </Button>

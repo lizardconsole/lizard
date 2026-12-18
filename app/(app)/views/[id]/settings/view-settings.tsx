@@ -44,7 +44,7 @@ export function ViewSettings({ id }: ViewSettingsProps) {
 
   if (error)
     return (
-      <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+      <p className="text-[13px] text-destructive">
         {error.message}
       </p>
     );
@@ -108,7 +108,7 @@ export function ViewSettings({ id }: ViewSettingsProps) {
             <label className="flex max-w-sm items-center justify-between gap-3" htmlFor="view-shared">
               <span>
                 <span className="label mb-0.5">Share with everyone</span>
-                <span className="block text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+                <span className="block text-[11.5px] text-muted-foreground">
                   People who can read these connections will see it. Off keeps it to you.
                 </span>
               </span>

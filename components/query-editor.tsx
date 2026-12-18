@@ -44,7 +44,7 @@ interface HintProps {
 
 function Hint({ children }: HintProps) {
   return (
-    <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+    <p className="text-[11px] text-muted-foreground-faint">
       {children}
     </p>
   );
@@ -100,7 +100,7 @@ interface QueryLanguageToggleProps {
 function QueryLanguageToggle({ language, onChange }: QueryLanguageToggleProps) {
   const id = useId();
   return (
-    <label htmlFor={id} className="flex items-center gap-2 text-[12.5px] cursor-pointer" style={{ color: "var(--muted-foreground)" }}>
+    <label htmlFor={id} className="flex items-center gap-2 text-[12.5px] cursor-pointer text-muted-foreground">
       <Switch id={id} size="sm" checked={language === "sql"} onCheckedChange={(sql) => onChange(sql ? "sql" : "mongo")} />
       Use SQL (DuckDB)
     </label>

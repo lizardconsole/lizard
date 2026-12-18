@@ -130,7 +130,7 @@ export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatus
   const failure = data ? (data.read ?? data.write) : null;
   if (!failure) return null;
   return (
-    <p className="text-[11.5px] mt-1.5 line-clamp-2" style={{ color: "var(--destructive)" }}>
+    <p className="text-[11.5px] mt-1.5 line-clamp-2 text-destructive">
       {failure}
     </p>
   );
@@ -152,8 +152,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
       {openable && <Link href={`/settings/connections/${c.id}`} aria-label={c.label} className="absolute inset-0" />}
       <div className="pointer-events-none relative flex items-start gap-3">
         <div
-          className="shrink-0 grid place-items-center size-10 rounded-lg border"
-          style={{ borderColor: "var(--border)", background: "var(--muted)" }}
+          className="shrink-0 grid place-items-center size-10 rounded-lg border border-border bg-muted"
         >
           <EngineIcon engine={c.engine} className="size-6" />
         </div>
@@ -162,7 +161,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold text-[14px] shrink-0">{c.label}</span>
             {c.label !== c.name && (
-              <span className="text-[12px] code shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+              <span className="text-[12px] code shrink-0 text-muted-foreground-faint">
                 {c.name}
               </span>
             )}
@@ -189,7 +188,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
               )}
             </div>
           </div>
-          <p className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[12.5px] mt-1 code truncate text-muted-foreground">
             {c.host}:{c.port}/{c.database}
           </p>
           {c.tags?.length > 0 && (
@@ -216,8 +215,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
       </div>
       {isAdmin && (
         <label
-          className="absolute right-4 bottom-3 z-10 flex items-center gap-2 text-[13px] select-none cursor-pointer"
-          style={{ color: "var(--muted-foreground)" }}
+          className="absolute right-4 bottom-3 z-10 flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground"
         >
           <Switch size="sm" checked={!c.disabled} disabled={isToggling} onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)} />
           {c.disabled ? "Disabled" : "Enabled"}
@@ -263,7 +261,7 @@ export function ConnectionsTab() {
   return (
     <div>
       <h2 className="text-lg font-semibold">Connections</h2>
-      <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[13px] mb-6 text-muted-foreground">
         Register each microservice&apos;s database (Postgres, MySQL, or MongoDB). Paste a connection URI or fill the fields, test it, then
         Lizard introspects every schema and makes the whole fleet browsable, editable, and queryable.
       </p>
@@ -306,7 +304,7 @@ export function ConnectionsTab() {
       ) : connections?.length === 0 ? (
         <Card className="px-6 py-10 text-center">
           <p className="text-[14px] mb-1">No connections yet</p>
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] text-muted-foreground">
             Add your first database to get a browsable console in seconds.
           </p>
         </Card>
@@ -328,7 +326,7 @@ export function ConnectionsTab() {
 
       {!isLoading && total > config.DEFAULT_PAGE_SIZE && (
         <div className="flex items-center justify-between gap-3 px-1 py-2">
-          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[12.5px] text-muted-foreground-faint">
             Showing {pageIndex * config.DEFAULT_PAGE_SIZE + 1}–{pageIndex * config.DEFAULT_PAGE_SIZE + (connections?.length ?? 0)} of{" "}
             {total} connections
           </p>

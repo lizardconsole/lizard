@@ -25,8 +25,7 @@ export function FilterInput({ value, onChange, placeholder, className = "w-64" }
   return (
     <div className={`relative ${className}`}>
       <Filter
-        className="size-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-        style={{ color: "var(--muted-foreground-faint)" }}
+        className="size-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground-faint"
       />
       <Input
         value={value}
@@ -40,8 +39,7 @@ export function FilterInput({ value, onChange, placeholder, className = "w-64" }
           onClick={() => onChange("")}
           title="Clear filter"
           aria-label="Clear filter"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 hover:bg-muted"
-          style={{ color: "var(--muted-foreground)" }}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 hover:bg-muted text-muted-foreground"
         >
           <X className="size-3" />
         </button>

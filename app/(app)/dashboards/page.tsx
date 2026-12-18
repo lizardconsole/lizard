@@ -25,6 +25,7 @@ import { useDebounced } from "@/hooks/timer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { useConfirm } from "@/hooks/alert";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useDashboards } from "@/components/charts/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -97,7 +98,7 @@ export default function DashboardsPage() {
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Dashboards" }]} />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1">Dashboards</h1>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or several at once.
         </p>
       </div>
@@ -194,16 +195,16 @@ export default function DashboardsPage() {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
                     {d.pinned && (
-                      <Pin className="size-3 shrink-0 fill-current" style={{ color: "var(--primary)" }} aria-label="Pinned to sidebar" />
+                      <Pin className="size-3 shrink-0 fill-current text-primary" aria-label="Pinned to sidebar" />
                     )}
                     {dashboardVisibility(d) === "private" && (
-                      <Lock className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Private" />
+                      <Lock className="size-3 shrink-0 text-muted-foreground-faint" aria-label="Private" />
                     )}
                     {dashboardVisibility(d) === "team" && (
-                      <Users className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} aria-label="Team" />
+                      <Users className="size-3 shrink-0 text-muted-foreground-faint" aria-label="Team" />
                     )}
                   </div>
-                  <div className="text-[12px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
+                  <div className="text-[12px] mt-0.5 text-muted-foreground">
                     {pluralize(d.panelCount, "panel")}
                     {` · created ${new Date(d.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}`}
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
@@ -250,15 +251,21 @@ export default function DashboardsPage() {
                     />
                   </div>
                   {(d.ownerName || d.ownerEmail) && (
-                    <button
-                      type="button"
-                      className="max-w-full truncate text-[11.5px] cursor-pointer hover:underline underline-offset-2"
-                      style={{ color: "var(--muted-foreground)" }}
-                      title={d.ownerEmail ?? undefined}
-                      onClick={() => setParams({ owner: d.ownerId, page: null })}
-                    >
-                      {d.ownerName ?? d.ownerEmail}
-                    </button>
+                    <Tooltip>
+                      <TooltipTrigger
+                        delay={150}
+                        render={
+                          <button
+                            type="button"
+                            className="max-w-full truncate text-[11.5px] cursor-pointer hover:underline underline-offset-2 text-muted-foreground"
+                            onClick={() => setParams({ owner: d.ownerId, page: null })}
+                          />
+                        }
+                      >
+                        {d.ownerName ?? d.ownerEmail}
+                      </TooltipTrigger>
+                      {d.ownerName && d.ownerEmail && <TooltipContent>{d.ownerEmail}</TooltipContent>}
+                    </Tooltip>
                   )}
                 </div>
               </div>
@@ -269,7 +276,7 @@ export default function DashboardsPage() {
 
       {!isLoading && total > DEFAULT_PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-3">
-          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[12.5px] text-muted-foreground-faint">
             Showing {pageIndex * DEFAULT_PAGE_SIZE + 1}–{pageIndex * DEFAULT_PAGE_SIZE + visible.length} of {total} dashboards
           </p>
           <Pagination page={page} total={pageCount} onChange={(p) => setParams({ page: p })} />
@@ -277,7 +284,7 @@ export default function DashboardsPage() {
       )}
 
       {!isLoading && visible.length === 0 && (
-        <div className="panel px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="panel px-6 py-10 text-center text-[13px] text-muted-foreground">
           {search.trim() || tagFilter.length > 0 || ownerFilter ? (
             <>
               No dashboards match this search.{" "}

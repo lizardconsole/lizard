@@ -218,7 +218,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
         </CardContent>
       </Card>
       {error && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+        <p className="text-[13px] text-destructive">
           {error}
         </p>
       )}

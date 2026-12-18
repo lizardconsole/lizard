@@ -78,8 +78,7 @@ export function DatabaseSelect({
           <button
             type="button"
             onClick={scan}
-            className="text-[11px] font-medium hover:underline transition-all"
-            style={{ color: "var(--primary)" }}
+            className="text-[11px] font-medium hover:underline transition-all text-primary"
           >
             Scan for other databases
           </button>

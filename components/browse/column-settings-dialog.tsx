@@ -140,7 +140,7 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
               className="w-full"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
             {flags.map((flag) => (
               <label key={flag.key} className="flex items-center gap-1" title={flag.title}>
                 <input
@@ -152,7 +152,7 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
               </label>
             ))}
             {isEnum && (
-              <button type="button" className="hoverable" style={{ color: "var(--primary)" }} onClick={() => setOptionsOpen(true)}>
+              <button type="button" className="hoverable text-primary" onClick={() => setOptionsOpen(true)}>
                 Options{optionCount ? ` (${optionCount})` : ""}…
               </button>
             )}

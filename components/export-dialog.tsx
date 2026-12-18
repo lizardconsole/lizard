@@ -138,7 +138,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
         <DialogTitle>{title}</DialogTitle>
 
         {submitting ? (
-          <div className="flex flex-col items-center gap-2 py-8 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex flex-col items-center gap-2 py-8 text-[13px] text-muted-foreground">
             <Loader2 className="size-5 animate-spin" />
             Starting…
           </div>
@@ -175,8 +175,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
               <div>
                 <label className="label">Columns</label>
                 <div
-                  className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2"
-                  style={{ borderColor: "var(--border)" }}
+                  className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2 border-border"
                 >
                   {columnOptions(source).map((c) => (
                     <label key={c.name} className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
@@ -191,8 +190,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
                 <div>
                   <label className="label">Related data</label>
                   <div
-                    className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2"
-                    style={{ borderColor: "var(--border)" }}
+                    className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2 border-border"
                   >
                     {fkColumns.map((c) => (
                       <label key={c.col.name} className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
@@ -208,7 +206,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
         )}
 
         {error && (
-          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+          <p className="text-[13px] text-destructive">
             {error}
           </p>
         )}

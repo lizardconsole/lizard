@@ -17,7 +17,7 @@ export function SqlPage() {
   if (!viewId) return <SqlTab />;
   if (error)
     return (
-      <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+      <p className="text-[13px] text-destructive">
         {error.message}
       </p>
     );
@@ -26,10 +26,10 @@ export function SqlPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-[13px]">
-        <Link href={`/views/${view.id}`} className="inline-flex items-center gap-1" style={{ color: "var(--muted-foreground)" }}>
+        <Link href={`/views/${view.id}`} className="inline-flex items-center gap-1 text-muted-foreground">
           <ArrowLeft className="size-3.5" /> Back to view
         </Link>
-        <span style={{ color: "var(--muted-foreground-faint)" }}>·</span>
+        <span className="text-muted-foreground-faint">·</span>
         <span>
           Editing <strong>{view.name}</strong>
         </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { range } from "@/lib/utils";
+import { cn, range } from "@/lib/utils";
 import type { ConnectionParams } from "@/lib/types/route";
 import type { ChildrenProps } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { useAuth } from "@/components/auth-context";
 import { useConnection } from "@/components/connections/hooks";
-import { useConnectionSchemas, tableHref } from "@/components/browse/hooks";
+import { useConnectionSchemas, useTableViews, tableHref } from "@/components/browse/hooks";
 import { SchemaPicker } from "@/components/connections/schema-picker";
 import type { TableInfo } from "@/lib/types";
 import type { ValueOption } from "@/lib/types/options";
@@ -29,10 +29,11 @@ interface TableCardProps {
   connection: string;
   schema: string | undefined;
   table: TableInfo;
+  view: string | undefined;
 }
 
-function TableCard({ connection, schema, table }: TableCardProps) {
-  const href = tableHref({ connection, schema, table: table.name });
+function TableCard({ connection, schema, table, view }: TableCardProps) {
+  const href = tableHref({ connection, schema, table: table.name, view });
   const stats = [
     table.rowEstimate > 0 ? `≈${table.rowEstimate.toLocaleString()} rows` : null,
     table.sizeBytes !== undefined ? humanize.bytes(table.sizeBytes) : null,
@@ -45,13 +46,13 @@ function TableCard({ connection, schema, table }: TableCardProps) {
         <div className="truncate">
           {table.name}
           {table.kind === "view" && (
-            <span className="ml-1.5 text-[10px] font-normal" style={{ color: "var(--warning)" }}>
+            <span className="ml-1.5 text-[10px] font-normal text-warning">
               view
             </span>
           )}
         </div>
         {stats && (
-          <div className="text-[11px] font-normal mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
+          <div className="text-[11px] font-normal mt-0.5 text-muted-foreground-faint">
             {stats}
           </div>
         )}
@@ -98,19 +99,21 @@ function compareTables(sort: TableSort, a: TableInfo, b: TableInfo): number {
 
 interface SchemaGridProps {
   connection: string;
+  connectionId: string;
   schemaName: string;
   search: string;
   sort: TableSort;
   includeSchemaInUrl: boolean;
 }
 
-function SchemaGrid({ connection, schemaName, search, sort, includeSchemaInUrl }: SchemaGridProps) {
+function SchemaGrid({ connection, connectionId, schemaName, search, sort, includeSchemaInUrl }: SchemaGridProps) {
   const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schemaName);
+  const views = useTableViews(connectionId, schemaName);
   const q = search.trim().toLowerCase();
 
   if (error) {
     return (
-      <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
+      <p className="text-[12.5px] text-destructive">
         Failed to load tables for {schemaName}.
       </p>
     );
@@ -136,7 +139,7 @@ function SchemaGrid({ connection, schemaName, search, sort, includeSchemaInUrl }
 
   if (tables.length === 0) {
     return (
-      <p className="text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      <p className="text-[12.5px] text-muted-foreground-faint">
         No tables{q ? " match your search" : ""}.
       </p>
     );
@@ -145,7 +148,13 @@ function SchemaGrid({ connection, schemaName, search, sort, includeSchemaInUrl }
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
       {tables.map((t) => (
-        <TableCard key={t.name} connection={connection} schema={includeSchemaInUrl ? schemaName : undefined} table={t} />
+        <TableCard
+          key={t.name}
+          connection={connection}
+          schema={includeSchemaInUrl ? schemaName : undefined}
+          table={t}
+          view={views[t.name]}
+        />
       ))}
     </div>
   );
@@ -170,7 +179,7 @@ export default function ConnectionPage() {
   }, [sortedSchemas]);
 
   if (isLoading) return <PagePad>Loading…</PagePad>;
-  if (error) return <PagePad style={{ color: "var(--destructive)" }}>Failed to load catalog.</PagePad>;
+  if (error) return <PagePad className="text-destructive">Failed to load catalog.</PagePad>;
   if (!conn) return <PagePad>Connection &quot;{connection}&quot; not found.</PagePad>;
 
   const multiSchema = sortedSchemas.length > 1;
@@ -194,7 +203,7 @@ export default function ConnectionPage() {
           </Button>
         )}
       </div>
-      <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[13px] mb-4 text-muted-foreground">
         {conn.database}
         {!schemasLoading && !schemasError && ` · ${schemas.length} schema${schemas.length !== 1 ? "s" : ""}`}
         {databaseSize !== null && ` · ${humanize.bytes(databaseSize)}`}
@@ -202,8 +211,7 @@ export default function ConnectionPage() {
 
       {schemasError && (
         <p
-          className="text-[13px] mb-4 px-3 py-2 rounded-md border"
-          style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+          className="text-[13px] mb-4 px-3 py-2 rounded-md border border-destructive/40 text-destructive"
         >
           {schemasError.message}
         </p>
@@ -257,6 +265,7 @@ export default function ConnectionPage() {
         <SchemaGrid
           key={activeSchema}
           connection={connection}
+          connectionId={conn.id}
           schemaName={activeSchema}
           search={search}
           sort={sort}
@@ -268,12 +277,12 @@ export default function ConnectionPage() {
 }
 
 interface PagePadProps extends ChildrenProps {
-  style?: React.CSSProperties;
+  className?: string;
 }
 
-function PagePad({ children, style }: PagePadProps) {
+function PagePad({ children, className }: PagePadProps) {
   return (
-    <div className="text-[14px]" style={{ color: "var(--muted-foreground)", ...style }}>
+    <div className={cn("text-[14px] text-muted-foreground", className)}>
       {children}
     </div>
   );

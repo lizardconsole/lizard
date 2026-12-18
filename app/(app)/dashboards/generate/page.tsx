@@ -108,7 +108,7 @@ export default function GenerateDashboardPage() {
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
           <Sparkles className="size-4.5" /> Generate a dashboard with AI
         </h1>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Describe what you want — the panels are outlined first, then each one is built and checked on its own.
         </p>
       </div>
@@ -156,8 +156,7 @@ export default function GenerateDashboardPage() {
           <AgentTrace steps={generation.trace} dbml={generation.dbml} running={generation.planning} />
           {generation.error && (
             <div
-              className="rounded-md border px-3 py-2.5 text-[13px]"
-              style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+              className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] text-destructive"
             >
               {generation.error}
             </div>
@@ -167,7 +166,7 @@ export default function GenerateDashboardPage() {
             <div className="border-t border-border pt-3 mt-1 space-y-3">
               <div className="flex items-center gap-2">
                 <div className="text-[13px] font-medium flex-1 min-w-0 truncate">{outline.name}</div>
-                <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                <span className="text-[12px] text-muted-foreground">
                   {ready} of {drafts.length} panels ready
                 </span>
               </div>
@@ -178,7 +177,7 @@ export default function GenerateDashboardPage() {
               </div>
               {outline.variables.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
+                  <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">
                     Variables
                   </div>
                   {outline.variables.map((v) => (
@@ -193,11 +192,7 @@ export default function GenerateDashboardPage() {
               )}
               {outline.warnings.length > 0 && (
                 <div
-                  className="rounded-md border px-3 py-2.5 text-[12px] space-y-1"
-                  style={{
-                    color: "var(--warning)",
-                    borderColor: "color-mix(in srgb, var(--warning) 40%, transparent)",
-                  }}
+                  className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] space-y-1 text-warning"
                 >
                   {outline.warnings.map((w, i) => (
                     <div key={i} className="flex items-start gap-1.5">
@@ -208,7 +203,7 @@ export default function GenerateDashboardPage() {
                 </div>
               )}
               {outline.wantsDateRange && (
-                <div className="flex items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
                   <Rows3 className="size-3.5" /> Date-range picker enabled
                 </div>
               )}

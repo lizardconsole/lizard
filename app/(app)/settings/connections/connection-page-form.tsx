@@ -30,7 +30,7 @@ export function ConnectionPageForm({ mode, title, description, initial, onCancel
           )}
           {title}
         </h2>
-        <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] mt-1 text-muted-foreground">
           {description}
         </p>
       </div>

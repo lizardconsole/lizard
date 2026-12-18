@@ -22,11 +22,11 @@ interface StatusPillProps {
 
 function StatusPill({ label, result }: StatusPillProps) {
   return result === null ? (
-    <span className="tag" style={{ color: "var(--success)" }}>
+    <span className="tag text-success">
       {label} ok
     </span>
   ) : (
-    <span className="tag" style={{ color: "var(--destructive)" }} title={result}>
+    <span className="tag text-destructive" title={result}>
       {label} failed
     </span>
   );
@@ -101,14 +101,14 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           <StatusPill label="read" result={c.testResult.read} />
           {c.willTestWrite && <StatusPill label="write" result={c.testResult.write} />}
           {c.testResult.read && (
-            <span className="text-[12px]" style={{ color: "var(--destructive)" }}>
+            <span className="text-[12px] text-destructive">
               {c.testResult.read}
             </span>
           )}
         </div>
       )}
       {c.error && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+        <p className="text-[13px] text-destructive">
           {c.error}
         </p>
       )}

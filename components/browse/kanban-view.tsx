@@ -32,8 +32,7 @@ function KanbanColumn({ id, children }: KanbanColumnProps) {
   return (
     <div
       ref={setNodeRef}
-      className={`w-64 shrink-0 rounded-lg p-2 ring-2 mt-1 transition-shadow ${isOver ? "ring-primary" : "ring-transparent"}`}
-      style={{ background: "var(--muted)" }}
+      className={`w-64 shrink-0 rounded-lg bg-muted p-2 ring-2 mt-1 transition-shadow ${isOver ? "ring-primary" : "ring-transparent"}`}
     >
       {children}
     </div>
@@ -53,7 +52,7 @@ function KanbanCard({ id, disabled, onOpen, children }: KanbanCardProps) {
       ref={setNodeRef}
       size="sm"
       onClick={onOpen}
-      className="p-3 cursor-pointer transition-opacity hover:ring-2 hover:ring-[var(--primary)]"
+      className="p-3 cursor-pointer transition-opacity hover:ring-2 hover:ring-primary"
       style={{ opacity: isDragging ? 0.4 : 1, touchAction: "none" }}
       {...attributes}
       {...listeners}
@@ -198,7 +197,7 @@ export function KanbanView({ meta, rows, fkLabels, groupBy, groupCounts, onOpen,
             <KanbanColumn key={key} id={key}>
               <div className="flex items-center gap-2 px-1 pb-2 text-[12.5px] font-semibold">
                 <span className="truncate">{labelFor(key)}</span>
-                <span style={{ color: "var(--muted-foreground-faint)" }}>
+                <span className="text-muted-foreground-faint">
                   {total != null && total > cards.length ? `${cards.length} of ${total}` : cards.length}
                 </span>
               </div>

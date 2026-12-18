@@ -132,7 +132,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               value={numValue(cond.value)}
               onChange={(value) => onChange({ ...cond, value })}
             />
-            <span style={{ color: "var(--muted-foreground-faint)" }}>and</span>
+            <span className="text-muted-foreground-faint">and</span>
             <NumberInput
               className="w-28"
               numeric={cm.col.numeric}
@@ -150,7 +150,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               emptyTimeHint="start of day"
               onChange={(value) => onChange({ ...cond, value })}
             />
-            <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+            <span className="shrink-0 text-muted-foreground-faint">
               and
             </span>
             <DateTimeFilterInput
@@ -165,7 +165,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
       return (
         <div className="flex items-center gap-1">
           <TypedInput className="w-28" type={t} value={editorValue(cond.value)} onChange={(value) => onChange({ ...cond, value })} />
-          <span style={{ color: "var(--muted-foreground-faint)" }}>and</span>
+          <span className="text-muted-foreground-faint">and</span>
           <TypedInput className="w-28" type={t} value={cond.value2 ?? ""} onChange={(value) => onChange({ ...cond, value2: value })} />
         </div>
       );
@@ -181,8 +181,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               return (
                 <button
                   key={o}
-                  className="tag"
-                  style={on ? { color: "var(--primary)", borderColor: "var(--primary)" } : {}}
+                  className={on ? "tag border-primary text-primary" : "tag"}
                   onClick={() =>
                     onChange({
                       ...cond,
@@ -475,7 +474,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
       }}
     >
       <div className="flex items-center gap-2 mb-3">
-        <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <span className="text-[12.5px] text-muted-foreground">
           Match
         </span>
         <Tabs value={set.combinator} onValueChange={(v) => setCombinator(v as Combinator)}>
@@ -484,7 +483,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
             <TabsTrigger value="or">any</TabsTrigger>
           </TabsList>
         </Tabs>
-        <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <span className="text-[12.5px] text-muted-foreground">
           of the conditions
         </span>
         <span className="flex-1" />
@@ -497,7 +496,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
 
       <div className="space-y-2 max-h-[50vh] overflow-y-auto scrollbar-thin p-1 -m-1">
         {set.conditions.length === 0 && (
-          <p className="text-[13px] py-2" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[13px] py-2 text-muted-foreground-faint">
             No conditions yet. Add one below.
           </p>
         )}
@@ -519,7 +518,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
           ＋ Add condition
         </Button>
         {dirty && (
-          <span className="text-[12px]" style={{ color: "var(--warning)" }}>
+          <span className="text-[12px] text-warning">
             unapplied changes
           </span>
         )}

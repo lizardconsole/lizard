@@ -78,13 +78,13 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
           </TableBody>
         </Table>
         {rows.length === 0 && (
-          <p className="px-4 py-6 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
             No rows returned.
           </p>
         )}
       </div>
       {showFooter && (
-        <div className="flex gap-3 mt-1.5 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <div className="flex gap-3 mt-1.5 text-[12px] text-muted-foreground-faint">
           <span>
             {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
           </span>
@@ -112,8 +112,7 @@ export function RowDetailDialog({ row, onClose }: RowDetailDialogProps) {
         height="min(60vh, 640px)"
         minWidth={360}
         minHeight={200}
-        className="flex flex-col gap-0 rounded-xl"
-        style={{ background: "var(--card)" }}
+        className="flex flex-col gap-0 rounded-xl bg-card"
       >
         <div className="flex items-center gap-2 mb-4 pr-6">
           <DialogTitle className="text-[16px] font-semibold">Row details</DialogTitle>
@@ -128,7 +127,7 @@ export function RowDetailDialog({ row, onClose }: RowDetailDialogProps) {
         <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
           {row &&
             (raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap" style={{ color: "var(--foreground)" }}>
+              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
                 <JsonSyntax text={JSON.stringify(row, null, 2)} />
               </pre>
             ) : (

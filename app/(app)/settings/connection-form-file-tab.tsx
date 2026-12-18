@@ -174,13 +174,13 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderR
         }}
       />
       {error && (
-        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+        <p className="text-[12px] text-destructive">
           {error}
         </p>
       )}
 
       {(uploaded || currentFile) && (
-        <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">
           <div>
             <label className="label" htmlFor={`${id}-file-label`}>
               Label (display name, defaults to the file name)

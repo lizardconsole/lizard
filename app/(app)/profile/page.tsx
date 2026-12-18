@@ -40,13 +40,12 @@ interface ManagerSummary {
 function SettingsRow({ label, description, children }: SettingsRowProps) {
   return (
     <div
-      className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8"
-      style={{ borderColor: "var(--border)" }}
+      className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8 border-border"
     >
       <div>
         <p className="text-[13.5px] font-medium">{label}</p>
         {description && (
-          <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[12.5px] mt-1 leading-relaxed text-muted-foreground">
             {description}
           </p>
         )}
@@ -123,14 +122,13 @@ export default function ProfilePage() {
 
       <div className="flex items-center gap-4 mb-6">
         <div
-          className="flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
-          style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
+          className="flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold bg-primary text-primary-foreground"
         >
           {(user.name || user.email).slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold truncate">{user.name || user.email}</h1>
-          <p className="text-[13px] truncate" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] truncate text-muted-foreground">
             {user.email}
           </p>
         </div>
@@ -148,13 +146,13 @@ export default function ProfilePage() {
             >
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
               {nameMutation.error && (
-                <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                <p className="text-[12px] text-destructive">
                   {(nameMutation.error as Error).message}
                 </p>
               )}
               <div className="flex items-center justify-end gap-3">
                 {nameSuccess && (
-                  <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--success)" }}>
+                  <span className="inline-flex items-center gap-1 text-[12px] text-success">
                     Saved <Check className="size-3.5" />
                   </span>
                 )}
@@ -200,13 +198,13 @@ export default function ProfilePage() {
                   placeholder="Confirm new password"
                 />
                 {passwordMutation.error && (
-                  <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+                  <p className="text-[12px] text-destructive">
                     {(passwordMutation.error as Error).message}
                   </p>
                 )}
                 <div className="flex items-center justify-end gap-3">
                   {passwordSuccess && (
-                    <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--success)" }}>
+                    <span className="inline-flex items-center gap-1 text-[12px] text-success">
                       Updated <Check className="size-3.5" />
                     </span>
                   )}
@@ -228,16 +226,16 @@ export default function ProfilePage() {
         <CardContent>
           <div className="mb-4">
             <p className="text-[13.5px] font-medium">Teams</p>
-            <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12.5px] mt-1 leading-relaxed text-muted-foreground">
               {teamsFromSSO ? "Teams you belong to, assigned by your identity provider." : "Teams you belong to, and who manages them."}
             </p>
           </div>
           {teamsPending ? (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[13px] text-muted-foreground">
               Loading…
             </p>
           ) : !teams?.length ? (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[13px] text-muted-foreground-faint">
               You&apos;re not on any teams yet.
             </p>
           ) : (
@@ -245,11 +243,10 @@ export default function ProfilePage() {
               {teams.map((team) => (
                 <div
                   key={team.id}
-                  className="flex items-center gap-3 rounded-lg border px-3 py-2.5"
-                  style={{ borderColor: "var(--input)" }}
+                  className="flex items-center gap-3 rounded-lg border px-3 py-2.5 border-input"
                 >
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--muted)" }}>
-                    <Users className="size-3.5" style={{ color: "var(--muted-foreground)" }} />
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
+                    <Users className="size-3.5 text-muted-foreground" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -263,7 +260,7 @@ export default function ProfilePage() {
                         </Badge>
                       ))}
                     </div>
-                    <p className="text-[12px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                    <p className="text-[12px] truncate text-muted-foreground-faint">
                       {team.managers.length > 0 ? `Managed by ${team.managers.map((m) => m.name || m.email).join(", ")}` : "No managers"}
                     </p>
                   </div>

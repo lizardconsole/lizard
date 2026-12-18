@@ -144,21 +144,20 @@ export function SearchTab() {
       <Card>
         <CardContent>
           {!enabled && (
-            <p className="px-2 py-6 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="px-2 py-6 text-[12.5px] text-muted-foreground-faint">
               Press Enter or click Search to look across every readable table. Tables excluded from global search in table customization are
               skipped.
             </p>
           )}
           {enabled && data && hits.length === 0 && (
-            <p className="px-2 py-6 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="px-2 py-6 text-[12.5px] text-muted-foreground-faint">
               No matches{data.scannedTables === 0 ? " — no readable tables to search" : ""}.
             </p>
           )}
           {groupByConnection(hits).map((group) => (
             <div key={group.connection} className="mb-2">
               <div
-                className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--muted-foreground-faint)" }}
+                className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground-faint"
               >
                 {group.connection}
               </div>
@@ -175,8 +174,7 @@ export function SearchTab() {
                 >
                   {h.value ? <span className="truncate text-[13px]">{h.value}</span> : <NullValue />}
                   <span
-                    className="code shrink-0 truncate max-w-48"
-                    style={{ fontSize: 10.5, color: "var(--muted-foreground-faint)" }}
+                    className="code shrink-0 truncate max-w-48 text-[10.5px] text-muted-foreground-faint"
                     title={`${h.connection}.${h.schema ? `${h.schema}.` : ""}${h.table}.${h.matchedColumn}`}
                   >
                     {h.schema ? `${h.schema}.` : ""}
@@ -187,7 +185,7 @@ export function SearchTab() {
             </div>
           ))}
           {data && data.partial && (
-            <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[11px] text-muted-foreground-faint">
               Search timed out before scanning all <strong>{data.scannedTables}</strong> eligible tables — results may be incomplete.
             </p>
           )}

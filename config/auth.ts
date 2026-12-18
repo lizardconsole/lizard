@@ -1,9 +1,9 @@
 import "server-only";
 import { env } from "./env";
 
-const AUTH_MODES = ["password", "sso", "hybrid"] as const;
+const AUTH_MODES = new Set(["password", "sso", "hybrid"] as const);
 
-export type AuthMode = (typeof AUTH_MODES)[number];
+export type AuthMode = typeof AUTH_MODES extends ReadonlySet<infer T> ? T : never;
 
 const DEFAULT_SCOPE = "openid email profile";
 
@@ -116,7 +116,7 @@ let cached: AuthSettings | null = null;
 
 export function authSettings(): AuthSettings {
   cached ??= parseAuthSettings({
-    mode: env.oneOf("LIZARD_AUTH_MODE", new Set(AUTH_MODES)),
+    mode: env.oneOf("LIZARD_AUTH_MODE", AUTH_MODES),
     ssoUrl: env("LIZARD_SSO_URL"),
     publicUrl: env("LIZARD_PUBLIC_URL"),
   });

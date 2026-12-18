@@ -18,8 +18,7 @@ export function ConnectionUriHelp({ id }: ConnectionUriHelpProps) {
     <>
       <button
         type="button"
-        className="inline-flex items-center gap-1 text-[12px] hover:underline"
-        style={{ color: "var(--muted-foreground)" }}
+        className="inline-flex items-center gap-1 text-[12px] hover:underline text-muted-foreground"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
@@ -30,8 +29,7 @@ export function ConnectionUriHelp({ id }: ConnectionUriHelpProps) {
       {open && (
         <div
           id={panelId}
-          className="mt-2 rounded-md border p-3 text-[12px] flex flex-col gap-3"
-          style={{ color: "var(--muted-foreground)" }}
+          className="mt-2 rounded-md border p-3 text-[12px] flex flex-col gap-3 text-muted-foreground"
         >
           <div>
             <p className="font-medium text-foreground mb-1">Formats</p>

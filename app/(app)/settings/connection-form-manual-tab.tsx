@@ -53,7 +53,7 @@ export function ManualTabFields({
   return (
     <>
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-[55%_45%] gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">
           <div>
             <label className="label" htmlFor={`${id}-label`}>
               Label (display name, defaults to the database)

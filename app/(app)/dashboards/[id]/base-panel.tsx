@@ -133,8 +133,7 @@ export function BasePanel({
       <div className="flex items-center gap-1.5 mb-2">
         {editable && (
           <span
-            className="drag-handle shrink-0 cursor-grab active:cursor-grabbing print:hidden"
-            style={{ color: "var(--muted-foreground-faint)", touchAction: "none" }}
+            className="drag-handle shrink-0 cursor-grab active:cursor-grabbing touch-none print:hidden text-muted-foreground-faint"
             aria-label="Drag to move panel"
           >
             <GripVertical className="size-3.5" />
@@ -202,14 +201,14 @@ export function BasePanel({
       </div>
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
         {waitingFor.length > 0 ? (
-          <p className="text-[12.5px] px-1" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[12.5px] px-1 text-muted-foreground">
             Choose {waitingFor.join(", ")} to load this panel.
           </p>
         ) : (
           isPending && <Skeleton className="h-full w-full" />
         )}
         {error && (
-          <p className="text-[12.5px] px-1" style={{ color: "var(--destructive)" }}>
+          <p className="text-[12.5px] px-1 text-destructive">
             {error.message}
           </p>
         )}

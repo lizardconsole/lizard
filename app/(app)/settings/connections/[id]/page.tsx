@@ -39,7 +39,7 @@ export default function ConnectionDetailPage() {
     return (
       <Card className="px-6 py-10 text-center">
         <p className="text-[14px] mb-1">Connection not found</p>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           It may have been removed, or you may not have access to it.
         </p>
       </Card>
@@ -50,7 +50,7 @@ export default function ConnectionDetailPage() {
     return (
       <Card className="px-6 py-10 text-center">
         <p className="text-[14px] mb-1">You don&apos;t manage this connection</p>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Connection settings are available to admins and to managers of a team that has this connection.
         </p>
       </Card>

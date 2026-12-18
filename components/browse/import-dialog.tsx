@@ -179,14 +179,14 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
                 if (f) void onFile(f);
               }}
             />
-            <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12.5px] text-muted-foreground">
               CSV and NDJSON (one JSON object per line) stream in at any size. JSON arrays are limited to{" "}
               {humanize.bytes(config.IMPORT_JSON_MAX_BYTES)}.
             </p>
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-auto scrollbar-thin space-y-3">
-            <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12.5px] text-muted-foreground">
               {file?.name} · {humanize.bytes(file?.size ?? 0)}
               {preview.total !== null && ` · ${preview.total.toLocaleString()} row${preview.total === 1 ? "" : "s"}`} · map each field to a
               table column ({mappedCount} mapped)
@@ -197,7 +197,7 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
                   <span className="w-40 shrink-0 truncate code text-[12.5px]" title={h}>
                     {h}
                   </span>
-                  <span style={{ color: "var(--muted-foreground-faint)" }}>→</span>
+                  <span className="text-muted-foreground-faint">→</span>
                   <DataSelect
                     items={columnOptions}
                     value={columnOptions.find((o) => o.value === (mapping[h] ?? SKIP)) ?? null}
@@ -211,12 +211,12 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
 
             {preview.rows.length > 0 && (
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--muted-foreground-faint)" }}>
+                <div className="text-[11px] font-semibold uppercase tracking-wider mb-1 text-muted-foreground-faint">
                   Preview (first {preview.rows.length} rows)
                 </div>
                 <div className="text-[12px] space-y-1">
                   {preview.rows.map((r, i) => (
-                    <div key={i} className="code truncate" style={{ color: "var(--muted-foreground-faint)" }}>
+                    <div key={i} className="code truncate text-muted-foreground-faint">
                       {r.join(" · ")}
                     </div>
                   ))}
@@ -226,10 +226,10 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
 
             {importing && progress && (
               <div className="space-y-1">
-                <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--muted)" }}>
-                  <div className="h-full transition-[width]" style={{ width: `${uploaded}%`, background: "var(--primary)" }} />
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary transition-[width]" style={{ width: `${uploaded}%` }} />
                 </div>
-                <p className="text-[12px] tabular-nums" style={{ color: "var(--muted-foreground)" }}>
+                <p className="text-[12px] tabular-nums text-muted-foreground">
                   {finishing
                     ? "Finishing the last rows…"
                     : `${humanize.bytes(progress.loaded)} of ${humanize.bytes(progress.total)} imported (${Math.floor(uploaded)}%)`}
@@ -239,17 +239,17 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
 
             {result && (
               <div className="text-[13px]">
-                <p style={{ color: "var(--success)" }}>
+                <p className="text-success">
                   Imported {result.inserted.toLocaleString()} row{result.inserted === 1 ? "" : "s"}.
                 </p>
                 {result.stoppedEarly && (
-                  <p className="mt-1" style={{ color: "var(--destructive)" }}>
+                  <p className="mt-1 text-destructive">
                     Stopped after {result.errorCount.toLocaleString()} failed rows — check the column mapping. Rows imported before stopping
                     were kept.
                   </p>
                 )}
                 {result.errorCount > 0 && (
-                  <div className="mt-1" style={{ color: "var(--destructive)" }}>
+                  <div className="mt-1 text-destructive">
                     <p>{result.errorCount.toLocaleString()} row(s) failed:</p>
                     <ul className="ml-4 list-disc">
                       {result.errors.slice(0, 10).map((e, i) => (
@@ -267,7 +267,7 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
         )}
 
         {error && (
-          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+          <p className="text-[13px] text-destructive">
             {error}
           </p>
         )}

@@ -13,7 +13,7 @@ interface ConversationListProps {
 export function ConversationList({ conversations, activeId, onNavigate, onDeleted }: ConversationListProps) {
   if (conversations.length === 0) {
     return (
-      <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
+      <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">
         Nothing asked yet.
       </p>
     );

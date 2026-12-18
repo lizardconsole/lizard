@@ -121,8 +121,7 @@ function ScalarText({ scalar }: ScalarTextProps) {
       {long && (
         <button
           type="button"
-          className="ml-1.5 font-sans text-[11.5px] hover:underline"
-          style={{ color: "var(--primary)" }}
+          className="ml-1.5 font-sans text-[11.5px] hover:underline text-primary"
           onClick={() => setFull(!full)}
         >
           {full ? "show less" : `show all ${scalar.text.length.toLocaleString()} chars`}

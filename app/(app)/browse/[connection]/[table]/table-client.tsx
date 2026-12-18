@@ -23,7 +23,7 @@ import {
 } from "@/components/browse/hooks";
 import { rowsKeyPrefix } from "@/components/browse/data-queries";
 import { useConnection } from "@/components/connections/hooks";
-import { NUL } from "@/lib/utils";
+import { cn, NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -33,7 +33,7 @@ import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
 import { availableViews, kanbanGroupColumns, dateColumns, selfRefColumn, type ViewType } from "@/components/browse/view-types";
-import { DocumentView } from "@/components/browse/document-view";
+import { DocumentSkeleton, DocumentView } from "@/components/browse/document-view";
 import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type CalendarCursor } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportDialog } from "@/components/browse/import-dialog";
@@ -87,7 +87,6 @@ export function TableClient() {
   const gridKeyFor = (viewId: string | null) => [params.connection, schema ?? "", params.table, viewId ?? ""].join(NUL);
   const { page, sort, sortDir, filterSet, filterOpen, search, setPage, setSort, setSortDir, setFilterSet, setFilterOpen, setSearch } =
     useGridState(gridKeyFor(activeViewId));
-  const [viewType, setViewType] = useState<ViewType>("table");
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
   const [calendarQuery, setCalendarQuery] = useCalendarQuery();
@@ -127,6 +126,10 @@ export function TableClient() {
   const activeGroupBy = groupBy ?? groupCols[0]?.col.name;
   const activeDateField = dateField ?? dateCols[0]?.col.name;
   const views = meta ? availableViews(meta, savedViews ?? []) : [];
+  const urlView = searchParams.get("view");
+  const urlSavedView = urlView ? savedViews?.find((v) => v.id === urlView && !v.config.builtIn) : undefined;
+  const requestedView = urlSavedView ? urlSavedView.config.viewType : urlView;
+  const viewType: ViewType = views.includes(requestedView as ViewType) ? (requestedView as ViewType) : "table";
 
   const viewConfig: SavedViewConfig = {
     filterSet,
@@ -147,7 +150,6 @@ export function TableClient() {
       search: c.search ?? "",
     });
     if (c.columnVisibility) setColumnVisibility(c.columnVisibility);
-    if (c.viewType && views.includes(c.viewType)) setViewType(c.viewType);
     if (c.groupBy) setGroupBy(c.groupBy);
     setRefreshMs(c.refreshMs ?? 0);
     setActiveViewId(v.id);
@@ -163,17 +165,9 @@ export function TableClient() {
   const appliedSavedPrefs = useRef(false);
   useEffect(() => {
     if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded || !savedViews) return;
-    const urlView = searchParams.get("view");
-    const urlSavedView = urlView ? savedViews.find((v) => v.id === urlView && !v.config.builtIn) : undefined;
-    if (urlView && views.includes(urlView as ViewType)) {
-      setViewType(urlView as ViewType);
-    } else if (urlSavedView) {
+    if (urlSavedView) {
       openSavedFilter(urlSavedView);
     } else {
-      const savedViewType = tablePrefs.viewType;
-      if (typeof savedViewType === "string" && views.includes(savedViewType as ViewType)) {
-        setViewType(savedViewType as ViewType);
-      }
       const savedGroupBy = tablePrefs.groupBy;
       if (typeof savedGroupBy === "string" && kanbanGroupColumns(meta).some((c) => c.col.name === savedGroupBy)) {
         setGroupBy(savedGroupBy);
@@ -184,7 +178,7 @@ export function TableClient() {
       }
     }
     appliedSavedPrefs.current = true;
-  }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
+  }, [meta, tablePrefsLoaded, savedViews, tablePrefs.groupBy, tablePrefs.dateField]);
 
   const pageSize = config.DEFAULT_PAGE_SIZE;
 
@@ -271,7 +265,7 @@ export function TableClient() {
   useInterval(() => refetch(), refreshMs > 0 ? refreshMs : null);
 
   if (catalogLoading) return <TableSkeleton />;
-  if (catalogError) return <PagePad style={{ color: "var(--destructive)" }}>Failed to load catalog.</PagePad>;
+  if (catalogError) return <PagePad className="text-destructive">Failed to load catalog.</PagePad>;
   if (!meta)
     return (
       <PagePad>
@@ -370,13 +364,13 @@ export function TableClient() {
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-semibold">{meta.label}</h1>
             {meta.isView && (
-              <span className="tag" style={{ color: "var(--warning)" }}>
+              <span className="tag text-warning">
                 view · read-only
               </span>
             )}
           </div>
           {meta.table.comment && (
-            <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[13px] mt-1 text-muted-foreground">
               {meta.table.comment}
             </p>
           )}
@@ -441,7 +435,7 @@ export function TableClient() {
         />
       </div>
       {error && (
-        <p className="text-[13px] mb-3" style={{ color: "var(--destructive)" }}>
+        <p className="text-[13px] mb-3 text-destructive">
           {(error as Error).message}
         </p>
       )}
@@ -454,7 +448,6 @@ export function TableClient() {
           builtInTypes={views}
           viewType={viewType}
           onSelectBuiltIn={(v) => {
-            setViewType(v);
             setTablePref("viewType", v);
             setActiveViewId(null);
             setUrlView(v === "table" ? null : v);
@@ -483,7 +476,7 @@ export function TableClient() {
           </div>
         )}
         {viewType === "calendar" && dateCols.length > 1 && (
-          <div className="flex items-center gap-1.5 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
             By
             <ColumnsSelect
               items={dateColItems}
@@ -517,8 +510,8 @@ export function TableClient() {
         </div>
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
-        <div className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md" style={{ background: "var(--primary-soft)" }}>
-          <span className="text-[13px]" style={{ color: "var(--primary)" }}>
+        <div className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md bg-primary-soft">
+          <span className="text-[13px] text-primary">
             {selectedRows.length} selected
           </span>
           <Button variant="destructive" size="sm" disabled={bulkDeleting} onClick={bulkDelete}>
@@ -564,7 +557,7 @@ export function TableClient() {
         <div className="relative">
           <RefetchBar isFetching={isFetching} isLoading={isLoading} />
           {isLoading ? (
-            <TableSkeleton />
+            <DocumentSkeleton />
           ) : (
             <DocumentView meta={meta} rows={data?.rows ?? EMPTY_ARRAY} viewHref={rowKey.length > 0 ? viewHrefFor : undefined} />
           )}
@@ -615,7 +608,7 @@ export function TableClient() {
         const empty = grouped ? !groupedLoading && groupedData?.rows.length === 0 : !isLoading && data?.rows.length === 0;
         return (
           empty && (
-            <p className="px-1 py-6 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="px-1 py-6 text-[13px] text-muted-foreground">
               No {rowNoun}
               {filterSet.conditions.length ? " match the filters" : ""}.
             </p>
@@ -657,12 +650,12 @@ export function TableClient() {
 }
 
 interface PagePadProps extends ChildrenProps {
-  style?: React.CSSProperties;
+  className?: string;
 }
 
-function PagePad({ children, style }: PagePadProps) {
+function PagePad({ children, className }: PagePadProps) {
   return (
-    <div className="text-[14px]" style={{ color: "var(--muted-foreground)", ...style }}>
+    <div className={cn("text-[14px] text-muted-foreground", className)}>
       {children}
     </div>
   );

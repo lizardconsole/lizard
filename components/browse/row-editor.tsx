@@ -264,7 +264,7 @@ export function RowEditorForm({
           <div className="flex flex-col gap-1.5 h-full">
             <JsonEditor value={jsonText} onChange={setJsonText} minRows={18} className="h-full" />
             {jsonModeError && (
-              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+              <p className="text-[12px] text-destructive">
                 {jsonModeError}
               </p>
             )}
@@ -296,8 +296,7 @@ export function RowEditorForm({
 
       {error && (
         <p
-          className="mt-4 text-[13px] rounded-md border px-3 py-2"
-          style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
+          className="mt-4 text-[13px] rounded-md border border-destructive/40 px-3 py-2 text-destructive"
         >
           {error}
         </p>

@@ -115,7 +115,7 @@ export function TableMenu({ connectionId, connection, schemaName, schema, table,
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">
             {qualified}
-            {isView && <span style={{ color: "var(--muted-foreground-faint)" }}> · view</span>}
+            {isView && <span className="text-muted-foreground-faint"> · view</span>}
           </DropdownMenuLabel>
 
           {SCHEMA_TABS.map(({ seg, label, icon: Icon }) => (

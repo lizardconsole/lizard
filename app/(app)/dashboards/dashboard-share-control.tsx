@@ -73,7 +73,7 @@ export function DashboardShareControl({ shared, teams, onChange }: DashboardShar
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      <p className="text-[11.5px] text-muted-foreground-faint">
         {visibility === "private" && "Only you and admins can see it."}
         {visibility === "team" && "Everyone in the teams below can see every panel. Their managers can edit it."}
         {visibility === "public" && "Everyone signed in can see every panel. Only you and admins can edit it."}
@@ -86,12 +86,12 @@ export function DashboardShareControl({ shared, teams, onChange }: DashboardShar
             onChange={(next) => onChange({ shared: false, teams: [...otherTeamIds, ...next.map((t) => t.id)] })}
           />
           {otherTeamIds.length > 0 && (
-            <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[11.5px] text-muted-foreground-faint">
               Also shared with {otherTeamIds.length} other team{otherTeamIds.length === 1 ? "" : "s"}.
             </p>
           )}
           {teams.length === 0 && (
-            <p className="text-[11.5px]" style={{ color: "var(--destructive)" }}>
+            <p className="text-[11.5px] text-destructive">
               Pick at least one team, or it stays private.
             </p>
           )}

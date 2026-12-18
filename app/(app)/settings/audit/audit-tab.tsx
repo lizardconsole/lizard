@@ -150,7 +150,7 @@ export function AuditTab() {
 
   return (
     <div>
-      <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[13px] mb-4 text-muted-foreground">
         Every query and write Lizard has executed, newest first.{" "}
         <span title="Configure with LIZARD_AUDIT_READ_RETENTION_DAYS / LIZARD_AUDIT_WRITE_RETENTION_DAYS / LIZARD_AUDIT_MAX_ROWS">
           {retentionSummary()}
@@ -199,7 +199,7 @@ export function AuditTab() {
           </Button>
         )}
         {isFetching && !isPending && (
-          <span className="inline-flex items-center gap-1.5 text-[13px]" style={{ color: "var(--muted-foreground)" }} role="status">
+          <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground" role="status">
             <Loader2 className="size-3.5 animate-spin" />
             Loading…
           </span>
@@ -253,7 +253,7 @@ export function AuditTab() {
                 ))}
               {rows?.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell style={{ color: "var(--muted-foreground)" }}>{r.created_at}</TableCell>
+                  <TableCell className="text-muted-foreground">{r.created_at}</TableCell>
                   <TableCell className="max-w-56 truncate" title={actorLabel(r)}>
                     {actorLabel(r)}
                   </TableCell>
@@ -267,8 +267,8 @@ export function AuditTab() {
                     {r.sql}
                   </TableCell>
                   <TableCell>{r.row_count ?? ""}</TableCell>
-                  <TableCell style={{ color: "var(--muted-foreground)" }}>{r.duration_ms ?? ""}</TableCell>
-                  <TableCell className="max-w-xs truncate" style={{ color: "var(--destructive)" }} title={r.error ?? ""}>
+                  <TableCell className="text-muted-foreground">{r.duration_ms ?? ""}</TableCell>
+                  <TableCell className="max-w-xs truncate text-destructive" title={r.error ?? ""}>
                     {r.error ? r.error.slice(0, 60) : ""}
                   </TableCell>
                 </TableRow>
@@ -277,7 +277,7 @@ export function AuditTab() {
           </Table>
         </div>
         {rows?.length === 0 && (
-          <p className="px-5 py-8 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+          <p className="px-5 py-8 text-center text-[13px] text-muted-foreground">
             {filtered ? "No entries match these filters." : page === 0 ? "Nothing logged yet." : "No entries on this page."}
           </p>
         )}

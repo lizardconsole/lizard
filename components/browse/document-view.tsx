@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Braces, Check, ChevronsDownUp, ChevronsUpDown, Copy, Eye, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { copyText } from "@/lib/clipboard";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import type { TableMeta } from "./use-table-meta";
@@ -22,6 +23,29 @@ export interface DocumentViewProps {
   meta: TableMeta;
   rows: Row[];
   viewHref: ((row: Row) => string) | undefined;
+}
+
+const SKELETON_DOCS = [
+  ["w-24", "w-40", "w-32", "w-28"],
+  ["w-28", "w-36", "w-44"],
+  ["w-20", "w-32", "w-40", "w-24", "w-36"],
+  ["w-24", "w-44", "w-28"],
+];
+
+export function DocumentSkeleton() {
+  return (
+    <div className="space-y-2" aria-busy="true" aria-label="Loading documents">
+      {SKELETON_DOCS.map((lines, doc) => (
+        <div key={doc} className="panel space-y-2 px-3 py-2.5">
+          <Skeleton className="h-3 w-2" />
+          {lines.map((width, line) => (
+            <Skeleton key={line} className={`ml-4 h-3 ${width} opacity-70`} />
+          ))}
+          <Skeleton className="h-3 w-2" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function DocumentView({ meta, rows, viewHref }: DocumentViewProps) {

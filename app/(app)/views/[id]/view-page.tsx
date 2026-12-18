@@ -93,7 +93,7 @@ export function ViewPage({ id }: ViewPageProps) {
 
   if (error)
     return (
-      <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+      <p className="text-[13px] text-destructive">
         {error.message}
       </p>
     );
@@ -110,8 +110,7 @@ export function ViewPage({ id }: ViewPageProps) {
       <div className="flex items-center gap-1.5 flex-wrap">
         <h1 className="text-lg font-semibold truncate">{view.name}</h1>
         <Visibility
-          className="size-3.5 shrink-0"
-          style={{ color: "var(--muted-foreground-faint)" }}
+          className="size-3.5 shrink-0 text-muted-foreground-faint"
           aria-label={view.shared ? "Shared" : "Private"}
         />
         <ViewPinButton view={view} />
@@ -145,7 +144,7 @@ export function ViewPage({ id }: ViewPageProps) {
         </ButtonGroup>
       </div>
       {view.tags.length > 0 && (
-        <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[12px] text-muted-foreground">
           {view.tags.join(" · ")}
         </p>
       )}
@@ -167,7 +166,7 @@ export function ViewPage({ id }: ViewPageProps) {
       </div>
 
       {rowsError && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+        <p className="text-[13px] text-destructive">
           {rowsError.message}
         </p>
       )}

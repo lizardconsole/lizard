@@ -154,8 +154,7 @@ function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCard
           resizable
           width="min(90vw, 1100px)"
           height="min(60vh, 640px)"
-          className="flex flex-col gap-0 rounded-xl"
-          style={{ background: "var(--card)" }}
+          className="flex flex-col gap-0 rounded-xl bg-card"
         >
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{title}</DialogTitle>
@@ -229,8 +228,7 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
           resizable
           width="min(90vw, 1100px)"
           height="min(60vh, 640px)"
-          className="flex flex-col gap-0 rounded-xl"
-          style={{ background: "var(--card)" }}
+          className="flex flex-col gap-0 rounded-xl bg-card"
         >
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>
@@ -247,7 +245,7 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
           </div>
           <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
             {raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap" style={{ color: "var(--foreground)" }}>
+              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
                 <JsonSyntax text={pretty} />
               </pre>
             ) : isContainer(parsed, false) ? (
@@ -339,7 +337,7 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
   if ((cm.widget === "date" || cm.widget === "datetime") && !f.icon) {
     return (
       <div className={`flex items-center gap-1.5 tabular-nums ${size}`}>
-        <CalendarDays className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+        <CalendarDays className="size-3.5 shrink-0 text-muted-foreground-faint" />
         {f.text}
       </div>
     );
@@ -418,8 +416,7 @@ function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
     <div
       data-name={cm.col.name}
       data-type={cm.col.udtName}
-      className={`group min-w-0 border-b py-2.5 ${wide ? "sm:col-span-2" : ""}`}
-      style={{ borderColor: "var(--border)" }}
+      className={`group min-w-0 border-b border-border py-2.5 ${wide ? "sm:col-span-2" : ""}`}
     >
       <div
         className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide mb-1"
@@ -559,7 +556,7 @@ function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
         <>
           <Textarea className="code w-full" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
           {err && (
-            <p className="text-[12px] mt-1" style={{ color: "var(--destructive)" }}>
+            <p className="text-[12px] mt-1 text-destructive">
               {err}
             </p>
           )}
@@ -570,7 +567,7 @@ function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
       ) : !value ? (
         <NullValue className="text-[13px]" />
       ) : raw ? (
-        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin" style={{ color: "var(--foreground)" }}>
+        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin text-foreground">
           {value}
         </pre>
       ) : (
@@ -629,11 +626,11 @@ function BelongsToCard({ title, target, value }: BelongsToCardProps) {
       {value == null ? (
         <NullValue className="text-[13px]">∅ not linked</NullValue>
       ) : error ? (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+        <p className="text-[13px] text-destructive">
           {(error as Error).message}
         </p>
       ) : !data || !targetMeta ? (
-        <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
+        <div className="h-16 rounded animate-pulse bg-border" />
       ) : (
         <FieldList meta={targetMeta} row={data.row} fkLabels={data.fkLabels} />
       )}
@@ -717,13 +714,13 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
         ]}
       >
         {error ? (
-          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+          <p className="text-[13px] text-destructive">
             {(error as Error).message}
           </p>
         ) : !data ? (
-          <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
+          <div className="h-16 rounded animate-pulse bg-border" />
         ) : data.rows.length === 0 ? (
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="text-[13px] text-muted-foreground-faint">
             No related rows.
           </p>
         ) : (
@@ -766,7 +763,7 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
               maxHeight="calc(100vh - 400px)"
             />
             {data.total != null && data.total > data.rows.length && (
-              <p className="text-[12px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="text-[12px] mt-1.5 text-muted-foreground-faint">
                 showing {data.rows.length} of {data.total}
               </p>
             )}
@@ -927,13 +924,13 @@ function RecordView() {
 
   if (!meta || !schemaMeta)
     return (
-      <div className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+      <div className="text-[13px] text-muted-foreground">
         Loading…
       </div>
     );
   if (error)
     return (
-      <div className="text-[13px]" style={{ color: "var(--destructive)" }}>
+      <div className="text-[13px] text-destructive">
         {(error as Error).message}
       </div>
     );
@@ -995,17 +992,14 @@ function RecordView() {
       {!row ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Card className="sm:col-span-2 p-4">
-            <div className="h-3.5 w-28 rounded animate-pulse mb-4" style={{ background: "var(--input)" }} />
+            <div className="h-3.5 w-28 rounded animate-pulse mb-4 bg-input" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
               {[55, 40, 70, 35, 60, 45, 65, 50].map((w, i) => (
                 <div key={i} className="flex flex-col gap-1.5">
-                  <div className="h-2.5 rounded animate-pulse" style={{ background: "var(--border)", width: "38%" }} />
+                  <div className="h-2.5 w-[38%] rounded animate-pulse bg-border" />
                   <div
-                    className="h-3.5 rounded animate-pulse"
-                    style={{
-                      background: "var(--input)",
-                      width: `${w}%`,
-                    }}
+                    className="h-3.5 rounded animate-pulse bg-input"
+                    style={{ width: `${w}%` }}
                   />
                 </div>
               ))}
@@ -1013,10 +1007,10 @@ function RecordView() {
           </Card>
           {[68, 52].map((w, i) => (
             <Card key={i} className="p-4">
-              <div className="h-3.5 rounded animate-pulse mb-3" style={{ background: "var(--input)", width: `${w}%` }} />
+              <div className="h-3.5 rounded animate-pulse mb-3 bg-input" style={{ width: `${w}%` }} />
               <div className="flex flex-col gap-2">
                 {[80, 60, 70].map((fw, fi) => (
-                  <div key={fi} className="h-3 rounded animate-pulse" style={{ background: "var(--border)", width: `${fw}%` }} />
+                  <div key={fi} className="h-3 rounded animate-pulse bg-border" style={{ width: `${fw}%` }} />
                 ))}
               </div>
             </Card>
@@ -1100,7 +1094,7 @@ export default function RecordPage() {
   return (
     <Suspense
       fallback={
-        <div className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="text-[13px] text-muted-foreground">
           Loading…
         </div>
       }

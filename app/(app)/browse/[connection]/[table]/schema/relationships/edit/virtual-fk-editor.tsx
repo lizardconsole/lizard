@@ -237,7 +237,7 @@ export function VirtualFkEditor({
     <div className="space-y-6">
       <Card className="p-4 gap-3">
         <div>
-          <div className="text-[11px] mb-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+          <div className="text-[11px] mb-1.5 text-muted-foreground-faint">
             Target
           </div>
           <Tabs value={mode} onValueChange={(v) => switchMode(v as "simple" | "advanced")}>
@@ -248,7 +248,7 @@ export function VirtualFkEditor({
           </Tabs>
         </div>
 
-        <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[12.5px] text-muted-foreground">
           Links{" "}
           <span className="code">
             {fromSchema}.{fromTable}
@@ -337,7 +337,7 @@ export function VirtualFkEditor({
                       placeholder="— this column —"
                       className="flex-1"
                     />
-                    <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                    <span className="shrink-0 text-muted-foreground-faint">
                       =
                     </span>
                     <ColumnsSelect
@@ -424,7 +424,7 @@ export function VirtualFkEditor({
                           </ComboboxList>
                         </ComboboxContent>
                       </Combobox>
-                      <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
+                      <span className="shrink-0 text-muted-foreground-faint">
                         =
                       </span>
                       <Input
@@ -477,7 +477,7 @@ export function VirtualFkEditor({
         </div>
 
         {error && (
-          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+          <p className="text-[12px] text-destructive">
             {error}
           </p>
         )}

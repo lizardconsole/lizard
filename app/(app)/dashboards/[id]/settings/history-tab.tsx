@@ -60,23 +60,23 @@ export function HistoryTab({ dash }: HistoryTabProps) {
 
   return (
     <>
-      <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12px] text-muted-foreground">
         A new version is saved every time panel edits are saved from the dashboard view. Keeps the most recent 100 per dashboard.
       </p>
       {versions === undefined ? (
         <Skeleton className="h-40 w-full" />
       ) : versions.length === 0 ? (
-        <Card className="px-6 py-10 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <Card className="px-6 py-10 text-center text-[13px] text-muted-foreground">
           No saved versions yet — edit and save panels from the dashboard view to start building history.
         </Card>
       ) : (
         versions.map((v) => (
           <Card key={v.id} className="p-3">
             <div className="flex items-center gap-3">
-              <History className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+              <History className="size-3.5 shrink-0 text-muted-foreground-faint" />
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium">{v.createdAt}</div>
-                <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                <p className="text-[11.5px] text-muted-foreground-faint">
                   {pluralize(v.panelCount, "panel")}
                   {v.createdByName ? ` · saved by ${v.createdByName}` : ""}
                 </p>

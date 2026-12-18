@@ -112,7 +112,7 @@ export function JsonTab({ dash }: JsonTabProps) {
   return (
     <Card className="p-4">
       <div className="text-[13px] font-semibold">Dashboard JSON</div>
-      <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12px] text-muted-foreground">
         A portable definition — name, refresh, variables and panels, with no instance-specific ids. Edit it and apply, or paste one exported
         from another Lizard. Applying replaces this dashboard&apos;s settings, variables and <em>every</em> panel, with a confirmation
         first.
@@ -127,7 +127,7 @@ export function JsonTab({ dash }: JsonTabProps) {
       />
 
       {importError && (
-        <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
+        <p className="text-[12px] text-destructive">
           {importError}
         </p>
       )}

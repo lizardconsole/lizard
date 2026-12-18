@@ -20,7 +20,7 @@ export default function GraphTab() {
   }
 
   return (
-    <div className="rounded-lg border" style={{ borderColor: "var(--border)" }}>
+    <div className="rounded-lg border border-border">
       <RelationshipDiagram graph={graph} focusId={focusId} height={760} onNodeClick={onNodeClick} />
     </div>
   );

@@ -26,23 +26,22 @@ export function RowHeader({ row, panelCount, editable, onToggle, onRename, onAdd
     <div className="flex items-center gap-1.5 h-full w-full min-w-0">
       {editable && (
         <span
-          className="drag-handle shrink-0 cursor-grab active:cursor-grabbing print:hidden"
-          style={{ color: "var(--muted-foreground-faint)", touchAction: "none" }}
+          className="drag-handle shrink-0 cursor-grab active:cursor-grabbing touch-none print:hidden text-muted-foreground-faint"
           aria-label="Drag to move row"
         >
           <GripVertical className="size-3.5" />
         </span>
       )}
       <button type="button" className="flex items-center gap-1.5 min-w-0 cursor-pointer" aria-expanded={!row.collapsed} onClick={onToggle}>
-        <Chevron className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
+        <Chevron className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="text-[13px] font-medium truncate">{row.title || "Untitled row"}</span>
         {row.collapsed && panelCount > 0 && (
-          <span className="text-[12px] shrink-0" style={{ color: "var(--muted-foreground)" }}>
+          <span className="text-[12px] shrink-0 text-muted-foreground">
             {panelCount} {panelCount === 1 ? "panel" : "panels"}
           </span>
         )}
       </button>
-      <span className="h-px flex-1 min-w-4" style={{ background: "var(--border)" }} />
+      <span className="h-px flex-1 min-w-4 bg-border" />
       {editable && (
         <span className="contents print:hidden">
           {!row.collapsed && (

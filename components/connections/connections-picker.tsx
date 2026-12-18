@@ -180,7 +180,7 @@ export function ConnectionsPicker({
         />
       ))}
       {value.length < max && (
-        <span className="inline-flex h-6 items-center rounded-full border border-dashed" style={{ borderColor: "var(--border)" }}>
+        <span className="inline-flex h-6 items-center rounded-full border border-dashed border-border">
           <ConnectionMenu
             value={null}
             exclude={value}

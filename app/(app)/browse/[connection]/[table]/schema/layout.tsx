@@ -78,18 +78,18 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-lg font-semibold wrap-break-word">{meta.label}</h1>
             {meta.isView && (
-              <span className="tag" style={{ color: "var(--warning)" }}>
+              <span className="tag text-warning">
                 view · read-only
               </span>
             )}
           </div>
           {meta.table.comment && (
-            <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[13px] mt-1 text-muted-foreground">
               {meta.table.comment}
             </p>
           )}
           {stats && (
-            <p className="text-[12px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[12px] mt-1 text-muted-foreground-faint">
               {stats}
             </p>
           )}
@@ -189,7 +189,7 @@ function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
   return (
     <div className="mb-5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+        <span className="text-[12px] text-muted-foreground">
           Applies to:
         </span>
         <Chip active={scope === "schema"} onClick={() => setScope("schema")}>
@@ -208,7 +208,7 @@ function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
         )}
       </div>
       {scope === "pattern" && (
-        <p className="text-[11px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+        <p className="text-[11px] mt-1 text-muted-foreground-faint">
           {pattern
             ? `matches ${matchedSchemas.length}: ${matchedSchemas.slice(0, 8).join(", ")}${matchedSchemas.length > 8 ? "…" : ""}`
             : "everything on this page is saved once and applied to every matching schema. Exact per-schema overrides still win."}
@@ -224,7 +224,7 @@ interface PadProps {
 
 function Pad({ children }: PadProps) {
   return (
-    <div className="text-[14px]" style={{ color: "var(--muted-foreground)" }}>
+    <div className="text-[14px] text-muted-foreground">
       {children}
     </div>
   );

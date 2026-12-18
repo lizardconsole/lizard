@@ -33,12 +33,12 @@ export function RowHistoryDrawer({ open, onOpenChange, meta, pk, onRestore }: Ro
         </SheetHeader>
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4 space-y-3">
           {isLoading && (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[13px] text-muted-foreground">
               Loading…
             </p>
           )}
           {!isLoading && rows.length === 0 && (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[13px] text-muted-foreground">
               No history yet.
             </p>
           )}
@@ -47,20 +47,19 @@ export function RowHistoryDrawer({ open, onOpenChange, meta, pk, onRestore }: Ro
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[12px]">
                   <span className="tag capitalize">{rev.action}</span>
-                  <span style={{ color: "var(--muted-foreground)" }}>rev {rev.revision}</span>
+                  <span className="text-muted-foreground">rev {rev.revision}</span>
                 </div>
-                <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                <span className="text-[11px] text-muted-foreground-faint">
                   {rev.createdAt}
                 </span>
               </div>
-              <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+              <div className="text-[11px] text-muted-foreground-faint">
                 {rev.actor}
               </div>
               {rev.data && (
                 <details className="group text-[12px]">
                   <summary
-                    className="flex items-center justify-between gap-2 cursor-pointer list-none"
-                    style={{ color: "var(--muted-foreground)" }}
+                    className="flex items-center justify-between gap-2 cursor-pointer list-none text-muted-foreground"
                   >
                     <span className="flex items-center gap-1">
                       <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />

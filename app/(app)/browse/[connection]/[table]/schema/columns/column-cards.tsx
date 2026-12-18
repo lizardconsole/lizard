@@ -31,8 +31,7 @@ export function ColumnCards({ columns, primaryKey, uniqueConstraints = [] }: Col
       {visible.map((cm) => (
         <div
           key={cm.col.name}
-          className="rounded-lg border px-3 py-2.5 transition-colors hover:border-ring/60"
-          style={{ borderColor: "var(--border)", background: "var(--card)" }}
+          className="rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:border-ring/60"
         >
           <ColumnHeader
             col={cm.col}

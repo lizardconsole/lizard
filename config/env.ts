@@ -20,14 +20,6 @@ export namespace env {
       if (v !== v.toLowerCase()) throw new Error(`${name} must be lowercase (got "${v}")`);
       return v;
     }
-
-    export function array(name: string, fallback: string[]): string[] {
-      const v = env(name);
-      if (v === undefined) return fallback;
-      const items = v.split(",");
-      if (items.includes("")) throw new Error(`${name} has an empty item in its comma-separated list (got "${v}")`);
-      return items;
-    }
   }
 
   export function int(name: string, fallback: number, opts: NumberBounds = {}): number {
@@ -72,9 +64,15 @@ export namespace env {
     return v;
   }
 
-  export namespace oneOf {
-    export function array<T extends string>(name: string, options: ReadonlySet<T>, fallback: T[]): T[] {
-      const items = str.array(name, fallback);
+  export function array(name: string, fallback: string[]): string[] {
+    const v = env(name);
+    if (v === undefined) return fallback;
+    return v.split(",");
+  }
+
+  export namespace array {
+    export function oneOf<T extends string>(name: string, options: ReadonlySet<T>, fallback: T[]): T[] {
+      const items = array(name, fallback);
       const unknown = items.find((item) => !isOption(options, item));
       if (unknown !== undefined) throw new Error(`${name} may only list ${[...options].join(", ")} (got "${unknown}")`);
       return items as T[];
