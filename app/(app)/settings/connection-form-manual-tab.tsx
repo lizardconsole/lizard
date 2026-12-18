@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { type ChangeEvent, type Dispatch, type SetStateAction } from "react";
+import { Plus } from "lucide-react";
 import { CONNECTION_KINDS, connectionKind, connectionKindInfo, type ConnectionKind } from "@/lib/connection-kinds";
 import { isStorageFormatId } from "@/lib/storage-formats";
 import { Input } from "@/components/ui/input";
@@ -9,6 +11,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EngineIcon } from "@/components/engine-icon";
 import { TagsInput } from "@/components/ui/tags-input";
+import { useCurrentLocation, withSearchParam } from "@/hooks/redirect";
 import { DatabaseSelect } from "./database-select";
 import type { FormState, StorageTarget } from "./connection-form-state";
 import { StorageFields } from "./connection-form-storage-fields";
@@ -49,6 +52,8 @@ export function ManualTabFields({
 }: ManualTabFieldsProps) {
   const kind = connectionKind(form.engine, form.host);
   const storageFormat = isStorageFormatId(kind) ? kind : null;
+  const location = useCurrentLocation();
+  const createStorageHref = withSearchParam("/settings/storage/create", "redirect", location);
 
   return (
     <>
@@ -91,6 +96,14 @@ export function ManualTabFields({
               )}
               className="w-full"
             />
+            {storageFormat && (
+              <Link
+                href={createStorageHref}
+                className="mt-2 text-[12px] inline-flex items-center gap-1 text-muted-foreground hover:underline"
+              >
+                <Plus className="size-3" /> Add storage
+              </Link>
+            )}
           </div>
           {storageFormat ? (
             <div className="sm:col-span-9">

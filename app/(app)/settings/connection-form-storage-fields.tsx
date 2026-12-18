@@ -1,14 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { Plus } from "lucide-react";
 import { hasHeaderRow, LAKE_LAYOUTS, type LakeLayout } from "@/lib/connection-files";
 import { STORAGE_FORMATS, isLakeFormat, type StorageFormatId } from "@/lib/storage-formats";
 import { joinLocation } from "@/lib/data-storage/location-rules";
 import { Input } from "@/components/ui/input";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useCurrentLocation, withSearchParam } from "@/hooks/redirect";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { FormState, StorageTarget } from "./connection-form-state";
 import { useStorages } from "./storage/hooks";
 import { NO_AUTOFILL } from "./no-autofill";
@@ -46,10 +44,8 @@ function storagePath(host: string): StoragePath {
 
 export function StorageFields({ id, form, format, setStorageTarget }: StorageFieldsProps) {
   const { data: storages = [] } = useStorages();
-  const location = useCurrentLocation();
   const { storage, path } = storagePath(form.host);
   const target = { format, storage, path, headerRow: form.headerRow, layout: form.layout };
-  const createHref = withSearchParam("/settings/storage/create", "redirect", location);
   const lake = isLakeFormat(format);
   const selected = storages.find((s) => s.name === storage);
 
@@ -82,38 +78,43 @@ export function StorageFields({ id, form, format, setStorageTarget }: StorageFie
           />
         </div>
       </div>
-      {selected && (
-        <p className="text-[12px] text-muted-foreground truncate">
-          Reads <code className="code">{joinLocation(selected.location, path)}</code>
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Link href={createHref} className="text-[12px] inline-flex items-center gap-1 text-muted-foreground hover:underline">
-          <Plus className="size-3" /> Add storage
-        </Link>
-        {format === "duckdb" && hasHeaderRow(path) && (
-          <HeaderRowInput
-            id={`${id}-header-row`}
-            value={form.headerRow}
-            onChange={(headerRow) => setStorageTarget({ ...target, headerRow })}
-          />
-        )}
-        {lake && (
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] text-muted-foreground">Layout</span>
-            <Tabs value={form.layout} onValueChange={(value) => setStorageTarget({ ...target, layout: value as LakeLayout })}>
-              <TabsList size="sm" aria-label="Table layout">
-                {LAKE_LAYOUTS.map((layout) => (
-                  <TabsTrigger key={layout} value={layout}>
-                    {LAYOUT_LABELS[layout]}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-            <span className="text-[12px] text-muted-foreground">{LAYOUT_HINTS[form.layout]}</span>
+      {(lake || selected) && (
+        <div className="grid grid-cols-1 sm:grid-cols-[16rem_1fr] items-center gap-3">
+          <div>
+            {lake && (
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] text-muted-foreground">Layout</span>
+                <Tabs value={form.layout} onValueChange={(value) => setStorageTarget({ ...target, layout: value as LakeLayout })}>
+                  <TabsList size="sm" aria-label="Table layout">
+                    {LAKE_LAYOUTS.map((layout) => (
+                      <Tooltip key={layout}>
+                        <TooltipTrigger delay={500} render={<TabsTrigger value={layout} />}>
+                          {LAYOUT_LABELS[layout]}
+                        </TooltipTrigger>
+                        <TooltipContent>{LAYOUT_HINTS[layout]}</TooltipContent>
+                      </Tooltip>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+          <div>
+            {selected && (
+              <p className="text-[12px] text-muted-foreground truncate">
+                Reads <code className="code">{joinLocation(selected.location, path)}</code>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      {format === "duckdb" && hasHeaderRow(path) && (
+        <HeaderRowInput
+          id={`${id}-header-row`}
+          value={form.headerRow}
+          onChange={(headerRow) => setStorageTarget({ ...target, headerRow })}
+        />
+      )}
     </div>
   );
 }
